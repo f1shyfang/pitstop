@@ -1,0 +1,8 @@
+{
+  "sourceRoot": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/planning/infrastructure",
+  "files": {
+    "postgres-repository.ts": "53e166ceb7cfa18e3db97916231089e09b82506fb4021df45b5e739e358b0771",
+    "identity-runtime.ts": "5631ad020915fd8712d024e453c7bf37b8c1151702404fd4cc8ebda70e4136d3"
+  },
+  "scope": "Only approved external hook copies; original main files unchanged; appendMessage prefix and suffix asserted byte-exact before formatting."
+}

@@ -1,0 +1,32 @@
+{
+  "members": {
+    "biome-component-third.log": "96eb3db1d1ed68e762bc938174a0dd725e0588bbc4612156016433c1d5963beb",
+    "portable-final.log": "81b78ea9f74d0f8263814751160051c342b1bb6f5d1063a557a9c14a0996ab04",
+    "portable-gateway-first.log": "703fd405648caa5793972343dfc19e0ea0c49b885933d2a6595433517dd42d02",
+    "portable-gateway-second.log": "df7fc7d70dceca70da82e82bcf02246c9718b9b4e82c86280d092a14ad8748bc",
+    "result.json": "9512ce5c84855e0d51f0bce84f6425f5076cf5fc52691b200710bdad3cdb46b6",
+    "retained-launcher-failure-before-vitest.log": "f0396c58d74be535412c51c3182a4e2c111885d72e930d3e35383795639fade8",
+    "source/contracts/admission-original-v1.md": "45018f727ebdf91d8f295bfb53ad3174cf9e65996e83390cf753ba3cf36d77b0",
+    "source/contracts/token-vectors.json": "d54b349ff12dd3e2afeb31aea9f3f03f01ed2e31f892a9537f13be04ae939f61",
+    "source/contracts/tokenizer-dependencies.txt": "e458e7051594b984a7a84cf0790bdf59b50ef0a959237a82e7d1dbbf32ae7cc0",
+    "source/overlay/apps/web/src/modules/billing/application/pilot-producer-bindings.ts": "203dcafc8e46831025b711d33845156036278deb40b8c9e17f61f9a37b035583",
+    "source/overlay/apps/web/src/modules/billing/infrastructure/pilot-producer-bindings.ts": "334104bd70083722e5cf6c6f87a85bf6527cb83efc9920eaa5b18dc5439ba5f3",
+    "source/overlay/apps/web/src/modules/planning/application/pilot-relay-contract.ts": "12c7f426ef01091897037d2871e5eabf99b613b5e4b0f106f4627b3107614cac",
+    "source/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-budget.ts": "fc92db1505d345dd2f911240df25837385972b187b96203dc9ec3ae906d3d0c1",
+    "source/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-gateway.ts": "7a530eb262423a0ce44f2cb405955ac7afed9c28d3f0e2af4f84bf515c1a269c",
+    "source/pilot-producer-bindings.test.ts": "ca68a323fe62e42555ab5f2cb2d790b2fbffc91bcc40b1fd439510f329732c30",
+    "source/pilot-relay-contract.test.ts": "b155aff1b9addd78d04e3d530142b650e5d9a9a617787d2bf35f91883d8cf6b8",
+    "source/pilot-relay-gateway.test.ts": "f6a000a027448659f724b4152e3b8d18eedead28b1586b3f7dbc969488b3ab8f",
+    "source/seal-component.py": "98ab4338c69ac9f4bf11c15b9c7c7ea57f2a2a825b5b6ee2dca2a1eb8314be7a",
+    "source/test-support/controlled-gateway.ts": "281e98d8cff448f7d5c4f212bbc1c8e84d5c7f4ac0872abb19f890a878872e2c",
+    "source/test-support/create-token-vectors.py": "e05aba0560145cfd64cdf4a75bca310f5999b1a9994f700e285c8f73f3d9357b",
+    "source/test-support/tokenize-full-prompt.py": "5204e9930914be81ae9ad6802a060d82d4be3ae8b9fec66dfc432b9249966bb8",
+    "source/typecheck.cjs": "7be630fca1f33022bc160a8401319247d7321a127110fd716acbbe822498388f",
+    "source/vitest.config.mjs": "4d903d3d0731eaf56deae3159a305bc6da7470a914c6a25ce71003f33b9512a2",
+    "source-after.json": "cd402d2834e2462de882b07b4cebe0ef5a97da3aa1d5b7a0aa16451ecd70e5cd",
+    "source-before.json": "cd402d2834e2462de882b07b4cebe0ef5a97da3aa1d5b7a0aa16451ecd70e5cd",
+    "typecheck-component-second.log": "e9e55ac9946edd5afd3438b62422dcfdbbabc259f66e47095e2e6910fd6b6b4b",
+    "typecheck-component-third.log": "62efd49db01ed721aafb460e214c4bdf29bbc8abda129c9140f27ed9a02cc264",
+    "typecheck-reused-source-exact.log": "62efd49db01ed721aafb460e214c4bdf29bbc8abda129c9140f27ed9a02cc264"
+  }
+}

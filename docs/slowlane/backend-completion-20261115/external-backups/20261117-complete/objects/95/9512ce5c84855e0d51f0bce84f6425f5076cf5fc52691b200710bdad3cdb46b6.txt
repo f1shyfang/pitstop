@@ -1,0 +1,33 @@
+{
+  "typecheckEvidence": "Prior full overlay+tests0diagnostics; every .ts/.mjs source byte asserted identical to that run. No duplicate typecheck.",
+  "scope": "External Planning read/prepare gateway, protocol serializer and read-only registry component; no AppTx admission, execute client, native DB, default producer binding, visible Guido or business acceptance. Controlled service models one test completion only; tokenizer fixture does not establish live model framing.",
+  "time": "2026-11-17T02:47:06.082504+00:00",
+  "results": [
+    {
+      "log": "portable-final.log",
+      "command": [
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+        "run",
+        "--config",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/vitest.config.mjs"
+      ],
+      "exitCode": 0
+    }
+  ],
+  "inputsUnchanged": true,
+  "tests": 39,
+  "testFiles": 3,
+  "legacyMainGatewayUnchanged": true,
+  "failuresPreserved": [
+    "portable-gateway-first.log: strict configuration fixture extra keys before HTTP",
+    "typecheck-component-second.log: missing controlled child NODE_ENV type augmentation; no runtime/product failure"
+  ],
+  "remaining": [
+    "genuine admission/hold/private terminal proof",
+    "complete irreversible gateway no-execution seal/status",
+    "actual worker/controlled native HTTP",
+    "visible Guido",
+    "campaign10/default registry composition"
+  ]
+}

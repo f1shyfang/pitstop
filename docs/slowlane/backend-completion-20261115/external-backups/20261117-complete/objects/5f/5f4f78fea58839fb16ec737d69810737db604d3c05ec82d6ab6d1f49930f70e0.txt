@@ -1,0 +1,28 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/admission.native.test.ts:54:18 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    52 │   runtime.db = h.db;
+    53 │   await h.client.unsafe(
+  > 54 │     readFileSync(work + "/contracts/sql/01-original-admission.sql", "utf8"),
+       │                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    55 │   );
+    56 │   vi.stubEnv("APP_ORIGIN", origin);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     52  52 │     runtime.db = h.db;
+     53  53 │     await h.client.unsafe(
+     54     │ - ····readFileSync(work·+·"/contracts/sql/01-original-admission.sql",·"utf8"),
+         54 │ + ····readFileSync(`${work}/contracts/sql/01-original-admission.sql`,·"utf8"),
+     55  55 │     );
+     56  56 │     vi.stubEnv("APP_ORIGIN", origin);
+  
+
+Skipped 3 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 1 file in 11ms. Fixed 1 file.
+Found 1 info.

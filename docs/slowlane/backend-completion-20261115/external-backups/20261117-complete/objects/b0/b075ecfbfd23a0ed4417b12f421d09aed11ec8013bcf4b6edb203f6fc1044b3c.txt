@@ -1,0 +1,13 @@
+This is external test-only staging. Root reviews/adopts the17paths in adoption-map.json; no main or native writes were made by this task.
+
+The8 explicit native suites contain15cases: full/read1, workerACK1(with4scenarios), fairness1, N1five, N2three, N3two, actual50boundary1, and peer originalterminal1. Tests use the actual registered26-entry chain and immutable canonical0033SHA, fresh guarded namespace per case; no manualcandidateSQL. Ordinary Vitest *.test.ts patterns do not collect *.native.ts. Explicitconfig fails if allocation/evidence is missing, and passWithNoTests=false; no native skip masking.
+
+From apps/web, run node scripts/run-instagram-v3-native.mjs with PILOT_CREATIVE_TEST_DATABASE_URL, NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST, NATIVE_TEST_MUTEX_PATH and INSTAGRAM_NATIVE_EVIDENCE_DIR set to the verified owned allocation/mutex/persistent evidence directory. The script owns the one outer flock. It preserves actual20s/25s/10s budgets, original120/240/300s test caps and real61s cadence/lease waits. Optional Vitest file filters follow the script argument list.
+
+For review before copying, run the staged script with INSTAGRAM_NATIVE_WEB_ROOT pointing at the actual main apps/web; local test/helper files remain staged, all @ production imports resolve actual main. No native execution has been performed for this relocation.
+
+Five genuine producer helpers are copied read-only, with local imports, actual package SDK and fileURL/mkdtemp paths. Local artifacts are deleted only from roots minted by this helper; compact witnesses remain in the explicitly chosen evidence directory. Source URLs stay in memory. Existing Brand resetForTests seam is reused, no production test export is created.
+
+N3 and output-ownership checks remain explicit test-only Vite transforms scoped to the exact actual main authority file. N3 waits only after the genuine frozen opaque observation exists and before the original writer. It never mints handles, substitutes facts, changes phase/lease/fence/time/IDs, or extends any production budget.
+
+callback-equivalence.json retains preformat byteidentity. format-semantic-equivalence.json proves complete non-import AST identity through formatting and import pruning; the peer terminal callback has exactly2explicitpackage/outputpath retargets. Earlier virtual-directory typecheck setup failures and preformat lint logs are retained. Native author proof remains in the V2 evidence packet; these relocated tests require root’s actual-main rerun.

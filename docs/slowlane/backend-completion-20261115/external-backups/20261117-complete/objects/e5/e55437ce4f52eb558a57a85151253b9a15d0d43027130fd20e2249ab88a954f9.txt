@@ -1,0 +1,52 @@
+# Proposed Planning Pilot100 and campaign10 integration
+
+Source investigation only. No main, canonical SQL, database or provider changes were made. The current policy remains100 Relay requests, one provider completion per request, at most8192 input/2048 output tokens, and10 active Planning campaigns. Root owns future registration; no migration tag is proposed here.
+
+## Confirmed source boundaries
+
+- `planning/infrastructure/identity-runtime.ts:1312` passes `executionAvailable:false`; retry passes unavailable/false at1400. Angle-suggestion/request/proposal endpoints remain explicitly unavailable. Replacing worker Billing alone cannot enqueue the visible flow.
+- `relay-runtime.ts:41` is an unavailable Billing port and returns it at354. The actual authenticated `/api/planning/internal/run` route loads that runtime. Its exact proxy service exemption already exists; no new authentication exemption is needed.
+- Existing worker/store already preserve a dispatch-possible marker, unknown/no-execution distinction, bounded three attempts, queue classes and durable settlement outbox. They still accept ordinary reservation/delivery strings through the injected Billing port; these strings are not sufficient producer proof for a newly bound default economic path.
+- Visible `components/fastlane/chat.tsx:347` uses `/api/chat`, legacy Clerk-user chat storage and dataset-library dollar usage. Its `workspace` is a chat category, not an authenticated Identity workspace UUID. Planning thread integration alone is not visible Guido100 acceptance.
+- Campaign create has three existing entry paths: plain create, audience-selected create through `createRecommendationDraft`, and Performance `acceptRecommendation`. None currently invokes Pilot campaign capacity. Archive exists; restore is absent. Existing create permissions are member-level; the Intelligence-only FirstOwner factory is owner-only and must not be reused by a cast.
+- Billing's generic types name Planning capacity, but the executable FirstOwner protocol is Intelligence-specific. The summary currently ignores its owner registry and treats every lifetime meter as bound. A verified remaining counter is not proof of a default mutation binding.
+
+## Published recovery input, not recovered producer code
+
+PR113 is open/draft at `59393509256b3570df8aced0576dc6c82351ca23` (verified connector metadata and local Git object). It publishes18 files, including exact-AppTx Identity settlement/reconciliation contexts, paid-credit Planning DTO/adapter, staging guards and tests. These are useful reviewed boundary inputs; they are not the missing default Planning producer or Pilot100 binding. The staging SQL remains noncanonical.
+
+The published offline manifest records13 unpublished Planning files. Current comparison found zero exact hashes:10 differ and3 are absent. Do not label any replacement implementation recovered. Preserve the original13-hash manifest and PR artifacts byte exact. New producer work must receive new source review and native evidence.
+
+## Smallest coherent architecture
+
+### 1. One durable Planning request/effect spine, then the visible Guido adapter
+
+Use the published PR113 original-effect/causal-receipt design as a source input, not an instruction to copy its whole branch. Retain paid-credit DTO/economic semantics separately from the Pilot family. A new private original binding fixes the request/attempt, actor/workspace, policy/grant or paid quote, exact Brand snapshot, bounded input digest, provider/model identity and original idempotency key. Existing rows remain legacy/unproved, never promoted or backfilled with fabricated receipts.
+
+New member requests use actual `requireActor` and the supplied AppTx/current membership. Persist text and its durable status even when configuration/access is unavailable, as today. Configured Pilot admission creates its fixed one-unit `planning.relay` hold and original attempt/binding atomically; the caller supplies no reservation, units, grant or receipt authority. Retry after definite no-execution is explicit and stays within the existing attempt cap. An exhausted/revoked Pilot never falls through to paid credits. Original paid operations retain their own ledger, quote, units and terminal verification; do not reinterpret their holds as Pilot.
+
+The genuine `planning.jobs.run` worker reloads that exact original binding. Current membership/config/Brand/media and the actual remaining deadline are rechecked before new dispatch. A durable dispatch-intent decision commits before HTTP. A private executor-issued observation and immutable causal receipts prove the actual original response; a DTO containing a delivery string is never settlement authority. No-execution release requires a genuine exclusion/terminal proof with no possible older send. Timeout, ambiguous COMMIT, response loss, malformed executed output and unknown remain held/reconcilable; lease expiry and browser abort are not free-release proof. Removed actors can neither admit nor attach results; a narrow exact-effect service context can still preserve original facts and settle them once, without new dispatch authority.
+
+Require the existing configured gateway/model and a validated finite capability profile. Current `relay-gateway.ts` has no token-limit negotiation and uses unbounded `response.text()`. Before enablement, enforce the normative8192/2048 bounds, a finite response-byte cap, strict immutable response shapes and the original physical deadline. No invented production provider/model or live paid request is required for controlled native proof. Legacy/protocol0 rows must be excluded before bounded discovery limits, while their original holds and retry guards remain intact.
+
+Make new visible Guido requests use the existing durable Planning threads/messages/status/cancel/retry APIs under the actual selected Identity workspace UUID and generation-fenced client. A small new child component can replace the new-request portion of the page. Keep legacy saved-chat/library history readable under its original authorization; do not relabel old category strings as workspace IDs, copy old financial records into Pilot, or reset100. New legacy POST execution must not serve as a Pilot bypass/fallback. An old submitted paid stream retains its original status/reconciliation truth; stopping a browser stream never claims provider cancellation or quota refund.
+
+For source-grounded new Guido answers, reuse authorized bounded keyword corpus reads (`chat-library.ts` already has keyword search) before the single configured completion. Do not silently reuse the old `planChat` plus answer model fanout as one Pilot request. The Pilot path must bind only server-authorized source/version excerpts, validate citations where used, and retain the same single-completion/token budget. Old paid/library operations and dollar-budget records remain unchanged.
+
+### 2. Campaign10 through one domain-owned capacity factory
+
+Add a Planning-specific member-authorized same-AppTx factory using Billing's existing checked capacity accounting and genuine Planning mutation/audit receipts. Keep the Intelligence owner-only port unchanged. All three current campaign-create paths must call this factory; future suggestion acceptance must use it too. Workspace/grant/usage and original request-key bindings serialize admission, and campaign/receipt/audit/allocation commit or roll back together. No count-then-write race, injected totals, or caller receipt IDs.
+
+Archive releases the exact active allocation once after its real CAS lifecycle transition. Add explicit restore of an archived campaign to a draft, requiring current permission and a new checked allocation generation; it must not resurrect old approval or erase old briefs. Preserve same-key acknowledgements and archived history. A bounded Planning-owned opening collector reads actual campaign rows through a genuine scan permit; preexisting/unknown backing is reported honestly, not converted into fabricated financial proof.
+
+Bind the actual Planning collector/evidence factory into default enrollment and the server binding registry. `mutationBindingReady` must reflect actual executable bindings and verified totals, not `!isCapacity`, function names alone, or hardcoded UI remaining. Keep provider readiness a separate truthful condition. This also needs the generic registry to preserve the already-working Publishing connection binding.
+
+## Proof gates before root adoption
+
+- Genuine mounted Guido request/status/reload/cancel/retry with real Actor/AppTx, controlled bounded HTTP gateway, original100th/101st race, one original capture, duplicate key replay and zero paid fallback.
+- Original dispatch/cancel/unknown/late fact races, post-lock/post-COMMIT deadline/config loss, forged/clone/cross-transaction receipt rejection, revoked-actor terminal settlement without result attachment; no unknown refund or redispatch.
+- Legacy/paid/protocol0 populated upgrade/rerun preservation; no fake historical proof.20 old legacy candidates cannot starve eligible new recovery. Paid adapter assertions and original request proofs remain distinct from Pilot units.
+- All campaign create entry paths: genuine10th/11th concurrent admission, transaction failure rollback, replay, archive/restore races, member/foreign/removed-actor denial, opening unknown/over-limit reporting and actual summary binding.
+- Actual visible Guido UI and HTTP boundary, not only direct route invocation. Source and callback pins distinguish controlled transport/native acceptance from live provider acceptance.
+
+Implementation should be external first in two bounded lanes (Relay/Guido100, then campaign10/registry), with exact ownership agreed before shared Billing/Auth edits. Root adopts coherent schema/model/tooling and later runtime only after independent source review and the relevant gates. No new allowance, production command or provider spend follows.

@@ -1,0 +1,30 @@
+{
+  "scope": "EXTERNAL first-admission snapshot ONLY. No default/runtime/terminal/completion/visible Guido acceptance.",
+  "native": "1 actual registered26 namespace +candidate01; genuine actual owner Actor under member permission/actual enrollment/mounted100hold+key replay; no attempted worker/provider.",
+  "nativeInputsUnchanged": true,
+  "nativeInputCount": 1306,
+  "cleanup": "h.close passed; separate exact7field/OID audit namespaces0. First inet::text audit helper failure retained separately.",
+  "type": "0 diagnostics main+12overlay+component/native tests after correcting fixture-only extra route argument.",
+  "portableNew": "52/4 PASS",
+  "portableLegacy": "52/5 PASS;1 original skip. Original callback bodies unchanged; first wrapper cwd/Clerk resolution failures retained.",
+  "sourceBytePreservation": [
+    {
+      "path": "overlay/apps/web/src/modules/planning/infrastructure/identity-runtime.ts",
+      "sha256": "81268950fc5971f02d4e88e9d2ff4aa6f9401f09bf06d162ded2ed12c11f7ab7",
+      "method": "Remove ONLY newly-added retry hook / restore exact unchanged main retryRequest body; complete file bytes verified against original native before-map hash."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/planning/infrastructure/postgres-repository.ts",
+      "sha256": "8f5258a507b3d102dc851b8d69fbb00e683df85369ed1c3417e7e0ccfd1513e2",
+      "method": "Remove ONLY newly-added retry hook / restore exact unchanged main retryRequest body; complete file bytes verified against original native before-map hash."
+    }
+  ],
+  "gaps": [
+    "irreversible gateway original status/seal/full execution profile",
+    "private dispatch/terminal receipts/one capture/unknown/cancel",
+    "actual100th101st and member/revoked/adversarial native gates",
+    "visible Guido/legacy paid preservation/native",
+    "campaign10 and registry default composition"
+  ],
+  "mainUnchangedByAgent": true
+}

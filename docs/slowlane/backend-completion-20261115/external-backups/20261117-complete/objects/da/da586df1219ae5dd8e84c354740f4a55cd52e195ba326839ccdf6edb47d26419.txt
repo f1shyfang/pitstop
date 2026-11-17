@@ -1,0 +1,73 @@
+{
+  "scope": "AUTHOR genuine original review replay/concurrency/prerequisite/ten-second boundaries; no fabricated Actor/AppTx/provider fact, no post mutation",
+  "sqlBaseline": "current-eight-table",
+  "exitCode": 1,
+  "seconds": 44.54,
+  "pinnedInputs": 1336,
+  "changed": [],
+  "observed": {
+    "provider-rate-limit": {
+      "namespace": "research_foundation_f413c11547a64258bd50d565762beb01",
+      "status": 503,
+      "replayStatus": 409,
+      "graphReads": 4,
+      "changed": false,
+      "counts": {
+        "requests": 1,
+        "attempts": 1,
+        "receipts": 0,
+        "placements": 0,
+        "jobs": 0,
+        "used": "0",
+        "held": "0"
+      },
+      "scope": "actual fixed Graph rate response or actual annotation append via current Actor/Creative service, original immutable attempted tag retained"
+    },
+    "TxA-original-deadline": {
+      "namespace": "research_foundation_d729bd825f80442d9d3cffb4b8a8f66e",
+      "status": 503,
+      "graphReads": 0,
+      "physicalElapsedMs": 10365.468814,
+      "counts": {
+        "requests": 1,
+        "attempts": 1,
+        "receipts": 0,
+        "placements": 0,
+        "jobs": 0,
+        "used": "0",
+        "held": "0"
+      },
+      "actualCommittedTransaction": true
+    },
+    "TxB-original-deadline": {
+      "namespace": "research_foundation_44a97119f917491a8b20138c38cc59b6",
+      "status": 503,
+      "physicalElapsedMs": 10011.554562000005,
+      "graphReads": 6,
+      "lockStillHeldAtResponse": true,
+      "counts": {
+        "requests": 1,
+        "attempts": 1,
+        "receipts": 0,
+        "placements": 0,
+        "jobs": 0,
+        "used": "0",
+        "held": "0"
+      },
+      "scope": "actual workspace FOR UPDATE on independent native transaction; no timestamp mutation or fresh deadline"
+    }
+  },
+  "probeSha256": "16357d1c5681bd5afdf60d0cd2e779a6f8a8b3f884a482ca4a7bf9d8cdd41d7d",
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "env",
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1/vitest.config.mjs"
+  ]
+}

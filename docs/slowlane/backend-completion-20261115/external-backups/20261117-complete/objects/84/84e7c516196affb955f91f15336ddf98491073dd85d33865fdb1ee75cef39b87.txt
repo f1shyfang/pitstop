@@ -1,0 +1,90 @@
+{
+  "scope": "Formatter +unused import pruning only. Full non-import AST identical, hence every callback/assertion/timeout unchanged from pre-format relocation.",
+  "files": [
+    {
+      "path": "scripts/run-instagram-v3-native.mjs",
+      "nonImportAstSha256": "2f78ad327ace3d21d4af6274d5a5379e5931269c366ad0c07be70752a715241c",
+      "equal": true
+    },
+    {
+      "path": "src/test/instagram-v3/connect-owned-instagram.ts",
+      "nonImportAstSha256": "a36ee33c8207bb0d383dedfd622917ed4e673423917412feeddd74ff95ffc382",
+      "equal": true
+    },
+    {
+      "path": "src/test/instagram-v3/controlled-r2.ts",
+      "nonImportAstSha256": "ac9194b12897fdf2c1b2505678f4913768985c81f7463e71122050a19fa15579",
+      "equal": true
+    },
+    {
+      "path": "src/test/instagram-v3/create-approved-instagram-campaign.ts",
+      "nonImportAstSha256": "c0ced67c4064b70f7943c5697fe27b66c84596f553cbf2d60cc0142afdecc4e6",
+      "equal": true
+    },
+    {
+      "path": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+      "nonImportAstSha256": "046e32b426f66e49ee44c708555ba4bb6f7a4d780ea1a4a897bca3a2db6bb428",
+      "equal": true
+    },
+    {
+      "path": "src/test/instagram-v3/native-environment.ts",
+      "nonImportAstSha256": "670ce17751ffed28fce50a09d4caad947329b1adf72e9c957396caf2fafed502",
+      "equal": true
+    },
+    {
+      "path": "src/test/instagram-v3/produce-generated-parent.mjs",
+      "nonImportAstSha256": "155f1640c2ee3b3066a52bc5e9fa20b4fcedd888e12c18c24dd8e3da3083c3d6",
+      "equal": true
+    },
+    {
+      "path": "test-harness/publishing-v3/fifty-boundary.native.ts",
+      "nonImportAstSha256": "1f170e70e2d2d94649e4c7f7d99e3db537159128b1a1b3c44be6219704a69850",
+      "equal": true
+    },
+    {
+      "path": "test-harness/publishing-v3/full-read.native.ts",
+      "nonImportAstSha256": "a1ee80033cd8d1f82bca03010b1a9ea4d56dc7a776cf6bfd54cc0747bd8029ab",
+      "equal": true
+    },
+    {
+      "path": "test-harness/publishing-v3/late-original.native.ts",
+      "nonImportAstSha256": "e6d3b9e948d7c0371320a52fd468287618f5e99a98d1b4c10f9da09053d816f2",
+      "equal": true
+    },
+    {
+      "path": "test-harness/publishing-v3/observation-hooks.mjs",
+      "nonImportAstSha256": "f4ae40e505c634335377e05e2cc55b9e73850924f4f53298751c7f664555563a",
+      "equal": true
+    },
+    {
+      "path": "test-harness/publishing-v3/review-negatives.native.ts",
+      "nonImportAstSha256": "21864b7fc2dc464b8aad9a5b5f21855770d5ae2d38573c06f2df88178bd4657d",
+      "equal": true
+    },
+    {
+      "path": "test-harness/publishing-v3/terminal-fairness.native.ts",
+      "nonImportAstSha256": "76ad4214f3c1a8683d3858d703873c5c45a3130141e7e9ebe6228b50b80846f6",
+      "equal": true
+    },
+    {
+      "path": "test-harness/publishing-v3/terminal-original.native.ts",
+      "nonImportAstSha256": "4c05e13ff7e9f57320b41ffbb70b8f1496ffb59a2c10b47e318dfb361d973746",
+      "equal": true
+    },
+    {
+      "path": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+      "nonImportAstSha256": "039dc2d892bb0c9a3970c1cb33e48c85b082c8294d0b22c97f64bf8a920cf002",
+      "equal": true
+    },
+    {
+      "path": "test-harness/publishing-v3/worker-ack.native.ts",
+      "nonImportAstSha256": "df377120594d257d65b107292fb50508cbdfaa3c4970225e5e23c2d919490662",
+      "equal": true
+    },
+    {
+      "path": "vitest.instagram-v3-native.config.mts",
+      "nonImportAstSha256": "9199e0b18f4a48b13290e100476f2f3679002575c7be195a6449e0936304b682",
+      "equal": true
+    }
+  ]
+}

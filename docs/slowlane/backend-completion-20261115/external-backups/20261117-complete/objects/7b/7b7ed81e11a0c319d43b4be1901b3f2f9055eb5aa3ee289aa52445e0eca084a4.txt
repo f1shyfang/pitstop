@@ -1,0 +1,10 @@
+{
+  "scope": "External bounded V3 writer successor only; schema/SQL/helper/legacyoffset checks unchanged, predecessor53ef packet unchanged",
+  "fix": "Accept exactly numeric0 or PGint8string0, normalize owned clone to numeric0; seven invalid forms reject. All other binding checks retained.",
+  "portableCases": 14,
+  "typeDiagnostics": 0,
+  "biome": "zero errors; one unchanged preexisting optional-chain warning outside authorized guard",
+  "native": "Domain owns SAME frozen unused-cancel callback replay; reportedPASS7.81seconds/1336inputs unchanged, no phase/HTTP, exact originalhold+retention released. Exact Domain evidence is retained separately, not an extra author native run.",
+  "writerSha256": "7651a7c0cda50c27312bd2ff87ae8352e9bf172645ac4e2cc46f3b910750896a",
+  "testSha256": "8713fafb861b7a6b7faf4dbd4c927adf8023fb4140f4e7de84bbd3091696caa0"
+}

@@ -1,0 +1,117 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
+import { requireActor } from "@/lib/auth/actor";
+import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
+import type { AppTx } from "@/lib/db";
+import {
+  canonicalJson,
+  PILOT_POLICY,
+  PILOT_POLICY_HASH,
+  PILOT_POLICY_VERSION,
+} from "@/modules/billing/domain/pilot-policy";
+import {
+  pilotRelaySessionSecret,
+  readPilotRelayConfiguration,
+} from "./pilot-relay-configuration";
+
+type Availability = Readonly<{
+  operationId: string | null;
+  unavailableCode:
+    | "RUNNER_UNAVAILABLE"
+    | "PILOT_UNCONFIGURED"
+    | "PILOT_RATE_LIMITED"
+    | null;
+}>;
+function rows<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  if (
+    value &&
+    typeof value === "object" &&
+    "rows" in value &&
+    Array.isArray(value.rows)
+  )
+    return value.rows as T[];
+  throw new Error("planning_pilot_driver_shape_unavailable");
+}
+/** This metadata check creates NO hold/proof. Only after original-key replay
+ * may the genuine command use it to choose pending vs saved-unavailable.
+ * The actual admission factory rechecks and creates the original hold. */
+export async function preparePilotRelayAvailabilityInTransaction(
+  tx: AppTx,
+  workspaceId: string,
+): Promise<Availability> {
+  const actor = await requireActor({ tx }),
+    current = await requireWorkspaceInTransaction(
+      tx,
+      actor,
+      workspaceId,
+      "member",
+    );
+  if (!readPilotRelayConfiguration() || !pilotRelaySessionSecret())
+    return Object.freeze({
+      operationId: null,
+      unavailableCode: "RUNNER_UNAVAILABLE",
+    });
+  const unavailable = () =>
+    Object.freeze({
+      operationId: null,
+      unavailableCode: "PILOT_UNCONFIGURED" as const,
+    });
+  const [policy] = rows<{ policy_hash: string; policy_document: unknown }>(
+    await tx.execute(
+      sql`SELECT policy_hash,policy_document FROM billing_pilot_policies WHERE policy_version=${PILOT_POLICY_VERSION}`,
+    ),
+  );
+  if (
+    !policy ||
+    policy.policy_hash !== PILOT_POLICY_HASH ||
+    canonicalJson(policy.policy_document) !== canonicalJson(PILOT_POLICY)
+  )
+    return unavailable();
+  const [grant] = rows<{
+    id: string;
+    state: string;
+    policy_hash: string;
+    policy_version: string;
+  }>(
+    await tx.execute(
+      sql`SELECT id,state,policy_hash,policy_version FROM billing_pilot_grants WHERE workspace_id=${current.workspaceId}::uuid FOR UPDATE`,
+    ),
+  );
+  if (
+    !grant ||
+    grant.state !== "active" ||
+    grant.policy_hash !== PILOT_POLICY_HASH ||
+    grant.policy_version !== PILOT_POLICY_VERSION
+  )
+    return unavailable();
+  const [usage] = rows<{
+    used: string | null;
+    held: string | null;
+    meter_limit: string;
+    totals_state: string;
+    meter_kind: string;
+  }>(
+    await tx.execute(
+      sql`SELECT used::text,held::text,meter_limit::text,totals_state,meter_kind FROM billing_pilot_usage WHERE workspace_id=${current.workspaceId}::uuid AND grant_id=${grant.id}::uuid AND meter='planning.relay' FOR UPDATE`,
+    ),
+  );
+  if (
+    !usage ||
+    usage.totals_state !== "verified" ||
+    usage.meter_limit !== "100" ||
+    usage.meter_kind !== "lifetime" ||
+    usage.used === null ||
+    usage.held === null ||
+    !/^\d+$/u.test(usage.used) ||
+    !/^\d+$/u.test(usage.held)
+  )
+    return unavailable();
+  if (BigInt(usage.used) + BigInt(usage.held) >= BigInt(100))
+    return Object.freeze({
+      operationId: null,
+      unavailableCode: "PILOT_RATE_LIMITED",
+    });
+  return Object.freeze({ operationId: randomUUID(), unavailableCode: null });
+}

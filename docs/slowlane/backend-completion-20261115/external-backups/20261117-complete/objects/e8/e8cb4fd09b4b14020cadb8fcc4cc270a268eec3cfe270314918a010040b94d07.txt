@@ -1,0 +1,10 @@
+const {createRequire}=require('node:module');
+const {writeFileSync}=require('node:fs');
+const postgres=createRequire('/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/package.json')('postgres');
+const base='/home/micha/.cache/slowlane-backend-acceptance-20261116';
+const db=postgres('postgresql://micha@127.0.0.1:55493/test_backend_publishing25_20261116',{max:1,connect_timeout:3,idle_timeout:1});
+(async()=>{try{const result=await db.begin('read only',async tx=>{const [identity]=await tx`SELECT current_database() AS name,(SELECT oid::text FROM pg_database WHERE datname=current_database()) AS oid,current_user AS role,host(inet_server_addr()) AS address,inet_server_port() AS port,current_setting('server_version_num') AS version,current_setting('data_directory') AS directory`;
+if(identity.name!=='test_backend_publishing25_20261116'||identity.oid!=='561039'||identity.role!=='micha'||identity.address!=='127.0.0.1'||identity.port!==55493||identity.version!=='170012'||identity.directory!==base+'/native-data')throw new Error('owned_native_allocation_identity_mismatch:'+JSON.stringify(identity));
+const namespaces=await tx`SELECT nspname FROM pg_namespace WHERE nspname LIKE 'research_foundation_%' ORDER BY nspname`;
+if(namespaces.length)throw new Error('owned_fixture_namespaces_remain');
+return {auditedAt:new Date().toISOString(),status:'PASS',scope:'Read-only separately verified owned native allocation; all research_foundation fixture namespaces absent; no DROP, terminate or restart performed',identity,namespaceCount:0};});writeFileSync(base+'/proposals/instagram-v3-implementation/negative-gates/n3/cleanup-audit.json',JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result));}finally{await db.end({timeout:2});}})().catch(error=>{console.error(error instanceof Error?error.message:'native_cleanup_audit_failed');process.exitCode=1;});

@@ -1,0 +1,15 @@
+{
+  "scope": "External admission-only; no terminal/visibility/default-runtime completion",
+  "files": {
+    "overlay/apps/web/src/modules/billing/application/pilot-creative-action-contract.ts": "c246b04cd61c8a69081a22842789604a4e8d057d8e0cb55dc5b54e040bedc7be",
+    "overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-repository.ts": "5ce262d3cc5929164a6c6a4d23a0e64b1d32b581ca3db600cd5c625c80bb019b",
+    "overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-runtime.ts": "6464d29ce12ee29da945251662ac1bee3869d7483cf81292a3811c9897c03ed6",
+    "overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-funding-selection.ts": "02879a07a08c06351a9c3e1061e779627b2d6f3c14fbace2413f26fd3e57332e",
+    "overlay/apps/web/src/modules/creative/application/generation-jobs.ts": "4ebf86feac3dffb8c2fdcb29357f7287d55a90ab13695b9245df32bf035c2079",
+    "overlay/apps/web/src/modules/creative/infrastructure/generation-funding-quote.ts": "396d9704a939bc8dc7d631099e5685c762132b829f56c37a2ecec3cf6d54890a",
+    "overlay/apps/web/src/modules/creative/infrastructure/postgres-generation-repository.ts": "03f573c3acf7c1429fdb9598cea7799b643e44c8e8c9a1e754aba521b9ce2e71",
+    "contracts/pilot-creative-action-foundation.sql": "588f59c509ccc29222343d5ffefd63731b12c79fa6e0e37a86b2e263360e29f3"
+  },
+  "nativeCase": "9c83469f9778f37e34bcb0a9df9f8ec205374c52f5795fa041cdddbc81a35b78",
+  "loadedSource": "19adb6d948bf8e66a826a6c9625a37e7fb9c1071558ff118963dab17bc770693"
+}

@@ -1,0 +1,9 @@
+const fs=require('node:fs'),path=require('node:path'),{createRequire}=require('node:module');
+const root='/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web',work='/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation';
+const overlays=[work.replace('instagram-v3-implementation','instagram-creative-v3')+'/overlay/apps/web',work+'/overlay/apps/web'];
+const ts=createRequire(root+'/package.json')('typescript'),map=new Map();
+for(const overlay of overlays){function walk(p){for(const f of fs.readdirSync(p,{withFileTypes:true})){const v=path.join(p,f.name);if(f.isDirectory())walk(v);else if(/\.tsx?$/.test(v))map.set(root+v.slice(overlay.length),v)}}walk(overlay)}
+const raw=ts.readConfigFile(root+'/tsconfig.json',ts.sys.readFile),parsed=ts.parseJsonConfigFileContent(raw.config,ts.sys,root),host=ts.createCompilerHost(parsed.options),read=host.readFile.bind(host),exists=host.fileExists.bind(host);
+const file=work+'/negative-gates/n1-base.native.ts';host.readFile=p=>p===file?fs.readFileSync(work+'/negative-gates/n1/transformed.syntax-only.ts.txt','utf8'):read(map.get(p)||p);host.fileExists=p=>p===file||map.has(p)||exists(p);
+host.resolveModuleNames=(names,containing)=>names.map(name=>ts.resolveModuleName(name,containing.startsWith('/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/')&&!name.startsWith('.')&&!name.startsWith('@/')?root+'/src/test/native-negative.ts':containing,parsed.options,host).resolvedModule);
+const program=ts.createProgram([...new Set([...parsed.fileNames,...map.keys(),file])],{...parsed.options,noEmit:true,incremental:false},host),ds=ts.getPreEmitDiagnostics(program);if(ds.length)process.stdout.write(ts.formatDiagnosticsWithColorAndContext(ds,{getCurrentDirectory:()=>root,getCanonicalFileName:p=>p,getNewLine:()=> '\n'}));process.stdout.write(JSON.stringify({diagnostics:ds.length,externalFiles:map.size,expandedN1:true})+'\n');process.exitCode=ds.length?1:0;

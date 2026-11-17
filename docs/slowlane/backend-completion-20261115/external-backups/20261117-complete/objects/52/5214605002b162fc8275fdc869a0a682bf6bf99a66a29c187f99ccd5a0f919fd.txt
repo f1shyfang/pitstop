@@ -1,0 +1,1761 @@
+{
+  "files": [
+    {
+      "source": "evidence/instagram-runtime-main-native-01/command.json",
+      "archive": "instagram-runtime-main-native-01/command.json",
+      "rawBytes": 132,
+      "rawSha256": "5597c3c5f8381434079e59281a7c787d761159457086c389470079b08c130efb",
+      "archiveSha256": "5597c3c5f8381434079e59281a7c787d761159457086c389470079b08c130efb"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-native-01/native.log",
+      "archive": "instagram-runtime-main-native-01/native.log",
+      "rawBytes": 95530,
+      "rawSha256": "9e899b886dd05d1fc1015933db7c10ce00e2c3bc84668c04dfeaa4e189e622d5",
+      "archiveSha256": "9e899b886dd05d1fc1015933db7c10ce00e2c3bc84668c04dfeaa4e189e622d5"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-native-01/result.json",
+      "archive": "instagram-runtime-main-native-01/result.json",
+      "rawBytes": 236,
+      "rawSha256": "11218f231ec57e0a82d287acd22581fefd0dc1d95e1f0ad3bea9a63287d00121",
+      "archiveSha256": "11218f231ec57e0a82d287acd22581fefd0dc1d95e1f0ad3bea9a63287d00121"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-native-01/source-after.json",
+      "archive": "instagram-runtime-main-native-01/source-after.json.gz",
+      "rawBytes": 172260,
+      "rawSha256": "844d1eba90ab97f88631a45149f4a4c5cce8b1220eaf31336c11f4a0caa955dd",
+      "archiveSha256": "a6c4fb812356adc53345686dbe13969e7953836153d7683e5f212dead3e62c1c"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-native-01/source-before.json",
+      "archive": "instagram-runtime-main-native-01/source-before.json.gz",
+      "rawBytes": 172260,
+      "rawSha256": "844d1eba90ab97f88631a45149f4a4c5cce8b1220eaf31336c11f4a0caa955dd",
+      "archiveSha256": "a6c4fb812356adc53345686dbe13969e7953836153d7683e5f212dead3e62c1c"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-3MWFyW/TxA-original-deadline.json",
+      "archive": "instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-3MWFyW/TxA-original-deadline.json",
+      "rawBytes": 336,
+      "rawSha256": "17de33554049a3843aad63fed0b42493f975fd296686b8a629c7fc3bb48ea92a",
+      "archiveSha256": "17de33554049a3843aad63fed0b42493f975fd296686b8a629c7fc3bb48ea92a"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-CmrhRT/provider-rate-limit.json",
+      "archive": "instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-CmrhRT/provider-rate-limit.json",
+      "rawBytes": 451,
+      "rawSha256": "440da571148e33c8cd4eb9860d2b77906b6c0c38c7f76d3904c12a70b3ed00e7",
+      "archiveSha256": "440da571148e33c8cd4eb9860d2b77906b6c0c38c7f76d3904c12a70b3ed00e7"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-EJI5xz/admission-limits.json",
+      "archive": "instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-EJI5xz/admission-limits.json",
+      "rawBytes": 488,
+      "rawSha256": "50e610a372637fa7a89a13f6a801a73f307df7a7a9029a437383dfdd0169cd63",
+      "archiveSha256": "50e610a372637fa7a89a13f6a801a73f307df7a7a9029a437383dfdd0169cd63"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-LpWk6K/TxB-original-deadline.json",
+      "archive": "instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-LpWk6K/TxB-original-deadline.json",
+      "rawBytes": 450,
+      "rawSha256": "2b60798ea0565a5dde736b696a34e443163d591f484a82cb5620a371af2cbbc1",
+      "archiveSha256": "2b60798ea0565a5dde736b696a34e443163d591f484a82cb5620a371af2cbbc1"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-M8i30t/terminal-witness.json",
+      "archive": "instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-M8i30t/terminal-witness.json",
+      "rawBytes": 476,
+      "rawSha256": "8e54342dff7f37f4d5b52161f3c1846bd8c1534c670ebd29bbaef72da69ce998",
+      "archiveSha256": "8e54342dff7f37f4d5b52161f3c1846bd8c1534c670ebd29bbaef72da69ce998"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-TGW6cE/same-key-replay.json",
+      "archive": "instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-TGW6cE/same-key-replay.json",
+      "rawBytes": 521,
+      "rawSha256": "d8c6e3e0855f736037b8b5602ee7a630b141b0149216beaf12d96d5ed4a1cd34",
+      "archiveSha256": "d8c6e3e0855f736037b8b5602ee7a630b141b0149216beaf12d96d5ed4a1cd34"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-c557rh/unused-cancel.json",
+      "archive": "instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-c557rh/unused-cancel.json",
+      "rawBytes": 638,
+      "rawSha256": "10ea6efb4e6e3a6f6b694b477dc19133b82a4896796087b2537d10d36449676e",
+      "archiveSha256": "10ea6efb4e6e3a6f6b694b477dc19133b82a4896796087b2537d10d36449676e"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-d9NS9G/unknown-publish.json",
+      "archive": "instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-d9NS9G/unknown-publish.json",
+      "rawBytes": 1359,
+      "rawSha256": "a2e209a11a4e432e79c8ccb8a23490c78479b01c00c5eae4b3d307688fd5a544",
+      "archiveSha256": "a2e209a11a4e432e79c8ccb8a23490c78479b01c00c5eae4b3d307688fd5a544"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-ilS6xH/late-initialize.json",
+      "archive": "instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-ilS6xH/late-initialize.json",
+      "rawBytes": 1453,
+      "rawSha256": "31ed786ba29e4ecb6931a37dce07823082eacd269a56f52b1ae89c8285803e57",
+      "archiveSha256": "31ed786ba29e4ecb6931a37dce07823082eacd269a56f52b1ae89c8285803e57"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-lDwzEu/late-publish.json",
+      "archive": "instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-lDwzEu/late-publish.json",
+      "rawBytes": 2050,
+      "rawSha256": "bae2d06af29e2dd7a235ed2f323c771260e8ee24db18383e4b307fdddfa86d1f",
+      "archiveSha256": "bae2d06af29e2dd7a235ed2f323c771260e8ee24db18383e4b307fdddfa86d1f"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-thjajA/unknown-initialize.json",
+      "archive": "instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-thjajA/unknown-initialize.json",
+      "rawBytes": 988,
+      "rawSha256": "5bef078de2789b676c43b672a438335e94f5cab8d1fd59c13672112f87e71122",
+      "archiveSha256": "5bef078de2789b676c43b672a438335e94f5cab8d1fd59c13672112f87e71122"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-yCMEMa/annotation-changed.json",
+      "archive": "instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-yCMEMa/annotation-changed.json",
+      "rawBytes": 450,
+      "rawSha256": "1ae6910632349f8a7b69e692f9c1676f621f4aa8c4a09e44b783490709977a9a",
+      "archiveSha256": "1ae6910632349f8a7b69e692f9c1676f621f4aa8c4a09e44b783490709977a9a"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/biome-diagnostics.json",
+      "archive": "instagram-runtime-main-adoption-01/biome-diagnostics.json",
+      "rawBytes": 30585,
+      "rawSha256": "8dab37810686ec9451411f8af53ce7edcddcfa8dfc761c1a4940ed2bc8bce510",
+      "archiveSha256": "8dab37810686ec9451411f8af53ce7edcddcfa8dfc761c1a4940ed2bc8bce510"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/biome-json-stderr.log",
+      "archive": "instagram-runtime-main-adoption-01/biome-json-stderr.log",
+      "rawBytes": 436,
+      "rawSha256": "01c360b7e5d10ae35577e7b7f412a337498d3d16ac885519372d257edb1daf06",
+      "archiveSha256": "01c360b7e5d10ae35577e7b7f412a337498d3d16ac885519372d257edb1daf06"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/biome-result.json",
+      "archive": "instagram-runtime-main-adoption-01/biome-result.json",
+      "rawBytes": 5449,
+      "rawSha256": "9ac725260d596b9ab795c3b7ad47fa1e56f18013290f79535b68c4fa78d115b8",
+      "archiveSha256": "9ac725260d596b9ab795c3b7ad47fa1e56f18013290f79535b68c4fa78d115b8"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/biome.log",
+      "archive": "instagram-runtime-main-adoption-01/biome.log",
+      "rawBytes": 16240,
+      "rawSha256": "48f974959a1c313003d4caf345787a6c65621aa52b6b03e8ac09051e4032000c",
+      "archiveSha256": "48f974959a1c313003d4caf345787a6c65621aa52b6b03e8ac09051e4032000c"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/checks-first/biome-result.json",
+      "archive": "instagram-runtime-main-adoption-01/checks-first/biome-result.json",
+      "rawBytes": 5449,
+      "rawSha256": "e23eefce2c7086bfa12e3162ed78fa1da9a9e310c57bb9cb14e55cadcb704816",
+      "archiveSha256": "e23eefce2c7086bfa12e3162ed78fa1da9a9e310c57bb9cb14e55cadcb704816"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/checks-first/biome.log",
+      "archive": "instagram-runtime-main-adoption-01/checks-first/biome.log",
+      "rawBytes": 24198,
+      "rawSha256": "de77c26027937e833fb8353ad7cf26a33df90a08ef82d18cc44b63c2689af312",
+      "archiveSha256": "de77c26027937e833fb8353ad7cf26a33df90a08ef82d18cc44b63c2689af312"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/checks-first/checks-result.json",
+      "archive": "instagram-runtime-main-adoption-01/checks-first/checks-result.json",
+      "rawBytes": 238,
+      "rawSha256": "f7702527202e36f56a5f097c1d69ee292129281aac9183e822b5e9eeacc5642a",
+      "archiveSha256": "f7702527202e36f56a5f097c1d69ee292129281aac9183e822b5e9eeacc5642a"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/checks-first/focused-portable-result.json",
+      "archive": "instagram-runtime-main-adoption-01/checks-first/focused-portable-result.json",
+      "rawBytes": 794,
+      "rawSha256": "f636f884bd8ff8ca149d14953def2bef56890009cffc13d2be175b84b428b358",
+      "archiveSha256": "f636f884bd8ff8ca149d14953def2bef56890009cffc13d2be175b84b428b358"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/checks-first/focused-portable.log",
+      "archive": "instagram-runtime-main-adoption-01/checks-first/focused-portable.log",
+      "rawBytes": 250,
+      "rawSha256": "d6a97b0efab5afb1454c33ff462ee9ea03852acb6efbc6794a444fb821b48f2f",
+      "archiveSha256": "d6a97b0efab5afb1454c33ff462ee9ea03852acb6efbc6794a444fb821b48f2f"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/checks-first/source-after-checks.json",
+      "archive": "instagram-runtime-main-adoption-01/checks-first/source-after-checks.json",
+      "rawBytes": 14505,
+      "rawSha256": "5ac3687da646660378f048f9f727cbeb846d2f1f6e990866fb684d2673884c00",
+      "archiveSha256": "5ac3687da646660378f048f9f727cbeb846d2f1f6e990866fb684d2673884c00"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/checks-first/source-before-checks.json",
+      "archive": "instagram-runtime-main-adoption-01/checks-first/source-before-checks.json",
+      "rawBytes": 14505,
+      "rawSha256": "5ac3687da646660378f048f9f727cbeb846d2f1f6e990866fb684d2673884c00",
+      "archiveSha256": "5ac3687da646660378f048f9f727cbeb846d2f1f6e990866fb684d2673884c00"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/checks-first/typecheck-result.json",
+      "archive": "instagram-runtime-main-adoption-01/checks-first/typecheck-result.json",
+      "rawBytes": 142,
+      "rawSha256": "3fa813100b394d092c0817a17b679d4cf2b16b18ad2a33bc19fa44938e1a274e",
+      "archiveSha256": "3fa813100b394d092c0817a17b679d4cf2b16b18ad2a33bc19fa44938e1a274e"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/checks-first/typecheck.log",
+      "archive": "instagram-runtime-main-adoption-01/checks-first/typecheck.log",
+      "rawBytes": 463,
+      "rawSha256": "af25fb46c27dce59352dc94c9093d5348405ad1972f69200d4ef6892e9662c68",
+      "archiveSha256": "af25fb46c27dce59352dc94c9093d5348405ad1972f69200d4ef6892e9662c68"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/checks-result.json",
+      "archive": "instagram-runtime-main-adoption-01/checks-result.json",
+      "rawBytes": 238,
+      "rawSha256": "a44ab56582c230d7daaafa25e65ac30319d9483ecaef024bb89574e5c3675be9",
+      "archiveSha256": "a44ab56582c230d7daaafa25e65ac30319d9483ecaef024bb89574e5c3675be9"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/compare-runtime-ast.cjs",
+      "archive": "instagram-runtime-main-adoption-01/compare-runtime-ast.cjs",
+      "rawBytes": 2947,
+      "rawSha256": "d5064419155b0f3fb92f3d7f2692b84337b17c46a9d52ce56541ca3105129c83",
+      "archiveSha256": "d5064419155b0f3fb92f3d7f2692b84337b17c46a9d52ce56541ca3105129c83"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/instagram-evidence/route.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/instagram-evidence/route.ts",
+      "rawBytes": 961,
+      "rawSha256": "653b20857a261a803265e76abc7fc540302d4633412594100a580eeaa73193bf",
+      "archiveSha256": "653b20857a261a803265e76abc7fc540302d4633412594100a580eeaa73193bf"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/instagram-copy/approval/route.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/instagram-copy/approval/route.ts",
+      "rawBytes": 257,
+      "rawSha256": "c44cad8a0483bf81dae25609bda813bdb963ff22cd857ba7ce565cbb534441fd",
+      "archiveSha256": "c44cad8a0483bf81dae25609bda813bdb963ff22cd857ba7ce565cbb534441fd"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/instagram-copy/route.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/instagram-copy/route.ts",
+      "rawBytes": 204,
+      "rawSha256": "504998f8aba8aeaf611b48ffbad0a6771b2b0bd9f5cf9a4f9a2720cd2c7d9b3a",
+      "archiveSha256": "504998f8aba8aeaf611b48ffbad0a6771b2b0bd9f5cf9a4f9a2720cd2c7d9b3a"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/billing/application/pilot-publishing-post-contract.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/billing/application/pilot-publishing-post-contract.ts",
+      "rawBytes": 1705,
+      "rawSha256": "bd6e0ffbfe2ea4c7d9c831b194aff06b82dd93e8b0550fb223581316fc0422c5",
+      "archiveSha256": "bd6e0ffbfe2ea4c7d9c831b194aff06b82dd93e8b0550fb223581316fc0422c5"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/billing/infrastructure/pilot-publishing-post-runtime.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/billing/infrastructure/pilot-publishing-post-runtime.ts",
+      "rawBytes": 11958,
+      "rawSha256": "ef5b0c540bfb1c8fd1fc015e918379ff5f400f10874f40536f687e2a3228458a",
+      "archiveSha256": "ef5b0c540bfb1c8fd1fc015e918379ff5f400f10874f40536f687e2a3228458a"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/application/instagram-provider-fetch-contract.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/application/instagram-provider-fetch-contract.ts",
+      "rawBytes": 1691,
+      "rawSha256": "6ce2717445988521b42bbd9aabf647348686cadfda1feec692edd161a56fffdf",
+      "archiveSha256": "6ce2717445988521b42bbd9aabf647348686cadfda1feec692edd161a56fffdf"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-copy-approval.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-copy-approval.ts",
+      "rawBytes": 12978,
+      "rawSha256": "1c1f46213f6e0493efa967872cf1d22fb5919cf3821b311c2012c33098ee209b",
+      "archiveSha256": "1c1f46213f6e0493efa967872cf1d22fb5919cf3821b311c2012c33098ee209b"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-copy-budget.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-copy-budget.ts",
+      "rawBytes": 3638,
+      "rawSha256": "4fa21f65f5dc5654853f59b40940fefa66656b790ce3fe198b32400335a9c02f",
+      "archiveSha256": "4fa21f65f5dc5654853f59b40940fefa66656b790ce3fe198b32400335a9c02f"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-copy-identity.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-copy-identity.ts",
+      "rawBytes": 2433,
+      "rawSha256": "fa73c3f479c663a826187034394901df2d017eb09e54b1596606336245bd33eb",
+      "archiveSha256": "fa73c3f479c663a826187034394901df2d017eb09e54b1596606336245bd33eb"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-copy-parent.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-copy-parent.ts",
+      "rawBytes": 2682,
+      "rawSha256": "d3dc504016f36d826e9dbb56e339f2eddda87b1e18f87fd7785ac1cda5a9ec99",
+      "archiveSha256": "d3dc504016f36d826e9dbb56e339f2eddda87b1e18f87fd7785ac1cda5a9ec99"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-copy-upload.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-copy-upload.ts",
+      "rawBytes": 5448,
+      "rawSha256": "6508217a7719a6ae06ca6a217f5ee864fe2a6f4c35ad37a18dcde8a3c735fa2c",
+      "archiveSha256": "6508217a7719a6ae06ca6a217f5ee864fe2a6f4c35ad37a18dcde8a3c735fa2c"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-copy.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-copy.ts",
+      "rawBytes": 26623,
+      "rawSha256": "52deed616a6b962f14bf6b8bbbbf84e4021a76ef3c5adf00b2f757820983358c",
+      "archiveSha256": "52deed616a6b962f14bf6b8bbbbf84e4021a76ef3c5adf00b2f757820983358c"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-derived-distribution.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-derived-distribution.ts",
+      "rawBytes": 21089,
+      "rawSha256": "190f32cf6c4fc4e9c7f84b9e312badd40dc84d74976e5a1d2515c70c842d16c3",
+      "archiveSha256": "190f32cf6c4fc4e9c7f84b9e312badd40dc84d74976e5a1d2515c70c842d16c3"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-distribution-media.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-distribution-media.ts",
+      "rawBytes": 3159,
+      "rawSha256": "9c4055e2d097c64d6752a8c3a50bd3d177f3dff5260a90d986a4195dd439b5e3",
+      "archiveSha256": "9c4055e2d097c64d6752a8c3a50bd3d177f3dff5260a90d986a4195dd439b5e3"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-authorization.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-authorization.ts",
+      "rawBytes": 8271,
+      "rawSha256": "1c58b7a7d87b767fc3d4715195ef46bd8a809de65571f6678f94ad83cf6e12ec",
+      "archiveSha256": "1c58b7a7d87b767fc3d4715195ef46bd8a809de65571f6678f94ad83cf6e12ec"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-configuration.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-configuration.ts",
+      "rawBytes": 1378,
+      "rawSha256": "1cfe45dedec5f447151d180f375ae3af73f9631affe73aec883494eb53169a9b",
+      "archiveSha256": "1cfe45dedec5f447151d180f375ae3af73f9631affe73aec883494eb53169a9b"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-media.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-media.ts",
+      "rawBytes": 5489,
+      "rawSha256": "c9c786d6c2b1eb4e5f6b30148ad1096133961ad5693bef6a5e6a97e2647f9dd5",
+      "archiveSha256": "c9c786d6c2b1eb4e5f6b30148ad1096133961ad5693bef6a5e6a97e2647f9dd5"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-runtime.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-runtime.ts",
+      "rawBytes": 5599,
+      "rawSha256": "6a44e9be8286613696408c1627a066181ecb40534eacf6457a2954c54b6f14fd",
+      "archiveSha256": "6a44e9be8286613696408c1627a066181ecb40534eacf6457a2954c54b6f14fd"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-token.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-token.ts",
+      "rawBytes": 8538,
+      "rawSha256": "344667503fc33db652db84600084381ef9632846c139f46b18984232696d371f",
+      "archiveSha256": "344667503fc33db652db84600084381ef9632846c139f46b18984232696d371f"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/media/app-media-recovery-sql.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/media/app-media-recovery-sql.ts",
+      "rawBytes": 26101,
+      "rawSha256": "34f5a695792f1326fa6b25203c0e05018e246d51714aedf04f9fb1d88dc92ff9",
+      "archiveSha256": "34f5a695792f1326fa6b25203c0e05018e246d51714aedf04f9fb1d88dc92ff9"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/media/instagram-normalizer.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/media/instagram-normalizer.ts",
+      "rawBytes": 13477,
+      "rawSha256": "8b9b33f25f92558e0f71ac96741d24c6c4d52fa8f9bd4fc2845a156d9be84e30",
+      "archiveSha256": "8b9b33f25f92558e0f71ac96741d24c6c4d52fa8f9bd4fc2845a156d9be84e30"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/media/r2-private-storage.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/media/r2-private-storage.ts",
+      "rawBytes": 668,
+      "rawSha256": "6c6ca549aa6fc2c7519799ea646819ef44d6932c68a881056cc1dae2753a2567",
+      "archiveSha256": "6c6ca549aa6fc2c7519799ea646819ef44d6932c68a881056cc1dae2753a2567"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/media/s3-private-storage.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/media/s3-private-storage.ts",
+      "rawBytes": 48955,
+      "rawSha256": "5edca5bf1e7062959b404d382f556a4a9aa05d72a17641d307291915e4daf70a",
+      "archiveSha256": "5edca5bf1e7062959b404d382f556a4a9aa05d72a17641d307291915e4daf70a"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/postgres-creative-repository.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/postgres-creative-repository.ts",
+      "rawBytes": 17821,
+      "rawSha256": "971d0efd2bc930aadfcd7bf9ecfc80a9a987f959342b7bfe05bf8975e1ce92dd",
+      "archiveSha256": "971d0efd2bc930aadfcd7bf9ecfc80a9a987f959342b7bfe05bf8975e1ce92dd"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/provider-fetch-runtime.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/provider-fetch-runtime.ts",
+      "rawBytes": 6591,
+      "rawSha256": "0368e64cb9baed72d33d31580995c80afaf9f3e0f1f88f9ec3da7754a889fcdb",
+      "archiveSha256": "0368e64cb9baed72d33d31580995c80afaf9f3e0f1f88f9ec3da7754a889fcdb"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/instagram-evidence-view.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/instagram-evidence-view.ts",
+      "rawBytes": 973,
+      "rawSha256": "315011b7d1d3859fb55b17624eeea3d06544cf5e357874a16f3480d05e3eba0b",
+      "archiveSha256": "315011b7d1d3859fb55b17624eeea3d06544cf5e357874a16f3480d05e3eba0b"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts",
+      "rawBytes": 4204,
+      "rawSha256": "2160d0a16eccb38cb273c7dba07cf42aea4b3b0147ada67f31f51c05dc0df3f0",
+      "archiveSha256": "2160d0a16eccb38cb273c7dba07cf42aea4b3b0147ada67f31f51c05dc0df3f0"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/instagram-publication-contract.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/instagram-publication-contract.ts",
+      "rawBytes": 5111,
+      "rawSha256": "17d5b1778c92b5e4414a53c9f63880f3531c3d18ba7974d3df22eb62dd34ef9c",
+      "archiveSha256": "17d5b1778c92b5e4414a53c9f63880f3531c3d18ba7974d3df22eb62dd34ef9c"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/instagram-review-contract.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/instagram-review-contract.ts",
+      "rawBytes": 3077,
+      "rawSha256": "ef804d43ee01a40e1bf959cb502d7c7ff762980c46be82b4173a92077f19da17",
+      "archiveSha256": "ef804d43ee01a40e1bf959cb502d7c7ff762980c46be82b4173a92077f19da17"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/instagram-worker-budget.test.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/instagram-worker-budget.test.ts",
+      "rawBytes": 2109,
+      "rawSha256": "8a1fe8b7fea24b52a73aceb33a42adb0b172c1ac1ee4104075f153c1a742d6ae",
+      "archiveSha256": "8a1fe8b7fea24b52a73aceb33a42adb0b172c1ac1ee4104075f153c1a742d6ae"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/pilot-publication-contract.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/pilot-publication-contract.ts",
+      "rawBytes": 3708,
+      "rawSha256": "a22f92dbd8da946d679c5cc3629a5620dbe220bd13eb8ba115f803630fa534e2",
+      "archiveSha256": "a22f92dbd8da946d679c5cc3629a5620dbe220bd13eb8ba115f803630fa534e2"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/pilot-publication-worker.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/pilot-publication-worker.ts",
+      "rawBytes": 2431,
+      "rawSha256": "af30d12732e4d13b9ac17e45f20d577f1e2cc009b2e32f23717d6d312c1714d3",
+      "archiveSha256": "af30d12732e4d13b9ac17e45f20d577f1e2cc009b2e32f23717d6d312c1714d3"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/placement-editor-contract.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/placement-editor-contract.ts",
+      "rawBytes": 1372,
+      "rawSha256": "3c99b9410e3c8d2c12a3016a8373471444411f8866c832d0c208befa99ebe087",
+      "archiveSha256": "3c99b9410e3c8d2c12a3016a8373471444411f8866c832d0c208befa99ebe087"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/scheduling.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/scheduling.ts",
+      "rawBytes": 50414,
+      "rawSha256": "203f94e6eab0715725157552961222bc8d228361e760b68fdba28450d4a5425f",
+      "archiveSha256": "203f94e6eab0715725157552961222bc8d228361e760b68fdba28450d4a5425f"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/instagram-copy-review.test.tsx",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/instagram-copy-review.test.tsx",
+      "rawBytes": 24800,
+      "rawSha256": "97b327d12e6e407efef8fb277a23a23883e971dc408549132d5fd338fe8e13e9",
+      "archiveSha256": "97b327d12e6e407efef8fb277a23a23883e971dc408549132d5fd338fe8e13e9"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/instagram-copy-review.tsx",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/instagram-copy-review.tsx",
+      "rawBytes": 14395,
+      "rawSha256": "650622af908cab157c910948270fc2894f41108d78a50ebd6599a3dab6062871",
+      "archiveSha256": "650622af908cab157c910948270fc2894f41108d78a50ebd6599a3dab6062871"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/instagram-original-evidence.tsx",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/instagram-original-evidence.tsx",
+      "rawBytes": 4038,
+      "rawSha256": "99330d1657132002a4347d21e42fc66cad943169b2768b9fe1a08357be94fde6",
+      "archiveSha256": "99330d1657132002a4347d21e42fc66cad943169b2768b9fe1a08357be94fde6"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/instagram-schedule.test.tsx",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/instagram-schedule.test.tsx",
+      "rawBytes": 10426,
+      "rawSha256": "76d23a717ef8101769ae073498ae7c932d80580f27e53dd82d2735d8c35442bd",
+      "archiveSha256": "76d23a717ef8101769ae073498ae7c932d80580f27e53dd82d2735d8c35442bd"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/placement-editor.tsx",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/placement-editor.tsx",
+      "rawBytes": 17637,
+      "rawSha256": "6aaf2fa2c4eb6c1740290d0d8047b8ea4bb72e8db1e40b5162e10075bd0124e3",
+      "archiveSha256": "6aaf2fa2c4eb6c1740290d0d8047b8ea4bb72e8db1e40b5162e10075bd0124e3"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/publication-delivery.tsx",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/publication-delivery.tsx",
+      "rawBytes": 8669,
+      "rawSha256": "c5150eff707e35aa58c37c4c048c02a858cdc79fa51bb8d5f31eb4c40db96e5d",
+      "archiveSha256": "c5150eff707e35aa58c37c4c048c02a858cdc79fa51bb8d5f31eb4c40db96e5d"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/schedule-placement.tsx",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/schedule-placement.tsx",
+      "rawBytes": 38948,
+      "rawSha256": "cbb9b9c2b442e999efb4aa94d85a1120631bfc90b093d665c611c6e9542bceeb",
+      "archiveSha256": "cbb9b9c2b442e999efb4aa94d85a1120631bfc90b093d665c611c6e9542bceeb"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/composition.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/composition.ts",
+      "rawBytes": 22350,
+      "rawSha256": "7e7a1add7a85e60a40ea44ffa9811e363cb763fea21ba30d80b230f65a4b496b",
+      "archiveSha256": "7e7a1add7a85e60a40ea44ffa9811e363cb763fea21ba30d80b230f65a4b496b"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-evidence-read.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-evidence-read.ts",
+      "rawBytes": 4868,
+      "rawSha256": "d540c5e447a9942b78834a72399cb8e737416ff3c770f4a14d6329f147759050",
+      "archiveSha256": "d540c5e447a9942b78834a72399cb8e737416ff3c770f4a14d6329f147759050"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-publication-authority.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-publication-authority.ts",
+      "rawBytes": 53147,
+      "rawSha256": "6b42d8ac539f0e3f4091a493bb70d5acd0e962b0e2b8feadbfae9c435d769231",
+      "archiveSha256": "6b42d8ac539f0e3f4091a493bb70d5acd0e962b0e2b8feadbfae9c435d769231"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-publication-candidate.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-publication-candidate.ts",
+      "rawBytes": 16325,
+      "rawSha256": "a186054291b4c7377f81d5d9bfbe0c73686d0726b8bae86069ee5ca740026adf",
+      "archiveSha256": "a186054291b4c7377f81d5d9bfbe0c73686d0726b8bae86069ee5ca740026adf"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-publication-configuration.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-publication-configuration.ts",
+      "rawBytes": 1303,
+      "rawSha256": "4da747697f9ed7559e7feb36aefd2a171b37d285c4ce926d39ee6b8bdb0bcc88",
+      "archiveSha256": "4da747697f9ed7559e7feb36aefd2a171b37d285c4ce926d39ee6b8bdb0bcc88"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts",
+      "rawBytes": 6011,
+      "rawSha256": "8713fafb861b7a6b7faf4dbd4c927adf8023fb4140f4e7de84bbd3091696caa0",
+      "archiveSha256": "8713fafb861b7a6b7faf4dbd4c927adf8023fb4140f4e7de84bbd3091696caa0"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.ts",
+      "rawBytes": 18149,
+      "rawSha256": "7651a7c0cda50c27312bd2ff87ae8352e9bf172645ac4e2cc46f3b910750896a",
+      "archiveSha256": "7651a7c0cda50c27312bd2ff87ae8352e9bf172645ac4e2cc46f3b910750896a"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-publication-types.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-publication-types.ts",
+      "rawBytes": 1470,
+      "rawSha256": "a29ad39f3be8bd99fc9e35933a6876e5deaee006617340a1bdfde43b9ce47f25",
+      "archiveSha256": "a29ad39f3be8bd99fc9e35933a6876e5deaee006617340a1bdfde43b9ce47f25"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts",
+      "rawBytes": 4386,
+      "rawSha256": "defea7fd3276b5639da89a3c27c2b77850bfc3c0282865251851a7520ffffa99",
+      "archiveSha256": "defea7fd3276b5639da89a3c27c2b77850bfc3c0282865251851a7520ffffa99"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts",
+      "rawBytes": 29862,
+      "rawSha256": "23fc4b55d26bccce01306e5e737d95f6ef57d07aca941e9de3f21e1f7f3f3306",
+      "archiveSha256": "23fc4b55d26bccce01306e5e737d95f6ef57d07aca941e9de3f21e1f7f3f3306"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-review-material.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-review-material.ts",
+      "rawBytes": 4562,
+      "rawSha256": "ba5d642c40daaedcbffe09800f02afc42ff821f7652c0c909fbd9936e5ee09f8",
+      "archiveSha256": "ba5d642c40daaedcbffe09800f02afc42ff821f7652c0c909fbd9936e5ee09f8"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-review-repository.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-review-repository.ts",
+      "rawBytes": 15668,
+      "rawSha256": "7531a2089b0ec8dbf70db593ccb8876dcfb9664884fd32c5e22c1c9871778180",
+      "archiveSha256": "7531a2089b0ec8dbf70db593ccb8876dcfb9664884fd32c5e22c1c9871778180"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-review-session.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-review-session.ts",
+      "rawBytes": 1377,
+      "rawSha256": "d15a58dea5fd281a05d2c5d9bc9d5be2c822286212a74a78f1ea01e85ed15fbd",
+      "archiveSha256": "d15a58dea5fd281a05d2c5d9bc9d5be2c822286212a74a78f1ea01e85ed15fbd"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-worker-transaction.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-worker-transaction.ts",
+      "rawBytes": 3249,
+      "rawSha256": "09e11fb7bb11c8b48fc4365f553f48a7dfefc845a71527f3c08f54afa0549405",
+      "archiveSha256": "09e11fb7bb11c8b48fc4365f553f48a7dfefc845a71527f3c08f54afa0549405"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/pilot-publication-admission.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/pilot-publication-admission.ts",
+      "rawBytes": 6329,
+      "rawSha256": "2ed29b73364f9494fa3177eb72d1388aca39e168b241414723c3a1e15b4eaee0",
+      "archiveSha256": "2ed29b73364f9494fa3177eb72d1388aca39e168b241414723c3a1e15b4eaee0"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/pilot-publication-cancellation.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/pilot-publication-cancellation.ts",
+      "rawBytes": 6303,
+      "rawSha256": "565af28635b0b8765482873d014be4b1494e64b9c03e1bfcfcf66d5f9fe93815",
+      "archiveSha256": "565af28635b0b8765482873d014be4b1494e64b9c03e1bfcfcf66d5f9fe93815"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts",
+      "rawBytes": 7931,
+      "rawSha256": "27e62d7e4ebcb353186a6309d6d47c90ae6e9b09d755ea50fb2d15f040a56074",
+      "archiveSha256": "27e62d7e4ebcb353186a6309d6d47c90ae6e9b09d755ea50fb2d15f040a56074"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/pilot-publication-recovery.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/pilot-publication-recovery.ts",
+      "rawBytes": 14816,
+      "rawSha256": "74b4f0d034f7d1ea5a85abb84a8cfc5b26c88bb0c3fa3180c1f0311b91f45553",
+      "archiveSha256": "74b4f0d034f7d1ea5a85abb84a8cfc5b26c88bb0c3fa3180c1f0311b91f45553"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts",
+      "rawBytes": 4303,
+      "rawSha256": "e22f1766915f3a234b68a9c1eea6a5ff70506099e14c3a03def9558f5cc75eff",
+      "archiveSha256": "e22f1766915f3a234b68a9c1eea6a5ff70506099e14c3a03def9558f5cc75eff"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/pilot-publication-runtime.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/pilot-publication-runtime.ts",
+      "rawBytes": 28888,
+      "rawSha256": "3bc56b30425c0567817e180c8af129db43af150b2518300904cc753b7b72a299",
+      "archiveSha256": "3bc56b30425c0567817e180c8af129db43af150b2518300904cc753b7b72a299"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/placement-editor-read.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/placement-editor-read.ts",
+      "rawBytes": 9647,
+      "rawSha256": "29606f1267a20fc97779e45c01ad4644fdb4127bc372a631b5679a936ca91042",
+      "archiveSha256": "29606f1267a20fc97779e45c01ad4644fdb4127bc372a631b5679a936ca91042"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/providers/instagram-response.test.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/providers/instagram-response.test.ts",
+      "rawBytes": 1553,
+      "rawSha256": "ee6c5bf3293e290a2767e12c1ba680eb8229da80bca4d2e9f21ab1802ca85c92",
+      "archiveSha256": "ee6c5bf3293e290a2767e12c1ba680eb8229da80bca4d2e9f21ab1802ca85c92"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/providers/instagram-response.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/providers/instagram-response.ts",
+      "rawBytes": 1776,
+      "rawSha256": "4c7543346f8fe3cc2414af7c953623220c8a11fe771da3ec83baaf422014f790",
+      "archiveSha256": "4c7543346f8fe3cc2414af7c953623220c8a11fe771da3ec83baaf422014f790"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts",
+      "rawBytes": 6044,
+      "rawSha256": "1cdf6415bc06691ee4d51abfeb7892861703aea3c1c4cb87d800dcd31595ee53",
+      "archiveSha256": "1cdf6415bc06691ee4d51abfeb7892861703aea3c1c4cb87d800dcd31595ee53"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.ts",
+      "rawBytes": 8030,
+      "rawSha256": "875002af01f8d90febc063890be306dd95041a0f78e8adb332b85a9e8c607234",
+      "archiveSha256": "875002af01f8d90febc063890be306dd95041a0f78e8adb332b85a9e8c607234"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/publication-cardinality.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/publication-cardinality.ts",
+      "rawBytes": 3809,
+      "rawSha256": "f438c970c791bb968b358d103e8ad55f1b315a08ee27349a21aadc185ddcb193",
+      "archiveSha256": "f438c970c791bb968b358d103e8ad55f1b315a08ee27349a21aadc185ddcb193"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/presentation/instagram-review-response.test.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/presentation/instagram-review-response.test.ts",
+      "rawBytes": 1634,
+      "rawSha256": "ad0993a6a8e573cd154f771a119c8ecf77b016312695c678e596994f14d6e5b1",
+      "archiveSha256": "ad0993a6a8e573cd154f771a119c8ecf77b016312695c678e596994f14d6e5b1"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/presentation/instagram-review-response.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/presentation/instagram-review-response.ts",
+      "rawBytes": 1371,
+      "rawSha256": "48e2b47424180734a2c5754a90b7bafba134efad7b8776deb2be1ffd3e5b4fd2",
+      "archiveSha256": "48e2b47424180734a2c5754a90b7bafba134efad7b8776deb2be1ffd3e5b4fd2"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/presentation/scheduling-handlers.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/presentation/scheduling-handlers.ts",
+      "rawBytes": 4580,
+      "rawSha256": "c6029c9f8772a2e93ae3d5cd331769c6f703908b4b8264abe28e05df8e397d40",
+      "archiveSha256": "c6029c9f8772a2e93ae3d5cd331769c6f703908b4b8264abe28e05df8e397d40"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/scheduling-composition.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/scheduling-composition.ts",
+      "rawBytes": 20234,
+      "rawSha256": "0125789f998b99b8cf305d64594d80bfd37b2851022e3b5034fcdde0bceecede",
+      "archiveSha256": "0125789f998b99b8cf305d64594d80bfd37b2851022e3b5034fcdde0bceecede"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/scheduling-contracts.ts",
+      "archive": "instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/scheduling-contracts.ts",
+      "rawBytes": 2633,
+      "rawSha256": "6fabbb4b2a928af7888e37d2400f4fc9acbc0a864ff6c4767083a9ae9e230544",
+      "archiveSha256": "6fabbb4b2a928af7888e37d2400f4fc9acbc0a864ff6c4767083a9ae9e230544"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/focused-portable-result.json",
+      "archive": "instagram-runtime-main-adoption-01/focused-portable-result.json",
+      "rawBytes": 794,
+      "rawSha256": "f636f884bd8ff8ca149d14953def2bef56890009cffc13d2be175b84b428b358",
+      "archiveSha256": "f636f884bd8ff8ca149d14953def2bef56890009cffc13d2be175b84b428b358"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/focused-portable.log",
+      "archive": "instagram-runtime-main-adoption-01/focused-portable.log",
+      "rawBytes": 250,
+      "rawSha256": "4844951e1d6550fed1e8e79335095a5886c782fb6b5ff68982b6e5015830d75a",
+      "archiveSha256": "4844951e1d6550fed1e8e79335095a5886c782fb6b5ff68982b6e5015830d75a"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/format-runtime-ast-comparison.json",
+      "archive": "instagram-runtime-main-adoption-01/format-runtime-ast-comparison.json",
+      "rawBytes": 23364,
+      "rawSha256": "5ba20a8ce93c84cbfb61add27a0bf5c3f1b58ed7497f70925a507a5170d1c78c",
+      "archiveSha256": "5ba20a8ce93c84cbfb61add27a0bf5c3f1b58ed7497f70925a507a5170d1c78c"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/format.log",
+      "archive": "instagram-runtime-main-adoption-01/format.log",
+      "rawBytes": 43,
+      "rawSha256": "505c623fba488e72da0d1f7eabe920824bd93b51703a65f0879ad803fdcb339a",
+      "archiveSha256": "505c623fba488e72da0d1f7eabe920824bd93b51703a65f0879ad803fdcb339a"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/native-test-adoption.json",
+      "archive": "instagram-runtime-main-adoption-01/native-test-adoption.json",
+      "rawBytes": 11026,
+      "rawSha256": "98fbedee94e03cf653fc1109a8d38dd8b25e73f90b08e3c8e92b1fa0a172a103",
+      "archiveSha256": "98fbedee94e03cf653fc1109a8d38dd8b25e73f90b08e3c8e92b1fa0a172a103"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/organize-imports.log",
+      "archive": "instagram-runtime-main-adoption-01/organize-imports.log",
+      "rawBytes": 42,
+      "rawSha256": "2e3d6564b3eea7031223b94f2c2856be1ffce6b122016bf121cda60db4e4df0b",
+      "archiveSha256": "2e3d6564b3eea7031223b94f2c2856be1ffce6b122016bf121cda60db4e4df0b"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/source-adoption.json",
+      "archive": "instagram-runtime-main-adoption-01/source-adoption.json",
+      "rawBytes": 34450,
+      "rawSha256": "695bccb79c123efeddc14e23d4959c84efa6938462962fdb7dbfb5a09a4917fe",
+      "archiveSha256": "695bccb79c123efeddc14e23d4959c84efa6938462962fdb7dbfb5a09a4917fe"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/source-after-checks.json",
+      "archive": "instagram-runtime-main-adoption-01/source-after-checks.json",
+      "rawBytes": 14505,
+      "rawSha256": "3832f57f0cc0dcfb883ab547ed3797855e315a96162ce635c5455092f685abda",
+      "archiveSha256": "3832f57f0cc0dcfb883ab547ed3797855e315a96162ce635c5455092f685abda"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/source-before-checks.json",
+      "archive": "instagram-runtime-main-adoption-01/source-before-checks.json",
+      "rawBytes": 14505,
+      "rawSha256": "3832f57f0cc0dcfb883ab547ed3797855e315a96162ce635c5455092f685abda",
+      "archiveSha256": "3832f57f0cc0dcfb883ab547ed3797855e315a96162ce635c5455092f685abda"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/typecheck-result.json",
+      "archive": "instagram-runtime-main-adoption-01/typecheck-result.json",
+      "rawBytes": 142,
+      "rawSha256": "3fa813100b394d092c0817a17b679d4cf2b16b18ad2a33bc19fa44938e1a274e",
+      "archiveSha256": "3fa813100b394d092c0817a17b679d4cf2b16b18ad2a33bc19fa44938e1a274e"
+    },
+    {
+      "source": "evidence/instagram-runtime-main-adoption-01/typecheck.log",
+      "archive": "instagram-runtime-main-adoption-01/typecheck.log",
+      "rawBytes": 463,
+      "rawSha256": "af25fb46c27dce59352dc94c9093d5348405ad1972f69200d4ef6892e9662c68",
+      "archiveSha256": "af25fb46c27dce59352dc94c9093d5348405ad1972f69200d4ef6892e9662c68"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/after/app-media-recovery-sql.test.ts",
+      "archive": "creative-v3-recovery-compatibility/after/app-media-recovery-sql.test.ts",
+      "rawBytes": 9025,
+      "rawSha256": "255bfe44c0c4297efcc335238b7cf5ca1865d3e9cd14dc91c6a3f62881826e76",
+      "archiveSha256": "255bfe44c0c4297efcc335238b7cf5ca1865d3e9cd14dc91c6a3f62881826e76"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/after/app-media-recovery-sql.ts",
+      "archive": "creative-v3-recovery-compatibility/after/app-media-recovery-sql.ts",
+      "rawBytes": 26226,
+      "rawSha256": "a7f5e0bcd3a1f080c1e4d2b2fc49b7393b2f163764829a3dcf29018e8dfcef04",
+      "archiveSha256": "a7f5e0bcd3a1f080c1e4d2b2fc49b7393b2f163764829a3dcf29018e8dfcef04"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/after/media-effects-persistence.test.ts",
+      "archive": "creative-v3-recovery-compatibility/after/media-effects-persistence.test.ts",
+      "rawBytes": 11878,
+      "rawSha256": "2370a41f48db34e5c57c6a1a0bff6dd264a5f2c7c913d293e3a52189eb277b84",
+      "archiveSha256": "2370a41f48db34e5c57c6a1a0bff6dd264a5f2c7c913d293e3a52189eb277b84"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/after/media-quota-runtime.integration.test.ts",
+      "archive": "creative-v3-recovery-compatibility/after/media-quota-runtime.integration.test.ts",
+      "rawBytes": 69911,
+      "rawSha256": "8ba04065d4f61ff6e05c5397e9aaafdc5f5a207ebe3e6bef66998a642ad8240d",
+      "archiveSha256": "8ba04065d4f61ff6e05c5397e9aaafdc5f5a207ebe3e6bef66998a642ad8240d"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/after/media-recovery.test.ts",
+      "archive": "creative-v3-recovery-compatibility/after/media-recovery.test.ts",
+      "rawBytes": 56699,
+      "rawSha256": "122b2c9e417ce933a9cbdccd4091530039e59732078e449fef2687ea775805e2",
+      "archiveSha256": "122b2c9e417ce933a9cbdccd4091530039e59732078e449fef2687ea775805e2"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/artifact-manifest.json",
+      "archive": "creative-v3-recovery-compatibility/artifact-manifest.json",
+      "rawBytes": 4021,
+      "rawSha256": "0b5a057860f44a4cad2b8888e4bcd82e0d534c78e261088bc1379e1adb5d4be6",
+      "archiveSha256": "0b5a057860f44a4cad2b8888e4bcd82e0d534c78e261088bc1379e1adb5d4be6"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/baseline-new-controls-red.log",
+      "archive": "creative-v3-recovery-compatibility/baseline-new-controls-red.log",
+      "rawBytes": 6805,
+      "rawSha256": "d5beb3ce72ed8a0f630df4603243747239a7a48ee146c92336d1e88b330e6365",
+      "archiveSha256": "d5beb3ce72ed8a0f630df4603243747239a7a48ee146c92336d1e88b330e6365"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/baseline-unit-command.json",
+      "archive": "creative-v3-recovery-compatibility/baseline-unit-command.json",
+      "rawBytes": 366,
+      "rawSha256": "c50ed1ccc1f28fc1b3f595300fa07316bb78e370f4df3feb6e6cdf938ba555fd",
+      "archiveSha256": "c50ed1ccc1f28fc1b3f595300fa07316bb78e370f4df3feb6e6cdf938ba555fd"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/baseline-unit.config.mjs",
+      "archive": "creative-v3-recovery-compatibility/baseline-unit.config.mjs",
+      "rawBytes": 675,
+      "rawSha256": "eaa6c22d3fe3df59b031978c3d090893527b40ba3f11716f3ee206f294cca4c2",
+      "archiveSha256": "eaa6c22d3fe3df59b031978c3d090893527b40ba3f11716f3ee206f294cca4c2"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/before/app-media-recovery-sql.test.ts",
+      "archive": "creative-v3-recovery-compatibility/before/app-media-recovery-sql.test.ts",
+      "rawBytes": 5710,
+      "rawSha256": "4a9ff0bfdeda6a89ea56a0f69ff34778eab6c88c7935d523b6270975189af9bc",
+      "archiveSha256": "4a9ff0bfdeda6a89ea56a0f69ff34778eab6c88c7935d523b6270975189af9bc"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/before/app-media-recovery-sql.ts",
+      "archive": "creative-v3-recovery-compatibility/before/app-media-recovery-sql.ts",
+      "rawBytes": 26101,
+      "rawSha256": "34f5a695792f1326fa6b25203c0e05018e246d51714aedf04f9fb1d88dc92ff9",
+      "archiveSha256": "34f5a695792f1326fa6b25203c0e05018e246d51714aedf04f9fb1d88dc92ff9"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/before/media-effects-persistence.test.ts",
+      "archive": "creative-v3-recovery-compatibility/before/media-effects-persistence.test.ts",
+      "rawBytes": 11878,
+      "rawSha256": "2370a41f48db34e5c57c6a1a0bff6dd264a5f2c7c913d293e3a52189eb277b84",
+      "archiveSha256": "2370a41f48db34e5c57c6a1a0bff6dd264a5f2c7c913d293e3a52189eb277b84"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/before/media-quota-runtime.integration.test.ts",
+      "archive": "creative-v3-recovery-compatibility/before/media-quota-runtime.integration.test.ts",
+      "rawBytes": 69911,
+      "rawSha256": "8ba04065d4f61ff6e05c5397e9aaafdc5f5a207ebe3e6bef66998a642ad8240d",
+      "archiveSha256": "8ba04065d4f61ff6e05c5397e9aaafdc5f5a207ebe3e6bef66998a642ad8240d"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/before/media-recovery.test.ts",
+      "archive": "creative-v3-recovery-compatibility/before/media-recovery.test.ts",
+      "rawBytes": 56699,
+      "rawSha256": "122b2c9e417ce933a9cbdccd4091530039e59732078e449fef2687ea775805e2",
+      "archiveSha256": "122b2c9e417ce933a9cbdccd4091530039e59732078e449fef2687ea775805e2"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/biome-command.json",
+      "archive": "creative-v3-recovery-compatibility/biome-command.json",
+      "rawBytes": 265,
+      "rawSha256": "cc5d3f9b5e066ff2833bdabb56a2972c73b026c9e81868f62c31df7d589a57aa",
+      "archiveSha256": "cc5d3f9b5e066ff2833bdabb56a2972c73b026c9e81868f62c31df7d589a57aa"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/biome-readonly.log",
+      "archive": "creative-v3-recovery-compatibility/biome-readonly.log",
+      "rawBytes": 2507,
+      "rawSha256": "09e929a0f7ba734527fae794c3e3dcfbde5ede4a9c82dda067f9384494fff1ce",
+      "archiveSha256": "09e929a0f7ba734527fae794c3e3dcfbde5ede4a9c82dda067f9384494fff1ce"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/compatibility.diff",
+      "archive": "creative-v3-recovery-compatibility/compatibility.diff",
+      "rawBytes": 6311,
+      "rawSha256": "283b3849f5d16f47599cf11083bf19ab7541ebabb93d91565018bd327ccf416a",
+      "archiveSha256": "283b3849f5d16f47599cf11083bf19ab7541ebabb93d91565018bd327ccf416a"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/first-repair-command.json",
+      "archive": "creative-v3-recovery-compatibility/first-repair-command.json",
+      "rawBytes": 558,
+      "rawSha256": "399322f8e48f5480cdbce1ed2941b95fcef6a9c48164faca1e0f194ef8c86576",
+      "archiveSha256": "399322f8e48f5480cdbce1ed2941b95fcef6a9c48164faca1e0f194ef8c86576"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/first-repair.log",
+      "archive": "creative-v3-recovery-compatibility/first-repair.log",
+      "rawBytes": 12767,
+      "rawSha256": "3909759a01da6b4f9b0129a12d34d688785ae0e46f6932878cd4721871e6c676",
+      "archiveSha256": "3909759a01da6b4f9b0129a12d34d688785ae0e46f6932878cd4721871e6c676"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/format.log",
+      "archive": "creative-v3-recovery-compatibility/format.log",
+      "rawBytes": 2627,
+      "rawSha256": "347b2aaa36e8231bd1f6f04cefbbe7c92febe116415fd84dc0e205f3a77cdb83",
+      "archiveSha256": "347b2aaa36e8231bd1f6f04cefbbe7c92febe116415fd84dc0e205f3a77cdb83"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/green-command.json",
+      "archive": "creative-v3-recovery-compatibility/green-command.json",
+      "rawBytes": 558,
+      "rawSha256": "399322f8e48f5480cdbce1ed2941b95fcef6a9c48164faca1e0f194ef8c86576",
+      "archiveSha256": "399322f8e48f5480cdbce1ed2941b95fcef6a9c48164faca1e0f194ef8c86576"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/green-result.json",
+      "archive": "creative-v3-recovery-compatibility/green-result.json",
+      "rawBytes": 16,
+      "rawSha256": "3e42a2ad3dbeab9d1167d20261ad6305bdea31103ffc09c30f25558345966de2",
+      "archiveSha256": "3e42a2ad3dbeab9d1167d20261ad6305bdea31103ffc09c30f25558345966de2"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/green.log",
+      "archive": "creative-v3-recovery-compatibility/green.log",
+      "rawBytes": 14170,
+      "rawSha256": "02d8c194975ee6719e3810aa2cd1ad9de720434a84b6e176fa85159ffc4ffea7",
+      "archiveSha256": "02d8c194975ee6719e3810aa2cd1ad9de720434a84b6e176fa85159ffc4ffea7"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/receipt.json",
+      "archive": "creative-v3-recovery-compatibility/receipt.json",
+      "rawBytes": 2598,
+      "rawSha256": "413947b036d3928359357e8c6c33e5af852275d290f48100f1f12db8077664a1",
+      "archiveSha256": "413947b036d3928359357e8c6c33e5af852275d290f48100f1f12db8077664a1"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/red-command.json",
+      "archive": "creative-v3-recovery-compatibility/red-command.json",
+      "rawBytes": 558,
+      "rawSha256": "399322f8e48f5480cdbce1ed2941b95fcef6a9c48164faca1e0f194ef8c86576",
+      "archiveSha256": "399322f8e48f5480cdbce1ed2941b95fcef6a9c48164faca1e0f194ef8c86576"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/red-result.json",
+      "archive": "creative-v3-recovery-compatibility/red-result.json",
+      "rawBytes": 16,
+      "rawSha256": "331dd85020eaf7c911e3417ee78f7ff17a0d1257e2a5c310696fc702d1c3f16f",
+      "archiveSha256": "331dd85020eaf7c911e3417ee78f7ff17a0d1257e2a5c310696fc702d1c3f16f"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/red.log",
+      "archive": "creative-v3-recovery-compatibility/red.log",
+      "rawBytes": 19654,
+      "rawSha256": "e640c2f688c0c426a2480e9773a87d3468c37ff8be220738cfe9e7f69c42504c",
+      "archiveSha256": "e640c2f688c0c426a2480e9773a87d3468c37ff8be220738cfe9e7f69c42504c"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/source-after.json",
+      "archive": "creative-v3-recovery-compatibility/source-after.json",
+      "rawBytes": 1042,
+      "rawSha256": "c2235ebcf7b67661bda5d85b028265091e8a4c5017f4dbb8313e37d31cfb2950",
+      "archiveSha256": "c2235ebcf7b67661bda5d85b028265091e8a4c5017f4dbb8313e37d31cfb2950"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/source-before.json",
+      "archive": "creative-v3-recovery-compatibility/source-before.json",
+      "rawBytes": 1042,
+      "rawSha256": "8a0b0f6c55e6f771a7926586d510e67efa1e7773834ef0eb331e0ee964d43e19",
+      "archiveSha256": "8a0b0f6c55e6f771a7926586d510e67efa1e7773834ef0eb331e0ee964d43e19"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/typecheck-command.json",
+      "archive": "creative-v3-recovery-compatibility/typecheck-command.json",
+      "rawBytes": 234,
+      "rawSha256": "af5998a44f8a8aa504cfcd5c107be511174042ab4ed9267c74967700a6579e5a",
+      "archiveSha256": "af5998a44f8a8aa504cfcd5c107be511174042ab4ed9267c74967700a6579e5a"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/typecheck-result.json",
+      "archive": "creative-v3-recovery-compatibility/typecheck-result.json",
+      "rawBytes": 16,
+      "rawSha256": "3e42a2ad3dbeab9d1167d20261ad6305bdea31103ffc09c30f25558345966de2",
+      "archiveSha256": "3e42a2ad3dbeab9d1167d20261ad6305bdea31103ffc09c30f25558345966de2"
+    },
+    {
+      "source": "evidence/creative-v3-recovery-compatibility/typecheck.log",
+      "archive": "creative-v3-recovery-compatibility/typecheck.log",
+      "rawBytes": 0,
+      "rawSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "archiveSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "source": "evidence/instagram-runtime-whole-quality-01/lint.log",
+      "archive": "instagram-runtime-whole-quality-01/lint.log",
+      "rawBytes": 26145,
+      "rawSha256": "b7806798943a8d85d493e5a42f663588633e81cf4061465ff875ec5c2ae1021a",
+      "archiveSha256": "b7806798943a8d85d493e5a42f663588633e81cf4061465ff875ec5c2ae1021a"
+    },
+    {
+      "source": "evidence/instagram-runtime-whole-quality-01/publishing-fixture-focused-first.log",
+      "archive": "instagram-runtime-whole-quality-01/publishing-fixture-focused-first.log",
+      "rawBytes": 67,
+      "rawSha256": "b5aa18ec5c6e2f6c07e777f52ab2369eb274edb86660641a6d4f1cc69ee933b1",
+      "archiveSha256": "b5aa18ec5c6e2f6c07e777f52ab2369eb274edb86660641a6d4f1cc69ee933b1"
+    },
+    {
+      "source": "evidence/instagram-runtime-whole-quality-01/publishing-fixture-focused-green.log",
+      "archive": "instagram-runtime-whole-quality-01/publishing-fixture-focused-green.log",
+      "rawBytes": 249,
+      "rawSha256": "a5d34e1cc769e083ee29a3dfa47c6754fcf0b5f1ed0d66fb1cf8c21811cbfbac",
+      "archiveSha256": "a5d34e1cc769e083ee29a3dfa47c6754fcf0b5f1ed0d66fb1cf8c21811cbfbac"
+    },
+    {
+      "source": "evidence/instagram-runtime-whole-quality-01/publishing-fixture-focused-second.log",
+      "archive": "instagram-runtime-whole-quality-01/publishing-fixture-focused-second.log",
+      "rawBytes": 1153,
+      "rawSha256": "467f1ec9cf74787a58b78a0fbf436919146c1a15e043dadbbea8ec7d372fd0df",
+      "archiveSha256": "467f1ec9cf74787a58b78a0fbf436919146c1a15e043dadbbea8ec7d372fd0df"
+    },
+    {
+      "source": "evidence/instagram-runtime-whole-quality-01/publishing-fixture-partial.json",
+      "archive": "instagram-runtime-whole-quality-01/publishing-fixture-partial.json",
+      "rawBytes": 1983,
+      "rawSha256": "f37997ffe96933b73fb591c6766406506074d98831a35085b738ddde00d423df",
+      "archiveSha256": "f37997ffe96933b73fb591c6766406506074d98831a35085b738ddde00d423df"
+    },
+    {
+      "source": "evidence/instagram-runtime-whole-quality-01/publishing-fixture-production-biome.log",
+      "archive": "instagram-runtime-whole-quality-01/publishing-fixture-production-biome.log",
+      "rawBytes": 42,
+      "rawSha256": "c09468b79a681cf7262b33a862d3dd6dddd4214940d467e089f475ab3f26ca5d",
+      "archiveSha256": "c09468b79a681cf7262b33a862d3dd6dddd4214940d467e089f475ab3f26ca5d"
+    },
+    {
+      "source": "evidence/instagram-runtime-whole-quality-01/publishing-fixture-result.json",
+      "archive": "instagram-runtime-whole-quality-01/publishing-fixture-result.json",
+      "rawBytes": 3397,
+      "rawSha256": "ce338767c60ce13435538c22801446b80d863b50de6295665df1b06e79d34d78",
+      "archiveSha256": "ce338767c60ce13435538c22801446b80d863b50de6295665df1b06e79d34d78"
+    },
+    {
+      "source": "evidence/instagram-runtime-whole-quality-01/run.json",
+      "archive": "instagram-runtime-whole-quality-01/run.json",
+      "rawBytes": 610,
+      "rawSha256": "cbc1b1b63db08b976752cf6c74f88fed4484bd1180f6fa3991b22b782abe8596",
+      "archiveSha256": "cbc1b1b63db08b976752cf6c74f88fed4484bd1180f6fa3991b22b782abe8596"
+    },
+    {
+      "source": "evidence/instagram-runtime-whole-quality-01/source-after.json",
+      "archive": "instagram-runtime-whole-quality-01/source-after.json.gz",
+      "rawBytes": 215125,
+      "rawSha256": "7938abda45c064bb6e3247bad9b597581c479d5c9d2b913ef4c1f7889aa575f2",
+      "archiveSha256": "81144a502753ec794f2c92b16c4c0e8881f04ba8e2d3d6682b0bcf79a2aaa446"
+    },
+    {
+      "source": "evidence/instagram-runtime-whole-quality-01/source-before.json",
+      "archive": "instagram-runtime-whole-quality-01/source-before.json.gz",
+      "rawBytes": 215125,
+      "rawSha256": "7938abda45c064bb6e3247bad9b597581c479d5c9d2b913ef4c1f7889aa575f2",
+      "archiveSha256": "81144a502753ec794f2c92b16c4c0e8881f04ba8e2d3d6682b0bcf79a2aaa446"
+    },
+    {
+      "source": "evidence/instagram-runtime-whole-quality-01/test.log",
+      "archive": "instagram-runtime-whole-quality-01/test.log.gz",
+      "rawBytes": 268736,
+      "rawSha256": "52989457277fdae4dc0705089f7fab5dac29b55df55ac6ab5290792e0da3d419",
+      "archiveSha256": "70c32754d7340c84f3d0ec9c1661e2bc0e44508f1f9ed795215dc486dcbf971f"
+    },
+    {
+      "source": "evidence/instagram-runtime-whole-quality-01/typecheck.log",
+      "archive": "instagram-runtime-whole-quality-01/typecheck.log",
+      "rawBytes": 463,
+      "rawSha256": "af10f8c4e60ff1566ed19608e44d82e7c30dc6870536d23356c05dc909e2ca0e",
+      "archiveSha256": "af10f8c4e60ff1566ed19608e44d82e7c30dc6870536d23356c05dc909e2ca0e"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/approval-precondition.json",
+      "archive": "instagram-browser-main-01/approval-precondition.json",
+      "rawBytes": 723,
+      "rawSha256": "e89633fe9abbc66d27c14645ca6bf1cda42b6938182c31dad3d824a99bbfdf87",
+      "archiveSha256": "e89633fe9abbc66d27c14645ca6bf1cda42b6938182c31dad3d824a99bbfdf87"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/auth-bootstrap.aria.txt",
+      "archive": "instagram-browser-main-01/auth-bootstrap.aria.txt",
+      "rawBytes": 1476,
+      "rawSha256": "5467283a9a92a062ee815b6e1fad6f5cd01051e48f8c37a59462c71e1583fb86",
+      "archiveSha256": "5467283a9a92a062ee815b6e1fad6f5cd01051e48f8c37a59462c71e1583fb86"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/auth-bootstrap.png",
+      "archive": "instagram-browser-main-01/auth-bootstrap.png",
+      "rawBytes": 131021,
+      "rawSha256": "a871a55f8a11180d8416e03f6c6ed2a918b68a2dcf7f5db684d6fd86ecace6c5",
+      "archiveSha256": "a871a55f8a11180d8416e03f6c6ed2a918b68a2dcf7f5db684d6fd86ecace6c5"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/auth-cleanup.json",
+      "archive": "instagram-browser-main-01/auth-cleanup.json",
+      "rawBytes": 96,
+      "rawSha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0",
+      "archiveSha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/authenticated-browser-errors.json",
+      "archive": "instagram-browser-main-01/authenticated-browser-errors.json",
+      "rawBytes": 2,
+      "rawSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "archiveSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/authenticated-empty-home.aria.txt",
+      "archive": "instagram-browser-main-01/authenticated-empty-home.aria.txt",
+      "rawBytes": 1476,
+      "rawSha256": "5467283a9a92a062ee815b6e1fad6f5cd01051e48f8c37a59462c71e1583fb86",
+      "archiveSha256": "5467283a9a92a062ee815b6e1fad6f5cd01051e48f8c37a59462c71e1583fb86"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/authenticated-empty-home.png",
+      "archive": "instagram-browser-main-01/authenticated-empty-home.png",
+      "rawBytes": 131021,
+      "rawSha256": "a871a55f8a11180d8416e03f6c6ed2a918b68a2dcf7f5db684d6fd86ecace6c5",
+      "archiveSha256": "a871a55f8a11180d8416e03f6c6ed2a918b68a2dcf7f5db684d6fd86ecace6c5"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/authenticated-network.json",
+      "archive": "instagram-browser-main-01/authenticated-network.json",
+      "rawBytes": 23027,
+      "rawSha256": "4af8adae58c072a5f0a5c1ab2dad4224297aa24964a708f797a39ed2ff042e19",
+      "archiveSha256": "4af8adae58c072a5f0a5c1ab2dad4224297aa24964a708f797a39ed2ff042e19"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/authenticated-result.json",
+      "archive": "instagram-browser-main-01/authenticated-result.json",
+      "rawBytes": 7691,
+      "rawSha256": "d87fb51831ae29285cab7ad3bd12a0d8fdf0284012006ce99bd1435711a22c55",
+      "archiveSha256": "d87fb51831ae29285cab7ad3bd12a0d8fdf0284012006ce99bd1435711a22c55"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/bootstrap-selected.json",
+      "archive": "instagram-browser-main-01/bootstrap-selected.json",
+      "rawBytes": 374,
+      "rawSha256": "be10ed59401dee3cee765af04846aee6bae68991322ad404b593b4a20bf227e1",
+      "archiveSha256": "be10ed59401dee3cee765af04846aee6bae68991322ad404b593b4a20bf227e1"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/brand-profile-before-review.json",
+      "archive": "instagram-browser-main-01/brand-profile-before-review.json",
+      "rawBytes": 391,
+      "rawSha256": "1daa9a3057685a44ce10e09d559d899e83632f80e72ff611dbeb435064af4249",
+      "archiveSha256": "1daa9a3057685a44ce10e09d559d899e83632f80e72ff611dbeb435064af4249"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/campaign-created.json",
+      "archive": "instagram-browser-main-01/campaign-created.json",
+      "rawBytes": 514,
+      "rawSha256": "e9fbae67ea5a10ca83fad057221a5bb66c9014a622adbdd584ff67dabd6e5709",
+      "archiveSha256": "e9fbae67ea5a10ca83fad057221a5bb66c9014a622adbdd584ff67dabd6e5709"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/campaign-five-angles.json",
+      "archive": "instagram-browser-main-01/campaign-five-angles.json",
+      "rawBytes": 707,
+      "rawSha256": "95ce2cccd1248a610f2bcdd67dbc0e525a5022114c81b4037c04422ffcc418dc",
+      "archiveSha256": "95ce2cccd1248a610f2bcdd67dbc0e525a5022114c81b4037c04422ffcc418dc"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/cleanup.log",
+      "archive": "instagram-browser-main-01/cleanup.log",
+      "rawBytes": 134,
+      "rawSha256": "164bc2839967163b594b90ff4f7abc177cbbdfea93ea487d11597a5956c618cb",
+      "archiveSha256": "164bc2839967163b594b90ff4f7abc177cbbdfea93ea487d11597a5956c618cb"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/controlled-r2-client.mjs.txt",
+      "archive": "instagram-browser-main-01/controlled-r2-client.mjs.txt",
+      "rawBytes": 647,
+      "rawSha256": "c71213b24131664372bac3785f614c7a584a74320e45d7c424b962e490ed9c40",
+      "archiveSha256": "c71213b24131664372bac3785f614c7a584a74320e45d7c424b962e490ed9c40"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/controlled-r2-clients.jsonl",
+      "archive": "instagram-browser-main-01/controlled-r2-clients.jsonl",
+      "rawBytes": 648,
+      "rawSha256": "9dd8488e540b0e02263c905229be8f41f14680eabe69a1b9920412e64269a867",
+      "archiveSha256": "9dd8488e540b0e02263c905229be8f41f14680eabe69a1b9920412e64269a867"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/creative-list.json",
+      "archive": "instagram-browser-main-01/creative-list.json",
+      "rawBytes": 904,
+      "rawSha256": "91c6fe6935ad3bc2e46c0b9065db2d826884b60ffb54e879e3811c821f6431c9",
+      "archiveSha256": "91c6fe6935ad3bc2e46c0b9065db2d826884b60ffb54e879e3811c821f6431c9"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/creative-variants.json",
+      "archive": "instagram-browser-main-01/creative-variants.json",
+      "rawBytes": 897,
+      "rawSha256": "12c528ca846a3c5cf9286fb4bed6c28f67108b1a6da455935fc8503c9ae444d1",
+      "archiveSha256": "12c528ca846a3c5cf9286fb4bed6c28f67108b1a6da455935fc8503c9ae444d1"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/database.log",
+      "archive": "instagram-browser-main-01/database.log",
+      "rawBytes": 918,
+      "rawSha256": "06b7b62db9bb57aca80bb87f967cb5ce3c456c69c5968639bb8091332ebd2384",
+      "archiveSha256": "06b7b62db9bb57aca80bb87f967cb5ce3c456c69c5968639bb8091332ebd2384"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/doctor.json",
+      "archive": "instagram-browser-main-01/doctor.json",
+      "rawBytes": 306,
+      "rawSha256": "6b58af197ca3f7e170845b79798745852532058cc62c142f04273ead87ea8eeb",
+      "archiveSha256": "6b58af197ca3f7e170845b79798745852532058cc62c142f04273ead87ea8eeb"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/draft-reopened.aria.txt",
+      "archive": "instagram-browser-main-01/draft-reopened.aria.txt",
+      "rawBytes": 2727,
+      "rawSha256": "a044434a8e5bc43683115312ae9f4ae245389904a974253d70d79aeeca6ac261",
+      "archiveSha256": "a044434a8e5bc43683115312ae9f4ae245389904a974253d70d79aeeca6ac261"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/draft-reopened.png",
+      "archive": "instagram-browser-main-01/draft-reopened.png",
+      "rawBytes": 188810,
+      "rawSha256": "c170ad8f979799d5c132e4808fc6f22ee48c49173e0a730cbaa040c46bce4668",
+      "archiveSha256": "c170ad8f979799d5c132e4808fc6f22ee48c49173e0a730cbaa040c46bce4668"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/drive.log",
+      "archive": "instagram-browser-main-01/drive.log",
+      "rawBytes": 1664,
+      "rawSha256": "89a7cef0032d2d6ac8b0076230c73aca7a3fd0ba93619f65afc233ff63d574ac",
+      "archiveSha256": "89a7cef0032d2d6ac8b0076230c73aca7a3fd0ba93619f65afc233ff63d574ac"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/failed-producer-readonly-billing.json",
+      "archive": "instagram-browser-main-01/failed-producer-readonly-billing.json",
+      "rawBytes": 634,
+      "rawSha256": "c3c95e6f9511739de5c81e2a1663c4021d90fbbdb6db2908822b51ec3bd7ef16",
+      "archiveSha256": "c3c95e6f9511739de5c81e2a1663c4021d90fbbdb6db2908822b51ec3bd7ef16"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/five-angles-before-save.aria.txt",
+      "archive": "instagram-browser-main-01/five-angles-before-save.aria.txt",
+      "rawBytes": 3588,
+      "rawSha256": "071a12d4a09b763920bcc1ac14a0ab93ff0e553f6155cd15703180add136a756",
+      "archiveSha256": "071a12d4a09b763920bcc1ac14a0ab93ff0e553f6155cd15703180add136a756"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/five-angles-before-save.png",
+      "archive": "instagram-browser-main-01/five-angles-before-save.png",
+      "rawBytes": 218030,
+      "rawSha256": "48c30fd50cc90cf6994d5469f73f58ce6926140e799761c1f3bd19f903f4f4c9",
+      "archiveSha256": "48c30fd50cc90cf6994d5469f73f58ce6926140e799761c1f3bd19f903f4f4c9"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/incomplete-draft-reloaded.aria.txt",
+      "archive": "instagram-browser-main-01/incomplete-draft-reloaded.aria.txt",
+      "rawBytes": 3122,
+      "rawSha256": "056ff0ee88f32c6ca0dc493bf1cb190eb8962b0524b1848634424fe4b04fc614",
+      "archiveSha256": "056ff0ee88f32c6ca0dc493bf1cb190eb8962b0524b1848634424fe4b04fc614"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/incomplete-draft-reloaded.png",
+      "archive": "instagram-browser-main-01/incomplete-draft-reloaded.png",
+      "rawBytes": 216268,
+      "rawSha256": "e2467cfe952d3ca79357e67d4b2accf43d742f64b188ccabd9eb5a0e5b15a46d",
+      "archiveSha256": "e2467cfe952d3ca79357e67d4b2accf43d742f64b188ccabd9eb5a0e5b15a46d"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/instagram-compatible-copy-schedule-failure.aria.txt",
+      "archive": "instagram-browser-main-01/instagram-compatible-copy-schedule-failure.aria.txt",
+      "rawBytes": 2823,
+      "rawSha256": "b8d7dccd6394b049585a95e867aa3af38d9e214b9bb1801de8999943d9d7d7df",
+      "archiveSha256": "b8d7dccd6394b049585a95e867aa3af38d9e214b9bb1801de8999943d9d7d7df"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/instagram-compatible-copy-schedule-failure.png",
+      "archive": "instagram-browser-main-01/instagram-compatible-copy-schedule-failure.png",
+      "rawBytes": 233178,
+      "rawSha256": "954df7f3931888070baee28453d5d8f42884f6b68663669f671d696b755b51b0",
+      "archiveSha256": "954df7f3931888070baee28453d5d8f42884f6b68663669f671d696b755b51b0"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/instagram-owner-connection-failure.aria.txt",
+      "archive": "instagram-browser-main-01/instagram-owner-connection-failure.aria.txt",
+      "rawBytes": 1763,
+      "rawSha256": "c2164a7df9d009277fcbc90422334e4d00311da69b637c5cdeb87b647fbae067",
+      "archiveSha256": "c2164a7df9d009277fcbc90422334e4d00311da69b637c5cdeb87b647fbae067"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/instagram-owner-connection-failure.png",
+      "archive": "instagram-browser-main-01/instagram-owner-connection-failure.png",
+      "rawBytes": 166487,
+      "rawSha256": "94a219cc5828480d08bea708cc9f4e1a4049d503ceb3e90f53a4589e21e673c0",
+      "archiveSha256": "94a219cc5828480d08bea708cc9f4e1a4049d503ceb3e90f53a4589e21e673c0"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/launch.log",
+      "archive": "instagram-browser-main-01/launch.log",
+      "rawBytes": 274,
+      "rawSha256": "a43bb3127a32d0c904e629b3200ab3c4afed5034b770b6f4aab704f3381ad3f9",
+      "archiveSha256": "a43bb3127a32d0c904e629b3200ab3c4afed5034b770b6f4aab704f3381ad3f9"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/library-found.aria.txt",
+      "archive": "instagram-browser-main-01/library-found.aria.txt",
+      "rawBytes": 2537,
+      "rawSha256": "3835150229ede1f28536e0e727f86145b8a2fcd492094d64403f72dd2e7e23a3",
+      "archiveSha256": "3835150229ede1f28536e0e727f86145b8a2fcd492094d64403f72dd2e7e23a3"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/library-found.png",
+      "archive": "instagram-browser-main-01/library-found.png",
+      "rawBytes": 174803,
+      "rawSha256": "14bab4b17ac24a03a765cda1c2404b1dcb6cc3c135be0e9d409d44f18f208500",
+      "archiveSha256": "14bab4b17ac24a03a765cda1c2404b1dcb6cc3c135be0e9d409d44f18f208500"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/migrate.log",
+      "archive": "instagram-browser-main-01/migrate.log",
+      "rawBytes": 6113,
+      "rawSha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546",
+      "archiveSha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/next.log",
+      "archive": "instagram-browser-main-01/next.log",
+      "rawBytes": 63390,
+      "rawSha256": "0e5ae13fc7ea8aca8cf2712605a6056a8899c8f17a0b9b7d16621d6308480efb",
+      "archiveSha256": "0e5ae13fc7ea8aca8cf2712605a6056a8899c8f17a0b9b7d16621d6308480efb"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/planning-approval-availability-failure.aria.txt",
+      "archive": "instagram-browser-main-01/planning-approval-availability-failure.aria.txt",
+      "rawBytes": 1111,
+      "rawSha256": "613c782320c0098537dc760dd0371f89a9811b192655ab9345f0502b6168dab6",
+      "archiveSha256": "613c782320c0098537dc760dd0371f89a9811b192655ab9345f0502b6168dab6"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/planning-approval-availability-failure.png",
+      "archive": "instagram-browser-main-01/planning-approval-availability-failure.png",
+      "rawBytes": 99503,
+      "rawSha256": "9a26932fa9ccdc3ee802322bc2d4dd44450a085daaeb2a66bb1bcb434f690c1e",
+      "archiveSha256": "9a26932fa9ccdc3ee802322bc2d4dd44450a085daaeb2a66bb1bcb434f690c1e"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/planning-audience-entry-incomplete-calendar-failure.aria.txt",
+      "archive": "instagram-browser-main-01/planning-audience-entry-incomplete-calendar-failure.aria.txt",
+      "rawBytes": 2823,
+      "rawSha256": "b8d7dccd6394b049585a95e867aa3af38d9e214b9bb1801de8999943d9d7d7df",
+      "archiveSha256": "b8d7dccd6394b049585a95e867aa3af38d9e214b9bb1801de8999943d9d7d7df"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/planning-audience-entry-incomplete-calendar-failure.png",
+      "archive": "instagram-browser-main-01/planning-audience-entry-incomplete-calendar-failure.png",
+      "rawBytes": 233178,
+      "rawSha256": "954df7f3931888070baee28453d5d8f42884f6b68663669f671d696b755b51b0",
+      "archiveSha256": "954df7f3931888070baee28453d5d8f42884f6b68663669f671d696b755b51b0"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/planning-create-audience-campaign.aria.txt",
+      "archive": "instagram-browser-main-01/planning-create-audience-campaign.aria.txt",
+      "rawBytes": 2246,
+      "rawSha256": "472cd6b1dac06fbd77529704d340eee44db4fe272be121644dd6b2ea619c3f21",
+      "archiveSha256": "472cd6b1dac06fbd77529704d340eee44db4fe272be121644dd6b2ea619c3f21"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/planning-create-audience-campaign.png",
+      "archive": "instagram-browser-main-01/planning-create-audience-campaign.png",
+      "rawBytes": 191787,
+      "rawSha256": "cd7a308a4928df7936b677fec7162419d3498f1a2f9f8aa85e120d1152d3633f",
+      "archiveSha256": "cd7a308a4928df7936b677fec7162419d3498f1a2f9f8aa85e120d1152d3633f"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/planning-five-angles-persist.aria.txt",
+      "archive": "instagram-browser-main-01/planning-five-angles-persist.aria.txt",
+      "rawBytes": 1706,
+      "rawSha256": "03c68b75038f14c291586df2f4e24f81c232ab1bfb1633e623e76cfc3cfeca52",
+      "archiveSha256": "03c68b75038f14c291586df2f4e24f81c232ab1bfb1633e623e76cfc3cfeca52"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/planning-five-angles-persist.png",
+      "archive": "instagram-browser-main-01/planning-five-angles-persist.png",
+      "rawBytes": 155718,
+      "rawSha256": "352829325ad6b683e8479b78e4eabd6cb57bac131956a81e426aed293247df87",
+      "archiveSha256": "352829325ad6b683e8479b78e4eabd6cb57bac131956a81e426aed293247df87"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/planning-no-connected-accounts.aria.txt",
+      "archive": "instagram-browser-main-01/planning-no-connected-accounts.aria.txt",
+      "rawBytes": 1812,
+      "rawSha256": "ec827a7ce907313eee4606354522cef0e93ed9226b20deb69b9dc9f730f966e0",
+      "archiveSha256": "ec827a7ce907313eee4606354522cef0e93ed9226b20deb69b9dc9f730f966e0"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/planning-no-connected-accounts.png",
+      "archive": "instagram-browser-main-01/planning-no-connected-accounts.png",
+      "rawBytes": 162477,
+      "rawSha256": "df6742d320d73efa0b2a7f6b3b329553c961a8bf69a8f82fccb36a5381c6735e",
+      "archiveSha256": "df6742d320d73efa0b2a7f6b3b329553c961a8bf69a8f82fccb36a5381c6735e"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/planning-review-completion-failure.aria.txt",
+      "archive": "instagram-browser-main-01/planning-review-completion-failure.aria.txt",
+      "rawBytes": 2800,
+      "rawSha256": "fb6d5bbf7db2995a14f7c14f54b8b46e38cb2e5819fc989f6d4eb95005fe807b",
+      "archiveSha256": "fb6d5bbf7db2995a14f7c14f54b8b46e38cb2e5819fc989f6d4eb95005fe807b"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/planning-review-completion-failure.png",
+      "archive": "instagram-browser-main-01/planning-review-completion-failure.png",
+      "rawBytes": 238887,
+      "rawSha256": "13a50101816d1ed8232db2962a04e8f24f9ccc1501f508ad5a129d1aa61978b3",
+      "archiveSha256": "13a50101816d1ed8232db2962a04e8f24f9ccc1501f508ad5a129d1aa61978b3"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/planning-review-response.json",
+      "archive": "instagram-browser-main-01/planning-review-response.json",
+      "rawBytes": 339,
+      "rawSha256": "e854ba02621d5a43029e4b1382a26f3b04547f5041b6ca0b9884b81d9acb65f1",
+      "archiveSha256": "e854ba02621d5a43029e4b1382a26f3b04547f5041b6ca0b9884b81d9acb65f1"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/planning-review-state.json",
+      "archive": "instagram-browser-main-01/planning-review-state.json",
+      "rawBytes": 723,
+      "rawSha256": "e89633fe9abbc66d27c14645ca6bf1cda42b6938182c31dad3d824a99bbfdf87",
+      "archiveSha256": "e89633fe9abbc66d27c14645ca6bf1cda42b6938182c31dad3d824a99bbfdf87"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/postgres.log",
+      "archive": "instagram-browser-main-01/postgres.log",
+      "rawBytes": 1378,
+      "rawSha256": "df13b9014ef2ba9b1b817a632d452fd1b29216ccf76eb0d5e4fef7682bfbdd4f",
+      "archiveSha256": "df13b9014ef2ba9b1b817a632d452fd1b29216ccf76eb0d5e4fef7682bfbdd4f"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/run.json",
+      "archive": "instagram-browser-main-01/run.json",
+      "rawBytes": 6901,
+      "rawSha256": "f083bd873d67c9467143d103119b32d5480c810adb57c9e4f2533384e2622146",
+      "archiveSha256": "f083bd873d67c9467143d103119b32d5480c810adb57c9e4f2533384e2622146"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/runner-result.json",
+      "archive": "instagram-browser-main-01/runner-result.json",
+      "rawBytes": 210,
+      "rawSha256": "b9b65075212ae492f08b637a1d2bf3919f30c656b4809a1d413697939f811bb7",
+      "archiveSha256": "b9b65075212ae492f08b637a1d2bf3919f30c656b4809a1d413697939f811bb7"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/runtime-source-after.json",
+      "archive": "instagram-browser-main-01/runtime-source-after.json.gz",
+      "rawBytes": 339319,
+      "rawSha256": "2598e8be54bde5d13e3e3e1df57b0bfe62e0710ac861b362217e7dcd875a2512",
+      "archiveSha256": "9493d820c18f70b639c20774256353946097cb2dd029d60769e40c0ed6ab3214"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/runtime-source-before.json",
+      "archive": "instagram-browser-main-01/runtime-source-before.json.gz",
+      "rawBytes": 197619,
+      "rawSha256": "9949929bcfa99ab6b017887d40462905df9ce3d43a810dfada7b407d1604f2cb",
+      "archiveSha256": "4d00d98ede87d52b3a0447efa437df590a9d75ba11d5a9a5305a5f50fa880177"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/runtime-source-copy.json",
+      "archive": "instagram-browser-main-01/runtime-source-copy.json.gz",
+      "rawBytes": 339319,
+      "rawSha256": "2598e8be54bde5d13e3e3e1df57b0bfe62e0710ac861b362217e7dcd875a2512",
+      "archiveSha256": "9493d820c18f70b639c20774256353946097cb2dd029d60769e40c0ed6ab3214"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/studio-catalog.aria.txt",
+      "archive": "instagram-browser-main-01/studio-catalog.aria.txt",
+      "rawBytes": 15948,
+      "rawSha256": "418416fb6089c6b1e469453e8a6316b6a0f143567a3b4b3dc6955832afaac4e8",
+      "archiveSha256": "418416fb6089c6b1e469453e8a6316b6a0f143567a3b4b3dc6955832afaac4e8"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/studio-catalog.png",
+      "archive": "instagram-browser-main-01/studio-catalog.png",
+      "rawBytes": 926214,
+      "rawSha256": "f68313eaf6ffc44b5c56b349e46dd117850703a96123f66e71a01fe9f9b2b335",
+      "archiveSha256": "f68313eaf6ffc44b5c56b349e46dd117850703a96123f66e71a01fe9f9b2b335"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/studio-discovery.aria.txt",
+      "archive": "instagram-browser-main-01/studio-discovery.aria.txt",
+      "rawBytes": 2476,
+      "rawSha256": "58b5c3102f5b3b56169f8c1bfb7ab5d21ca1307848749d20b06c888bd3638446",
+      "archiveSha256": "58b5c3102f5b3b56169f8c1bfb7ab5d21ca1307848749d20b06c888bd3638446"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/studio-discovery.png",
+      "archive": "instagram-browser-main-01/studio-discovery.png",
+      "rawBytes": 174256,
+      "rawSha256": "5de433b62394b302ecf30a18153c2cb183707250f0ba3dcbd35e021912064856",
+      "archiveSha256": "5de433b62394b302ecf30a18153c2cb183707250f0ba3dcbd35e021912064856"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/studio-draft-before.aria.txt",
+      "archive": "instagram-browser-main-01/studio-draft-before.aria.txt",
+      "rawBytes": 2656,
+      "rawSha256": "319e0fc6a12648a4d972c9f25b82451f0d373aa26dff50d63d8d8af0ad0752be",
+      "archiveSha256": "319e0fc6a12648a4d972c9f25b82451f0d373aa26dff50d63d8d8af0ad0752be"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/studio-draft-before.png",
+      "archive": "instagram-browser-main-01/studio-draft-before.png",
+      "rawBytes": 173495,
+      "rawSha256": "062c8a6794449b8f85378a3889e69b3382654db0f52c7c43c5c674cb97a9d8f6",
+      "archiveSha256": "062c8a6794449b8f85378a3889e69b3382654db0f52c7c43c5c674cb97a9d8f6"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/studio-draft-library.aria.txt",
+      "archive": "instagram-browser-main-01/studio-draft-library.aria.txt",
+      "rawBytes": 2637,
+      "rawSha256": "c5b6bc27d56968cbb61101d48c7862917eec9d4a7cdc5efbd21486bd8b24280e",
+      "archiveSha256": "c5b6bc27d56968cbb61101d48c7862917eec9d4a7cdc5efbd21486bd8b24280e"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/studio-draft-library.png",
+      "archive": "instagram-browser-main-01/studio-draft-library.png",
+      "rawBytes": 181707,
+      "rawSha256": "abdebb265ffa84f3edd1c9b34b342a3092280b9ccebe5a39d4afebc333157bf9",
+      "archiveSha256": "abdebb265ffa84f3edd1c9b34b342a3092280b9ccebe5a39d4afebc333157bf9"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/studio-private-video-preview-failure.aria.txt",
+      "archive": "instagram-browser-main-01/studio-private-video-preview-failure.aria.txt",
+      "rawBytes": 2637,
+      "rawSha256": "c5b6bc27d56968cbb61101d48c7862917eec9d4a7cdc5efbd21486bd8b24280e",
+      "archiveSha256": "c5b6bc27d56968cbb61101d48c7862917eec9d4a7cdc5efbd21486bd8b24280e"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/studio-private-video-preview-failure.png",
+      "archive": "instagram-browser-main-01/studio-private-video-preview-failure.png",
+      "rawBytes": 181707,
+      "rawSha256": "abdebb265ffa84f3edd1c9b34b342a3092280b9ccebe5a39d4afebc333157bf9",
+      "archiveSha256": "abdebb265ffa84f3edd1c9b34b342a3092280b9ccebe5a39d4afebc333157bf9"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/workspace-create-before.aria.txt",
+      "archive": "instagram-browser-main-01/workspace-create-before.aria.txt",
+      "rawBytes": 1653,
+      "rawSha256": "65771159bb642a05782754586c572185e3bc5ec6f624ad2f516a2e944ee8c344",
+      "archiveSha256": "65771159bb642a05782754586c572185e3bc5ec6f624ad2f516a2e944ee8c344"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/workspace-create-before.png",
+      "archive": "instagram-browser-main-01/workspace-create-before.png",
+      "rawBytes": 155282,
+      "rawSha256": "5bbae4d3741c43804b86655f84a7231a2e65c1277e7d22242c5d860096446e84",
+      "archiveSha256": "5bbae4d3741c43804b86655f84a7231a2e65c1277e7d22242c5d860096446e84"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/workspace-create-rename.aria.txt",
+      "archive": "instagram-browser-main-01/workspace-create-rename.aria.txt",
+      "rawBytes": 1673,
+      "rawSha256": "d6a9528e0893add8fbbd0e985bd0551bb861846d7b87d46e88630b7214bc14a6",
+      "archiveSha256": "d6a9528e0893add8fbbd0e985bd0551bb861846d7b87d46e88630b7214bc14a6"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/workspace-create-rename.png",
+      "archive": "instagram-browser-main-01/workspace-create-rename.png",
+      "rawBytes": 156871,
+      "rawSha256": "8aba4cbc4f9bbac180a297307f1e9eb2726a4b586b321140fe801bbd4b5fc2b4",
+      "archiveSha256": "8aba4cbc4f9bbac180a297307f1e9eb2726a4b586b321140fe801bbd4b5fc2b4"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/workspace-producer-baseline-failure.aria.txt",
+      "archive": "instagram-browser-main-01/workspace-producer-baseline-failure.aria.txt",
+      "rawBytes": 1763,
+      "rawSha256": "c2164a7df9d009277fcbc90422334e4d00311da69b637c5cdeb87b647fbae067",
+      "archiveSha256": "c2164a7df9d009277fcbc90422334e4d00311da69b637c5cdeb87b647fbae067"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/workspace-producer-baseline-failure.png",
+      "archive": "instagram-browser-main-01/workspace-producer-baseline-failure.png",
+      "rawBytes": 166487,
+      "rawSha256": "94a219cc5828480d08bea708cc9f4e1a4049d503ceb3e90f53a4589e21e673c0",
+      "archiveSha256": "94a219cc5828480d08bea708cc9f4e1a4049d503ceb3e90f53a4589e21e673c0"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/workspace-rename-before.aria.txt",
+      "archive": "instagram-browser-main-01/workspace-rename-before.aria.txt",
+      "rawBytes": 1860,
+      "rawSha256": "df976cdddea1fdbd4141118dd144b6a909d2cd21d080f75a149021a23c81bc63",
+      "archiveSha256": "df976cdddea1fdbd4141118dd144b6a909d2cd21d080f75a149021a23c81bc63"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/workspace-rename-before.png",
+      "archive": "instagram-browser-main-01/workspace-rename-before.png",
+      "rawBytes": 175760,
+      "rawSha256": "46d559b21851d4d4df4232090688e4268a6497e91f0c7ccb74c1a91706abb0f4",
+      "archiveSha256": "46d559b21851d4d4df4232090688e4268a6497e91f0c7ccb74c1a91706abb0f4"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/workspace-selection-both-entries.aria.txt",
+      "archive": "instagram-browser-main-01/workspace-selection-both-entries.aria.txt",
+      "rawBytes": 1763,
+      "rawSha256": "c2164a7df9d009277fcbc90422334e4d00311da69b637c5cdeb87b647fbae067",
+      "archiveSha256": "c2164a7df9d009277fcbc90422334e4d00311da69b637c5cdeb87b647fbae067"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/workspace-selection-both-entries.png",
+      "archive": "instagram-browser-main-01/workspace-selection-both-entries.png",
+      "rawBytes": 166487,
+      "rawSha256": "94a219cc5828480d08bea708cc9f4e1a4049d503ceb3e90f53a4589e21e673c0",
+      "archiveSha256": "94a219cc5828480d08bea708cc9f4e1a4049d503ceb3e90f53a4589e21e673c0"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/workspaces-empty.json",
+      "archive": "instagram-browser-main-01/workspaces-empty.json",
+      "rawBytes": 39,
+      "rawSha256": "410a81a59b930895fdb6b1d31b2ac0bca6e6b52d0cb233f8f7a76bed76b7575e",
+      "archiveSha256": "410a81a59b930895fdb6b1d31b2ac0bca6e6b52d0cb233f8f7a76bed76b7575e"
+    },
+    {
+      "source": "evidence/instagram-browser-main-01/workspaces-renamed.json",
+      "archive": "instagram-browser-main-01/workspaces-renamed.json",
+      "rawBytes": 208,
+      "rawSha256": "91b9fb51e17f2abcc3bf7a877c493f6a9cbdb7b59210f837990036ca9216c399",
+      "archiveSha256": "91b9fb51e17f2abcc3bf7a877c493f6a9cbdb7b59210f837990036ca9216c399"
+    },
+    {
+      "source": "evidence/instagram-browser-harness-main-adoption-01/launcher-first-node.log",
+      "archive": "instagram-browser-harness-main-adoption-01/launcher-first-node.log",
+      "rawBytes": 2349,
+      "rawSha256": "b6561ba655c9719cc2dac3a7ff415f1c35f4c45dbafda9f60e16d77c00de0ad3",
+      "archiveSha256": "b6561ba655c9719cc2dac3a7ff415f1c35f4c45dbafda9f60e16d77c00de0ad3"
+    },
+    {
+      "source": "evidence/instagram-browser-harness-main-adoption-01/launcher-first-python.log",
+      "archive": "instagram-browser-harness-main-adoption-01/launcher-first-python.log",
+      "rawBytes": 4387,
+      "rawSha256": "95716010b7a94cd23f43da9b361e56901e96d971184034fc124a8ccadec40b44",
+      "archiveSha256": "95716010b7a94cd23f43da9b361e56901e96d971184034fc124a8ccadec40b44"
+    },
+    {
+      "source": "evidence/instagram-browser-harness-main-adoption-01/launcher-node.log",
+      "archive": "instagram-browser-harness-main-adoption-01/launcher-node.log",
+      "rawBytes": 1290,
+      "rawSha256": "eab29fa3cf43c122edbe7d4857fddbfe8a7992c44ef1b6818305ebedfb41395c",
+      "archiveSha256": "eab29fa3cf43c122edbe7d4857fddbfe8a7992c44ef1b6818305ebedfb41395c"
+    },
+    {
+      "source": "evidence/instagram-browser-harness-main-adoption-01/launcher-python.log",
+      "archive": "instagram-browser-harness-main-adoption-01/launcher-python.log",
+      "rawBytes": 104,
+      "rawSha256": "e4fe9466e4dd8897a431596f65d490bff35f7cef75fec3270594aa667d185f48",
+      "archiveSha256": "e4fe9466e4dd8897a431596f65d490bff35f7cef75fec3270594aa667d185f48"
+    },
+    {
+      "source": "evidence/instagram-browser-harness-main-adoption-01/portable-first-result.json",
+      "archive": "instagram-browser-harness-main-adoption-01/portable-first-result.json",
+      "rawBytes": 176,
+      "rawSha256": "2795915bdd61085d1300753b75ca9245177ab960b91ef13e3f549f96e537fac3",
+      "archiveSha256": "2795915bdd61085d1300753b75ca9245177ab960b91ef13e3f549f96e537fac3"
+    },
+    {
+      "source": "evidence/instagram-browser-harness-main-adoption-01/portable-result.json",
+      "archive": "instagram-browser-harness-main-adoption-01/portable-result.json",
+      "rawBytes": 331,
+      "rawSha256": "ede865fe6728002e87221ea19f802a6674df84d77ba971b8ff73e11d3c7cb363",
+      "archiveSha256": "ede865fe6728002e87221ea19f802a6674df84d77ba971b8ff73e11d3c7cb363"
+    },
+    {
+      "source": "evidence/instagram-browser-harness-main-adoption-01/source-adoption.json",
+      "archive": "instagram-browser-harness-main-adoption-01/source-adoption.json",
+      "rawBytes": 4752,
+      "rawSha256": "365e4dd0b23d0d57b1b8dac9e0ea420364a367ceb2299ef04fef22d328726b43",
+      "archiveSha256": "365e4dd0b23d0d57b1b8dac9e0ea420364a367ceb2299ef04fef22d328726b43"
+    },
+    {
+      "source": "evidence/instagram-browser-harness-main-adoption-01/storage-portable/actual-complete.xml",
+      "archive": "instagram-browser-harness-main-adoption-01/storage-portable/actual-complete.xml",
+      "rawBytes": 265,
+      "rawSha256": "f1d198db39f93026849cb0bec646553d690595437fcd7fdea8ad09351288df73",
+      "archiveSha256": "f1d198db39f93026849cb0bec646553d690595437fcd7fdea8ad09351288df73"
+    },
+    {
+      "source": "evidence/instagram-browser-harness-main-adoption-01/storage-portable/roundtrip-result.json",
+      "archive": "instagram-browser-harness-main-adoption-01/storage-portable/roundtrip-result.json",
+      "rawBytes": 138,
+      "rawSha256": "eb2d47b08108b8fc563dcbda670e30c2f403facef614458b7bfdeced69256689",
+      "archiveSha256": "eb2d47b08108b8fc563dcbda670e30c2f403facef614458b7bfdeced69256689"
+    },
+    {
+      "source": "evidence/instagram-browser-harness-main-adoption-01/tracked-browser-inputs.json",
+      "archive": "instagram-browser-harness-main-adoption-01/tracked-browser-inputs.json",
+      "rawBytes": 17263,
+      "rawSha256": "acbd37fab4c9594b0a709bb87b0f553e65bb034bd7cc2eea592ddc5afe217109",
+      "archiveSha256": "acbd37fab4c9594b0a709bb87b0f553e65bb034bd7cc2eea592ddc5afe217109"
+    },
+    {
+      "source": "evidence/instagram-browser-harness-main-adoption-01/ui-biome.log",
+      "archive": "instagram-browser-harness-main-adoption-01/ui-biome.log",
+      "rawBytes": 4621,
+      "rawSha256": "89796d703fac928ec0b8b7f24afd3f05aab3728fa61baf539e342ba99277c110",
+      "archiveSha256": "89796d703fac928ec0b8b7f24afd3f05aab3728fa61baf539e342ba99277c110"
+    },
+    {
+      "source": "evidence/instagram-browser-harness-main-adoption-01/ui-format.log",
+      "archive": "instagram-browser-harness-main-adoption-01/ui-format.log",
+      "rawBytes": 41,
+      "rawSha256": "e92112a3e21284cb78ef4b158aa05822c8a325cd0f149529edf17d2c40728fbf",
+      "archiveSha256": "e92112a3e21284cb78ef4b158aa05822c8a325cd0f149529edf17d2c40728fbf"
+    },
+    {
+      "source": "evidence/instagram-browser-harness-main-adoption-01/ui-imports.log",
+      "archive": "instagram-browser-harness-main-adoption-01/ui-imports.log",
+      "rawBytes": 39,
+      "rawSha256": "9a7c40d2e9efe8871655b0f582dde460986037e10c466c9a2b1f149492ddd20d",
+      "archiveSha256": "9a7c40d2e9efe8871655b0f582dde460986037e10c466c9a2b1f149492ddd20d"
+    }
+  ]
+}

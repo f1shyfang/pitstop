@@ -1,0 +1,34 @@
+/** Proposed shared READ metadata only. Never admission, entitlement or settlement authority. */
+import type {
+  PilotMeter,
+  PilotProducer,
+} from "@/modules/billing/domain/pilot-policy";
+export type PilotProducerWiring =
+  | Readonly<{ state: "unbound" }>
+  | Readonly<{ state: "bound"; protocol: string }>;
+export type PilotProducerReadiness = Readonly<
+  | { state: "ready" }
+  | {
+      state: "unavailable";
+      reason:
+        | "producer_unbound"
+        | "provider_unconfigured"
+        | "capability_unavailable"
+        | "storage_unconfigured"
+        | "keyring_unconfigured"
+        | "dependency_unavailable";
+    }
+>;
+export type PilotProducerBindingReport = Readonly<{
+  meter: PilotMeter;
+  producer: PilotProducer;
+  wiring: PilotProducerWiring;
+  readiness: PilotProducerReadiness;
+}>;
+/** Called only on the same default builder that actually composes the admission,
+ * original terminal/evidence and required storage ports used by production.
+ * No SQL, provider HTTP, key values, quota totals or user DTO inputs. An unbound
+ * or unsupported producer returns explicit unbound/unavailable, never optimistic
+ * availability based on function-name checks or merely installed policy rows. */
+export type ReadDefaultPilotProducerBindings =
+  () => readonly PilotProducerBindingReport[];

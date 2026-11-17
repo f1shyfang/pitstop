@@ -1,0 +1,11 @@
+[
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+  "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+  "run",
+  "src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts",
+  "src/modules/creative/infrastructure/media/media-effects-persistence.test.ts",
+  "src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts",
+  "src/modules/creative/infrastructure/media/media-recovery.test.ts",
+  "--maxWorkers=1",
+  "--reporter=verbose"
+]

@@ -1,0 +1,209 @@
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile } from "node:fs/promises";
+import { promisify } from "node:util";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { AppDb } from "@/lib/db";
+const bound = vi.hoisted(() => {
+  vi.stubGlobal("fetch", () => {
+    throw Error("external_http_denied");
+  });
+  return { db: null as AppDb | null, clerkId: "", sessionId: "" };
+});
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: async () => ({ userId: bound.clerkId, sessionId: bound.sessionId }),
+}));
+vi.mock("@/lib/db", async (original) => ({
+  ...(await original<object>()),
+  getDb: () => {
+    if (!bound.db) throw Error("owned_database_required");
+    return bound.db;
+  },
+}));
+import { requireActor } from "@/lib/auth/actor";
+import { createCreativeService } from "@/modules/creative/application/creative-service";
+import { createAnnotationService } from "@/modules/creative/application/annotations";
+import { createInstagramCopyIdentity } from "@/modules/creative/infrastructure/instagram-copy-identity";
+import { createInstagramCopyBudget } from "@/modules/creative/infrastructure/instagram-copy-budget";
+import { createPostgresCreativeRepository } from "@/modules/creative/infrastructure/postgres-creative-repository";
+import { postgresAnnotationRepository } from "@/modules/creative/infrastructure/postgres-annotation-repository";
+import {
+  openResearchFixture,
+  type ResearchFixture,
+} from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+import {
+  applyCreativePilotCandidate,
+  capturePublicCreativeGuards,
+} from "./test-support/candidate";
+import { produceReadyVideo } from "./test-support/produce-free-parent.mjs";
+const url = process.env.FREE_PILOT_CREATIVE_TEST_DATABASE_URL;
+if (!url) throw Error("explicit_owned_database_required");
+const work =
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation";
+describe("genuine included Pilot output producer and atomic original settlement", () => {
+  let h: ResearchFixture,
+    publicGuards: Awaited<ReturnType<typeof capturePublicCreativeGuards>>;
+  beforeAll(async () => {
+    h = await openResearchFixture(url, 26);
+    bound.db = h.db;
+    publicGuards = await capturePublicCreativeGuards(h);
+    await applyCreativePilotCandidate(h);
+  }, 120000);
+  afterAll(async () => {
+    bound.db = null;
+    if (h) {
+      await expect(capturePublicCreativeGuards(h)).resolves.toEqual(
+        publicGuards,
+      );
+      await h.close();
+    }
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+  it("produces NEW verified video through actual runner with original action1 plus exact bytes capture and no credit authority", async () => {
+    const setup = await h.ownerFixture();
+    bound.clerkId = setup.actor.clerkUserId;
+    bound.sessionId = `pilot-output-${randomUUID()}`;
+    const actor = await requireActor();
+    expect(actor.userId).toBe(setup.actor.userId);
+    const origin = "https://included-creative.test.invalid";
+    vi.stubEnv("APP_ORIGIN", origin);
+    const identity = createInstagramCopyIdentity(
+      h.db,
+      setup.workspaceId,
+      createInstagramCopyBudget(),
+    );
+    const material = await identity.withWorkspaceMutation(
+      new Request(
+        `${origin}/api/workspaces/${setup.workspaceId}/creative/creatives`,
+        {
+          method: "POST",
+          headers: {
+            origin,
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+          },
+          body: "{}",
+        },
+      ),
+      "member",
+      async (principal, tx) => {
+        const service = createCreativeService(
+          createPostgresCreativeRepository(),
+        );
+        const creative = await service.createCreative(tx, principal, {
+          title: "Included original generated video",
+          formatKey: "ai",
+          modeKey: "ai:video",
+          origin: { source: "controlled_actual_pilot_generation" },
+        });
+        const variant = await service.createVariant(
+          tx,
+          principal,
+          creative.id,
+          { input: {}, language: "en" },
+        );
+        await createAnnotationService(postgresAnnotationRepository).append(
+          tx,
+          principal,
+          variant.id,
+          {
+            expectedVersion: 1,
+            caption: "Included generated original",
+            feedback: null,
+          },
+        );
+        return { creativeId: creative.id, variantId: variant.id };
+      },
+    );
+    const dir = work + "/runs/producer-" + randomUUID();
+    await mkdir(dir, { recursive: true });
+    const filepath = dir + "/output.mp4";
+    await promisify(execFile)("/usr/bin/ffmpeg", [
+      "-nostdin",
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "testsrc2=size=64x64:rate=24",
+      "-t",
+      "1.1",
+      "-c:v",
+      "libx264",
+      "-threads",
+      "1",
+      "-pix_fmt",
+      "yuv420p",
+      filepath,
+    ]);
+    const bytes = await readFile(filepath);
+    const produced = await produceReadyVideo({
+      root: "/home/micha/dev/fastlane-backend-acceptance-20261115",
+      database: h.db,
+      actor,
+      workspaceId: setup.workspaceId,
+      ...material,
+      bytes,
+      filepath,
+      objectManifestPath: dir + "/storage.json",
+    });
+    const [job] =
+      await h.client`SELECT j.execution_state,j.settlement_state,j.output_quota_state,j.reservation_id,q.billing_quote_id,q.generation_funding_protocol,r.state AS action_state,l.committed::text,l.held::text,l.released::text,b.state AS bytes_state,b.actual_bytes::text,billing_pilot_creative_assert_projection(j.workspace_id,o.id) AS valid FROM creative_jobs j JOIN creative_quotes q ON q.id=j.quote_id JOIN billing_pilot_creative_operations o ON o.id=j.pilot_action_operation_id JOIN billing_pilot_reservations r ON r.id=o.reservation_id JOIN billing_pilot_reservation_lines l ON l.reservation_id=r.id JOIN billing_pilot_generated_output_allocations b ON b.job_id=j.id WHERE j.id=${produced.jobId}`;
+    expect(job).toEqual({
+      execution_state: "output_verified",
+      settlement_state: "captured",
+      output_quota_state: "committed",
+      reservation_id: null,
+      billing_quote_id: null,
+      generation_funding_protocol: "pilot_creative_v1",
+      action_state: "captured",
+      committed: "1",
+      held: "0",
+      released: "0",
+      bytes_state: "used",
+      actual_bytes: String(bytes.length),
+      valid: true,
+    });
+    const usage =
+      await h.client`SELECT meter,used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${setup.workspaceId} AND meter IN ('creative.static','creative.video','storage.bytes') ORDER BY meter`;
+    expect(usage).toEqual([
+      { meter: "creative.static", used: "0", held: "0" },
+      { meter: "creative.video", used: "1", held: "0" },
+      { meter: "storage.bytes", used: String(bytes.length), held: "0" },
+    ]);
+    const [media] =
+      await h.client`SELECT source_job_id,status,quota_state,checksum_sha256,byte_size::text FROM creative_media WHERE workspace_id=${setup.workspaceId} AND source_job_id=${produced.jobId}`;
+    expect(media).toMatchObject({
+      source_job_id: produced.jobId,
+      status: "ready",
+      quota_state: "committed",
+      checksum_sha256: produced.object.checksumSha256,
+      byte_size: String(bytes.length),
+    });
+    const receipts =
+      await h.client`SELECT payload FROM creative_generation_receipts WHERE job_id=${produced.jobId} AND receipt_type='terminal_proof'`;
+    expect(receipts.length).toBeGreaterThanOrEqual(1);
+    for (const receipt of receipts) {
+      expect(receipt.payload.authority).toBe(
+        "creative_generated_output_receipt_v2",
+      );
+      expect(receipt.payload).not.toHaveProperty("billingOperationId");
+      expect(receipt.payload.pilotFunding.action).toBe("creative.video");
+    }
+    for (const table of [
+      "billing_quotes",
+      "billing_operations",
+      "billing_credit_lots",
+    ]) {
+      const [count] = await h.client.unsafe(
+        `SELECT count(*)::int AS n FROM ${table}`,
+      );
+      expect(count.n).toBe(0);
+    }
+    expect(produced.requests).toHaveLength(2);
+    expect(
+      produced.storageRequests.map((r: { method: string }) => r.method),
+    ).toEqual(["PUT", "HEAD", "GET"]);
+  }, 60000);
+});

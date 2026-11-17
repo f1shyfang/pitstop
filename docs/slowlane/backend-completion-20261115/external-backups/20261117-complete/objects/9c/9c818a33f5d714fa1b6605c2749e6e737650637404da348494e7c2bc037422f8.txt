@@ -1,0 +1,66 @@
+--- MAIN/planning/infrastructure/postgres-repository.ts
++++ EXTERNAL/planning/infrastructure/postgres-repository.ts
+@@ -1716,6 +1716,13 @@
+     intent: "general" | "campaign" | "image" | "video" | "script";
+     idempotencyKey: string;
+     executionAvailable?: boolean;
++    /** Internal genuine producer hook, invoked only after original-key replay.
++     * These values are not financial proof: native original/hold guards and
++     * the actual admission factory must still complete in this SAME AppTx. */
++    preparePilotExecution?: () => Promise<Readonly<{
++      operationId: string | null;
++      unavailableCode: "RUNNER_UNAVAILABLE" | "PILOT_UNCONFIGURED" | "PILOT_RATE_LIMITED" | null;
++    }>>;
+     brandReference?: CurrentBrandKitReference;
+     captureBrandSnapshot?: () => Promise<BrandConsumerSnapshotV2>;
+   }): Promise<{
+@@ -1792,15 +1799,22 @@
+     const unsupportedCreativeIntent = ["image", "video", "script"].includes(
+       input.intent,
+     );
++    const pilot = input.preparePilotExecution
++      ? await input.preparePilotExecution()
++      : undefined;
++    if (pilot && (unsupportedCreativeIntent || brandSnapshot !== null))
++      throw new PlanningError("DEPENDENCY_UNAVAILABLE", "This original Guido producer does not support that material yet.", 503);
+     const requestState =
+-      unsupportedCreativeIntent || !input.executionAvailable
++      unsupportedCreativeIntent || (pilot ? pilot.operationId === null : !input.executionAvailable)
+         ? "unavailable"
+         : "pending";
+     const requestError = unsupportedCreativeIntent
+       ? "CREATIVE_HANDOFF_UNAVAILABLE"
+-      : input.executionAvailable
+-        ? null
+-        : "RUNNER_UNAVAILABLE";
++      : pilot
++        ? pilot.unavailableCode
++        : input.executionAvailable
++          ? null
++          : "RUNNER_UNAVAILABLE";
+     const request = await this.connection.query<{
+       id: string;
+       state: string;
+@@ -1808,8 +1822,13 @@
+       brand_snapshot: BrandConsumerSnapshotV2 | null;
+       brand_snapshot_hash: string | null;
+       brand_knowledge_revision: number | null;
++      pilot_operation_id?:string|null;
++      pilot_protocol?:"pilot_planning_relay_v1";
+     }>(
+-      `INSERT INTO planning_requests(workspace_id,created_by,actor_id,kind,thread_id,state,input,input_hash,error_code,brand_snapshot,brand_snapshot_hash,brand_knowledge_revision)
++      pilot
++        ? `INSERT INTO planning_requests(workspace_id,created_by,actor_id,kind,thread_id,state,input,input_hash,error_code,brand_snapshot,brand_snapshot_hash,brand_knowledge_revision,pilot_protocol,pilot_operation_id)
++       VALUES($1,$2,$2,'chat',$3,$4,$5::text::jsonb,$6,$7,$8::text::jsonb,$9,$10,'pilot_planning_relay_v1',$11::uuid) RETURNING id,state,error_code,brand_snapshot,brand_snapshot_hash,brand_knowledge_revision,pilot_protocol,pilot_operation_id`
++        : `INSERT INTO planning_requests(workspace_id,created_by,actor_id,kind,thread_id,state,input,input_hash,error_code,brand_snapshot,brand_snapshot_hash,brand_knowledge_revision)
+        VALUES($1,$2,$2,'chat',$3,$4,$5::text::jsonb,$6,$7,$8::text::jsonb,$9,$10) RETURNING id,state,error_code,brand_snapshot,brand_snapshot_hash,brand_knowledge_revision`,
+       [
+         input.workspaceId,
+@@ -1822,6 +1841,7 @@
+         brandSnapshot ? JSON.stringify(brandSnapshot) : null,
+         brandSnapshot?.contentHash ?? null,
+         brandSnapshot?.knowledgeRevision ?? null,
++        ...(pilot ? [pilot.operationId] : []),
+       ],
+     );
+     const requestRow = request.rows[0];

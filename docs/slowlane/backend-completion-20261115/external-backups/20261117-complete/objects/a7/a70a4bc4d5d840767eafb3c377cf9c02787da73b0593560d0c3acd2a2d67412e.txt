@@ -1,0 +1,188 @@
+{
+  "observedAt": "2026-11-17T03:22:14.926120+00:00",
+  "root": "/home/micha/dev/fastlane-backend-acceptance-20261115",
+  "gitHead": "343686403e70b9a8a3ea37bbec90357cac4f154a",
+  "qualification": "Read-only source investigation; point-in-time pins only, no before/after test/native/source-freeze claim. Concurrent parent edits allowed outside these Advertising/dependency paths.",
+  "files": [
+    {
+      "path": "apps/web/src/modules/advertising/application/server-composition.ts",
+      "sha256": "1077f890e1bf539b35f91a20af1e813fd36d17e9b9e26b54123bc0f2eb1605ef",
+      "bytes": 40567
+    },
+    {
+      "path": "apps/web/src/modules/advertising/application/activation.ts",
+      "sha256": "3d2b2290a78b16e904fc404069c772f118c44d0b3da98a88abf06369dcea9ab2",
+      "bytes": 12385
+    },
+    {
+      "path": "apps/web/src/modules/advertising/application/operations.ts",
+      "sha256": "945c229510c2310e380afe8a84b4e666bcda389a5bacec3f6a60c4ea8850ff59",
+      "bytes": 16928
+    },
+    {
+      "path": "apps/web/src/modules/advertising/application/runner.ts",
+      "sha256": "53b3cbf495125f58f10aa7f19d29b57fe11f3d0c9308ef1de3258da60e397e18",
+      "bytes": 25990
+    },
+    {
+      "path": "apps/web/src/modules/advertising/application/stopping.ts",
+      "sha256": "1a7e3cbb721eccf7b90c96352276862c8ed9e5bff46b18c149ecfbfc2165474e",
+      "bytes": 1362
+    },
+    {
+      "path": "apps/web/src/modules/advertising/presentation/operation-routes.ts",
+      "sha256": "2fe38496bc5d4ff89fe18cb03a48ccaf3d4374ef61933f298a79f6178f82e35e",
+      "bytes": 12521
+    },
+    {
+      "path": "apps/web/src/modules/advertising/presentation/routes.ts",
+      "sha256": "9263c1f668735be04c56d3c214f68acdb3352e1fa616c590e8908321bb500add",
+      "bytes": 13154
+    },
+    {
+      "path": "apps/web/src/modules/advertising/presentation/paid-advertising-settings.tsx",
+      "sha256": "69560cd195ee90ba5098a2f5df626f858e883a3c2baaeb3c7e09152b38912485",
+      "bytes": 48289
+    },
+    {
+      "path": "apps/web/src/modules/advertising/presentation/remote-stop-routes.ts",
+      "sha256": "76144db51598a763f1d2e6cd26cafe642c950075e27ad181b20db7c2d299d771",
+      "bytes": 1972
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/schema.ts",
+      "sha256": "52cb8df6c2a9e02858b0b5255833c08406a4728fce2966017a806a144467ad21",
+      "bytes": 68365
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/repository.ts",
+      "sha256": "c0abf6ab8159b415f4f866dfac69ae0182fe21c5a80a1210b45890620fb19836",
+      "bytes": 25987
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/operations-repository.ts",
+      "sha256": "8698f3cf93f44725db532a9a3d5f109b424b1689a13567fa52650d44cdef9f91",
+      "bytes": 75543
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/meta-credentials.ts",
+      "sha256": "d88f57a679ad05b42eea3d5f8c120411e82705fd05e29c77012246e2e5354b9b",
+      "bytes": 4109
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/meta-connection-runtime.ts",
+      "sha256": "3d3ffe336b4032b1e737bef572e0de8b3bedccb499842cd8f6ca0849db2f7da6",
+      "bytes": 3206
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/meta-oauth.ts",
+      "sha256": "b166c0cbfc3941eceb9f621d00d8cba285cc352f57b47ff077332d4c57b57b99",
+      "bytes": 21936
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/meta-provider.ts",
+      "sha256": "04ba1bd8e264f8b8ab4846bf78cd77747002f794f7c70ec9975f68ae939032ea",
+      "bytes": 66943
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/creative-assets.ts",
+      "sha256": "b4034fa08664cfdd93c784b29807e4056f29e7c8882dacf00144c03b5cb85352",
+      "bytes": 2139
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/meta-media.ts",
+      "sha256": "dc5d25c7539fbc32f7cf55da7be88dd70aec9d5dea8b8ca7467ec234cf8254ec",
+      "bytes": 2987
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/remote-stop-runtime.ts",
+      "sha256": "9eafcd10c78e09c569f6d9343ccf56ed864ccd6dd4119c74f45f5697d5fa644c",
+      "bytes": 12557
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/remote-stop-budget.ts",
+      "sha256": "a2352b90e1c71a95176b509b30681c91947830c80636b8458af54fa5d43d2120",
+      "bytes": 3577
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/stopping-repository.ts",
+      "sha256": "cb609ff34eeea9dac052fb6c349d592dac7052f076520f915acd7c434dd84ed8",
+      "bytes": 10672
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/dispatch-terminal-repository.ts",
+      "sha256": "8a02aa8167e55900c07ace3e155c67762de574460b438f9463000601d9b74569",
+      "bytes": 13216
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/advertising-credential-reference.ts",
+      "sha256": "fa3ac7c58044658a061de5bb36626a13478b43bd54a2f7324afe51c9381335a3",
+      "bytes": 8237
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/creative-asset.ts",
+      "sha256": "b03ef788b46afc20d8c0407b1d7420e3ab08fb9b86a71060ec5def6ca9189e48",
+      "bytes": 16285
+    },
+    {
+      "path": "apps/web/src/modules/planning/application/campaign-review.ts",
+      "sha256": "d3ca3a70a153f2f497d4fbdb6d7cf4568b81d138be74cc0f9339f2dc31c49cbd",
+      "bytes": 5536
+    },
+    {
+      "path": "apps/web/src/modules/planning/infrastructure/campaign-review-references.ts",
+      "sha256": "6476a9d53b1d055bcc2e567ece391e3f39e406d5de71bc09c39689936892804b",
+      "bytes": 6271
+    },
+    {
+      "path": "apps/web/src/modules/billing/domain/pilot-policy.ts",
+      "sha256": "42f45be03fa40e5673263f857042a0189f15150ce502d3576584ee1996cae5a2",
+      "bytes": 5284
+    },
+    {
+      "path": "apps/web/src/modules/billing/application/pilot-ports.ts",
+      "sha256": "40714eeab519845d299e51d25e4e0d0e0cd4cde3fc9bc6542908006292489c1d",
+      "bytes": 24439
+    },
+    {
+      "path": "apps/web/src/modules/billing/infrastructure/pilot-runtime.ts",
+      "sha256": "06ae1642d3bce539133cc6ffb762827e261f139ce95054cc23fd0f9d9e8d5491",
+      "bytes": 3924
+    },
+    {
+      "path": "apps/web/src/modules/billing/infrastructure/pilot-repository.ts",
+      "sha256": "550f1fd33f0f4bb65594d2795fb6f60509e2d6bae541efb0f53c45d27f555932",
+      "bytes": 195886
+    },
+    {
+      "path": "apps/web/src/modules/billing/infrastructure/pilot-schema.ts",
+      "sha256": "d78ff343a0593bc6ff8bd62599df76d4fdce73c0aa179ee0264466e95a22ae71",
+      "bytes": 75015
+    },
+    {
+      "path": "apps/web/src/app/api/advertising/[workspaceId]/operations/[operationId]/route.ts",
+      "sha256": "07733299313d86d009d686cc3f87c24b74f76a6c599542c541f6ce51edb3fb75",
+      "bytes": 173
+    },
+    {
+      "path": "docs/slowlane/backend-completion-20261104/mvp-scope-reconciliation.md",
+      "sha256": "0e28f1203fe65dfcbfc9a8e64c5b2d4b65bf685fc4f3f18f3e8ae679bf5409aa",
+      "bytes": 5253
+    },
+    {
+      "path": "docs/slowlane/backend-completion-20261104/mvp-capacity-plan-review-20261105.md",
+      "sha256": "6a9e4b31f9d18227ea06cfee3e2299509e7cd0e5a42c22e63bc5c3364ef39605",
+      "bytes": 9809
+    },
+    {
+      "path": "docs/slowlane/recovery/mvp-capacity-backing-amendment-20261029.md",
+      "sha256": "367483c6fcf7fd7146d3ffb8279836bdf68121f61b156403bc5f5293d9d43f1c",
+      "bytes": 39949
+    },
+    {
+      "path": "docs/slowlane/recovery/mvp-capacity-schema-field-contract-20261029.md",
+      "sha256": "d9183fe6e8a1364dab52221ec41f984815ecc53669e32d133c6376e6c00dcc0c",
+      "bytes": 34252
+    }
+  ]
+}

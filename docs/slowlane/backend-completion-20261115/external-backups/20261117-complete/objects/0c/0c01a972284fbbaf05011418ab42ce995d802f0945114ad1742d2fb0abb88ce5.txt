@@ -1,0 +1,112 @@
+import "server-only";
+import { appendAudit } from "@/lib/audit";
+import { requireActor } from "@/lib/auth/actor";
+import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
+import { getDb } from "@/lib/db";
+import { PlanningError, requireUuid } from "../domain/contracts";
+import type { PlanningHttpCommand } from "../presentation/http";
+import { ensurePlanningAuditActionsRegistered } from "./audit-actions";
+import { admitPilotPlanningRelayInTransaction } from "./pilot-relay-admission";
+import { preparePilotRelayAvailabilityInTransaction } from "./pilot-relay-availability";
+import { createPilotRelayBudget } from "./pilot-relay-budget";
+import { withPilotRelayTransaction } from "./pilot-relay-transaction";
+import { createPlanningSqlConnection } from "./planning-sql-connection";
+import { PlanningPostgresRepository } from "./postgres-repository";
+/** Exact new chat lane only. Brand/Creative handoffs stay on their existing
+ * paths until their bounded server material protocols are integrated. */
+export function isPilotRelayMessageCommand(command: PlanningHttpCommand) {
+  return (
+    command.method === "POST" &&
+    command.segments.length === 3 &&
+    command.segments[0] === "threads" &&
+    command.segments[2] === "messages" &&
+    command.body?.brandRef === undefined &&
+    (command.body?.intent === "general" || command.body?.intent === "campaign")
+  );
+}
+/** EXTERNAL first admission slice. No gateway/model HTTP here, no default
+ * readiness descriptor and no caller-supplied Actor/units/reservation proof. */
+export async function dispatchPilotRelayMessage(command: PlanningHttpCommand) {
+  const budget = createPilotRelayBudget(Date.now() + 10000);
+  try {
+    if (!isPilotRelayMessageCommand(command))
+      throw new PlanningError("NOT_FOUND", "Planning route not found.", 404);
+    const body = command.body ?? {};
+    for (const key of Object.keys(body))
+      if (!["text", "intent", "mediaIds"].includes(key))
+        throw new PlanningError(
+          "INVALID_INPUT",
+          `Unknown field: ${key}.`,
+          422,
+          { [key]: ["This field is not accepted."] },
+        );
+    if (body.mediaIds !== undefined)
+      throw new PlanningError(
+        "DEPENDENCY_UNAVAILABLE",
+        "Creative media references are not connected yet. A filename cannot be attached as uploaded media.",
+        503,
+      );
+    const text = typeof body.text === "string" ? body.text.trim() : "";
+    if (!text)
+      throw new PlanningError(
+        "INVALID_INPUT",
+        "Message must contain text.",
+        422,
+      );
+    if ([...text].length > 16000)
+      throw new PlanningError(
+        "INVALID_INPUT",
+        "Text exceeds 16000 characters.",
+        422,
+      );
+    const workspaceId = requireUuid(command.scope.workspaceId, "workspaceId"),
+      threadId = requireUuid(command.segments[1], "threadId"),
+      key = requireUuid(command.idempotencyKey, "Idempotency-Key"),
+      intent = body.intent as "general" | "campaign";
+    ensurePlanningAuditActionsRegistered();
+    return await withPilotRelayTransaction(getDb(), budget, async (tx) => {
+      const actor = await requireActor({ tx }),
+        current = await requireWorkspaceInTransaction(
+          tx,
+          actor,
+          workspaceId,
+          "member",
+        );
+      const connection = createPlanningSqlConnection((statement) =>
+        tx.execute(statement),
+      );
+      connection.appTx = tx;
+      const repo = new PlanningPostgresRepository(connection);
+      const result = await repo.appendMessage({
+        workspaceId,
+        actorId: actor.userId,
+        threadId,
+        text,
+        intent,
+        idempotencyKey: key,
+        preparePilotExecution: () =>
+          preparePilotRelayAvailabilityInTransaction(tx, workspaceId),
+      });
+      if (result.changed) {
+        const operationId = result.request.pilot_operation_id;
+        if (typeof operationId === "string")
+          await admitPilotPlanningRelayInTransaction(tx, {
+            workspaceId,
+            operationId,
+          });
+        await appendAudit(tx, {
+          workspaceId: current.workspaceId,
+          actorUserId: actor.userId,
+          actorKind: "user",
+          action: "planning.message.created",
+          targetType: "message",
+          targetId: String(result.message.id),
+          metadata: { intent },
+        });
+      }
+      return { data: result, status: 202 };
+    });
+  } finally {
+    budget.dispose();
+  }
+}

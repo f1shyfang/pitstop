@@ -1,0 +1,17 @@
+{
+  "namespace": "research_foundation_f413c11547a64258bd50d565762beb01",
+  "status": 503,
+  "replayStatus": 409,
+  "graphReads": 4,
+  "changed": false,
+  "counts": {
+    "requests": 1,
+    "attempts": 1,
+    "receipts": 0,
+    "placements": 0,
+    "jobs": 0,
+    "used": "0",
+    "held": "0"
+  },
+  "scope": "actual fixed Graph rate response or actual annotation append via current Actor/Creative service, original immutable attempted tag retained"
+}

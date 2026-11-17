@@ -1,0 +1,144 @@
+commit 343686403e70b9a8a3ea37bbec90357cac4f154a
+Author:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+AuthorDate: Tue Nov 17 12:57:29 2026 +1100
+Commit:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+CommitDate: Tue Nov 17 12:57:29 2026 +1100
+
+    Register Instagram V3 schema and verified native model baseline
+
+ apps/web/drizzle-native-baseline.json              |    83 +-
+ apps/web/drizzle/0033_instagram_publication_v3.sql |  1693 +
+ apps/web/drizzle/meta/0025_snapshot.json           | 38767 +++++++++++++++++++
+ apps/web/drizzle/meta/_journal.json                |     7 +
+ apps/web/next-env.d.ts                             |     4 +-
+ .../src/lib/db/routine-prerequisites.fixture.json  |   119 +
+ ...quisites-instagram.postgres.integration.test.ts |   157 +
+ ...-parity-routine-prerequisites-instagram.test.ts |   219 +
+ .../lib/db/schema-parity-routine-prerequisites.ts  |   343 +-
+ .../creative/infrastructure/instagram-schema.ts    |   625 +
+ .../src/modules/creative/infrastructure/schema.ts  |     1 +
+ .../publishing/infrastructure/instagram-schema.ts  |   914 +
+ .../modules/publishing/infrastructure/schema.ts    |   107 +-
+ .../instagram-registered26-schema/README.md        |     9 +
+ .../instagram-registered26-schema/allocations.json |    32 +
+ .../instagram-registered26-schema/archive-map.json |   956 +
+ .../baseline-after.json                            |   491 +
+ .../baseline-before.json                           |   474 +
+ .../baseline-noop-result.json                      |     9 +
+ ...aseline-record-first-missing-summary-status.log |    24 +
+ .../baseline-record.log                            |     1 +
+ .../embedded-migrations.log                        |     9 +
+ .../embedded-result.json                           |    13 +
+ .../fresh-result.json                              |    21 +
+ .../fresh26-rerun.log                              |    25 +
+ .../instagram-registered26-schema/fresh26.log      |   196 +
+ .../guarded-generation-noop.log                    |   239 +
+ .../history-admission-summary.json                 |   358 +
+ .../history-command.json                           |    14 +
+ .../history-current.log                            |    26 +
+ .../history-current/0000-catalog-report.json       |   231 +
+ .../history-current/0000-metadata-model.sql        |     7 +
+ .../history-current/0000-stored-snapshot.json      |    65 +
+ .../history-current/0001-catalog-report.json       |   235 +
+ .../history-current/0001-metadata-model.sql        |     7 +
+ .../history-current/0001-stored-snapshot.json      |    65 +
+ .../history-current/0002-catalog-report.json.gz    |   Bin 0 -> 6451 bytes
+ .../history-current/0002-metadata-model.sql        |   230 +
+ .../history-current/0002-stored-snapshot.json      |  1325 +
+ .../history-current/0003-catalog-report.json.gz    |   Bin 0 -> 11785 bytes
+ .../history-current/0003-metadata-model.sql        |   436 +
+ .../history-current/0003-stored-snapshot.json      |  2492 ++
+ .../history-current/0004-catalog-report.json.gz    |   Bin 0 -> 12230 bytes
+ .../history-current/0004-metadata-model.sql        |   457 +
+ .../history-current/0004-stored-snapshot.json      |  2606 ++
+ .../history-current/0005-catalog-report.json.gz    |   Bin 0 -> 12674 bytes
+ .../history-current/0005-metadata-model.sql        |   474 +
+ .../history-current/0005-stored-snapshot.json      |  2721 ++
+ .../history-current/0006-catalog-report.json.gz    |   Bin 0 -> 110980 bytes
+ .../history-current/0006-metadata-model.sql.gz     |   Bin 0 -> 25401 bytes
+ .../history-current/0006-stored-snapshot.json.gz   |   Bin 0 -> 40752 bytes
+ .../history-current/0007-catalog-report.json.gz    |   Bin 0 -> 112999 bytes
+ .../history-current/0007-metadata-model.sql.gz     |   Bin 0 -> 25768 bytes
+ .../history-current/0007-stored-snapshot.json.gz   |   Bin 0 -> 41445 bytes
+ .../history-current/0008-catalog-report.json.gz    |   Bin 0 -> 146295 bytes
+ .../history-current/0008-metadata-model.sql.gz     |   Bin 0 -> 30367 bytes
+ .../history-current/0008-stored-snapshot.json.gz   |   Bin 0 -> 48596 bytes
+ .../history-current/0009-catalog-report.json.gz    |   Bin 0 -> 147147 bytes
+ .../history-current/0009-metadata-model.sql.gz     |   Bin 0 -> 30584 bytes
+ .../history-current/0009-stored-snapshot.json.gz   |   Bin 0 -> 49035 bytes
+ .../history-current/0010-catalog-report.json.gz    |   Bin 0 -> 147255 bytes
+ .../history-current/0010-metadata-model.sql.gz     |   Bin 0 -> 30610 bytes
+ .../history-current/0010-stored-snapshot.json.gz   |   Bin 0 -> 49099 bytes
+ .../history-current/0011-catalog-report.json.gz    |   Bin 0 -> 147870 bytes
+ .../history-current/0011-metadata-model.sql.gz     |   Bin 0 -> 30757 bytes
+ .../history-current/0011-stored-snapshot.json.gz   |   Bin 0 -> 49333 bytes
+ .../history-current/0012-catalog-report.json.gz    |   Bin 0 -> 148405 bytes
+ .../history-current/0012-metadata-model.sql.gz     |   Bin 0 -> 30845 bytes
+ .../history-current/0012-stored-snapshot.json.gz   |   Bin 0 -> 49506 bytes
+ .../history-current/0013-catalog-report.json.gz    |   Bin 0 -> 153338 bytes
+ .../history-current/0013-metadata-model.sql.gz     |   Bin 0 -> 31445 bytes
+ .../history-current/0013-stored-snapshot.json.gz   |   Bin 0 -> 50549 bytes
+ .../history-current/0014-catalog-report.json.gz    |   Bin 0 -> 165695 bytes
+ .../history-current/0014-metadata-model.sql.gz     |   Bin 0 -> 32154 bytes
+ .../history-current/0014-stored-snapshot.json.gz   |   Bin 0 -> 51649 bytes
+ .../history-current/0015-catalog-report.json.gz    |   Bin 0 -> 166099 bytes
+ .../history-current/0015-metadata-model.sql.gz     |   Bin 0 -> 32154 bytes
+ .../history-current/0015-stored-snapshot.json.gz   |   Bin 0 -> 51609 bytes
+ .../history-current/0016-catalog-report.json.gz    |   Bin 0 -> 169100 bytes
+ .../history-current/0016-metadata-model.sql.gz     |   Bin 0 -> 32249 bytes
+ .../history-current/0016-stored-snapshot.json.gz   |   Bin 0 -> 51827 bytes
+ .../history-current/0017-catalog-report.json.gz    |   Bin 0 -> 195765 bytes
+ .../history-current/0017-metadata-model.sql.gz     |   Bin 0 -> 34008 bytes
+ .../history-current/0017-stored-snapshot.json.gz   |   Bin 0 -> 54361 bytes
+ .../history-current/0018-catalog-report.json.gz    |   Bin 0 -> 213092 bytes
+ .../history-current/0018-metadata-model.sql.gz     |   Bin 0 -> 35587 bytes
+ .../history-current/0018-stored-snapshot.json.gz   |   Bin 0 -> 56685 bytes
+ .../history-current/0019-catalog-report.json.gz    |   Bin 0 -> 214052 bytes
+ .../history-current/0019-metadata-model.sql.gz     |   Bin 0 -> 35939 bytes
+ .../history-current/0019-stored-snapshot.json.gz   |   Bin 0 -> 57586 bytes
+ .../history-current/0020-catalog-report.json.gz    |   Bin 0 -> 218071 bytes
+ .../history-current/0020-metadata-model.sql.gz     |   Bin 0 -> 36350 bytes
+ .../history-current/0020-stored-snapshot.json.gz   |   Bin 0 -> 58358 bytes
+ .../history-current/0021-catalog-report.json.gz    |   Bin 0 -> 225855 bytes
+ .../history-current/0021-metadata-model.sql.gz     |   Bin 0 -> 37495 bytes
+ .../history-current/0021-stored-snapshot.json.gz   |   Bin 0 -> 59605 bytes
+ .../history-current/0022-catalog-report.json.gz    |   Bin 0 -> 235733 bytes
+ .../history-current/0022-metadata-model.sql.gz     |   Bin 0 -> 38655 bytes
+ .../history-current/0022-stored-snapshot.json.gz   |   Bin 0 -> 62015 bytes
+ .../history-current/0023-catalog-report.json.gz    |   Bin 0 -> 242497 bytes
+ .../history-current/0023-metadata-model.sql.gz     |   Bin 0 -> 40094 bytes
+ .../history-current/0023-stored-snapshot.json.gz   |   Bin 0 -> 64501 bytes
+ .../history-current/0024-catalog-report.json.gz    |   Bin 0 -> 251140 bytes
+ .../history-current/0024-metadata-model.sql.gz     |   Bin 0 -> 40987 bytes
+ .../history-current/0024-stored-snapshot.json.gz   |   Bin 0 -> 65647 bytes
+ .../history-current/0025-catalog-report.json.gz    |   Bin 0 -> 300367 bytes
+ .../history-current/0025-metadata-model.sql.gz     |   Bin 0 -> 46026 bytes
+ .../history-current/0025-stored-snapshot.json.gz   |   Bin 0 -> 73825 bytes
+ .../history-current/prefix-summary.json            |   353 +
+ .../history-first-setup-command.json               |    11 +
+ .../history-first-setup-current.log                |    19 +
+ .../history-first-setup-result.json                |     4 +
+ .../history-result.json                            |     6 +
+ .../main-adoption-receipt.json                     |    71 +
+ .../native-restoration-corrected.json              |    29 +
+ .../native-restoration-first.json                  |    26 +
+ .../parity-current/command.json                    |    12 +
+ .../parity-current/native.log                      |   269 +
+ .../parity-current/parity-catalog-report.json.gz   |   Bin 0 -> 320650 bytes
+ .../parity-generated-snapshot.json.gz              |   Bin 0 -> 73797 bytes
+ .../parity-current/parity-generated.sql.gz         |   Bin 0 -> 45997 bytes
+ .../parity-current/result.json                     |     4 +
+ .../instagram-registered26-schema/result.json      |    52 +
+ .../source-after.json                              |    13 +
+ .../source-before.json                             |    13 +
+ .../typecheck-first-missing-env-result.json        |     4 +
+ .../typecheck-first-missing-env.log                |    29 +
+ .../typecheck-result.json                          |     4 +
+ .../instagram-registered26-schema/typecheck.log    |    11 +
+ .../upgrade-after.json                             |  1102 +
+ .../upgrade-before.json                            |  1102 +
+ .../upgrade-original-column-projection.json        |  3685 ++
+ .../upgrade-result.json                            |    15 +
+ .../upgrade25to26.log                              |    25 +
+ .../upgrade26-rerun.log                            |    25 +
+ 135 files changed, 64063 insertions(+), 108 deletions(-)

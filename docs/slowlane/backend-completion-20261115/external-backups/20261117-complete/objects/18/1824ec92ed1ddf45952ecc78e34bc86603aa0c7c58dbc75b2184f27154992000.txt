@@ -1,0 +1,22 @@
+{
+  "productionChanges": 1,
+  "testChanges": 1,
+  "delta": [
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts",
+      "beforeSha256": "763f302979fa0fb6678decd80f9a2454ff161a1abb6a96cfd7aa19fcda35f91f",
+      "afterSha256": "8713fafb861b7a6b7faf4dbd4c927adf8023fb4140f4e7de84bbd3091696caa0",
+      "owner": "migration_investigation",
+      "reason": "Dedicated exactzero/native-row representation and invalid offset portable controls"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.ts",
+      "beforeSha256": "3f8642769055ad444116bfcf40e4f2eb243dea8341a915666f306343ffd85964",
+      "afterSha256": "7651a7c0cda50c27312bd2ff87ae8352e9bf172645ac4e2cc46f3b910750896a",
+      "owner": "migration_investigation",
+      "reason": "N2 unused-cancel exact0-or-string0 owned normalization"
+    }
+  ],
+  "noSQLChange": true,
+  "onlyRuntimeSuccessor": "Root-reviewed Migration7651 writer; no other50-path source change"
+}

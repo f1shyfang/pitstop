@@ -1,0 +1,42 @@
+{
+  "proofs": {
+    "final-full-read-01": {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/final-full-read-01/manifest.json",
+      "sha256": "354a99f6db4d653c2430603a8c4dcbbe11eadfcbb56fb1e126ae439acc83b63b"
+    },
+    "worker-dispatch-owned-01": {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/manifest.json",
+      "sha256": "76d94519499eb87357c7c162e58bce54feae58289f98d3c93f90ccccc37026b2"
+    },
+    "terminal-fairness-01": {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/terminal-fairness-01/manifest.json",
+      "sha256": "04bc11d63d26222766c1fa799581746dcf418f5131ddb672a873e717b7aa48f4"
+    },
+    "review-negatives-n1-01": {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-negatives-n1-01/manifest.json",
+      "sha256": "52582c55f8f3f9f56f19cfdf9c9fb88d228564f9eed3b643a48d97649bb19023"
+    },
+    "content-unknown-cancel-n2-01": {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/content-unknown-cancel-n2-01/manifest.json",
+      "sha256": "3bb586f5a3aa9df47a5d80581ef577e6a03f14e3148aee407e16ecff6b3e699e"
+    },
+    "late-original-n3-01": {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/late-original-n3-01/manifest.json",
+      "sha256": "31a1a7483ca1dafc1ef2b1dee3f55cffe15ed5a8977b5df74f36678436b6c843"
+    }
+  },
+  "N1expandedTypecheck": {
+    "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1/typecheck-addendum.json",
+    "sha256": "702f1c614b156335fd181e5b2dab1fffab8797324a3005cf152638be2f20d82a"
+  },
+  "finalCleanup": {
+    "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n3/cleanup-audit.json",
+    "sha256": "96f0a83b539a40cc8ee0b0f01d4772a8193288d549fdb88df886d493f4545455"
+  },
+  "limits": [
+    "Explicit25+reviewed11SQL test namespaces while actualpublic26 exists.",
+    "No liveproviders or actualoperatorapprovals; defaultunavailable absent configured evidence/technical/currentgrant prerequisites.",
+    "Inboxgated; uploaded-origin distribution policy absent; LinkedInoutbound deferral retained.",
+    "35uniquelegacy callbacks acrossfull+focused notsinglegreen35batch."
+  ]
+}

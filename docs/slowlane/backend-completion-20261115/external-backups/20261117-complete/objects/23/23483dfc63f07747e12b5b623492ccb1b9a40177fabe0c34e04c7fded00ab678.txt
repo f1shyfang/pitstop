@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Capture, verify and publish one incremental backup; safe to run repeatedly."""
+from pathlib import Path
+import datetime,fcntl,hashlib,json,os,shutil,subprocess,sys,tempfile
+
+HERE=Path(__file__).resolve().parent
+PREFIX='docs/slowlane/backend-completion-20261115/external-backups/20261117-complete'
+REPO=Path('/home/micha/dev/fastlane-backend-acceptance-20261115')
+os.environ['GIT_OPTIONAL_LOCKS']='0'
+def git(*args,data=None):
+ return subprocess.check_output(['git','-C',str(REPO),*args],input=data,timeout=180)
+def read(name):return json.loads((HERE/name).read_text())
+def save(name,value):
+ path=HERE/name;tmp=path.with_name(path.name+'.tmp')
+ tmp.write_text(json.dumps(value,indent=2)+'\n');tmp.replace(path)
+def signature(manifest):
+ rows=[]
+ for e in manifest['records']:
+  rows.append([e['sourceRoot'],e['path'],e['presentInLatestCapture'],e['currentSha256'],e['currentMode'],sorted((v['sha256'],v['mode'],v['kind']) for v in e['versions'])])
+ content={'records':sorted(rows),'sourceRoots':manifest['sourceRoots'],'worktrees':manifest['worktrees'],'gitStates':manifest['gitStates'],'exclusions':sorted(manifest['exclusions'],key=lambda e:(e['sourceRoot'],e['path'],e['reason']))}
+ return hashlib.sha256(json.dumps(content,sort_keys=True).encode()).hexdigest()
+def publish(branch,commit):
+ subprocess.run(['git','-C',str(REPO),'push','origin',commit+':refs/heads/'+branch],check=True,timeout=180)
+ remote=git('ls-remote','origin','refs/heads/'+branch).decode().split()
+ assert remote and remote[0]==commit,'Remote backup ref did not match the pushed commit.'
+def main():
+ lock=(HERE/'run.lock').open('a')
+ try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+ except BlockingIOError:
+  print(json.dumps({'status':'ALREADY_RUNNING'}));return
+ journal=read('finalized.json');state=read('state.json');branch=state['branch']
+ actual=git('rev-parse','refs/heads/'+branch).decode().strip()
+ if actual!=journal['commit']:
+  assert git('rev-parse',actual+'^').decode().strip()==journal['commit'],'Unexpected backup branch change; manual review required.'
+  verified=json.loads(git('show',actual+':'+PREFIX+'/verification.json'))
+  archived=json.loads(git('show',actual+':'+PREFIX+'/manifest.json'))
+  assert verified['status'] in {'PASS','PASS_WITH_NEWER_SOURCE'}
+  assert verified['manifestSha256']==hashlib.sha256(git('show',actual+':'+PREFIX+'/manifest.json')).hexdigest()
+  changed=git('diff-tree','--no-commit-id','--name-only','-r','-z',journal['commit'],actual).split(b'\0')
+  assert all(not p or os.fsdecode(p).startswith(PREFIX+'/') for p in changed)
+  journal={'branch':branch,'commit':actual,'tree':git('rev-parse',actual+'^{tree}').decode().strip(),'capturedAtUtc':archived['capturedAtUtc'],'verifiedAtUtc':verified['verifiedAtUtc'],'currentFiles':archived['summary']['currentFiles'],'recoveredAfterInterruptedFinalization':True}
+  save('finalized.json',journal)
+ remote=git('ls-remote','origin','refs/heads/'+branch).decode().split()
+ if not remote or remote[0]!=journal['commit']:publish(branch,journal['commit'])
+ published=json.loads(git('show',journal['commit']+':'+PREFIX+'/manifest.json'))
+ attempt=0
+ while attempt<3:
+  attempt+=1
+  subprocess.run([sys.executable,str(HERE/'snapshot.py')],check=True,timeout=300)
+  manifest=read('manifest.json')
+  if signature(manifest)==signature(published):
+   result={**journal,'status':'NO_CHANGES','remoteVerified':True,'checkedAtUtc':datetime.datetime.now(datetime.timezone.utc).isoformat()}
+   save('last-run.json',result);print(json.dumps(result));return
+  restored=Path(tempfile.mkdtemp(prefix='restore-check-',dir=HERE))
+  try:
+   subprocess.run([sys.executable,str(HERE/'restore.py'),'--repo',str(REPO),'--output',str(restored)],check=True,timeout=300)
+   verified=subprocess.run([sys.executable,str(HERE/'verify.py'),'--restore-dir',str(restored),'--allow-active-writers'],timeout=300)
+   report=read('verification.json')
+  finally:
+   assert restored.parent==HERE and restored.name.startswith('restore-check-')
+   shutil.rmtree(restored)
+  if verified.returncode or report['status']=='PASS_WITH_NEWER_SOURCE' and attempt<3:
+   if attempt<3:continue
+   raise RuntimeError('Backup capture failed integrity/stability checks; no new commit published.')
+  subprocess.run([sys.executable,str(HERE/'finalize.py')],check=True,timeout=180)
+  journal=read('finalized.json');publish(branch,journal['commit'])
+  published_paths={(x['sourceRoot'],x['path'],x['currentSha256'],x['currentMode']) for x in published['records'] if x['presentInLatestCapture']}
+  result={**journal,'status':'PUSHED','verificationStatus':report['status'],'remoteVerified':True,'signature':signature(manifest),'newOrChangedCurrentPaths':sum(1 for e in manifest['records'] if e['presentInLatestCapture'] and (e['sourceRoot'],e['path'],e['currentSha256'],e['currentMode']) not in published_paths)}
+  save('last-run.json',result);print(json.dumps(result));return
+ raise RuntimeError('No capture completed.')
+if __name__=='__main__':
+ try:main()
+ except Exception as e:
+  save('last-error.json',{'status':'FAILED','atUtc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'errorType':type(e).__name__,'error':str(e)})
+  raise

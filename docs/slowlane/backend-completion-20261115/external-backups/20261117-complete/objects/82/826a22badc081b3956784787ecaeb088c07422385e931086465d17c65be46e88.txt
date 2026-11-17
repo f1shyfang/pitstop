@@ -1,0 +1,19 @@
+from pathlib import Path
+import json,subprocess,os
+b=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116');r=Path('/home/micha/dev/fastlane-backend-acceptance-20261115');o=b/'evidence/registered26-native-current';pg=b/'pg-root/usr/lib/postgresql/17/bin';allocation=json.loads((o/'allocations.json').read_text())['allocations'][0];name=allocation['database'];base=[str(pg/'psql'),'-h','127.0.0.1','-p','55493','-U','micha','-d',name,'-v','ON_ERROR_STOP=1','-At']
+def query(q):return subprocess.check_output(base,input=q,text=True)
+identity=json.loads(query("SELECT json_build_object('directory',current_setting('data_directory'),'version',current_setting('server_version_num'),'database',current_database(),'role',current_user,'address',host(inet_server_addr()),'port',inet_server_port(),'oid',(SELECT oid::text FROM pg_database WHERE datname=current_database()));"));assert identity==allocation
+catalog=json.loads(query("SELECT json_agg(r ORDER BY name) FROM (SELECT c.relname AS name,json_agg(a.attname ORDER BY a.attnum) AS columns FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped WHERE n.nspname='public' AND c.relkind IN ('r','p') AND NOT EXISTS(SELECT 1 FROM pg_depend d WHERE d.classid='pg_class'::regclass AND d.objid=c.oid AND d.deptype='e') GROUP BY c.relname) r;"));assert len(catalog)==220
+quote=lambda x:'"'+x.replace('"','""')+'"';literal=lambda x:"'"+x.replace("'","''")+"'"
+selects=[]
+for table in catalog:
+ cols=','.join(map(quote,table['columns']));selects.append("SELECT json_build_object('table',"+literal(table['name'])+",'rows',count(*),'sha256',encode(public.digest(COALESCE(jsonb_agg(to_jsonb(p) ORDER BY to_jsonb(p)::text)::text,'[]'),'sha256'),'hex')) FROM (SELECT "+cols+' FROM public.'+quote(table['name'])+') p')
+def values():return sorted([json.loads(x) for x in query('\nUNION ALL\n'.join(selects)+';').splitlines()],key=lambda x:x['table'])
+before=values();(o/'upgrade-original-column-projection.json').write_text(json.dumps(catalog,indent=2)+'\n');(o/'upgrade-before.json').write_text(json.dumps(before,indent=2)+'\n');ledger=json.loads(query("SELECT json_agg(r ORDER BY id) FROM (SELECT id,hash,created_at::text FROM drizzle.__drizzle_migrations) r;"));assert len(ledger)==25
+url=f'postgresql://micha@127.0.0.1:55493/{name}';env={'PATH':str(b/'node_modules/node/bin')+':'+str(b/'node_modules/.bin')+':'+os.defpath,'HOME':os.environ['HOME'],'DATABASE_URL':url,'DATABASE_URL_UNPOOLED':url};checks={}
+for label in ['upgrade25to26','upgrade26-rerun']:
+ with (o/(label+'.log')).open('w') as f:result=subprocess.run([str(b/'node_modules/.bin/pnpm'),'db:migrate'],cwd=r/'apps/web',env=env,stdout=f,stderr=subprocess.STDOUT)
+ checks[label]=result.returncode;print(json.dumps({label:result.returncode}),flush=True);assert result.returncode==0
+ after=values();assert after==before
+newledger=json.loads(query("SELECT json_agg(r ORDER BY id) FROM (SELECT id,hash,created_at::text FROM drizzle.__drizzle_migrations) r;"));assert len(newledger)==26 and newledger[:25]==ledger;assert newledger[-1]['hash']=='2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c'
+(o/'upgrade-after.json').write_text(json.dumps(after,indent=2)+'\n');summary={'checks':checks,'originalTables':220,'originalColumns':sum(len(t['columns']) for t in catalog),'preservedRowsByTable':{t['table']:t['rows'] for t in before if t['rows']},'allOriginalProjectedValuesUnchanged':True,'oldLedgerRowsUnchanged':True,'ledger':26,'qualification':'Actual pre-existing seed rows only; not a populated user/pending-publication acceptance claim. Genuine pendingV1/V2 candidate SQL proof remains separate in adoption packet.'};(o/'upgrade-result.json').write_text(json.dumps(summary,indent=2)+'\n');print(json.dumps(summary))

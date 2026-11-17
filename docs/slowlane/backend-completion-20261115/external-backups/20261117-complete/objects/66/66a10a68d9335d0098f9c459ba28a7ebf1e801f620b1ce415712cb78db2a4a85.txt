@@ -1,0 +1,30 @@
+[
+  {
+    "gitSource": "59393509256b3570df8aced0576dc6c82351ca23:apps/web/src/modules/billing/application/planning-consumer-contract.ts",
+    "gitBlob": "52d7d5cbb223b82c59383ac26c90775c717717e3",
+    "sha256": "4a9845696428d7d25d6a552a032dfebe7c1a36d1df30a922f32073fef27b771b",
+    "copy": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-source-v1/published-reference/planning-consumer-contract.ts.txt",
+    "scope": "Published source reference only; not main adoption or new acceptance"
+  },
+  {
+    "gitSource": "59393509256b3570df8aced0576dc6c82351ca23:apps/web/src/modules/billing/infrastructure/planning-billing-adapter.ts",
+    "gitBlob": "8ab8b767cc7926c90f9826db09c0d4bce44435e6",
+    "sha256": "dbf77f87e924d5192bbe7dd9cf48e773ca55de1f1cefe0921c138e4658891c1b",
+    "copy": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-source-v1/published-reference/planning-billing-adapter.ts.txt",
+    "scope": "Published source reference only; not main adoption or new acceptance"
+  },
+  {
+    "gitSource": "59393509256b3570df8aced0576dc6c82351ca23:apps/web/src/lib/jobs/planning-reconciliation.ts",
+    "gitBlob": "0d92bb146413c83f0fa9c3c330fcf27d2b1deb93",
+    "sha256": "12a7559b341e6aa4533b995ef2ca2ce6f5fa366009c57ed6931f94c385ca7725",
+    "copy": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-source-v1/published-reference/planning-reconciliation.ts.txt",
+    "scope": "Published source reference only; not main adoption or new acceptance"
+  },
+  {
+    "gitSource": "59393509256b3570df8aced0576dc6c82351ca23:.codex/planning-consumer-migration-draft.sql",
+    "gitBlob": "9a356d875a93ddd27cdae9e726cac3ed8b6e0d5d",
+    "sha256": "9a81f24b56d8a3142ce4e51fbea390deaca3db00b134c147d92c8464bf56c301",
+    "copy": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-source-v1/published-reference/planning-consumer-migration-draft.sql.txt",
+    "scope": "Published source reference only; not main adoption or new acceptance"
+  }
+]

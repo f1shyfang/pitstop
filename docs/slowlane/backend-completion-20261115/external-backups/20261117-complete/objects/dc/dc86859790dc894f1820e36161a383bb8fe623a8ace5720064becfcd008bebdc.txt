@@ -1,0 +1,87 @@
+{
+  "scope": "Actual original private HTTP observation; test-only scheduling pause BEFORE original writer; actual61s lease expiry, default worker, real Identity ownership/removal, exact original late inbox→mounted readonly recover; no phase/lease/fence/time/provider-ID mutation",
+  "namespace": "research_foundation_fe5cba7730294c678eff6bc698a43dbc",
+  "lateAt": "publish",
+  "sourcePhase": "46a5509e-57f7-494d-8aa2-0d62e7f01179",
+  "sourceFence": "5",
+  "fenceAfterOtherWorker": "6",
+  "late": [
+    {
+      "id": "00ca292d-faa2-442d-bf4e-1c4ab5687d25",
+      "fence": "5",
+      "source_kind": "publish",
+      "source_phase": "46a5509e-57f7-494d-8aa2-0d62e7f01179",
+      "source_digest": "a9762e80cb33c83af75366c7b8caa310c900dc569d15a784121d653765a0e2b2"
+    }
+  ],
+  "manualStatuses": [
+    200,
+    200,
+    200,
+    409
+  ],
+  "creates": 1,
+  "publishes": 1,
+  "facts": {
+    "operation": {
+      "id": "0d8520e8-b707-44f6-a476-b20431240f4b",
+      "version": "19",
+      "state": "unknown",
+      "provider_operation_id": "17910000000000001",
+      "remote_id": "17920000000000001",
+      "final_outcome_id": null
+    },
+    "phases": [
+      "preflight",
+      "initialize",
+      "probe",
+      "preflight",
+      "publish",
+      "probe",
+      "recover",
+      "verify",
+      "verify"
+    ],
+    "outcomes": [
+      {
+        "kind": "prerequisites",
+        "reason": null
+      },
+      {
+        "kind": "container",
+        "reason": null
+      },
+      {
+        "kind": "container_status",
+        "reason": null
+      },
+      {
+        "kind": "prerequisites",
+        "reason": null
+      },
+      {
+        "kind": "container_status",
+        "reason": null
+      },
+      {
+        "kind": "media",
+        "reason": null
+      },
+      {
+        "kind": "unknown",
+        "reason": "evidence_unavailable"
+      },
+      {
+        "kind": "unknown",
+        "reason": "evidence_unavailable"
+      }
+    ],
+    "usage": {
+      "used": "0",
+      "held": "1"
+    },
+    "retention": {
+      "released_at": null
+    }
+  }
+}

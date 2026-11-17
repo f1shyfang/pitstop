@@ -1,0 +1,43 @@
+{
+  "observedAt": "2026-11-17T03:35:09.157192+00:00",
+  "scope": "Publishing fixture/HTTP-contract compatibility only; production correction proposed to Root, not yet edited",
+  "changes": [
+    "Three historical component fixtures gain exact nullable canonical0033 snapshot column via shared marker-checked extractor; no V3 receipt authority or guards removed",
+    "HTTP reschedule test checks exact request.signal forwarded in new third argument"
+  ],
+  "focusedResult": {
+    "files": 4,
+    "passed": 63,
+    "failed": 1,
+    "log": "publishing-fixture-focused-second.log",
+    "remaining": "Real PGlite noniterable tx.execute at scheduling-composition.ts232 in fresh-authority cancellation with storage unavailable"
+  },
+  "files": [
+    {
+      "path": "apps/web/src/modules/publishing/application/scheduling.test.ts",
+      "sha256": "8143188223d776a53862df849de23065ba0dab8c87b43f1d0f2f2e7392a86ea0"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/component-publication-tables.test-fixture.ts",
+      "sha256": "92f6299277610e01e17fb5cb4da1cc29b8cfae2ce9a10455684c3f617ae759e2"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/draft-detail-routes.integration.test.ts",
+      "sha256": "4dac88bca3fad3dcdf2e0270d99ce1812c0845f531876dc3a62b119a2ae6a758"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/draft-edit-routes.integration.test.ts",
+      "sha256": "c146d9434daa832426526c789137f65f1fabe3486983f76edc1eedca9750e193"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/presentation/scheduling-reschedule-route.test.ts",
+      "sha256": "14d3a4a6e43eebb5853305657386138fd412719ef6783218a55f59265b30306a"
+    }
+  ],
+  "limits": [
+    "No native/DB server/provider/browser run",
+    "No assertion or timeout removed",
+    "Biome0errors/one preexisting unused type-import warning",
+    "First command PATH quoting setup failure retained in publishing-fixture-focused-first.log"
+  ]
+}

@@ -1,0 +1,62 @@
+import { expect, it } from "vitest";
+import type { PilotProducerBindingReport } from "./overlay/apps/web/src/modules/billing/application/pilot-producer-bindings";
+import {
+  collectPilotProducerBindings,
+  pilotMutationBindingReady,
+} from "./overlay/apps/web/src/modules/billing/infrastructure/pilot-producer-bindings";
+
+it("keeps all absent default producer wiring unbound, including lifetime meters", () => {
+  const registry = collectPilotProducerBindings([]);
+  expect(Object.keys(registry)).toHaveLength(10);
+  expect(
+    pilotMutationBindingReady(registry, "planning.relay", "verified"),
+  ).toBe(false);
+  expect(
+    pilotMutationBindingReady(registry, "creative.video", "verified"),
+  ).toBe(false);
+});
+it("separates actual wiring, provider readiness and real totals without accepting quota values", () => {
+  const report: PilotProducerBindingReport = {
+    meter: "publishing.connections",
+    producer: "publishing",
+    wiring: { state: "bound", protocol: "pilot_publishing_connection_v1" },
+    readiness: { state: "unavailable", reason: "provider_unconfigured" },
+  };
+  const registry = collectPilotProducerBindings([report]);
+  expect(
+    pilotMutationBindingReady(registry, "publishing.connections", "verified"),
+  ).toBe(true);
+  expect(
+    pilotMutationBindingReady(
+      registry,
+      "publishing.connections",
+      "unavailable",
+    ),
+  ).toBe(false);
+  expect(registry["publishing.connections"].readiness.state).toBe(
+    "unavailable",
+  );
+  expect(Object.isFrozen(registry["publishing.connections"].wiring)).toBe(true);
+  expect(() =>
+    collectPilotProducerBindings([
+      { ...report, remaining: "5" } as unknown as PilotProducerBindingReport,
+    ]),
+  ).toThrow();
+});
+it("rejects wrong owner, duplicate and optimistic unbound reports", () => {
+  const report: PilotProducerBindingReport = {
+    meter: "storage.bytes",
+    producer: "creative",
+    wiring: { state: "bound", protocol: "pilot_storage_v1" },
+    readiness: { state: "ready" },
+  };
+  expect(() =>
+    collectPilotProducerBindings([{ ...report, producer: "planning" }]),
+  ).toThrow("owner_or_duplicate");
+  expect(() => collectPilotProducerBindings([report, report])).toThrow(
+    "owner_or_duplicate",
+  );
+  expect(() =>
+    collectPilotProducerBindings([{ ...report, wiring: { state: "unbound" } }]),
+  ).toThrow("cannot_report_ready");
+});

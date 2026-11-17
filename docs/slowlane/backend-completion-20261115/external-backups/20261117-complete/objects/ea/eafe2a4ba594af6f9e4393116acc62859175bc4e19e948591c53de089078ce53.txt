@@ -1,0 +1,165 @@
+{
+  "scope": "AUTHOR genuine private original observation pause before writer; real lease expiry/default worker/Identity ownership/mounted readonly recovery; no phase/lease/fence/time/provider-ID mutation",
+  "sqlBaseline": "current-eight-table",
+  "exitCode": 0,
+  "seconds": 207.1,
+  "pinnedInputs": 1336,
+  "changed": [],
+  "observed": {
+    "late-publish": {
+      "scope": "Actual original private HTTP observation; test-only scheduling pause BEFORE original writer; actual61s lease expiry, default worker, real Identity ownership/removal, exact original late inbox\u2192mounted readonly recover; no phase/lease/fence/time/provider-ID mutation",
+      "namespace": "research_foundation_fe5cba7730294c678eff6bc698a43dbc",
+      "lateAt": "publish",
+      "sourcePhase": "46a5509e-57f7-494d-8aa2-0d62e7f01179",
+      "sourceFence": "5",
+      "fenceAfterOtherWorker": "6",
+      "late": [
+        {
+          "id": "00ca292d-faa2-442d-bf4e-1c4ab5687d25",
+          "fence": "5",
+          "source_kind": "publish",
+          "source_phase": "46a5509e-57f7-494d-8aa2-0d62e7f01179",
+          "source_digest": "a9762e80cb33c83af75366c7b8caa310c900dc569d15a784121d653765a0e2b2"
+        }
+      ],
+      "manualStatuses": [
+        200,
+        200,
+        200,
+        409
+      ],
+      "creates": 1,
+      "publishes": 1,
+      "facts": {
+        "operation": {
+          "id": "0d8520e8-b707-44f6-a476-b20431240f4b",
+          "version": "19",
+          "state": "unknown",
+          "provider_operation_id": "17910000000000001",
+          "remote_id": "17920000000000001",
+          "final_outcome_id": null
+        },
+        "phases": [
+          "preflight",
+          "initialize",
+          "probe",
+          "preflight",
+          "publish",
+          "probe",
+          "recover",
+          "verify",
+          "verify"
+        ],
+        "outcomes": [
+          {
+            "kind": "prerequisites",
+            "reason": null
+          },
+          {
+            "kind": "container",
+            "reason": null
+          },
+          {
+            "kind": "container_status",
+            "reason": null
+          },
+          {
+            "kind": "prerequisites",
+            "reason": null
+          },
+          {
+            "kind": "container_status",
+            "reason": null
+          },
+          {
+            "kind": "media",
+            "reason": null
+          },
+          {
+            "kind": "unknown",
+            "reason": "evidence_unavailable"
+          },
+          {
+            "kind": "unknown",
+            "reason": "evidence_unavailable"
+          }
+        ],
+        "usage": {
+          "used": "0",
+          "held": "1"
+        },
+        "retention": {
+          "released_at": null
+        }
+      }
+    },
+    "late-initialize": {
+      "scope": "Actual original private HTTP observation; test-only scheduling pause BEFORE original writer; actual61s lease expiry, default worker, real Identity ownership/removal, exact original late inbox\u2192mounted readonly recover; no phase/lease/fence/time/provider-ID mutation",
+      "namespace": "research_foundation_6124ecb5141f4881ad9643a8251a4ced",
+      "lateAt": "initialize",
+      "sourcePhase": "59adc372-91b6-4832-9952-5862886f7859",
+      "sourceFence": "2",
+      "fenceAfterOtherWorker": "2",
+      "late": [
+        {
+          "id": "28fd7b03-6983-402a-92b2-a7ff5aa98ad0",
+          "fence": "2",
+          "source_kind": "initialize",
+          "source_phase": "59adc372-91b6-4832-9952-5862886f7859",
+          "source_digest": "4de103c7bcb34a4d4f4212dedb1b37392fa75eb1ce56ec2e6984c959bb208b39"
+        }
+      ],
+      "manualStatuses": [
+        200
+      ],
+      "creates": 1,
+      "publishes": 0,
+      "facts": {
+        "operation": {
+          "id": "f9a54835-d23e-4540-ae72-a91a188e4b5b",
+          "version": "7",
+          "state": "ready",
+          "provider_operation_id": "17910000000000001",
+          "remote_id": null,
+          "final_outcome_id": null
+        },
+        "phases": [
+          "preflight",
+          "initialize",
+          "recover"
+        ],
+        "outcomes": [
+          {
+            "kind": "prerequisites",
+            "reason": null
+          },
+          {
+            "kind": "container",
+            "reason": null
+          }
+        ],
+        "usage": {
+          "used": "0",
+          "held": "1"
+        },
+        "retention": {
+          "released_at": null
+        }
+      }
+    }
+  },
+  "testPattern": "all5",
+  "probeSha256": "dfaa2c035b6a013bdf2dcfd1a2da2b2113509befaff130554c0e47becd399c0d",
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "env",
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n3/vitest.config.mjs"
+  ]
+}

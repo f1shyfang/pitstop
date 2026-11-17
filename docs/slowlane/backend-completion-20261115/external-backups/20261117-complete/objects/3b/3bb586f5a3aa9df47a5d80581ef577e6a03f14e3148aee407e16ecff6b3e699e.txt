@@ -1,0 +1,27 @@
+{
+  "status": "SEALED_EXTERNAL_N2_PREDECESSOR_AND_SUCCESSOR",
+  "artifacts": {
+    "controls.inject.txt": "2c373dd7d7909e5f63173f7b35c25846b1eb6872c28fcd372ec5d7237bfe4816",
+    "prepared.json": "07156608832864f0f7cc5776068088ed1e45fc19a21bfb690d41bf4e918e70a3",
+    "result.json": "35170db0afa2b782de42b039ea784087d1ce1f616669fc7c54799ac2ea88e6fe",
+    "run.py": "b4e87c18ac8d39c946a6a9cfb9d73bceca8ab26df14ca03f37365783c825c9db",
+    "runs/content-unknown-current-eight-table-20261117T014922865415Z/after.json": "65f7f7ef4e8b8eaca279097a0513cff769d70db848204149d95b6b2182802ef4",
+    "runs/content-unknown-current-eight-table-20261117T014922865415Z/before.json": "65f7f7ef4e8b8eaca279097a0513cff769d70db848204149d95b6b2182802ef4",
+    "runs/content-unknown-current-eight-table-20261117T014922865415Z/controls.inject.txt.executed.txt": "2c373dd7d7909e5f63173f7b35c25846b1eb6872c28fcd372ec5d7237bfe4816",
+    "runs/content-unknown-current-eight-table-20261117T014922865415Z/native.log": "a8f4c26b944da8d91f31391af5c825e49f466208474116ae90322cfd5a99607b",
+    "runs/content-unknown-current-eight-table-20261117T014922865415Z/result.json": "966f9a9cc98b9a850e80988fab29db003d04941ed8cd559b76dfd82bc61d4270",
+    "runs/content-unknown-current-eight-table-20261117T014922865415Z/run.py.executed.txt": "b4e87c18ac8d39c946a6a9cfb9d73bceca8ab26df14ca03f37365783c825c9db",
+    "runs/content-unknown-current-eight-table-20261117T014922865415Z/unknown-initialize.json": "8baf9860166f48f983cc8f9af06cf3150e3e2dff47b2547936343eea1bae5d8b",
+    "runs/content-unknown-current-eight-table-20261117T014922865415Z/unknown-publish.json": "b185b77487f67404235c1aef8e592c1015e46444b2625271d9c9650b7ec4ca17",
+    "runs/content-unknown-current-eight-table-20261117T014922865415Z/vitest.config.mjs.executed.txt": "929d03d3373d0453c94e32a18560fd44318ab97f5add5b53a021ac59446f8cf7",
+    "runs/content-unknown-current-eight-table-20261117T015849026773Z/after.json": "2ccd2815c37eb6952d8b78c141535e8b95fd0150e264032b29f2a9b65c58753e",
+    "runs/content-unknown-current-eight-table-20261117T015849026773Z/before.json": "2ccd2815c37eb6952d8b78c141535e8b95fd0150e264032b29f2a9b65c58753e",
+    "runs/content-unknown-current-eight-table-20261117T015849026773Z/native.log": "a8484c5b41777cc60a51ff89a3cb81db04fbd24751678eaa4452cdb68c0b20ba",
+    "runs/content-unknown-current-eight-table-20261117T015849026773Z/result.json": "37fbc9ae8596df641e6d131376fc370e07abe33c2dc94e062768b7ad8a4a73c6",
+    "runs/content-unknown-current-eight-table-20261117T015849026773Z/unused-cancel.json": "e9a40f540027b7faed567dabe92e650066be4c0e9accaf79733b5bae4dc8634e",
+    "vitest.config.mjs": "929d03d3373d0453c94e32a18560fd44318ab97f5add5b53a021ac59446f8cf7",
+    "writer-after.ts.txt": "7651a7c0cda50c27312bd2ff87ae8352e9bf172645ac4e2cc46f3b910750896a",
+    "writer-before.ts.txt": "3f8642769055ad444116bfcf40e4f2eb243dea8341a915666f306343ffd85964",
+    "writer-portable-test.ts.txt": "8713fafb861b7a6b7faf4dbd4c927adf8023fb4140f4e7de84bbd3091696caa0"
+  }
+}

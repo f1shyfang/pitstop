@@ -1,0 +1,1479 @@
+{
+  "head": "343686403e70b9a8a3ea37bbec90357cac4f154a",
+  "status": [
+    {
+      "status": "M ",
+      "path": ".cursor/skills/verify-slowlane/scripts/authenticated.mjs"
+    },
+    {
+      "status": "M ",
+      "path": ".cursor/skills/verify-slowlane/scripts/control.py"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/controlled_instagram.py"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/connect-through-ui.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/control-default-before.py.txt"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-attestation.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-browser-args.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-network.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-preload.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-browser.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-network-guard.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-presigner.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-state.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-transport.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/launcher.test.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/scheduling.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/storage.test.mjs"
+    },
+    {
+      "status": "M ",
+      "path": ".cursor/skills/verify-slowlane/scripts/seed-producer-fixtures.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/test_controlled_instagram.py"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/scripts/run-instagram-v3-native.mjs"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/instagram-evidence/route.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/instagram-copy/approval/route.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/instagram-copy/route.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/billing/application/pilot-publishing-post-contract.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/billing/infrastructure/pilot-publishing-post-runtime.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/creative/application/instagram-provider-fetch-contract.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-copy-approval.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-copy-budget.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-copy-identity.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-copy-parent.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-copy-upload.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-copy.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-derived-distribution.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-distribution-media.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-authorization.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-configuration.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-media.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-runtime.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-token.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/creative/infrastructure/media/app-media-recovery-sql.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/creative/infrastructure/media/instagram-normalizer.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/creative/infrastructure/media/r2-private-storage.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/creative/infrastructure/media/s3-private-storage.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/creative/infrastructure/postgres-creative-repository.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/creative/infrastructure/provider-fetch-runtime.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/application/instagram-evidence-view.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/application/instagram-publication-contract.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/application/instagram-review-contract.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/application/instagram-worker-budget.test.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/application/pilot-publication-contract.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/application/pilot-publication-worker.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/application/placement-editor-contract.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/application/scheduling.test.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/application/scheduling.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/client/instagram-copy-review.test.tsx"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/client/instagram-copy-review.tsx"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/client/instagram-original-evidence.tsx"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/client/instagram-schedule.test.tsx"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/client/placement-editor.tsx"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/client/publication-delivery.tsx"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/client/schedule-placement.tsx"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/composition.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/infrastructure/component-publication-tables.test-fixture.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/infrastructure/draft-detail-routes.integration.test.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/infrastructure/draft-edit-routes.integration.test.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-evidence-read.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-publication-authority.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-publication-candidate.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-publication-configuration.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-publication-types.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-review-material.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-review-repository.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-review-session.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-worker-transaction.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/infrastructure/pilot-publication-admission.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/infrastructure/pilot-publication-cancellation.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/infrastructure/pilot-publication-recovery.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/infrastructure/pilot-publication-runtime.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/infrastructure/placement-editor-read.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/infrastructure/providers/instagram-response.test.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/infrastructure/providers/instagram-response.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/infrastructure/providers/instagram-review.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/infrastructure/publication-cardinality.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/presentation/instagram-review-response.test.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/modules/publishing/presentation/instagram-review-response.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/presentation/scheduling-handlers.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/presentation/scheduling-reschedule-route.test.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/scheduling-composition.ts"
+    },
+    {
+      "status": "M ",
+      "path": "apps/web/src/modules/publishing/scheduling-contracts.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/test/instagram-v3/connect-owned-instagram.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/test/instagram-v3/controlled-r2.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/test/instagram-v3/create-approved-instagram-campaign.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/test/instagram-v3/create-genuine-instagram-review.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/test/instagram-v3/native-environment.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/src/test/instagram-v3/produce-generated-parent.mjs"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/test-harness/publishing-v3/fifty-boundary.native.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/test-harness/publishing-v3/full-read.native.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/test-harness/publishing-v3/late-original.native.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/test-harness/publishing-v3/observation-hooks.mjs"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/test-harness/publishing-v3/review-negatives.native.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/test-harness/publishing-v3/terminal-fairness.native.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/test-harness/publishing-v3/terminal-original.native.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/test-harness/publishing-v3/unknown-and-cancel.native.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/test-harness/publishing-v3/worker-ack.native.ts"
+    },
+    {
+      "status": "A ",
+      "path": "apps/web/vitest.instagram-v3-native.config.mts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/archive-map.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/after/app-media-recovery-sql.test.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/after/app-media-recovery-sql.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/after/media-effects-persistence.test.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/after/media-quota-runtime.integration.test.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/after/media-recovery.test.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/artifact-manifest.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/baseline-new-controls-red.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/baseline-unit-command.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/baseline-unit.config.mjs"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/before/app-media-recovery-sql.test.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/before/app-media-recovery-sql.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/before/media-effects-persistence.test.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/before/media-quota-runtime.integration.test.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/before/media-recovery.test.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/biome-command.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/biome-readonly.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/compatibility.diff"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/first-repair-command.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/first-repair.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/format.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/green-command.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/green-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/green.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/receipt.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/red-command.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/red-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/red.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/source-after.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/source-before.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/typecheck-command.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/typecheck-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/creative-v3-recovery-compatibility/typecheck.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-harness-main-adoption-01/launcher-first-node.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-harness-main-adoption-01/launcher-first-python.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-harness-main-adoption-01/launcher-node.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-harness-main-adoption-01/launcher-python.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-harness-main-adoption-01/portable-first-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-harness-main-adoption-01/portable-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-harness-main-adoption-01/source-adoption.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-harness-main-adoption-01/storage-portable/actual-complete.xml"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-harness-main-adoption-01/storage-portable/roundtrip-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-harness-main-adoption-01/tracked-browser-inputs.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-harness-main-adoption-01/ui-biome.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-harness-main-adoption-01/ui-format.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-harness-main-adoption-01/ui-imports.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/approval-precondition.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/auth-bootstrap.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/auth-bootstrap.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/auth-cleanup.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/authenticated-browser-errors.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/authenticated-empty-home.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/authenticated-empty-home.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/authenticated-network.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/authenticated-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/bootstrap-selected.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/brand-profile-before-review.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/campaign-created.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/campaign-five-angles.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/cleanup.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/controlled-r2-client.mjs.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/controlled-r2-clients.jsonl"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/creative-list.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/creative-variants.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/database.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/doctor.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/draft-reopened.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/draft-reopened.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/drive.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/failed-producer-readonly-billing.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/five-angles-before-save.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/five-angles-before-save.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/incomplete-draft-reloaded.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/incomplete-draft-reloaded.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/instagram-compatible-copy-schedule-failure.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/instagram-compatible-copy-schedule-failure.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/instagram-owner-connection-failure.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/instagram-owner-connection-failure.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/launch.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/library-found.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/library-found.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/migrate.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/next.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/planning-approval-availability-failure.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/planning-approval-availability-failure.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/planning-audience-entry-incomplete-calendar-failure.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/planning-audience-entry-incomplete-calendar-failure.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/planning-create-audience-campaign.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/planning-create-audience-campaign.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/planning-five-angles-persist.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/planning-five-angles-persist.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/planning-no-connected-accounts.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/planning-no-connected-accounts.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/planning-review-completion-failure.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/planning-review-completion-failure.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/planning-review-response.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/planning-review-state.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/postgres.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/run.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/runner-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/runtime-source-after.json.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/runtime-source-before.json.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/runtime-source-copy.json.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/studio-catalog.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/studio-catalog.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/studio-discovery.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/studio-discovery.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/studio-draft-before.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/studio-draft-before.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/studio-draft-library.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/studio-draft-library.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/studio-private-video-preview-failure.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/studio-private-video-preview-failure.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/workspace-create-before.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/workspace-create-before.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/workspace-create-rename.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/workspace-create-rename.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/workspace-producer-baseline-failure.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/workspace-producer-baseline-failure.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/workspace-rename-before.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/workspace-rename-before.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/workspace-selection-both-entries.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/workspace-selection-both-entries.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/workspaces-empty.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-browser-main-01/workspaces-renamed.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/biome-diagnostics.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/biome-json-stderr.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/biome-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/biome.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/checks-first/biome-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/checks-first/biome.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/checks-first/checks-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/checks-first/focused-portable-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/checks-first/focused-portable.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/checks-first/source-after-checks.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/checks-first/source-before-checks.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/checks-first/typecheck-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/checks-first/typecheck.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/checks-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/compare-runtime-ast.cjs"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/instagram-evidence/route.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/instagram-copy/approval/route.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/instagram-copy/route.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/billing/application/pilot-publishing-post-contract.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/billing/infrastructure/pilot-publishing-post-runtime.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/application/instagram-provider-fetch-contract.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-copy-approval.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-copy-budget.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-copy-identity.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-copy-parent.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-copy-upload.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-copy.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-derived-distribution.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-distribution-media.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-authorization.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-configuration.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-media.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-runtime.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-token.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/media/app-media-recovery-sql.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/media/instagram-normalizer.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/media/r2-private-storage.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/media/s3-private-storage.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/postgres-creative-repository.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/creative/infrastructure/provider-fetch-runtime.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/instagram-evidence-view.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/instagram-publication-contract.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/instagram-review-contract.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/instagram-worker-budget.test.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/pilot-publication-contract.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/pilot-publication-worker.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/placement-editor-contract.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/application/scheduling.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/instagram-copy-review.test.tsx"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/instagram-copy-review.tsx"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/instagram-original-evidence.tsx"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/instagram-schedule.test.tsx"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/placement-editor.tsx"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/publication-delivery.tsx"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/client/schedule-placement.tsx"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/composition.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-evidence-read.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-publication-authority.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-publication-candidate.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-publication-configuration.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-publication-types.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-review-material.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-review-repository.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-review-session.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/instagram-worker-transaction.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/pilot-publication-admission.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/pilot-publication-cancellation.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/pilot-publication-recovery.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/pilot-publication-runtime.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/placement-editor-read.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/providers/instagram-response.test.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/providers/instagram-response.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/infrastructure/publication-cardinality.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/presentation/instagram-review-response.test.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/presentation/instagram-review-response.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/presentation/scheduling-handlers.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/scheduling-composition.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/exact-proposal-before-format/apps/web/src/modules/publishing/scheduling-contracts.ts"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/focused-portable-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/focused-portable.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/format-runtime-ast-comparison.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/format.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/native-test-adoption.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/organize-imports.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/source-adoption.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/source-after-checks.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/source-before-checks.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/typecheck-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-adoption-01/typecheck.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-native-01/command.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-native-01/native.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-native-01/result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-native-01/source-after.json.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-native-01/source-before.json.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-3MWFyW/TxA-original-deadline.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-CmrhRT/provider-rate-limit.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-EJI5xz/admission-limits.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-LpWk6K/TxB-original-deadline.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-M8i30t/terminal-witness.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-TGW6cE/same-key-replay.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-c557rh/unused-cancel.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-d9NS9G/unknown-publish.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-ilS6xH/late-initialize.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-lDwzEu/late-publish.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-thjajA/unknown-initialize.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-main-native-01/witnesses/slowlane-instagram-native-yCMEMa/annotation-changed.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-whole-quality-01/lint.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-whole-quality-01/publishing-fixture-focused-first.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-whole-quality-01/publishing-fixture-focused-green.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-whole-quality-01/publishing-fixture-focused-second.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-whole-quality-01/publishing-fixture-partial.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-whole-quality-01/publishing-fixture-production-biome.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-whole-quality-01/publishing-fixture-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-whole-quality-01/run.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-whole-quality-01/source-after.json.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-whole-quality-01/source-before.json.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-whole-quality-01/test.log.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/instagram-runtime-main/instagram-runtime-whole-quality-01/typecheck.log"
+    }
+  ],
+  "deletedPaths": [],
+  "committedHistoryBundle": "git-state/backend-worktree/committed-history.bundle"
+}

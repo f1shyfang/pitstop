@@ -1,0 +1,160 @@
+import { randomUUID } from "node:crypto";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import { renderPilotRelayPrompt } from "./overlay/apps/web/src/modules/planning/application/pilot-relay-contract";
+import { createPilotRelayBudget } from "./overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-budget";
+import { createPilotRelayPreparationClient } from "./overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-gateway";
+import { openControlledPlanningGateway } from "./test-support/controlled-gateway";
+
+const budgets: ReturnType<typeof createPilotRelayBudget>[] = [],
+  servers: Awaited<ReturnType<typeof openControlledPlanningGateway>>[] = [];
+beforeEach(() => {
+  vi.stubEnv("INTERNAL_JOB_TOKEN", `controlled-planning-${randomUUID()}`);
+  vi.stubEnv("INTERNAL_JOB_SCOPES", "planning.jobs.run,performance.jobs.run");
+});
+afterEach(async () => {
+  for (const budget of budgets.splice(0)) budget.dispose();
+  for (const server of servers.splice(0)) await server.close();
+  vi.unstubAllEnvs();
+});
+const budget = (ms = 5000) => {
+  const value = createPilotRelayBudget(Date.now() + ms);
+  budgets.push(value);
+  return value;
+};
+const original = () => ({
+  workspaceId: randomUUID(),
+  requestId: randomUUID(),
+  attemptId: randomUUID(),
+  attemptOrdinal: 1,
+  requestInputHash: "a".repeat(64),
+});
+const prompt = () =>
+  renderPilotRelayPrompt({
+    system: "One concise response.",
+    history: [],
+    context: [],
+    user: "Hello Guido",
+  });
+async function setup(
+  options: Parameters<typeof openControlledPlanningGateway>[0] = {},
+) {
+  const server = await openControlledPlanningGateway(options);
+  servers.push(server);
+  return {
+    server,
+    client: createPilotRelayPreparationClient({
+      endpoint: server.endpoint,
+      credential: server.credential,
+      model: server.model,
+    }),
+  };
+}
+it("uses actual authenticated GET/prepare and real tokenizer with no completion; concurrent/repeated prepare never renews", async () => {
+  const { server, client } = await setup(),
+    cap = serviceCapabilityForCli("planning.jobs.run"),
+    b = budget(),
+    o = original(),
+    p = prompt();
+  const capabilities = await client.negotiate(cap, b);
+  const [one, two] = await Promise.all([
+    client.prepare(cap, capabilities, o, p, b),
+    client.prepare(cap, capabilities, o, p, b),
+  ]);
+  expect(one).toBe(two);
+  expect(await client.prepare(cap, capabilities, o, p, b)).toBe(one);
+  expect(server.counts).toEqual({
+    capabilities: 1,
+    preparations: 1,
+    executions: 0,
+  });
+  expect(one.inputTokens).toBeGreaterThan(0);
+  expect(Object.isFrozen(one.original)).toBe(true);
+  expect(() =>
+    client.prepare(cap, capabilities, o, { ...p, text: p.text + "changed" }, b),
+  ).toThrow();
+});
+it("the controlled service consumes a prepared execution once; preparation itself never completes", async () => {
+  const { server, client } = await setup(),
+    cap = serviceCapabilityForCli("planning.jobs.run"),
+    b = budget();
+  const c = await client.negotiate(cap, b),
+    p = await client.prepare(cap, c, original(), prompt(), b);
+  expect(server.counts.executions).toBe(0);
+  const execute = () =>
+    fetch(server.endpoint + "/v1/relay/requests", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${server.credential}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ preparationId: p.preparationId }),
+    });
+  expect((await execute()).status).toBe(200);
+  expect((await execute()).status).toBe(409);
+  expect(server.counts.executions).toBe(1);
+});
+it.each([{ unsupported: true }, { oversizeCapabilities: true }])(
+  "rejects unsupported/bounded capability %j without prepare or completion",
+  async (options) => {
+    const { server, client } = await setup(options),
+      b = budget();
+    await expect(
+      client.negotiate(serviceCapabilityForCli("planning.jobs.run"), b),
+    ).rejects.toThrow();
+    expect(server.counts.preparations).toBe(0);
+    expect(server.counts.executions).toBe(0);
+  },
+);
+it("retains unknown prepare acknowledgement and never sends a second prepare", async () => {
+  const { server, client } = await setup({ losePrepareAck: true }),
+    cap = serviceCapabilityForCli("planning.jobs.run"),
+    b = budget(),
+    o = original(),
+    p = prompt(),
+    c = await client.negotiate(cap, b);
+  await expect(client.prepare(cap, c, o, p, b)).rejects.toThrow();
+  await expect(client.prepare(cap, c, o, p, b)).rejects.toThrow();
+  expect(server.counts).toEqual({
+    capabilities: 1,
+    preparations: 1,
+    executions: 0,
+  });
+});
+it("checks actual purpose before caller material and rejects cloned negotiated capabilities", async () => {
+  const { server, client } = await setup(),
+    b = budget();
+  expect(() =>
+    client.negotiate(serviceCapabilityForCli("performance.jobs.run"), b),
+  ).toThrow();
+  const cap = serviceCapabilityForCli("planning.jobs.run"),
+    c = await client.negotiate(cap, b);
+  expect(() =>
+    client.prepare(cap, { ...c }, original(), prompt(), b),
+  ).toThrow();
+  expect(server.counts.preparations).toBe(0);
+});
+it("never extends the original physical deadline on backward wall clock between GET and prepare", async () => {
+  const { server, client } = await setup({ prepareDelayMs: 200 }),
+    cap = serviceCapabilityForCli("planning.jobs.run"),
+    b = budget(100);
+  const actualNow = Date.now;
+  await client.negotiate(cap, b);
+  const began = performance.now();
+  Date.now = () => actualNow() - 1000;
+  try {
+    await expect(
+      client.prepare(
+        cap,
+        await client.negotiate(cap, b),
+        original(),
+        prompt(),
+        b,
+      ),
+    ).rejects.toThrow();
+    expect(performance.now() - began).toBeLessThan(190);
+    expect(server.counts.executions).toBe(0);
+  } finally {
+    Date.now = actualNow;
+  }
+});

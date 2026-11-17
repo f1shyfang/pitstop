@@ -1,0 +1,11 @@
+{
+  "scope": "Successor to immutable53ef adoption packet for N2 offset fix",
+  "members": {
+    "zero-offset-biome.log": "598d1e58f34aaab24e22d1f2ef6691b3c984f1592e43508719f3f847dcaf150b",
+    "result.json": "7b7ed81e11a0c319d43b4be1901b3f2f9055eb5aa3ee289aa52445e0eca084a4",
+    "zero-offset-portable.log": "4c0e6c919ce556ba39020675cc78128d8d6c18b2742888c7e82f73d90cdab0fd",
+    "instagram-publication-outcome.ts": "7651a7c0cda50c27312bd2ff87ae8352e9bf172645ac4e2cc46f3b910750896a",
+    "zero-offset-typecheck.log": "4905898c54c6035087da544546bdff795a16aa4b3b2cb80a77d8a660702e89cf",
+    "instagram-publication-outcome.test.ts": "8713fafb861b7a6b7faf4dbd4c927adf8023fb4140f4e7de84bbd3091696caa0"
+  }
+}

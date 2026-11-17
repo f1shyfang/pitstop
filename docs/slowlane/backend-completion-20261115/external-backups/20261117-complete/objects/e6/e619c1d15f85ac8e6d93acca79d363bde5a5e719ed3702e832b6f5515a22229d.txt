@@ -1,0 +1,29 @@
+{
+  "status": "AUTHOR_SCOPED_PASS_FIVE_UNIQUE_CASES_ACROSS_3_PLUS_2",
+  "qualification": "Firstbatch3PASS2test-expectationFAIL retained; focused2PASS after correction only ApiSuccess.meta.requestId exclusion and existing annotation CONFLICT409 expectation. No single5-green batch claim; original10s and provider429 callbacks unchanged. No main/production/SQL edits.",
+  "uniquePassed": 5,
+  "inputPinsEachRun": 1336,
+  "changedEachRun": 0,
+  "cases": [
+    "same-original concurrent409/one6GET; completed configremoved replay0GET+session/material/keybindings",
+    "provider429 committed attempted tag retained/no receipt/hold",
+    "actual annotation append during lastGET invalidatesTxB and preservesattempt/nohold",
+    "actual committedTxA ACK10.365s ->0Graph",
+    "actualworkspace lockafterGET ->50310.012s whilelockstillheld"
+  ],
+  "runs": [
+    {
+      "path": "negative-gates/n1/runs/review-original-authority-current-eight-table-20261117T014604568036Z",
+      "exitCode": 1,
+      "seconds": 44.54,
+      "probeSha256": "16357d1c5681bd5afdf60d0cd2e779a6f8a8b3f884a482ca4a7bf9d8cdd41d7d"
+    },
+    {
+      "path": "negative-gates/n1/runs/review-original-authority-current-eight-table-20261117T014734285653Z",
+      "exitCode": 0,
+      "seconds": 10.91,
+      "probeSha256": "15d45a3748316e87f4288c546d2ecf35643b4bef73a224311dbdd857acc66bb7"
+    }
+  ],
+  "cleanup": "All7 percase namespaces logged absent; separate seven-field OID/role/address/port/version/datadir read-only allocation audit confirms namespaceCount0. No DROP/terminate/restart in audit."
+}

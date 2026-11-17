@@ -1,0 +1,43 @@
+{
+  "scope": "EXTERNAL_SERVICE_ADMISSION_ONLY",
+  "actualCanonicalPrefix": 26,
+  "canonical0033Sha256": "2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c",
+  "manual0033": false,
+  "extraSQL": "contracts/pilot-creative-action-foundation.sql",
+  "extraSQLSha256": "588f59c509ccc29222343d5ffefd63731b12c79fa6e0e37a86b2e263360e29f3",
+  "native": {
+    "passed": 2,
+    "failed": 0,
+    "skipped": 0,
+    "durationSeconds": 5.14,
+    "log": "native-first.log",
+    "loadedSources": 119,
+    "changed": [],
+    "cleanup": "research_foundation_7076b7aab65d4d6d87704f142c03b737 absent"
+  },
+  "proof": [
+    "Actual requireActor with controlled Clerk and actual native DB",
+    "Real GenerationService/access/quote/job/audit producers with actual configured Replicate env registry",
+    "One original action held and original storage bytes held atomically for image/video",
+    "Exact key replay returns original job without another hold",
+    "Storage admission failure rolls job/action/audit/reservations/quote-consumption back; same original quote/key succeeds",
+    "No credit quote/operation/lot; no external providerHTTP"
+  ],
+  "qualifications": [
+    "Shared ownerFixture casts during controlled enrollment prerequisites, not auth acceptance; tested auth-dependent path uses real requireActor",
+    "Configured version/token and capability registry are controlled; no real external model/provider acceptance",
+    "Not default runtime/route activation",
+    "Not terminal/capture/no-output/unknown/member-loss/lifetime-deletion accounting proof",
+    "Not50/51 or10/11/concurrent exhaustion yet",
+    "Legacy portable34 passed, first custom resolver collection failure preserved; actual realpath package resolution fixed harness only"
+  ],
+  "portable": {
+    "passed": 34,
+    "files": 3,
+    "log": "legacy-portable-second.log",
+    "trackedSourceUnion": 60,
+    "changed": []
+  },
+  "typecheck": "typecheck-third.log:0 diagnostics/82 mapped files",
+  "sourceFreezeSha256": "4ac56826bf156a371d57a08869f18ce3c901eb4b417b5231db63b6079320d66d"
+}

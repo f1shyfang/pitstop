@@ -1,0 +1,280 @@
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { requireActor } from "@/lib/auth/actor";
+import {
+  type WorkspaceContext,
+  withWorkspaceMutationInDb,
+} from "@/lib/auth/workspace";
+import type { AppDb, AppTx } from "@/lib/db";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import { createPilotCreativeAdmissionFactory } from "@/modules/billing/infrastructure/pilot-creative-action-runtime";
+import { createGenerationService } from "@/modules/creative/application/generation-jobs";
+import type { CreativeTransaction } from "@/modules/creative/domain/contracts";
+import { createAppCreativeSql } from "@/modules/creative/infrastructure/app-creative-sql";
+import { appendCreativeAudit } from "@/modules/creative/infrastructure/audit";
+import {
+  creativeSqlStatement,
+  creativeSqlRows,
+} from "@/modules/creative/infrastructure/drizzle-sql-bridge";
+import { createPostgresGenerationAccess } from "@/modules/creative/infrastructure/generation-access";
+import { createGenerationBillingAdapter } from "@/modules/creative/infrastructure/generation-billing-adapter";
+import { createGenerationFundingQuotePort } from "@/modules/creative/infrastructure/generation-funding-quote";
+import { createGenerationTerminalRuntime } from "@/modules/creative/infrastructure/generation-terminal-runtime";
+import { createPostgresGenerationRepository } from "@/modules/creative/infrastructure/postgres-generation-repository";
+import { createReplicateProviderFromEnv } from "@/modules/creative/infrastructure/providers/replicate-provider";
+import {
+  openResearchFixture,
+  type ResearchFixture,
+} from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+
+const bound = vi.hoisted(() => {
+  vi.stubGlobal("fetch", () => {
+    throw Error("external_http_denied");
+  });
+  return { db: null as AppDb | null, clerkId: "", sessionId: "" };
+});
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: async () => ({ userId: bound.clerkId, sessionId: bound.sessionId }),
+}));
+vi.mock("@/lib/db", async (original) => ({
+  ...(await original<object>()),
+  getDb: () => {
+    if (!bound.db) throw Error("owned_database_required");
+    return bound.db;
+  },
+}));
+const url = process.env.FREE_PILOT_CREATIVE_TEST_DATABASE_URL;
+if (!url) throw Error("explicit_owned_database_required");
+
+describe("Pilot action admission through genuine generation producers, terminal not yet wired", () => {
+  let h: ResearchFixture;
+  beforeAll(async () => {
+    h = await openResearchFixture(url, 26);
+    bound.db = h.db;
+    await h.client.unsafe(
+      await readFile(
+        new URL(
+          "./contracts/pilot-creative-action-foundation.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
+    vi.stubEnv(
+      "INTERNAL_JOB_TOKEN",
+      "owned-pilot-action-service-token-0000000000",
+    );
+    vi.stubEnv("INTERNAL_JOB_SCOPES", "creative.jobs.run");
+  }, 120000);
+  afterAll(async () => {
+    bound.db = null;
+    if (h) await h.close();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  async function fixture() {
+    const f = await h.ownerFixture();
+    bound.clerkId = f.actor.clerkUserId;
+    bound.sessionId = `genuine-generation-${randomUUID()}`;
+    const actor = await requireActor();
+    const sql = createAppCreativeSql();
+    const terminal = createGenerationTerminalRuntime({
+      database: h.db,
+      capability: () => serviceCapabilityForCli("creative.jobs.run"),
+      billingOptions: { identityServices: { database: () => h.db } },
+    });
+    const legacy = createGenerationBillingAdapter(terminal.billing);
+    const configuredVersion = "1".repeat(64);
+    const provider = createReplicateProviderFromEnv({
+      REPLICATE_API_TOKEN: "controlled-no-live-token",
+      CREATIVE_REPLICATE_IMAGE_VERSION: configuredVersion,
+      CREATIVE_REPLICATE_VIDEO_VERSION: configuredVersion,
+      CREATIVE_REPLICATE_MANUAL_UNCERTAINTY_RECONCILIATION: "enabled",
+    });
+    const make = (holdFailure = false) =>
+      createGenerationService({
+        repository: createPostgresGenerationRepository(sql),
+        access: createPostgresGenerationAccess(sql),
+        capabilities: {
+          async resolve(input) {
+            const operation =
+              input.operation === "persona_base" ? "image" : input.operation;
+            return {
+              enabled: provider
+                .capabilities()
+                .some(
+                  (c) => c.model === input.model && c.operation === operation,
+                ),
+              version: configuredVersion,
+            };
+          },
+        },
+        billing: legacy,
+        fundingQuotes: createGenerationFundingQuotePort(legacy),
+        pilotActions: createPilotCreativeAdmissionFactory(),
+        outputAdmission: holdFailure
+          ? {
+              ...terminal.admission,
+              async holdInTransaction() {
+                throw Error("controlled_storage_admission_outage");
+              },
+            }
+          : terminal.admission,
+      });
+    const asCreative = (
+      tx: AppTx,
+      current: WorkspaceContext,
+    ): CreativeTransaction => ({
+      appTx: tx,
+      workspaceContext: current,
+      async unsafe<T extends Record<string, unknown>>(
+        query: string,
+        values: readonly unknown[] = [],
+      ) {
+        return creativeSqlRows<T>(
+          await tx.execute(creativeSqlStatement(query, values)),
+        );
+      },
+      audit: (event) =>
+        appendCreativeAudit(tx, {
+          ...event,
+          workspaceId: current.workspaceId,
+          actorId: current.actor.userId,
+        }),
+    });
+    const quote = async (operation: "image" | "video") =>
+      withWorkspaceMutationInDb(
+        h.db,
+        actor,
+        f.workspaceId,
+        "member",
+        async (tx, current) => {
+          const creative = asCreative(tx, current),
+            service = make();
+          const prepared = await service.prepareQuote({
+            tx: creative,
+            workspaceId: current.workspaceId,
+            actorId: current.actor.userId,
+            request: {
+              operation,
+              formatKey: "ai",
+              modeKey: operation === "image" ? "ai:image" : "ai:video",
+              model:
+                operation === "image" ? "replicate-image" : "replicate-video",
+              prompt: "Controlled configured admission only",
+              options: {},
+              inspiration: [],
+              media: [],
+              sets: [],
+            },
+          });
+          const issued = await service.issueQuote(prepared, creative);
+          const result = await service.persistQuote(creative, issued);
+          if ("preparationError" in result)
+            throw Error("genuine_quote_preparation_failed");
+          return result;
+        },
+      );
+    const approve = (quoteId: string, key: string, holdFailure = false) =>
+      withWorkspaceMutationInDb(
+        h.db,
+        actor,
+        f.workspaceId,
+        "member",
+        (tx, current) =>
+          make(holdFailure).approve({
+            tx: asCreative(tx, current),
+            workspaceId: current.workspaceId,
+            actorId: current.actor.userId,
+            quoteId,
+            approved: true,
+            idempotencyKey: key,
+          }),
+      );
+    return { ...f, actor, quote, approve };
+  }
+
+  it("persists real included quote/job/audit and atomically holds action1 plus existing bytes, exact replay unchanged", async () => {
+    const f = await fixture();
+    for (const operation of ["image", "video"] as const) {
+      const quote = await f.quote(operation),
+        key = randomUUID();
+      const admitted = await f.approve(quote.quoteId, key);
+      expect(await f.approve(quote.quoteId, key)).toMatchObject({
+        jobId: admitted.jobId,
+        reused: true,
+      });
+      const [binding] =
+        await h.client`SELECT q.billing_quote_id,j.reservation_id,j.execution_state,j.settlement_state,o.action,o.units::text,r.state,
+        billing_pilot_creative_assert_bound(o.workspace_id,o.id) AS valid FROM creative_jobs j JOIN creative_quotes q ON q.id=j.quote_id
+        JOIN billing_pilot_creative_operations o ON o.id=j.pilot_action_operation_id JOIN billing_pilot_reservations r ON r.id=o.reservation_id WHERE j.id=${admitted.jobId}`;
+      expect(binding).toEqual({
+        billing_quote_id: null,
+        reservation_id: null,
+        execution_state: "queued",
+        settlement_state: "reserved",
+        action: operation === "video" ? "creative.video" : "creative.static",
+        units: "1",
+        state: "held",
+        valid: true,
+      });
+    }
+    const usage =
+      await h.client`SELECT meter,used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${f.workspaceId} AND meter IN ('creative.static','creative.video','storage.bytes') ORDER BY meter`;
+    expect(usage).toEqual([
+      { meter: "creative.static", used: "0", held: "1" },
+      { meter: "creative.video", used: "0", held: "1" },
+      {
+        meter: "storage.bytes",
+        used: "0",
+        held: String(10 * 1024 * 1024 + 50 * 1024 * 1024),
+      },
+    ]);
+    expect(
+      (await h.client`SELECT count(*)::int AS n FROM billing_operations`)[0].n,
+    ).toBe(0);
+    expect(
+      (await h.client`SELECT count(*)::int AS n FROM billing_quotes`)[0].n,
+    ).toBe(0);
+    expect(
+      (await h.client`SELECT count(*)::int AS n FROM billing_credit_lots`)[0].n,
+    ).toBe(0);
+  });
+
+  it("rolls genuine producer job/action/audit back when storage admission fails, then fresh original approval succeeds", async () => {
+    const f = await fixture(),
+      quote = await f.quote("video"),
+      key = randomUUID();
+    await expect(f.approve(quote.quoteId, key, true)).rejects.toThrow(
+      "controlled_storage_admission_outage",
+    );
+    expect(
+      (
+        await h.client`SELECT count(*)::int AS n FROM creative_jobs WHERE workspace_id=${f.workspaceId}`
+      )[0].n,
+    ).toBe(0);
+    expect(
+      (
+        await h.client`SELECT count(*)::int AS n FROM billing_pilot_creative_operations WHERE workspace_id=${f.workspaceId}`
+      )[0].n,
+    ).toBe(0);
+    expect(
+      (
+        await h.client`SELECT count(*)::int AS n FROM billing_pilot_reservations WHERE workspace_id=${f.workspaceId}`
+      )[0].n,
+    ).toBe(0);
+    expect(
+      (
+        await h.client`SELECT consumed_by_job_id FROM creative_quotes WHERE id=${quote.quoteId}`
+      )[0].consumed_by_job_id,
+    ).toBe(null);
+    expect(
+      (
+        await h.client`SELECT held::text FROM billing_pilot_usage WHERE workspace_id=${f.workspaceId} AND meter='creative.video'`
+      )[0].held,
+    ).toBe("0");
+    expect((await f.approve(quote.quoteId, key)).reused).toBe(false);
+  });
+});

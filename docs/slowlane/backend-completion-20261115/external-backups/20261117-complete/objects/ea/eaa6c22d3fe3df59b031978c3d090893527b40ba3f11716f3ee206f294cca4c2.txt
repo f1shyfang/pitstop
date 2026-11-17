@@ -1,0 +1,3 @@
+import current from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/vitest.config.ts';
+import {readFileSync} from 'node:fs';
+export default {...current,root:'/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web',plugins:[{name:'baseline-only-reproduction',enforce:'pre',load(id){if(id.split('?')[0]==='/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/creative/infrastructure/media/app-media-recovery-sql.ts') return readFileSync(new URL('./before/app-media-recovery-sql.ts',import.meta.url),'utf8');}}],test:{...current.test,include:['src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts'],maxWorkers:1}};

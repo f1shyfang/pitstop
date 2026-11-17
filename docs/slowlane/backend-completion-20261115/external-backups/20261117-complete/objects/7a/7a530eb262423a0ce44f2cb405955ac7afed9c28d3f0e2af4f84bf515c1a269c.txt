@@ -1,0 +1,259 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import {
+  assertServiceCapability,
+  type ServiceCapability,
+} from "@/lib/jobs/service";
+import {
+  assertPilotRelayPreparationBinding,
+  GUIDO_PROMPT_BYTE_LIMIT,
+  type PilotRelayCapability,
+  type PilotRelayOriginal,
+  type PilotRelayPreparation,
+  pilotRelayCapabilityHash,
+  pilotRelayCapabilitySchema,
+  pilotRelayOriginalSchema,
+} from "../application/pilot-relay-contract";
+import type { PilotRelayBudget } from "./pilot-relay-budget";
+
+const configurationSchema = z.strictObject({
+  endpoint: z.string().max(2048),
+  credential: z
+    .string()
+    .min(1)
+    .max(4096)
+    .regex(/^[A-Za-z0-9._~+/-]+=*$/u),
+  model: z
+    .string()
+    .min(1)
+    .max(120)
+    .regex(/^[A-Za-z0-9._:/-]+$/u),
+});
+export type PilotRelayGatewayConfiguration = z.infer<
+  typeof configurationSchema
+>;
+type PreparationIntent = Readonly<{
+  original: PilotRelayOriginal;
+  prompt: string;
+  promptSha256: string;
+  capabilityVersion: string;
+}>;
+function ownedFreeze<T>(value: T): Readonly<T> {
+  if (value !== null && typeof value === "object") {
+    for (const child of Object.values(value)) ownedFreeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+function unavailable(): never {
+  throw new Error("planning_prepared_gateway_unavailable");
+}
+/** READ/PREPARE transport only. No execution method is exposed here. These
+ * authenticated remote facts are not financial or dispatch authority; the
+ * later original-operation factory must bind them to its actual AppTx proof.
+ * Original paid v1 gateway implementation is unchanged. */
+export function createPilotRelayPreparationClient(
+  configuration: PilotRelayGatewayConfiguration,
+  fetcher: typeof fetch = fetch,
+) {
+  const settings = Object.freeze(configurationSchema.parse(configuration));
+  const endpoint = new URL(settings.endpoint),
+    loopback =
+      process.env.NODE_ENV === "test" &&
+      ["127.0.0.1", "localhost", "[::1]"].includes(endpoint.hostname);
+  if (
+    endpoint.username ||
+    endpoint.password ||
+    endpoint.search ||
+    endpoint.hash ||
+    (endpoint.protocol !== "https:" &&
+      !(loopback && endpoint.protocol === "http:"))
+  )
+    unavailable();
+  const base = endpoint.toString().replace(/\/$/u, "");
+  const issued = new WeakMap<object, ServiceCapability>();
+  const negotiations = new WeakMap<object, Promise<PilotRelayCapability>>();
+  const preparations = new Map<
+    string,
+    { intent: string; result: Promise<PilotRelayPreparation> }
+  >();
+  async function request(
+    path: string,
+    method: "GET" | "POST",
+    body: unknown,
+    budget: PilotRelayBudget,
+    maxBytes: number,
+  ) {
+    const initialRemaining = budget.remainingMs();
+    const controller = new AbortController();
+    const onAbort = () => controller.abort();
+    budget.signal.addEventListener("abort", onAbort, { once: true });
+    if (budget.signal.aborted) controller.abort();
+    const timeout = setTimeout(
+      () => controller.abort(),
+      Math.max(1, Math.floor(initialRemaining)),
+    );
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    try {
+      budget.remainingMs();
+      const response = await fetcher(base + path, {
+        method,
+        redirect: "error",
+        signal: controller.signal,
+        headers: {
+          authorization: `Bearer ${settings.credential}`,
+          accept: "application/json",
+          ...(method === "POST" ? { "content-type": "application/json" } : {}),
+        },
+        ...(method === "POST" ? { body: JSON.stringify(body) } : {}),
+      });
+      if (
+        !response.ok ||
+        !response.headers
+          .get("content-type")
+          ?.toLowerCase()
+          .startsWith("application/json")
+      )
+        unavailable();
+      reader = response.body?.getReader();
+      if (!reader) unavailable();
+      const chunks: Uint8Array[] = [];
+      let length = 0;
+      while (true) {
+        budget.remainingMs();
+        const part = await reader.read();
+        if (part.done) break;
+        length += part.value.byteLength;
+        if (length > maxBytes) unavailable();
+        chunks.push(part.value);
+      }
+      budget.remainingMs();
+      return JSON.parse(
+        new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)),
+      );
+    } catch {
+      unavailable();
+    } finally {
+      clearTimeout(timeout);
+      budget.signal.removeEventListener("abort", onAbort);
+      controller.abort();
+      if (reader) void reader.cancel().catch(() => {});
+    }
+  }
+  return Object.freeze({
+    negotiate(
+      capability: ServiceCapability,
+      budget: PilotRelayBudget,
+    ): Promise<PilotRelayCapability> {
+      assertServiceCapability(capability, "planning.jobs.run");
+      budget.remainingMs();
+      const existing = negotiations.get(capability);
+      if (existing) return existing;
+      const result = Promise.resolve().then(async () => {
+        assertServiceCapability(capability, "planning.jobs.run");
+        const parsed = pilotRelayCapabilitySchema.parse(
+          await request(
+            "/v1/relay/capabilities",
+            "GET",
+            undefined,
+            budget,
+            16384,
+          ),
+        );
+        const { capabilityVersion, ...payload } = parsed;
+        if (
+          parsed.model !== settings.model ||
+          capabilityVersion !== pilotRelayCapabilityHash(payload)
+        )
+          unavailable();
+        const owned = ownedFreeze(parsed);
+        budget.remainingMs();
+        issued.set(owned, capability);
+        return owned;
+      });
+      negotiations.set(capability, result);
+      return result;
+    },
+    prepare(
+      capability: ServiceCapability,
+      capabilities: PilotRelayCapability,
+      originalInput: PilotRelayOriginal,
+      promptInput: Readonly<{ text: string; sha256: string }>,
+      budget: PilotRelayBudget,
+    ): Promise<PilotRelayPreparation> {
+      assertServiceCapability(capability, "planning.jobs.run");
+      budget.remainingMs();
+      if (issued.get(capabilities) !== capability) unavailable();
+      const original = ownedFreeze(
+        pilotRelayOriginalSchema.parse(originalInput),
+      );
+      const prompt = promptInput.text,
+        promptSha256 = promptInput.sha256;
+      if (
+        typeof prompt !== "string" ||
+        Buffer.byteLength(prompt, "utf8") > GUIDO_PROMPT_BYTE_LIMIT ||
+        createHash("sha256").update(prompt, "utf8").digest("hex") !==
+          promptSha256
+      )
+        unavailable();
+      const intent: PreparationIntent = Object.freeze({
+        original,
+        prompt,
+        promptSha256,
+        capabilityVersion: capabilities.capabilityVersion,
+      });
+      const key = [
+        original.workspaceId,
+        original.requestId,
+        original.attemptId,
+        original.attemptOrdinal,
+      ].join(":");
+      const fingerprint = createHash("sha256")
+        .update(JSON.stringify(intent), "utf8")
+        .digest("hex");
+      const old = preparations.get(key);
+      if (old) {
+        if (old.intent !== fingerprint) unavailable();
+        return old.result;
+      }
+      // The one-shot marker is retained even if remote acknowledgement is lost.
+      // Concurrent/repeated calls never prepare again or renew the original plan.
+      const result = Promise.resolve().then(async () => {
+        assertServiceCapability(capability, "planning.jobs.run");
+        const raw = await request(
+          "/v1/relay/preparations",
+          "POST",
+          {
+            protocol: "planning_relay_prepare_request_v1",
+            original,
+            promptFormat: capabilities.promptFormat,
+            prompt,
+            promptSha256,
+            capabilityVersion: capabilities.capabilityVersion,
+            model: settings.model,
+            maximumInputTokens: 8192,
+            maximumOutputTokens: 2048,
+            maximumCompletions: 1,
+            deadlineAt: new Date(budget.deadlineAtMs).toISOString(),
+          },
+          budget,
+          32768,
+        );
+        budget.remainingMs();
+        const owned = assertPilotRelayPreparationBinding(
+          raw,
+          original,
+          capabilities,
+          promptSha256,
+          budget.deadlineAtMs,
+          Date.now(),
+        );
+        budget.remainingMs();
+        return owned;
+      });
+      preparations.set(key, { intent: fingerprint, result });
+      return result;
+    },
+  });
+}

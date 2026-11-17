@@ -1,0 +1,114 @@
+[96msrc/modules/creative/infrastructure/generated-output-terminal-evidence.pglite.test.ts[0m:[93m415[0m:[93m11[0m - [91merror[0m[90m TS2554: [0mExpected 5 arguments, but got 3.
+
+[7m415[0m     await finalizeCreativeGeneratedOutputTerminalInTransaction(
+[7m   [0m [91m          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/modules/creative/infrastructure/generated-output-terminal-evidence.ts[0m:[93m1268[0m:[93m3[0m
+    [7m1268[0m   PilotCreativeTerminalFunding,
+    [7m    [0m [96m  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    An argument for 'PilotCreativeTerminalFunding' was not provided.
+[96msrc/modules/creative/infrastructure/generated-output-terminal-evidence.pglite.test.ts[0m:[93m420[0m:[93m11[0m - [91merror[0m[90m TS2554: [0mExpected 5 arguments, but got 3.
+
+[7m420[0m     await finalizeCreativeGeneratedOutputTerminalInTransaction(
+[7m   [0m [91m          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/modules/creative/infrastructure/generated-output-terminal-evidence.ts[0m:[93m1268[0m:[93m3[0m
+    [7m1268[0m   PilotCreativeTerminalFunding,
+    [7m    [0m [96m  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    An argument for 'PilotCreativeTerminalFunding' was not provided.
+[96msrc/modules/creative/infrastructure/generated-output-terminal-evidence.pglite.test.ts[0m:[93m449[0m:[93m7[0m - [91merror[0m[90m TS2554: [0mExpected 5 arguments, but got 3.
+
+[7m449[0m       finalizeCreativeGeneratedOutputTerminalInTransaction(
+[7m   [0m [91m      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/modules/creative/infrastructure/generated-output-terminal-evidence.ts[0m:[93m1268[0m:[93m3[0m
+    [7m1268[0m   PilotCreativeTerminalFunding,
+    [7m    [0m [96m  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    An argument for 'PilotCreativeTerminalFunding' was not provided.
+[96msrc/modules/creative/infrastructure/generated-output-terminal-evidence.ts[0m:[93m969[0m:[93m3[0m - [91merror[0m[90m TS7006: [0mParameter 'GeneratedOutputTerminalFunding' implicitly has an 'any' type.
+
+[7m969[0m   GeneratedOutputTerminalFunding,
+[7m   [0m [91m  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96msrc/modules/creative/infrastructure/generated-output-terminal-evidence.ts[0m:[93m970[0m:[93m3[0m - [91merror[0m[90m TS7006: [0mParameter 'PilotCreativeTerminalFunding' implicitly has an 'any' type.
+
+[7m970[0m   PilotCreativeTerminalFunding,
+[7m   [0m [91m  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96msrc/modules/creative/infrastructure/generated-output-terminal-evidence.ts[0m:[93m1207[0m:[93m23[0m - [91merror[0m[90m TS2554: [0mExpected 5 arguments, but got 3.
+
+[7m1207[0m       const payload = terminalAggregatePayload(
+[7m    [0m [91m                      ~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/modules/creative/infrastructure/generated-output-terminal-evidence.ts[0m:[93m971[0m:[93m3[0m
+    [7m971[0m   outcome: "captured" | "released" | "storage_deleted",
+    [7m   [0m [96m  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    An argument for 'outcome' was not provided.
+[96msrc/modules/creative/infrastructure/generated-output-terminal-evidence.ts[0m:[93m1267[0m:[93m3[0m - [91merror[0m[90m TS7006: [0mParameter 'GeneratedOutputTerminalFunding' implicitly has an 'any' type.
+
+[7m1267[0m   GeneratedOutputTerminalFunding,
+[7m    [0m [91m  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96msrc/modules/creative/infrastructure/generated-output-terminal-evidence.ts[0m:[93m1268[0m:[93m3[0m - [91merror[0m[90m TS7006: [0mParameter 'PilotCreativeTerminalFunding' implicitly has an 'any' type.
+
+[7m1268[0m   PilotCreativeTerminalFunding,
+[7m    [0m [91m  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96msrc/modules/creative/infrastructure/generation-terminal-runtime.ts[0m:[93m75[0m:[93m11[0m - [91merror[0m[90m TS2719: [0mType '(tx: ConsumerTx, input: { operationId: string; claim: Readonly<{ workspaceId: string; jobId: string; leaseToken: string; fence: number; }>; outcome: "released" | "captured"; }, capability: Readonly<...>) => Promise<...>' is not assignable to type '(tx: ConsumerTx, input: { operationId: string; claim: Readonly<{ workspaceId: string; jobId: string; leaseToken: string; fence: number; }>; outcome: "released" | "captured"; }, capability: Readonly<...>) => Promise<...>'. Two different types with this name exist, but they are unrelated.
+  Type 'Promise<{ action: "creative.static" | "creative.video"; units: string; outcome: "released" | "captured"; intent: GeneratedOutputIntent; claim: Readonly<{ workspaceId: string; jobId: string; leaseToken: string; fence: number; }>; ... 7 more ...; object: Readonly<...>; } | ... 6 more ... | { ...; }>' is not assignable to type 'Promise<CreativeBillingTerminalEvidence | null>'.
+    Type '{ action: "creative.static" | "creative.video"; units: string; outcome: "released" | "captured"; intent: GeneratedOutputIntent; claim: Readonly<{ workspaceId: string; jobId: string; leaseToken: string; fence: number; }>; ... 7 more ...; object: Readonly<...>; } | ... 6 more ... | { ...; }' is not assignable to type 'CreativeBillingTerminalEvidence | null'.
+      Type '{ action: "creative.static" | "creative.video"; units: string; outcome: "released" | "captured"; intent: GeneratedOutputIntent; ... 8 more ...; object: GeneratedOutputObjectProof; }' is not assignable to type 'CreativeBillingTerminalEvidence | null'.
+        Type '{ action: "creative.static" | "creative.video"; units: string; outcome: "released" | "captured"; intent: GeneratedOutputIntent; ... 8 more ...; object: GeneratedOutputObjectProof; }' is not assignable to type 'Readonly<{ intent: GeneratedOutputIntent; claim: Readonly<{ workspaceId: string; jobId: string; leaseToken: string; fence: number; }>; billingOperationId: string; receiptId: string; receiptHash: string; receiptFence: number; authority: "creative_generated_output_receipt_v1"; }> & Readonly<...> & { ...; }'.
+          Property 'billingOperationId' is missing in type '{ action: "creative.static" | "creative.video"; units: string; outcome: "released" | "captured"; intent: GeneratedOutputIntent; ... 8 more ...; object: GeneratedOutputObjectProof; }' but required in type 'Readonly<{ intent: GeneratedOutputIntent; claim: Readonly<{ workspaceId: string; jobId: string; leaseToken: string; fence: number; }>; billingOperationId: string; receiptId: string; receiptHash: string; receiptFence: number; authority: "creative_generated_output_receipt_v1"; }>'.
+
+[7m75[0m     async resolveCreativeBillingTerminalEvidence(tx, input, capability) {
+[7m  [0m [91m          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/modules/billing/application/generated-output-terminal.ts[0m:[93m34[0m:[93m3[0m
+    [7m34[0m   billingOperationId: string;
+    [7m  [0m [96m  ~~~~~~~~~~~~~~~~~~[0m
+    'billingOperationId' is declared here.
+  [96msrc/modules/billing/infrastructure/consumer-runtime.ts[0m:[93m129[0m:[93m3[0m
+    [7m129[0m   resolveCreativeBillingTerminalEvidence?: (
+    [7m   [0m [96m  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    The expected type comes from property 'resolveCreativeBillingTerminalEvidence' which is declared here on type 'BillingConsumerRuntimeOptions'
+[96msrc/modules/creative/infrastructure/generation-terminal-runtime.ts[0m:[93m226[0m:[93m17[0m - [91merror[0m[90m TS2339: [0mProperty 'billingOperationId' does not exist on type 'GeneratedOutputAccountingProof'.
+  Property 'billingOperationId' does not exist on type 'Omit<Readonly<{ intent: GeneratedOutputIntent; claim: Readonly<{ workspaceId: string; jobId: string; leaseToken: string; fence: number; }>; billingOperationId: string; receiptId: string; receiptHash: string; receiptFence: number; authority: "creative_generated_output_receipt_v1"; }>, "authority" | "billingOperationI...'.
+
+[7m226[0m       if (proof.billingOperationId !== input.job.reservationId)
+[7m   [0m [91m                ~~~~~~~~~~~~~~~~~~[0m
+[96msrc/modules/creative/infrastructure/generation-terminal-runtime.ts[0m:[93m247[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'billingOperationId' does not exist on type '(Readonly<{ intent: GeneratedOutputIntent; claim: Readonly<{ workspaceId: string; jobId: string; leaseToken: string; fence: number; }>; billingOperationId: string; receiptId: string; receiptHash: string; receiptFence: number; authority: "creative_generated_output_receipt_v1"; }> & Readonly<...>) | (Omit<...> & ... 1...'.
+  Property 'billingOperationId' does not exist on type 'Omit<Readonly<{ intent: GeneratedOutputIntent; claim: Readonly<{ workspaceId: string; jobId: string; leaseToken: string; fence: number; }>; billingOperationId: string; receiptId: string; receiptHash: string; receiptFence: number; authority: "creative_generated_output_receipt_v1"; }>, "authority" | "billingOperationI...'.
+
+[7m247[0m           { operationId: proof.billingOperationId, claim },
+[7m   [0m [91m                               ~~~~~~~~~~~~~~~~~~[0m
+[96msrc/modules/creative/infrastructure/generation-terminal-runtime.ts[0m:[93m249[0m:[93m15[0m - [91merror[0m[90m TS2554: [0mExpected 5 arguments, but got 3.
+
+[7m249[0m         await finalizeCreativeGeneratedOutputTerminalInTransaction(
+[7m   [0m [91m              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/modules/creative/infrastructure/generated-output-terminal-evidence.ts[0m:[93m1268[0m:[93m3[0m
+    [7m1268[0m   PilotCreativeTerminalFunding,
+    [7m    [0m [96m  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    An argument for 'PilotCreativeTerminalFunding' was not provided.
+[96msrc/modules/creative/infrastructure/generation-terminal-runtime.ts[0m:[93m266[0m:[93m15[0m - [91merror[0m[90m TS2554: [0mExpected 5 arguments, but got 3.
+
+[7m266[0m         await finalizeCreativeGeneratedOutputTerminalInTransaction(
+[7m   [0m [91m              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/modules/creative/infrastructure/generated-output-terminal-evidence.ts[0m:[93m1268[0m:[93m3[0m
+    [7m1268[0m   PilotCreativeTerminalFunding,
+    [7m    [0m [96m  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    An argument for 'PilotCreativeTerminalFunding' was not provided.
+[96msrc/modules/creative/infrastructure/generation-terminal-runtime.ts[0m:[93m288[0m:[93m30[0m - [91merror[0m[90m TS2339: [0mProperty 'billingOperationId' does not exist on type '(Readonly<{ intent: GeneratedOutputIntent; claim: Readonly<{ workspaceId: string; jobId: string; leaseToken: string; fence: number; }>; billingOperationId: string; receiptId: string; receiptHash: string; receiptFence: number; authority: "creative_generated_output_receipt_v1"; }> & Readonly<...>) | ... 4 more ... | (...'.
+  Property 'billingOperationId' does not exist on type 'Omit<Readonly<{ intent: GeneratedOutputIntent; claim: Readonly<{ workspaceId: string; jobId: string; leaseToken: string; fence: number; }>; billingOperationId: string; receiptId: string; receiptHash: string; receiptFence: number; authority: "creative_generated_output_receipt_v1"; }>, "authority" | "billingOperationI...'.
+
+[7m288[0m         { operationId: proof.billingOperationId, claim },
+[7m   [0m [91m                             ~~~~~~~~~~~~~~~~~~[0m
+[96msrc/modules/creative/infrastructure/generation-terminal-runtime.ts[0m:[93m290[0m:[93m13[0m - [91merror[0m[90m TS2554: [0mExpected 5 arguments, but got 3.
+
+[7m290[0m       await finalizeCreativeGeneratedOutputTerminalInTransaction(
+[7m   [0m [91m            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/modules/creative/infrastructure/generated-output-terminal-evidence.ts[0m:[93m1268[0m:[93m3[0m
+    [7m1268[0m   PilotCreativeTerminalFunding,
+    [7m    [0m [96m  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    An argument for 'PilotCreativeTerminalFunding' was not provided.
+
+External Pilot Creative successor + frozen Creative V3: 15 diagnostics; 85 external files; main unmodified.

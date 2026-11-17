@@ -1,0 +1,382 @@
+{
+  "status": "CURRENT_NATIVE_N1_N2_N3_GATES_CLOSED_SCOPED_OTHER_LIMITS_RETAINED",
+  "originalPacket": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-contract/native-cases.json",
+  "originalSha256": "3c2fa1d95336ef39a061bd566d930e93562f9a463bfb8f96c615bebcc8441b59",
+  "caseCount": 42,
+  "cases": [
+    {
+      "id": "R01",
+      "originalGroup": "reviewTransactionAndAuthority",
+      "originalRequiredCase": "Genuine Clerk/member+real same-AppTx account/vault/media/campaign/role inspect -> TxA commit ACK -> fixed User GETs outside locks -> TxB revalidate -> real Scheduling receipt/snapshot; no post grant/reservation/usage mutation.",
+      "coverage": "closed_scoped",
+      "scopeAndGap": "full/read83.64; real review TxA/GET/TxB, no post hold before confirm"
+    },
+    {
+      "id": "R02",
+      "originalGroup": "reviewTransactionAndAuthority",
+      "originalRequiredCase": "Provider GET failure or TxB actor revocation/media/campaign change rolls back receipt/snapshot but committed tag attempt remains active seven days.",
+      "coverage": "closed_native_scoped",
+      "scopeAndGap": "N1 actualprovider429 and actual annotation append during lastGET preserve committed attempt, no receipt/hold"
+    },
+    {
+      "id": "R03",
+      "originalGroup": "reviewTransactionAndAuthority",
+      "originalRequiredCase": "Hold workspace lock after provider GET beyond original10s: bounded503, no fresh receipt; initial Clerk/Identity/vault/bucket lock also respect original SQL timeouts.",
+      "coverage": "closed_native_scoped",
+      "scopeAndGap": "N1 actual postGET workspaceFORUPDATE503at10.012s whilelockheld; initial query bounds inherit same verified AppTx wrapper, no separate allinitiallocks native claim"
+    },
+    {
+      "id": "R04",
+      "originalGroup": "reviewTransactionAndAuthority",
+      "originalRequiredCase": "Delay real TxA COMMIT acknowledgement beyond original budget: zero Graph HTTP, truthful pending original intent retained, no fresh deadline.",
+      "coverage": "closed_native",
+      "scopeAndGap": "N1 actualTxA COMMIT ACK10.365s ->0Graph, originalattempt persists"
+    },
+    {
+      "id": "R05",
+      "originalGroup": "reviewTransactionAndAuthority",
+      "originalRequiredCase": "Exact completed replay with optional config removed returns original safe response/no GET/new attempt; changed session/key/Actor/material/request kind conflicts; retained key rotation works; removed original key blocks.",
+      "coverage": "closed_native_scoped",
+      "scopeAndGap": "N1 completed configremoved replay0GET; changed material/session403; originalkey retained throughrotation succeeds, removedkey503. Allsafe data identical; fresh envelope requestId intentionally distinct"
+    },
+    {
+      "id": "R06",
+      "originalGroup": "reviewTransactionAndAuthority",
+      "originalRequiredCase": "Fresh duplicate request concurrently: one actual original dispatch; unfinished/crashed request never blind resends GET or extends deadline; new explicit key counts genuine new attempted interval.",
+      "coverage": "closed_native_scoped",
+      "scopeAndGap": "N1 concurrent samekey during actualGET409/oneoriginal6GET, failedsamekey409/noGET; fresh attempted keys separately exercised globalwindow cases; no processkill simulation"
+    },
+    {
+      "id": "R07",
+      "originalGroup": "reviewTransactionAndAuthority",
+      "originalRequiredCase": "Forged/clone/wrong-purpose Metrics/member assertion/other AppTx/principal/escaped handle cannot obtain User token or execute review GET; no arbitrary URL or raw callback.",
+      "coverage": "partial_portable",
+      "scopeAndGap": "Five private forged/purpose handles rejected portably; exact V3 review wrongTx/principal/lifetime native subset remains"
+    },
+    {
+      "id": "R08",
+      "originalGroup": "reviewTransactionAndAuthority",
+      "originalRequiredCase": "Real reschedule by current member B on A placement binds actual B receipt and next revision/material, not original p.created_by; old consumed/expired receipt cannot authorize.",
+      "coverage": "open_native",
+      "scopeAndGap": "UI fresh review semantics present; actual memberB reschedule receipt/revision and expired consumed receipt branch remain"
+    },
+    {
+      "id": "R09",
+      "originalGroup": "reviewTransactionAndAuthority",
+      "originalRequiredCase": "No caption/tag/currentcampaign/actual Page task/conditional scope/approved-use/version/media technical fact => unavailable before content or post hold; no silent hashtag insertion/OAuth grants.",
+      "coverage": "partial_components",
+      "scopeAndGap": "Actual prerequisites in full factory; reader wrong identity/task/version and Creative absent technical proof components. Need one missing-use/tag/material negative before hold, no repeat happy"
+    },
+    {
+      "id": "P01",
+      "originalGroup": "providerScopeAndTOCTOU",
+      "originalRequiredCase": "Actual retained original User token used on all fixed GETs; generic Metrics receives outer Page-only; old Page-only credential unavailable; no fake broader grant.",
+      "coverage": "closed_scoped",
+      "scopeAndGap": "Accepted actual main credential native proof + full/read exact fixed User transport; generic Metrics Page-only independent controls"
+    },
+    {
+      "id": "P02",
+      "originalGroup": "providerScopeAndTOCTOU",
+      "originalRequiredCase": "Caller changes original ID/tag/labels/budget/signal during awaits: original deep-copied facts remain; original wall rollback cannot extend physical10s/worker budget.",
+      "coverage": "closed_component_scoped",
+      "scopeAndGap": "Adopted phase1 independent11 plus author66 immutable-input/physical wall rollback; worker invocation original physical budget/ACK control. Not claiming clock-mutation native"
+    },
+    {
+      "id": "P03",
+      "originalGroup": "providerScopeAndTOCTOU",
+      "originalRequiredCase": "Bad/whitespace/control/oversized token, invalid/nonfinite/expired budget, invalid signal -> zeroHTTP; body-time abort/late body cancellation no accepted result.",
+      "coverage": "closed_component_scoped",
+      "scopeAndGap": "Adopted reader independent invalid token/budget/signal/body cancellation; actual Creative inherited SDK budget controls"
+    },
+    {
+      "id": "P04",
+      "originalGroup": "providerScopeAndTOCTOU",
+      "originalRequiredCase": "Wrong actual Facebook User/Page/task/IG linkage or changed app/version/credential fingerprint after first GET -> no receipt; original permissions subset not upgraded.",
+      "coverage": "partial_components",
+      "scopeAndGap": "Reviewed primary fixed parsed identities + credential provenance controls; Root05 config/app approval change after ACK; full V3 linkage postGET invalidation needs bounded native negative"
+    },
+    {
+      "id": "H01",
+      "originalGroup": "global30TagBudget",
+      "originalRequiredCase": "30 distinct same-app/professional-subject active tags across multiple real workspaces accepted; concurrent31st denied; no tenant IDs/count breakdown leak.",
+      "coverage": "closed_native",
+      "scopeAndGap": "Current8 RC/RR/Serializable cross-workspace genuine30 boundary each one200/one503, rejected0Graph"
+    },
+    {
+      "id": "H02",
+      "originalGroup": "global30TagBudget",
+      "originalRequiredCase": "Same provider subject under different account/session/vault/APIversion cannot reset bucket; different actual subject/app has separate genuine key.",
+      "coverage": "superseded_conservative",
+      "scopeAndGap": "Original per-app wording superseded by additive app-scope contract: subject/product aggregation + deployment pin prevents app reset. Do not claim cross-app professional-ID equivalence"
+    },
+    {
+      "id": "H03",
+      "originalGroup": "global30TagBudget",
+      "originalRequiredCase": "Same actual provider tagID aliases collapse only after real resolver proof; unresolved different query variants remain conservative; identical query counts one distinct but retains every attempted time interval.",
+      "coverage": "closed_native",
+      "scopeAndGap": "Aliases genuine parsed same-ID collapse plus repeat fixed-end; unresolved counted conservatively by immutable attempt guards"
+    },
+    {
+      "id": "H04",
+      "originalGroup": "global30TagBudget",
+      "originalRequiredCase": "Crash after attempt COMMIT before GET or after GET before TxB keeps active intent; rollback of receipt or request completion cannot erase count.",
+      "coverage": "partial_native",
+      "scopeAndGap": "Root05 committed attempt persists after read gate failure; explicit crashed process not simulated; no reset/delete permitted by native immutable controls"
+    },
+    {
+      "id": "H05",
+      "originalGroup": "global30TagBudget",
+      "originalRequiredCase": "Boundary at seven days uses original deadline+7d microsecond DB clock, including repeated attempts near provider rollover; no premature neutralization/reset.",
+      "coverage": "closed_native",
+      "scopeAndGap": "Unchanged actual repeat-window RED\u2192GREEN; first-end+1\u00b5s count0; alias same end. Native UTC/microsecond row hash controls separate"
+    },
+    {
+      "id": "H06",
+      "originalGroup": "global30TagBudget",
+      "originalRequiredCase": "Empty local history does not assert provider unused; real429/usage cap stops before new content/admission regardless localcount; no client reset endpoint.",
+      "coverage": "partial_components",
+      "scopeAndGap": "Quota read failclosed parser/current limit admission; empty local history never asserts unused. Native provider429 path before hold can join prerequisite negative"
+    },
+    {
+      "id": "H07",
+      "originalGroup": "global30TagBudget",
+      "originalRequiredCase": "Actual prepare-phase/persisted attempt replay cannot forge parent workspace/protocol/sourcephase/fence/app/subject; invalid raw insert23514 leaves all ledgers unchanged.",
+      "coverage": "closed_scoped",
+      "scopeAndGap": "Actual crossTenant/null resolver forgery23514, immutable tables; phase/fence-specific forged attempts need closed native matrix subset"
+    },
+    {
+      "id": "C01",
+      "originalGroup": "originalContentAndPublicCapture",
+      "originalRequiredCase": "Controlled actual mounted review->confirm -> genuine50factory -> actual Creative-owned GET/R2 bytes -> one create -> IN_PROGRESS -> FINISHED -> one publish -> exact media owner/VIDEO/REELS/AI true -> exact TopID -> genuine originalcapture1/replayonce.",
+      "coverage": "closed_native",
+      "scopeAndGap": "Final83.64 full/read + independent150 terminal original public receipt/capture; exact public handle identity positive"
+    },
+    {
+      "id": "C02",
+      "originalGroup": "originalContentAndPublicCapture",
+      "originalRequiredCase": "Review/read/options do not reserve any post; concurrent real50th/51st confirm yields one hold only at capacity using actual policy/grant/verified ledger.",
+      "coverage": "closed_native",
+      "scopeAndGap": "Migration actual49held\u2192parallel50th/51st200/429, exactly50jobs/reservations,used0, winning replay; review/read ledgers unchanged in full/read"
+    },
+    {
+      "id": "C03",
+      "originalGroup": "originalContentAndPublicCapture",
+      "originalRequiredCase": "PUBLISHED container or id/permalink/media returned alone never capture; wrong owner/id/product/required AI false/missing -> unknownheld.",
+      "coverage": "closed_component_scoped",
+      "scopeAndGap": "Adopted legacy helper failsclosed; phase1 exact owner/ID/VIDEO/REELS/required-label tests. Native wrong public result held can join unknown path negative"
+    },
+    {
+      "id": "C04",
+      "originalGroup": "originalContentAndPublicCapture",
+      "originalRequiredCase": "Valid exact match on page1/3 public; absent ID/repeated page/rate response/malformed fields/50limit/3page/time/version exhaustion staysheld; store no siblingID/page digest/rawresponse.",
+      "coverage": "closed_component_scoped",
+      "scopeAndGap": "Phase1 author66/independent11 pagination/no-match/rate/version/abort limits; native minimal receipt positive, no sibling rawresponse storage"
+    },
+    {
+      "id": "C05",
+      "originalGroup": "originalContentAndPublicCapture",
+      "originalRequiredCase": "Existing scheduled confirm older24h but fresh dispatch gets original observationwindow; worker actual20sdefault can execute bounded phases; age is first dispatch, not job birth.",
+      "coverage": "partial_native",
+      "scopeAndGap": "Default20s/max4/minute-cadence8.5s overhead proven; actual aged confirmation>24h with fresh dispatch not newV3 native asserted"
+    },
+    {
+      "id": "C06",
+      "originalGroup": "originalContentAndPublicCapture",
+      "originalRequiredCase": "Unknown create/no originalcontainer never reinitializes; unknown publish even later FINISHED never republishes; original missing mediaID never inferred by list/caption/time.",
+      "coverage": "closed_native",
+      "scopeAndGap": "N2 actually invoked initialize/publish exception with real61s/DBdue; unknown held, no secondcontent despite actualFINISHED probe/manuallookup; missingmedia never inferred"
+    },
+    {
+      "id": "C07",
+      "originalGroup": "originalContentAndPublicCapture",
+      "originalRequiredCase": "Max3 publish intent retries only actual privatezeroHTTP proofs; after any invokedHTTP/unknown/missingproof no retry; publish nonsubmission never releases.",
+      "coverage": "partial_native",
+      "scopeAndGap": "ACK0HTTP vs invoked distinction genuine; max3 publish0HTTP proof-prefix retry matrix lacks V3 native boundary test"
+    },
+    {
+      "id": "C08",
+      "originalGroup": "originalContentAndPublicCapture",
+      "originalRequiredCase": "Post-COMMIT beforefirstHTTP budget expiry emits proven init nonsubmission/release if firstcontent; after HTTP begun abort staysheld; media HEAD/GET/body abort sends zero subsequent providercontent.",
+      "coverage": "partial_native",
+      "scopeAndGap": "Worker ACK config gates and original physical cutoff proven; actual postACK elapsed expiry0HTTP versus in-flight abort held branch needs V3-specific negative"
+    },
+    {
+      "id": "C09",
+      "originalGroup": "originalContentAndPublicCapture",
+      "originalRequiredCase": "No fetch URL disclosed before committed original initialize; foreign Request origin/token/workspace/objectversion/range fails; revoke grant/member/retention midstream aborts; expiredunknown URL never renewed.",
+      "coverage": "closed_native",
+      "scopeAndGap": "Actual original URL fullGET/HEAD/range afterfenceadvance; invalidMAC/foreignorigin/corruption/revoke0SDK, perchunk actual3loss; oldURL401 after original terminal release"
+    },
+    {
+      "id": "L01",
+      "originalGroup": "lateRevocationCancellation",
+      "originalRequiredCase": "Genuine old init knowncontainer receipt after fence loss -> mounted canRecheck true -> fresh localrecover -> no secondinit, originalhold1.",
+      "coverage": "closed_native_scoped",
+      "scopeAndGap": "N3 genuine knowninit observed before actual61s leaseexpiry; realownertransfer+memberloss; actuallate sourcephase/requestdigest/fence retained, mountedownerrecheck/recover oneinit/held1. Numericfence stays2 untilrecover; no fabricated fencechange"
+    },
+    {
+      "id": "L02",
+      "originalGroup": "lateRevocationCancellation",
+      "originalRequiredCase": "Genuine old publish knownmedia receipt after newer probe -> readonlyrecover exactsource -> originalmedia available, no secondpublish.",
+      "coverage": "closed_native",
+      "scopeAndGap": "N3 real later defaultworker phase advances sourcepublishfence5\u21926 after61s; exactoldmedia late receipt\u2192mountedreadonlyrecover, onepublish/held1"
+    },
+    {
+      "id": "L03",
+      "originalGroup": "lateRevocationCancellation",
+      "originalRequiredCase": "Genuine late public after original member loss appends original fact. With no genuine current owner adoption, no new recover/capture/network. Current owner adoption then permits exact localrecover (no token/content); only ALREADY-valid public terminal proof settles after all member/grant/config/account loss.",
+      "coverage": "closed_scoped_combined",
+      "scopeAndGap": "N3 originalknowncontainer/media append after actualauthority/lease loss +newownerreadonlyadoption; independent terminal150 proves ALREADY-validpublicterminal captureafter member/grant/configloss. No newlatepublic-after-loss native claim"
+    },
+    {
+      "id": "L04",
+      "originalGroup": "lateRevocationCancellation",
+      "originalRequiredCase": "True optional key/User/config/credential loss prevents fresh Graph reads; original grant revocation alone forbids content but does not invent a new prohibition on canonical same-original readonly lookup. Already-valid terminal settle remains possible; healthy otherworkspace progresses.",
+      "coverage": "closed_scoped",
+      "scopeAndGap": "Actual grant/credential/annotation stream loss+worker postACK config denial+terminal loss and fairness healthy-next; new-vault OAuth denies stale/substituted readonly current policy"
+    },
+    {
+      "id": "L05",
+      "originalGroup": "lateRevocationCancellation",
+      "originalRequiredCase": "Wrong sourcekind/requestdigest/phase/fence/workspace/credential proof rejected; stale unknown cannot replace knowncontainer/media; never resetoffset or alter original IDs.",
+      "coverage": "partial_portable",
+      "scopeAndGap": "Private raw/forged purpose portable5; exact SQL wrong sourcephase/digest/fence/native late tuple negative remaining"
+    },
+    {
+      "id": "L06",
+      "originalGroup": "lateRevocationCancellation",
+      "originalRequiredCase": "Winning publicA + genuine stale publicB from SAME original latches unionanomaly/newconfirms/contentblocked, allIDs retained, originalcaptureonce; sameIDreplay and distinctIDs separateoriginals do not latch.",
+      "coverage": "partial_legacy",
+      "scopeAndGap": "Current V3 shared original-cardinality helper/guard reused; genuine V2 race independently RED\u2192GREEN and current35 legacy unique scopes; V3 conflict late-union native not yet run"
+    },
+    {
+      "id": "L07",
+      "originalGroup": "lateRevocationCancellation",
+      "originalRequiredCase": "Owneradoption/recheck persists readonly across later ticks/originalowner return; DTO canResume false for V3; never contentcreate/publish.",
+      "coverage": "closed_native",
+      "scopeAndGap": "N3 actualowneradoption then realownershipreturned to originalstillmember; persistedobserver unchanged, onlyverify/no newcontent; manualcommands200,200,200,409; IGDTOnoResume"
+    },
+    {
+      "id": "L08",
+      "originalGroup": "lateRevocationCancellation",
+      "originalRequiredCase": "Cancel vs claim race releases only proved unused original underCAS; after possibleinit unknown uncancellable/no refund; preflight-only unsent cleanup originalserviceproof exact.",
+      "coverage": "closed_native_scoped",
+      "scopeAndGap": "N2 invoked unknown paths rejectcancel409/held; samecallbacksafeunusedcancel afterexactzero scalarfix releasesoriginal+retention0HTTP. Fairness originalservicecleanup proof. No separate simultaneouscancel-vsclaim race native claim"
+    },
+    {
+      "id": "L09",
+      "originalGroup": "lateRevocationCancellation",
+      "originalRequiredCase": "Each legal/illegal phase-kind-reason-null pair raw native constraints; private terminalhandle clone/wrongTx/principal/escape/detachedfailure rejects rollback; no history/usage/reset mutation.",
+      "coverage": "partial_portable",
+      "scopeAndGap": "Contract/forgery portable tests plus native parent negatives; V3 closed raw null/kind/reason native subset and handle lifecycle negative not yet run"
+    },
+    {
+      "id": "L10",
+      "originalGroup": "lateRevocationCancellation",
+      "originalRequiredCase": "Same original credential_id refreshed in place: readonly exact-original GET uses actual same-subject/Page/app/version current User variant, records separate observed numeric revision/opaque sourceVersion/fingerprint. No original op/receipt/reservation mutation, no create/publish. Different new vault/account locator, even same provider subject, remains unavailable under retained policy.",
+      "coverage": "conditional_unreachable_default",
+      "scopeAndGap": "Actual mounted OAuth refresh replaces credential ID. Same-ref in-place refresh positive not claimed; new-vault stays unavailable under retained policy. Do not broaden to current latest token"
+    },
+    {
+      "id": "S01",
+      "originalGroup": "regressionsAndSchema",
+      "originalRequiredCase": "Actual registered-chain fresh+populated25upgrade, reruns, catalog/history/no-op; all previous SQL/snapshot bytes preserved; indexes/FK/deletion retention reviewed.",
+      "coverage": "root_owned_pending_registration",
+      "scopeAndGap": "Root genuine232 prototype zero representable diffs+helper native passed; canonical0033/chain26 fresh+populated25 upgrade/history/no-op underway after this map"
+    },
+    {
+      "id": "S02",
+      "originalGroup": "regressionsAndSchema",
+      "originalRequiredCase": "Retained genuine YT17 and TT16 plus Inbox-gate native, owner/session OAuth5slot sameaccount refresh/unknownhold, generic readonly Meta Page and Metrics tests pass against final registered schema.",
+      "coverage": "qualified_unique_native",
+      "scopeAndGap": "35unique legacy callbacks pass via full+focused results; NOT single green35batch. Actual registered successor whole quality remains root gate; accepted Inbox OAuth/Page metrics receipts retained"
+    },
+    {
+      "id": "S03",
+      "originalGroup": "regressionsAndSchema",
+      "originalRequiredCase": "Mounted Scheduling/editor/delivery UI sends exact selected existingtag/CAS/requestKey/receipt and labels public/unknownheld/manual accurately; workspace/actor/generation change invalidates stale response and no secret/proof fields serialize.",
+      "coverage": "closed_scoped",
+      "scopeAndGap": "Author20 mounted React/root3 identity replacement independent + full actual mounted editor/delivery/evidence/foreign404/zero mutation DTO. Not livebrowser/provider acceptance"
+    }
+  ],
+  "minimalAdditionalBundles": [
+    {
+      "id": "N1",
+      "title": "Review replay/authority and original10s",
+      "cases": [
+        "R02",
+        "R03",
+        "R04",
+        "R05",
+        "R06",
+        "R08",
+        "R09",
+        "P04",
+        "H06"
+      ],
+      "plan": "One genuine producer prefix; controlled fixed Graph barrier for concurrent same-key replay; actual same-key complete replay after optional config removal; genuine TxA ACK expiry0GET and postGET TxB lock/material change preserve attempt/no receipt/no hold. Separate original session/CAS checks, no provider effect."
+    },
+    {
+      "id": "N2",
+      "title": "Invoked content unknown and cancellation fence",
+      "cases": [
+        "C06",
+        "C07",
+        "C08",
+        "L08"
+      ],
+      "plan": "Actual original init/publish private HTTP invocation then controlled throw/abort; original hold stays, future ticks/manual/cancel cannot send second content or refund. Include genuine preflight-only safe cancel control and cancel/claim race."
+    },
+    {
+      "id": "N3",
+      "title": "Exact late source and persistent readonly",
+      "cases": [
+        "L01",
+        "L02",
+        "L03",
+        "L05",
+        "L06",
+        "L07",
+        "L09"
+      ],
+      "plan": "Hold actual original controlled response, real lease/fence loss, retain original late inbox, actual mounted recheck/recover no second content. Wrong original tuples rejected. Actual readonly adoption/return and threeTOTAL manual extras then fourth409. Reuse shared union helper proof; if V3 distinct conflict writer untested add one genuine late-different-ID branch."
+    }
+  ],
+  "notAdditionalHappyTests": [
+    "No duplicate encoder/OAuth/SDK/privateURL/capture/cadence/terminal/fairness/50boundary replay purely for coverage count.",
+    "Primary operator AppReview/use/retention/licensing approval and deployed config remain external prerequisites; tests may control them explicitly but cannot establish real approval.",
+    "Uploaded-origin distribution remains unavailable; no policy expansion, Inbox remains gated."
+  ],
+  "negativeGateClosure": {
+    "N1": "5 unique nativePASS across3+2; firstfailed expectation batch retained; no single5batch claim",
+    "N2": "2actual unknown predecessorPASS +unchanged unusedcancel successorPASS, actual500 offset representation fixed; no single3batch claim",
+    "N3": "2PASS samebatch207.10s/1336unchanged, real61s intervals and actualIdentity/worker; pinned after-observation scheduling pause, no stored time/phase/fence/ID mutation"
+  },
+  "proofIndex": {
+    "final-full-read-01": {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/final-full-read-01/manifest.json",
+      "sha256": "354a99f6db4d653c2430603a8c4dcbbe11eadfcbb56fb1e126ae439acc83b63b"
+    },
+    "worker-dispatch-owned-01": {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/manifest.json",
+      "sha256": "76d94519499eb87357c7c162e58bce54feae58289f98d3c93f90ccccc37026b2"
+    },
+    "terminal-fairness-01": {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/terminal-fairness-01/manifest.json",
+      "sha256": "04bc11d63d26222766c1fa799581746dcf418f5131ddb672a873e717b7aa48f4"
+    },
+    "review-negatives-n1-01": {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-negatives-n1-01/manifest.json",
+      "sha256": "52582c55f8f3f9f56f19cfdf9c9fb88d228564f9eed3b643a48d97649bb19023"
+    },
+    "content-unknown-cancel-n2-01": {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/content-unknown-cancel-n2-01/manifest.json",
+      "sha256": "3bb586f5a3aa9df47a5d80581ef577e6a03f14e3148aee407e16ecff6b3e699e"
+    },
+    "late-original-n3-01": {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/late-original-n3-01/manifest.json",
+      "sha256": "31a1a7483ca1dafc1ef2b1dee3f55cffe15ed5a8977b5df74f36678436b6c843"
+    }
+  },
+  "notClaimed": "Thismap is not42distinct native passes. Remaining component/source-only subbranches and originalpacket conditional branches stay explicit; root owns actualregistered-runtime/browser integration and acceptance."
+}

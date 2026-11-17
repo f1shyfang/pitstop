@@ -1,0 +1,43 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ✓ src/modules/creative/infrastructure/generation-access.test.ts > PostgreSQL generation access resolver > binds canonical requests to exact annotation and ready-media snapshots without private object keys 1619ms
+ ✓ src/modules/creative/infrastructure/generation-access.test.ts > PostgreSQL generation access resolver > rejects a foreign revision or media version instead of falling back to the current head 1067ms
+ ✓ src/modules/creative/infrastructure/generation-access.test.ts > PostgreSQL generation access resolver > rejects a Brand reference for another workspace and keeps brief/inspiration unsupported 1267ms
+ ✓ src/modules/creative/infrastructure/generation-access.test.ts > PostgreSQL generation access resolver > revalidates a repeated ready asset association once while rejecting conflicting captured versions 2ms
+ ✓ src/modules/creative/infrastructure/generation-access.test.ts > PostgreSQL generation access resolver > revalidates captured Brand readiness and promotion expiry before dispatch without recapturing current knowledge 1203ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > generation quote snapshot > requires the access adapter to return the exact annotation revision for a selected variant 7ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > generation quote snapshot > rejects a stale client revision and only snapshots canonical server input 2ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > generation quote snapshot > reuses a frozen Brand preparation and never resolves a new snapshot for the same key 1ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > generation quote snapshot > returns an expiry marker so the transaction can commit the durable expiry transition 0ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > generation quote snapshot > does not quote a captured Brand snapshot with media the provider cannot accept 0ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > generation quote snapshot > prepares only immutable captured media metadata when the reference port approves 1ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > generation quote snapshot > does not quote when the captured Brand media view is incomplete 0ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > generation quote snapshot > rejects an oversized valid Brand prompt before durable preparation or Billing 0ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > Brand context dispatch > passes the frozen captured Brand context through the real runner provider boundary 3ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > Brand reference image dispatch > materializes under the lease after one-image quota, revalidates, then passes only transient bytes 2ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > Brand reference image dispatch > stops before provider submit on wrong Brand hash 1ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > Brand reference image dispatch > stops before provider submit on wrong captured asset 1ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > Brand reference image dispatch > stops before provider submit on wrong captured version 1ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > Brand reference image dispatch > stops before provider submit when access is revoked after materialization 1ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > Brand reference image dispatch > rejects a polled reference output envelope before materialization 1ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > Brand reference image dispatch > rejects a polled reference output envelope before materialization 1ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > Brand reference image dispatch > rejects a polled reference output envelope before materialization 0ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > Brand Billing quote retry > reuses a concurrent finalized quote from the locked persisted preparation 1ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > Brand Billing quote retry > rejects an expired preparation even when its old quote row remains attached 0ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > member generation approval and Billing reservation > reserves from the persisted quote and atomically enqueues the same reservation 1ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > member generation approval and Billing reservation > does not persist a job when Billing reservation fails 1ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > member generation approval and Billing reservation > rejects a foreign Identity transaction before loading or reserving a quote 0ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > member generation approval and Billing reservation > revalidates a Brand quote inside the member transaction before reserving 1ms
+ ✓ src/modules/creative/application/generation-jobs.test.ts > member generation approval and Billing reservation > rejects a Brand snapshot without its persisted preparation binding 0ms
+ ✓ src/modules/creative/infrastructure/generation-billing-adapter.test.ts > generation Billing adapter > uses the actual member transaction and only the public configured-action quote port 3ms
+ ✓ src/modules/creative/infrastructure/generation-billing-adapter.test.ts > generation Billing adapter > fails closed when the transaction actor or workspace does not match 1ms
+ ✓ src/modules/creative/infrastructure/generation-billing-adapter.test.ts > generation Billing adapter > uses registered action names and rejects unsupported operations 0ms
+ ✓ src/modules/creative/infrastructure/generation-billing-adapter.test.ts > generation Billing adapter > keeps reservation and settlement unavailable until runner evidence is wired 0ms
+ ✓ src/modules/creative/infrastructure/generation-billing-adapter.test.ts > generation Billing adapter > reserves the persisted quote through Billing on the same member transaction 1ms
+
+ Test Files  3 passed (3)
+      Tests  34 passed (34)
+   Start at  12:55:13
+   Duration  6.77s (transform 591ms, setup 0ms, import 1.28s, tests 5.20s, environment 0ms)
+

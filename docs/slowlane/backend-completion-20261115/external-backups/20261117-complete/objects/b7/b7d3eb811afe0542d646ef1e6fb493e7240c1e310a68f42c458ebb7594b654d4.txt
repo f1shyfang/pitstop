@@ -1,0 +1,59 @@
+{
+  "scope": "AUTHOR genuine original review replay/concurrency/prerequisite/ten-second boundaries; no fabricated Actor/AppTx/provider fact, no post mutation",
+  "sqlBaseline": "current-eight-table",
+  "exitCode": 0,
+  "seconds": 10.91,
+  "pinnedInputs": 1336,
+  "changed": [],
+  "observed": {
+    "same-key-replay": {
+      "scope": "genuine current Actor/AppTx/mounted review, one held Graph barrier; exact original key replay and session/key checks; no credential DTO or provider fact seeded",
+      "namespace": "research_foundation_f08c5a08f5244688a9f6637e26124634",
+      "pendingStatus": 409,
+      "firstStatus": 200,
+      "reads": 6,
+      "counts": {
+        "requests": 1,
+        "attempts": 1,
+        "receipts": 1,
+        "placements": 1,
+        "jobs": 0,
+        "used": "0",
+        "held": "0"
+      },
+      "oldKeyRetainedReplay": true,
+      "removedOriginalKeyDenied": true
+    },
+    "annotation-changed": {
+      "namespace": "research_foundation_945b8af5b0bf4f649e104410f34ded61",
+      "status": 409,
+      "replayStatus": 409,
+      "graphReads": 6,
+      "changed": true,
+      "counts": {
+        "requests": 1,
+        "attempts": 1,
+        "receipts": 0,
+        "placements": 0,
+        "jobs": 0,
+        "used": "0",
+        "held": "0"
+      },
+      "scope": "actual fixed Graph rate response or actual annotation append via current Actor/Creative service, original immutable attempted tag retained"
+    }
+  },
+  "testPattern": "N1 keeps concurrent|N1 retains.*annotation-changed",
+  "probeSha256": "15d45a3748316e87f4288c546d2ecf35643b4bef73a224311dbdd857acc66bb7",
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "env",
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1/vitest.config.mjs"
+  ]
+}

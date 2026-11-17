@@ -1,0 +1,61 @@
+{
+  "namespace": "research_foundation_79480427b0a244d6baf6d0c160e2bd1e",
+  "unknownAt": "publish",
+  "actualInvocation": true,
+  "creates": 1,
+  "publishes": 1,
+  "cancelStatus": 409,
+  "recheckStatus": 200,
+  "facts": {
+    "operation": {
+      "id": "f7ce8be6-2555-40a8-bb65-e20ff83ab259",
+      "version": "13",
+      "state": "ready",
+      "provider_operation_id": "17910000000000001",
+      "remote_id": null,
+      "final_outcome_id": null
+    },
+    "phases": [
+      "preflight",
+      "initialize",
+      "probe",
+      "preflight",
+      "publish",
+      "probe"
+    ],
+    "outcomes": [
+      {
+        "kind": "prerequisites",
+        "reason": null
+      },
+      {
+        "kind": "container",
+        "reason": null
+      },
+      {
+        "kind": "container_status",
+        "reason": null
+      },
+      {
+        "kind": "prerequisites",
+        "reason": null
+      },
+      {
+        "kind": "unknown",
+        "reason": "request_uncertain"
+      },
+      {
+        "kind": "container_status",
+        "reason": null
+      }
+    ],
+    "usage": {
+      "used": "0",
+      "held": "1"
+    },
+    "retention": {
+      "released_at": null
+    }
+  },
+  "scope": "Actual closed HTTP invoked then thrown; default worker real minute/DBdue and mounted cancellation/recheck; no phase/lease/fence/timestamp writes or invented provider identity"
+}

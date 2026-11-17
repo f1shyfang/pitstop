@@ -1,0 +1,34 @@
+{
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/meta/controlled-meta.mjs": {
+    "sha256": "9d00f98ba0fd464092802275ec583d062a11179bedc84218f09db1af5e82c795",
+    "target": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.mjs"
+  },
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/meta/controlled-meta.test.mjs": {
+    "sha256": "0b57eab4f50a3c2b75f0631d6c4cff6d8af3a60ccc00d86da16eed6af6ee3414",
+    "target": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs"
+  },
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/storage/fixture-r2-transport.mjs": {
+    "sha256": "7ec995fd4ba73a70a1038ee52948290c007ce616c080532545c27e78fd36daf8",
+    "target": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-transport.mjs"
+  },
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/storage/fixture-r2-presigner.mjs": {
+    "sha256": "10cfc82e94a3a19e3a28e2513d2d04d25ba4147fac4cc985bfee754fb863f051",
+    "target": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-presigner.mjs"
+  },
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/storage/fixture-r2-state.mjs": {
+    "sha256": "e32b2429496a5cf54438f33580c61c5474ed8ef77104a92a349c9783294984d2",
+    "target": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-state.mjs"
+  },
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/storage/fixture-r2-network-guard.mjs": {
+    "sha256": "8e84aa752437d71835eafb4e5d516012d1f8f0bfb44d27fe254af4bef3115d27",
+    "target": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-network-guard.mjs"
+  },
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/storage/fixture-r2-browser.mjs": {
+    "sha256": "9ff51f6dca5eddec971c2f6182a330da988aa784a1cba767e5b70812e5dbb989",
+    "target": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-browser.mjs"
+  },
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/storage/storage.test.mjs": {
+    "sha256": "2686689350f5dcb00d40860797e014f683a5fbcfb09fac6bf52471c8a86330d2",
+    "target": ".cursor/skills/verify-slowlane/scripts/instagram/storage.test.mjs"
+  }
+}

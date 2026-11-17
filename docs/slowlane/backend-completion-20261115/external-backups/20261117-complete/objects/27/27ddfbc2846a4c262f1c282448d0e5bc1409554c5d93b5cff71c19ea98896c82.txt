@@ -1,0 +1,5 @@
+Final Publishing V3 source adoption map: 50 exact source/test paths, including 1 production and 1 test successor from immutable V1. Main before-hash gates are retained from V1; root owns all main adoption. The only production successor is Migration’s reviewed exact 0/string-0 writer normalization. No SQL/model changes belong to this map.
+
+N1, N2 and N3 native negative gates are closed at the precise scopes in evidence-index.json and coverage-map.json. Historical assertion failures, the actual cancellation RED, predecessor passes and filtered successor passes remain preserved. No claim of one green N1/N2 full batch or 42 independent native cases is made.
+
+All overlay portable tests are directly relocatable to listed repo paths and contain no hard-coded cache imports. Test-portability.json enumerates every native helper/config relocation; source Vite overlays must not be silently adopted as production. Root’s registered26 runtime and actual mounted browser checks follow adoption.

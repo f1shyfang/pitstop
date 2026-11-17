@@ -1,0 +1,16 @@
+from pathlib import Path
+import datetime,hashlib,json,os,subprocess
+w=Path(__file__).resolve().parent;base=w.parents[1];root=Path('/home/micha/dev/fastlane-backend-acceptance-20261115');node=base/'node_modules/node/bin/node'
+run=w/'runs'/('first-admission-'+datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S%fZ'));run.mkdir(parents=True)
+inputs=[p for p in (root/'apps/web/src').rglob('*') if p.is_file() and p.suffix in ['.ts','.tsx','.json']]
+inputs += [p for p in (root/'apps/web/drizzle').rglob('*') if p.is_file() and p.suffix in ['.sql','.json']]
+inputs += [p for p in w.rglob('*') if p.is_file() and p.suffix in ['.ts','.mjs','.py','.cjs','.sql','.json'] and not p.is_relative_to(w/'runs') and not p.is_relative_to(w/'revisions')]
+inputs += [root/'pnpm-lock.yaml',root/'apps/web/package.json',base/'evidence/publishing25-allocation.json',node.resolve()]
+def pins():return {str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(set(inputs))}
+before=pins();(run/'source-before.json').write_text(json.dumps(before,indent=2)+'\n')
+env=dict(os.environ);env['PATH']=str(node.parent)+':'+str(base/'node_modules/.bin')+':'+env.get('PATH','');env['NODE_ENV']='test';env['PLANNING_PILOT_NATIVE_REQUIRED']='true';env['PLANNING_PILOT_TEST_DATABASE_URL']='postgresql://micha@127.0.0.1:55493/test_backend_publishing25_20261116';env['NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST']=str(base/'evidence/publishing25-allocation.json')
+cmd=['flock','-w','60',str(base/'native.lock'),str(node),str(root/'apps/web/node_modules/vitest/vitest.mjs'),'run','--config',str(w/'vitest.native.config.mjs')]
+with (run/'native.log').open('w') as log:r=subprocess.run(cmd,cwd=root,env=env,stdout=log,stderr=subprocess.STDOUT)
+after=pins();(run/'source-after.json').write_text(json.dumps(after,indent=2)+'\n')
+result={'scope':'External FIRST ADMISSION ONLY: actual registered26 in owned namespace +one unregistered admission-only SQL; actual Clerk-minted Actor and actual enrollment; mounted Planning message/one planning.relay100 hold/replay. No provider HTTP, worker attempt, prepare/dispatch/terminal settlement/default availability/UI acceptance.','exitCode':r.returncode,'inputsUnchanged':before==after,'inputCount':len(before),'command':cmd,'allocation':str(base/'evidence/publishing25-allocation.json'),'cleanup':'Inspect explicit native fixture CLEANUP namespace absent in native.log; if absent, cleanup is not claimed.'}
+(run/'result.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps({'run':str(run),'exitCode':r.returncode,'inputsUnchanged':before==after,'inputCount':len(before)}));raise SystemExit(0 if r.returncode==0 and before==after else 1)

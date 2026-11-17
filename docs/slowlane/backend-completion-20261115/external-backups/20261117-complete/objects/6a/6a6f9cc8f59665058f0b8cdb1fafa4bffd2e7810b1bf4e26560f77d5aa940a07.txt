@@ -1,0 +1,5 @@
+{
+  "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/seed-producer-fixtures.mjs",
+  "sha256": "0c2f97f4a7bd90c8490dd78e9d98bd5fffcd82f03d0e2ab3a9290125f9dc2656",
+  "scope": "Optional controlledInstagram fixture setup only; defaultYT branch preserved, actualgen/credit/storage producers unchanged."
+}

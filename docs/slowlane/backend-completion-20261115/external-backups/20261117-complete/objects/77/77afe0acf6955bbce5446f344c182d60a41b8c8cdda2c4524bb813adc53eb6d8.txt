@@ -1,0 +1,16 @@
+{
+  "status": "PREPARED_NOT_NATIVE_EXECUTED",
+  "cases": 2,
+  "sourceInputs": {
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts": {
+      "sha256": "7993810ea508de197eedda90084c7d4a8989c0da480edf31a2f0adc158c9a482",
+      "transformedSha256": "b7a0907da09b25fa9b6abd9843b200d380274e92a802c924d3f76e8d44831493",
+      "syntaxDiagnostics": 0
+    },
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-authority.ts": {
+      "sha256": "6b42d8ac539f0e3f4091a493bb70d5acd0e962b0e2b8feadbfae9c435d769231",
+      "transformedSha256": "068d39545a2e0fe830ad0de1dff2524f84277a51c4de3b4d519c472f12a246e1",
+      "syntaxDiagnostics": 0
+    }
+  }
+}

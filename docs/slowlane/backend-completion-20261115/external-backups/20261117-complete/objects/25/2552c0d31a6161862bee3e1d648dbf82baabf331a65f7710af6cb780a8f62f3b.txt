@@ -1,0 +1,6 @@
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/admission.native.test.ts[0m:[93m107[0m:[93m5[0m - [91merror[0m[90m TS2554: [0mExpected 1 arguments, but got 2.
+
+[7m107[0m     { params: Promise.resolve({ segments }) },
+[7m   [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+Planning Pilot overlay TypeScript: 1 diagnostics; 12 external files; main unmodified.

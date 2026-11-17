@@ -1,0 +1,29 @@
+...file:///tmp/tmp385_iy6q/slowlane-verify-unit/repo/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-transport.mjs:514
+    throw Error("Unowned fixture presigned PUT.");
+          ^
+
+Error: Unowned fixture presigned PUT.
+    at Module.fixtureR2PresignedPut (file:///tmp/tmp385_iy6q/slowlane-verify-unit/repo/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-transport.mjs:514:11)
+    at file:///tmp/tmp385_iy6q/slowlane-verify-unit/repo/apps/web/[eval1]:5:386
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+
+Node.js v24.22.1
+E..
+======================================================================
+ERROR: test_generated_pair_uses_real_sdk_presigner_unchanged_before_migration (test_controlled_instagram.LauncherTests.test_generated_pair_uses_real_sdk_presigner_unchanged_before_migration)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/browser-launcher-staging-v1/test_controlled_instagram.py", line 68, in test_generated_pair_uses_real_sdk_presigner_unchanged_before_migration
+    result=json.loads(subprocess.check_output([node,'--input-type=module','-e',js,wrapper.as_uri(),Path(state['controlled_r2_transport']['presigner_wrapper']).as_uri(),Path(state['controlled_r2_transport']['actual_presigner_entry']).as_uri(),(folder/'fixture-r2-transport.mjs').as_uri()],cwd=web,env=runtime_env,text=True));self.assertEqual(result,{'actualSdk':True,'actualSignerUrlUnchanged':True,'registeredPartHttpStatus':200})
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 466, in check_output
+    return run(*popenargs, stdout=PIPE, timeout=timeout, check=True,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node', '--input-type=module', '-e', "import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';\nconst [clientModule,signed,actual,transport]=await Promise.all([import(process.argv[1]),import(process.argv[2]),import(process.argv[3]),import(process.argv[4])]);\nconst client=new clientModule.S3Client({endpoint:'https://'+'0'.repeat(32)+'.r2.cloudflarestorage.com',region:'auto',forcePathStyle:true,maxAttempts:1,credentials:{accessKeyId:'slowlane-fixture-access',secretAccessKey:'slowlane-fixture-secret'}});\ntry{const key='creative/private/'+randomUUID()+'/uploads/'+randomUUID(),bucket='slowlane-verify-fixture';const opened=await client.send(new clientModule.CreateMultipartUploadCommand({Bucket:bucket,Key:key,ContentType:'application/octet-stream',Metadata:{workspace:key.split('/')[2],upload:key.split('/')[4],context:'library'}}));\nconst command=new clientModule.UploadPartCommand({Bucket:bucket,Key:key,UploadId:opened.UploadId,PartNumber:1,ContentLength:1}),options={expiresIn:60,signingDate:new Date()};const expected=await actual.getSignedUrl(client,command,options),url=await signed.getSignedUrl(client,command,options);assert.equal(url===expected,true,'actual SDK URL unchanged');const response=await transport.fixtureR2PresignedPut(url,{method:'PUT',body:Buffer.from('x')});assert.equal(response.status,200);console.log(JSON.stringify({actualSdk:true,actualSignerUrlUnchanged:true,registeredPartHttpStatus:response.status}));}finally{client.destroy();}\n", 'file:///tmp/tmp385_iy6q/slowlane-verify-unit/fixture-client-s3.mjs', 'file:///tmp/tmp385_iy6q/slowlane-verify-unit/fixture-s3-presigner.mjs', 'file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/%40aws-sdk%2Bs3-request-presigner%403.1156.0/node_modules/%40aws-sdk/s3-request-presigner/dist-cjs/index.js', 'file:///tmp/tmp385_iy6q/slowlane-verify-unit/repo/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-transport.mjs']' returned non-zero exit status 1.
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.222s
+
+FAILED (errors=1)

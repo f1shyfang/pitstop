@@ -1,0 +1,36 @@
+{
+  "status": "AUTHOR_N2_SCOPED_PASS_2_PREDECESSOR_UNKNOWN_PLUS_SAME_CALLBACK_CANCEL_SUCCESSOR",
+  "uniqueCases": 3,
+  "notSingleGreenBatch": true,
+  "native": [
+    {
+      "path": "negative-gates/n2/runs/content-unknown-current-eight-table-20261117T014922865415Z",
+      "exitCode": 1,
+      "seconds": 148.87,
+      "pins": 1336,
+      "changed": []
+    },
+    {
+      "path": "negative-gates/n2/runs/content-unknown-current-eight-table-20261117T015849026773Z",
+      "exitCode": 0,
+      "seconds": 7.81,
+      "pins": 1336,
+      "changed": []
+    }
+  ],
+  "finding": {
+    "beforeSha256": "3f8642769055ad444116bfcf40e4f2eb243dea8341a915666f306343ffd85964",
+    "afterSha256": "7651a7c0cda50c27312bd2ff87ae8352e9bf172645ac4e2cc46f3b910750896a",
+    "rootCause": "Raw native loadPostOperation supplies bigint zero as string0. Worker candidate normalized it, local cancellation did not; strict writer rejected safe original before any outcome. Successor accepts ONLY number0 or string0 and owns numeric0 clone; no SQL, legacy or authority coercion.",
+    "sameProbeSha256": "2c373dd7d7909e5f63173f7b35c25846b1eb6872c28fcd372ec5d7237bfe4816",
+    "sameUnusedCallback": "unchanged callback and assertions, filtered-alone rerun succeeds",
+    "owner": "migration_investigation"
+  },
+  "proof": [
+    "Actually invoked initialize exception then real61s+DBdue remains unknown/held/no locator, mounted cancel409/recheck409, exactly one initialize.",
+    "Actually invoked publish exception then real61s+DBdue/manual lookup returns actual FINISHED but never republishes; cancellation409, held1/retentionactive.",
+    "After narrow writer fix, unchanged genuine unused cancellation returns200, cancelled_before_content/no phases/0HTTP, used0held0/exact derived retention released."
+  ],
+  "cleanup": "All four fresh owned namespaces logged absent by fixture; separate final allocation audit will follow after N3 finishes.",
+  "limits": "Prototype explicit25+reviewed11SQL while actual public canonical26 exists; no default production activation or live provider claims."
+}

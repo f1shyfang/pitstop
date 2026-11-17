@@ -1,0 +1,334 @@
+{
+  "scope": "External-only approved Planning message hooks; current main immutable",
+  "mainPins": {
+    "src/modules/planning/infrastructure/identity-runtime.ts": "5631ad020915fd8712d024e453c7bf37b8c1151702404fd4cc8ebda70e4136d3",
+    "src/modules/planning/infrastructure/postgres-repository.ts": "53e166ceb7cfa18e3db97916231089e09b82506fb4021df45b5e739e358b0771"
+  },
+  "unchangedMethods": [
+    {
+      "file": "identity-runtime.ts",
+      "name": "toSqlConnection",
+      "sha256": "43cd458b7e1e6bc1e3f1c5d97fb3286f2dd5079f946ff81f70e9ec61da525376"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "resolveScope",
+      "sha256": "2b575134fa2be656cb1bb4dc864087a259ea0ae76197a4b847f14e0b1e999d26"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "recordAudit",
+      "sha256": "58e66387970ac500579e64bc85ceea5a162c11a59908562d4fde7f6aef2e434a"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "planningInputHash",
+      "sha256": "da62502624e0a381ef8f59d78bd08b83dfd4ce106cdb816b57747ad11e153647"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "planningCanonicalInputHash",
+      "sha256": "12cc6e4c78756c6dddc2915a4e531e75852ef19ddf9e41fa546af04186ab7655"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "claimPlanningMutation",
+      "sha256": "154eaa0f01f07cc2b032d564c90765f4021eb3027abf36c23faf3d20d1ddeb12"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "replayPlanningMutation",
+      "sha256": "7ac68ebac4172b08fa14f01ff272c10fda566c98d955526829524c4046cf0a72"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "storePlanningMutationResult",
+      "sha256": "faa9c1965bb7a6b5d29e3b9df2c0b0edeaf55961f5eaa06a11829abfd4f8a9fb"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "mapIntelligenceError",
+      "sha256": "8dd55fc1612283e162da763ae1d42a90e5cbb8310bdd6fb6ff7ca2912075d08a"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "campaignAuditFields",
+      "sha256": "ffe0cb3a18e1f0bb09d9064926bb28b61ce3286e0051f7cfaec2652b1ff56e19"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "preferenceAuditFields",
+      "sha256": "b9876f9a2fcb1edc5b7ebd0b47dc84da5f9b23a66b41d9c3a0db80e8c2ddf153"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "assertFields",
+      "sha256": "94e0e745bcd35890bb2e69bcc77c351d26a828075ac98e1865dec6ed07a06067"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "requireKey",
+      "sha256": "bd4a6a41992557e08730af17898573758feb502763c2d3b165ba26668fb4e25c"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "requiredText",
+      "sha256": "4ddc6f545b9d6a8b00ccaf607f1eb07256a4c4eb634f0e9940e707e588713748"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "optionalText",
+      "sha256": "0b74fc61ec1fb2a8c4662e456ca519d5003d74251030846ac33881ca3ebb3f2b"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "positiveInteger",
+      "sha256": "24788471d500593d5a55b33be2068bd6b7e2637b73bd11391f7fee06b903ae4c"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "parseOptionalPositiveInteger",
+      "sha256": "252af8298694047247d73f0079b9307f13f4f8ce58561baf8d91c36dec863e76"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "parseUuidArray",
+      "sha256": "453c7cffd3b4f6d20bfd42c32103f1d1ad430c7947a50a1a97312205b8359a63"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "parseAccountRefs",
+      "sha256": "905ceb6cba5a7b57ea787971963aa636e5e5a3d9ae4c7eb96881302073619a65"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "enumValue",
+      "sha256": "880ceb6c5d9ad7ba6e3b9117f5c0147d96f0fd9e6cca310df045559c8c3ecc9b"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "boundedPageSize",
+      "sha256": "0b276dcd468d7a1a551baef8279bf278875aafa4f831af75cc56987474b30483"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "decodeCursor",
+      "sha256": "a30421bfef0aa9ad055c0332be2e26d57cd0fbafbef1f88a14aff665222af434"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "encodeCursor",
+      "sha256": "32deb1a24add15a7eac7f076a868fd826fb956084206728f1cf9d162e746ca3a"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "signCursor",
+      "sha256": "f42557d11588c0d17221bfe88f4938e41747e694e8be937e70f7e1894a8e140d"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "campaignDto",
+      "sha256": "3bb13fdefb5c0d4b3931234d4b07e025ee6be78d915af5b1dc8d1333a66a2e7d"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "angleDto",
+      "sha256": "b2c8dcf9e64ff065d06b57ab519888cb21929b80095dd5d1e7d6e83e79188aae"
+    },
+    {
+      "file": "identity-runtime.ts",
+      "name": "policyDto",
+      "sha256": "9876b9538886269358a1087a95ed49812d0bfc17bb56098d5a676efefd2c8a03"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "hash",
+      "sha256": "29c2d7766979121acadb15cd7812c4c52a41432313eeb86402e2f2074fc14fa5"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "isActiveAngleNameConflict",
+      "sha256": "485924872df77402e7c1035c60a6c9557541ed6a0f5a2a8caadabc596711f781"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "getObjective",
+      "sha256": "cb612aa61cb2307fba99954607f0d9cc95b06be5b68161fe1463a081a9485862"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "saveObjective",
+      "sha256": "dc2fd6979fb352989cee772597cf28258026efcb88e7c250f1928f68a03ef470"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "createCampaign",
+      "sha256": "cac3ef5115edc3021b83be222cb9bba17d97b9f8d0f7234349988c82ae97d3c6"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "createRecommendationDraft",
+      "sha256": "cfa12bb228a10e9884e7f0ca43d02b4d05325cd97688a2807ad7a9539ec5e000"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "getCampaign",
+      "sha256": "cf856b80e74810ce3beda20b40d19c0d7a16f820a0d2515b20863719464d7696"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "listAngles",
+      "sha256": "21c420def40166c0a0820e2305317104a8f8b14deb18989cd27590570e3f3cbd"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "insertManualAngle",
+      "sha256": "f5c50dad039e35896e1552bf6a5d05d9f8e98770861ed0015299fc4da1d01b71"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "getAngleLifecycleTarget",
+      "sha256": "1ada7e858c52b25f61d19cd12ad6d833957aa7798881d66228814843f1e7f71b"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "updateAngleLifecycle",
+      "sha256": "47555ec6f53d64a3fa78180f0ad9e87b50b7b0e6933104fb1ec54bbd2a0fd466"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "archiveAngleLifecycle",
+      "sha256": "7b40134b651b0627f140f0d7b123e9845735208d0538d7a66485c26508748b3b"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "lockAngleLifecycleTarget",
+      "sha256": "f8693758afa2c0f79a9c63bb6662600dac56624d967b2eb7db74af1be44a8023"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "validateAngleLifecycleTarget",
+      "sha256": "8d8f5baebc5399cabb28505fe352c6cedef1ff587d3e254e40fb1d6b1d2c5d33"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "listCampaigns",
+      "sha256": "9004668528dbb3dfc77e0c94906bec4b7ee84996764acfd216f186ad70f6eb17"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "getBrief",
+      "sha256": "60ab74a13d601e4662b0f14c78ae068b48dc67eee7e13e31863442411ca8210f"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "getCampaignBrief",
+      "sha256": "86e6c7573b4d4c0480b4f8ed7c71d3b16c506a01999cd7481505243da90869ba"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "listReviewQueue",
+      "sha256": "cb7395ffd80e24ca90653e16a1221790a524fff58112f6545825c4cb0946b4df"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "getCampaignDetails",
+      "sha256": "33d9f6b15f79d5b786864111eb553b3ab8fd6ad89abb8062ad51f0ef09a9a3db"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "patchCampaign",
+      "sha256": "ff8b7737dae9f227608aa217b946b4207193cb2dde64bb71f838557516960ec5"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "transitionCampaign",
+      "sha256": "3f9afb397eb7ca1ec3e68309554445114dbd2c4ff678a246bb3b45fe93f0f7b4"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "submitCampaignReview",
+      "sha256": "4b478f8a70f3c7e29708e3c1e91910726fac403c3dc794b7d86068946516e746"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "replayCampaignReview",
+      "sha256": "753af40fa355ff9efe2128f5946d142b0a9339531d29fae3720319b9f02e4df6"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "replayCampaignApproval",
+      "sha256": "ed537570e79afa04c6a48bf5221e00554a97e8b41823325c41bcc74ef659a691"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "approveCampaign",
+      "sha256": "6ee455ad9602023d2aa5efb96c1c9a5c2753a1b319b26fc69e8c54b138a9186b"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "createThread",
+      "sha256": "abba9f16e4e02f24ace83ef2dc42332d155c8b0d7d3730e23f5d3d76dbe0281c"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "listThreads",
+      "sha256": "a2f5d9bcf3766fe8795c35899cda83c3884a05f8703761db12ef482dbff2462e"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "getThread",
+      "sha256": "81e799ddaed0af430d37702ee1704f0a7641ac0843e9fa0c3d8e09c5bfd5e4c6"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "listMessages",
+      "sha256": "14a1540a13609433d6ad09897cd8d04f880c47b871dc8bc8f468b19d7d881a0a"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "renameThread",
+      "sha256": "6f1a8bf200937586c8dcdb81836bb8607cce2d3d7645a23ba71b6ef7a955feea"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "getRequestStatus",
+      "sha256": "b68b360ed7728676d9843673d641371468495b3c67675145b1b4eea58d1551f1"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "cancelRequest",
+      "sha256": "7f1584225e5bece5a0359e736ffc8f03435efe202e291313d6c03f5aeb727a75"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "retryRequest",
+      "sha256": "188f5a1cb3a72d8b6967d806428487cd22e274ef4df2f1f431a07f26138bc254"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "findIdempotency",
+      "sha256": "8850d1d7482a6b46c75c45f0f44ac0f84f5285d77724ada4937d38a10781de7b"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "claimIdempotency",
+      "sha256": "5bbd27044486b714f7137102da2cf42f9745bead0e3724de8b5482e18e09d357"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "setIdempotencyResult",
+      "sha256": "7ec16a4339ac5adcef8324fc4d5ecf9023635bf06092846fedaf4d99e9899250"
+    },
+    {
+      "file": "postgres-repository.ts",
+      "name": "replayObjective",
+      "sha256": "4f3b69e5886fb1ed0a9ae13d7c65b2231a46a09d978f2027fe3ec32e2c1876b0"
+    }
+  ],
+  "changes": [
+    "identity-runtime.ts:createPlanningIdentityPorts",
+    "identity-runtime.ts:dispatch",
+    "postgres-repository.ts:appendMessage"
+  ]
+}

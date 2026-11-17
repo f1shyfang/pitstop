@@ -1,0 +1,121 @@
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m1[0m:[93m36[0m - [91merror[0m[90m TS2307: [0mCannot find module 'vitest' or its corresponding type declarations.
+
+[7m1[0m import {beforeEach,afterEach} from 'vitest';
+[7m [0m [91m                                   ~~~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m15[0m:[93m56[0m - [91merror[0m[90m TS2307: [0mCannot find module 'vitest' or its corresponding type declarations.
+
+[7m15[0m import {beforeAll,afterAll,describe,it,expect,vi} from 'vitest';
+[7m  [0m [91m                                                       ~~~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m19[0m:[93m26[0m - [91merror[0m[90m TS7006: [0mParameter 'original' implicitly has an 'any' type.
+
+[7m19[0m vi.mock('@/lib/db',async original=>({...await original<object>(),getDb(){if(!bound.db)throw new Error('owned_db_missing');return bound.db;}}));
+[7m  [0m [91m                         ~~~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m19[0m:[93m47[0m - [91merror[0m[90m TS2347: [0mUntyped function calls may not accept type arguments.
+
+[7m19[0m vi.mock('@/lib/db',async original=>({...await original<object>(),getDb(){if(!bound.db)throw new Error('owned_db_missing');return bound.db;}}));
+[7m  [0m [91m                                              ~~~~~~~~~~~~~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m20[0m:[93m36[0m - [91merror[0m[90m TS7006: [0mParameter 'original' implicitly has an 'any' type.
+
+[7m20[0m vi.mock('@aws-sdk/client-s3',async original=>{const actual=await original<typeof import('@aws-sdk/client-s3')>();return {...actual,S3Client:class extends actual.S3Client{constructor(config:ConstructorParameters<typeof actual.S3Client>[0]){super({...config,requestHandler:config?.requestHandler??bound.sdkRequestHandler??{handle:async()=>{throw new Error('real_storage_network_denied');}}});}}};});
+[7m  [0m [91m                                   ~~~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m20[0m:[93m66[0m - [91merror[0m[90m TS2347: [0mUntyped function calls may not accept type arguments.
+
+[7m20[0m vi.mock('@aws-sdk/client-s3',async original=>{const actual=await original<typeof import('@aws-sdk/client-s3')>();return {...actual,S3Client:class extends actual.S3Client{constructor(config:ConstructorParameters<typeof actual.S3Client>[0]){super({...config,requestHandler:config?.requestHandler??bound.sdkRequestHandler??{handle:async()=>{throw new Error('real_storage_network_denied');}}});}}};});
+[7m  [0m [91m                                                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m20[0m:[93m89[0m - [91merror[0m[90m TS2307: [0mCannot find module '@aws-sdk/client-s3' or its corresponding type declarations.
+
+[7m20[0m vi.mock('@aws-sdk/client-s3',async original=>{const actual=await original<typeof import('@aws-sdk/client-s3')>();return {...actual,S3Client:class extends actual.S3Client{constructor(config:ConstructorParameters<typeof actual.S3Client>[0]){super({...config,requestHandler:config?.requestHandler??bound.sdkRequestHandler??{handle:async()=>{throw new Error('real_storage_network_denied');}}});}}};});
+[7m  [0m [91m                                                                                        ~~~~~~~~~~~~~~~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m20[0m:[93m247[0m - [91merror[0m[90m TS2698: [0mSpread types may only be created from object types.
+
+[7m20[0m vi.mock('@aws-sdk/client-s3',async original=>{const actual=await original<typeof import('@aws-sdk/client-s3')>();return {...actual,S3Client:class extends actual.S3Client{constructor(config:ConstructorParameters<typeof actual.S3Client>[0]){super({...config,requestHandler:config?.requestHandler??bound.sdkRequestHandler??{handle:async()=>{throw new Error('real_storage_network_denied');}}});}}};});
+[7m  [0m [91m                                                                                                                                                                                                                                                      ~~~~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m20[0m:[93m280[0m - [91merror[0m[90m TS2339: [0mProperty 'requestHandler' does not exist on type '{}'.
+
+[7m20[0m vi.mock('@aws-sdk/client-s3',async original=>{const actual=await original<typeof import('@aws-sdk/client-s3')>();return {...actual,S3Client:class extends actual.S3Client{constructor(config:ConstructorParameters<typeof actual.S3Client>[0]){super({...config,requestHandler:config?.requestHandler??bound.sdkRequestHandler??{handle:async()=>{throw new Error('real_storage_network_denied');}}});}}};});
+[7m  [0m [91m                                                                                                                                                                                                                                                                                       ~~~~~~~~~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m21[0m:[93m33[0m - [91merror[0m[90m TS7006: [0mParameter 'original' implicitly has an 'any' type.
+
+[7m21[0m vi.mock('@/lib/api/route',async original=>{const actual=await original<typeof import('@/lib/api/route')>();return {...actual,identityRoute:(run:(request:Request)=>Promise<unknown>)=>actual.identityRoute(async request=>{try{return await run(request)}catch(error){console.error('CONTROLLED_ROUTE_DIAGNOSTIC',error instanceof Error?error.stack:error);let nested:unknown=error;for(let depth=0;depth<6&&nested&&typeof nested==='object';depth++){if('code' in nested)console.error('CONTROLLED_NATIVE_CAUSE',{code:nested.code,message:'message' in nested?String(nested.message).slice(0,250):null,constraint:'constraint_name' in nested?nested.constraint_name:null});nested='cause' in nested?nested.cause:null;}throw error;}})};});
+[7m  [0m [91m                                ~~~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m21[0m:[93m63[0m - [91merror[0m[90m TS2347: [0mUntyped function calls may not accept type arguments.
+
+[7m21[0m vi.mock('@/lib/api/route',async original=>{const actual=await original<typeof import('@/lib/api/route')>();return {...actual,identityRoute:(run:(request:Request)=>Promise<unknown>)=>actual.identityRoute(async request=>{try{return await run(request)}catch(error){console.error('CONTROLLED_ROUTE_DIAGNOSTIC',error instanceof Error?error.stack:error);let nested:unknown=error;for(let depth=0;depth<6&&nested&&typeof nested==='object';depth++){if('code' in nested)console.error('CONTROLLED_NATIVE_CAUSE',{code:nested.code,message:'message' in nested?String(nested.message).slice(0,250):null,constraint:'constraint_name' in nested?nested.constraint_name:null});nested='cause' in nested?nested.cause:null;}throw error;}})};});
+[7m  [0m [91m                                                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m21[0m:[93m210[0m - [91merror[0m[90m TS7006: [0mParameter 'request' implicitly has an 'any' type.
+
+[7m21[0m vi.mock('@/lib/api/route',async original=>{const actual=await original<typeof import('@/lib/api/route')>();return {...actual,identityRoute:(run:(request:Request)=>Promise<unknown>)=>actual.identityRoute(async request=>{try{return await run(request)}catch(error){console.error('CONTROLLED_ROUTE_DIAGNOSTIC',error instanceof Error?error.stack:error);let nested:unknown=error;for(let depth=0;depth<6&&nested&&typeof nested==='object';depth++){if('code' in nested)console.error('CONTROLLED_NATIVE_CAUSE',{code:nested.code,message:'message' in nested?String(nested.message).slice(0,250):null,constraint:'constraint_name' in nested?nested.constraint_name:null});nested='cause' in nested?nested.cause:null;}throw error;}})};});
+[7m  [0m [91m                                                                                                                                                                                                                 ~~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m41[0m:[93m150[0m - [91merror[0m[90m TS7019: [0mRest parameter 'args' implicitly has an 'any[]' type.
+
+[7m41[0m  beforeEach(async()=>{bound.transport=null;bound.sdkRequestHandler=undefined;bound.sessionId='genuine-derived-native-session';vi.stubGlobal('fetch',(...args)=>{if(!bound.transport)throw Error('unowned_external_http');return bound.transport(...args);});h=await openResearchFixture(url!,25);bound.db=h.db;for(const f of ['creative-instagram-v3.sql','creative-instagram-v3-derived.sql'])await h.client.unsafe(await readFile(work+'/contracts/'+f,'utf8'));for(const f of ['01-publishing-declarations.sql','02-existing-columns.sql','03-review-and-budget-guards.sql','04-review-receipt-and-snapshot-guards.sql','05-legacy-outcome-hash.sql','06-v3-shapes-and-digests.sql','07-public-original-receipt.sql','08-v3-protocol-guards.sql','09-registered25-dispatch.sql'])await h.client.unsafe(await readFile('/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/'+f,'utf8'));vi.stubEnv('INTERNAL_JOB_SCOPES','intelligence.jobs.run,publishing.jobs.run,performance.jobs.run');vi.stubEnv('CREATIVE_MEDIA_R2_ACCOUNT_ID','0'.repeat(32));vi.stubEnv('CREATIVE_MEDIA_R2_BUCKET','slowlane-verify-fixture');vi.stubEnv('CREATIVE_MEDIA_R2_ACCESS_KEY_ID','controlled-access');vi.stubEnv('CREATIVE_MEDIA_R2_SECRET_ACCESS_KEY','controlled-secret');vi.stubEnv('CREATIVE_MEDIA_SESSION_SECRET','slowlane-fixture-session-secret-0123456789');vi.stubEnv('APP_ORIGIN',origin);vi.stubEnv('PUBLISHING_INSTAGRAM_FETCH_POLICY','instagram-original-init-24h-v1');vi.stubEnv('META_APP_ID','123456');vi.stubEnv('META_APP_SECRET','controlled-meta-secret');vi.stubEnv('META_GRAPH_VERSION','v27.0');vi.stubEnv('PUBLISHING_INSTAGRAM_REVIEWED_USE_JSON',JSON.stringify({protocol:'instagram_reviewed_use_v1',product:'instagram_facebook_login_page_linked',appId:'123456',graphVersion:'v27.0',reviewedAt:new Date(Date.now()-1000).toISOString(),appReviewEvidenceSha256:'1'.repeat(64),businessVerificationEvidenceSha256:'2'.repeat(64),allowedDiscoveryUseEvidenceSha256:'3'.repeat(64),minimalAccountingRetentionEvidenceSha256:'4'.repeat(64),applicableAgreementsEvidenceSha256:'5'.repeat(64),licensingRetentionBackupPolicySha256:'6'.repeat(64),graphContractSha256:'7'.repeat(64)}));vi.stubEnv('PUBLISHING_KEYRING_ACTIVE_ID','derived-native-key');vi.stubEnv('PUBLISHING_KEYRING_KEYS',JSON.stringify({'derived-native-key':randomBytes(32).toString('base64')}));},120000);
+[7m  [0m [91m                                                                                                                                                     ~~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m50[0m:[93m25[0m - [91merror[0m[90m TS7006: [0mParameter 'url' implicitly has an 'any' type.
+
+[7m50[0m   bound.transport=async(url,init)=>{graphReads++;if(graphReads===1){arrived();await blocked;}const response=controlledInstagramGraph(url,init);if(!response)throw Error('unexpected_N1_controlled_request');return response;};
+[7m  [0m [91m                        ~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m50[0m:[93m29[0m - [91merror[0m[90m TS7006: [0mParameter 'init' implicitly has an 'any' type.
+
+[7m50[0m   bound.transport=async(url,init)=>{graphReads++;if(graphReads===1){arrived();await blocked;}const response=controlledInstagramGraph(url,init);if(!response)throw Error('unexpected_N1_controlled_request');return response;};
+[7m  [0m [91m                            ~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m69[0m:[93m141[0m - [91merror[0m[90m TS7006: [0mParameter 'mode' implicitly has an 'any' type.
+
+[7m69[0m  it.each(['provider-rate-limit','annotation-changed'] as const)('N1 retains committed attempted tag with no receipt or post hold: %s',async(mode)=>{
+[7m  [0m [91m                                                                                                                                            ~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m71[0m:[93m25[0m - [91merror[0m[90m TS7006: [0mParameter 'url' implicitly has an 'any' type.
+
+[7m71[0m   bound.transport=async(url,init)=>{const parsed=new URL(url instanceof Request?url.url:String(url));graphReads++;
+[7m  [0m [91m                        ~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m71[0m:[93m29[0m - [91merror[0m[90m TS7006: [0mParameter 'init' implicitly has an 'any' type.
+
+[7m71[0m   bound.transport=async(url,init)=>{const parsed=new URL(url instanceof Request?url.url:String(url));graphReads++;
+[7m  [0m [91m                            ~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m90[0m:[93m25[0m - [91merror[0m[90m TS7006: [0mParameter 'url' implicitly has an 'any' type.
+
+[7m90[0m   bound.transport=async(url,init)=>{const parsed=new URL(url instanceof Request?url.url:String(url));graphReads++;
+[7m  [0m [91m                        ~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m90[0m:[93m29[0m - [91merror[0m[90m TS7006: [0mParameter 'init' implicitly has an 'any' type.
+
+[7m90[0m   bound.transport=async(url,init)=>{const parsed=new URL(url instanceof Request?url.url:String(url));graphReads++;
+[7m  [0m [91m                            ~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m96[0m:[93m98[0m - [91merror[0m[90m TS7006: [0mParameter 'input' implicitly has an 'any' type.
+
+[7m96[0m   const owner=await h.ownerFixture();bound.clerkId=owner.actor.clerkUserId;bound.transport=async(input,init)=>{const response=controlledInstagramGraph(input,init);if(!response)throw new Error('unexpected_fixture_http');return response;};const connected=await connectOwnedInstagram(owner.workspaceId);const actor=await requireActor();expect(actor.userId).toBe(owner.actor.userId);
+[7m  [0m [91m                                                                                                 ~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m96[0m:[93m104[0m - [91merror[0m[90m TS7006: [0mParameter 'init' implicitly has an 'any' type.
+
+[7m96[0m   const owner=await h.ownerFixture();bound.clerkId=owner.actor.clerkUserId;bound.transport=async(input,init)=>{const response=controlledInstagramGraph(input,init);if(!response)throw new Error('unexpected_fixture_http');return response;};const connected=await connectOwnedInstagram(owner.workspaceId);const actor=await requireActor();expect(actor.userId).toBe(owner.actor.userId);
+[7m  [0m [91m                                                                                                       ~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m122[0m:[93m162[0m - [91merror[0m[90m TS7006: [0mParameter 'input' implicitly has an 'any' type.
+
+[7m122[0m   const backend=createControlledInstagramR2();bound.sdkRequestHandler=backend.sdkRequestHandler;await backend.loadProducedObject(manifest);bound.transport=async(input,init)=>controlledInstagramGraph(input,init)??backend.transport(input,init);
+[7m   [0m [91m                                                                                                                                                                 ~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m122[0m:[93m168[0m - [91merror[0m[90m TS7006: [0mParameter 'init' implicitly has an 'any' type.
+
+[7m122[0m   const backend=createControlledInstagramR2();bound.sdkRequestHandler=backend.sdkRequestHandler;await backend.loadProducedObject(manifest);bound.transport=async(input,init)=>controlledInstagramGraph(input,init)??backend.transport(input,init);
+[7m   [0m [91m                                                                                                                                                                       ~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m163[0m:[93m25[0m - [91merror[0m[90m TS7006: [0mParameter 'input' implicitly has an 'any' type.
+
+[7m163[0m   bound.transport=async(input,init)=>{const u=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url);if(u.origin==='https://graph.facebook.com'){
+[7m   [0m [91m                        ~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts[0m:[93m163[0m:[93m31[0m - [91merror[0m[90m TS7006: [0mParameter 'init' implicitly has an 'any' type.
+
+[7m163[0m   bound.transport=async(input,init)=>{const u=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url);if(u.origin==='https://graph.facebook.com'){
+[7m   [0m [91m                              ~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/test-support/connect-owned-instagram.ts[0m:[93m8[0m:[93m19[0m - [91merror[0m[90m TS2307: [0mCannot find module 'zod' or its corresponding type declarations.
+
+[7m8[0m import { z } from "zod";
+[7m [0m [91m                  ~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/test-support/create-approved-instagram-campaign.ts[0m:[93m7[0m:[93m19[0m - [91merror[0m[90m TS2307: [0mCannot find module 'zod' or its corresponding type declarations.
+
+[7m7[0m import { z } from "zod";
+[7m [0m [91m                  ~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/test-support/create-approved-instagram-campaign.ts[0m:[93m145[0m:[93m41[0m - [91merror[0m[90m TS7006: [0mParameter 'item' implicitly has an 'any' type.
+
+[7m145[0m   const selected = accounts.items.find((item) => item.id === accountId);
+[7m   [0m [91m                                        ~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/test-support/create-genuine-instagram-review.ts[0m:[93m6[0m:[93m25[0m - [91merror[0m[90m TS2307: [0mCannot find module 'vitest' or its corresponding type declarations.
+
+[7m6[0m import {expect,vi} from "vitest";
+[7m [0m [91m                        ~~~~~~~~[0m
+{"diagnostics":30,"externalFiles":74,"expandedN1":true}

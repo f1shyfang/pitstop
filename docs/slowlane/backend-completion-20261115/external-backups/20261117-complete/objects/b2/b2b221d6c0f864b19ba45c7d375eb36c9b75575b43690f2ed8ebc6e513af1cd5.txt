@@ -1,0 +1,152 @@
+import "server-only";
+import { sql } from "drizzle-orm";
+import { appendAudit } from "@/lib/audit";
+import { requireActor } from "@/lib/auth/actor";
+import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
+import { getDb } from "@/lib/db";
+import { PlanningError, requireUuid } from "../domain/contracts";
+import type { PlanningHttpCommand } from "../presentation/http";
+import { admitPilotPlanningRelayInTransaction } from "./pilot-relay-admission";
+import { preparePilotRelayAvailabilityInTransaction } from "./pilot-relay-availability";
+import { createPilotRelayBudget } from "./pilot-relay-budget";
+import { withPilotRelayTransaction } from "./pilot-relay-transaction";
+import { createPlanningSqlConnection } from "./planning-sql-connection";
+import { PlanningPostgresRepository } from "./postgres-repository";
+
+function rows<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  if (
+    value &&
+    typeof value === "object" &&
+    "rows" in value &&
+    Array.isArray(value.rows)
+  )
+    return value.rows as T[];
+  throw new Error("planning_pilot_driver_shape_unavailable");
+}
+export function isPilotRelayRetryCommand(command: PlanningHttpCommand) {
+  return (
+    command.method === "POST" &&
+    command.segments.length === 3 &&
+    command.segments[0] === "requests" &&
+    command.segments[2] === "retry"
+  );
+}
+/** NULL means historical/paid: the existing path remains responsible. A new
+ * marked-unfunded original can acquire its FIRST hold at the actual existing
+ * incremented ordinal. Funded retries stay unavailable until causal guards. */
+export async function tryDispatchPilotRelayRetry(command: PlanningHttpCommand) {
+  const budget = createPilotRelayBudget(Date.now() + 10000);
+  try {
+    if (!isPilotRelayRetryCommand(command)) return null;
+    if (Object.keys(command.body ?? {}).length)
+      throw new PlanningError(
+        "INVALID_INPUT",
+        "Retry does not accept additional fields.",
+        422,
+      );
+    const workspaceId = requireUuid(command.scope.workspaceId, "workspaceId"),
+      requestId = requireUuid(command.segments[1], "requestId"),
+      key = requireUuid(command.idempotencyKey, "Idempotency-Key");
+    return await withPilotRelayTransaction(getDb(), budget, async (tx) => {
+      const actor = await requireActor({ tx }),
+        current = await requireWorkspaceInTransaction(
+          tx,
+          actor,
+          workspaceId,
+          "member",
+        );
+      const [original] = rows<{
+        pilot_protocol: string | null;
+        pilot_operation_id: string | null;
+        actor_id: string;
+      }>(
+        await tx.execute(
+          sql`SELECT pilot_protocol,pilot_operation_id,actor_id FROM planning_requests WHERE workspace_id=${workspaceId}::uuid AND id=${requestId}::uuid FOR UPDATE`,
+        ),
+      );
+      if (!original)
+        throw new PlanningError("NOT_FOUND", "Request not found.", 404);
+      if (original.pilot_protocol === null) return null;
+      if (
+        original.pilot_protocol !== "pilot_planning_relay_v1" ||
+        original.actor_id !== actor.userId
+      )
+        throw new PlanningError(
+          "FORBIDDEN",
+          "Only the original Guido member can retry this request.",
+          403,
+        );
+      // The repository acknowledges an original key BEFORE its current state and
+      // availability guards. Even after the first hold, a genuine same-key retry
+      // must acknowledge that first result rather than masquerade as a new retry.
+      let operationId: string | null = null;
+      const connection = createPlanningSqlConnection((statement) =>
+        tx.execute(statement),
+      );
+      connection.appTx = tx;
+      const repo = new PlanningPostgresRepository(connection);
+      const [acknowledged] = rows<{ id: string }>(
+        await tx.execute(
+          sql`SELECT id FROM planning_pilot_relay_operations WHERE workspace_id=${workspaceId}::uuid AND request_id=${requestId}::uuid AND actor_user_id=${actor.userId}::uuid AND command_kind='retry' AND command_key=${key}::uuid AND original_hash=planning_pilot_relay_original_hash(planning_pilot_relay_operations)`,
+        ),
+      );
+      if (acknowledged) {
+        const request = await repo.getRequestStatus(workspaceId, requestId);
+        if (!request)
+          throw new PlanningError("NOT_FOUND", "Request not found.", 404);
+        return { data: request, status: 202 };
+      }
+      const result = await repo.retryRequest({
+        workspaceId,
+        requestId,
+        actorId: actor.userId,
+        idempotencyKey: key,
+        // These legacy paid flags intentionally remain unavailable. They are NOT
+        // authority for the separate actual Pilot admission/native proof below.
+        authorization: "unavailable",
+        executionAvailable: false,
+        preparePilotExecution: async () => {
+          if (original.pilot_operation_id !== null)
+            throw new PlanningError(
+              "DEPENDENCY_UNAVAILABLE",
+              "This original funded request requires its exact no-execution terminal proof before another attempt.",
+              503,
+            );
+          const availability = await preparePilotRelayAvailabilityInTransaction(
+            tx,
+            workspaceId,
+          );
+          operationId = availability.operationId;
+          return availability;
+        },
+      });
+      if (result.changed) {
+        if (operationId === null)
+          throw new PlanningError(
+            "DEPENDENCY_UNAVAILABLE",
+            "The original Guido admission is unavailable.",
+            503,
+          );
+        await admitPilotPlanningRelayInTransaction(tx, {
+          workspaceId,
+          operationId,
+          commandKey: key,
+          commandKind: "retry",
+        });
+        await appendAudit(tx, {
+          workspaceId: current.workspaceId,
+          actorUserId: actor.userId,
+          actorKind: "user",
+          action: "planning.request.retry_queued",
+          targetType: "request",
+          targetId: requestId,
+          metadata: { state: "pending" },
+        });
+      }
+      return { data: result.request, status: 202 };
+    });
+  } finally {
+    budget.dispose();
+  }
+}

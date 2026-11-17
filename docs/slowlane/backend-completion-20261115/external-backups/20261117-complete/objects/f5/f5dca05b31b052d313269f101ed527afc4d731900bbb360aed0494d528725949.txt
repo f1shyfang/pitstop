@@ -1,0 +1,209 @@
+[96msrc/test/instagram-v3/create-genuine-instagram-review.ts[0m:[93m1[0m:[93m61[0m - [91merror[0m[90m TS2307: [0mCannot find module './native-environment' or its corresponding type declarations.
+
+[7m1[0m import {nativeRepositoryRoot,createNativeArtifactRoot} from "./native-environment";
+[7m [0m [91m                                                            ~~~~~~~~~~~~~~~~~~~~~~[0m
+[96msrc/test/instagram-v3/create-genuine-instagram-review.ts[0m:[93m22[0m:[93m33[0m - [91merror[0m[90m TS2307: [0mCannot find module './produce-generated-parent.mjs' or its corresponding type declarations.
+
+[7m22[0m import {produceReadyVideo} from "./produce-generated-parent.mjs";
+[7m  [0m [91m                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96msrc/test/instagram-v3/create-genuine-instagram-review.ts[0m:[93m23[0m:[93m43[0m - [91merror[0m[90m TS2307: [0mCannot find module './controlled-r2' or its corresponding type declarations.
+
+[7m23[0m import {createControlledInstagramR2} from "./controlled-r2";
+[7m  [0m [91m                                          ~~~~~~~~~~~~~~~~~[0m
+[96msrc/test/instagram-v3/create-genuine-instagram-review.ts[0m:[93m24[0m:[93m47[0m - [91merror[0m[90m TS2307: [0mCannot find module './create-approved-instagram-campaign' or its corresponding type declarations.
+
+[7m24[0m import {createApprovedInstagramCampaign} from "./create-approved-instagram-campaign";
+[7m  [0m [91m                                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96msrc/test/instagram-v3/create-genuine-instagram-review.ts[0m:[93m25[0m:[93m62[0m - [91merror[0m[90m TS2307: [0mCannot find module './connect-owned-instagram' or its corresponding type declarations.
+
+[7m25[0m import {connectOwnedInstagram,controlledInstagramGraph} from "./connect-owned-instagram";
+[7m  [0m [91m                                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/fifty-boundary.native.ts[0m:[93m1[0m:[93m51[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/create-genuine-instagram-review' or its corresponding type declarations.
+
+[7m1[0m import {createGenuineInstagramReviewFixture} from '../../src/test/instagram-v3/create-genuine-instagram-review';
+[7m [0m [91m                                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/fifty-boundary.native.ts[0m:[93m3[0m:[93m158[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/native-environment' or its corresponding type declarations.
+
+[7m3[0m import {nativeRepositoryRoot,createNativeArtifactRoot,cleanupNativeArtifacts,nativeEvidenceDirectory,nativeEvidencePath,openRegisteredInstagramFixture} from '../../src/test/instagram-v3/native-environment';
+[7m [0m [91m                                                                                                                                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/fifty-boundary.native.ts[0m:[93m4[0m:[93m47[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/create-approved-instagram-campaign' or its corresponding type declarations.
+
+[7m4[0m import {createApprovedInstagramCampaign} from '../../src/test/instagram-v3/create-approved-instagram-campaign';
+[7m [0m [91m                                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/fifty-boundary.native.ts[0m:[93m5[0m:[93m62[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/connect-owned-instagram' or its corresponding type declarations.
+
+[7m5[0m import {connectOwnedInstagram,controlledInstagramGraph} from '../../src/test/instagram-v3/connect-owned-instagram';
+[7m [0m [91m                                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/fifty-boundary.native.ts[0m:[93m34[0m:[93m33[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/produce-generated-parent.mjs' or its corresponding type declarations.
+
+[7m34[0m import {produceReadyVideo} from '../../src/test/instagram-v3/produce-generated-parent.mjs';
+[7m  [0m [91m                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/fifty-boundary.native.ts[0m:[93m35[0m:[93m43[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/controlled-r2' or its corresponding type declarations.
+
+[7m35[0m import {createControlledInstagramR2} from '../../src/test/instagram-v3/controlled-r2';
+[7m  [0m [91m                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/full-read.native.ts[0m:[93m1[0m:[93m158[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/native-environment' or its corresponding type declarations.
+
+[7m1[0m import {nativeRepositoryRoot,createNativeArtifactRoot,cleanupNativeArtifacts,nativeEvidenceDirectory,nativeEvidencePath,openRegisteredInstagramFixture} from '../../src/test/instagram-v3/native-environment';
+[7m [0m [91m                                                                                                                                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/full-read.native.ts[0m:[93m5[0m:[93m47[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/create-approved-instagram-campaign' or its corresponding type declarations.
+
+[7m5[0m import {createApprovedInstagramCampaign} from '../../src/test/instagram-v3/create-approved-instagram-campaign';
+[7m [0m [91m                                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/full-read.native.ts[0m:[93m6[0m:[93m62[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/connect-owned-instagram' or its corresponding type declarations.
+
+[7m6[0m import {connectOwnedInstagram,controlledInstagramGraph} from '../../src/test/instagram-v3/connect-owned-instagram';
+[7m [0m [91m                                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/full-read.native.ts[0m:[93m35[0m:[93m33[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/produce-generated-parent.mjs' or its corresponding type declarations.
+
+[7m35[0m import {produceReadyVideo} from '../../src/test/instagram-v3/produce-generated-parent.mjs';
+[7m  [0m [91m                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/full-read.native.ts[0m:[93m36[0m:[93m43[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/controlled-r2' or its corresponding type declarations.
+
+[7m36[0m import {createControlledInstagramR2} from '../../src/test/instagram-v3/controlled-r2';
+[7m  [0m [91m                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/late-original.native.ts[0m:[93m1[0m:[93m51[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/create-genuine-instagram-review' or its corresponding type declarations.
+
+[7m1[0m import {createGenuineInstagramReviewFixture} from '../../src/test/instagram-v3/create-genuine-instagram-review';
+[7m [0m [91m                                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/late-original.native.ts[0m:[93m7[0m:[93m158[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/native-environment' or its corresponding type declarations.
+
+[7m7[0m import {nativeRepositoryRoot,createNativeArtifactRoot,cleanupNativeArtifacts,nativeEvidenceDirectory,nativeEvidencePath,openRegisteredInstagramFixture} from '../../src/test/instagram-v3/native-environment';
+[7m [0m [91m                                                                                                                                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/late-original.native.ts[0m:[93m8[0m:[93m47[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/create-approved-instagram-campaign' or its corresponding type declarations.
+
+[7m8[0m import {createApprovedInstagramCampaign} from '../../src/test/instagram-v3/create-approved-instagram-campaign';
+[7m [0m [91m                                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/late-original.native.ts[0m:[93m9[0m:[93m62[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/connect-owned-instagram' or its corresponding type declarations.
+
+[7m9[0m import {connectOwnedInstagram,controlledInstagramGraph} from '../../src/test/instagram-v3/connect-owned-instagram';
+[7m [0m [91m                                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/late-original.native.ts[0m:[93m38[0m:[93m33[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/produce-generated-parent.mjs' or its corresponding type declarations.
+
+[7m38[0m import {produceReadyVideo} from '../../src/test/instagram-v3/produce-generated-parent.mjs';
+[7m  [0m [91m                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/late-original.native.ts[0m:[93m39[0m:[93m43[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/controlled-r2' or its corresponding type declarations.
+
+[7m39[0m import {createControlledInstagramR2} from '../../src/test/instagram-v3/controlled-r2';
+[7m  [0m [91m                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/review-negatives.native.ts[0m:[93m1[0m:[93m51[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/create-genuine-instagram-review' or its corresponding type declarations.
+
+[7m1[0m import {createGenuineInstagramReviewFixture} from '../../src/test/instagram-v3/create-genuine-instagram-review';
+[7m [0m [91m                                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/review-negatives.native.ts[0m:[93m3[0m:[93m158[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/native-environment' or its corresponding type declarations.
+
+[7m3[0m import {nativeRepositoryRoot,createNativeArtifactRoot,cleanupNativeArtifacts,nativeEvidenceDirectory,nativeEvidencePath,openRegisteredInstagramFixture} from '../../src/test/instagram-v3/native-environment';
+[7m [0m [91m                                                                                                                                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/review-negatives.native.ts[0m:[93m4[0m:[93m47[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/create-approved-instagram-campaign' or its corresponding type declarations.
+
+[7m4[0m import {createApprovedInstagramCampaign} from '../../src/test/instagram-v3/create-approved-instagram-campaign';
+[7m [0m [91m                                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/review-negatives.native.ts[0m:[93m5[0m:[93m62[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/connect-owned-instagram' or its corresponding type declarations.
+
+[7m5[0m import {connectOwnedInstagram,controlledInstagramGraph} from '../../src/test/instagram-v3/connect-owned-instagram';
+[7m [0m [91m                                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/review-negatives.native.ts[0m:[93m34[0m:[93m33[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/produce-generated-parent.mjs' or its corresponding type declarations.
+
+[7m34[0m import {produceReadyVideo} from '../../src/test/instagram-v3/produce-generated-parent.mjs';
+[7m  [0m [91m                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/review-negatives.native.ts[0m:[93m35[0m:[93m43[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/controlled-r2' or its corresponding type declarations.
+
+[7m35[0m import {createControlledInstagramR2} from '../../src/test/instagram-v3/controlled-r2';
+[7m  [0m [91m                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/terminal-fairness.native.ts[0m:[93m1[0m:[93m158[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/native-environment' or its corresponding type declarations.
+
+[7m1[0m import {nativeRepositoryRoot,createNativeArtifactRoot,cleanupNativeArtifacts,nativeEvidenceDirectory,nativeEvidencePath,openRegisteredInstagramFixture} from '../../src/test/instagram-v3/native-environment';
+[7m [0m [91m                                                                                                                                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/terminal-fairness.native.ts[0m:[93m2[0m:[93m51[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/create-genuine-instagram-review' or its corresponding type declarations.
+
+[7m2[0m import {createGenuineInstagramReviewFixture} from '../../src/test/instagram-v3/create-genuine-instagram-review';
+[7m [0m [91m                                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/terminal-fairness.native.ts[0m:[93m4[0m:[93m47[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/create-approved-instagram-campaign' or its corresponding type declarations.
+
+[7m4[0m import {createApprovedInstagramCampaign} from '../../src/test/instagram-v3/create-approved-instagram-campaign';
+[7m [0m [91m                                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/terminal-fairness.native.ts[0m:[93m5[0m:[93m62[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/connect-owned-instagram' or its corresponding type declarations.
+
+[7m5[0m import {connectOwnedInstagram,controlledInstagramGraph} from '../../src/test/instagram-v3/connect-owned-instagram';
+[7m [0m [91m                                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/terminal-fairness.native.ts[0m:[93m35[0m:[93m33[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/produce-generated-parent.mjs' or its corresponding type declarations.
+
+[7m35[0m import {produceReadyVideo} from '../../src/test/instagram-v3/produce-generated-parent.mjs';
+[7m  [0m [91m                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/terminal-fairness.native.ts[0m:[93m36[0m:[93m43[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/controlled-r2' or its corresponding type declarations.
+
+[7m36[0m import {createControlledInstagramR2} from '../../src/test/instagram-v3/controlled-r2';
+[7m  [0m [91m                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/terminal-original.native.ts[0m:[93m1[0m:[93m158[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/native-environment' or its corresponding type declarations.
+
+[7m1[0m import {nativeRepositoryRoot,createNativeArtifactRoot,cleanupNativeArtifacts,nativeEvidenceDirectory,nativeEvidencePath,openRegisteredInstagramFixture} from '../../src/test/instagram-v3/native-environment';
+[7m [0m [91m                                                                                                                                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/terminal-original.native.ts[0m:[93m3[0m:[93m47[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/create-approved-instagram-campaign' or its corresponding type declarations.
+
+[7m3[0m import {createApprovedInstagramCampaign} from '../../src/test/instagram-v3/create-approved-instagram-campaign';
+[7m [0m [91m                                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/terminal-original.native.ts[0m:[93m4[0m:[93m62[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/connect-owned-instagram' or its corresponding type declarations.
+
+[7m4[0m import {connectOwnedInstagram,controlledInstagramGraph} from '../../src/test/instagram-v3/connect-owned-instagram';
+[7m [0m [91m                                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/terminal-original.native.ts[0m:[93m33[0m:[93m33[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/produce-generated-parent.mjs' or its corresponding type declarations.
+
+[7m33[0m import {produceReadyVideo} from '../../src/test/instagram-v3/produce-generated-parent.mjs';
+[7m  [0m [91m                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/terminal-original.native.ts[0m:[93m34[0m:[93m43[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/controlled-r2' or its corresponding type declarations.
+
+[7m34[0m import {createControlledInstagramR2} from '../../src/test/instagram-v3/controlled-r2';
+[7m  [0m [91m                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/unknown-and-cancel.native.ts[0m:[93m1[0m:[93m51[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/create-genuine-instagram-review' or its corresponding type declarations.
+
+[7m1[0m import {createGenuineInstagramReviewFixture} from '../../src/test/instagram-v3/create-genuine-instagram-review';
+[7m [0m [91m                                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/unknown-and-cancel.native.ts[0m:[93m5[0m:[93m158[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/native-environment' or its corresponding type declarations.
+
+[7m5[0m import {nativeRepositoryRoot,createNativeArtifactRoot,cleanupNativeArtifacts,nativeEvidenceDirectory,nativeEvidencePath,openRegisteredInstagramFixture} from '../../src/test/instagram-v3/native-environment';
+[7m [0m [91m                                                                                                                                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/unknown-and-cancel.native.ts[0m:[93m6[0m:[93m47[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/create-approved-instagram-campaign' or its corresponding type declarations.
+
+[7m6[0m import {createApprovedInstagramCampaign} from '../../src/test/instagram-v3/create-approved-instagram-campaign';
+[7m [0m [91m                                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/unknown-and-cancel.native.ts[0m:[93m7[0m:[93m62[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/connect-owned-instagram' or its corresponding type declarations.
+
+[7m7[0m import {connectOwnedInstagram,controlledInstagramGraph} from '../../src/test/instagram-v3/connect-owned-instagram';
+[7m [0m [91m                                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/unknown-and-cancel.native.ts[0m:[93m36[0m:[93m33[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/produce-generated-parent.mjs' or its corresponding type declarations.
+
+[7m36[0m import {produceReadyVideo} from '../../src/test/instagram-v3/produce-generated-parent.mjs';
+[7m  [0m [91m                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/unknown-and-cancel.native.ts[0m:[93m37[0m:[93m43[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/controlled-r2' or its corresponding type declarations.
+
+[7m37[0m import {createControlledInstagramR2} from '../../src/test/instagram-v3/controlled-r2';
+[7m  [0m [91m                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/worker-ack.native.ts[0m:[93m1[0m:[93m158[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/native-environment' or its corresponding type declarations.
+
+[7m1[0m import {nativeRepositoryRoot,createNativeArtifactRoot,cleanupNativeArtifacts,nativeEvidenceDirectory,nativeEvidencePath,openRegisteredInstagramFixture} from '../../src/test/instagram-v3/native-environment';
+[7m [0m [91m                                                                                                                                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/worker-ack.native.ts[0m:[93m2[0m:[93m51[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/create-genuine-instagram-review' or its corresponding type declarations.
+
+[7m2[0m import {createGenuineInstagramReviewFixture} from '../../src/test/instagram-v3/create-genuine-instagram-review';
+[7m [0m [91m                                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/worker-ack.native.ts[0m:[93m3[0m:[93m47[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/create-approved-instagram-campaign' or its corresponding type declarations.
+
+[7m3[0m import {createApprovedInstagramCampaign} from '../../src/test/instagram-v3/create-approved-instagram-campaign';
+[7m [0m [91m                                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/worker-ack.native.ts[0m:[93m4[0m:[93m62[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/connect-owned-instagram' or its corresponding type declarations.
+
+[7m4[0m import {connectOwnedInstagram,controlledInstagramGraph} from '../../src/test/instagram-v3/connect-owned-instagram';
+[7m [0m [91m                                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/worker-ack.native.ts[0m:[93m33[0m:[93m33[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/produce-generated-parent.mjs' or its corresponding type declarations.
+
+[7m33[0m import {produceReadyVideo} from '../../src/test/instagram-v3/produce-generated-parent.mjs';
+[7m  [0m [91m                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtest-harness/publishing-v3/worker-ack.native.ts[0m:[93m34[0m:[93m43[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../src/test/instagram-v3/controlled-r2' or its corresponding type declarations.
+
+[7m34[0m import {createControlledInstagramR2} from '../../src/test/instagram-v3/controlled-r2';
+[7m  [0m [91m                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mvitest.instagram-v3-native.config.mts[0m:[93m5[0m:[93m41[0m - [91merror[0m[90m TS2307: [0mCannot find module './test-harness/publishing-v3/observation-hooks.mjs' or its corresponding type declarations.
+
+[7m5[0m import {instagramObservationHooks} from './test-harness/publishing-v3/observation-hooks.mjs';
+[7m [0m [91m                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+{"diagnostics":52,"stagedFiles":17,"scope":"Actual main TypeScript +virtual staged paths only; no filecopy/native execution"}

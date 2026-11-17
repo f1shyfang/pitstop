@@ -1,0 +1,126 @@
+{
+  "scope": "AUTHOR actual invoked original content unknown/cancellation boundaries; real minute/DBdue, no phase/lease/fence/time mutation",
+  "sqlBaseline": "current-eight-table",
+  "exitCode": 1,
+  "seconds": 148.87,
+  "pinnedInputs": 1336,
+  "changed": [],
+  "observed": {
+    "unknown-initialize": {
+      "namespace": "research_foundation_0d9237c45d9341b9bad749112f6a2556",
+      "unknownAt": "initialize",
+      "actualInvocation": true,
+      "creates": 1,
+      "publishes": 0,
+      "cancelStatus": 409,
+      "recheckStatus": 409,
+      "facts": {
+        "operation": {
+          "id": "3456b7f1-69d4-437a-87c8-fb3471242a18",
+          "version": "5",
+          "state": "unknown",
+          "provider_operation_id": null,
+          "remote_id": null,
+          "final_outcome_id": null
+        },
+        "phases": [
+          "preflight",
+          "initialize"
+        ],
+        "outcomes": [
+          {
+            "kind": "prerequisites",
+            "reason": null
+          },
+          {
+            "kind": "unknown",
+            "reason": "request_uncertain"
+          }
+        ],
+        "usage": {
+          "used": "0",
+          "held": "1"
+        },
+        "retention": {
+          "released_at": null
+        }
+      },
+      "scope": "Actual closed HTTP invoked then thrown; default worker real minute/DBdue and mounted cancellation/recheck; no phase/lease/fence/timestamp writes or invented provider identity"
+    },
+    "unknown-publish": {
+      "namespace": "research_foundation_79480427b0a244d6baf6d0c160e2bd1e",
+      "unknownAt": "publish",
+      "actualInvocation": true,
+      "creates": 1,
+      "publishes": 1,
+      "cancelStatus": 409,
+      "recheckStatus": 200,
+      "facts": {
+        "operation": {
+          "id": "f7ce8be6-2555-40a8-bb65-e20ff83ab259",
+          "version": "13",
+          "state": "ready",
+          "provider_operation_id": "17910000000000001",
+          "remote_id": null,
+          "final_outcome_id": null
+        },
+        "phases": [
+          "preflight",
+          "initialize",
+          "probe",
+          "preflight",
+          "publish",
+          "probe"
+        ],
+        "outcomes": [
+          {
+            "kind": "prerequisites",
+            "reason": null
+          },
+          {
+            "kind": "container",
+            "reason": null
+          },
+          {
+            "kind": "container_status",
+            "reason": null
+          },
+          {
+            "kind": "prerequisites",
+            "reason": null
+          },
+          {
+            "kind": "unknown",
+            "reason": "request_uncertain"
+          },
+          {
+            "kind": "container_status",
+            "reason": null
+          }
+        ],
+        "usage": {
+          "used": "0",
+          "held": "1"
+        },
+        "retention": {
+          "released_at": null
+        }
+      },
+      "scope": "Actual closed HTTP invoked then thrown; default worker real minute/DBdue and mounted cancellation/recheck; no phase/lease/fence/timestamp writes or invented provider identity"
+    }
+  },
+  "testPattern": "all5",
+  "probeSha256": "2c373dd7d7909e5f63173f7b35c25846b1eb6872c28fcd372ec5d7237bfe4816",
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "env",
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n2/vitest.config.mjs"
+  ]
+}

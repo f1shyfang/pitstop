@@ -1,0 +1,14 @@
+{
+  "scope": "Planning100Guido/campaign10 source investigation and proposed architecture only, no prototype/main/native changes",
+  "members": {
+    "published-reference-manifest.json": "66a10a68d9335d0098f9c459ba28a7ebf1e801f620b1ce415712cb78db2a4a85",
+    "architecture.md": "e55437ce4f52eb558a57a85151253b9a15d0d43027130fd20e2249ab88a954f9",
+    "unpublished-comparison.json": "bb29d4c5f354bbd97991f16a936a169e054954dbe6514f7a81f06aaa5d72e473",
+    "source-manifest.json": "141c6e41da6adf15165278bb4cc81286f6db5c2804aa99ef5e89997f765740ad",
+    "published-offline-recovery-manifest.json": "856660ccd1dbf768e3114288d41444168188ad6337d729a55ed5e04192bbedb4",
+    "published-reference/planning-billing-adapter.ts.txt": "dbf77f87e924d5192bbe7dd9cf48e773ca55de1f1cefe0921c138e4658891c1b",
+    "published-reference/planning-reconciliation.ts.txt": "12a7559b341e6aa4533b995ef2ca2ce6f5fa366009c57ed6931f94c385ca7725",
+    "published-reference/planning-consumer-contract.ts.txt": "4a9845696428d7d25d6a552a032dfebe7c1a36d1df30a922f32073fef27b771b",
+    "published-reference/planning-consumer-migration-draft.sql.txt": "9a81f24b56d8a3142ce4e51fbea390deaca3db00b134c147d92c8464bf56c301"
+  }
+}

@@ -1,0 +1,20 @@
+"""TEST ONLY actual pinned tokenizer, not a provider call or invented count.
+The controlled gateway supplies its ENTIRE rendered prompt, including its fixed
+framing, here. Counts do not establish live provider/model acceptance.
+"""
+import hashlib, json, sys
+import tiktoken
+request = json.load(sys.stdin)
+if set(request) != {"encoding", "renderedPrompt"}:
+    raise ValueError("closed_tokenizer_request_required")
+if request["encoding"] not in {"o200k_base", "cl100k_base"}:
+    raise ValueError("unsupported_tokenizer_profile")
+text = request["renderedPrompt"]
+if not isinstance(text, str) or len(text.encode("utf-8")) > 262144:
+    raise ValueError("prompt_transport_bound")
+encoding = tiktoken.get_encoding(request["encoding"])
+print(json.dumps({"implementation": "tiktoken", "version": tiktoken.__version__,
+                  "encoding": request["encoding"],
+                  "promptSha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                  "inputTokens": len(encoding.encode_ordinary(text)),
+                  "bytes": len(text.encode("utf-8"))}))

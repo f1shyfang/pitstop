@@ -1,0 +1,7 @@
+{
+  "source": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/creative/infrastructure/media/app-media-recovery-sql.ts",
+  "sourceSHA": "a7f5e0bcd3a1f080c1e4d2b2fc49b7393b2f163764829a3dcf29018e8dfcef04",
+  "destination": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/infrastructure/media/app-media-recovery-sql.ts",
+  "qualification": "Successor overlay only exact main compatibility repair; predecessor quote/admission01/terminal-source01 and sealedV4 baseline bytes remain untouched. Not an extension of old native proof.",
+  "receipt": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/creative-v3-recovery-compatibility/receipt.json"
+}

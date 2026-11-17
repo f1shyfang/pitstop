@@ -1,0 +1,5 @@
+# Unregistered Planning first-admission foundation
+
+IN PROGRESS: source draft only, no native apply/type/catalog acceptance, no canonical tag. Existing registered0033/main untouched. The first file currently defines only original admission and future marked-unfunded request handling. It deliberately rejects retries after a funded original until the subsequent exact terminal/dispatch protocol guards are implemented. No default worker/route is enabled.
+
+Future marked-unfunded requests are distinct from historical NULL/paid rows; they may explicitly admit their first operation with genuine current Actor/AppTx. They are not financial proof while no hold exists. Immutable original input, exact real message/history, actual audit/reservation/one planning.relay line and server canonical-intent bytes are checked. The pure declared original hash omits time/birth fields and lists all semantic fields explicitly. No generic whole-row historical hash is replaced.

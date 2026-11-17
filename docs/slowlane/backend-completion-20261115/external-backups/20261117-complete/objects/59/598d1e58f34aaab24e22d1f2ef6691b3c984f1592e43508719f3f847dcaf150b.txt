@@ -1,0 +1,28 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.ts:258:9 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    256 │   if (source) await requireOriginalSource(tx, original, source);
+    257 │   if (publicObservation) {
+  > 258 │     if (!source || source.kind !== "verify" || !current?.remote_id)
+        │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    259 │       throw new Error("instagram_public_original_locator_unavailable");
+    260 │     const receipt = await writeInstagramPublicReceiptInTransaction(
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    256 256 │     if (source) await requireOriginalSource(tx, original, source);
+    257 257 │     if (publicObservation) {
+    258     │ - ····if·(!source·||·source.kind·!==·"verify"·||·!current?.remote_id)
+        258 │ + ····if·(source?.kind·!==·"verify"·||·!current?.remote_id)
+    259 259 │         throw new Error("instagram_public_original_locator_unavailable");
+    260 260 │       const receipt = await writeInstagramPublicReceiptInTransaction(
+  
+
+Skipped 2 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 2 files in 18ms. Fixed 2 files.
+Found 1 warning.

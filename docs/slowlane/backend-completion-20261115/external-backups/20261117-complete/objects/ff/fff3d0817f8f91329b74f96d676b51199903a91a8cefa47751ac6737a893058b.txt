@@ -1,0 +1,199 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
+import { z } from "zod";
+import type { WorkspaceContext } from "@/lib/auth/workspace";
+import type { AppTx } from "@/lib/db";
+import type {
+  PilotCreativeActionFactory,
+  PilotCreativeApprovalLocator,
+  PreparedPilotCreativeAction,
+} from "../application/pilot-creative-action-contract";
+import { canonicalJson } from "../domain/pilot-policy";
+import { reservePilotActionInTransaction } from "./pilot-repository";
+import {
+  assertActivePilotCreativeAdmission,
+  invalidCreativeAction,
+  lockPilotCreativeAdmissionPrelude,
+} from "./pilot-creative-action-repository";
+
+const locator = z
+  .object({ quoteId: z.uuid(), jobId: z.uuid(), auditId: z.uuid() })
+  .strict();
+type AdmissionFactory = Pick<
+  PilotCreativeActionFactory,
+  "withAdmissionInTransaction"
+>;
+
+/** Admission only. Terminal evidence/settlement is a separate unfinished successor slice. */
+export function createPilotCreativeAdmissionFactory(): AdmissionFactory {
+  return Object.freeze({
+    async withAdmissionInTransaction<T>(
+      tx: AppTx,
+      current: WorkspaceContext,
+      run: Parameters<AdmissionFactory["withAdmissionInTransaction"]>[2],
+    ): Promise<T> {
+      const original = canonicalJson(current);
+      const prefix = await lockPilotCreativeAdmissionPrelude(tx, current);
+      let live = true;
+      let poisoned = false;
+      let failure: unknown;
+      const tasks = new Set<Promise<unknown>>();
+      const outstanding = new Set<object>();
+      const handles = new WeakMap<
+        object,
+        {
+          operationId: string;
+          reservationId: string;
+          input: PilotCreativeApprovalLocator;
+        }
+      >();
+      function call<R>(
+        actualTx: AppTx,
+        actual: WorkspaceContext,
+        action: () => Promise<R>,
+      ) {
+        const task = (async () => {
+          if (
+            !live ||
+            actualTx !== tx ||
+            actual !== current ||
+            canonicalJson(current) !== original
+          )
+            return invalidCreativeAction();
+          return action();
+        })().catch((error) => {
+          if (!poisoned) {
+            poisoned = true;
+            failure = error;
+          }
+          throw error;
+        });
+        tasks.add(task);
+        void task.then(
+          () => tasks.delete(task),
+          () => tasks.delete(task),
+        );
+        return task;
+      }
+      let result: unknown;
+      try {
+        result = await run(
+          Object.freeze({
+            prepareInTransaction(
+              actualTx: AppTx,
+              actual: WorkspaceContext,
+              raw: PilotCreativeApprovalLocator,
+            ) {
+              return call(actualTx, actual, async () => {
+                const input = locator.parse(raw);
+                const grant = await assertActivePilotCreativeAdmission(
+                  tx,
+                  prefix,
+                );
+                const [job] =
+                  await tx.execute(sql`SELECT j.id,j.actor_id,j.operation,j.input_hash,j.pilot_action_operation_id,
+                q.capability_version,q.pilot_grant_id,q.pilot_policy_version,q.pilot_policy_hash,
+                billing_pilot_creative_assert_admission(${current.workspaceId}::uuid,${current.actor.userId}::uuid,${input.jobId}::uuid,${input.quoteId}::uuid,${input.auditId}::uuid) AS valid
+                FROM creative_jobs j JOIN creative_quotes q ON q.workspace_id=j.workspace_id AND q.id=j.quote_id
+                WHERE j.workspace_id=${current.workspaceId}::uuid AND j.id=${input.jobId}::uuid AND q.id=${input.quoteId}::uuid FOR UPDATE OF j,q`);
+                if (
+                  !job ||
+                  job.valid !== true ||
+                  job.pilot_action_operation_id !== null ||
+                  job.actor_id !== current.actor.userId ||
+                  job.pilot_grant_id !== grant.grantId ||
+                  job.pilot_policy_version !== grant.policyVersion ||
+                  job.pilot_policy_hash !== grant.policyHash
+                )
+                  return invalidCreativeAction();
+                const action =
+                  job.operation === "video"
+                    ? "creative.video"
+                    : "creative.static";
+                const operationId = randomUUID();
+                const intent = canonicalJson({
+                  protocol: "pilot_creative_v1",
+                  workspaceId: current.workspaceId,
+                  actorId: current.actor.userId,
+                  operationId,
+                  jobId: input.jobId,
+                  quoteId: input.quoteId,
+                  inputHash: job.input_hash,
+                  capabilityVersion: job.capability_version,
+                  action,
+                  auditId: input.auditId,
+                });
+                const held = await reservePilotActionInTransaction(
+                  tx,
+                  current,
+                  {
+                    operationId,
+                    producer: "creative",
+                    jobOrResourceId: input.jobId,
+                    idempotencyKey: `creative:pilot-action:${input.jobId}`,
+                    canonicalIntent: intent,
+                    lines: [{ meter: action, units: "1" }],
+                  },
+                );
+                if (
+                  held.state !== "held" ||
+                  held.policyHash !== grant.policyHash
+                )
+                  return invalidCreativeAction();
+                const changed =
+                  await tx.execute(sql`UPDATE creative_jobs SET pilot_action_operation_id=${operationId}::uuid,version=version+1,updated_at=clock_timestamp()
+                WHERE workspace_id=${current.workspaceId}::uuid AND id=${input.jobId}::uuid AND pilot_action_operation_id IS NULL
+                AND reservation_id IS NULL AND execution_state='queued' AND settlement_state='reserved' RETURNING id`);
+                if (changed.length !== 1) return invalidCreativeAction();
+                await tx.execute(sql`INSERT INTO billing_pilot_creative_operations
+                (id,workspace_id,job_id,quote_id,actor_id,grant_id,reservation_id,protocol,action,units,input_hash,capability_version,policy_version,policy_hash,intent_hash,audit_id)
+                VALUES(${operationId}::uuid,${current.workspaceId}::uuid,${input.jobId}::uuid,${input.quoteId}::uuid,${current.actor.userId}::uuid,
+                ${grant.grantId}::uuid,${held.reservationId}::uuid,'pilot_creative_v1',${action},1,${job.input_hash},${job.capability_version},
+                ${grant.policyVersion},${grant.policyHash},${held.intentHash},${input.auditId}::uuid)`);
+                const prepared = Object.freeze({
+                  operationId,
+                  reservationId: held.reservationId,
+                }) as PreparedPilotCreativeAction;
+                handles.set(prepared, {
+                  operationId,
+                  reservationId: held.reservationId,
+                  input,
+                });
+                outstanding.add(prepared);
+                return prepared;
+              });
+            },
+            commitInTransaction(
+              actualTx: AppTx,
+              actual: WorkspaceContext,
+              prepared: PreparedPilotCreativeAction,
+            ) {
+              return call(actualTx, actual, async () => {
+                await assertActivePilotCreativeAdmission(tx, prefix);
+                const record = handles.get(prepared);
+                if (!record || !outstanding.has(prepared))
+                  return invalidCreativeAction();
+                const [proof] = await tx.execute(
+                  sql`SELECT billing_pilot_creative_assert_bound(${current.workspaceId}::uuid,${record.operationId}::uuid) AS valid`,
+                );
+                if (proof?.valid !== true) return invalidCreativeAction();
+                outstanding.delete(prepared);
+              });
+            },
+          }),
+        );
+      } catch (error) {
+        if (!poisoned) {
+          poisoned = true;
+          failure = error;
+        }
+      }
+      live = false;
+      await Promise.allSettled([...tasks]);
+      if (poisoned) throw failure;
+      if (outstanding.size) return invalidCreativeAction();
+      return result as T;
+    },
+  });
+}

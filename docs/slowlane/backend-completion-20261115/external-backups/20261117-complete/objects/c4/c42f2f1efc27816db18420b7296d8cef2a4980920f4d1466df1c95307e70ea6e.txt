@@ -1,0 +1,57 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-availability.ts:83:5 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    81 │   );
+    82 │   if (
+  > 83 │     !grant ||
+       │     ^^^^^^^^^
+  > 84 │     grant.state !== "active" ||
+       │     ^^^^^^^^^^^^^^^^^^^^^^^^
+    85 │     grant.policy_hash !== PILOT_POLICY_HASH ||
+    86 │     grant.policy_version !== PILOT_POLICY_VERSION
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+     81  81 │     );
+     82  82 │     if (
+     83     │ - ····!grant·||
+     84     │ - ····grant.state·!==·"active"·||
+         83 │ + ····grant?.state·!==·"active"·||
+     85  84 │       grant.policy_hash !== PILOT_POLICY_HASH ||
+     86  85 │       grant.policy_version !== PILOT_POLICY_VERSION
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-availability.ts:101:5 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+     99 │   );
+    100 │   if (
+  > 101 │     !usage ||
+        │     ^^^^^^^^^
+  > 102 │     usage.totals_state !== "verified" ||
+        │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    103 │     usage.meter_limit !== "100" ||
+    104 │     usage.meter_kind !== "lifetime" ||
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+     99  99 │     );
+    100 100 │     if (
+    101     │ - ····!usage·||
+    102     │ - ····usage.totals_state·!==·"verified"·||
+        101 │ + ····usage?.totals_state·!==·"verified"·||
+    103 102 │       usage.meter_limit !== "100" ||
+    104 103 │       usage.meter_kind !== "lifetime" ||
+  
+
+Skipped 4 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 4 files in 8ms. Fixed 4 files.
+Found 2 warnings.

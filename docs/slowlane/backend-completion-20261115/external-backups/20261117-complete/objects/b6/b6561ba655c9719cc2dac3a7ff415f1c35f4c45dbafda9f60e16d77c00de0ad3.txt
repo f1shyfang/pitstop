@@ -1,0 +1,35 @@
+✔ delegates unrelated real authentication traffic without a provider fixture response (0.675383ms)
+✔ only exchanges the exact controlled code at the owned callback (20.846651ms)
+✔ retains controlled User and Page separation and the exact Page/professional pair (0.900914ms)
+✔ declares remote quota separately and never supplies a public post fact (0.575103ms)
+✔ requires a selected existing caption tag and rejects any mutation/publication path (0.456343ms)
+✔ portable owned-run attestation invokes psql-X and rejects identity/CWD/journal/helper/config loss (62.246347ms)
+✔ controlled fetch serves only fixed code/read boundary; original Clerk delegation and direct Meta/DNS denials remain (125.514754ms)
+✔ combined browser DNS keeps original R2/no-proxy rules in one flag and is opt-in/idempotent (0.332383ms)
+✖ real SDK multipart/presign/HTTP roundtrip commits actual bytes, then exact immutable reads and owned abort (59.541027ms)
+✔ dynamic CDP guard serves only actual completed owned manifest objects and keeps DNS/proxy deny (19.952836ms)
+✔ preload allows only exact real-SDK-issued pending part PUT and never falls back to network (10.819195ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 10
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 268.378741
+
+✖ failing tests:
+
+test at .cursor/skills/verify-slowlane/scripts/instagram/storage.test.mjs:102:1
+✖ real SDK multipart/presign/HTTP roundtrip commits actual bytes, then exact immutable reads and owned abort (59.541027ms)
+  Error: ENOENT: no such file or directory, open '/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/instagram/evidence/roundtrip-result.json'
+      at writeFileSync (node:fs:2482:20)
+      at TestContext.<anonymous> (file:///home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/instagram/storage.test.mjs:234:5)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    errno: -2,
+    code: 'ENOENT',
+    syscall: 'open',
+    path: '/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/instagram/evidence/roundtrip-result.json'
+  }

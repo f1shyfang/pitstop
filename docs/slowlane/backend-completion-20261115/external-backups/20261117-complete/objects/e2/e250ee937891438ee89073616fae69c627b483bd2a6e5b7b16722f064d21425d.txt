@@ -1,0 +1,6 @@
+[96msrc/modules/creative/infrastructure/__pilot_action_tests/producer.postgres.test.ts[0m:[93m22[0m:[93m33[0m - [91merror[0m[90m TS2307: [0mCannot find module './test-support/produce-free-parent.mjs' or its corresponding type declarations.
+
+[7m22[0m import {produceReadyVideo} from "./test-support/produce-free-parent.mjs";
+[7m  [0m [91m                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+External Pilot Creative successor + frozen Creative V3: 1 diagnostics; 92 external files; main unmodified.

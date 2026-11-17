@@ -1,0 +1,199 @@
+{
+  "status": "EXTERNAL_STAGING_READY_FOR_ROOT_REVIEW_NOT_ADOPTED_OR_NATIVE_EXECUTED",
+  "sourceFreeze": "publishing-adoption-v2 manifest1921fc736c24569dacd65d084eabb7705338b5233a15d3c7c015c2e9a0d325c3 plus exact peer helper/native inputs in origins.json",
+  "files": [
+    {
+      "path": "apps/web/scripts/run-instagram-v3-native.mjs",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/tracked-native-staging-v1/overlay/apps/web/scripts/run-instagram-v3-native.mjs",
+      "sha256": "8867ecfe9ef99034cdf86f1af6a7b7bdd2b8488ff09a82daacc7fad0eb9a7b15",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: mechanical test relocation only",
+      "sourceOwner": "domain_investigation",
+      "source": "CURRENT_FROZEN_V2_AND_NATIVE_CONTROLS"
+    },
+    {
+      "path": "apps/web/src/test/instagram-v3/connect-owned-instagram.ts",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/tracked-native-staging-v1/overlay/apps/web/src/test/instagram-v3/connect-owned-instagram.ts",
+      "sha256": "4900d92a8b5a9ce94cc3c904a1782ccf7e54675c2ba0b212f4b8471f058be97d",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: mechanical test relocation only",
+      "sourceOwner": "domain_investigation",
+      "source": "CURRENT_FROZEN_V2_AND_NATIVE_CONTROLS"
+    },
+    {
+      "path": "apps/web/src/test/instagram-v3/controlled-r2.ts",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/tracked-native-staging-v1/overlay/apps/web/src/test/instagram-v3/controlled-r2.ts",
+      "sha256": "65d25146c4c420ab278abbd66d2ec745130975ffde1dc10eb77f197c42150f4c",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: mechanical test relocation only",
+      "sourceOwner": "performance_privacy_fix",
+      "source": "READ_ONLY_PEER_COPY_WITH_DOCUMENTED_IMPORT_SETUP_RETARGETS"
+    },
+    {
+      "path": "apps/web/src/test/instagram-v3/create-approved-instagram-campaign.ts",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/tracked-native-staging-v1/overlay/apps/web/src/test/instagram-v3/create-approved-instagram-campaign.ts",
+      "sha256": "fd8edc12d7bb2ab0dea3b76fd3c3d1e1d05d804fb0d272fa21cc1780b0edb67b",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: mechanical test relocation only",
+      "sourceOwner": "migration_investigation",
+      "source": "READ_ONLY_PEER_COPY_WITH_DOCUMENTED_IMPORT_SETUP_RETARGETS"
+    },
+    {
+      "path": "apps/web/src/test/instagram-v3/create-genuine-instagram-review.ts",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/tracked-native-staging-v1/overlay/apps/web/src/test/instagram-v3/create-genuine-instagram-review.ts",
+      "sha256": "f3e71c2ed10092e2759a2c228d1d499cc5a8f469ec0e96a758e1f1e87be9b64f",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: mechanical test relocation only",
+      "sourceOwner": "domain_investigation",
+      "source": "CURRENT_FROZEN_V2_AND_NATIVE_CONTROLS"
+    },
+    {
+      "path": "apps/web/src/test/instagram-v3/native-environment.ts",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/tracked-native-staging-v1/overlay/apps/web/src/test/instagram-v3/native-environment.ts",
+      "sha256": "65f08699aae53a71d13e4c1599b5812bc644350a5d619af53d656f069fefbccc",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: mechanical test relocation only",
+      "sourceOwner": "domain_investigation",
+      "source": "CURRENT_FROZEN_V2_AND_NATIVE_CONTROLS"
+    },
+    {
+      "path": "apps/web/src/test/instagram-v3/produce-generated-parent.mjs",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/tracked-native-staging-v1/overlay/apps/web/src/test/instagram-v3/produce-generated-parent.mjs",
+      "sha256": "8a151915dcd8eebb8dcddbb3995c897946ee8b9d8b388e603d217d001e582928",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: mechanical test relocation only",
+      "sourceOwner": "performance_privacy_fix",
+      "source": "READ_ONLY_PEER_COPY_WITH_DOCUMENTED_IMPORT_SETUP_RETARGETS"
+    },
+    {
+      "path": "apps/web/test-harness/publishing-v3/fifty-boundary.native.ts",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/fifty-boundary.native.ts",
+      "sha256": "f4d3f7395c814571b995d69aafa2c6d13e63ca196c3effe3eeb60e53ea313f3f",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: mechanical test relocation only",
+      "sourceOwner": "migration_investigation",
+      "source": "READ_ONLY_PEER_COPY_WITH_DOCUMENTED_IMPORT_SETUP_RETARGETS"
+    },
+    {
+      "path": "apps/web/test-harness/publishing-v3/full-read.native.ts",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/full-read.native.ts",
+      "sha256": "ffb9d1c3630d9071c53f2b39cf7d730bcae9090b3ae955743dc30ff8cbdd95bb",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: mechanical test relocation only",
+      "sourceOwner": "domain_investigation",
+      "source": "CURRENT_FROZEN_V2_AND_NATIVE_CONTROLS"
+    },
+    {
+      "path": "apps/web/test-harness/publishing-v3/late-original.native.ts",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/late-original.native.ts",
+      "sha256": "556256c6c36b3fc16f932277fcf5836e5680f4bf7713e1e3b8601898c9f5db79",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: mechanical test relocation only",
+      "sourceOwner": "domain_investigation",
+      "source": "CURRENT_FROZEN_V2_AND_NATIVE_CONTROLS"
+    },
+    {
+      "path": "apps/web/test-harness/publishing-v3/observation-hooks.mjs",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/observation-hooks.mjs",
+      "sha256": "cb6318e8a98fa278677c55f89fcffc34a360c06017c09e0edb866503e91e42b8",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: mechanical test relocation only",
+      "sourceOwner": "domain_investigation",
+      "source": "CURRENT_FROZEN_V2_AND_NATIVE_CONTROLS"
+    },
+    {
+      "path": "apps/web/test-harness/publishing-v3/review-negatives.native.ts",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/review-negatives.native.ts",
+      "sha256": "0809d24720e7a08d9083258d13faf2c426ee319a5133c885b98d64f5cec83ee5",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: mechanical test relocation only",
+      "sourceOwner": "domain_investigation",
+      "source": "CURRENT_FROZEN_V2_AND_NATIVE_CONTROLS"
+    },
+    {
+      "path": "apps/web/test-harness/publishing-v3/terminal-fairness.native.ts",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/terminal-fairness.native.ts",
+      "sha256": "0e751d6a9b4e1b92e0000a69edef5ee4a2b104c280335e1aeba765426b09a56d",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: mechanical test relocation only",
+      "sourceOwner": "domain_investigation",
+      "source": "CURRENT_FROZEN_V2_AND_NATIVE_CONTROLS"
+    },
+    {
+      "path": "apps/web/test-harness/publishing-v3/terminal-original.native.ts",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/terminal-original.native.ts",
+      "sha256": "18865e67bf24db38ade50e3ef1247780d9cee27903d8e0c0be2ac5643ce9b7fe",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: mechanical test relocation only",
+      "sourceOwner": "performance_privacy_fix",
+      "source": "READ_ONLY_PEER_COPY_WITH_DOCUMENTED_IMPORT_SETUP_RETARGETS"
+    },
+    {
+      "path": "apps/web/test-harness/publishing-v3/unknown-and-cancel.native.ts",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/unknown-and-cancel.native.ts",
+      "sha256": "8285f0b583a8d15e54a9588beaf0e0f57585fc911afdb93c2fdda90e48546a69",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: mechanical test relocation only",
+      "sourceOwner": "domain_investigation",
+      "source": "CURRENT_FROZEN_V2_AND_NATIVE_CONTROLS"
+    },
+    {
+      "path": "apps/web/test-harness/publishing-v3/worker-ack.native.ts",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/worker-ack.native.ts",
+      "sha256": "1c506e8459b519bdde7579a6f62420c06a27131e731b3a6c1bbbb91e4dbe1ce1",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: mechanical test relocation only",
+      "sourceOwner": "domain_investigation",
+      "source": "CURRENT_FROZEN_V2_AND_NATIVE_CONTROLS"
+    },
+    {
+      "path": "apps/web/vitest.instagram-v3-native.config.mts",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/tracked-native-staging-v1/overlay/apps/web/vitest.instagram-v3-native.config.mts",
+      "sha256": "2e5d122594edd6af3d97f3d6256dc53e6b2678864656dba14400e2213bc01da1",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: mechanical test relocation only",
+      "sourceOwner": "domain_investigation",
+      "source": "CURRENT_FROZEN_V2_AND_NATIVE_CONTROLS"
+    }
+  ],
+  "nativeSuites": 8,
+  "actualCases": 15,
+  "requiredCasesSkipped": 0,
+  "caseCounts": {
+    "full-read": 1,
+    "worker-ack": 1,
+    "terminal-fairness": 1,
+    "review-negatives": 5,
+    "unknown-and-cancel": 3,
+    "late-original": 2,
+    "fifty-boundary": 1,
+    "terminal-original": 1
+  },
+  "scope": "TESTS_AND_RUNNER_ONLY; no production API exports/hooks added; no app/model/schema/SQL edits, no native call by author",
+  "checks": {
+    "typecheck": "actualmain +virtual17stagedfiles0diagnostics",
+    "biome": "17files checked exit0/0errors/36warnings/40infos; warnings reflect preserved prototype nonnull/unused setup variables; no unsafe body fixes",
+    "callbackEquivalence": "raw materialized callbacks byteexact; terminal2IO/import path retargets only; full nonimportAST equivalent afterformatter/import cleanup with redundant parentheses normalized",
+    "noAbsoluteCacheOrRepoImports": true,
+    "currentMainHookAnchorsStatic": true
+  },
+  "runner": "apps/web/scripts/run-instagram-v3-native.mjs",
+  "config": "apps/web/vitest.instagram-v3-native.config.mts"
+}

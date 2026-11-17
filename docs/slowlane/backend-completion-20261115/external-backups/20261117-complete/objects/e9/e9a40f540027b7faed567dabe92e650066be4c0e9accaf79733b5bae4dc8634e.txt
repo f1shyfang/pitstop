@@ -1,0 +1,28 @@
+{
+  "namespace": "research_foundation_3529cf17369c43eabe3115c088faced8",
+  "mutationHttp": 0,
+  "facts": {
+    "operation": {
+      "id": "7ca4b7f2-a73f-4bc5-ae8a-9ac2439f8df6",
+      "version": "2",
+      "state": "cancelled",
+      "provider_operation_id": null,
+      "remote_id": null,
+      "final_outcome_id": "fdd7f0c6-94c9-457e-a462-d4c6845b3a32"
+    },
+    "phases": [],
+    "outcomes": [
+      {
+        "kind": "cancelled",
+        "reason": "cancelled_before_content"
+      }
+    ],
+    "usage": {
+      "used": "0",
+      "held": "0"
+    },
+    "retention": {
+      "released_at": "2026-11-17 12:58:56.338573+11"
+    }
+  }
+}

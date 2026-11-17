@@ -1,0 +1,55 @@
+from pathlib import Path
+import json,re,hashlib,shutil
+w=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation');base=w.parent.parent;repo=Path('/home/micha/dev/fastlane-backend-acceptance-20261115');out=w/'tracked-native-staging-v1';overlay=out/'overlay';web=overlay/'apps/web';support=web/'src/test/instagram-v3';suite=web/'test-harness/publishing-v3';support.mkdir(parents=True,exist_ok=True);suite.mkdir(parents=True,exist_ok=True)
+sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest();origins=[]
+def record(source,target,scope):origins.append({'source':str(source),'sourceSha256':sha(source),'target':str(target.relative_to(overlay)),'targetSha256':sha(target),'changes':scope})
+def write(target,text):target.parent.mkdir(parents=True,exist_ok=True);target.write_text(text)
+helpers={name:w/'test-support'/name for name in ['create-genuine-instagram-review.ts','connect-owned-instagram.ts','create-approved-instagram-campaign.ts']}
+creative=base/'proposals/instagram-creative-v3/test-support'
+helpers.update({name:creative/name for name in ['produce-generated-parent.mjs','controlled-r2.ts']})
+for name,p in helpers.items():
+ s=p.read_text();s=s.replace('../../instagram-creative-v3/test-support/produce-generated-parent.mjs','./produce-generated-parent.mjs').replace('../../instagram-creative-v3/test-support/controlled-r2','./controlled-r2')
+ s=s.replace('import { S3Client } from "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/@aws-sdk/client-s3";','import { S3Client } from "@aws-sdk/client-s3";')
+ if name=='create-genuine-instagram-review.ts':
+  old=' const root="/home/micha/dev/fastlane-backend-acceptance-20261115",work="/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3",origin=process.env.APP_ORIGIN;'
+  assert old in s;s=s.replace(old,' const root=nativeRepositoryRoot(),work=await createNativeArtifactRoot(),origin=process.env.APP_ORIGIN;');s='import {nativeRepositoryRoot,createNativeArtifactRoot} from "./native-environment";\n'+s
+ target=support/name;write(target,s);record(p,target,'Local sibling helper imports; fileURL/env-derived actual repository root and owned mkdtemp output; SDK package import only. Genuine producers, parameters and assertions otherwise preserved.')
+# Callback-bearing standalone prototype tests; only outer setup/import bindings change.
+callback_receipts=[]
+def retarget(source_text):
+ s=source_text.replace("from './test-support/","from '../../src/test/instagram-v3/").replace("from '../test-support/","from '../../src/test/instagram-v3/")
+ s=s.replace("from '../instagram-creative-v3/test-support/","from '../../src/test/instagram-v3/").replace("from '../../instagram-creative-v3/test-support/","from '../../src/test/instagram-v3/")
+ s=s.replace("const root='/home/micha/dev/fastlane-backend-acceptance-20261115',work='/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3',origin='https://derived-copy.test.invalid';","const root=nativeRepositoryRoot(),origin='https://derived-copy.test.invalid';let work:string;")
+ s=s.replace('import {beforeAll,afterAll,describe,it,expect,vi}', 'import {beforeEach,afterEach,describe,it,expect,vi}')
+ s=s.replace("let h:ResearchFixture;","let h:ResearchFixture;let currentFixture:ResearchFixture|undefined;")
+ start=s.index(' beforeAll(async()=>{h=await openResearchFixture(');stop=s.index("vi.stubEnv('INTERNAL_JOB_SCOPES'",start)
+ s=s[:start]+" beforeEach(async()=>{currentFixture=undefined;bound.db=null;bound.transport=null;bound.sdkRequestHandler=undefined;bound.sessionId='genuine-derived-native-session';vi.stubGlobal('fetch',(...args:Parameters<typeof fetch>)=>{if(!bound.transport)throw Error('unowned_external_http');return bound.transport(...args);});work=await createNativeArtifactRoot();vi.stubEnv('V3_NEGATIVE_EVIDENCE_DIR',nativeEvidenceDirectory(work));vi.stubEnv('V3_RACE_EVIDENCE_DIR',nativeEvidenceDirectory(work));h=await openRegisteredInstagramFixture(url!);currentFixture=h;bound.db=h.db;"+s[stop:]
+ old=' afterAll(async()=>{bound.db=null;if(h)await h.close();vi.unstubAllGlobals();vi.unstubAllEnvs();});';assert old in s
+ s=s.replace(old," afterEach(async()=>{bound.db=null;try{await currentFixture?.close();}finally{currentFixture=undefined;await cleanupNativeArtifacts();vi.unstubAllGlobals();vi.unstubAllEnvs();}});")
+ # Existing declaration/import remains valid, but only the registered wrapper opens fixtures.
+ s=s.replace("import {openResearchFixture,type ResearchFixture}","import {type ResearchFixture}")
+ s="import {nativeRepositoryRoot,createNativeArtifactRoot,cleanupNativeArtifacts,nativeEvidenceDirectory,nativeEvidencePath,openRegisteredInstagramFixture} from '../../src/test/instagram-v3/native-environment';\n"+s
+ return s
+sources=[('full-original-current.native.test.ts','full-read.native.ts'),('worker-ack-config.native.test.ts','worker-ack.native.ts'),('terminal-fairness.native.test.ts','terminal-fairness.native.ts')]
+for name,target_name in sources:
+ p=w/name;original=p.read_text();s=retarget(original)
+ if target_name=='terminal-fairness.native.ts':s=s.replace("bound.sessionId='genuine-derived-native-session';","bound.sessionId='genuine-derived-native-session';bound.blockedRetentions.clear();")
+ before=original[original.index(" it("):];after=s[s.index(" it("):];assert before==after,(name,'callback_changed')
+ target=suite/target_name;write(target,s);record(p,target,'Import/beforeEach fresh registered26 fixture +mkdtemp +cleanup only; full callback/assertions/timeouts byte exact.');callback_receipts.append({'target':str(target.relative_to(overlay)),'kind':'byte_exact_entire_callback_tail','beforeSha256':hashlib.sha256(before.encode()).hexdigest(),'afterSha256':hashlib.sha256(after.encode()).hexdigest()})
+# N1/N2/N3 and50: remove unrelated prototype happy callback and materialize the reviewed controls directly.
+prototype=(w/'negative-gates/n1-base.native.ts').read_text();header=prototype[:prototype.index(" it('produces a real current Instagram review")]
+for kind,name in [('n1','review-negatives.native.ts'),('n2','unknown-and-cancel.native.ts'),('n3','late-original.native.ts'),('50','fifty-boundary.native.ts')]:
+ p=w/('sql-tests/admission-limits.inject.txt' if kind=='50' else f'negative-gates/{kind}/controls.inject.txt');controls=p.read_text()
+ s=retarget(header+'\n});\n');s=s[:s.rfind('\n});')]+controls+'\n});\n'
+ prelude="import {createGenuineInstagramReviewFixture} from '../../src/test/instagram-v3/create-genuine-instagram-review';\n"
+ if kind=='n1':prelude+="import {writeFileSync as saveN1Evidence} from 'node:fs';\n"
+ else:prelude+="import {writeFileSync as "+('saveRaceEvidence' if kind=='50' else 'saveN2Evidence')+"} from 'node:fs';\n"
+ if kind in ['n2','n3']:prelude+="import {POST as cancelN2Route} from '@/app/api/publishing/workspaces/[workspaceId]/placements/cancel/route';\nimport {POST as recheckN2Route} from '@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/recheck/route';\n"
+ if kind=='n3':prelude+="import {transferOwnershipWithDb as transferN3Ownership,removeMemberWithDb as removeN3Member} from '@/modules/identity/application/workspaces';\nimport {GET as deliveryN3Route} from '@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/delivery/route';\n"
+ s=prelude+s;target=suite/name;write(target,s);record(p,target,'Reviewed injected controls materialized byte exact; unrelated prototype happy test omitted. Import/bootstrap-only registered26 setup, same original per-case timeout.');assert controls in s;callback_receipts.append({'target':str(target.relative_to(overlay)),'kind':'byte_exact_full_controls_including_callbacks_assertions_and_timeouts','beforeSha256':sha(p),'afterSha256':hashlib.sha256(s[s.index(controls):s.index(controls)+len(controls)].encode()).hexdigest()})
+# Peer terminal: only its literal package import and output artifact destination are retargeted inside body.
+p=base/'evidence/instagram-publication-independent/terminal-only/run-test.ts.txt';original=p.read_text();s=retarget(original)
+s=s.replace("import('/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/drizzle-orm')","import('drizzle-orm')")
+s=s.replace("'/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-publication-independent/terminal-only/witness.json'","nativeEvidencePath('terminal-witness.json')")
+target=suite/'terminal-original.native.ts';write(target,s);record(p,target,'Same callback/assertions/240s timeout; inside callback ONLY dynamic drizzle-orm package import and witness output path retargeted. Outer imports/bootstrap/owned temp directories as others.');before=original[original.index(' it('):];after=s[s.index(' it('):];normalized=after.replace("import('drizzle-orm')","import('/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/drizzle-orm')").replace("nativeEvidencePath('terminal-witness.json')","'/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-publication-independent/terminal-only/witness.json'");assert before==normalized;callback_receipts.append({'target':str(target.relative_to(overlay)),'kind':'byte_exact_callback_after_reversing_two_explicit_IO_import_only_retargets','beforeSha256':hashlib.sha256(before.encode()).hexdigest(),'normalizedAfterSha256':hashlib.sha256(normalized.encode()).hexdigest()})
+(out/'origins.json').write_text(json.dumps(origins,indent=2)+'\n');(out/'callback-equivalence.json').write_text(json.dumps(callback_receipts,indent=2)+'\n');print('sources',len(origins),'nativeFiles',len(callback_receipts))

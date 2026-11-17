@@ -1,0 +1,16 @@
+const fs=require('node:fs'),crypto=require('node:crypto'),{createRequire}=require('node:module');
+const root='/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web',work='/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation';
+const ts=createRequire(root+'/package.json')('typescript'),sha=v=>crypto.createHash('sha256').update(v).digest('hex');
+const report={scope:'External-only approved Planning message hooks; current main immutable',mainPins:{},unchangedMethods:[],changes:[]};
+for(const file of ['identity-runtime.ts','postgres-repository.ts']){
+const rel='src/modules/planning/infrastructure/'+file,main=fs.readFileSync(root+'/'+rel,'utf8'),candidate=fs.readFileSync(work+'/overlay/apps/web/'+rel,'utf8');
+report.mainPins[rel]=sha(main);
+const parse=s=>ts.createSourceFile(file,s,ts.ScriptTarget.Latest,true),named=s=>{const m=new Map();function visit(n){if((ts.isMethodDeclaration(n)||ts.isFunctionDeclaration(n))&&n.name)m.set(n.name.getText(),n.getText());ts.forEachChild(n,visit)}visit(parse(s));return m;};
+const a=named(main),b=named(candidate),allowed=new Set(file==='identity-runtime.ts'?['createPlanningIdentityPorts','dispatch']:['appendMessage']);
+for(const [name,body]of a){if(allowed.has(name)){if(body!==b.get(name))report.changes.push(file+':'+name);continue;}if(body!==b.get(name))throw Error('unrelated_body_changed:'+file+':'+name);report.unchangedMethods.push({file,name,sha256:sha(body)});}
+if(file==='identity-runtime.ts'){
+const stripped=candidate.replace('import {isPilotRelayMessageCommand,dispatchPilotRelayMessage} from "./pilot-relay-command";\n','').replace('      if(isPilotRelayMessageCommand(command))return dispatchPilotRelayMessage(command);\n','');
+if(stripped!==main)throw Error('identity_delta_exceeded_exact_message_hook');
+}
+}
+fs.writeFileSync(work+'/contracts/hook-preservation-first.json',JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({unchangedNamedBodies:report.unchangedMethods.length,changedOwnedBodies:report.changes,mainPins:report.mainPins}));

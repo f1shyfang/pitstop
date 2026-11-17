@@ -1,0 +1,11 @@
+✔ portable owned-run attestation invokes psql-X and rejects identity/CWD/journal/helper/config loss (54.478459ms)
+✔ controlled fetch serves only fixed code/read boundary; original Clerk delegation and direct Meta/DNS denials remain (119.50702ms)
+✔ combined browser DNS keeps original R2/no-proxy rules in one flag and is opt-in/idempotent (0.267378ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 271.168343

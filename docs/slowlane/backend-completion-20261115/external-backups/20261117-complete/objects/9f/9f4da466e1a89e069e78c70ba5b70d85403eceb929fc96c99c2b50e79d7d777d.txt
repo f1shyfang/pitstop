@@ -1,0 +1,165 @@
+{
+  "status": "EXTERNAL_LAUNCHER_READY_FOR_ROOT_REVIEW_NOT_ADOPTED_NOT_BROWSER_EXECUTED",
+  "entries": [
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/control.py",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/browser-launcher-staging-v1/overlay/.cursor/skills/verify-slowlane/scripts/control.py",
+      "sha256": "ab9ab368760c606b550aa225b7fc5bed1d42df0e60a814c3a28165ae4cba7c7f",
+      "originalMainSha256": "bc4a4389cc74ae0a1d172d42ffeaa0ae3bc188de201a856cd3f93385c232b403",
+      "originalMainMissing": false,
+      "owner": "domain_investigation: optional browser launcher wiring/test-only boundary",
+      "scope": "CONTROLLED_EXTERNAL_TRANSPORT_ONLY_NO_APP_AUTHORITY"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/controlled_instagram.py",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/browser-launcher-staging-v1/overlay/.cursor/skills/verify-slowlane/scripts/controlled_instagram.py",
+      "sha256": "84571b87ae42eb9cd0a5003b605ac45e582049f1905803970b9de29053f0deaa",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: optional browser launcher wiring/test-only boundary",
+      "scope": "CONTROLLED_EXTERNAL_TRANSPORT_ONLY_NO_APP_AUTHORITY"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/control-default-before.py.txt",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/browser-launcher-staging-v1/overlay/.cursor/skills/verify-slowlane/scripts/instagram/control-default-before.py.txt",
+      "sha256": "bc4a4389cc74ae0a1d172d42ffeaa0ae3bc188de201a856cd3f93385c232b403",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: optional browser launcher wiring/test-only boundary",
+      "scope": "CONTROLLED_EXTERNAL_TRANSPORT_ONLY_NO_APP_AUTHORITY"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-attestation.mjs",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/browser-launcher-staging-v1/overlay/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-attestation.mjs",
+      "sha256": "52cb82aaeffff86fba32239224f156ab89b45ed8b52903cfb21e14180269ea46",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: optional browser launcher wiring/test-only boundary",
+      "scope": "CONTROLLED_EXTERNAL_TRANSPORT_ONLY_NO_APP_AUTHORITY"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-browser-args.mjs",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/browser-launcher-staging-v1/overlay/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-browser-args.mjs",
+      "sha256": "b6ed5e2e939e9462769bcdffc00df21dd52ebe01b4579df8df622263b7ec248f",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: optional browser launcher wiring/test-only boundary",
+      "scope": "CONTROLLED_EXTERNAL_TRANSPORT_ONLY_NO_APP_AUTHORITY"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-network.mjs",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/browser-launcher-staging-v1/overlay/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-network.mjs",
+      "sha256": "b78fa47dac9551b1cc678b69087fe18217e52ed5c27eeaa1da1c1f5217e84459",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: optional browser launcher wiring/test-only boundary",
+      "scope": "CONTROLLED_EXTERNAL_TRANSPORT_ONLY_NO_APP_AUTHORITY"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-preload.mjs",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/browser-launcher-staging-v1/overlay/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-preload.mjs",
+      "sha256": "e5fb565aeebca1a155c72258b19f5b6a74e27cb658fc8891259516ac310e93e7",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: optional browser launcher wiring/test-only boundary",
+      "scope": "CONTROLLED_EXTERNAL_TRANSPORT_ONLY_NO_APP_AUTHORITY"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.mjs",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/browser-launcher-staging-v1/overlay/.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.mjs",
+      "sha256": "d505d56505ffa2bdd4930453e60a1223c40b6a28159329e39db402406014d11d",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: optional browser launcher wiring/test-only boundary",
+      "scope": "CONTROLLED_EXTERNAL_TRANSPORT_ONLY_NO_APP_AUTHORITY"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/browser-launcher-staging-v1/overlay/.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs",
+      "sha256": "fbbc55e6bc030738c4a8cf58d90a6123a73bb28cb1276e2ce8195da51713144f",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: optional browser launcher wiring/test-only boundary",
+      "scope": "CONTROLLED_EXTERNAL_TRANSPORT_ONLY_NO_APP_AUTHORITY"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-browser.mjs",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/browser-launcher-staging-v1/overlay/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-browser.mjs",
+      "sha256": "9ff51f6dca5eddec971c2f6182a330da988aa784a1cba767e5b70812e5dbb989",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: optional browser launcher wiring/test-only boundary",
+      "scope": "CONTROLLED_EXTERNAL_TRANSPORT_ONLY_NO_APP_AUTHORITY"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-network-guard.mjs",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/browser-launcher-staging-v1/overlay/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-network-guard.mjs",
+      "sha256": "8e84aa752437d71835eafb4e5d516012d1f8f0bfb44d27fe254af4bef3115d27",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: optional browser launcher wiring/test-only boundary",
+      "scope": "CONTROLLED_EXTERNAL_TRANSPORT_ONLY_NO_APP_AUTHORITY"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-presigner.mjs",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/browser-launcher-staging-v1/overlay/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-presigner.mjs",
+      "sha256": "10cfc82e94a3a19e3a28e2513d2d04d25ba4147fac4cc985bfee754fb863f051",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: optional browser launcher wiring/test-only boundary",
+      "scope": "CONTROLLED_EXTERNAL_TRANSPORT_ONLY_NO_APP_AUTHORITY"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-state.mjs",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/browser-launcher-staging-v1/overlay/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-state.mjs",
+      "sha256": "e32b2429496a5cf54438f33580c61c5474ed8ef77104a92a349c9783294984d2",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: optional browser launcher wiring/test-only boundary",
+      "scope": "CONTROLLED_EXTERNAL_TRANSPORT_ONLY_NO_APP_AUTHORITY"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-transport.mjs",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/browser-launcher-staging-v1/overlay/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-transport.mjs",
+      "sha256": "7ec995fd4ba73a70a1038ee52948290c007ce616c080532545c27e78fd36daf8",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: optional browser launcher wiring/test-only boundary",
+      "scope": "CONTROLLED_EXTERNAL_TRANSPORT_ONLY_NO_APP_AUTHORITY"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/launcher.test.mjs",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/browser-launcher-staging-v1/overlay/.cursor/skills/verify-slowlane/scripts/instagram/launcher.test.mjs",
+      "sha256": "67d21eb6be1b22ee3c08115754bc93981e2e8ba68a3709a210f838cb88e083d7",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: optional browser launcher wiring/test-only boundary",
+      "scope": "CONTROLLED_EXTERNAL_TRANSPORT_ONLY_NO_APP_AUTHORITY"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/storage.test.mjs",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/browser-launcher-staging-v1/overlay/.cursor/skills/verify-slowlane/scripts/instagram/storage.test.mjs",
+      "sha256": "9002ed48cd87ac6130778848f1fa85b5c0460a4365ed0acb001e00675d26fa95",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: optional browser launcher wiring/test-only boundary",
+      "scope": "CONTROLLED_EXTERNAL_TRANSPORT_ONLY_NO_APP_AUTHORITY"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/test_controlled_instagram.py",
+      "stagedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/browser-launcher-staging-v1/overlay/.cursor/skills/verify-slowlane/scripts/test_controlled_instagram.py",
+      "sha256": "13cb6bc76e799b2b650c5173b983c72c711e7979864ef7024e7bca91985181df",
+      "originalMainSha256": null,
+      "originalMainMissing": true,
+      "owner": "domain_investigation: optional browser launcher wiring/test-only boundary",
+      "scope": "CONTROLLED_EXTERNAL_TRANSPORT_ONLY_NO_APP_AUTHORITY"
+    }
+  ],
+  "interfaces": {
+    "meta": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.mjs: fixtureMeta,controlledMetaResponse",
+    "browserArgs": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-browser-args.mjs: combinedControlledInstagramBrowserArgs(existingR2Args)",
+    "storageBrowser": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-browser.mjs: installFixtureR2Browser({...objectManifestPath}),fixtureR2BrowserArgs",
+    "manifest": "controlled_meta_transport.enabled/forbids_publication/ready_after_migration/qualification; controlled_r2_transport.browser_module/object_manifest/dynamic_committed_object_manifest"
+  },
+  "rootOwns": "producer optionalnoYouTube, realClerk/UI driver/actualbrowser proof. No worker starts."
+}

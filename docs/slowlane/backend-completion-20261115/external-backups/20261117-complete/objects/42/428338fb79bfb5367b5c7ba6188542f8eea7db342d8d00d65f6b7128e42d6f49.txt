@@ -1,0 +1,16 @@
+{
+  "scope": "EXTERNAL_SOURCE_BRIEF_ONLY",
+  "mainWrites": false,
+  "databaseOrProviderOrBrowserCalls": false,
+  "testsRun": false,
+  "artifacts": [
+    {
+      "path": "BRIEF.md",
+      "sha256": "13fafba9d06c90045d3cd0318b8b86e7d42eba62b4e60110829cf328deea1916"
+    },
+    {
+      "path": "source-pins.json",
+      "sha256": "a70a4bc4d5d840767eafb3c377cf9c02787da73b0593560d0c3acd2a2d67412e"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "scope": "genuine current Actor/AppTx/mounted review, one held Graph barrier; exact original key replay and session/key checks; no credential DTO or provider fact seeded",
+  "namespace": "research_foundation_f08c5a08f5244688a9f6637e26124634",
+  "pendingStatus": 409,
+  "firstStatus": 200,
+  "reads": 6,
+  "counts": {
+    "requests": 1,
+    "attempts": 1,
+    "receipts": 1,
+    "placements": 1,
+    "jobs": 0,
+    "used": "0",
+    "held": "0"
+  },
+  "oldKeyRetainedReplay": true,
+  "removedOriginalKeyDenied": true
+}

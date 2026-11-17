@@ -1,0 +1,329 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ❯ src/modules/planning/infrastructure/relay-runtime.test.ts (0 test)
+ ❯ src/modules/planning/infrastructure/postgres-relay-store.test.ts (12 tests | 11 failed | 1 skipped) 1400ms
+     × counts closed rows once and sends only current members to legacy recovery 7ms
+     × defers only the observed revoked request and reaches the next dispatch candidate 1ms
+     × applies the five-second settlement age, persists deferral, and resumes after reconstruction 0ms
+     × writes worker JSON through the production Drizzle adapter without object coercion 0ms
+     × rolls back completion, JSON rows, outbox and audit when the second same-AppTx append fails 0ms
+     × claims, settles, replays idempotently, and audits each committed transition 0ms
+     × schedules, claims, and reschedules only the exact persisted reconciliation attempt 0ms
+     × rolls back attempt recovery when the request transition fails after its attempt update 0ms
+     × finishes a claimed settlement without candidate rediscovery and checks the persisted proof 0ms
+     × binds a late reservation once and rejects a different reservation without an outbox row 0ms
+     × rolls back a settlement lease and outbox state when the same-transaction audit append fails 0ms
+ ❯ src/modules/planning/infrastructure/postgres-repository.test.ts (10 tests | 10 failed) 1420ms
+     × replays a campaign review by stable command identity without snapshot recapture 1406ms
+     × commits a campaign brief and replays the frozen snapshot after a lost response 4ms
+     × persists initial writes, exact replays original results, rejects key reuse and rolls back 1ms
+     × preserves JSON receipt objects through the production Drizzle SQL adapter 2ms
+     × persists manual angles, paginates at exact timestamp precision, and gates campaign progression 1ms
+     × validates changed sets, preserves retained versions, and bypasses owner reads on replay or partial saves 1ms
+     × rejects duplicate, stale, missing, unready, and paid references before applying 1ms
+     × keeps omitted and empty-reference legacy request hashes unchanged 1ms
+     × rolls back campaign, account joins, receipt, and audit together 1ms
+     × returns only workspace-owned current briefs in the review queue 1ms
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/planning/infrastructure/relay-runtime.test.ts [ src/modules/planning/infrastructure/relay-runtime.test.ts ]
+Error: Cannot find package '@clerk/backend' imported from /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/@clerk/nextjs/dist/esm/server/index.js
+ ❯ node_modules/@clerk/nextjs/src/server/index.ts:6:1
+ ❯ src/lib/auth/actor.ts:2:1
+      1| import "server-only";
+      2| import { auth, currentUser } from "@clerk/nextjs/server";
+       | ^
+      3| import { eq } from "drizzle-orm";
+      4| import { IdentityError } from "@/lib/api/errors";
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/22]⎯
+
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 21 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-relay-store.test.ts > PostgresRelayJobStore revoked-expiry routing > counts closed rows once and sends only current members to legacy recovery
+Error: ENOENT: no such file or directory, open '/home/micha/dev/fastlane-backend-acceptance-20261115/drizzle/0005_planning.sql'
+ ❯ applyMigration src/modules/planning/infrastructure/postgres-relay-store.test.ts:63:21
+     61|   exec(statement: string): Promise<unknown>;
+     62| }): Promise<void> {
+     63|   const migration = await readFile(
+       |                     ^
+     64|     `${process.cwd()}/drizzle/0005_planning.sql`,
+     65|     "utf8",
+ ❯ src/modules/planning/infrastructure/postgres-relay-store.test.ts:501:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/22]⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-relay-store.test.ts > PostgresRelayJobStore settlement outbox SQL > defers only the observed revoked request and reaches the next dispatch candidate
+TypeError: Cannot read properties of undefined (reading '_IsTransactionBlock')
+ ❯ D.isInTransaction ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/src/pglite.ts:1143:29
+ ❯ PgliteTestPool.acquire src/test/pglite-pool.ts:18:18
+     16|         return this.acquire();
+     17|       }
+     18|       if (client.isInTransaction()) await client.exec("ROLLBACK");
+       |                  ^
+     19|       await client.exec(`
+     20|         RESET ROLE;
+ ❯ src/modules/planning/infrastructure/postgres-relay-store.test.ts:571:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/22]⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-relay-store.test.ts > PostgresRelayJobStore settlement outbox SQL > applies the five-second settlement age, persists deferral, and resumes after reconstruction
+TypeError: Cannot read properties of undefined (reading '_IsTransactionBlock')
+ ❯ D.isInTransaction ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/src/pglite.ts:1143:29
+ ❯ PgliteTestPool.acquire src/test/pglite-pool.ts:18:18
+     16|         return this.acquire();
+     17|       }
+     18|       if (client.isInTransaction()) await client.exec("ROLLBACK");
+       |                  ^
+     19|       await client.exec(`
+     20|         RESET ROLE;
+ ❯ src/modules/planning/infrastructure/postgres-relay-store.test.ts:619:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/22]⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-relay-store.test.ts > PostgresRelayJobStore settlement outbox SQL > writes worker JSON through the production Drizzle adapter without object coercion
+TypeError: Cannot read properties of undefined (reading '_IsTransactionBlock')
+ ❯ D.isInTransaction ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/src/pglite.ts:1143:29
+ ❯ PgliteTestPool.acquire src/test/pglite-pool.ts:18:18
+     16|         return this.acquire();
+     17|       }
+     18|       if (client.isInTransaction()) await client.exec("ROLLBACK");
+       |                  ^
+     19|       await client.exec(`
+     20|         RESET ROLE;
+ ❯ src/modules/planning/infrastructure/postgres-relay-store.test.ts:709:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/22]⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-relay-store.test.ts > PostgresRelayJobStore settlement outbox SQL > rolls back completion, JSON rows, outbox and audit when the second same-AppTx append fails
+TypeError: Cannot read properties of undefined (reading '_IsTransactionBlock')
+ ❯ D.isInTransaction ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/src/pglite.ts:1143:29
+ ❯ PgliteTestPool.acquire src/test/pglite-pool.ts:18:18
+     16|         return this.acquire();
+     17|       }
+     18|       if (client.isInTransaction()) await client.exec("ROLLBACK");
+       |                  ^
+     19|       await client.exec(`
+     20|         RESET ROLE;
+ ❯ src/modules/planning/infrastructure/postgres-relay-store.test.ts:776:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/22]⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-relay-store.test.ts > PostgresRelayJobStore settlement outbox SQL > claims, settles, replays idempotently, and audits each committed transition
+TypeError: Cannot read properties of undefined (reading '_IsTransactionBlock')
+ ❯ D.isInTransaction ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/src/pglite.ts:1143:29
+ ❯ PgliteTestPool.acquire src/test/pglite-pool.ts:18:18
+     16|         return this.acquire();
+     17|       }
+     18|       if (client.isInTransaction()) await client.exec("ROLLBACK");
+       |                  ^
+     19|       await client.exec(`
+     20|         RESET ROLE;
+ ❯ src/modules/planning/infrastructure/postgres-relay-store.test.ts:841:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/22]⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-relay-store.test.ts > PostgresRelayJobStore settlement outbox SQL > schedules, claims, and reschedules only the exact persisted reconciliation attempt
+TypeError: Cannot read properties of undefined (reading '_IsTransactionBlock')
+ ❯ D.isInTransaction ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/src/pglite.ts:1143:29
+ ❯ PgliteTestPool.acquire src/test/pglite-pool.ts:18:18
+     16|         return this.acquire();
+     17|       }
+     18|       if (client.isInTransaction()) await client.exec("ROLLBACK");
+       |                  ^
+     19|       await client.exec(`
+     20|         RESET ROLE;
+ ❯ src/modules/planning/infrastructure/postgres-relay-store.test.ts:892:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/22]⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-relay-store.test.ts > PostgresRelayJobStore settlement outbox SQL > rolls back attempt recovery when the request transition fails after its attempt update
+TypeError: Cannot read properties of undefined (reading '_IsTransactionBlock')
+ ❯ D.isInTransaction ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/src/pglite.ts:1143:29
+ ❯ PgliteTestPool.acquire src/test/pglite-pool.ts:18:18
+     16|         return this.acquire();
+     17|       }
+     18|       if (client.isInTransaction()) await client.exec("ROLLBACK");
+       |                  ^
+     19|       await client.exec(`
+     20|         RESET ROLE;
+ ❯ src/modules/planning/infrastructure/postgres-relay-store.test.ts:994:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/22]⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-relay-store.test.ts > PostgresRelayJobStore settlement outbox SQL > finishes a claimed settlement without candidate rediscovery and checks the persisted proof
+TypeError: Cannot read properties of undefined (reading '_IsTransactionBlock')
+ ❯ D.isInTransaction ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/src/pglite.ts:1143:29
+ ❯ PgliteTestPool.acquire src/test/pglite-pool.ts:18:18
+     16|         return this.acquire();
+     17|       }
+     18|       if (client.isInTransaction()) await client.exec("ROLLBACK");
+       |                  ^
+     19|       await client.exec(`
+     20|         RESET ROLE;
+ ❯ src/modules/planning/infrastructure/postgres-relay-store.test.ts:1065:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/22]⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-relay-store.test.ts > PostgresRelayJobStore settlement outbox SQL > binds a late reservation once and rejects a different reservation without an outbox row
+TypeError: Cannot read properties of undefined (reading '_IsTransactionBlock')
+ ❯ D.isInTransaction ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/src/pglite.ts:1143:29
+ ❯ PgliteTestPool.acquire src/test/pglite-pool.ts:18:18
+     16|         return this.acquire();
+     17|       }
+     18|       if (client.isInTransaction()) await client.exec("ROLLBACK");
+       |                  ^
+     19|       await client.exec(`
+     20|         RESET ROLE;
+ ❯ src/modules/planning/infrastructure/postgres-relay-store.test.ts:1115:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/22]⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-relay-store.test.ts > PostgresRelayJobStore settlement outbox SQL > rolls back a settlement lease and outbox state when the same-transaction audit append fails
+TypeError: Cannot read properties of undefined (reading '_IsTransactionBlock')
+ ❯ D.isInTransaction ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/src/pglite.ts:1143:29
+ ❯ PgliteTestPool.acquire src/test/pglite-pool.ts:18:18
+     16|         return this.acquire();
+     17|       }
+     18|       if (client.isInTransaction()) await client.exec("ROLLBACK");
+       |                  ^
+     19|       await client.exec(`
+     20|         RESET ROLE;
+ ❯ src/modules/planning/infrastructure/postgres-relay-store.test.ts:1153:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/22]⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-repository.test.ts > PlanningPostgresRepository with embedded PostgreSQL > replays a campaign review by stable command identity without snapshot recapture
+Error: ENOENT: no such file or directory, open '/home/micha/dev/fastlane-backend-acceptance-20261115/drizzle/0005_planning.sql'
+ ❯ applyPlanningSchema src/modules/planning/infrastructure/postgres-repository.test.ts:19:5
+     17|   await db.exec("SET TIME ZONE 'UTC'");
+     18|   await db.exec(
+     19|     await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8…
+       |     ^
+     20|   );
+     21|   await db.exec(`
+ ❯ src/modules/planning/infrastructure/postgres-repository.test.ts:53:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/22]⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-repository.test.ts > PlanningPostgresRepository with embedded PostgreSQL > commits a campaign brief and replays the frozen snapshot after a lost response
+Error: ENOENT: no such file or directory, open '/home/micha/dev/fastlane-backend-acceptance-20261115/drizzle/0005_planning.sql'
+ ❯ applyPlanningSchema src/modules/planning/infrastructure/postgres-repository.test.ts:19:5
+     17|   await db.exec("SET TIME ZONE 'UTC'");
+     18|   await db.exec(
+     19|     await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8…
+       |     ^
+     20|   );
+     21|   await db.exec(`
+ ❯ src/modules/planning/infrastructure/postgres-repository.test.ts:118:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/22]⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-repository.test.ts > PlanningPostgresRepository with embedded PostgreSQL > persists initial writes, exact replays original results, rejects key reuse and rolls back
+Error: ENOENT: no such file or directory, open '/home/micha/dev/fastlane-backend-acceptance-20261115/drizzle/0005_planning.sql'
+ ❯ applyPlanningSchema src/modules/planning/infrastructure/postgres-repository.test.ts:19:5
+     17|   await db.exec("SET TIME ZONE 'UTC'");
+     18|   await db.exec(
+     19|     await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8…
+       |     ^
+     20|   );
+     21|   await db.exec(`
+ ❯ src/modules/planning/infrastructure/postgres-repository.test.ts:246:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/22]⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-repository.test.ts > PlanningPostgresRepository with embedded PostgreSQL > preserves JSON receipt objects through the production Drizzle SQL adapter
+Error: ENOENT: no such file or directory, open '/home/micha/dev/fastlane-backend-acceptance-20261115/drizzle/0005_planning.sql'
+ ❯ applyPlanningSchema src/modules/planning/infrastructure/postgres-repository.test.ts:19:5
+     17|   await db.exec("SET TIME ZONE 'UTC'");
+     18|   await db.exec(
+     19|     await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8…
+       |     ^
+     20|   );
+     21|   await db.exec(`
+ ❯ src/modules/planning/infrastructure/postgres-repository.test.ts:526:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/22]⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-repository.test.ts > PlanningPostgresRepository with embedded PostgreSQL > persists manual angles, paginates at exact timestamp precision, and gates campaign progression
+Error: ENOENT: no such file or directory, open '/home/micha/dev/fastlane-backend-acceptance-20261115/drizzle/0005_planning.sql'
+ ❯ src/modules/planning/infrastructure/postgres-repository.test.ts:562:9
+    560|       await db.exec("SET TIME ZONE 'UTC'");
+    561|       await db.exec(
+    562|         await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "…
+       |         ^
+    563|       );
+    564|       const workspaceId = "10000000-0000-4000-8000-000000000001";
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/22]⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-repository.test.ts > Planning campaign organic account references > validates changed sets, preserves retained versions, and bypasses owner reads on replay or partial saves
+Error: ENOENT: no such file or directory, open '/home/micha/dev/fastlane-backend-acceptance-20261115/drizzle/0005_planning.sql'
+ ❯ src/modules/planning/infrastructure/postgres-repository.test.ts:798:9
+    796|       await db.exec("SET TIME ZONE 'UTC'");
+    797|       await db.exec(
+    798|         await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "…
+       |         ^
+    799|       );
+    800|       const workspaceId = "10000000-0000-4000-8000-000000000021";
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/22]⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-repository.test.ts > Planning campaign organic account references > rejects duplicate, stale, missing, unready, and paid references before applying
+Error: ENOENT: no such file or directory, open '/home/micha/dev/fastlane-backend-acceptance-20261115/drizzle/0005_planning.sql'
+ ❯ src/modules/planning/infrastructure/postgres-repository.test.ts:960:9
+    958|       await db.exec("SET TIME ZONE 'UTC'");
+    959|       await db.exec(
+    960|         await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "…
+       |         ^
+    961|       );
+    962|       const workspaceId = "10000000-0000-4000-8000-000000000022";
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/22]⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-repository.test.ts > Planning campaign organic account references > keeps omitted and empty-reference legacy request hashes unchanged
+Error: ENOENT: no such file or directory, open '/home/micha/dev/fastlane-backend-acceptance-20261115/drizzle/0005_planning.sql'
+ ❯ src/modules/planning/infrastructure/postgres-repository.test.ts:1075:9
+    1073|       await db.exec("SET TIME ZONE 'UTC'");
+    1074|       await db.exec(
+    1075|         await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "…
+       |         ^
+    1076|       );
+    1077|       const workspaceId = "10000000-0000-4000-8000-000000000023";
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[20/22]⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-repository.test.ts > Planning campaign organic account references > rolls back campaign, account joins, receipt, and audit together
+Error: ENOENT: no such file or directory, open '/home/micha/dev/fastlane-backend-acceptance-20261115/drizzle/0005_planning.sql'
+ ❯ src/modules/planning/infrastructure/postgres-repository.test.ts:1138:9
+    1136|       await db.exec("SET TIME ZONE 'UTC'");
+    1137|       await db.exec(
+    1138|         await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "…
+       |         ^
+    1139|       );
+    1140|       await db.exec(
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[21/22]⎯
+
+ FAIL  src/modules/planning/infrastructure/postgres-repository.test.ts > Planning brief reads > returns only workspace-owned current briefs in the review queue
+Error: ENOENT: no such file or directory, open '/home/micha/dev/fastlane-backend-acceptance-20261115/drizzle/0005_planning.sql'
+ ❯ applyPlanningSchema src/modules/planning/infrastructure/postgres-repository.test.ts:19:5
+     17|   await db.exec("SET TIME ZONE 'UTC'");
+     18|   await db.exec(
+     19|     await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8…
+       |     ^
+     20|   );
+     21|   await db.exec(`
+ ❯ src/modules/planning/infrastructure/postgres-repository.test.ts:1214:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[22/22]⎯
+
+
+ Test Files  3 failed | 2 passed (5)
+      Tests  21 failed | 16 passed | 1 skipped (38)
+   Start at  14:20:30
+   Duration  4.97s (transform 433ms, setup 0ms, import 875ms, tests 2.86s, environment 0ms)
+

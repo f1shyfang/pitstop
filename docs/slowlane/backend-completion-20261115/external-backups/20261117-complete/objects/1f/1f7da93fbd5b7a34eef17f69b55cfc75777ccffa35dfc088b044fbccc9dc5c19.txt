@@ -1,0 +1,81 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/admission.native.test.ts:54:18 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    52 │   runtime.db = h.db;
+    53 │   await h.client.unsafe(
+  > 54 │     readFileSync(work + "/contracts/sql/01-original-admission.sql", "utf8"),
+       │                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    55 │   );
+    56 │   vi.stubEnv("APP_ORIGIN", origin);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     52  52 │     runtime.db = h.db;
+     53  53 │     await h.client.unsafe(
+     54     │ - ····readFileSync(work·+·"/contracts/sql/01-original-admission.sql",·"utf8"),
+         54 │ + ····readFileSync(`${work}/contracts/sql/01-original-admission.sql`,·"utf8"),
+     55  55 │     );
+     56  56 │     vi.stubEnv("APP_ORIGIN", origin);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-availability.ts:83:5 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    81 │   );
+    82 │   if (
+  > 83 │     !grant ||
+       │     ^^^^^^^^^
+  > 84 │     grant.state !== "active" ||
+       │     ^^^^^^^^^^^^^^^^^^^^^^^^
+    85 │     grant.policy_hash !== PILOT_POLICY_HASH ||
+    86 │     grant.policy_version !== PILOT_POLICY_VERSION
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+     81  81 │     );
+     82  82 │     if (
+     83     │ - ····!grant·||
+     84     │ - ····grant.state·!==·"active"·||
+         83 │ + ····grant?.state·!==·"active"·||
+     85  84 │       grant.policy_hash !== PILOT_POLICY_HASH ||
+     86  85 │       grant.policy_version !== PILOT_POLICY_VERSION
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-availability.ts:101:5 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+     99 │   );
+    100 │   if (
+  > 101 │     !usage ||
+        │     ^^^^^^^^^
+  > 102 │     usage.totals_state !== "verified" ||
+        │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    103 │     usage.meter_limit !== "100" ||
+    104 │     usage.meter_kind !== "lifetime" ||
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+     99  99 │     );
+    100 100 │     if (
+    101     │ - ····!usage·||
+    102     │ - ····usage.totals_state·!==·"verified"·||
+        101 │ + ····usage?.totals_state·!==·"verified"·||
+    103 102 │       usage.meter_limit !== "100" ||
+    104 103 │       usage.meter_kind !== "lifetime" ||
+  
+
+Skipped 3 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 11 files in 39ms. Fixed 6 files.
+Found 2 warnings.
+Found 1 info.

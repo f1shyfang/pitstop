@@ -1,0 +1,52 @@
+{
+  "scope": "AUTHOR actual invoked original content unknown/cancellation boundaries; real minute/DBdue, no phase/lease/fence/time mutation",
+  "sqlBaseline": "current-eight-table",
+  "exitCode": 0,
+  "seconds": 7.81,
+  "pinnedInputs": 1336,
+  "changed": [],
+  "observed": {
+    "unused-cancel": {
+      "namespace": "research_foundation_3529cf17369c43eabe3115c088faced8",
+      "mutationHttp": 0,
+      "facts": {
+        "operation": {
+          "id": "7ca4b7f2-a73f-4bc5-ae8a-9ac2439f8df6",
+          "version": "2",
+          "state": "cancelled",
+          "provider_operation_id": null,
+          "remote_id": null,
+          "final_outcome_id": "fdd7f0c6-94c9-457e-a462-d4c6845b3a32"
+        },
+        "phases": [],
+        "outcomes": [
+          {
+            "kind": "cancelled",
+            "reason": "cancelled_before_content"
+          }
+        ],
+        "usage": {
+          "used": "0",
+          "held": "0"
+        },
+        "retention": {
+          "released_at": "2026-11-17 12:58:56.338573+11"
+        }
+      }
+    }
+  },
+  "testPattern": "N2 genuine unused cancellation",
+  "probeSha256": "2c373dd7d7909e5f63173f7b35c25846b1eb6872c28fcd372ec5d7237bfe4816",
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "env",
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n2/vitest.config.mjs"
+  ]
+}

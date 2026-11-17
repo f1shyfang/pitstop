@@ -1,0 +1,6 @@
+{
+  "status": "PASS_EXACT_MAIN_ANCHORS_STATIC_ONLY_NO_NATIVE",
+  "actualMainSha256": "ae2ae5754eb8e1e571d008c36a56e85071f3e6dafc7d83aa1de612b34106ebd6",
+  "getterHookAndAfterObservationSchedulingHook": true,
+  "unrelatedSourceUntouched": true
+}

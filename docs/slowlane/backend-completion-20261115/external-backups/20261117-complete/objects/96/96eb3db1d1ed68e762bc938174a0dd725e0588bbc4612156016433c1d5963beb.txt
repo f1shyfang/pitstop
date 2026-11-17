@@ -1,0 +1,97 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts:74:56 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    72 │   expect(Object.isFrozen(one.original)).toBe(true);
+    73 │   expect(() =>
+  > 74 │     client.prepare(cap, capabilities, o, { ...p, text: p.text + "changed" }, b),
+       │                                                        ^^^^^^^^^^^^^^^^^^
+    75 │   ).toThrow();
+    76 │ });
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     72  72 │     expect(Object.isFrozen(one.original)).toBe(true);
+     73  73 │     expect(() =>
+     74     │ - ····client.prepare(cap,·capabilities,·o,·{·...p,·text:·p.text·+·"changed"·},·b),
+         74 │ + ····client.prepare(cap,·capabilities,·o,·{·...p,·text:·`${p.text}changed`·},·b),
+     75  75 │     ).toThrow();
+     76  76 │   });
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts:85:11 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    83 │   expect(server.counts.executions).toBe(0);
+    84 │   const execute = () =>
+  > 85 │     fetch(server.endpoint + "/v1/relay/requests", {
+       │           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    86 │       method: "POST",
+    87 │       headers: {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     83  83 │     expect(server.counts.executions).toBe(0);
+     84  84 │     const execute = () =>
+     85     │ - ····fetch(server.endpoint·+·"/v1/relay/requests",·{
+         85 │ + ····fetch(`${server.endpoint}/v1/relay/requests`,·{
+     86  86 │         method: "POST",
+     87  87 │         headers: {
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/test-support/controlled-gateway.ts:20:7 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    18 │   return new Promise<number>((resolve, reject) => {
+    19 │     const child = spawn(
+  > 20 │       base + "/planning-tokenizer-tools/bin/python",
+       │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    21 │       [
+    22 │         base +
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     18  18 │     return new Promise<number>((resolve, reject) => {
+     19  19 │       const child = spawn(
+     20     │ - ······base·+·"/planning-tokenizer-tools/bin/python",
+         20 │ + ······`${base}/planning-tokenizer-tools/bin/python`,
+     21  21 │         [
+     22  22 │           base +
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/test-support/controlled-gateway.ts:32:31 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    30 │           PYTHONUTF8: "1",
+    31 │           PYTHONNOUSERSITE: "1",
+  > 32 │           TIKTOKEN_CACHE_DIR: base + "/planning-tokenizer-cache",
+       │                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    33 │         },
+    34 │       },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     30  30 │             PYTHONUTF8: "1",
+     31  31 │             PYTHONNOUSERSITE: "1",
+     32     │ - ··········TIKTOKEN_CACHE_DIR:·base·+·"/planning-tokenizer-cache",
+         32 │ + ··········TIKTOKEN_CACHE_DIR:·`${base}/planning-tokenizer-cache`,
+     33  33 │           },
+     34  34 │         },
+  
+
+Skipped 8 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 9 files in 13ms. Fixed 3 files.
+Found 4 infos.

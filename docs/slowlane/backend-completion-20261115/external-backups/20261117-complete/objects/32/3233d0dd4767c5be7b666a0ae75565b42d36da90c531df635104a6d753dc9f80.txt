@@ -1,0 +1,129 @@
+diff --git a/.cursor/skills/verify-slowlane/scripts/produce-ready-video.mjs b/.cursor/skills/verify-slowlane/scripts/produce-ready-video.mjs
+index 625bd823..89c81acf 100644
+--- a/.cursor/skills/verify-slowlane/scripts/produce-ready-video.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/produce-ready-video.mjs
+@@ -1,10 +1,81 @@
+ import { spawnSync } from "node:child_process";
+ import { createHash, randomUUID } from "node:crypto";
+-import { writeFile } from "node:fs/promises";
++import { readFile, realpath, writeFile } from "node:fs/promises";
++import { createRequire } from "node:module";
+ import path from "node:path";
+ import { Readable } from "node:stream";
+ import { pathToFileURL } from "node:url";
+ 
++
++async function subscriptionDiagnostic(input) {
++  if (!input.subscriptionDiagnostic) return null;
++  const { manifestPath, outputPath } = input.subscriptionDiagnostic;
++  const manifestReal = await realpath(manifestPath);
++  const manifest = JSON.parse(await readFile(manifestReal, "utf8"));
++  if (manifest.cleaned || manifest.controlled_meta_transport?.enabled !== true ||
++      manifest.controlled_meta_transport.forbids_publication !== true ||
++      manifest.publishing_factory_scope?.worker_started !== false ||
++      outputPath !== path.join(path.dirname(manifestReal), "producer-paid-quote-diagnostic.json"))
++    throw Error("Controlled producer subscription diagnostic is outside its attested run.");
++  const appRequire = createRequire(path.join(input.root, "apps/web/package.json"));
++  const { PgDialect } = await import(pathToFileURL(appRequire.resolve("drizzle-orm/pg-core")));
++  const dialect = new PgDialect();
++  const date = (value) => {
++    const parsed = value instanceof Date ? value.getTime() : typeof value === "string" ? Date.parse(value) : NaN;
++    return { type: typeof value, tag: Object.prototype.toString.call(value),
++      raw: value instanceof Date ? String(value) : typeof value === "string" || value === null ? value : null,
++      parsedMs: Number.isFinite(parsed) ? parsed : null };
++  };
++  return (tx, statement) => {
++    const original = tx.execute;
++    const descriptor = Object.getOwnPropertyDescriptor(tx, "execute");
++    const reads = [];
++    let observerFailures = 0;
++    tx.execute = function (...args) {
++      const startedAtMs = Date.now(), startedPhysicalMs = performance.now();
++      return Reflect.apply(original, this, args).then((result) => {
++        const returnedAtMs = Date.now(), returnedPhysicalMs = performance.now();
++        try {
++          const text = dialect.sqlToQuery(args[0]).sql.toLowerCase();
++          if (text.includes("join billing_subscriptions") && text.includes("paid_period_start")) {
++            const rows = Array.isArray(result) ? result : result?.rows;
++            if (reads.length < 4) reads.push({ startedAtMs, startedPhysicalMs, returnedAtMs, returnedPhysicalMs,
++              rowCount: Array.isArray(rows) ? rows.length : null,
++              rows: Array.isArray(rows) ? rows.slice(0, 2).map((row) => ({
++                accountState: row.account_state, financialHold: row.financial_hold, status: row.status,
++                approvedByPresent: Boolean(row.approved_by), catalogVersion: row.catalog_version,
++                paidPeriodStart: date(row.paid_period_start), paidPeriodEnd: date(row.paid_period_end),
++                approvedAt: date(row.approved_at), enabledAt: date(row.enabled_at),
++              })) : [] });
++          }
++        } catch { observerFailures++; }
++        return result;
++      });
++    };
++    return {
++      async failure(error) {
++        const caughtAtMs = Date.now(), caughtPhysicalMs = performance.now();
++        let databaseClock = null, databaseClockFailed = false;
++        try {
++          const result = await Reflect.apply(original, tx, [statement(
++            "SELECT clock_timestamp()::text AS db_now,current_timestamp::text AS transaction_now,(extract(epoch FROM clock_timestamp())*1000)::text AS db_epoch_ms", [])]);
++          const rows = Array.isArray(result) ? result : result?.rows;
++          const row = rows?.[0];
++          if (row) databaseClock = {dbNow:row.db_now,transactionNow:row.transaction_now,dbEpochMs:row.db_epoch_ms};
++        } catch { databaseClockFailed = true; }
++        const payload = {protocol:"controlled_producer_subscription_diagnostic_v1",workspaceId:input.workspaceId,
++          manifestPath:manifestReal,subscriptionReads:reads,observerFailures,caughtAtMs,caughtPhysicalMs,
++          recordedAtMs:Date.now(),recordedPhysicalMs:performance.now(),databaseClock,databaseClockFailed,
++          error:{name:error instanceof Error ? error.name : "unknown",paidSubscriptionGate:error instanceof Error && error.message === "A current approved paid subscription is required to quote generation"},
++          qualification:"Same AppTx and unmodified original SELECT results. No extra await/query between observing the returned subscription and its eligibility gate. DB clock read occurs only after the original error. No timestamp writes or eligibility changes."};
++        try { await writeFile(outputPath,JSON.stringify(payload,null,2)+"\n",{mode:0o600,flag:"wx"}); }
++        catch { console.error("Controlled producer subscription diagnostic could not be persisted."); }
++      },
++      restore() { if (descriptor) Object.defineProperty(tx,"execute",descriptor); else delete tx.execute; },
++    };
++  };
++}
++
+ /** Controlled external producer setup, not a browser generation acceptance test. */
+ export async function produceReadyVideo(input) {
+   const {
+@@ -92,7 +163,10 @@ export async function produceReadyVideo(input) {
+     billing,
+     outputAdmission: terminal.admission,
+   });
++  const diagnoseSubscription = await subscriptionDiagnostic(input);
+   const quote = await database.transaction(async (tx) => {
++    const observer = diagnoseSubscription?.(tx, creativeSqlStatement);
++    try {
+     await tx.execute(
+       creativeSqlStatement(
+         "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ",
+@@ -118,10 +192,14 @@ export async function produceReadyVideo(input) {
+         sets: [],
+       },
+     });
+-    return service.persistQuote(
++    return await service.persistQuote(
+       creative,
+       await service.issueQuote(prepared, creative),
+     );
++    } catch (error) {
++      if (observer) await observer.failure(error);
++      throw error;
++    } finally { observer?.restore(); }
+   });
+   if ("preparationError" in quote)
+     throw Error("Controlled producer quote preparation failed.");
+diff --git a/.cursor/skills/verify-slowlane/scripts/seed-producer-fixtures.mjs b/.cursor/skills/verify-slowlane/scripts/seed-producer-fixtures.mjs
+index dc8a45e6..8ae71822 100755
+--- a/.cursor/skills/verify-slowlane/scripts/seed-producer-fixtures.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/seed-producer-fixtures.mjs
+@@ -584,6 +584,10 @@ async function seedFixtures(run, workspaceId) {
+     bytes,
+     filepath: mediaPath,
+     objectManifestPath: path.join(scratch, "producer-r2-objects.json"),
++    ...(controlledInstagram ? { subscriptionDiagnostic: {
++      manifestPath,
++      outputPath: path.join(path.dirname(manifestPath), "producer-paid-quote-diagnostic.json"),
++    } } : {}),
+   });
+   const { object } = production;
+   const generationJobId = production.jobId;

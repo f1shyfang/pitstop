@@ -1,0 +1,15 @@
+{
+  "auditedAt": "2026-11-17T02:05:53.473Z",
+  "status": "PASS",
+  "scope": "Read-only separately verified owned native allocation; all research_foundation fixture namespaces absent; no DROP, terminate or restart performed",
+  "identity": {
+    "name": "test_backend_publishing25_20261116",
+    "oid": "561039",
+    "role": "micha",
+    "address": "127.0.0.1",
+    "port": 55493,
+    "version": "170012",
+    "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data"
+  },
+  "namespaceCount": 0
+}

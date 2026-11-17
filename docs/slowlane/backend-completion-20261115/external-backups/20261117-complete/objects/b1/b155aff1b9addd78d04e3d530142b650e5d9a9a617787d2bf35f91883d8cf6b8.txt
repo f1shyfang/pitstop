@@ -1,0 +1,262 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+import {
+  assertPilotRelayPreparationBinding,
+  type PilotRelayPromptMaterial,
+  pilotRelayCapabilityHash,
+  pilotRelayCapabilitySchema,
+  pilotRelayPreparationHash,
+  pilotRelayPreparationSchema,
+  renderPilotRelayPrompt,
+} from "./overlay/apps/web/src/modules/planning/application/pilot-relay-contract";
+
+const vectors = JSON.parse(
+  readFileSync(
+    new URL("./contracts/token-vectors.json", import.meta.url),
+    "utf8",
+  ),
+);
+function fixture() {
+  const vector = vectors.cases[0],
+    now = Date.now();
+  const capabilityPayload = {
+    protocol: "planning_relay_prepared_v1" as const,
+    model: "explicit-controlled-gateway-model",
+    modelVersion: "controlled-fixture-v1",
+    tokenizer: {
+      implementation: "tiktoken" as const,
+      version: "0.12.0" as const,
+      encoding: "o200k_base" as const,
+    },
+    promptFormat: "slowlane-guido-full-prompt-v1" as const,
+    maximumInputTokens: 8192 as const,
+    maximumOutputTokens: 2048 as const,
+    maximumCompletions: 1 as const,
+    preparationExecutesCompletion: false as const,
+    singleUsePreparation: true as const,
+  };
+  const capability = {
+    ...capabilityPayload,
+    capabilityVersion: pilotRelayCapabilityHash(capabilityPayload),
+  };
+  const original = {
+    workspaceId: randomUUID(),
+    requestId: randomUUID(),
+    attemptId: randomUUID(),
+    attemptOrdinal: 1,
+    requestInputHash: "a".repeat(64),
+  };
+  const payload = {
+    protocol: "planning_relay_preparation_v1" as const,
+    preparationId: randomUUID(),
+    original,
+    capabilityVersion: capability.capabilityVersion,
+    model: capability.model,
+    modelVersion: capability.modelVersion,
+    tokenizer: capability.tokenizer,
+    promptFormat: capability.promptFormat,
+    promptSha256: vector.promptSha256,
+    inputTokens: vector.inputTokens,
+    maximumOutputTokens: 2048 as const,
+    maximumCompletions: 1 as const,
+    createdAt: new Date(now - 1).toISOString(),
+    expiresAt: new Date(now + 1000).toISOString(),
+  };
+  return {
+    vector,
+    now,
+    capability,
+    original,
+    preparation: {
+      ...payload,
+      preparationHash: pilotRelayPreparationHash(payload),
+    },
+    deadline: now + 2000,
+  };
+}
+it("owns one complete rendering and matches actual pinned tokenizer input bytes/hash", () => {
+  for (const vector of vectors.cases) {
+    const actual = renderPilotRelayPrompt(vector.material);
+    expect(actual.text).toBe(vector.renderedPrompt);
+    expect(actual.sha256).toBe(vector.promptSha256);
+    expect(actual.bytes).toBe(vector.utf8Bytes);
+  }
+  const material: PilotRelayPromptMaterial = {
+    system: "One answer",
+    history: [{ role: "user", text: "Original history" }],
+    context: [
+      {
+        kind: "brand",
+        sourceId: "server-source",
+        sourceVersion: "1",
+        text: "Original brand",
+      },
+    ],
+    user: "Question",
+  };
+  const before = renderPilotRelayPrompt(material);
+  material.history[0].text = "Changed";
+  material.context[0].text = "Changed";
+  expect(before.text).toContain("Original history");
+  expect(before.text).toContain("Original brand");
+  expect(Object.isFrozen(before)).toBe(true);
+});
+it("accepts supported preparation format as owned immutable data, not execution/financial authority", () => {
+  const f = fixture(),
+    p = assertPilotRelayPreparationBinding(
+      f.preparation,
+      f.original,
+      f.capability,
+      f.vector.promptSha256,
+      f.deadline,
+      f.now,
+    );
+  expect(Object.isFrozen(p)).toBe(true);
+  expect(Object.isFrozen(p.original)).toBe(true);
+  expect(Object.isFrozen(p.tokenizer)).toBe(true);
+  f.preparation.original.requestId = randomUUID();
+  expect(p.original.requestId).not.toBe(f.preparation.original.requestId);
+});
+it.each(["workspaceId", "requestId", "attemptId", "requestInputHash"] as const)(
+  "rejects a changed original %s despite recomputed payload hash",
+  (key) => {
+    const f = fixture();
+    const original = {
+      ...f.original,
+      [key]: key === "requestInputHash" ? "b".repeat(64) : randomUUID(),
+    };
+    expect(() =>
+      assertPilotRelayPreparationBinding(
+        f.preparation,
+        original,
+        f.capability,
+        f.vector.promptSha256,
+        f.deadline,
+        f.now,
+      ),
+    ).toThrow("binding_mismatch");
+  },
+);
+it.each([
+  "model",
+  "modelVersion",
+  "promptSha256",
+  "capabilityVersion",
+] as const)("rejects changed %s binding", (key) => {
+  const f = fixture();
+  const payload = {
+    ...f.preparation,
+    [key]:
+      key.endsWith("Sha256") || key === "capabilityVersion"
+        ? "b".repeat(64)
+        : "different",
+  };
+  payload.preparationHash = pilotRelayPreparationHash(
+    (({ preparationHash: _, ...rest }) => rest)(payload),
+  );
+  expect(() =>
+    assertPilotRelayPreparationBinding(
+      payload,
+      f.original,
+      f.capability,
+      f.vector.promptSha256,
+      f.deadline,
+      f.now,
+    ),
+  ).toThrow("binding_mismatch");
+});
+it.each([
+  { maximumCompletions: 2 },
+  { maximumOutputTokens: 2049 },
+  { maximumInputTokens: 8193 },
+  { preparationExecutesCompletion: true },
+  { singleUsePreparation: false },
+  { protocol: "legacy" },
+  {
+    tokenizer: {
+      implementation: "tiktoken",
+      version: "unknown",
+      encoding: "o200k_base",
+    },
+  },
+])("rejects unsupported gateway capability %j", (change) => {
+  expect(() =>
+    pilotRelayCapabilitySchema.parse({ ...fixture().capability, ...change }),
+  ).toThrow();
+});
+it.each(["unicode", "history-and-context"])(
+  "rejects actual whole-prompt token overflow: %s",
+  (name) => {
+    const vector = vectors.cases.find((x: { name: string }) => x.name === name);
+    expect(vector.inputTokens).toBeGreaterThan(8192);
+    const f = fixture();
+    expect(() =>
+      pilotRelayPreparationSchema.parse({
+        ...f.preparation,
+        promptSha256: vector.promptSha256,
+        inputTokens: vector.inputTokens,
+      }),
+    ).toThrow();
+  },
+);
+it.each([0, -1, 1.5, 8193, Number.NaN, Number.POSITIVE_INFINITY])(
+  "rejects invalid token count %s",
+  (inputTokens) => {
+    expect(() =>
+      pilotRelayPreparationSchema.parse({
+        ...fixture().preparation,
+        inputTokens,
+      }),
+    ).toThrow();
+  },
+);
+it.each(["future-created", "expired", "renewed-deadline"])(
+  "rejects %s original time binding",
+  (mode) => {
+    const f = fixture();
+    const payload = { ...f.preparation };
+    if (mode === "future-created")
+      payload.createdAt = new Date(f.now + 1).toISOString();
+    else
+      payload.expiresAt = new Date(
+        mode === "expired" ? f.now : f.deadline + 1,
+      ).toISOString();
+    payload.preparationHash = pilotRelayPreparationHash(
+      (({ preparationHash: _, ...rest }) => rest)(payload),
+    );
+    expect(() =>
+      assertPilotRelayPreparationBinding(
+        payload,
+        f.original,
+        f.capability,
+        f.vector.promptSha256,
+        f.deadline,
+        f.now,
+      ),
+    ).toThrow("binding_mismatch");
+  },
+);
+it("rejects payload/capability digest mutation", () => {
+  const f = fixture();
+  expect(() =>
+    assertPilotRelayPreparationBinding(
+      { ...f.preparation, preparationHash: "b".repeat(64) },
+      f.original,
+      f.capability,
+      f.vector.promptSha256,
+      f.deadline,
+      f.now,
+    ),
+  ).toThrow("binding_mismatch");
+  expect(() =>
+    assertPilotRelayPreparationBinding(
+      f.preparation,
+      f.original,
+      { ...f.capability, capabilityVersion: "b".repeat(64) },
+      f.vector.promptSha256,
+      f.deadline,
+      f.now,
+    ),
+  ).toThrow("binding_mismatch");
+});

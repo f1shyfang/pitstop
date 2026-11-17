@@ -1,0 +1,1850 @@
+[
+  {
+    "file": "scripts/run-instagram-v3-native.mjs",
+    "module": "node:child_process",
+    "before": "import { spawnSync } from \"node:child_process\";",
+    "after": "/** Explicit native suite only. Actual allocation fixture validates DB identity. */\nimport { spawnSync } from \"node:child_process\";"
+  },
+  {
+    "file": "scripts/run-instagram-v3-native.mjs",
+    "module": "node:path",
+    "before": "import { isAbsolute, join } from \"node:path\";",
+    "after": "import { isAbsolute, join } from \"node:path\";"
+  },
+  {
+    "file": "scripts/run-instagram-v3-native.mjs",
+    "module": "node:url",
+    "before": "import { fileURLToPath } from \"node:url\";",
+    "after": "import { fileURLToPath } from \"node:url\";"
+  },
+  {
+    "file": "src/test/instagram-v3/connect-owned-instagram.ts",
+    "module": "node:crypto",
+    "before": "import { randomUUID } from \"node:crypto\";",
+    "after": "/** Controlled provider HTTP, genuine mounted OAuth/owner/Billing/vault producers. */\nimport { randomUUID } from \"node:crypto\";"
+  },
+  {
+    "file": "src/test/instagram-v3/connect-owned-instagram.ts",
+    "module": "zod",
+    "before": "import { z } from \"zod\";",
+    "after": "import { z } from \"zod\";"
+  },
+  {
+    "file": "src/test/instagram-v3/connect-owned-instagram.ts",
+    "module": "@/app/api/publishing/connections/instagram/callback/route",
+    "before": "import { GET as callback } from \"@/app/api/publishing/connections/instagram/callback/route\";",
+    "after": "import { GET as callback } from \"@/app/api/publishing/connections/instagram/callback/route\";"
+  },
+  {
+    "file": "src/test/instagram-v3/connect-owned-instagram.ts",
+    "module": "@/app/api/publishing/oauth/[workspaceId]/[flowId]/route",
+    "before": "import { GET as candidates } from \"@/app/api/publishing/oauth/[workspaceId]/[flowId]/route\";",
+    "after": "import { GET as candidates } from \"@/app/api/publishing/oauth/[workspaceId]/[flowId]/route\";"
+  },
+  {
+    "file": "src/test/instagram-v3/connect-owned-instagram.ts",
+    "module": "@/app/api/publishing/oauth/[workspaceId]/[flowId]/select/route",
+    "before": "import { POST as select } from \"@/app/api/publishing/oauth/[workspaceId]/[flowId]/select/route\";",
+    "after": "import { POST as select } from \"@/app/api/publishing/oauth/[workspaceId]/[flowId]/select/route\";"
+  },
+  {
+    "file": "src/test/instagram-v3/connect-owned-instagram.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/connection-capacity/route",
+    "before": "import {\n  GET as opening,\n  POST as recover,\n} from \"@/app/api/publishing/workspaces/[workspaceId]/connection-capacity/route\";",
+    "after": "import { GET as opening, POST as recover } from \"@/app/api/publishing/workspaces/[workspaceId]/connection-capacity/route\";"
+  },
+  {
+    "file": "src/test/instagram-v3/connect-owned-instagram.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/connections/[provider]/route",
+    "before": "import { POST as start } from \"@/app/api/publishing/workspaces/[workspaceId]/connections/[provider]/route\";",
+    "after": "import { POST as start } from \"@/app/api/publishing/workspaces/[workspaceId]/connections/[provider]/route\";"
+  },
+  {
+    "file": "src/test/instagram-v3/controlled-r2.ts",
+    "module": "node:crypto",
+    "before": "import { createHash } from \"node:crypto\";",
+    "after": "import { createHash } from \"node:crypto\";"
+  },
+  {
+    "file": "src/test/instagram-v3/controlled-r2.ts",
+    "module": "node:fs/promises",
+    "before": "import { readFile } from \"node:fs/promises\";",
+    "after": "import { readFile } from \"node:fs/promises\";"
+  },
+  {
+    "file": "src/test/instagram-v3/controlled-r2.ts",
+    "module": "node:stream",
+    "before": "import { Readable } from \"node:stream\";",
+    "after": "import { Readable } from \"node:stream\";"
+  },
+  {
+    "file": "src/test/instagram-v3/controlled-r2.ts",
+    "module": "@aws-sdk/client-s3",
+    "before": "import { S3Client } from \"@aws-sdk/client-s3\";",
+    "after": "import { S3Client } from \"@aws-sdk/client-s3\";"
+  },
+  {
+    "file": "src/test/instagram-v3/controlled-r2.ts",
+    "module": "@/modules/creative/infrastructure/media/read-budget",
+    "before": "import type { MediaReadBudget } from \"@/modules/creative/infrastructure/media/read-budget\";",
+    "after": "import type { MediaReadBudget } from \"@/modules/creative/infrastructure/media/read-budget\";"
+  },
+  {
+    "file": "src/test/instagram-v3/controlled-r2.ts",
+    "module": "@/modules/creative/infrastructure/media/s3-private-storage",
+    "before": "import { createS3PrivateMediaStorage } from \"@/modules/creative/infrastructure/media/s3-private-storage\";",
+    "after": "import { createS3PrivateMediaStorage } from \"@/modules/creative/infrastructure/media/s3-private-storage\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-approved-instagram-campaign.ts",
+    "module": "node:crypto",
+    "before": "import { randomUUID } from \"node:crypto\";",
+    "after": "/** EXTERNAL TEST SUPPORT ONLY. Uses mounted, unchanged Brand/Planning commands.\n * Caller binds controlled Clerk and the owned native DB through the existing\n * fixture, and calls this OUTSIDE an AppTx. Each real route owns its normal\n * authorization/transaction/audit/idempotency boundary. No SQL is seeded here.\n */\nimport { randomUUID } from \"node:crypto\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-approved-instagram-campaign.ts",
+    "module": "zod",
+    "before": "import { z } from \"zod\";",
+    "after": "import { z } from \"zod\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-approved-instagram-campaign.ts",
+    "module": "@/app/api/brand/[workspaceId]/profile/route",
+    "before": "import {\n  PATCH as patchBrand,\n  GET as readBrand,\n} from \"@/app/api/brand/[workspaceId]/profile/route\";",
+    "after": "import { PATCH as patchBrand, GET as readBrand } from \"@/app/api/brand/[workspaceId]/profile/route\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-approved-instagram-campaign.ts",
+    "module": "@/lib/auth/actor",
+    "before": "import { type Actor, requireActor } from \"@/lib/auth/actor\";",
+    "after": "import { type Actor, requireActor } from \"@/lib/auth/actor\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-approved-instagram-campaign.ts",
+    "module": "@/modules/brand/presentation/runtime",
+    "before": "import { resetBrandCompositionForTests } from \"@/modules/brand/presentation/runtime\";",
+    "after": "import { resetBrandCompositionForTests } from \"@/modules/brand/presentation/runtime\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-approved-instagram-campaign.ts",
+    "module": "@/modules/planning/infrastructure/identity-runtime",
+    "before": "import { planningIdentityHandler } from \"@/modules/planning/infrastructure/identity-runtime\";",
+    "after": "import { planningIdentityHandler } from \"@/modules/planning/infrastructure/identity-runtime\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "node:child_process",
+    "before": "import { execFile } from \"node:child_process\";",
+    "after": "import { execFile } from \"node:child_process\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "node:crypto",
+    "before": "import { randomUUID } from \"node:crypto\";",
+    "after": "/** TEST ONLY: genuine mounted OAuth/Planning plus real generated-parent/copy/approval producers. No technical, campaign, receipt, snapshot, job or quota-success rows are seeded. Legacy generation-credit prerequisites are explicitly controlled setup, never Publishing entitlement. */\nimport { randomUUID } from \"node:crypto\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "node:fs/promises",
+    "before": "import { mkdir, readFile } from \"node:fs/promises\";",
+    "after": "import { mkdir, readFile } from \"node:fs/promises\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "node:util",
+    "before": "import { promisify } from \"node:util\";",
+    "after": "import { promisify } from \"node:util\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "vitest",
+    "before": "import { expect, vi } from \"vitest\";",
+    "after": "import { expect, vi } from \"vitest\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "@/lib/auth/actor",
+    "before": "import { requireActor } from \"@/lib/auth/actor\";",
+    "after": "import { requireActor } from \"@/lib/auth/actor\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "@/lib/db",
+    "before": "import type { AppTx } from \"@/lib/db\";",
+    "after": "import type { AppTx } from \"@/lib/db\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "@/modules/creative/application/annotations",
+    "before": "import { createAnnotationService } from \"@/modules/creative/application/annotations\";",
+    "after": "import { createAnnotationService } from \"@/modules/creative/application/annotations\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "@/modules/creative/application/creative-service",
+    "before": "import {\n  createCreativeService,\n  hashCreativeInput,\n} from \"@/modules/creative/application/creative-service\";",
+    "after": "import { createCreativeService, hashCreativeInput } from \"@/modules/creative/application/creative-service\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy",
+    "before": "import { createInstagramCopyHandler } from \"@/modules/creative/infrastructure/instagram-copy\";",
+    "after": "import { createInstagramCopyHandler } from \"@/modules/creative/infrastructure/instagram-copy\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-approval",
+    "before": "import { createInstagramCopyApprovalHandlers } from \"@/modules/creative/infrastructure/instagram-copy-approval\";",
+    "after": "import { createInstagramCopyApprovalHandlers } from \"@/modules/creative/infrastructure/instagram-copy-approval\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-budget",
+    "before": "import { createInstagramCopyBudget } from \"@/modules/creative/infrastructure/instagram-copy-budget\";",
+    "after": "import { createInstagramCopyBudget } from \"@/modules/creative/infrastructure/instagram-copy-budget\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-identity",
+    "before": "import { createInstagramCopyIdentity } from \"@/modules/creative/infrastructure/instagram-copy-identity\";",
+    "after": "import { createInstagramCopyIdentity } from \"@/modules/creative/infrastructure/instagram-copy-identity\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "@/modules/creative/infrastructure/instagram-derived-distribution",
+    "before": "import {\n  listInstagramPublishingMediaOptionsInTransaction,\n  loadReadyInstagramCopyInTransaction,\n} from \"@/modules/creative/infrastructure/instagram-derived-distribution\";",
+    "after": "import { listInstagramPublishingMediaOptionsInTransaction, loadReadyInstagramCopyInTransaction } from \"@/modules/creative/infrastructure/instagram-derived-distribution\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "@/modules/creative/infrastructure/postgres-annotation-repository",
+    "before": "import { postgresAnnotationRepository } from \"@/modules/creative/infrastructure/postgres-annotation-repository\";",
+    "after": "import { postgresAnnotationRepository } from \"@/modules/creative/infrastructure/postgres-annotation-repository\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "@/modules/creative/infrastructure/postgres-creative-repository",
+    "before": "import { createPostgresCreativeRepository } from \"@/modules/creative/infrastructure/postgres-creative-repository\";",
+    "after": "import { createPostgresCreativeRepository } from \"@/modules/creative/infrastructure/postgres-creative-repository\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture",
+    "before": "import type { ResearchFixture } from \"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture\";",
+    "after": "import type { ResearchFixture } from \"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "@/modules/publishing/application/ports",
+    "before": "import type { PublishingOwnerContext } from \"@/modules/publishing/application/ports\";",
+    "after": "import type { PublishingOwnerContext } from \"@/modules/publishing/application/ports\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "@/modules/publishing/composition",
+    "before": "import { listPlanningOrganicAccountsInTransaction } from \"@/modules/publishing/composition\";",
+    "after": "import { listPlanningOrganicAccountsInTransaction } from \"@/modules/publishing/composition\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "./connect-owned-instagram",
+    "before": "import {\n  connectOwnedInstagram,\n  controlledInstagramGraph,\n} from \"./connect-owned-instagram\";",
+    "after": "import { connectOwnedInstagram, controlledInstagramGraph } from \"./connect-owned-instagram\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "./controlled-r2",
+    "before": "import { createControlledInstagramR2 } from \"./controlled-r2\";",
+    "after": "import { createControlledInstagramR2 } from \"./controlled-r2\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "./create-approved-instagram-campaign",
+    "before": "import { createApprovedInstagramCampaign } from \"./create-approved-instagram-campaign\";",
+    "after": "import { createApprovedInstagramCampaign } from \"./create-approved-instagram-campaign\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "./native-environment",
+    "before": "import {\n  createNativeArtifactRoot,\n  nativeRepositoryRoot,\n} from \"./native-environment\";",
+    "after": "import { createNativeArtifactRoot, nativeRepositoryRoot } from \"./native-environment\";"
+  },
+  {
+    "file": "src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "module": "./produce-generated-parent.mjs",
+    "before": "import { produceReadyVideo } from \"./produce-generated-parent.mjs\";",
+    "after": "import { produceReadyVideo } from \"./produce-generated-parent.mjs\";"
+  },
+  {
+    "file": "src/test/instagram-v3/native-environment.ts",
+    "module": "node:crypto",
+    "before": "import { createHash } from \"node:crypto\";",
+    "after": "/** TEST ONLY: owned local artifacts and genuine registered native fixture. */\nimport { createHash } from \"node:crypto\";"
+  },
+  {
+    "file": "src/test/instagram-v3/native-environment.ts",
+    "module": "node:fs",
+    "before": "import { mkdirSync } from \"node:fs\";",
+    "after": "import { mkdirSync } from \"node:fs\";"
+  },
+  {
+    "file": "src/test/instagram-v3/native-environment.ts",
+    "module": "node:fs/promises",
+    "before": "import { mkdtemp, readFile, rm } from \"node:fs/promises\";",
+    "after": "import { mkdtemp, readFile, rm } from \"node:fs/promises\";"
+  },
+  {
+    "file": "src/test/instagram-v3/native-environment.ts",
+    "module": "node:os",
+    "before": "import { tmpdir } from \"node:os\";",
+    "after": "import { tmpdir } from \"node:os\";"
+  },
+  {
+    "file": "src/test/instagram-v3/native-environment.ts",
+    "module": "node:path",
+    "before": "import { basename, isAbsolute, join, resolve } from \"node:path\";",
+    "after": "import { basename, isAbsolute, join, resolve } from \"node:path\";"
+  },
+  {
+    "file": "src/test/instagram-v3/native-environment.ts",
+    "module": "node:url",
+    "before": "import { fileURLToPath } from \"node:url\";",
+    "after": "import { fileURLToPath } from \"node:url\";"
+  },
+  {
+    "file": "src/test/instagram-v3/native-environment.ts",
+    "module": "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture",
+    "before": "import { openResearchFixture } from \"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture\";",
+    "after": "import { openResearchFixture } from \"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture\";"
+  },
+  {
+    "file": "src/test/instagram-v3/produce-generated-parent.mjs",
+    "module": "node:child_process",
+    "before": "import { spawnSync } from \"node:child_process\";",
+    "after": "import { spawnSync } from \"node:child_process\";"
+  },
+  {
+    "file": "src/test/instagram-v3/produce-generated-parent.mjs",
+    "module": "node:crypto",
+    "before": "import { createHash, randomUUID } from \"node:crypto\";",
+    "after": "import { createHash, randomUUID } from \"node:crypto\";"
+  },
+  {
+    "file": "src/test/instagram-v3/produce-generated-parent.mjs",
+    "module": "node:fs/promises",
+    "before": "import { writeFile } from \"node:fs/promises\";",
+    "after": "import { writeFile } from \"node:fs/promises\";"
+  },
+  {
+    "file": "src/test/instagram-v3/produce-generated-parent.mjs",
+    "module": "node:stream",
+    "before": "import { Readable } from \"node:stream\";",
+    "after": "import { Readable } from \"node:stream\";"
+  },
+  {
+    "file": "src/test/instagram-v3/produce-generated-parent.mjs",
+    "module": "node:url",
+    "before": "import { pathToFileURL } from \"node:url\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "node:child_process",
+    "before": "import { execFile } from \"node:child_process\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "node:crypto",
+    "before": "import { randomBytes, randomUUID } from \"node:crypto\";",
+    "after": "import { randomBytes, randomUUID } from \"node:crypto\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "node:fs",
+    "before": "import { writeFileSync as saveRaceEvidence } from \"node:fs\";",
+    "after": "import { writeFileSync as saveRaceEvidence } from \"node:fs\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "node:fs/promises",
+    "before": "import { mkdir, readFile } from \"node:fs/promises\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "node:util",
+    "before": "import { promisify } from \"node:util\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "vitest",
+    "before": "import { afterEach, beforeEach, describe, expect, it, vi } from \"vitest\";",
+    "after": "import { afterEach, beforeEach, describe, expect, it, vi } from \"vitest\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "@/app/api/creative/provider-media/route",
+    "before": "import { GET as providerMediaRoute } from \"@/app/api/creative/provider-media/route\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "@/app/api/internal/jobs/publishing/run/route",
+    "before": "import { POST as workerRoute } from \"@/app/api/internal/jobs/publishing/run/route\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route",
+    "before": "import { POST as confirmRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route\";",
+    "after": "import { POST as confirmRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/review/route",
+    "before": "import { POST as reviewRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/review/route\";",
+    "after": "import { POST as reviewRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/review/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "@/lib/db",
+    "before": "import type { AppDb, AppTx } from \"@/lib/db\";",
+    "after": "import type { AppDb } from \"@/lib/db\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "@/modules/publishing/application/ports",
+    "before": "import type { PublishingOwnerContext } from \"@/modules/publishing/application/ports\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "@/modules/publishing/composition",
+    "before": "import { listPlanningOrganicAccountsInTransaction } from \"@/modules/publishing/composition\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "../../src/test/instagram-v3/connect-owned-instagram",
+    "before": "import {\n  connectOwnedInstagram,\n  controlledInstagramGraph,\n} from \"../../src/test/instagram-v3/connect-owned-instagram\";",
+    "after": "import { controlledInstagramGraph } from \"../../src/test/instagram-v3/connect-owned-instagram\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "../../src/test/instagram-v3/create-approved-instagram-campaign",
+    "before": "import { createApprovedInstagramCampaign } from \"../../src/test/instagram-v3/create-approved-instagram-campaign\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "../../src/test/instagram-v3/create-genuine-instagram-review",
+    "before": "import { createGenuineInstagramReviewFixture } from \"../../src/test/instagram-v3/create-genuine-instagram-review\";",
+    "after": "import { createGenuineInstagramReviewFixture } from \"../../src/test/instagram-v3/create-genuine-instagram-review\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "../../src/test/instagram-v3/native-environment",
+    "before": "import {\n  cleanupNativeArtifacts,\n  createNativeArtifactRoot,\n  nativeEvidenceDirectory,\n  nativeEvidencePath,\n  nativeRepositoryRoot,\n  openRegisteredInstagramFixture,\n} from \"../../src/test/instagram-v3/native-environment\";",
+    "after": "import { cleanupNativeArtifacts, createNativeArtifactRoot, nativeEvidenceDirectory, nativeRepositoryRoot, openRegisteredInstagramFixture } from \"../../src/test/instagram-v3/native-environment\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "@/lib/auth/actor",
+    "before": "import { requireActor } from \"@/lib/auth/actor\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "@/modules/creative/application/annotations",
+    "before": "import { createAnnotationService } from \"@/modules/creative/application/annotations\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "@/modules/creative/application/creative-service",
+    "before": "import {\n  createCreativeService,\n  hashCreativeInput,\n} from \"@/modules/creative/application/creative-service\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy",
+    "before": "import { createInstagramCopyHandler } from \"@/modules/creative/infrastructure/instagram-copy\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-approval",
+    "before": "import { createInstagramCopyApprovalHandlers } from \"@/modules/creative/infrastructure/instagram-copy-approval\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-budget",
+    "before": "import { createInstagramCopyBudget } from \"@/modules/creative/infrastructure/instagram-copy-budget\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-identity",
+    "before": "import { createInstagramCopyIdentity } from \"@/modules/creative/infrastructure/instagram-copy-identity\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-derived-distribution",
+    "before": "import {\n  listInstagramPublishingMediaOptionsInTransaction,\n  loadReadyInstagramCopyInTransaction,\n} from \"@/modules/creative/infrastructure/instagram-derived-distribution\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "@/modules/creative/infrastructure/postgres-annotation-repository",
+    "before": "import { postgresAnnotationRepository } from \"@/modules/creative/infrastructure/postgres-annotation-repository\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "@/modules/creative/infrastructure/postgres-creative-repository",
+    "before": "import { createPostgresCreativeRepository } from \"@/modules/creative/infrastructure/postgres-creative-repository\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture",
+    "before": "import { type ResearchFixture } from \"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture\";",
+    "after": "import { type ResearchFixture } from \"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "../../src/test/instagram-v3/controlled-r2",
+    "before": "import { createControlledInstagramR2 } from \"../../src/test/instagram-v3/controlled-r2\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/fifty-boundary.native.ts",
+    "module": "../../src/test/instagram-v3/produce-generated-parent.mjs",
+    "before": "import { produceReadyVideo } from \"../../src/test/instagram-v3/produce-generated-parent.mjs\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "node:child_process",
+    "before": "import { execFile } from \"node:child_process\";",
+    "after": "import { execFile } from \"node:child_process\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "node:crypto",
+    "before": "import { randomBytes, randomUUID } from \"node:crypto\";",
+    "after": "import { randomBytes, randomUUID } from \"node:crypto\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "node:fs/promises",
+    "before": "import { mkdir, readFile } from \"node:fs/promises\";",
+    "after": "import { mkdir, readFile } from \"node:fs/promises\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "node:util",
+    "before": "import { promisify } from \"node:util\";",
+    "after": "import { promisify } from \"node:util\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "vitest",
+    "before": "import { afterEach, beforeEach, describe, expect, it, vi } from \"vitest\";",
+    "after": "import { afterEach, beforeEach, describe, expect, it, vi } from \"vitest\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/app/api/creative/provider-media/route",
+    "before": "import { GET as providerMediaRoute } from \"@/app/api/creative/provider-media/route\";",
+    "after": "import { GET as providerMediaRoute } from \"@/app/api/creative/provider-media/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/app/api/internal/jobs/publishing/run/route",
+    "before": "import { POST as workerRoute } from \"@/app/api/internal/jobs/publishing/run/route\";",
+    "after": "import { POST as workerRoute } from \"@/app/api/internal/jobs/publishing/run/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/delivery/route",
+    "before": "import { GET as deliveryReadRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/delivery/route\";",
+    "after": "import { GET as deliveryReadRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/delivery/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/editor/route",
+    "before": "import { GET as editorReadRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/editor/route\";",
+    "after": "import { GET as editorReadRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/editor/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/instagram-evidence/route",
+    "before": "import { GET as instagramEvidenceRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/instagram-evidence/route\";",
+    "after": "import { GET as instagramEvidenceRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/instagram-evidence/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route",
+    "before": "import { POST as confirmRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route\";",
+    "after": "import { POST as confirmRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/review/route",
+    "before": "import { POST as reviewRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/review/route\";",
+    "after": "import { POST as reviewRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/review/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/lib/db",
+    "before": "import type { AppDb, AppTx } from \"@/lib/db\";",
+    "after": "import type { AppDb, AppTx } from \"@/lib/db\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/modules/publishing/application/ports",
+    "before": "import type { PublishingOwnerContext } from \"@/modules/publishing/application/ports\";",
+    "after": "import type { PublishingOwnerContext } from \"@/modules/publishing/application/ports\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/modules/publishing/composition",
+    "before": "import { listPlanningOrganicAccountsInTransaction } from \"@/modules/publishing/composition\";",
+    "after": "import { listPlanningOrganicAccountsInTransaction } from \"@/modules/publishing/composition\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "../../src/test/instagram-v3/connect-owned-instagram",
+    "before": "import {\n  connectOwnedInstagram,\n  controlledInstagramGraph,\n} from \"../../src/test/instagram-v3/connect-owned-instagram\";",
+    "after": "import { connectOwnedInstagram, controlledInstagramGraph } from \"../../src/test/instagram-v3/connect-owned-instagram\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "../../src/test/instagram-v3/create-approved-instagram-campaign",
+    "before": "import { createApprovedInstagramCampaign } from \"../../src/test/instagram-v3/create-approved-instagram-campaign\";",
+    "after": "import { createApprovedInstagramCampaign } from \"../../src/test/instagram-v3/create-approved-instagram-campaign\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "../../src/test/instagram-v3/native-environment",
+    "before": "import {\n  cleanupNativeArtifacts,\n  createNativeArtifactRoot,\n  nativeEvidenceDirectory,\n  nativeEvidencePath,\n  nativeRepositoryRoot,\n  openRegisteredInstagramFixture,\n} from \"../../src/test/instagram-v3/native-environment\";",
+    "after": "import { cleanupNativeArtifacts, createNativeArtifactRoot, nativeEvidenceDirectory, nativeRepositoryRoot, openRegisteredInstagramFixture } from \"../../src/test/instagram-v3/native-environment\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/lib/auth/actor",
+    "before": "import { requireActor } from \"@/lib/auth/actor\";",
+    "after": "import { requireActor } from \"@/lib/auth/actor\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/modules/creative/application/annotations",
+    "before": "import { createAnnotationService } from \"@/modules/creative/application/annotations\";",
+    "after": "import { createAnnotationService } from \"@/modules/creative/application/annotations\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/modules/creative/application/creative-service",
+    "before": "import {\n  createCreativeService,\n  hashCreativeInput,\n} from \"@/modules/creative/application/creative-service\";",
+    "after": "import { createCreativeService, hashCreativeInput } from \"@/modules/creative/application/creative-service\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy",
+    "before": "import { createInstagramCopyHandler } from \"@/modules/creative/infrastructure/instagram-copy\";",
+    "after": "import { createInstagramCopyHandler } from \"@/modules/creative/infrastructure/instagram-copy\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-approval",
+    "before": "import { createInstagramCopyApprovalHandlers } from \"@/modules/creative/infrastructure/instagram-copy-approval\";",
+    "after": "import { createInstagramCopyApprovalHandlers } from \"@/modules/creative/infrastructure/instagram-copy-approval\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-budget",
+    "before": "import { createInstagramCopyBudget } from \"@/modules/creative/infrastructure/instagram-copy-budget\";",
+    "after": "import { createInstagramCopyBudget } from \"@/modules/creative/infrastructure/instagram-copy-budget\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-identity",
+    "before": "import { createInstagramCopyIdentity } from \"@/modules/creative/infrastructure/instagram-copy-identity\";",
+    "after": "import { createInstagramCopyIdentity } from \"@/modules/creative/infrastructure/instagram-copy-identity\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-derived-distribution",
+    "before": "import {\n  listInstagramPublishingMediaOptionsInTransaction,\n  loadReadyInstagramCopyInTransaction,\n} from \"@/modules/creative/infrastructure/instagram-derived-distribution\";",
+    "after": "import { listInstagramPublishingMediaOptionsInTransaction, loadReadyInstagramCopyInTransaction } from \"@/modules/creative/infrastructure/instagram-derived-distribution\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/modules/creative/infrastructure/postgres-annotation-repository",
+    "before": "import { postgresAnnotationRepository } from \"@/modules/creative/infrastructure/postgres-annotation-repository\";",
+    "after": "import { postgresAnnotationRepository } from \"@/modules/creative/infrastructure/postgres-annotation-repository\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/modules/creative/infrastructure/postgres-creative-repository",
+    "before": "import { createPostgresCreativeRepository } from \"@/modules/creative/infrastructure/postgres-creative-repository\";",
+    "after": "import { createPostgresCreativeRepository } from \"@/modules/creative/infrastructure/postgres-creative-repository\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture",
+    "before": "import { type ResearchFixture } from \"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture\";",
+    "after": "import { type ResearchFixture } from \"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "../../src/test/instagram-v3/controlled-r2",
+    "before": "import { createControlledInstagramR2 } from \"../../src/test/instagram-v3/controlled-r2\";",
+    "after": "import { createControlledInstagramR2 } from \"../../src/test/instagram-v3/controlled-r2\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/full-read.native.ts",
+    "module": "../../src/test/instagram-v3/produce-generated-parent.mjs",
+    "before": "import { produceReadyVideo } from \"../../src/test/instagram-v3/produce-generated-parent.mjs\";",
+    "after": "import { produceReadyVideo } from \"../../src/test/instagram-v3/produce-generated-parent.mjs\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "node:child_process",
+    "before": "import { execFile } from \"node:child_process\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "node:crypto",
+    "before": "import { randomBytes, randomUUID } from \"node:crypto\";",
+    "after": "import { randomBytes, randomUUID } from \"node:crypto\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "node:fs",
+    "before": "import { writeFileSync as saveN2Evidence } from \"node:fs\";",
+    "after": "import { writeFileSync as saveN2Evidence } from \"node:fs\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "node:fs/promises",
+    "before": "import { mkdir, readFile } from \"node:fs/promises\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "node:util",
+    "before": "import { promisify } from \"node:util\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "vitest",
+    "before": "import { afterEach, beforeEach, describe, expect, it, vi } from \"vitest\";",
+    "after": "import { afterEach, beforeEach, describe, expect, it, vi } from \"vitest\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/app/api/creative/provider-media/route",
+    "before": "import { GET as providerMediaRoute } from \"@/app/api/creative/provider-media/route\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/app/api/internal/jobs/publishing/run/route",
+    "before": "import { POST as workerRoute } from \"@/app/api/internal/jobs/publishing/run/route\";",
+    "after": "import { POST as workerRoute } from \"@/app/api/internal/jobs/publishing/run/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/delivery/route",
+    "before": "import { GET as deliveryN3Route } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/delivery/route\";",
+    "after": "import { GET as deliveryN3Route } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/delivery/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/recheck/route",
+    "before": "import { POST as recheckN2Route } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/recheck/route\";",
+    "after": "import { POST as recheckN2Route } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/recheck/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/cancel/route",
+    "before": "import { POST as cancelN2Route } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/cancel/route\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route",
+    "before": "import { POST as confirmRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route\";",
+    "after": "import { POST as confirmRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/review/route",
+    "before": "import { POST as reviewRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/review/route\";",
+    "after": "import { POST as reviewRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/review/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/lib/db",
+    "before": "import type { AppDb, AppTx } from \"@/lib/db\";",
+    "after": "import type { AppDb } from \"@/lib/db\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/modules/identity/application/workspaces",
+    "before": "import {\n  removeMemberWithDb as removeN3Member,\n  transferOwnershipWithDb as transferN3Ownership,\n} from \"@/modules/identity/application/workspaces\";",
+    "after": "import { removeMemberWithDb as removeN3Member, transferOwnershipWithDb as transferN3Ownership } from \"@/modules/identity/application/workspaces\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/modules/publishing/application/ports",
+    "before": "import type { PublishingOwnerContext } from \"@/modules/publishing/application/ports\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/modules/publishing/composition",
+    "before": "import { listPlanningOrganicAccountsInTransaction } from \"@/modules/publishing/composition\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "../../src/test/instagram-v3/connect-owned-instagram",
+    "before": "import {\n  connectOwnedInstagram,\n  controlledInstagramGraph,\n} from \"../../src/test/instagram-v3/connect-owned-instagram\";",
+    "after": "import { controlledInstagramGraph } from \"../../src/test/instagram-v3/connect-owned-instagram\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "../../src/test/instagram-v3/create-approved-instagram-campaign",
+    "before": "import { createApprovedInstagramCampaign } from \"../../src/test/instagram-v3/create-approved-instagram-campaign\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "../../src/test/instagram-v3/create-genuine-instagram-review",
+    "before": "import { createGenuineInstagramReviewFixture } from \"../../src/test/instagram-v3/create-genuine-instagram-review\";",
+    "after": "import { createGenuineInstagramReviewFixture } from \"../../src/test/instagram-v3/create-genuine-instagram-review\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "../../src/test/instagram-v3/native-environment",
+    "before": "import {\n  cleanupNativeArtifacts,\n  createNativeArtifactRoot,\n  nativeEvidenceDirectory,\n  nativeEvidencePath,\n  nativeRepositoryRoot,\n  openRegisteredInstagramFixture,\n} from \"../../src/test/instagram-v3/native-environment\";",
+    "after": "import { cleanupNativeArtifacts, createNativeArtifactRoot, nativeEvidenceDirectory, nativeRepositoryRoot, openRegisteredInstagramFixture } from \"../../src/test/instagram-v3/native-environment\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/lib/auth/actor",
+    "before": "import { requireActor } from \"@/lib/auth/actor\";",
+    "after": "import { requireActor } from \"@/lib/auth/actor\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/modules/creative/application/annotations",
+    "before": "import { createAnnotationService } from \"@/modules/creative/application/annotations\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/modules/creative/application/creative-service",
+    "before": "import {\n  createCreativeService,\n  hashCreativeInput,\n} from \"@/modules/creative/application/creative-service\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy",
+    "before": "import { createInstagramCopyHandler } from \"@/modules/creative/infrastructure/instagram-copy\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-approval",
+    "before": "import { createInstagramCopyApprovalHandlers } from \"@/modules/creative/infrastructure/instagram-copy-approval\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-budget",
+    "before": "import { createInstagramCopyBudget } from \"@/modules/creative/infrastructure/instagram-copy-budget\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-identity",
+    "before": "import { createInstagramCopyIdentity } from \"@/modules/creative/infrastructure/instagram-copy-identity\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-derived-distribution",
+    "before": "import {\n  listInstagramPublishingMediaOptionsInTransaction,\n  loadReadyInstagramCopyInTransaction,\n} from \"@/modules/creative/infrastructure/instagram-derived-distribution\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/modules/creative/infrastructure/postgres-annotation-repository",
+    "before": "import { postgresAnnotationRepository } from \"@/modules/creative/infrastructure/postgres-annotation-repository\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/modules/creative/infrastructure/postgres-creative-repository",
+    "before": "import { createPostgresCreativeRepository } from \"@/modules/creative/infrastructure/postgres-creative-repository\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture",
+    "before": "import { type ResearchFixture } from \"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture\";",
+    "after": "import { type ResearchFixture } from \"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "../../src/test/instagram-v3/controlled-r2",
+    "before": "import { createControlledInstagramR2 } from \"../../src/test/instagram-v3/controlled-r2\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/late-original.native.ts",
+    "module": "../../src/test/instagram-v3/produce-generated-parent.mjs",
+    "before": "import { produceReadyVideo } from \"../../src/test/instagram-v3/produce-generated-parent.mjs\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "node:child_process",
+    "before": "import { execFile } from \"node:child_process\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "node:crypto",
+    "before": "import { randomBytes, randomUUID } from \"node:crypto\";",
+    "after": "import { randomBytes, randomUUID } from \"node:crypto\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "node:fs",
+    "before": "import { writeFileSync as saveN1Evidence } from \"node:fs\";",
+    "after": "import { writeFileSync as saveN1Evidence } from \"node:fs\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "node:fs/promises",
+    "before": "import { mkdir, readFile } from \"node:fs/promises\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "node:util",
+    "before": "import { promisify } from \"node:util\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "vitest",
+    "before": "import { afterEach, beforeEach, describe, expect, it, vi } from \"vitest\";",
+    "after": "import { afterEach, beforeEach, describe, expect, it, vi } from \"vitest\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "@/app/api/creative/provider-media/route",
+    "before": "import { GET as providerMediaRoute } from \"@/app/api/creative/provider-media/route\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "@/app/api/internal/jobs/publishing/run/route",
+    "before": "import { POST as workerRoute } from \"@/app/api/internal/jobs/publishing/run/route\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route",
+    "before": "import { POST as confirmRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/review/route",
+    "before": "import { POST as reviewRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/review/route\";",
+    "after": "import { POST as reviewRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/review/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "@/lib/db",
+    "before": "import type { AppDb, AppTx } from \"@/lib/db\";",
+    "after": "import type { AppDb } from \"@/lib/db\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "@/modules/publishing/application/ports",
+    "before": "import type { PublishingOwnerContext } from \"@/modules/publishing/application/ports\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "@/modules/publishing/composition",
+    "before": "import { listPlanningOrganicAccountsInTransaction } from \"@/modules/publishing/composition\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "../../src/test/instagram-v3/connect-owned-instagram",
+    "before": "import {\n  connectOwnedInstagram,\n  controlledInstagramGraph,\n} from \"../../src/test/instagram-v3/connect-owned-instagram\";",
+    "after": "import { controlledInstagramGraph } from \"../../src/test/instagram-v3/connect-owned-instagram\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "../../src/test/instagram-v3/create-approved-instagram-campaign",
+    "before": "import { createApprovedInstagramCampaign } from \"../../src/test/instagram-v3/create-approved-instagram-campaign\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "../../src/test/instagram-v3/create-genuine-instagram-review",
+    "before": "import { createGenuineInstagramReviewFixture } from \"../../src/test/instagram-v3/create-genuine-instagram-review\";",
+    "after": "import { createGenuineInstagramReviewFixture } from \"../../src/test/instagram-v3/create-genuine-instagram-review\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "../../src/test/instagram-v3/native-environment",
+    "before": "import {\n  cleanupNativeArtifacts,\n  createNativeArtifactRoot,\n  nativeEvidenceDirectory,\n  nativeEvidencePath,\n  nativeRepositoryRoot,\n  openRegisteredInstagramFixture,\n} from \"../../src/test/instagram-v3/native-environment\";",
+    "after": "import { cleanupNativeArtifacts, createNativeArtifactRoot, nativeEvidenceDirectory, nativeRepositoryRoot, openRegisteredInstagramFixture } from \"../../src/test/instagram-v3/native-environment\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "@/lib/auth/actor",
+    "before": "import { requireActor } from \"@/lib/auth/actor\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "@/modules/creative/application/annotations",
+    "before": "import { createAnnotationService } from \"@/modules/creative/application/annotations\";",
+    "after": "import { createAnnotationService } from \"@/modules/creative/application/annotations\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "@/modules/creative/application/creative-service",
+    "before": "import {\n  createCreativeService,\n  hashCreativeInput,\n} from \"@/modules/creative/application/creative-service\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy",
+    "before": "import { createInstagramCopyHandler } from \"@/modules/creative/infrastructure/instagram-copy\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-approval",
+    "before": "import { createInstagramCopyApprovalHandlers } from \"@/modules/creative/infrastructure/instagram-copy-approval\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-budget",
+    "before": "import { createInstagramCopyBudget } from \"@/modules/creative/infrastructure/instagram-copy-budget\";",
+    "after": "import { createInstagramCopyBudget } from \"@/modules/creative/infrastructure/instagram-copy-budget\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-identity",
+    "before": "import { createInstagramCopyIdentity } from \"@/modules/creative/infrastructure/instagram-copy-identity\";",
+    "after": "import { createInstagramCopyIdentity } from \"@/modules/creative/infrastructure/instagram-copy-identity\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-derived-distribution",
+    "before": "import {\n  listInstagramPublishingMediaOptionsInTransaction,\n  loadReadyInstagramCopyInTransaction,\n} from \"@/modules/creative/infrastructure/instagram-derived-distribution\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "@/modules/creative/infrastructure/postgres-annotation-repository",
+    "before": "import { postgresAnnotationRepository } from \"@/modules/creative/infrastructure/postgres-annotation-repository\";",
+    "after": "import { postgresAnnotationRepository } from \"@/modules/creative/infrastructure/postgres-annotation-repository\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "@/modules/creative/infrastructure/postgres-creative-repository",
+    "before": "import { createPostgresCreativeRepository } from \"@/modules/creative/infrastructure/postgres-creative-repository\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture",
+    "before": "import { type ResearchFixture } from \"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture\";",
+    "after": "import { type ResearchFixture } from \"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "../../src/test/instagram-v3/controlled-r2",
+    "before": "import { createControlledInstagramR2 } from \"../../src/test/instagram-v3/controlled-r2\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/review-negatives.native.ts",
+    "module": "../../src/test/instagram-v3/produce-generated-parent.mjs",
+    "before": "import { produceReadyVideo } from \"../../src/test/instagram-v3/produce-generated-parent.mjs\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "node:child_process",
+    "before": "import { execFile } from \"node:child_process\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "node:crypto",
+    "before": "import { randomBytes, randomUUID } from \"node:crypto\";",
+    "after": "import { randomBytes, randomUUID } from \"node:crypto\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "node:fs/promises",
+    "before": "import { mkdir, readFile } from \"node:fs/promises\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "node:util",
+    "before": "import { promisify } from \"node:util\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "vitest",
+    "before": "import { afterEach, beforeEach, describe, expect, it, vi } from \"vitest\";",
+    "after": "import { afterEach, beforeEach, describe, expect, it, vi } from \"vitest\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "@/app/api/creative/provider-media/route",
+    "before": "import { GET as providerMediaRoute } from \"@/app/api/creative/provider-media/route\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "@/app/api/internal/jobs/publishing/run/route",
+    "before": "import { POST as workerRoute } from \"@/app/api/internal/jobs/publishing/run/route\";",
+    "after": "import { POST as workerRoute } from \"@/app/api/internal/jobs/publishing/run/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route",
+    "before": "import { POST as confirmRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route\";",
+    "after": "import { POST as confirmRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/review/route",
+    "before": "import { POST as reviewRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/review/route\";",
+    "after": "import { POST as reviewRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/review/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "@/lib/db",
+    "before": "import type { AppDb, AppTx } from \"@/lib/db\";",
+    "after": "import type { AppDb } from \"@/lib/db\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "@/modules/identity/application/workspaces",
+    "before": "import {\n  removeMemberWithDb,\n  transferOwnershipWithDb,\n} from \"@/modules/identity/application/workspaces\";",
+    "after": "import { removeMemberWithDb, transferOwnershipWithDb } from \"@/modules/identity/application/workspaces\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "@/modules/publishing/application/ports",
+    "before": "import type { PublishingOwnerContext } from \"@/modules/publishing/application/ports\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "@/modules/publishing/composition",
+    "before": "import { listPlanningOrganicAccountsInTransaction } from \"@/modules/publishing/composition\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "../../src/test/instagram-v3/connect-owned-instagram",
+    "before": "import {\n  connectOwnedInstagram,\n  controlledInstagramGraph,\n} from \"../../src/test/instagram-v3/connect-owned-instagram\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "../../src/test/instagram-v3/create-approved-instagram-campaign",
+    "before": "import { createApprovedInstagramCampaign } from \"../../src/test/instagram-v3/create-approved-instagram-campaign\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "../../src/test/instagram-v3/create-genuine-instagram-review",
+    "before": "import { createGenuineInstagramReviewFixture } from \"../../src/test/instagram-v3/create-genuine-instagram-review\";",
+    "after": "import { createGenuineInstagramReviewFixture } from \"../../src/test/instagram-v3/create-genuine-instagram-review\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "../../src/test/instagram-v3/native-environment",
+    "before": "import {\n  cleanupNativeArtifacts,\n  createNativeArtifactRoot,\n  nativeEvidenceDirectory,\n  nativeEvidencePath,\n  nativeRepositoryRoot,\n  openRegisteredInstagramFixture,\n} from \"../../src/test/instagram-v3/native-environment\";",
+    "after": "import { cleanupNativeArtifacts, createNativeArtifactRoot, nativeEvidenceDirectory, nativeRepositoryRoot, openRegisteredInstagramFixture } from \"../../src/test/instagram-v3/native-environment\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "@/lib/auth/actor",
+    "before": "import { requireActor } from \"@/lib/auth/actor\";",
+    "after": "import { requireActor } from \"@/lib/auth/actor\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "@/modules/creative/application/annotations",
+    "before": "import { createAnnotationService } from \"@/modules/creative/application/annotations\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "@/modules/creative/application/creative-service",
+    "before": "import {\n  createCreativeService,\n  hashCreativeInput,\n} from \"@/modules/creative/application/creative-service\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy",
+    "before": "import { createInstagramCopyHandler } from \"@/modules/creative/infrastructure/instagram-copy\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-approval",
+    "before": "import { createInstagramCopyApprovalHandlers } from \"@/modules/creative/infrastructure/instagram-copy-approval\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-budget",
+    "before": "import { createInstagramCopyBudget } from \"@/modules/creative/infrastructure/instagram-copy-budget\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-identity",
+    "before": "import { createInstagramCopyIdentity } from \"@/modules/creative/infrastructure/instagram-copy-identity\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-derived-distribution",
+    "before": "import {\n  listInstagramPublishingMediaOptionsInTransaction,\n  loadReadyInstagramCopyInTransaction,\n} from \"@/modules/creative/infrastructure/instagram-derived-distribution\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "@/modules/creative/infrastructure/postgres-annotation-repository",
+    "before": "import { postgresAnnotationRepository } from \"@/modules/creative/infrastructure/postgres-annotation-repository\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "@/modules/creative/infrastructure/postgres-creative-repository",
+    "before": "import { createPostgresCreativeRepository } from \"@/modules/creative/infrastructure/postgres-creative-repository\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture",
+    "before": "import { type ResearchFixture } from \"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture\";",
+    "after": "import { type ResearchFixture } from \"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "../../src/test/instagram-v3/controlled-r2",
+    "before": "import { createControlledInstagramR2 } from \"../../src/test/instagram-v3/controlled-r2\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-fairness.native.ts",
+    "module": "../../src/test/instagram-v3/produce-generated-parent.mjs",
+    "before": "import { produceReadyVideo } from \"../../src/test/instagram-v3/produce-generated-parent.mjs\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "node:child_process",
+    "before": "import { execFile } from \"node:child_process\";",
+    "after": "import { execFile } from \"node:child_process\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "node:crypto",
+    "before": "import { randomBytes, randomUUID } from \"node:crypto\";",
+    "after": "import { randomBytes, randomUUID } from \"node:crypto\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "node:fs/promises",
+    "before": "import { mkdir, readFile } from \"node:fs/promises\";",
+    "after": "import { mkdir, readFile } from \"node:fs/promises\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "node:util",
+    "before": "import { promisify } from \"node:util\";",
+    "after": "import { promisify } from \"node:util\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "vitest",
+    "before": "import { afterEach, beforeEach, describe, expect, it, vi } from \"vitest\";",
+    "after": "import { afterEach, beforeEach, describe, expect, it, vi } from \"vitest\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "@/app/api/creative/provider-media/route",
+    "before": "import { GET as providerMediaRoute } from \"@/app/api/creative/provider-media/route\";",
+    "after": "import { GET as providerMediaRoute } from \"@/app/api/creative/provider-media/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "@/app/api/internal/jobs/publishing/run/route",
+    "before": "import { POST as workerRoute } from \"@/app/api/internal/jobs/publishing/run/route\";",
+    "after": "import { POST as workerRoute } from \"@/app/api/internal/jobs/publishing/run/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route",
+    "before": "import { POST as confirmRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route\";",
+    "after": "import { POST as confirmRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/review/route",
+    "before": "import { POST as reviewRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/review/route\";",
+    "after": "import { POST as reviewRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/review/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "@/lib/db",
+    "before": "import type { AppDb, AppTx } from \"@/lib/db\";",
+    "after": "import type { AppDb, AppTx } from \"@/lib/db\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "@/modules/identity/application/workspaces",
+    "before": "import {\n  removeMemberWithDb,\n  transferOwnershipWithDb,\n} from \"@/modules/identity/application/workspaces\";",
+    "after": "import { removeMemberWithDb, transferOwnershipWithDb } from \"@/modules/identity/application/workspaces\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "@/modules/publishing/application/ports",
+    "before": "import type { PublishingOwnerContext } from \"@/modules/publishing/application/ports\";",
+    "after": "import type { PublishingOwnerContext } from \"@/modules/publishing/application/ports\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "@/modules/publishing/composition",
+    "before": "import { listPlanningOrganicAccountsInTransaction } from \"@/modules/publishing/composition\";",
+    "after": "import { listPlanningOrganicAccountsInTransaction } from \"@/modules/publishing/composition\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "../../src/test/instagram-v3/connect-owned-instagram",
+    "before": "import {\n  connectOwnedInstagram,\n  controlledInstagramGraph,\n} from \"../../src/test/instagram-v3/connect-owned-instagram\";",
+    "after": "import { connectOwnedInstagram, controlledInstagramGraph } from \"../../src/test/instagram-v3/connect-owned-instagram\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "../../src/test/instagram-v3/create-approved-instagram-campaign",
+    "before": "import { createApprovedInstagramCampaign } from \"../../src/test/instagram-v3/create-approved-instagram-campaign\";",
+    "after": "import { createApprovedInstagramCampaign } from \"../../src/test/instagram-v3/create-approved-instagram-campaign\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "../../src/test/instagram-v3/native-environment",
+    "before": "import {\n  cleanupNativeArtifacts,\n  createNativeArtifactRoot,\n  nativeEvidenceDirectory,\n  nativeEvidencePath,\n  nativeRepositoryRoot,\n  openRegisteredInstagramFixture,\n} from \"../../src/test/instagram-v3/native-environment\";",
+    "after": "import { cleanupNativeArtifacts, createNativeArtifactRoot, nativeEvidenceDirectory, nativeEvidencePath, nativeRepositoryRoot, openRegisteredInstagramFixture } from \"../../src/test/instagram-v3/native-environment\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "@/lib/auth/actor",
+    "before": "import { requireActor } from \"@/lib/auth/actor\";",
+    "after": "import { requireActor } from \"@/lib/auth/actor\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "@/modules/creative/application/annotations",
+    "before": "import { createAnnotationService } from \"@/modules/creative/application/annotations\";",
+    "after": "import { createAnnotationService } from \"@/modules/creative/application/annotations\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "@/modules/creative/application/creative-service",
+    "before": "import {\n  createCreativeService,\n  hashCreativeInput,\n} from \"@/modules/creative/application/creative-service\";",
+    "after": "import { createCreativeService, hashCreativeInput } from \"@/modules/creative/application/creative-service\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy",
+    "before": "import { createInstagramCopyHandler } from \"@/modules/creative/infrastructure/instagram-copy\";",
+    "after": "import { createInstagramCopyHandler } from \"@/modules/creative/infrastructure/instagram-copy\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-approval",
+    "before": "import { createInstagramCopyApprovalHandlers } from \"@/modules/creative/infrastructure/instagram-copy-approval\";",
+    "after": "import { createInstagramCopyApprovalHandlers } from \"@/modules/creative/infrastructure/instagram-copy-approval\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-budget",
+    "before": "import { createInstagramCopyBudget } from \"@/modules/creative/infrastructure/instagram-copy-budget\";",
+    "after": "import { createInstagramCopyBudget } from \"@/modules/creative/infrastructure/instagram-copy-budget\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-identity",
+    "before": "import { createInstagramCopyIdentity } from \"@/modules/creative/infrastructure/instagram-copy-identity\";",
+    "after": "import { createInstagramCopyIdentity } from \"@/modules/creative/infrastructure/instagram-copy-identity\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-derived-distribution",
+    "before": "import {\n  listInstagramPublishingMediaOptionsInTransaction,\n  loadReadyInstagramCopyInTransaction,\n} from \"@/modules/creative/infrastructure/instagram-derived-distribution\";",
+    "after": "import { listInstagramPublishingMediaOptionsInTransaction, loadReadyInstagramCopyInTransaction } from \"@/modules/creative/infrastructure/instagram-derived-distribution\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "@/modules/creative/infrastructure/postgres-annotation-repository",
+    "before": "import { postgresAnnotationRepository } from \"@/modules/creative/infrastructure/postgres-annotation-repository\";",
+    "after": "import { postgresAnnotationRepository } from \"@/modules/creative/infrastructure/postgres-annotation-repository\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "@/modules/creative/infrastructure/postgres-creative-repository",
+    "before": "import { createPostgresCreativeRepository } from \"@/modules/creative/infrastructure/postgres-creative-repository\";",
+    "after": "import { createPostgresCreativeRepository } from \"@/modules/creative/infrastructure/postgres-creative-repository\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture",
+    "before": "import { type ResearchFixture } from \"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture\";",
+    "after": "import { type ResearchFixture } from \"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "../../src/test/instagram-v3/controlled-r2",
+    "before": "import { createControlledInstagramR2 } from \"../../src/test/instagram-v3/controlled-r2\";",
+    "after": "import { createControlledInstagramR2 } from \"../../src/test/instagram-v3/controlled-r2\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/terminal-original.native.ts",
+    "module": "../../src/test/instagram-v3/produce-generated-parent.mjs",
+    "before": "import { produceReadyVideo } from \"../../src/test/instagram-v3/produce-generated-parent.mjs\";",
+    "after": "import { produceReadyVideo } from \"../../src/test/instagram-v3/produce-generated-parent.mjs\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "node:child_process",
+    "before": "import { execFile } from \"node:child_process\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "node:crypto",
+    "before": "import { randomBytes, randomUUID } from \"node:crypto\";",
+    "after": "import { randomBytes, randomUUID } from \"node:crypto\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "node:fs",
+    "before": "import { writeFileSync as saveN2Evidence } from \"node:fs\";",
+    "after": "import { writeFileSync as saveN2Evidence } from \"node:fs\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "node:fs/promises",
+    "before": "import { mkdir, readFile } from \"node:fs/promises\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "node:util",
+    "before": "import { promisify } from \"node:util\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "vitest",
+    "before": "import { afterEach, beforeEach, describe, expect, it, vi } from \"vitest\";",
+    "after": "import { afterEach, beforeEach, describe, expect, it, vi } from \"vitest\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "@/app/api/creative/provider-media/route",
+    "before": "import { GET as providerMediaRoute } from \"@/app/api/creative/provider-media/route\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "@/app/api/internal/jobs/publishing/run/route",
+    "before": "import { POST as workerRoute } from \"@/app/api/internal/jobs/publishing/run/route\";",
+    "after": "import { POST as workerRoute } from \"@/app/api/internal/jobs/publishing/run/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/recheck/route",
+    "before": "import { POST as recheckN2Route } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/recheck/route\";",
+    "after": "import { POST as recheckN2Route } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/recheck/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/cancel/route",
+    "before": "import { POST as cancelN2Route } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/cancel/route\";",
+    "after": "import { POST as cancelN2Route } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/cancel/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route",
+    "before": "import { POST as confirmRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route\";",
+    "after": "import { POST as confirmRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/review/route",
+    "before": "import { POST as reviewRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/review/route\";",
+    "after": "import { POST as reviewRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/review/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "@/lib/db",
+    "before": "import type { AppDb, AppTx } from \"@/lib/db\";",
+    "after": "import type { AppDb } from \"@/lib/db\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "@/modules/publishing/application/ports",
+    "before": "import type { PublishingOwnerContext } from \"@/modules/publishing/application/ports\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "@/modules/publishing/composition",
+    "before": "import { listPlanningOrganicAccountsInTransaction } from \"@/modules/publishing/composition\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "../../src/test/instagram-v3/connect-owned-instagram",
+    "before": "import {\n  connectOwnedInstagram,\n  controlledInstagramGraph,\n} from \"../../src/test/instagram-v3/connect-owned-instagram\";",
+    "after": "import { controlledInstagramGraph } from \"../../src/test/instagram-v3/connect-owned-instagram\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "../../src/test/instagram-v3/create-approved-instagram-campaign",
+    "before": "import { createApprovedInstagramCampaign } from \"../../src/test/instagram-v3/create-approved-instagram-campaign\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "../../src/test/instagram-v3/create-genuine-instagram-review",
+    "before": "import { createGenuineInstagramReviewFixture } from \"../../src/test/instagram-v3/create-genuine-instagram-review\";",
+    "after": "import { createGenuineInstagramReviewFixture } from \"../../src/test/instagram-v3/create-genuine-instagram-review\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "../../src/test/instagram-v3/native-environment",
+    "before": "import {\n  cleanupNativeArtifacts,\n  createNativeArtifactRoot,\n  nativeEvidenceDirectory,\n  nativeEvidencePath,\n  nativeRepositoryRoot,\n  openRegisteredInstagramFixture,\n} from \"../../src/test/instagram-v3/native-environment\";",
+    "after": "import { cleanupNativeArtifacts, createNativeArtifactRoot, nativeEvidenceDirectory, nativeRepositoryRoot, openRegisteredInstagramFixture } from \"../../src/test/instagram-v3/native-environment\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "@/lib/auth/actor",
+    "before": "import { requireActor } from \"@/lib/auth/actor\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "@/modules/creative/application/annotations",
+    "before": "import { createAnnotationService } from \"@/modules/creative/application/annotations\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "@/modules/creative/application/creative-service",
+    "before": "import {\n  createCreativeService,\n  hashCreativeInput,\n} from \"@/modules/creative/application/creative-service\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy",
+    "before": "import { createInstagramCopyHandler } from \"@/modules/creative/infrastructure/instagram-copy\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-approval",
+    "before": "import { createInstagramCopyApprovalHandlers } from \"@/modules/creative/infrastructure/instagram-copy-approval\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-budget",
+    "before": "import { createInstagramCopyBudget } from \"@/modules/creative/infrastructure/instagram-copy-budget\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-identity",
+    "before": "import { createInstagramCopyIdentity } from \"@/modules/creative/infrastructure/instagram-copy-identity\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-derived-distribution",
+    "before": "import {\n  listInstagramPublishingMediaOptionsInTransaction,\n  loadReadyInstagramCopyInTransaction,\n} from \"@/modules/creative/infrastructure/instagram-derived-distribution\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "@/modules/creative/infrastructure/postgres-annotation-repository",
+    "before": "import { postgresAnnotationRepository } from \"@/modules/creative/infrastructure/postgres-annotation-repository\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "@/modules/creative/infrastructure/postgres-creative-repository",
+    "before": "import { createPostgresCreativeRepository } from \"@/modules/creative/infrastructure/postgres-creative-repository\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture",
+    "before": "import { type ResearchFixture } from \"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture\";",
+    "after": "import { type ResearchFixture } from \"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "../../src/test/instagram-v3/controlled-r2",
+    "before": "import { createControlledInstagramR2 } from \"../../src/test/instagram-v3/controlled-r2\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "module": "../../src/test/instagram-v3/produce-generated-parent.mjs",
+    "before": "import { produceReadyVideo } from \"../../src/test/instagram-v3/produce-generated-parent.mjs\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "node:child_process",
+    "before": "import { execFile } from \"node:child_process\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "node:crypto",
+    "before": "import { randomBytes, randomUUID } from \"node:crypto\";",
+    "after": "import { randomBytes, randomUUID } from \"node:crypto\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "node:fs/promises",
+    "before": "import { mkdir, readFile } from \"node:fs/promises\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "node:util",
+    "before": "import { promisify } from \"node:util\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "vitest",
+    "before": "import { afterEach, beforeEach, describe, expect, it, vi } from \"vitest\";",
+    "after": "import { afterEach, beforeEach, describe, expect, it, vi } from \"vitest\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "@/app/api/creative/provider-media/route",
+    "before": "import { GET as providerMediaRoute } from \"@/app/api/creative/provider-media/route\";",
+    "after": "import { GET as providerMediaRoute } from \"@/app/api/creative/provider-media/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "@/app/api/internal/jobs/publishing/run/route",
+    "before": "import { POST as workerRoute } from \"@/app/api/internal/jobs/publishing/run/route\";",
+    "after": "import { POST as workerRoute } from \"@/app/api/internal/jobs/publishing/run/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route",
+    "before": "import { POST as confirmRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route\";",
+    "after": "import { POST as confirmRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "@/app/api/publishing/workspaces/[workspaceId]/placements/review/route",
+    "before": "import { POST as reviewRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/review/route\";",
+    "after": "import { POST as reviewRoute } from \"@/app/api/publishing/workspaces/[workspaceId]/placements/review/route\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "@/lib/db",
+    "before": "import type { AppDb, AppTx } from \"@/lib/db\";",
+    "after": "import type { AppDb } from \"@/lib/db\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "@/modules/publishing/application/ports",
+    "before": "import type { PublishingOwnerContext } from \"@/modules/publishing/application/ports\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "@/modules/publishing/composition",
+    "before": "import { listPlanningOrganicAccountsInTransaction } from \"@/modules/publishing/composition\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "../../src/test/instagram-v3/connect-owned-instagram",
+    "before": "import {\n  connectOwnedInstagram,\n  controlledInstagramGraph,\n} from \"../../src/test/instagram-v3/connect-owned-instagram\";",
+    "after": "import { controlledInstagramGraph } from \"../../src/test/instagram-v3/connect-owned-instagram\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "../../src/test/instagram-v3/create-approved-instagram-campaign",
+    "before": "import { createApprovedInstagramCampaign } from \"../../src/test/instagram-v3/create-approved-instagram-campaign\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "../../src/test/instagram-v3/create-genuine-instagram-review",
+    "before": "import { createGenuineInstagramReviewFixture } from \"../../src/test/instagram-v3/create-genuine-instagram-review\";",
+    "after": "import { createGenuineInstagramReviewFixture } from \"../../src/test/instagram-v3/create-genuine-instagram-review\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "../../src/test/instagram-v3/native-environment",
+    "before": "import {\n  cleanupNativeArtifacts,\n  createNativeArtifactRoot,\n  nativeEvidenceDirectory,\n  nativeEvidencePath,\n  nativeRepositoryRoot,\n  openRegisteredInstagramFixture,\n} from \"../../src/test/instagram-v3/native-environment\";",
+    "after": "import { cleanupNativeArtifacts, createNativeArtifactRoot, nativeEvidenceDirectory, nativeRepositoryRoot, openRegisteredInstagramFixture } from \"../../src/test/instagram-v3/native-environment\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "@/lib/auth/actor",
+    "before": "import { requireActor } from \"@/lib/auth/actor\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "@/modules/creative/application/annotations",
+    "before": "import { createAnnotationService } from \"@/modules/creative/application/annotations\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "@/modules/creative/application/creative-service",
+    "before": "import {\n  createCreativeService,\n  hashCreativeInput,\n} from \"@/modules/creative/application/creative-service\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy",
+    "before": "import { createInstagramCopyHandler } from \"@/modules/creative/infrastructure/instagram-copy\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-approval",
+    "before": "import { createInstagramCopyApprovalHandlers } from \"@/modules/creative/infrastructure/instagram-copy-approval\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-budget",
+    "before": "import { createInstagramCopyBudget } from \"@/modules/creative/infrastructure/instagram-copy-budget\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-copy-identity",
+    "before": "import { createInstagramCopyIdentity } from \"@/modules/creative/infrastructure/instagram-copy-identity\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "@/modules/creative/infrastructure/instagram-derived-distribution",
+    "before": "import {\n  listInstagramPublishingMediaOptionsInTransaction,\n  loadReadyInstagramCopyInTransaction,\n} from \"@/modules/creative/infrastructure/instagram-derived-distribution\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "@/modules/creative/infrastructure/postgres-annotation-repository",
+    "before": "import { postgresAnnotationRepository } from \"@/modules/creative/infrastructure/postgres-annotation-repository\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "@/modules/creative/infrastructure/postgres-creative-repository",
+    "before": "import { createPostgresCreativeRepository } from \"@/modules/creative/infrastructure/postgres-creative-repository\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture",
+    "before": "import { type ResearchFixture } from \"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture\";",
+    "after": "import { type ResearchFixture } from \"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture\";"
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "../../src/test/instagram-v3/controlled-r2",
+    "before": "import { createControlledInstagramR2 } from \"../../src/test/instagram-v3/controlled-r2\";",
+    "after": ""
+  },
+  {
+    "file": "test-harness/publishing-v3/worker-ack.native.ts",
+    "module": "../../src/test/instagram-v3/produce-generated-parent.mjs",
+    "before": "import { produceReadyVideo } from \"../../src/test/instagram-v3/produce-generated-parent.mjs\";",
+    "after": ""
+  },
+  {
+    "file": "vitest.instagram-v3-native.config.mts",
+    "module": "node:module",
+    "before": "import { createRequire } from \"node:module\";",
+    "after": "import { createRequire } from \"node:module\";"
+  },
+  {
+    "file": "vitest.instagram-v3-native.config.mts",
+    "module": "node:path",
+    "before": "import { isAbsolute, join } from \"node:path\";",
+    "after": "import { isAbsolute, join } from \"node:path\";"
+  },
+  {
+    "file": "vitest.instagram-v3-native.config.mts",
+    "module": "node:url",
+    "before": "import { fileURLToPath } from \"node:url\";",
+    "after": "import { fileURLToPath } from \"node:url\";"
+  },
+  {
+    "file": "vitest.instagram-v3-native.config.mts",
+    "module": "vitest/config",
+    "before": "import { defineConfig } from \"vitest/config\";",
+    "after": "import { defineConfig } from \"vitest/config\";"
+  },
+  {
+    "file": "vitest.instagram-v3-native.config.mts",
+    "module": "./test-harness/publishing-v3/observation-hooks.mjs",
+    "before": "import { instagramObservationHooks } from \"./test-harness/publishing-v3/observation-hooks.mjs\";",
+    "after": "import { instagramObservationHooks } from \"./test-harness/publishing-v3/observation-hooks.mjs\";"
+  }
+]

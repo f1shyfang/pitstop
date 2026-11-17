@@ -1,0 +1,16 @@
+"""Actual supported tokenizer vectors for the complete prompt serialization.
+No provider, completion, credentials, database or financial proof is involved.
+"""
+import hashlib,json,os
+import tiktoken
+encoding=tiktoken.get_encoding('o200k_base')
+cases=[('small','Hi Guido'),('unicode','𠮷'*6000),('history-and-context','New question')]
+result=[]
+for name,text in cases:
+ material={'protocol':'slowlane-guido-full-prompt-v1','system':'Return one concise response.','history':[],'context':[],'user':text}
+ if name=='history-and-context':
+  material['history']=[{'role':'user'if i%2==0 else'assistant','text':'retained context '*700}for i in range(8)]
+  material['context']=[{'kind':'brand','sourceId':'genuine-server-fixture','sourceVersion':'1','text':'approved context '*700}]
+ rendered=json.dumps(material,ensure_ascii=False,separators=(',',':'))
+ result.append({'name':name,'material':{key:value for key,value in material.items()if key!='protocol'},'renderedPrompt':rendered,'promptSha256':hashlib.sha256(rendered.encode()).hexdigest(),'inputTokens':len(encoding.encode_ordinary(rendered)),'utf8Bytes':len(rendered.encode())})
+print(json.dumps({'scope':'Actual tiktoken0.12.0/o200k_base counts of the entire explicitly rendered test prompt, not live-model acceptance','tokenizerVersion':tiktoken.__version__,'cases':result},ensure_ascii=False,indent=2))

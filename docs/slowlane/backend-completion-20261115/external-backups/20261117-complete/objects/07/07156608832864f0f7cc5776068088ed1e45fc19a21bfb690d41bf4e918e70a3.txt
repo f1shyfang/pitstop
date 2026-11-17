@@ -1,0 +1,12 @@
+{
+  "status": "PREPARED_NOT_EXECUTED",
+  "tests": 3,
+  "inputs": {
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts": "7993810ea508de197eedda90084c7d4a8989c0da480edf31a2f0adc158c9a482",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n2/transformed.syntax-only.ts.txt": "d51e8a64a770f9464452d1cca7012047c23814196e64c25b4f3d361046fe24f0",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n2/vitest.config.mjs": "929d03d3373d0453c94e32a18560fd44318ab97f5add5b53a021ac59446f8cf7",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n2/controls.inject.txt": "2c373dd7d7909e5f63173f7b35c25846b1eb6872c28fcd372ec5d7237bfe4816",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n2/run.py": "b4e87c18ac8d39c946a6a9cfb9d73bceca8ab26df14ca03f37365783c825c9db"
+  },
+  "scope": "actual closed HTTP invoked beforethrow, real61s+DBdue futuretick and mounted cancel/manual; safe unused-cancel control; no production/main/SQL writes"
+}

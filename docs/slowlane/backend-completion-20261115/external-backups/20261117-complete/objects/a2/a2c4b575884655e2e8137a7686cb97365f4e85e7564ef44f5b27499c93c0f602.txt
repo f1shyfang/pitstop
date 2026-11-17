@@ -1,0 +1,31 @@
+from pathlib import Path
+import hashlib,json,os,subprocess,datetime,shutil
+work=Path(__file__).resolve().parent
+root=Path('/home/micha/dev/fastlane-backend-acceptance-20261115')
+base=work.parents[1]
+node=base/'node_modules/node/bin/node'
+inputs=list((work/'overlay').rglob('*.ts'))+list(work.glob('*.test.ts'))+list((work/'test-support').glob('*'))+[work/'vitest.config.mjs',work/'typecheck.cjs',work/'contracts/token-vectors.json',work/'contracts/tokenizer-dependencies.txt',work/'contracts/admission-original-v1.md',Path(__file__).resolve()]
+inputs += [root/'apps/web/src/lib/jobs/service.ts',root/'apps/web/src/modules/billing/domain/pilot-policy.ts',root/'apps/web/src/test/server-only.ts',root/'pnpm-lock.yaml']
+inputs += list((base/'planning-tokenizer-cache').glob('*'))
+inputs=[p for p in inputs if p.is_file()]
+def pins():return {str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(inputs)}
+before=pins(); out=work/'revisions/gateway-component-v1';out.mkdir(parents=True,exist_ok=False)
+(out/'source-before.json').write_text(json.dumps(before,indent=2)+'\n')
+env=dict(os.environ);env['PATH']=str(node.parent)+':'+str(base/'node_modules/.bin')+':'+env.get('PATH','');env['NODE_ENV']='test'
+commands=[('portable-final.log',[str(node),str(root/'node_modules/vitest/vitest.mjs'),'run','--config',str(work/'vitest.config.mjs')]),('typecheck-final.log',[str(node),str(work/'typecheck.cjs')])]
+results=[]
+for name,cmd in commands:
+ with (out/name).open('w') as stream:r=subprocess.run(cmd,cwd=root,env=env,stdout=stream,stderr=subprocess.STDOUT)
+ results.append({'log':name,'command':cmd,'exitCode':r.returncode})
+after=pins();(out/'source-after.json').write_text(json.dumps(after,indent=2)+'\n')
+for p in inputs:
+ if p.is_relative_to(work):
+  target=out/'source'/p.relative_to(work);target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,target)
+for name in ['portable-gateway-first.log','portable-gateway-second.log','typecheck-component-second.log','typecheck-component-third.log','biome-component-third.log']:
+ shutil.copyfile(work/'contracts'/name,out/name)
+result={'scope':'External Planning read/prepare gateway, protocol serializer and read-only registry component; no AppTx admission, execute client, native DB, default producer binding, visible Guido or business acceptance. Controlled service models one test completion only; tokenizer fixture does not establish live model framing.','time':datetime.datetime.now(datetime.timezone.utc).isoformat(),'results':results,'inputsUnchanged':before==after,'tests':39,'testFiles':3,'legacyMainGatewayUnchanged':True,'failuresPreserved':['portable-gateway-first.log: strict configuration fixture extra keys before HTTP','typecheck-component-second.log: missing controlled child NODE_ENV type augmentation; no runtime/product failure'],'remaining':['genuine admission/hold/private terminal proof','complete irreversible gateway no-execution seal/status','actual worker/controlled native HTTP','visible Guido','campaign10/default registry composition']}
+(out/'result.json').write_text(json.dumps(result,indent=2)+'\n')
+members={str(p.relative_to(out)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(out.rglob('*')) if p.is_file()}
+(out/'manifest.json').write_text(json.dumps({'members':members},indent=2)+'\n')
+print(json.dumps({'result':str(out/'result.json'),'manifestSha256':hashlib.sha256((out/'manifest.json').read_bytes()).hexdigest(),'inputsUnchanged':before==after,'exitCodes':[r['exitCode'] for r in results]}))
+raise SystemExit(0 if before==after and all(r['exitCode']==0 for r in results) else 1)

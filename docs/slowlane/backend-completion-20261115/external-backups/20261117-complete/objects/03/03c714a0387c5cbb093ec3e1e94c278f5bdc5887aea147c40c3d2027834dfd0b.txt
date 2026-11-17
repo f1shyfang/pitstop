@@ -1,0 +1,86 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  pilotRelaySessionSecret,
+  readPilotRelayConfiguration,
+} from "./overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-configuration";
+
+beforeEach(() => {
+  vi.stubEnv(
+    "PLANNING_RELAY_GATEWAY_URL",
+    "https://controlled-gateway.invalid",
+  );
+  vi.stubEnv(
+    "PLANNING_RELAY_GATEWAY_TOKEN",
+    "controlled-token-0123456789abcdef0123456789abcdef",
+  );
+  vi.stubEnv("PLANNING_RELAY_GATEWAY_MODEL", "explicit-controlled-model");
+  vi.stubEnv(
+    "PLANNING_CURSOR_SECRET",
+    "controlled-session-secret-0123456789abcdef",
+  );
+});
+afterEach(() => vi.unstubAllEnvs());
+it("owns the exact private original configuration; later environment changes cannot mutate it", () => {
+  const original = readPilotRelayConfiguration();
+  expect(original).not.toBeNull();
+  expect(Object.isFrozen(original?.configuration)).toBe(true);
+  const old = original?.fingerprint;
+  vi.stubEnv(
+    "PLANNING_RELAY_GATEWAY_TOKEN",
+    "changed-token-0123456789abcdef0123456789abcdef",
+  );
+  expect(readPilotRelayConfiguration()?.fingerprint).not.toBe(old);
+  expect(original?.configuration.credential).toBe(
+    "controlled-token-0123456789abcdef0123456789abcdef",
+  );
+  expect(original?.fingerprint).toBe(old);
+});
+it.each([
+  "ftp://127.0.0.1/",
+  "https://user:secret@controlled-gateway.invalid",
+  "https://controlled-gateway.invalid/?token=private",
+  "https://controlled-gateway.invalid/#private",
+])("denies unsupported or secret-bearing endpoint %s", (endpoint) => {
+  vi.stubEnv("PLANNING_RELAY_GATEWAY_URL", endpoint);
+  expect(readPilotRelayConfiguration()).toBeNull();
+});
+it("allows only explicit loopback HTTP in test mode; production remains HTTPS-only", () => {
+  vi.stubEnv("PLANNING_RELAY_GATEWAY_URL", "http://127.0.0.1:12345");
+  expect(readPilotRelayConfiguration()).not.toBeNull();
+  vi.stubEnv("NODE_ENV", "production");
+  expect(readPilotRelayConfiguration()).toBeNull();
+});
+it.each([
+  " token-with-leading-whitespace-0123456789abcdef",
+  "token-with-trailing-whitespace-0123456789abcdef ",
+  "control\ninvalid-0123456789abcdef0123456789abcdef",
+  "",
+])(
+  "rejects invalid bearer configuration without trimming it: %j",
+  (credential) => {
+    vi.stubEnv("PLANNING_RELAY_GATEWAY_TOKEN", credential);
+    expect(readPilotRelayConfiguration()).toBeNull();
+  },
+);
+it("never reports missing configuration as a usable gateway or falls through to another funding path", () => {
+  vi.stubEnv("PLANNING_RELAY_GATEWAY_URL", undefined);
+  expect(readPilotRelayConfiguration()).toBeNull();
+});
+it("binds model changes and domain-separated original session key rotation", () => {
+  const one = readPilotRelayConfiguration(),
+    session = pilotRelaySessionSecret();
+  expect(session?.keyRef).toMatch(/^[0-9a-f]{64}$/u);
+  vi.stubEnv("PLANNING_RELAY_GATEWAY_MODEL", "another-controlled-model");
+  expect(readPilotRelayConfiguration()?.fingerprint).not.toBe(one?.fingerprint);
+  vi.stubEnv(
+    "PLANNING_CURSOR_SECRET",
+    "changed-session-secret-0123456789abcdef",
+  );
+  expect(pilotRelaySessionSecret()?.keyRef).not.toBe(session?.keyRef);
+  expect(session?.secret).toBe("controlled-session-secret-0123456789abcdef");
+});
+it("does not manufacture a session key when both existing configured secrets are missing", () => {
+  vi.stubEnv("PLANNING_CURSOR_SECRET", undefined);
+  vi.stubEnv("CLERK_SECRET_KEY", undefined);
+  expect(pilotRelaySessionSecret()).toBeNull();
+});

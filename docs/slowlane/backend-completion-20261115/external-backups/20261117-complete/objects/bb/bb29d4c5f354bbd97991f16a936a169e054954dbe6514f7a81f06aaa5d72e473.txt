@@ -1,0 +1,86 @@
+{
+  "scope": "Read-only comparison against exact published PR113 recovery manifest; different current files are not reconstructed or recovered unpublished source",
+  "publishedPR": "https://github.com/f1shyfang/fastlane-proj/pull/113",
+  "head": "59393509256b3570df8aced0576dc6c82351ca23",
+  "manifestSha256": "856660ccd1dbf768e3114288d41444168188ad6337d729a55ed5e04192bbedb4",
+  "files": [
+    {
+      "path": "apps/web/src/modules/planning/application/relay-worker.ts",
+      "recordedUnpublishedSha256": "76556451ebb0509eb64d57d7c22bb6c6419e803e4e39367d218983eb408b2f01",
+      "currentSha256": "8b70ae4f2957ed8ff49eb5798c3d1a465f670b9400d41be8ff70df14c584d706",
+      "status": "different_current_bytes"
+    },
+    {
+      "path": "apps/web/src/modules/planning/infrastructure/postgres-relay-store.ts",
+      "recordedUnpublishedSha256": "268cf3fe272c32410191f372cffd2b8248c53873e416af4b43a4885d6fd41d4f",
+      "currentSha256": "8f06c0deb809b11a6465890a61958cbeb05e22d96664b7db59d609297927f4cf",
+      "status": "different_current_bytes"
+    },
+    {
+      "path": "apps/web/src/modules/planning/infrastructure/billing-consumer.ts",
+      "recordedUnpublishedSha256": "b8905c5f1c12744a57bcddef9041057a720efec16d488a6de13b2e45c87cd5cf",
+      "currentSha256": null,
+      "status": "missing"
+    },
+    {
+      "path": "apps/web/src/modules/planning/infrastructure/relay-runtime.ts",
+      "recordedUnpublishedSha256": "63cc1ec76016c80749cee24b63685051b097652e33f3aed686d34e9222e9c22f",
+      "currentSha256": "4dc9b77032026604863511e4b6d462087cbea4019336901962d162ec418a5c19",
+      "status": "different_current_bytes"
+    },
+    {
+      "path": "apps/web/src/modules/planning/infrastructure/relay-gateway.ts",
+      "recordedUnpublishedSha256": "dc06bb2ff89c51a814011ad5eaa2f07ac6cf435f8c7498c352786e0466ce822d",
+      "currentSha256": "44ea319070e231a6d5fff36ea5cca9ce7b833e71652e4c3b7c481549e21384b9",
+      "status": "different_current_bytes"
+    },
+    {
+      "path": "apps/web/src/modules/planning/infrastructure/schema.ts",
+      "recordedUnpublishedSha256": "78c85f7ac3ab9bbe301cc43d5fee68e7f40301a4d1babe4bd4934289b90b3442",
+      "currentSha256": "6b4b18495a6545bded43e02c2eb629058b57e1d7debf8403ffee223a34304da7",
+      "status": "different_current_bytes"
+    },
+    {
+      "path": "apps/web/src/modules/planning/infrastructure/postgres-repository.ts",
+      "recordedUnpublishedSha256": "f24206b61bc66a5abd3f9a55b5aa71aaf5d90b4100fc0fb9b0c072e7e916386d",
+      "currentSha256": "53e166ceb7cfa18e3db97916231089e09b82506fb4021df45b5e739e358b0771",
+      "status": "different_current_bytes"
+    },
+    {
+      "path": "apps/web/src/modules/planning/application/relay-worker.test.ts",
+      "recordedUnpublishedSha256": "90fcc97eec8ee182d07a1edfbb7c3abe84f2e8106414f423aa2edd0aecde5072",
+      "currentSha256": "d7b6c820dffc0a548da354a3f78da6e2aad88ae1e2058639d81ee34eb87ca238",
+      "status": "different_current_bytes"
+    },
+    {
+      "path": "apps/web/src/modules/planning/infrastructure/postgres-relay-binding.test.ts",
+      "recordedUnpublishedSha256": "7bc0e168647c53f05a624dacbfb496548a674e4e534ac9f58adc53be1310413a",
+      "currentSha256": null,
+      "status": "missing"
+    },
+    {
+      "path": "apps/web/src/modules/planning/infrastructure/relay-gateway.test.ts",
+      "recordedUnpublishedSha256": "ccbd8725e917221c137117d6ab97d4277e154c5dd71f611d9353dc45af19a020",
+      "currentSha256": "29f3b0bfe8c22f66ad0e563b8b552e7e5e6719d316ad285a78dc829371381130",
+      "status": "different_current_bytes"
+    },
+    {
+      "path": "apps/web/src/modules/planning/infrastructure/relay-runtime.test.ts",
+      "recordedUnpublishedSha256": "68450264631858d8368e0c529446f464cb161eb8406c7d7108caa7ad7503384e",
+      "currentSha256": "781addd64dbf1ffb1305f39ce4fd0ed2ac79bce3054ca1d7b9d5d752213d8e66",
+      "status": "different_current_bytes"
+    },
+    {
+      "path": "apps/web/src/modules/planning/infrastructure/postgres-repository.test.ts",
+      "recordedUnpublishedSha256": "2cd0f71e6db802dfbf0311ba5657586b250ab63f1c4f588ea8001e83bc05a2d1",
+      "currentSha256": "afaaf67ee564967786f869bf1b61584adb620c998461a23423a9bdf5ed1091ce",
+      "status": "different_current_bytes"
+    },
+    {
+      "path": "apps/web/src/modules/planning/infrastructure/postgres-relay-legacy-guard.test.ts",
+      "recordedUnpublishedSha256": "f17147940696b2ed59057297326fff84f74656464dde992df09052dc88fcc5d4",
+      "currentSha256": null,
+      "status": "missing"
+    }
+  ]
+}

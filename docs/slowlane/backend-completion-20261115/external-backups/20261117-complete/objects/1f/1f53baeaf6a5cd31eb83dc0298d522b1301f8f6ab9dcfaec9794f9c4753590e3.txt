@@ -1,0 +1,257 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts:73:56 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    71 │   expect(Object.isFrozen(one.original)).toBe(true);
+    72 │   expect(() =>
+  > 73 │     client.prepare(cap, capabilities, o, { ...p, text: p.text + "changed" }, b),
+       │                                                        ^^^^^^^^^^^^^^^^^^
+    74 │   ).toThrow();
+    75 │ });
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     71  71 │     expect(Object.isFrozen(one.original)).toBe(true);
+     72  72 │     expect(() =>
+     73     │ - ····client.prepare(cap,·capabilities,·o,·{·...p,·text:·p.text·+·"changed"·},·b),
+         73 │ + ····client.prepare(cap,·capabilities,·o,·{·...p,·text:·`${p.text}changed`·},·b),
+     74  74 │     ).toThrow();
+     75  75 │   });
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts:84:11 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    82 │   expect(server.counts.executions).toBe(0);
+    83 │   const execute = () =>
+  > 84 │     fetch(server.endpoint + "/v1/relay/requests", {
+       │           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    85 │       method: "POST",
+    86 │       headers: {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     82  82 │     expect(server.counts.executions).toBe(0);
+     83  83 │     const execute = () =>
+     84     │ - ····fetch(server.endpoint·+·"/v1/relay/requests",·{
+         84 │ + ····fetch(`${server.endpoint}/v1/relay/requests`,·{
+     85  85 │         method: "POST",
+     86  86 │         headers: {
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/test-support/controlled-gateway.ts:18:7 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    16 │   return new Promise<number>((resolve, reject) => {
+    17 │     const child = spawn(
+  > 18 │       base + "/planning-tokenizer-tools/bin/python",
+       │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    19 │       [
+    20 │         base +
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     16  16 │     return new Promise<number>((resolve, reject) => {
+     17  17 │       const child = spawn(
+     18     │ - ······base·+·"/planning-tokenizer-tools/bin/python",
+         18 │ + ······`${base}/planning-tokenizer-tools/bin/python`,
+     19  19 │         [
+     20  20 │           base +
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/test-support/controlled-gateway.ts:30:31 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    28 │           PYTHONUTF8: "1",
+    29 │           PYTHONNOUSERSITE: "1",
+  > 30 │           TIKTOKEN_CACHE_DIR: base + "/planning-tokenizer-cache",
+       │                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    31 │         },
+    32 │       },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     28  28 │             PYTHONUTF8: "1",
+     29  29 │             PYTHONNOUSERSITE: "1",
+     30     │ - ··········TIKTOKEN_CACHE_DIR:·base·+·"/planning-tokenizer-cache",
+         30 │ + ··········TIKTOKEN_CACHE_DIR:·`${base}/planning-tokenizer-cache`,
+     31  31 │           },
+     32  32 │         },
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-gateway.ts:8:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × Sort the imported names.
+  
+     6 │   type ServiceCapability,
+     7 │ } from "@/lib/jobs/service";
+   > 8 │ import {
+       │ ^^^^^^^^
+   > 9 │   assertPilotRelayPreparationBinding,
+        ...
+  > 16 │   GUIDO_PROMPT_BYTE_LIMIT,
+  > 17 │ } from "../application/pilot-relay-contract";
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    18 │ import type { PilotRelayBudget } from "./pilot-relay-budget";
+    19 │ 
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+      8   8 │   import {
+      9   9 │     assertPilotRelayPreparationBinding,
+     10     │ - ··pilotRelayCapabilityHash,
+     11     │ - ··pilotRelayCapabilitySchema,
+     12     │ - ··pilotRelayOriginalSchema,
+         10 │ + ··GUIDO_PROMPT_BYTE_LIMIT,
+     13  11 │     type PilotRelayCapability,
+     14  12 │     type PilotRelayOriginal,
+     15  13 │     type PilotRelayPreparation,
+     16     │ - ··GUIDO_PROMPT_BYTE_LIMIT,
+         14 │ + ··pilotRelayCapabilityHash,
+         15 │ + ··pilotRelayCapabilitySchema,
+         16 │ + ··pilotRelayOriginalSchema,
+     17  17 │   } from "../application/pilot-relay-contract";
+     18  18 │   import type { PilotRelayBudget } from "./pilot-relay-budget";
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts:1:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × Some imports or exports are not organized.
+  
+   > 1 │ import { randomUUID } from "node:crypto";
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   > 2 │ import { afterEach, beforeEach, expect, it, vi } from "vitest";
+   > 3 │ import { serviceCapabilityForCli } from "@/lib/jobs/service";
+   > 4 │ import { createPilotRelayPreparationClient } from "./overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-gateway";
+        ...
+   > 8 │ const budgets: ReturnType<typeof createPilotRelayBudget>[] = [],
+   > 9 │   servers: Awaited<ReturnType<typeof openControlledPlanningGateway>>[] = [];
+       │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    10 │ beforeEach(() => {
+    11 │   vi.stubEnv("INTERNAL_JOB_TOKEN", `controlled-planning-${randomUUID()}`);
+  
+  i Sort these imports.
+  
+  > 1 │ import { randomUUID } from "node:crypto";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  > 2 │ import { afterEach, beforeEach, expect, it, vi } from "vitest";
+  > 3 │ import { serviceCapabilityForCli } from "@/lib/jobs/service";
+  > 4 │ import { createPilotRelayPreparationClient } from "./overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-gateway";
+  > 5 │ import { createPilotRelayBudget } from "./overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-budget";
+  > 6 │ import { renderPilotRelayPrompt } from "./overlay/apps/web/src/modules/planning/application/pilot-relay-contract";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    7 │ import { openControlledPlanningGateway } from "./test-support/controlled-gateway";
+    8 │ const budgets: ReturnType<typeof createPilotRelayBudget>[] = [],
+  
+  i This statement must be preceded by a blank line. Add a newline before this statement.
+  
+     6 │ import { renderPilotRelayPrompt } from "./overlay/apps/web/src/modules/planning/application/pilot-relay-contract";
+     7 │ import { openControlledPlanningGateway } from "./test-support/controlled-gateway";
+   > 8 │ const budgets: ReturnType<typeof createPilotRelayBudget>[] = [],
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   > 9 │   servers: Awaited<ReturnType<typeof openControlledPlanningGateway>>[] = [];
+       │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    10 │ beforeEach(() => {
+    11 │   vi.stubEnv("INTERNAL_JOB_TOKEN", `controlled-planning-${randomUUID()}`);
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+      2   2 │   import { afterEach, beforeEach, expect, it, vi } from "vitest";
+      3   3 │   import { serviceCapabilityForCli } from "@/lib/jobs/service";
+      4     │ - import·{·createPilotRelayPreparationClient·}·from·"./overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-gateway";
+          4 │ + import·{·renderPilotRelayPrompt·}·from·"./overlay/apps/web/src/modules/planning/application/pilot-relay-contract";
+      5   5 │   import { createPilotRelayBudget } from "./overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-budget";
+      6     │ - import·{·renderPilotRelayPrompt·}·from·"./overlay/apps/web/src/modules/planning/application/pilot-relay-contract";
+          6 │ + import·{·createPilotRelayPreparationClient·}·from·"./overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-gateway";
+      7   7 │   import { openControlledPlanningGateway } from "./test-support/controlled-gateway";
+          8 │ + 
+      8   9 │   const budgets: ReturnType<typeof createPilotRelayBudget>[] = [],
+      9  10 │     servers: Awaited<ReturnType<typeof openControlledPlanningGateway>>[] = [];
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/test-support/controlled-gateway.ts:3:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × Some imports or exports are not organized.
+  
+     1 │ /** TEST ONLY loopback authenticated gateway. GET/prepare execute no completion.
+     2 │  * Uses actual pinned tiktoken on its full rendering; no provider/model call. */
+   > 3 │ import {
+       │ ^^^^^^^^
+   > 4 │   createServer,
+        ...
+  > 13 │ } from "../overlay/apps/web/src/modules/planning/application/pilot-relay-contract";
+  > 14 │ const base = "/home/micha/.cache/slowlane-backend-acceptance-20261116";
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    15 │ async function tokenize(prompt: string) {
+    16 │   return new Promise<number>((resolve, reject) => {
+  
+  i Sort these imports.
+  
+     1 │ /** TEST ONLY loopback authenticated gateway. GET/prepare execute no completion.
+     2 │  * Uses actual pinned tiktoken on its full rendering; no provider/model call. */
+   > 3 │ import {
+       │ ^^^^^^^^
+   > 4 │   createServer,
+        ...
+   > 8 │ import { spawn } from "node:child_process";
+   > 9 │ import { randomUUID } from "node:crypto";
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    10 │ import {
+    11 │   pilotRelayCapabilityHash,
+  
+  i This statement must be preceded by a blank line. Add a newline before this statement.
+  
+    12 │   pilotRelayPreparationHash,
+    13 │ } from "../overlay/apps/web/src/modules/planning/application/pilot-relay-contract";
+  > 14 │ const base = "/home/micha/.cache/slowlane-backend-acceptance-20261116";
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    15 │ async function tokenize(prompt: string) {
+    16 │   return new Promise<number>((resolve, reject) => {
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+      1   1 │   /** TEST ONLY loopback authenticated gateway. GET/prepare execute no completion.
+      2   2 │    * Uses actual pinned tiktoken on its full rendering; no provider/model call. */
+      3     │ - import·{
+      4     │ - ··createServer,
+      5     │ - ··type·ServerResponse,
+      6     │ - ··type·IncomingMessage,
+      7     │ - }·from·"node:http";
+      8     │ - import·{·spawn·}·from·"node:child_process";
+      9     │ - import·{·randomUUID·}·from·"node:crypto";
+          3 │ + 
+          4 │ + import·{·spawn·}·from·"node:child_process";
+          5 │ + import·{·randomUUID·}·from·"node:crypto";
+          6 │ + import·{
+          7 │ + ··createServer,
+          8 │ + ··type·IncomingMessage,
+          9 │ + ··type·ServerResponse,
+         10 │ + }·from·"node:http";
+     10  11 │   import {
+     11  12 │     pilotRelayCapabilityHash,
+     12  13 │     pilotRelayPreparationHash,
+     13  14 │   } from "../overlay/apps/web/src/modules/planning/application/pilot-relay-contract";
+         15 │ + 
+     14  16 │   const base = "/home/micha/.cache/slowlane-backend-acceptance-20261116";
+     15  17 │   async function tokenize(prompt: string) {
+  
+
+Checked 9 files in 8ms. No fixes applied.
+Found 3 errors.
+Found 4 infos.
+check ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Some errors were emitted while running checks.
+  
+

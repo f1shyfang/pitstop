@@ -1,0 +1,126 @@
+{
+  "recordedDate": "2026-11-05",
+  "purpose": "Recovery evidence only; not implementation or acceptance approval",
+  "routing": {
+    "coordinator": "gpt-6.1-sol / medium (accepted)",
+    "implementationAuthors": "gpt-6-luna / high",
+    "independentReviewers": "gpt-6.1-sol / medium"
+  },
+  "published": {
+    "base": "863d0fd4c8c12bc3c3968ae67fe2505ff3e6339a",
+    "pr110": {
+      "number": 110,
+      "implementationAndEvidenceCheckpoint": "2f415bcbed12e2d009dcdb89e34d2652cebb557e"
+    },
+    "pr113": {
+      "number": 113,
+      "implementationCheckpoint": "66d5eaf6bcce75bfc171ceb7322f52d8e508e314",
+      "canonicalTestAndWorkflow": "Exact recovered approved blobs independently verified through GitHub; no unpublished Planning producer code included"
+    }
+  },
+  "workspace": {
+    "lastObservedDirectory": "/workspace/scratch/1d65b2d3179d/brand-kit-20261105",
+    "status": "Execution environment unavailable; current retention cannot be inspected",
+    "preservation": "Recover in place and hash actual bytes. Do not overwrite or reconstruct unpublished code from memory or the published branch."
+  },
+  "planning": {
+    "verdict": "NEEDS_CHANGES",
+    "manifestProvenance": "Independent reviewer retained actual pre-disconnect sha256sum output; not reconstructed source",
+    "lastObservedUnpublishedFiles": [
+      {
+        "path": "apps/web/src/modules/planning/application/relay-worker.ts",
+        "sha256": "76556451ebb0509eb64d57d7c22bb6c6419e803e4e39367d218983eb408b2f01"
+      },
+      {
+        "path": "apps/web/src/modules/planning/infrastructure/postgres-relay-store.ts",
+        "sha256": "268cf3fe272c32410191f372cffd2b8248c53873e416af4b43a4885d6fd41d4f"
+      },
+      {
+        "path": "apps/web/src/modules/planning/infrastructure/billing-consumer.ts",
+        "sha256": "b8905c5f1c12744a57bcddef9041057a720efec16d488a6de13b2e45c87cd5cf"
+      },
+      {
+        "path": "apps/web/src/modules/planning/infrastructure/relay-runtime.ts",
+        "sha256": "63cc1ec76016c80749cee24b63685051b097652e33f3aed686d34e9222e9c22f"
+      },
+      {
+        "path": "apps/web/src/modules/planning/infrastructure/relay-gateway.ts",
+        "sha256": "dc06bb2ff89c51a814011ad5eaa2f07ac6cf435f8c7498c352786e0466ce822d"
+      },
+      {
+        "path": "apps/web/src/modules/planning/infrastructure/schema.ts",
+        "sha256": "78c85f7ac3ab9bbe301cc43d5fee68e7f40301a4d1babe4bd4934289b90b3442"
+      },
+      {
+        "path": "apps/web/src/modules/planning/infrastructure/postgres-repository.ts",
+        "sha256": "f24206b61bc66a5abd3f9a55b5aa71aaf5d90b4100fc0fb9b0c072e7e916386d"
+      },
+      {
+        "path": "apps/web/src/modules/planning/application/relay-worker.test.ts",
+        "sha256": "90fcc97eec8ee182d07a1edfbb7c3abe84f2e8106414f423aa2edd0aecde5072"
+      },
+      {
+        "path": "apps/web/src/modules/planning/infrastructure/postgres-relay-binding.test.ts",
+        "sha256": "7bc0e168647c53f05a624dacbfb496548a674e4e534ac9f58adc53be1310413a"
+      },
+      {
+        "path": "apps/web/src/modules/planning/infrastructure/relay-gateway.test.ts",
+        "sha256": "ccbd8725e917221c137117d6ab97d4277e154c5dd71f611d9353dc45af19a020"
+      },
+      {
+        "path": "apps/web/src/modules/planning/infrastructure/relay-runtime.test.ts",
+        "sha256": "68450264631858d8368e0c529446f464cb161eb8406c7d7108caa7ad7503384e"
+      },
+      {
+        "path": "apps/web/src/modules/planning/infrastructure/postgres-repository.test.ts",
+        "sha256": "2cd0f71e6db802dfbf0311ba5657586b250ab63f1c4f588ea8001e83bc05a2d1"
+      },
+      {
+        "path": "apps/web/src/modules/planning/infrastructure/postgres-relay-legacy-guard.test.ts",
+        "sha256": "f17147940696b2ed59057297326fff84f74656464dde992df09052dc88fcc5d4"
+      }
+    ],
+    "unappliedFix": {
+      "file": "apps/web/src/modules/planning/infrastructure/relay-runtime.ts",
+      "problem": "Twenty expired protocol-0 requests can fill the bounded discovery page and starve v1 recovery.",
+      "requiredBehavior": "Exclude requests with protocol-0 attempt history before candidate class predicates; retain locked claim/retry guards and original holds.",
+      "predicateToVerifyAgainstActualQuery": "NOT EXISTS (SELECT 1 FROM planning_request_attempts legacy WHERE legacy.workspace_id=r.workspace_id AND legacy.request_id=r.id AND legacy.protocol_version=0)",
+      "nextGate": "Luna high author applies fix and meaningful recovery regression, freezes hashes, then independent Sol medium source review."
+    },
+    "verification": {
+      "authorReportedFocused": "43 passed, 0 skipped across six focused files before the last discovery fix",
+      "independentFinalRerun": "Never started: execution failed before process creation",
+      "earlierIndependentRun": "27 passed, 10 failed, 1 skipped across a different four-suite scope; old store fixtures were in progress",
+      "fullTypecheck": "Not passed; missing cached dependencies and unfinished test interfaces",
+      "nativePlanningAcceptance": "Not established"
+    },
+    "inProgressPathsWithoutFinalFreeze": [
+      "apps/web/src/modules/planning/infrastructure/postgres-relay-store.test.ts",
+      "apps/web/src/modules/planning/infrastructure/postgres.integration.test.ts",
+      "apps/web/src/modules/planning/infrastructure/brand-consumer.integration.test.ts",
+      "apps/web/src/modules/planning/infrastructure/relay-revoked-expiry.postgres.integration.test.ts"
+    ],
+    "combinedBrandJourney": "Required saved Brand capture through real Planning admission/default Billing/usable-media lineage remains unimplemented; do not replace with client snapshot JSON or fabricate Creative-ready descriptors."
+  },
+  "migration": {
+    "canonicalJournal": "18 entries, last index17/tag0023 at pinned base",
+    "dependency": "Open PR109 reserved tags0024/0025; reconcile current upstream before allocating an additive canonical migration",
+    "stagingOnlySha256": "9a81f24b56d8a3142ce4e51fbea390deaca3db00b134c147d92c8464bf56c301",
+    "stagingExecution": "Independent real PGlite/pgcrypto 1 passed; native subset 1 skipped",
+    "canonicalTestSha256": "0d2403bc10afb6a5a9aa90088b1ed01998ca8b753bf7c87cdbffddb699bf2cb5",
+    "canonicalTestExecution": "1 skipped; zero native cases executed",
+    "workflowSha256": "f3afd4f35bf2ca79d739f6ac946455ca0e34f1ccd08239f90ab07716a704323a",
+    "metadataPreview": "Actual Drizzle0.31.11/BigInt-hook preview outside canonical tree, four Planning tables only. Regenerate after final schema/base reconciliation; no migration number allocated."
+  },
+  "otherEvidence": {
+    "localBrand": "185 passed/32 skipped;24 passed files/6 skipped; Node24.22.1/Vitest4.1.12",
+    "billingReadonly": "Independent component16 passed; native5 skipped; bounded source pass",
+    "identityHelpers": "Independent helper/service12 passed/0 skipped; bounded source pass",
+    "preservedGreen": "0c7008a9131fbadc6f84f119b1abba7e7d76d438 full CI/native/image green; does not certify newer heads",
+    "freshHosted": "Recent published-head CI/native/image jobs fail before steps; cause unverified; no new execution inferred",
+    "decoder": "Actual local sandbox factory availability=false despite binaries installed; no unsandboxed fallback or paid VM attempted",
+    "browser": "Requires isolated PostgreSQL17+vector, Playwright and development Clerk configuration per repository verification skill; no fresh signed-in journey",
+    "mediaScope": "Creative source-approved path remains one reference image up to750KiB and output up to10MiB; broader media/live storage acceptance open"
+  },
+  "boundaries": "No model substitution, merge, deployment, production migration, paid generation or sandbox bypass. Existing authorization remains sufficient to resume."
+}

@@ -1,0 +1,30 @@
+{
+  "status": "SEALED_EXTERNAL_N1_AUTHOR_PROOF",
+  "artifacts": {
+    "audit-cleanup.cjs": "b5dc2b567ea566b137f9d37c18a327c8c12be5b729959c1b19c2af56c9d10479",
+    "cleanup-audit.json": "20dcb6cbb4912a7c34be8130bc9f98386cc9b9525b4634b0b704278a554a8d0f",
+    "controls.inject.txt": "15d45a3748316e87f4288c546d2ecf35643b4bef73a224311dbdd857acc66bb7",
+    "isolated-base.native.ts.txt": "7993810ea508de197eedda90084c7d4a8989c0da480edf31a2f0adc158c9a482",
+    "prepared-initial.json": "d54b527501c599add1d602deb43e698bd79c3210ed65beeb6127bd500c307c6c",
+    "prepared.json": "ed2502bd37df98c6e2848eed06f0d05faff4486fe2889c86536478b837860787",
+    "result.json": "e619c1d15f85ac8e6d93acca79d363bde5a5e719ed3702e832b6f5515a22229d",
+    "run.py": "58fe6287a28464d2466ae0b739e4fc46ee711556eb54e73ccd709ce9ad2cac49",
+    "runs/review-original-authority-current-eight-table-20261117T014604568036Z/TxA-original-deadline.json": "102a2f20b629587855ed87c98df6785aad40c5286ce7feb936f05f741f1c8f55",
+    "runs/review-original-authority-current-eight-table-20261117T014604568036Z/TxB-original-deadline.json": "6a3032ab288f78553cf4c8f6325a37b7a47c68499b4551ded7c4150a43e3b97c",
+    "runs/review-original-authority-current-eight-table-20261117T014604568036Z/after.json": "66fd19f2b4bcc06d9015a9c8dfe6008395c448aed216f467da62aedb795cb736",
+    "runs/review-original-authority-current-eight-table-20261117T014604568036Z/before.json": "66fd19f2b4bcc06d9015a9c8dfe6008395c448aed216f467da62aedb795cb736",
+    "runs/review-original-authority-current-eight-table-20261117T014604568036Z/controls.inject.txt.executed.txt": "16357d1c5681bd5afdf60d0cd2e779a6f8a8b3f884a482ca4a7bf9d8cdd41d7d",
+    "runs/review-original-authority-current-eight-table-20261117T014604568036Z/native.log": "71b3dd3dc5eb202df481ff529740090d8a25bd2d51b7c11082d6113326ce160e",
+    "runs/review-original-authority-current-eight-table-20261117T014604568036Z/provider-rate-limit.json": "17b2496812ca82af039c61d23de2034044da387c260c1bea1f99d310ec6f31c5",
+    "runs/review-original-authority-current-eight-table-20261117T014604568036Z/result.json": "da586df1219ae5dd8e84c354740f4a55cd52e195ba326839ccdf6edb47d26419",
+    "runs/review-original-authority-current-eight-table-20261117T014604568036Z/run.py.executed.txt": "a51d6ba1440d00047e9cc2058d436a0fc2b53173c93f87686000bbebcd474c2c",
+    "runs/review-original-authority-current-eight-table-20261117T014604568036Z/vitest.config.mjs.executed.txt": "4d3240764704d18ec3611e89c1918cde9699ba3671a733d87157a3b0aae45948",
+    "runs/review-original-authority-current-eight-table-20261117T014734285653Z/after.json": "332781ea38c7203776e655161af3b817bef4180294cadf37d91711e3bdd18381",
+    "runs/review-original-authority-current-eight-table-20261117T014734285653Z/annotation-changed.json": "d84b210f2668c291f4fa898ca5156a6ef2b33385bc9941f19c8ed94d48aa7523",
+    "runs/review-original-authority-current-eight-table-20261117T014734285653Z/before.json": "332781ea38c7203776e655161af3b817bef4180294cadf37d91711e3bdd18381",
+    "runs/review-original-authority-current-eight-table-20261117T014734285653Z/native.log": "da2e879cd8a004c54a594cee6f34e138d44083019e68da879a3f382f2109e581",
+    "runs/review-original-authority-current-eight-table-20261117T014734285653Z/result.json": "b7d3eb811afe0542d646ef1e6fb493e7240c1e310a68f42c458ebb7594b654d4",
+    "runs/review-original-authority-current-eight-table-20261117T014734285653Z/same-key-replay.json": "d84595d1821bcb297fe827b00042e0bfbbf0e280b072f73f9d0b8c3e6587823f",
+    "vitest.config.mjs": "57e9134acfa49353569f9f13c0db1dc2cdbe1b03332703848381d3f32057277a"
+  }
+}

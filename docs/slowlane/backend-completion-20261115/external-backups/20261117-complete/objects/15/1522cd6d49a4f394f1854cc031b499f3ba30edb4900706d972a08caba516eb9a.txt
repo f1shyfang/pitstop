@@ -1,0 +1,50 @@
+[
+  {
+    "target": "apps/web/test-harness/publishing-v3/full-read.native.ts",
+    "kind": "byte_exact_entire_callback_tail",
+    "beforeSha256": "a84f03ec732958a58903a5a95a886439d550aa9ac77af1dbf8422432e5050ce5",
+    "afterSha256": "a84f03ec732958a58903a5a95a886439d550aa9ac77af1dbf8422432e5050ce5"
+  },
+  {
+    "target": "apps/web/test-harness/publishing-v3/worker-ack.native.ts",
+    "kind": "byte_exact_entire_callback_tail",
+    "beforeSha256": "b0819f5b2326bf3767485e7ccc3d6a4ef67237a66ac45e7bc8f8a08ba697af0d",
+    "afterSha256": "b0819f5b2326bf3767485e7ccc3d6a4ef67237a66ac45e7bc8f8a08ba697af0d"
+  },
+  {
+    "target": "apps/web/test-harness/publishing-v3/terminal-fairness.native.ts",
+    "kind": "byte_exact_entire_callback_tail",
+    "beforeSha256": "1ff5a9e167f782e9279efa67f8bc970192fbccf31a361e9c7a8baa38785ce987",
+    "afterSha256": "1ff5a9e167f782e9279efa67f8bc970192fbccf31a361e9c7a8baa38785ce987"
+  },
+  {
+    "target": "apps/web/test-harness/publishing-v3/review-negatives.native.ts",
+    "kind": "byte_exact_full_controls_including_callbacks_assertions_and_timeouts",
+    "beforeSha256": "15d45a3748316e87f4288c546d2ecf35643b4bef73a224311dbdd857acc66bb7",
+    "afterSha256": "15d45a3748316e87f4288c546d2ecf35643b4bef73a224311dbdd857acc66bb7"
+  },
+  {
+    "target": "apps/web/test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "kind": "byte_exact_full_controls_including_callbacks_assertions_and_timeouts",
+    "beforeSha256": "2c373dd7d7909e5f63173f7b35c25846b1eb6872c28fcd372ec5d7237bfe4816",
+    "afterSha256": "2c373dd7d7909e5f63173f7b35c25846b1eb6872c28fcd372ec5d7237bfe4816"
+  },
+  {
+    "target": "apps/web/test-harness/publishing-v3/late-original.native.ts",
+    "kind": "byte_exact_full_controls_including_callbacks_assertions_and_timeouts",
+    "beforeSha256": "dfaa2c035b6a013bdf2dcfd1a2da2b2113509befaff130554c0e47becd399c0d",
+    "afterSha256": "dfaa2c035b6a013bdf2dcfd1a2da2b2113509befaff130554c0e47becd399c0d"
+  },
+  {
+    "target": "apps/web/test-harness/publishing-v3/fifty-boundary.native.ts",
+    "kind": "byte_exact_full_controls_including_callbacks_assertions_and_timeouts",
+    "beforeSha256": "3c80c717852d5ace81e65bbb26b660dec19be40bd6ace21bf1286e8265bf24a9",
+    "afterSha256": "3c80c717852d5ace81e65bbb26b660dec19be40bd6ace21bf1286e8265bf24a9"
+  },
+  {
+    "target": "apps/web/test-harness/publishing-v3/terminal-original.native.ts",
+    "kind": "byte_exact_callback_after_reversing_two_explicit_IO_import_only_retargets",
+    "beforeSha256": "e7a85d4ade7254cf9f39d7960493fe1a0aa0247fa9d556272a4cd405bf2a94b7",
+    "normalizedAfterSha256": "e7a85d4ade7254cf9f39d7960493fe1a0aa0247fa9d556272a4cd405bf2a94b7"
+  }
+]

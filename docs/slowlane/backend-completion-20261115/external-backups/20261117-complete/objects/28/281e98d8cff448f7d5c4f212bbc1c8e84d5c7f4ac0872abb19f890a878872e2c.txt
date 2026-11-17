@@ -1,0 +1,206 @@
+/** TEST ONLY loopback authenticated gateway. GET/prepare execute no completion.
+ * Uses actual pinned tiktoken on its full rendering; no provider/model call. */
+
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
+import {
+  pilotRelayCapabilityHash,
+  pilotRelayPreparationHash,
+} from "../overlay/apps/web/src/modules/planning/application/pilot-relay-contract";
+
+const base = "/home/micha/.cache/slowlane-backend-acceptance-20261116";
+async function tokenize(prompt: string) {
+  return new Promise<number>((resolve, reject) => {
+    const child = spawn(
+      base + "/planning-tokenizer-tools/bin/python",
+      [
+        base +
+          "/proposals/planning-pilot-implementation/test-support/tokenize-full-prompt.py",
+      ],
+      {
+        shell: false,
+        stdio: ["pipe", "pipe", "pipe"],
+        env: {
+          NODE_ENV: "test",
+          PYTHONUTF8: "1",
+          PYTHONNOUSERSITE: "1",
+          TIKTOKEN_CACHE_DIR: base + "/planning-tokenizer-cache",
+        },
+      },
+    );
+    let output = "",
+      size = 0;
+    child.stdout.on("data", (value) => {
+      size += value.length;
+      if (size > 8192) {
+        child.kill();
+        reject(new Error("controlled_tokenizer_output_bound"));
+      } else output += String(value);
+    });
+    child.stderr.resume();
+    child.on("error", reject);
+    child.on("exit", (code) => {
+      if (code !== 0) return reject(new Error("controlled_tokenizer_failed"));
+      try {
+        resolve(JSON.parse(output).inputTokens);
+      } catch {
+        reject(new Error("controlled_tokenizer_invalid_output"));
+      }
+    });
+    child.stdin.end(
+      JSON.stringify({ encoding: "o200k_base", renderedPrompt: prompt }),
+    );
+  });
+}
+async function body(request: IncomingMessage) {
+  let value = "",
+    size = 0;
+  for await (const part of request) {
+    size += part.length;
+    if (size > 300000) throw new Error("controlled_body_bound");
+    value += part.toString();
+  }
+  return JSON.parse(value);
+}
+export async function openControlledPlanningGateway(
+  options: {
+    capabilityDelayMs?: number;
+    prepareDelayMs?: number;
+    unsupported?: boolean;
+    losePrepareAck?: boolean;
+    oversizeCapabilities?: boolean;
+  } = {},
+) {
+  const counts = { capabilities: 0, preparations: 0, executions: 0 };
+  const credential = "controlled-relay-gateway-token",
+    model = "gpt-4o-mini";
+  const payload = {
+    protocol: "planning_relay_prepared_v1" as const,
+    model,
+    modelVersion: "gpt-4o-mini-2024-07-18",
+    tokenizer: {
+      implementation: "tiktoken" as const,
+      version: "0.12.0" as const,
+      encoding: "o200k_base" as const,
+    },
+    promptFormat: "slowlane-guido-full-prompt-v1" as const,
+    maximumInputTokens: 8192 as const,
+    maximumOutputTokens: 2048 as const,
+    maximumCompletions: 1 as const,
+    preparationExecutesCompletion: false as const,
+    singleUsePreparation: true as const,
+  };
+  const capability = {
+    ...payload,
+    capabilityVersion: pilotRelayCapabilityHash(payload),
+  };
+  const prepared = new Map<string, { used: boolean }>();
+  async function handle(request: IncomingMessage, response: ServerResponse) {
+    const json = (status: number, value: unknown) => {
+      response.writeHead(status, { "content-type": "application/json" });
+      response.end(JSON.stringify(value));
+    };
+    try {
+      if (request.headers.authorization !== `Bearer ${credential}`)
+        return json(401, { error: "controlled_auth_required" });
+      if (
+        request.method === "GET" &&
+        request.url === "/v1/relay/capabilities"
+      ) {
+        counts.capabilities++;
+        if (options.capabilityDelayMs)
+          await new Promise((r) => setTimeout(r, options.capabilityDelayMs));
+        if (options.oversizeCapabilities)
+          return json(200, { ...capability, unowned: "x".repeat(17000) });
+        return json(
+          200,
+          options.unsupported
+            ? { ...capability, protocol: "unsupported" }
+            : capability,
+        );
+      }
+      if (
+        request.method === "POST" &&
+        request.url === "/v1/relay/preparations"
+      ) {
+        counts.preparations++;
+        const input = await body(request);
+        if (options.prepareDelayMs)
+          await new Promise((r) => setTimeout(r, options.prepareDelayMs));
+        const inputTokens = await tokenize(input.prompt);
+        if (inputTokens > 8192)
+          return json(422, { error: "input_token_limit" });
+        const now = Date.now(),
+          preparationId = randomUUID();
+        const data = {
+          protocol: "planning_relay_preparation_v1" as const,
+          preparationId,
+          original: input.original,
+          capabilityVersion: capability.capabilityVersion,
+          model,
+          modelVersion: payload.modelVersion,
+          tokenizer: payload.tokenizer,
+          promptFormat: payload.promptFormat,
+          promptSha256: input.promptSha256,
+          inputTokens,
+          maximumOutputTokens: 2048 as const,
+          maximumCompletions: 1 as const,
+          createdAt: new Date(now).toISOString(),
+          expiresAt: new Date(
+            Math.min(Date.parse(input.deadlineAt), now + 10000),
+          ).toISOString(),
+        };
+        prepared.set(preparationId, { used: false });
+        if (options.losePrepareAck) {
+          request.socket.destroy();
+          return;
+        }
+        return json(200, {
+          ...data,
+          preparationHash: pilotRelayPreparationHash(data),
+        });
+      }
+      if (request.method === "POST" && request.url === "/v1/relay/requests") {
+        const input = await body(request),
+          original = prepared.get(input.preparationId);
+        if (!original || original.used)
+          return json(409, { error: "preparation_unavailable" });
+        original.used = true;
+        counts.executions++;
+        return json(200, { state: "completed", operationId: randomUUID() });
+      }
+      return json(404, { error: "unowned_controlled_endpoint" });
+    } catch {
+      if (!response.destroyed)
+        json(500, { error: "controlled_protocol_failure" });
+    }
+  }
+  const pending = new Set<Promise<void>>();
+  const server = createServer((request, response) => {
+    const task = handle(request, response).finally(() => pending.delete(task));
+    pending.add(task);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string")
+    throw new Error("owned_listener_missing");
+  return {
+    endpoint: `http://127.0.0.1:${address.port}`,
+    credential,
+    model,
+    counts,
+    prepared,
+    async close() {
+      server.closeAllConnections();
+      await new Promise<void>((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      );
+      await Promise.allSettled([...pending]);
+    },
+  };
+}

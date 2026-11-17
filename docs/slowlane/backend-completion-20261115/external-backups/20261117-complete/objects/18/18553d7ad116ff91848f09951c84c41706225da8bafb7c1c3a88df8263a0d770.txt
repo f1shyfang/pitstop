@@ -1,0 +1,106 @@
+[
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/test-support/create-genuine-instagram-review.ts",
+    "sourceSha256": "322508125c0d679e8c337a80e15aa87bed7fd0a28b3b16f88e7e3b2860f5997a",
+    "target": "apps/web/src/test/instagram-v3/create-genuine-instagram-review.ts",
+    "targetSha256": "e1b424af9db30a235844fd382092f0b7d5b16ce33caac1703c0565c8b6069101",
+    "changes": "Local sibling helper imports; fileURL/env-derived actual repository root and owned mkdtemp output; SDK package import only. Genuine producers, parameters and assertions otherwise preserved.",
+    "finalTargetSha256": "f3e71c2ed10092e2759a2c228d1d499cc5a8f469ec0e96a758e1f1e87be9b64f"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/test-support/connect-owned-instagram.ts",
+    "sourceSha256": "15ec8d1475c181b15e1fdcc2f30e82ac588f00f4a39de4ea9945c7b927397b3d",
+    "target": "apps/web/src/test/instagram-v3/connect-owned-instagram.ts",
+    "targetSha256": "15ec8d1475c181b15e1fdcc2f30e82ac588f00f4a39de4ea9945c7b927397b3d",
+    "changes": "Local sibling helper imports; fileURL/env-derived actual repository root and owned mkdtemp output; SDK package import only. Genuine producers, parameters and assertions otherwise preserved.",
+    "finalTargetSha256": "4900d92a8b5a9ce94cc3c904a1782ccf7e54675c2ba0b212f4b8471f058be97d"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/test-support/create-approved-instagram-campaign.ts",
+    "sourceSha256": "aadde3fd2bc02fb1ccc3a0f642c5fcda137af43e3a876358da60834e8e1eb649",
+    "target": "apps/web/src/test/instagram-v3/create-approved-instagram-campaign.ts",
+    "targetSha256": "aadde3fd2bc02fb1ccc3a0f642c5fcda137af43e3a876358da60834e8e1eb649",
+    "changes": "Local sibling helper imports; fileURL/env-derived actual repository root and owned mkdtemp output; SDK package import only. Genuine producers, parameters and assertions otherwise preserved.",
+    "finalTargetSha256": "fd8edc12d7bb2ab0dea3b76fd3c3d1e1d05d804fb0d272fa21cc1780b0edb67b"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/test-support/produce-generated-parent.mjs",
+    "sourceSha256": "d9b0d2e0581621b495547e263c3b5baf27aefdd5b566f39904c05e7c80907fe3",
+    "target": "apps/web/src/test/instagram-v3/produce-generated-parent.mjs",
+    "targetSha256": "d9b0d2e0581621b495547e263c3b5baf27aefdd5b566f39904c05e7c80907fe3",
+    "changes": "Local sibling helper imports; fileURL/env-derived actual repository root and owned mkdtemp output; SDK package import only. Genuine producers, parameters and assertions otherwise preserved.",
+    "finalTargetSha256": "8a151915dcd8eebb8dcddbb3995c897946ee8b9d8b388e603d217d001e582928"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/test-support/controlled-r2.ts",
+    "sourceSha256": "479e2905dc9c8fea2dc0badedc83013960967a7ff2304ad2d29334180cb2e867",
+    "target": "apps/web/src/test/instagram-v3/controlled-r2.ts",
+    "targetSha256": "db226b735633e959432a8d1d8ca310cec67fd6b43b9b7e45752be7565f6c51ab",
+    "changes": "Local sibling helper imports; fileURL/env-derived actual repository root and owned mkdtemp output; SDK package import only. Genuine producers, parameters and assertions otherwise preserved.",
+    "finalTargetSha256": "65d25146c4c420ab278abbd66d2ec745130975ffde1dc10eb77f197c42150f4c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/full-original-current.native.test.ts",
+    "sourceSha256": "36a377d672c1e73d486fd3845639bed1809673a17480c3e925b563bdf3a8714d",
+    "target": "apps/web/test-harness/publishing-v3/full-read.native.ts",
+    "targetSha256": "eb8a77ab0852769e8a60ba6ae20a3ec84733b2f36f1e5c3dcdfa40aea07d0ec8",
+    "changes": "Import/beforeEach fresh registered26 fixture +mkdtemp +cleanup only; full callback/assertions/timeouts byte exact.",
+    "finalTargetSha256": "ffb9d1c3630d9071c53f2b39cf7d730bcae9090b3ae955743dc30ff8cbdd95bb"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/worker-ack-config.native.test.ts",
+    "sourceSha256": "98a61bc675a7f165936a7c03da0bb0d4af7753a7bb2744768a79deaaddba7588",
+    "target": "apps/web/test-harness/publishing-v3/worker-ack.native.ts",
+    "targetSha256": "910f3359e49eaef399d81da769520c9db60205854b79a9a2930baac0006c174b",
+    "changes": "Import/beforeEach fresh registered26 fixture +mkdtemp +cleanup only; full callback/assertions/timeouts byte exact.",
+    "finalTargetSha256": "1c506e8459b519bdde7579a6f62420c06a27131e731b3a6c1bbbb91e4dbe1ce1"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/terminal-fairness.native.test.ts",
+    "sourceSha256": "90c0ecf59b0c82b1c30201133f4add26f2199aa868121985c3452c3fb78cd74b",
+    "target": "apps/web/test-harness/publishing-v3/terminal-fairness.native.ts",
+    "targetSha256": "7903addb60262c488a5bc22f2ab3de2521291d92370edc58c9afc25c4db4bd34",
+    "changes": "Import/beforeEach fresh registered26 fixture +mkdtemp +cleanup only; full callback/assertions/timeouts byte exact.",
+    "finalTargetSha256": "0e751d6a9b4e1b92e0000a69edef5ee4a2b104c280335e1aeba765426b09a56d"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1/controls.inject.txt",
+    "sourceSha256": "15d45a3748316e87f4288c546d2ecf35643b4bef73a224311dbdd857acc66bb7",
+    "target": "apps/web/test-harness/publishing-v3/review-negatives.native.ts",
+    "targetSha256": "d3d6dff07adfa439029a139db71144cb0bc430923db937b96b14a0f8b22c7ffd",
+    "changes": "Reviewed injected controls materialized byte exact; unrelated prototype happy test omitted. Import/bootstrap-only registered26 setup, same original per-case timeout.",
+    "finalTargetSha256": "0809d24720e7a08d9083258d13faf2c426ee319a5133c885b98d64f5cec83ee5"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n2/controls.inject.txt",
+    "sourceSha256": "2c373dd7d7909e5f63173f7b35c25846b1eb6872c28fcd372ec5d7237bfe4816",
+    "target": "apps/web/test-harness/publishing-v3/unknown-and-cancel.native.ts",
+    "targetSha256": "97e50482043413d82b00e2a61e35b88ea50d415c22dc40f0b1d2e93819817a69",
+    "changes": "Reviewed injected controls materialized byte exact; unrelated prototype happy test omitted. Import/bootstrap-only registered26 setup, same original per-case timeout.",
+    "finalTargetSha256": "8285f0b583a8d15e54a9588beaf0e0f57585fc911afdb93c2fdda90e48546a69"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n3/controls.inject.txt",
+    "sourceSha256": "dfaa2c035b6a013bdf2dcfd1a2da2b2113509befaff130554c0e47becd399c0d",
+    "target": "apps/web/test-harness/publishing-v3/late-original.native.ts",
+    "targetSha256": "54b775da9e1e29e7f27386f86ec0cf5122cdab5b6045ef830497e5e352fa2eb7",
+    "changes": "Reviewed injected controls materialized byte exact; unrelated prototype happy test omitted. Import/bootstrap-only registered26 setup, same original per-case timeout.",
+    "finalTargetSha256": "556256c6c36b3fc16f932277fcf5836e5680f4bf7713e1e3b8601898c9f5db79"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/admission-limits.inject.txt",
+    "sourceSha256": "3c80c717852d5ace81e65bbb26b660dec19be40bd6ace21bf1286e8265bf24a9",
+    "target": "apps/web/test-harness/publishing-v3/fifty-boundary.native.ts",
+    "targetSha256": "257bbdaeb589cde11343adca69c9a35c826f7c3835547fa2c06234e4f6082467",
+    "changes": "Reviewed injected controls materialized byte exact; unrelated prototype happy test omitted. Import/bootstrap-only registered26 setup, same original per-case timeout.",
+    "finalTargetSha256": "f4d3f7395c814571b995d69aafa2c6d13e63ca196c3effe3eeb60e53ea313f3f"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-publication-independent/terminal-only/run-test.ts.txt",
+    "sourceSha256": "0a6e4786db8b803d7924b93ecfe07697840a0a3a1615b52cc68de613b9026302",
+    "target": "apps/web/test-harness/publishing-v3/terminal-original.native.ts",
+    "targetSha256": "7f0c733db8a036a0c773d948dcc71d8f215877ea27f64e964b930a16d4eb23ec",
+    "changes": "Same callback/assertions/240s timeout; inside callback ONLY dynamic drizzle-orm package import and witness output path retargeted. Outer imports/bootstrap/owned temp directories as others.",
+    "finalTargetSha256": "18865e67bf24db38ade50e3ef1247780d9cee27903d8e0c0be2ac5643ce9b7fe"
+  }
+]

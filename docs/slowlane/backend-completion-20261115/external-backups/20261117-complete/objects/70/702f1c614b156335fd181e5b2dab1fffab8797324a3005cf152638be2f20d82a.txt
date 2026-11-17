@@ -1,0 +1,13 @@
+{
+  "status": "PASS_EXPANDED_N1_PLUS_74_EXTERNAL_SOURCE_FILES",
+  "diagnostics": 0,
+  "scope": "Current injected native test expanded through exact Vite transform, actual main tsconfig+Creative/Publishing74 overlay; Node package resolution anchored to real web package only for externally located test imports. Earlier resolver/setup failures and missing test-only rest typing retained. No source product changes.",
+  "files": {
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1/typecheck.cjs": "64e15bcd89527309c79941883d79df53cf38ec9241476ee9cd024fa86f4a36be",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1/typecheck-first.log": "007d896abf25ccea647c5d5b6f1c6601e54144aee801998cce1097f4fa8e645d",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1/typecheck-second.log": "da751115de71e18452fa3fe4c94770f36034f990cb354ab74366540659d6e466",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1/typecheck-third.log": "527198115cf9bc7e6283bd8c6f0713636492b91f7b86d15465a152b7523e2423",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1/typecheck-final.log": "370b1f66349dc28a2f8ef28c2d0de1726d4e7dd1335f01a7e000c56406ad665c",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1/transformed.syntax-only.ts.txt": "c901b48f7c856ba6957c71c79e0fa7616d0b5c924d86a7445e6722d2fa55b6d6"
+  }
+}

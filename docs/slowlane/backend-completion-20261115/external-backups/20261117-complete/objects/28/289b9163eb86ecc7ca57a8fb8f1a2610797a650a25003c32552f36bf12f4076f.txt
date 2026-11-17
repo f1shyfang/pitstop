@@ -1,0 +1,94 @@
+{
+  "status": "IN_PROGRESS_NOT_SOURCE_APPROVAL",
+  "qualification": "Current external successor only. First candidate native3 failed42703 deferred-trigger record field before terminal; nested-branch repair unrerun. Earlier immutable admission01 proves predecessor admission2 only. Default runtime source added but not yet exercised.",
+  "files": [
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/admission.postgres.test.ts",
+      "sha256": "75bfa37d4d2d34b452eda741efa4f37c6440e065994c28308bbe47e6de52783f"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/contracts/pilot-creative-action-foundation.sql",
+      "sha256": "d3b67ef47e97de791cd4ce80056ef0f4985a2d7499de578cf1ff541401721b4e"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/contracts/pilot-creative-action-terminal.sql",
+      "sha256": "2b9e831621da335c3c65b6c79890bb1340edfd8007824ea44b005df01f868c4d"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/billing/application/generated-output-terminal.ts",
+      "sha256": "8881dbd1c90aeeaf763cee7780135a358023227bbc2e07a6b5a78ac5885acf37"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/billing/application/pilot-creative-action-contract.ts",
+      "sha256": "c246b04cd61c8a69081a22842789604a4e8d057d8e0cb55dc5b54e040bedc7be"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-repository.ts",
+      "sha256": "dfcfa08d9437ad07b8ee9293c909454f4a950bb8142eeed487274346f978d06b"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-runtime.ts",
+      "sha256": "fff3d0817f8f91329b74f96d676b51199903a91a8cefa47751ac6737a893058b"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-terminal.ts",
+      "sha256": "af5b2fe5b3e550a2739546258c5632ac51376be0fcdbf027378395d019ed159e"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-funding-selection.ts",
+      "sha256": "02879a07a08c06351a9c3e1061e779627b2d6f3c14fbace2413f26fd3e57332e"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/billing/infrastructure/pilot-generated-output-quota.ts",
+      "sha256": "684001c6b35e94968455d1614f20e1d076fe265a86d817935da00e066c12361b"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/application/existing-effect-policy.ts",
+      "sha256": "d9cbdee2b92613b5ebc76020ebedaf67b23edcedc876e1dbaca2e0a4f153ff7e"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/application/generation-jobs.ts",
+      "sha256": "adb2febcfca9af855d4b57afa990e7898cf3ac0067d6184278b0474e57f28b09"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/application/pilot-existing-effect-policy.ts",
+      "sha256": "8033d7fc790cdff71880428cc1b4583cc79b08334192d63b64320284d53dcf7e"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/infrastructure/app-creative-sql.ts",
+      "sha256": "5022a539727039e2d0fa66ccd6efae924e72dffedeb37e380fe1619084e994e2"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/infrastructure/generated-output-terminal-evidence.ts",
+      "sha256": "787d698f7f171f97c8c367d2bad950ff92252b8eee1f6721cf01b6e288a2cdb4"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/infrastructure/generation-funding-quote.ts",
+      "sha256": "948a3ff38fddd6303e790e364742375936e2d2fc8f73c14b27a68de3ccf588e8"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/infrastructure/generation-terminal-runtime.ts",
+      "sha256": "604ed0d437f4975b0608f75893f3b51072bb9180cc9a15d40ad50e290662c81a"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/infrastructure/postgres-generation-repository.ts",
+      "sha256": "d270282d705e76891d778824424a33f8521e1262c24895689da2486a1b851392"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/infrastructure/runtime.ts",
+      "sha256": "f664be041bf65dd0915db8231bd7e4326ae58b1fa4d8bce5c318c50ee82bf209"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/producer.postgres.test.ts",
+      "sha256": "4f2397287dedfa7e17b2293e723970fe020afb758581cba3d42492dc485aeddc"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/candidate.ts",
+      "sha256": "9e4ac561fc5453796ce2672ec5a00b8c896f70ba4981e315b07148c24c167f47"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/produce-free-parent.mjs",
+      "sha256": "a0007995a27cdf27e631511eb011e4fac351ecf503f884e2eb306d1e7936754c"
+    }
+  ]
+}

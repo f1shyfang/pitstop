@@ -1,0 +1,1698 @@
+tracked-native-staging-v1/overlay/apps/web/src/test/instagram-v3/controlled-r2.ts:57:23 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    55 │         let statusCode = 200,
+    56 │           headers: Record<string, string> = {
+  > 57 │             "cf-ray": "controlled-" + ++serial,
+       │                       ^^^^^^^^^^^^^^^^^^^^^^^^
+    58 │           },
+    59 │           body: Uint8Array | string = "";
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     55  55 │           let statusCode = 200,
+     56  56 │             headers: Record<string, string> = {
+     57     │ - ············"cf-ray":·"controlled-"·+·++serial,
+         57 │ + ············"cf-ray":·`controlled-${++serial}`,
+     58  58 │             },
+     59  59 │             body: Uint8Array | string = "";
+  
+
+tracked-native-staging-v1/overlay/apps/web/src/test/instagram-v3/controlled-r2.ts:61:22 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    59 │           body: Uint8Array | string = "";
+    60 │         if (r.method === "POST" && r.query && "uploads" in r.query) {
+  > 61 │           const id = "controlled-multipart-" + serial;
+       │                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    62 │           const meta = Object.fromEntries(
+    63 │             Object.entries(r.headers)
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     59  59 │             body: Uint8Array | string = "";
+     60  60 │           if (r.method === "POST" && r.query && "uploads" in r.query) {
+     61     │ - ··········const·id·=·"controlled-multipart-"·+·serial;
+         61 │ + ··········const·id·=·`controlled-multipart-${serial}`;
+     62  62 │             const meta = Object.fromEntries(
+     63  63 │               Object.entries(r.headers)
+  
+
+tracked-native-staging-v1/overlay/apps/web/src/test/instagram-v3/controlled-r2.ts:109:19 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    107 │             bytes,
+    108 │             meta: u.meta,
+  > 109 │             etag: '"controlled-object-' + serial + '"',
+        │                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    110 │           });
+    111 │           uploads.delete(r.query.uploadId);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    107 107 │               bytes,
+    108 108 │               meta: u.meta,
+    109     │ - ············etag:·'"controlled-object-'·+·serial·+·'"',
+        109 │ + ············etag:·`"controlled-object-${serial}"`,
+    110 110 │             });
+    111 111 │             uploads.delete(r.query.uploadId);
+  
+
+tracked-native-staging-v1/overlay/apps/web/src/test/instagram-v3/controlled-r2.ts:123:23 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    121 │             headers.etag = object.etag;
+    122 │             for (const [k, v] of Object.entries(object.meta))
+  > 123 │               headers["x-amz-meta-" + k] = v;
+        │                       ^^^^^^^^^^^^^^^^^
+    124 │             if (r.method === "GET") {
+    125 │               const m = /^bytes=(\d+)-(\d+)$/.exec(r.headers.range ?? "");
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    121 121 │               headers.etag = object.etag;
+    122 122 │               for (const [k, v] of Object.entries(object.meta))
+    123     │ - ··············headers["x-amz-meta-"·+·k]·=·v;
+        123 │ + ··············headers[`x-amz-meta-${k}`]·=·v;
+    124 124 │               if (r.method === "GET") {
+    125 125 │                 const m = /^bytes=(\d+)-(\d+)$/.exec(r.headers.range ?? "");
+  
+
+tracked-native-staging-v1/overlay/apps/web/src/test/instagram-v3/controlled-r2.ts:135:32 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    133 │             }
+    134 │           }
+  > 135 │         } else throw new Error("uncontrolled_sdk_" + r.method);
+        │                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    136 │         return {
+    137 │           response: {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    133 133 │               }
+    134 134 │             }
+    135     │ - ········}·else·throw·new·Error("uncontrolled_sdk_"·+·r.method);
+        135 │ + ········}·else·throw·new·Error(`uncontrolled_sdk_${r.method}`);
+    136 136 │           return {
+    137 137 │             response: {
+  
+
+tracked-native-staging-v1/overlay/apps/web/src/test/instagram-v3/create-approved-instagram-campaign.ts:90:79 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    88 │         .safeParse(value);
+    89 │       throw new Error(
+  > 90 │         `actual_campaign_fixture_${step}_${response.status}_${error.success ? error.data.error.code + ":" + (error.data.error.message ?? "") : "invalid_response"}`,
+       │                                                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    91 │       );
+    92 │     }
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     88  88 │           .safeParse(value);
+     89  89 │         throw new Error(
+     90     │ - ········`actual_campaign_fixture_${step}_${response.status}_${error.success·?·error.data.error.code·+·":"·+·(error.data.error.message·??·"")·:·"invalid_response"}`,
+         90 │ + ········`actual_campaign_fixture_${step}_${response.status}_${error.success·?·`${error.data.error.code}:${error.data.error.message·??·""}`·:·"invalid_response"}`,
+     91  91 │         );
+     92  92 │       }
+  
+
+tracked-native-staging-v1/overlay/apps/web/src/test/instagram-v3/create-genuine-instagram-review.ts:115:19 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    113 │   // the parent itself is produced by the actual factory/runner. No ready rows,
+    114 │   // captured quota/evidence, grant or copied approval is seeded.
+  > 115 │   const catalog = "derived-parent-" + randomUUID(),
+        │                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    116 │     action = {
+    117 │       feature: "creative_generation",
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    113 113 │     // the parent itself is produced by the actual factory/runner. No ready rows,
+    114 114 │     // captured quota/evidence, grant or copied approval is seeded.
+    115     │ - ··const·catalog·=·"derived-parent-"·+·randomUUID(),
+        115 │ + ··const·catalog·=·`derived-parent-${randomUUID()}`,
+    116 116 │       action = {
+    117 117 │         feature: "creative_generation",
+  
+
+tracked-native-staging-v1/overlay/apps/web/src/test/instagram-v3/create-genuine-instagram-review.ts:141:15 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    139 │   await h.client`INSERT INTO billing_subscriptions(account_id,provider,status,catalog_version,plan_key,paid_period_start,paid_period_end,cancel_at_end) VALUES(${account.id},'controlled_gen_fixture','active',${catalog},'controlled_gen_fixture',clock_timestamp()-interval '1 minute',clock_timestamp()+interval '1 day',false)`;
+    140 │   await h.client`INSERT INTO billing_credit_lots(account_id,origin_kind,origin_key,grant_period,units,available,reserved,captured,expired,revoked) VALUES(${account.id},'controlled_gen_fixture',${catalog},'controlled-original',100,100,0,0,0,0)`;
+  > 141 │   const dir = work + "/evidence/generated-parent-" + randomUUID();
+        │               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    142 │   await mkdir(dir, { recursive: true });
+    143 │   const filepath = dir + "/parent.mp4";
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    139 139 │     await h.client`INSERT INTO billing_subscriptions(account_id,provider,status,catalog_version,plan_key,paid_period_start,paid_period_end,cancel_at_end) VALUES(${account.id},'controlled_gen_fixture','active',${catalog},'controlled_gen_fixture',clock_timestamp()-interval '1 minute',clock_timestamp()+interval '1 day',false)`;
+    140 140 │     await h.client`INSERT INTO billing_credit_lots(account_id,origin_kind,origin_key,grant_period,units,available,reserved,captured,expired,revoked) VALUES(${account.id},'controlled_gen_fixture',${catalog},'controlled-original',100,100,0,0,0,0)`;
+    141     │ - ··const·dir·=·work·+·"/evidence/generated-parent-"·+·randomUUID();
+        141 │ + ··const·dir·=·`${work}/evidence/generated-parent-${randomUUID()}`;
+    142 142 │     await mkdir(dir, { recursive: true });
+    143 143 │     const filepath = dir + "/parent.mp4";
+  
+
+tracked-native-staging-v1/overlay/apps/web/src/test/instagram-v3/create-genuine-instagram-review.ts:143:20 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    141 │   const dir = work + "/evidence/generated-parent-" + randomUUID();
+    142 │   await mkdir(dir, { recursive: true });
+  > 143 │   const filepath = dir + "/parent.mp4";
+        │                    ^^^^^^^^^^^^^^^^^^^
+    144 │   await promisify(execFile)("/usr/bin/ffmpeg", [
+    145 │     "-nostdin",
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    141 141 │     const dir = work + "/evidence/generated-parent-" + randomUUID();
+    142 142 │     await mkdir(dir, { recursive: true });
+    143     │ - ··const·filepath·=·dir·+·"/parent.mp4";
+        143 │ + ··const·filepath·=·`${dir}/parent.mp4`;
+    144 144 │     await promisify(execFile)("/usr/bin/ffmpeg", [
+    145 145 │       "-nostdin",
+  
+
+tracked-native-staging-v1/overlay/apps/web/src/test/instagram-v3/create-genuine-instagram-review.ts:163:16 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    161 │   ]);
+    162 │   const bytes = await readFile(filepath),
+  > 163 │     manifest = dir + "/actual-parent-storage.json";
+        │                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    164 │   const originalScopes = process.env.INTERNAL_JOB_SCOPES,
+    165 │     originalToken = process.env.INTERNAL_JOB_TOKEN;
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    161 161 │     ]);
+    162 162 │     const bytes = await readFile(filepath),
+    163     │ - ····manifest·=·dir·+·"/actual-parent-storage.json";
+        163 │ + ····manifest·=·`${dir}/actual-parent-storage.json`;
+    164 164 │     const originalScopes = process.env.INTERNAL_JOB_SCOPES,
+    165 165 │       originalToken = process.env.INTERNAL_JOB_TOKEN;
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/fifty-boundary.native.ts:310:7 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    308 │     saveRaceEvidence(
+    309 │       `${process.env.V3_RACE_EVIDENCE_DIR}/admission-limits.json`,
+  > 310 │       JSON.stringify(
+        │       ^^^^^^^^^^^^^^^
+  > 311 │         {
+         ...
+  > 324 │         2,
+  > 325 │       ) + "\n",
+        │       ^^^^^^^^
+    326 │     );
+    327 │   }, 240000);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    308 308 │       saveRaceEvidence(
+    309 309 │         `${process.env.V3_RACE_EVIDENCE_DIR}/admission-limits.json`,
+    310     │ - ······JSON.stringify(
+        310 │ + ······`${JSON.stringify(
+    311 311 │           {
+    312 312 │             scope:
+    ······· │ 
+    323 323 │           null,
+    324 324 │           2,
+    325     │ - ······)·+·"\n",
+        325 │ + ······)}\n`,
+    326 326 │       );
+    327 327 │     }, 240000);
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/full-read.native.ts:287:21 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    285 │     // the parent itself is produced by the actual factory/runner. No ready rows,
+    286 │     // captured quota/evidence, grant or copied approval is seeded.
+  > 287 │     const catalog = "derived-parent-" + randomUUID(),
+        │                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    288 │       action = {
+    289 │         feature: "creative_generation",
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    285 285 │       // the parent itself is produced by the actual factory/runner. No ready rows,
+    286 286 │       // captured quota/evidence, grant or copied approval is seeded.
+    287     │ - ····const·catalog·=·"derived-parent-"·+·randomUUID(),
+        287 │ + ····const·catalog·=·`derived-parent-${randomUUID()}`,
+    288 288 │         action = {
+    289 289 │           feature: "creative_generation",
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/full-read.native.ts:313:17 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    311 │     await h.client`INSERT INTO billing_subscriptions(account_id,provider,status,catalog_version,plan_key,paid_period_start,paid_period_end,cancel_at_end) VALUES(${account.id},'controlled_gen_fixture','active',${catalog},'controlled_gen_fixture',clock_timestamp()-interval '1 minute',clock_timestamp()+interval '1 day',false)`;
+    312 │     await h.client`INSERT INTO billing_credit_lots(account_id,origin_kind,origin_key,grant_period,units,available,reserved,captured,expired,revoked) VALUES(${account.id},'controlled_gen_fixture',${catalog},'controlled-original',100,100,0,0,0,0)`;
+  > 313 │     const dir = work + "/evidence/generated-parent-" + randomUUID();
+        │                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    314 │     await mkdir(dir, { recursive: true });
+    315 │     const filepath = dir + "/parent.mp4";
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    311 311 │       await h.client`INSERT INTO billing_subscriptions(account_id,provider,status,catalog_version,plan_key,paid_period_start,paid_period_end,cancel_at_end) VALUES(${account.id},'controlled_gen_fixture','active',${catalog},'controlled_gen_fixture',clock_timestamp()-interval '1 minute',clock_timestamp()+interval '1 day',false)`;
+    312 312 │       await h.client`INSERT INTO billing_credit_lots(account_id,origin_kind,origin_key,grant_period,units,available,reserved,captured,expired,revoked) VALUES(${account.id},'controlled_gen_fixture',${catalog},'controlled-original',100,100,0,0,0,0)`;
+    313     │ - ····const·dir·=·work·+·"/evidence/generated-parent-"·+·randomUUID();
+        313 │ + ····const·dir·=·`${work}/evidence/generated-parent-${randomUUID()}`;
+    314 314 │       await mkdir(dir, { recursive: true });
+    315 315 │       const filepath = dir + "/parent.mp4";
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/full-read.native.ts:315:22 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    313 │     const dir = work + "/evidence/generated-parent-" + randomUUID();
+    314 │     await mkdir(dir, { recursive: true });
+  > 315 │     const filepath = dir + "/parent.mp4";
+        │                      ^^^^^^^^^^^^^^^^^^^
+    316 │     await promisify(execFile)("/usr/bin/ffmpeg", [
+    317 │       "-nostdin",
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    313 313 │       const dir = work + "/evidence/generated-parent-" + randomUUID();
+    314 314 │       await mkdir(dir, { recursive: true });
+    315     │ - ····const·filepath·=·dir·+·"/parent.mp4";
+        315 │ + ····const·filepath·=·`${dir}/parent.mp4`;
+    316 316 │       await promisify(execFile)("/usr/bin/ffmpeg", [
+    317 317 │         "-nostdin",
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/full-read.native.ts:335:18 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    333 │     ]);
+    334 │     const bytes = await readFile(filepath),
+  > 335 │       manifest = dir + "/actual-parent-storage.json";
+        │                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    336 │     const originalScopes = process.env.INTERNAL_JOB_SCOPES,
+    337 │       originalToken = process.env.INTERNAL_JOB_TOKEN;
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    333 333 │       ]);
+    334 334 │       const bytes = await readFile(filepath),
+    335     │ - ······manifest·=·dir·+·"/actual-parent-storage.json";
+        335 │ + ······manifest·=·`${dir}/actual-parent-storage.json`;
+    336 336 │       const originalScopes = process.env.INTERNAL_JOB_SCOPES,
+    337 337 │         originalToken = process.env.INTERNAL_JOB_TOKEN;
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/full-read.native.ts:649:15 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    647 │           expect(
+    648 │             sourceUrl?.startsWith(
+  > 649 │               origin + "/api/creative/provider-media?t=ig1.",
+        │               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    650 │             ),
+    651 │           ).toBe(true);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    647 647 │             expect(
+    648 648 │               sourceUrl?.startsWith(
+    649     │ - ··············origin·+·"/api/creative/provider-media?t=ig1.",
+        649 │ + ··············`${origin}/api/creative/provider-media?t=ig1.`,
+    650 650 │               ),
+    651 651 │             ).toBe(true);
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/full-read.native.ts:703:21 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    701 │     const run = () =>
+    702 │       workerRoute(
+  > 703 │         new Request(origin + "/api/internal/jobs/publishing/run", {
+        │                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    704 │           method: "POST",
+    705 │           headers: {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    701 701 │       const run = () =>
+    702 702 │         workerRoute(
+    703     │ - ········new·Request(origin·+·"/api/internal/jobs/publishing/run",·{
+        703 │ + ········new·Request(`${origin}/api/internal/jobs/publishing/run`,·{
+    704 704 │             method: "POST",
+    705 705 │             headers: {
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/full-read.native.ts:706:28 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    704 │           method: "POST",
+    705 │           headers: {
+  > 706 │             authorization: "Bearer " + process.env.INTERNAL_JOB_TOKEN,
+        │                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    707 │             "content-type": "application/json",
+    708 │           },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    704 704 │             method: "POST",
+    705 705 │             headers: {
+    706     │ - ············authorization:·"Bearer·"·+·process.env.INTERNAL_JOB_TOKEN,
+        706 │ + ············authorization:·`Bearer·${process.env.INTERNAL_JOB_TOKEN}`,
+    707 707 │               "content-type": "application/json",
+    708 708 │             },
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/late-original.native.ts:235:19 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    233 │   const n2Run = () =>
+    234 │     workerRoute(
+  > 235 │       new Request(origin + "/api/internal/jobs/publishing/run", {
+        │                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    236 │         method: "POST",
+    237 │         headers: {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    233 233 │     const n2Run = () =>
+    234 234 │       workerRoute(
+    235     │ - ······new·Request(origin·+·"/api/internal/jobs/publishing/run",·{
+        235 │ + ······new·Request(`${origin}/api/internal/jobs/publishing/run`,·{
+    236 236 │           method: "POST",
+    237 237 │           headers: {
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/late-original.native.ts:238:26 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    236 │         method: "POST",
+    237 │         headers: {
+  > 238 │           authorization: "Bearer " + process.env.INTERNAL_JOB_TOKEN,
+        │                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    239 │           "content-type": "application/json",
+    240 │         },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    236 236 │           method: "POST",
+    237 237 │           headers: {
+    238     │ - ··········authorization:·"Bearer·"·+·process.env.INTERNAL_JOB_TOKEN,
+        238 │ + ··········authorization:·`Bearer·${process.env.INTERNAL_JOB_TOKEN}`,
+    239 239 │             "content-type": "application/json",
+    240 240 │           },
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/late-original.native.ts:535:11 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    533 │         saveN2Evidence(
+    534 │           `${process.env.V3_NEGATIVE_EVIDENCE_DIR}/late-${lateAt}.json`,
+  > 535 │           JSON.stringify(
+        │           ^^^^^^^^^^^^^^^
+  > 536 │             {
+         ...
+  > 551 │             2,
+  > 552 │           ) + "\n",
+        │           ^^^^^^^^
+    553 │         );
+    554 │       } finally {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    533 533 │           saveN2Evidence(
+    534 534 │             `${process.env.V3_NEGATIVE_EVIDENCE_DIR}/late-${lateAt}.json`,
+    535     │ - ··········JSON.stringify(
+        535 │ + ··········`${JSON.stringify(
+    536 536 │               {
+    537 537 │                 scope:
+    ······· │ 
+    550 550 │               null,
+    551 551 │               2,
+    552     │ - ··········)·+·"\n",
+        552 │ + ··········)}\n`,
+    553 553 │           );
+    554 554 │         } finally {
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/review-negatives.native.ts:237:7 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    235 │     saveN1Evidence(
+    236 │       `${process.env.V3_NEGATIVE_EVIDENCE_DIR}/${name}.json`,
+  > 237 │       JSON.stringify(value, null, 2) + "\n",
+        │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    238 │     );
+    239 │   }
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    235 235 │       saveN1Evidence(
+    236 236 │         `${process.env.V3_NEGATIVE_EVIDENCE_DIR}/${name}.json`,
+    237     │ - ······JSON.stringify(value,·null,·2)·+·"\n",
+        237 │ + ······`${JSON.stringify(value,·null,·2)}\n`,
+    238 238 │       );
+    239 239 │     }
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/review-negatives.native.ts:298:18 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    296 │       n1Request(fixture.owner.workspaceId, {
+    297 │         ...input,
+  > 298 │         caption: input.caption + " changed",
+        │                  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    299 │       }),
+    300 │     );
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    296 296 │         n1Request(fixture.owner.workspaceId, {
+    297 297 │           ...input,
+    298     │ - ········caption:·input.caption·+·"·changed",
+        298 │ + ········caption:·`${input.caption}·changed`,
+    299 299 │         }),
+    300 300 │       );
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/review-negatives.native.ts:303:23 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    301 │     expect(changed.status).toBe(403);
+    302 │     expect(graphReads).toBe(reads);
+  > 303 │     bound.sessionId = savedSession + "-new";
+        │                       ^^^^^^^^^^^^^^^^^^^^^
+    304 │     const otherSession = await reviewRoute(
+    305 │       n1Request(fixture.owner.workspaceId, input),
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    301 301 │       expect(changed.status).toBe(403);
+    302 302 │       expect(graphReads).toBe(reads);
+    303     │ - ····bound.sessionId·=·savedSession·+·"-new";
+        303 │ + ····bound.sessionId·=·`${savedSession}-new`;
+    304 304 │       const otherSession = await reviewRoute(
+    305 305 │         n1Request(fixture.owner.workspaceId, input),
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/review-negatives.native.ts:399:28 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    397 │                 {
+    398 │                   expectedVersion: Number(head.version),
+  > 399 │                   caption: fixture.caption + " revised",
+        │                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    400 │                   feedback: null,
+    401 │                 },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    397 397 │                   {
+    398 398 │                     expectedVersion: Number(head.version),
+    399     │ - ··················caption:·fixture.caption·+·"·revised",
+        399 │ + ··················caption:·`${fixture.caption}·revised`,
+    400 400 │                     feedback: null,
+    401 401 │                   },
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/terminal-fairness.native.ts:327:21 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    325 │     const run = () =>
+    326 │       workerRoute(
+  > 327 │         new Request(origin + "/api/internal/jobs/publishing/run", {
+        │                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    328 │           method: "POST",
+    329 │           headers: {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    325 325 │       const run = () =>
+    326 326 │         workerRoute(
+    327     │ - ········new·Request(origin·+·"/api/internal/jobs/publishing/run",·{
+        327 │ + ········new·Request(`${origin}/api/internal/jobs/publishing/run`,·{
+    328 328 │             method: "POST",
+    329 329 │             headers: {
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/terminal-fairness.native.ts:330:28 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    328 │           method: "POST",
+    329 │           headers: {
+  > 330 │             authorization: "Bearer " + process.env.INTERNAL_JOB_TOKEN,
+        │                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    331 │             "content-type": "application/json",
+    332 │           },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    328 328 │             method: "POST",
+    329 329 │             headers: {
+    330     │ - ············authorization:·"Bearer·"·+·process.env.INTERNAL_JOB_TOKEN,
+        330 │ + ············authorization:·`Bearer·${process.env.INTERNAL_JOB_TOKEN}`,
+    331 331 │               "content-type": "application/json",
+    332 332 │             },
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/terminal-original.native.ts:336:18 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    334 │     ]);
+    335 │     const bytes = await readFile(filepath),
+  > 336 │       manifest = dir + "/actual-parent-storage.json";
+        │                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    337 │     const originalScopes = process.env.INTERNAL_JOB_SCOPES,
+    338 │       originalToken = process.env.INTERNAL_JOB_TOKEN;
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    334 334 │       ]);
+    335 335 │       const bytes = await readFile(filepath),
+    336     │ - ······manifest·=·dir·+·"/actual-parent-storage.json";
+        336 │ + ······manifest·=·`${dir}/actual-parent-storage.json`;
+    337 337 │       const originalScopes = process.env.INTERNAL_JOB_SCOPES,
+    338 338 │         originalToken = process.env.INTERNAL_JOB_TOKEN;
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/terminal-original.native.ts:882:7 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    880 │     await (await import("node:fs/promises")).writeFile(
+    881 │       nativeEvidencePath("terminal-witness.json"),
+  > 882 │       JSON.stringify(
+        │       ^^^^^^^^^^^^^^^
+  > 883 │         {
+         ...
+  > 901 │         2,
+  > 902 │       ) + "\n",
+        │       ^^^^^^^^
+    903 │     );
+    904 │     expect(creates).toBe(1);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    880 880 │       await (await import("node:fs/promises")).writeFile(
+    881 881 │         nativeEvidencePath("terminal-witness.json"),
+    882     │ - ······JSON.stringify(
+        882 │ + ······`${JSON.stringify(
+    883 883 │           {
+    884 884 │             actualOriginalPublicPendingBeforeLoss: true,
+    ······· │ 
+    900 900 │           null,
+    901 901 │           2,
+    902     │ - ······)·+·"\n",
+        902 │ + ······)}\n`,
+    903 903 │       );
+    904 904 │       expect(creates).toBe(1);
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/terminal-original.native.ts:288:21 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    286 │     // the parent itself is produced by the actual factory/runner. No ready rows,
+    287 │     // captured quota/evidence, grant or copied approval is seeded.
+  > 288 │     const catalog = "derived-parent-" + randomUUID(),
+        │                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    289 │       action = {
+    290 │         feature: "creative_generation",
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    286 286 │       // the parent itself is produced by the actual factory/runner. No ready rows,
+    287 287 │       // captured quota/evidence, grant or copied approval is seeded.
+    288     │ - ····const·catalog·=·"derived-parent-"·+·randomUUID(),
+        288 │ + ····const·catalog·=·`derived-parent-${randomUUID()}`,
+    289 289 │         action = {
+    290 290 │           feature: "creative_generation",
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/terminal-original.native.ts:314:17 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    312 │     await h.client`INSERT INTO billing_subscriptions(account_id,provider,status,catalog_version,plan_key,paid_period_start,paid_period_end,cancel_at_end) VALUES(${account.id},'controlled_gen_fixture','active',${catalog},'controlled_gen_fixture',clock_timestamp()-interval '1 minute',clock_timestamp()+interval '1 day',false)`;
+    313 │     await h.client`INSERT INTO billing_credit_lots(account_id,origin_kind,origin_key,grant_period,units,available,reserved,captured,expired,revoked) VALUES(${account.id},'controlled_gen_fixture',${catalog},'controlled-original',100,100,0,0,0,0)`;
+  > 314 │     const dir = work + "/evidence/generated-parent-" + randomUUID();
+        │                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    315 │     await mkdir(dir, { recursive: true });
+    316 │     const filepath = dir + "/parent.mp4";
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    312 312 │       await h.client`INSERT INTO billing_subscriptions(account_id,provider,status,catalog_version,plan_key,paid_period_start,paid_period_end,cancel_at_end) VALUES(${account.id},'controlled_gen_fixture','active',${catalog},'controlled_gen_fixture',clock_timestamp()-interval '1 minute',clock_timestamp()+interval '1 day',false)`;
+    313 313 │       await h.client`INSERT INTO billing_credit_lots(account_id,origin_kind,origin_key,grant_period,units,available,reserved,captured,expired,revoked) VALUES(${account.id},'controlled_gen_fixture',${catalog},'controlled-original',100,100,0,0,0,0)`;
+    314     │ - ····const·dir·=·work·+·"/evidence/generated-parent-"·+·randomUUID();
+        314 │ + ····const·dir·=·`${work}/evidence/generated-parent-${randomUUID()}`;
+    315 315 │       await mkdir(dir, { recursive: true });
+    316 316 │       const filepath = dir + "/parent.mp4";
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/terminal-original.native.ts:316:22 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    314 │     const dir = work + "/evidence/generated-parent-" + randomUUID();
+    315 │     await mkdir(dir, { recursive: true });
+  > 316 │     const filepath = dir + "/parent.mp4";
+        │                      ^^^^^^^^^^^^^^^^^^^
+    317 │     await promisify(execFile)("/usr/bin/ffmpeg", [
+    318 │       "-nostdin",
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    314 314 │       const dir = work + "/evidence/generated-parent-" + randomUUID();
+    315 315 │       await mkdir(dir, { recursive: true });
+    316     │ - ····const·filepath·=·dir·+·"/parent.mp4";
+        316 │ + ····const·filepath·=·`${dir}/parent.mp4`;
+    317 317 │       await promisify(execFile)("/usr/bin/ffmpeg", [
+    318 318 │         "-nostdin",
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/terminal-original.native.ts:615:15 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    613 │           expect(
+    614 │             sourceUrl?.startsWith(
+  > 615 │               origin + "/api/creative/provider-media?t=ig1.",
+        │               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    616 │             ),
+    617 │           ).toBe(true);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    613 613 │             expect(
+    614 614 │               sourceUrl?.startsWith(
+    615     │ - ··············origin·+·"/api/creative/provider-media?t=ig1.",
+        615 │ + ··············`${origin}/api/creative/provider-media?t=ig1.`,
+    616 616 │               ),
+    617 617 │             ).toBe(true);
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/terminal-original.native.ts:669:21 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    667 │     const run = () =>
+    668 │       workerRoute(
+  > 669 │         new Request(origin + "/api/internal/jobs/publishing/run", {
+        │                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    670 │           method: "POST",
+    671 │           headers: {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    667 667 │       const run = () =>
+    668 668 │         workerRoute(
+    669     │ - ········new·Request(origin·+·"/api/internal/jobs/publishing/run",·{
+        669 │ + ········new·Request(`${origin}/api/internal/jobs/publishing/run`,·{
+    670 670 │             method: "POST",
+    671 671 │             headers: {
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/terminal-original.native.ts:672:28 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    670 │           method: "POST",
+    671 │           headers: {
+  > 672 │             authorization: "Bearer " + process.env.INTERNAL_JOB_TOKEN,
+        │                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    673 │             "content-type": "application/json",
+    674 │           },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    670 670 │             method: "POST",
+    671 671 │             headers: {
+    672     │ - ············authorization:·"Bearer·"·+·process.env.INTERNAL_JOB_TOKEN,
+        672 │ + ············authorization:·`Bearer·${process.env.INTERNAL_JOB_TOKEN}`,
+    673 673 │               "content-type": "application/json",
+    674 674 │             },
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/unknown-and-cancel.native.ts:228:19 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    226 │   const n2Run = () =>
+    227 │     workerRoute(
+  > 228 │       new Request(origin + "/api/internal/jobs/publishing/run", {
+        │                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    229 │         method: "POST",
+    230 │         headers: {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    226 226 │     const n2Run = () =>
+    227 227 │       workerRoute(
+    228     │ - ······new·Request(origin·+·"/api/internal/jobs/publishing/run",·{
+        228 │ + ······new·Request(`${origin}/api/internal/jobs/publishing/run`,·{
+    229 229 │           method: "POST",
+    230 230 │           headers: {
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/unknown-and-cancel.native.ts:231:26 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    229 │         method: "POST",
+    230 │         headers: {
+  > 231 │           authorization: "Bearer " + process.env.INTERNAL_JOB_TOKEN,
+        │                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    232 │           "content-type": "application/json",
+    233 │         },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    229 229 │           method: "POST",
+    230 230 │           headers: {
+    231     │ - ··········authorization:·"Bearer·"·+·process.env.INTERNAL_JOB_TOKEN,
+        231 │ + ··········authorization:·`Bearer·${process.env.INTERNAL_JOB_TOKEN}`,
+    232 232 │             "content-type": "application/json",
+    233 233 │           },
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/unknown-and-cancel.native.ts:396:9 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    394 │       saveN2Evidence(
+    395 │         `${process.env.V3_NEGATIVE_EVIDENCE_DIR}/unknown-${unknownAt}.json`,
+  > 396 │         JSON.stringify(
+        │         ^^^^^^^^^^^^^^^
+  > 397 │           {
+         ...
+  > 410 │           2,
+  > 411 │         ) + "\n",
+        │         ^^^^^^^^
+    412 │       );
+    413 │     },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    394 394 │         saveN2Evidence(
+    395 395 │           `${process.env.V3_NEGATIVE_EVIDENCE_DIR}/unknown-${unknownAt}.json`,
+    396     │ - ········JSON.stringify(
+        396 │ + ········`${JSON.stringify(
+    397 397 │             {
+    398 398 │               namespace: h.namespace,
+    ······· │ 
+    409 409 │             null,
+    410 410 │             2,
+    411     │ - ········)·+·"\n",
+        411 │ + ········)}\n`,
+    412 412 │         );
+    413 413 │       },
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/worker-ack.native.ts:363:30 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    361 │             method: "POST",
+    362 │             headers: {
+  > 363 │               authorization: "Bearer " + process.env.INTERNAL_JOB_TOKEN,
+        │                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    364 │               "content-type": "application/json",
+    365 │             },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    361 361 │               method: "POST",
+    362 362 │               headers: {
+    363     │ - ··············authorization:·"Bearer·"·+·process.env.INTERNAL_JOB_TOKEN,
+        363 │ + ··············authorization:·`Bearer·${process.env.INTERNAL_JOB_TOKEN}`,
+    364 364 │                 "content-type": "application/json",
+    365 365 │               },
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/worker-ack.native.ts:360:23 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    358 │         await waitDue(targetId);
+    359 │         const response = await workerRoute(
+  > 360 │           new Request(origin + "/api/internal/jobs/publishing/run", {
+        │                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    361 │             method: "POST",
+    362 │             headers: {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    358 358 │           await waitDue(targetId);
+    359 359 │           const response = await workerRoute(
+    360     │ - ··········new·Request(origin·+·"/api/internal/jobs/publishing/run",·{
+        360 │ + ··········new·Request(`${origin}/api/internal/jobs/publishing/run`,·{
+    361 361 │               method: "POST",
+    362 362 │               headers: {
+  
+
+tracked-native-staging-v1/overlay/apps/web/src/test/instagram-v3/create-genuine-instagram-review.ts:61:17 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    59 │       method: body === undefined ? "GET" : "POST",
+    60 │       headers: {
+  > 61 │         origin: origin!,
+       │                 ^^^^^^^
+    62 │         "sec-fetch-site": "same-origin",
+    63 │         "content-type": "application/json",
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+tracked-native-staging-v1/overlay/apps/web/src/test/instagram-v3/produce-generated-parent.mjs:4:8 lint/correctness/noUnusedImports  FIXABLE  ━━━━━━━━━━
+
+  ! This import is unused.
+  
+    2 │ import { createHash, randomUUID } from "node:crypto";
+    3 │ import { writeFile } from "node:fs/promises";
+  > 4 │ import path from "node:path";
+      │        ^^^^
+    5 │ import { Readable } from "node:stream";
+    6 │ 
+  
+  i Unused imports might be the result of an incomplete refactoring.
+  
+  i Unsafe fix: Remove the unused imports.
+  
+      2   2 │   import { createHash, randomUUID } from "node:crypto";
+      3   3 │   import { writeFile } from "node:fs/promises";
+      4     │ - import·path·from·"node:path";
+      5   4 │   import { Readable } from "node:stream";
+      6   5 │   
+  
+
+tracked-native-staging-v1/overlay/apps/web/src/test/instagram-v3/produce-generated-parent.mjs:10:5 lint/correctness/noUnusedVariables ━━━━━━━━━━
+
+  ! This variable root is unused.
+  
+     8 │ export async function produceReadyVideo(input) {
+     9 │   const {
+  > 10 │     root,
+       │     ^^^^
+    11 │     database,
+    12 │     actor,
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/fifty-boundary.native.ts:150:46 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    148 │     vi.stubEnv("V3_NEGATIVE_EVIDENCE_DIR", nativeEvidenceDirectory(work));
+    149 │     vi.stubEnv("V3_RACE_EVIDENCE_DIR", nativeEvidenceDirectory(work));
+  > 150 │     h = await openRegisteredInstagramFixture(url!);
+        │                                              ^^^^
+    151 │     currentFixture = h;
+    152 │     bound.db = h.db;
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/fifty-boundary.native.ts:102:8 lint/style/useImportType  FIXABLE  ━━━━━━━━━━
+
+  ! All these imports are only used as types.
+  
+    100 │ }));
+    101 │ 
+  > 102 │ import { type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+        │        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    103 │ 
+    104 │ const root = nativeRepositoryRoot(),
+  
+  i Importing the types with import type ensures that they are removed by the compilers and avoids loading unnecessary modules.
+  
+  i Safe fix: Use import type.
+  
+    100 100 │   }));
+    101 101 │   
+    102     │ - import·{·type·ResearchFixture·}·from·"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+        102 │ + import·type·{·ResearchFixture·}·from·"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+    103 103 │   
+    104 104 │   const root = nativeRepositoryRoot(),
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/fifty-boundary.native.ts:104:7 lint/correctness/noUnusedVariables  FIXABLE  ━━━━━━━━━━
+
+  ! This variable root is unused.
+  
+    102 │ import { type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+    103 │ 
+  > 104 │ const root = nativeRepositoryRoot(),
+        │       ^^^^
+    105 │   origin = "https://derived-copy.test.invalid";
+    106 │ let work: string;
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+  i Unsafe fix: If this is intentional, prepend root with an underscore.
+  
+    102 102 │   import { type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+    103 103 │   
+    104     │ - const·root·=·nativeRepositoryRoot(),
+        104 │ + const·_root·=·nativeRepositoryRoot(),
+    105 105 │     origin = "https://derived-copy.test.invalid";
+    106 106 │   let work: string;
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/fifty-boundary.native.ts:109:10 lint/correctness/noUnusedVariables  FIXABLE  ━━━━━━━━━━
+
+  ! This function request is unused.
+  
+    107 │ const url = process.env.PILOT_CREATIVE_TEST_DATABASE_URL;
+    108 │ if (!url) throw new Error("owned_native_url_required");
+  > 109 │ function request(
+        │          ^^^^^^^
+    110 │   wid: string,
+    111 │   path: string,
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+  i Unsafe fix: If this is intentional, prepend request with an underscore.
+  
+    107 107 │   const url = process.env.PILOT_CREATIVE_TEST_DATABASE_URL;
+    108 108 │   if (!url) throw new Error("owned_native_url_required");
+    109     │ - function·request(
+        109 │ + function·_request(
+    110 110 │     wid: string,
+    111 111 │     path: string,
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/full-read.native.ts:176:46 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    174 │     vi.stubEnv("V3_NEGATIVE_EVIDENCE_DIR", nativeEvidenceDirectory(work));
+    175 │     vi.stubEnv("V3_RACE_EVIDENCE_DIR", nativeEvidenceDirectory(work));
+  > 176 │     h = await openRegisteredInstagramFixture(url!);
+        │                                              ^^^^
+    177 │     currentFixture = h;
+    178 │     bound.db = h.db;
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/full-read.native.ts:126:8 lint/style/useImportType  FIXABLE  ━━━━━━━━━━
+
+  ! All these imports are only used as types.
+  
+    124 │ import { postgresAnnotationRepository } from "@/modules/creative/infrastructure/postgres-annotation-repository";
+    125 │ import { createPostgresCreativeRepository } from "@/modules/creative/infrastructure/postgres-creative-repository";
+  > 126 │ import { type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+        │        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    127 │ import { createControlledInstagramR2 } from "../../src/test/instagram-v3/controlled-r2";
+    128 │ import { produceReadyVideo } from "../../src/test/instagram-v3/produce-generated-parent.mjs";
+  
+  i Importing the types with import type ensures that they are removed by the compilers and avoids loading unnecessary modules.
+  
+  i Safe fix: Use import type.
+  
+    124 124 │   import { postgresAnnotationRepository } from "@/modules/creative/infrastructure/postgres-annotation-repository";
+    125 125 │   import { createPostgresCreativeRepository } from "@/modules/creative/infrastructure/postgres-creative-repository";
+    126     │ - import·{·type·ResearchFixture·}·from·"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+        126 │ + import·type·{·ResearchFixture·}·from·"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+    127 127 │   import { createControlledInstagramR2 } from "../../src/test/instagram-v3/controlled-r2";
+    128 128 │   import { produceReadyVideo } from "../../src/test/instagram-v3/produce-generated-parent.mjs";
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/late-original.native.ts:119:10 lint/correctness/noUnusedVariables  FIXABLE  ━━━━━━━━━━
+
+  ! This function request is unused.
+  
+    117 │ const url = process.env.PILOT_CREATIVE_TEST_DATABASE_URL;
+    118 │ if (!url) throw new Error("owned_native_url_required");
+  > 119 │ function request(
+        │          ^^^^^^^
+    120 │   wid: string,
+    121 │   path: string,
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+  i Unsafe fix: If this is intentional, prepend request with an underscore.
+  
+    117 117 │   const url = process.env.PILOT_CREATIVE_TEST_DATABASE_URL;
+    118 118 │   if (!url) throw new Error("owned_native_url_required");
+    119     │ - function·request(
+        119 │ + function·_request(
+    120 120 │     wid: string,
+    121 121 │     path: string,
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/late-original.native.ts:160:46 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    158 │     vi.stubEnv("V3_NEGATIVE_EVIDENCE_DIR", nativeEvidenceDirectory(work));
+    159 │     vi.stubEnv("V3_RACE_EVIDENCE_DIR", nativeEvidenceDirectory(work));
+  > 160 │     h = await openRegisteredInstagramFixture(url!);
+        │                                              ^^^^
+    161 │     currentFixture = h;
+    162 │     bound.db = h.db;
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/late-original.native.ts:112:8 lint/style/useImportType  FIXABLE  ━━━━━━━━━━
+
+  ! All these imports are only used as types.
+  
+    110 │ import { requireActor } from "@/lib/auth/actor";
+    111 │ 
+  > 112 │ import { type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+        │        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    113 │ 
+    114 │ const root = nativeRepositoryRoot(),
+  
+  i Importing the types with import type ensures that they are removed by the compilers and avoids loading unnecessary modules.
+  
+  i Safe fix: Use import type.
+  
+    110 110 │   import { requireActor } from "@/lib/auth/actor";
+    111 111 │   
+    112     │ - import·{·type·ResearchFixture·}·from·"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+        112 │ + import·type·{·ResearchFixture·}·from·"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+    113 113 │   
+    114 114 │   const root = nativeRepositoryRoot(),
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/late-original.native.ts:114:7 lint/correctness/noUnusedVariables  FIXABLE  ━━━━━━━━━━
+
+  ! This variable root is unused.
+  
+    112 │ import { type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+    113 │ 
+  > 114 │ const root = nativeRepositoryRoot(),
+        │       ^^^^
+    115 │   origin = "https://derived-copy.test.invalid";
+    116 │ let work: string;
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+  i Unsafe fix: If this is intentional, prepend root with an underscore.
+  
+    112 112 │   import { type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+    113 113 │   
+    114     │ - const·root·=·nativeRepositoryRoot(),
+        114 │ + const·_root·=·nativeRepositoryRoot(),
+    115 115 │     origin = "https://derived-copy.test.invalid";
+    116 116 │   let work: string;
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/review-negatives.native.ts:110:7 lint/correctness/noUnusedVariables  FIXABLE  ━━━━━━━━━━
+
+  ! This variable root is unused.
+  
+    108 │ import { type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+    109 │ 
+  > 110 │ const root = nativeRepositoryRoot(),
+        │       ^^^^
+    111 │   origin = "https://derived-copy.test.invalid";
+    112 │ let work: string;
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+  i Unsafe fix: If this is intentional, prepend root with an underscore.
+  
+    108 108 │   import { type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+    109 109 │   
+    110     │ - const·root·=·nativeRepositoryRoot(),
+        110 │ + const·_root·=·nativeRepositoryRoot(),
+    111 111 │     origin = "https://derived-copy.test.invalid";
+    112 112 │   let work: string;
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/review-negatives.native.ts:310:7 lint/correctness/noUnusedVariables  FIXABLE  ━━━━━━━━━━
+
+  ! This variable oldKey is unused.
+  
+    308 │     bound.sessionId = savedSession;
+    309 │     const originalKeys = JSON.parse(process.env.PUBLISHING_KEYRING_KEYS!),
+  > 310 │       oldKey = process.env.PUBLISHING_KEYRING_ACTIVE_ID!;
+        │       ^^^^^^
+    311 │     vi.stubEnv(
+    312 │       "PUBLISHING_KEYRING_KEYS",
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+  i Unsafe fix: If this is intentional, prepend oldKey with an underscore.
+  
+    308 308 │       bound.sessionId = savedSession;
+    309 309 │       const originalKeys = JSON.parse(process.env.PUBLISHING_KEYRING_KEYS!),
+    310     │ - ······oldKey·=·process.env.PUBLISHING_KEYRING_ACTIVE_ID!;
+        310 │ + ······_oldKey·=·process.env.PUBLISHING_KEYRING_ACTIVE_ID!;
+    311 311 │       vi.stubEnv(
+    312 312 │         "PUBLISHING_KEYRING_KEYS",
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/review-negatives.native.ts:156:46 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    154 │     vi.stubEnv("V3_NEGATIVE_EVIDENCE_DIR", nativeEvidenceDirectory(work));
+    155 │     vi.stubEnv("V3_RACE_EVIDENCE_DIR", nativeEvidenceDirectory(work));
+  > 156 │     h = await openRegisteredInstagramFixture(url!);
+        │                                              ^^^^
+    157 │     currentFixture = h;
+    158 │     bound.db = h.db;
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/review-negatives.native.ts:309:37 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    307 │     expect(otherSession.status).toBe(403);
+    308 │     bound.sessionId = savedSession;
+  > 309 │     const originalKeys = JSON.parse(process.env.PUBLISHING_KEYRING_KEYS!),
+        │                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    310 │       oldKey = process.env.PUBLISHING_KEYRING_ACTIVE_ID!;
+    311 │     vi.stubEnv(
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/review-negatives.native.ts:310:16 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    308 │     bound.sessionId = savedSession;
+    309 │     const originalKeys = JSON.parse(process.env.PUBLISHING_KEYRING_KEYS!),
+  > 310 │       oldKey = process.env.PUBLISHING_KEYRING_ACTIVE_ID!;
+        │                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    311 │     vi.stubEnv(
+    312 │       "PUBLISHING_KEYRING_KEYS",
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/review-negatives.native.ts:108:8 lint/style/useImportType  FIXABLE  ━━━━━━━━━━
+
+  ! All these imports are only used as types.
+  
+    106 │ import { postgresAnnotationRepository } from "@/modules/creative/infrastructure/postgres-annotation-repository";
+    107 │ 
+  > 108 │ import { type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+        │        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    109 │ 
+    110 │ const root = nativeRepositoryRoot(),
+  
+  i Importing the types with import type ensures that they are removed by the compilers and avoids loading unnecessary modules.
+  
+  i Safe fix: Use import type.
+  
+    106 106 │   import { postgresAnnotationRepository } from "@/modules/creative/infrastructure/postgres-annotation-repository";
+    107 107 │   
+    108     │ - import·{·type·ResearchFixture·}·from·"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+        108 │ + import·type·{·ResearchFixture·}·from·"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+    109 109 │   
+    110 110 │   const root = nativeRepositoryRoot(),
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/terminal-fairness.native.ts:130:8 lint/style/useImportType  FIXABLE  ━━━━━━━━━━
+
+  ! All these imports are only used as types.
+  
+    128 │ import { requireActor } from "@/lib/auth/actor";
+    129 │ 
+  > 130 │ import { type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+        │        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    131 │ 
+    132 │ const root = nativeRepositoryRoot(),
+  
+  i Importing the types with import type ensures that they are removed by the compilers and avoids loading unnecessary modules.
+  
+  i Safe fix: Use import type.
+  
+    128 128 │   import { requireActor } from "@/lib/auth/actor";
+    129 129 │   
+    130     │ - import·{·type·ResearchFixture·}·from·"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+        130 │ + import·type·{·ResearchFixture·}·from·"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+    131 131 │   
+    132 132 │   const root = nativeRepositoryRoot(),
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/terminal-fairness.native.ts:132:7 lint/correctness/noUnusedVariables  FIXABLE  ━━━━━━━━━━
+
+  ! This variable root is unused.
+  
+    130 │ import { type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+    131 │ 
+  > 132 │ const root = nativeRepositoryRoot(),
+        │       ^^^^
+    133 │   origin = "https://derived-copy.test.invalid";
+    134 │ let work: string;
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+  i Unsafe fix: If this is intentional, prepend root with an underscore.
+  
+    130 130 │   import { type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+    131 131 │   
+    132     │ - const·root·=·nativeRepositoryRoot(),
+        132 │ + const·_root·=·nativeRepositoryRoot(),
+    133 133 │     origin = "https://derived-copy.test.invalid";
+    134 134 │   let work: string;
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/terminal-fairness.native.ts:137:10 lint/correctness/noUnusedVariables  FIXABLE  ━━━━━━━━━━
+
+  ! This function request is unused.
+  
+    135 │ const url = process.env.PILOT_CREATIVE_TEST_DATABASE_URL;
+    136 │ if (!url) throw new Error("owned_native_url_required");
+  > 137 │ function request(
+        │          ^^^^^^^
+    138 │   wid: string,
+    139 │   path: string,
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+  i Unsafe fix: If this is intentional, prepend request with an underscore.
+  
+    135 135 │   const url = process.env.PILOT_CREATIVE_TEST_DATABASE_URL;
+    136 136 │   if (!url) throw new Error("owned_native_url_required");
+    137     │ - function·request(
+        137 │ + function·_request(
+    138 138 │     wid: string,
+    139 139 │     path: string,
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/terminal-fairness.native.ts:179:46 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    177 │     vi.stubEnv("V3_NEGATIVE_EVIDENCE_DIR", nativeEvidenceDirectory(work));
+    178 │     vi.stubEnv("V3_RACE_EVIDENCE_DIR", nativeEvidenceDirectory(work));
+  > 179 │     h = await openRegisteredInstagramFixture(url!);
+        │                                              ^^^^
+    180 │     currentFixture = h;
+    181 │     bound.db = h.db;
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/terminal-original.native.ts:178:46 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    176 │     vi.stubEnv("V3_NEGATIVE_EVIDENCE_DIR", nativeEvidenceDirectory(work));
+    177 │     vi.stubEnv("V3_RACE_EVIDENCE_DIR", nativeEvidenceDirectory(work));
+  > 178 │     h = await openRegisteredInstagramFixture(url!);
+        │                                              ^^^^
+    179 │     currentFixture = h;
+    180 │     bound.db = h.db;
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/terminal-original.native.ts:128:8 lint/style/useImportType  FIXABLE  ━━━━━━━━━━
+
+  ! All these imports are only used as types.
+  
+    126 │ import { postgresAnnotationRepository } from "@/modules/creative/infrastructure/postgres-annotation-repository";
+    127 │ import { createPostgresCreativeRepository } from "@/modules/creative/infrastructure/postgres-creative-repository";
+  > 128 │ import { type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+        │        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    129 │ import { createControlledInstagramR2 } from "../../src/test/instagram-v3/controlled-r2";
+    130 │ import { produceReadyVideo } from "../../src/test/instagram-v3/produce-generated-parent.mjs";
+  
+  i Importing the types with import type ensures that they are removed by the compilers and avoids loading unnecessary modules.
+  
+  i Safe fix: Use import type.
+  
+    126 126 │   import { postgresAnnotationRepository } from "@/modules/creative/infrastructure/postgres-annotation-repository";
+    127 127 │   import { createPostgresCreativeRepository } from "@/modules/creative/infrastructure/postgres-creative-repository";
+    128     │ - import·{·type·ResearchFixture·}·from·"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+        128 │ + import·type·{·ResearchFixture·}·from·"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+    129 129 │   import { createControlledInstagramR2 } from "../../src/test/instagram-v3/controlled-r2";
+    130 130 │   import { produceReadyVideo } from "../../src/test/instagram-v3/produce-generated-parent.mjs";
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/unknown-and-cancel.native.ts:112:10 lint/correctness/noUnusedVariables  FIXABLE  ━━━━━━━━━━
+
+  ! This function request is unused.
+  
+    110 │ const url = process.env.PILOT_CREATIVE_TEST_DATABASE_URL;
+    111 │ if (!url) throw new Error("owned_native_url_required");
+  > 112 │ function request(
+        │          ^^^^^^^
+    113 │   wid: string,
+    114 │   path: string,
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+  i Unsafe fix: If this is intentional, prepend request with an underscore.
+  
+    110 110 │   const url = process.env.PILOT_CREATIVE_TEST_DATABASE_URL;
+    111 111 │   if (!url) throw new Error("owned_native_url_required");
+    112     │ - function·request(
+        112 │ + function·_request(
+    113 113 │     wid: string,
+    114 114 │     path: string,
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/unknown-and-cancel.native.ts:434:30 lint/correctness/noUnusedFunctionParameters  FIXABLE  ━━━━━━━━━━
+
+  ! This parameter input is unused.
+  
+    432 │     expect(confirmed.status).toBe(200);
+    433 │     let mutationHttp = 0;
+  > 434 │     bound.transport = async (input, init) => {
+        │                              ^^^^^
+    435 │       if ((init?.method ?? "GET") !== "GET") mutationHttp++;
+    436 │       throw Error("unused_cancellation_no_provider_transport");
+  
+  i Unused parameters might be the result of an incomplete refactoring.
+  
+  i Unsafe fix: If this is intentional, prepend input with an underscore.
+  
+    432 432 │       expect(confirmed.status).toBe(200);
+    433 433 │       let mutationHttp = 0;
+    434     │ - ····bound.transport·=·async·(input,·init)·=>·{
+        434 │ + ····bound.transport·=·async·(_input,·init)·=>·{
+    435 435 │         if ((init?.method ?? "GET") !== "GET") mutationHttp++;
+    436 436 │         throw Error("unused_cancellation_no_provider_transport");
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/unknown-and-cancel.native.ts:105:8 lint/style/useImportType  FIXABLE  ━━━━━━━━━━
+
+  ! All these imports are only used as types.
+  
+    103 │ }));
+    104 │ 
+  > 105 │ import { type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+        │        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    106 │ 
+    107 │ const root = nativeRepositoryRoot(),
+  
+  i Importing the types with import type ensures that they are removed by the compilers and avoids loading unnecessary modules.
+  
+  i Safe fix: Use import type.
+  
+    103 103 │   }));
+    104 104 │   
+    105     │ - import·{·type·ResearchFixture·}·from·"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+        105 │ + import·type·{·ResearchFixture·}·from·"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+    106 106 │   
+    107 107 │   const root = nativeRepositoryRoot(),
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/unknown-and-cancel.native.ts:107:7 lint/correctness/noUnusedVariables  FIXABLE  ━━━━━━━━━━
+
+  ! This variable root is unused.
+  
+    105 │ import { type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+    106 │ 
+  > 107 │ const root = nativeRepositoryRoot(),
+        │       ^^^^
+    108 │   origin = "https://derived-copy.test.invalid";
+    109 │ let work: string;
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+  i Unsafe fix: If this is intentional, prepend root with an underscore.
+  
+    105 105 │   import { type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+    106 106 │   
+    107     │ - const·root·=·nativeRepositoryRoot(),
+        107 │ + const·_root·=·nativeRepositoryRoot(),
+    108 108 │     origin = "https://derived-copy.test.invalid";
+    109 109 │   let work: string;
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/unknown-and-cancel.native.ts:153:46 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    151 │     vi.stubEnv("V3_NEGATIVE_EVIDENCE_DIR", nativeEvidenceDirectory(work));
+    152 │     vi.stubEnv("V3_RACE_EVIDENCE_DIR", nativeEvidenceDirectory(work));
+  > 153 │     h = await openRegisteredInstagramFixture(url!);
+        │                                              ^^^^
+    154 │     currentFixture = h;
+    155 │     bound.db = h.db;
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/worker-ack.native.ts:104:7 lint/correctness/noUnusedVariables  FIXABLE  ━━━━━━━━━━
+
+  ! This variable root is unused.
+  
+    102 │ import { type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+    103 │ 
+  > 104 │ const root = nativeRepositoryRoot(),
+        │       ^^^^
+    105 │   origin = "https://derived-copy.test.invalid";
+    106 │ let work: string;
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+  i Unsafe fix: If this is intentional, prepend root with an underscore.
+  
+    102 102 │   import { type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+    103 103 │   
+    104     │ - const·root·=·nativeRepositoryRoot(),
+        104 │ + const·_root·=·nativeRepositoryRoot(),
+    105 105 │     origin = "https://derived-copy.test.invalid";
+    106 106 │   let work: string;
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/worker-ack.native.ts:102:8 lint/style/useImportType  FIXABLE  ━━━━━━━━━━
+
+  ! All these imports are only used as types.
+  
+    100 │ }));
+    101 │ 
+  > 102 │ import { type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+        │        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    103 │ 
+    104 │ const root = nativeRepositoryRoot(),
+  
+  i Importing the types with import type ensures that they are removed by the compilers and avoids loading unnecessary modules.
+  
+  i Safe fix: Use import type.
+  
+    100 100 │   }));
+    101 101 │   
+    102     │ - import·{·type·ResearchFixture·}·from·"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+        102 │ + import·type·{·ResearchFixture·}·from·"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+    103 103 │   
+    104 104 │   const root = nativeRepositoryRoot(),
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/worker-ack.native.ts:150:46 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    148 │     vi.stubEnv("V3_NEGATIVE_EVIDENCE_DIR", nativeEvidenceDirectory(work));
+    149 │     vi.stubEnv("V3_RACE_EVIDENCE_DIR", nativeEvidenceDirectory(work));
+  > 150 │     h = await openRegisteredInstagramFixture(url!);
+        │                                              ^^^^
+    151 │     currentFixture = h;
+    152 │     bound.db = h.db;
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/worker-ack.native.ts:213:21 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    211 │       owner = fixture.owner;
+    212 │     const originalDb = h.db,
+  > 213 │       originalUse = process.env.PUBLISHING_INSTAGRAM_REVIEWED_USE_JSON!,
+        │                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    214 │       originalKeys = process.env.PUBLISHING_KEYRING_KEYS!;
+    215 │     let targetId = "",
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/worker-ack.native.ts:214:22 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    212 │     const originalDb = h.db,
+    213 │       originalUse = process.env.PUBLISHING_INSTAGRAM_REVIEWED_USE_JSON!,
+  > 214 │       originalKeys = process.env.PUBLISHING_KEYRING_KEYS!;
+        │                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    215 │     let targetId = "",
+    216 │       mode = "unchanged",
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+tracked-native-staging-v1/overlay/apps/web/test-harness/publishing-v3/worker-ack.native.ts:109:10 lint/correctness/noUnusedVariables  FIXABLE  ━━━━━━━━━━
+
+  ! This function request is unused.
+  
+    107 │ const url = process.env.PILOT_CREATIVE_TEST_DATABASE_URL;
+    108 │ if (!url) throw new Error("owned_native_url_required");
+  > 109 │ function request(
+        │          ^^^^^^^
+    110 │   wid: string,
+    111 │   path: string,
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+  i Unsafe fix: If this is intentional, prepend request with an underscore.
+  
+    107 107 │   const url = process.env.PILOT_CREATIVE_TEST_DATABASE_URL;
+    108 108 │   if (!url) throw new Error("owned_native_url_required");
+    109     │ - function·request(
+        109 │ + function·_request(
+    110 110 │     wid: string,
+    111 111 │     path: string,
+  
+
+Checked 17 files in 20ms. No fixes applied.
+Found 36 warnings.
+Found 40 infos.

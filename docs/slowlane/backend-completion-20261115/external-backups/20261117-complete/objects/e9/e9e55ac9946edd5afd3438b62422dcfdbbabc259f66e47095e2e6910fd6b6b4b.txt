@@ -1,0 +1,59 @@
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/test-support/controlled-gateway.ts[0m:[93m26[0m:[93m9[0m - [91merror[0m[90m TS2769: [0mNo overload matches this call.
+  The last overload gave the following error.
+    Property 'NODE_ENV' is missing in type '{ PYTHONUTF8: string; PYTHONNOUSERSITE: string; TIKTOKEN_CACHE_DIR: string; }' but required in type 'ProcessEnv'.
+
+[7m26[0m         env: {
+[7m  [0m [91m        ~~~[0m
+
+  [96m../../node_modules/.pnpm/next@16.4.2_@types+node@24.19.2_react-dom@19.3.1_react@19.3.1__react@19.3.1/node_modules/next/types/global.d.ts[0m:[93m23[0m:[93m14[0m
+    [7m23[0m     readonly NODE_ENV: 'development' | 'production' | 'test'
+    [7m  [0m [96m             ~~~~~~~~[0m
+    'NODE_ENV' is declared here.
+  [96m../../node_modules/.pnpm/@types+node@24.19.2/node_modules/@types/node/child_process.d.ts[0m:[93m650[0m:[93m9[0m
+    [7m650[0m         env?: NodeJS.ProcessEnv | undefined;
+    [7m   [0m [96m        ~~~[0m
+    The expected type comes from property 'env' which is declared here on type 'SpawnOptions'
+  [96m../../node_modules/.pnpm/@types+node@24.19.2/node_modules/@types/node/child_process.d.ts[0m:[93m892[0m:[93m14[0m
+    [7m892[0m     function spawn(command: string, args: readonly string[], options: SpawnOptions): ChildProcess;
+    [7m   [0m [96m             ~~~~~[0m
+    The last overload is declared here.
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/test-support/controlled-gateway.ts[0m:[93m35[0m:[93m11[0m - [91merror[0m[90m TS2339: [0mProperty 'stdout' does not exist on type 'never'.
+  The intersection 'ChildProcessWithoutNullStreams & ChildProcessByStdio<Writable, Readable, Readable> & ... 7 more ... & ChildProcess' was reduced to 'never' because property 'stdin' has conflicting types in some constituents.
+
+[7m35[0m     child.stdout.on("data", (value) => {
+[7m  [0m [91m          ~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/test-support/controlled-gateway.ts[0m:[93m35[0m:[93m30[0m - [91merror[0m[90m TS7006: [0mParameter 'value' implicitly has an 'any' type.
+
+[7m35[0m     child.stdout.on("data", (value) => {
+[7m  [0m [91m                             ~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/test-support/controlled-gateway.ts[0m:[93m38[0m:[93m15[0m - [91merror[0m[90m TS2339: [0mProperty 'kill' does not exist on type 'never'.
+  The intersection 'ChildProcessWithoutNullStreams & ChildProcessByStdio<Writable, Readable, Readable> & ... 7 more ... & ChildProcess' was reduced to 'never' because property 'stdin' has conflicting types in some constituents.
+
+[7m38[0m         child.kill();
+[7m  [0m [91m              ~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/test-support/controlled-gateway.ts[0m:[93m42[0m:[93m11[0m - [91merror[0m[90m TS2339: [0mProperty 'stderr' does not exist on type 'never'.
+  The intersection 'ChildProcessWithoutNullStreams & ChildProcessByStdio<Writable, Readable, Readable> & ... 7 more ... & ChildProcess' was reduced to 'never' because property 'stdin' has conflicting types in some constituents.
+
+[7m42[0m     child.stderr.resume();
+[7m  [0m [91m          ~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/test-support/controlled-gateway.ts[0m:[93m43[0m:[93m11[0m - [91merror[0m[90m TS2339: [0mProperty 'on' does not exist on type 'never'.
+  The intersection 'ChildProcessWithoutNullStreams & ChildProcessByStdio<Writable, Readable, Readable> & ... 7 more ... & ChildProcess' was reduced to 'never' because property 'stdin' has conflicting types in some constituents.
+
+[7m43[0m     child.on("error", reject);
+[7m  [0m [91m          ~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/test-support/controlled-gateway.ts[0m:[93m44[0m:[93m11[0m - [91merror[0m[90m TS2339: [0mProperty 'on' does not exist on type 'never'.
+  The intersection 'ChildProcessWithoutNullStreams & ChildProcessByStdio<Writable, Readable, Readable> & ... 7 more ... & ChildProcess' was reduced to 'never' because property 'stdin' has conflicting types in some constituents.
+
+[7m44[0m     child.on("exit", (code) => {
+[7m  [0m [91m          ~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/test-support/controlled-gateway.ts[0m:[93m44[0m:[93m23[0m - [91merror[0m[90m TS7006: [0mParameter 'code' implicitly has an 'any' type.
+
+[7m44[0m     child.on("exit", (code) => {
+[7m  [0m [91m                      ~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/test-support/controlled-gateway.ts[0m:[93m52[0m:[93m11[0m - [91merror[0m[90m TS2339: [0mProperty 'stdin' does not exist on type 'never'.
+  The intersection 'ChildProcessWithoutNullStreams & ChildProcessByStdio<Writable, Readable, Readable> & ... 7 more ... & ChildProcess' was reduced to 'never' because property 'stdin' has conflicting types in some constituents.
+
+[7m52[0m     child.stdin.end(
+[7m  [0m [91m          ~~~~~[0m
+
+Planning Pilot overlay TypeScript: 9 diagnostics; 5 external files; main unmodified.

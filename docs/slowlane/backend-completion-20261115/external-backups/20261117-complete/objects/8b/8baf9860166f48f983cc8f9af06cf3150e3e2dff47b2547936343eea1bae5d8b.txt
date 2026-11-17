@@ -1,0 +1,41 @@
+{
+  "namespace": "research_foundation_0d9237c45d9341b9bad749112f6a2556",
+  "unknownAt": "initialize",
+  "actualInvocation": true,
+  "creates": 1,
+  "publishes": 0,
+  "cancelStatus": 409,
+  "recheckStatus": 409,
+  "facts": {
+    "operation": {
+      "id": "3456b7f1-69d4-437a-87c8-fb3471242a18",
+      "version": "5",
+      "state": "unknown",
+      "provider_operation_id": null,
+      "remote_id": null,
+      "final_outcome_id": null
+    },
+    "phases": [
+      "preflight",
+      "initialize"
+    ],
+    "outcomes": [
+      {
+        "kind": "prerequisites",
+        "reason": null
+      },
+      {
+        "kind": "unknown",
+        "reason": "request_uncertain"
+      }
+    ],
+    "usage": {
+      "used": "0",
+      "held": "1"
+    },
+    "retention": {
+      "released_at": null
+    }
+  },
+  "scope": "Actual closed HTTP invoked then thrown; default worker real minute/DBdue and mounted cancellation/recheck; no phase/lease/fence/timestamp writes or invented provider identity"
+}

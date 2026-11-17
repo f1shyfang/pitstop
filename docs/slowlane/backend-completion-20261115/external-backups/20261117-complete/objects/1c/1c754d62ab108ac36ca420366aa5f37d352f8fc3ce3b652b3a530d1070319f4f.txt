@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import { fixtureMeta } from "./controlled-meta.mjs";
+
+/** Controlled verification helper. Real UI mutations; only the external provider consent
+ * redirect and server Meta HTTP are controlled. Requires launcher attestation. */
+export async function connectInstagramThroughUI({
+  page,
+  expect,
+  state,
+  workspaceId,
+  action,
+  capture,
+}) {
+  assert(state.producer_fixtures === true && !state.cleaned);
+  assert(
+    state.controlled_meta_transport?.enabled === true &&
+      state.controlled_meta_transport.forbids_publication === true,
+  );
+  assert(state.publishing_factory_scope?.worker_started === false);
+  const origin = new URL(state.url);
+  assert(
+    origin.protocol === "http:" &&
+      origin.hostname === "127.0.0.1" &&
+      Number(origin.port) === state.port,
+  );
+  const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+  assert(uuid.test(workspaceId));
+  const path = `/api/publishing/workspaces/${workspaceId}`;
+  let consentRedirects = 0;
+  const providerRedirect = async (route) => {
+    const request = route.request(),
+      url = new URL(request.url());
+    try {
+      assert(request.isNavigationRequest() && request.method() === "GET");
+      assert.equal(url.origin, "https://www.facebook.com");
+      assert.equal(url.pathname, `/${fixtureMeta.version}/dialog/oauth`);
+      assert.equal(url.searchParams.get("client_id"), fixtureMeta.appId);
+      assert.equal(
+        url.searchParams.get("redirect_uri"),
+        origin.origin + "/api/publishing/connections/instagram/callback",
+      );
+      assert.deepEqual(
+        (url.searchParams.get("scope") ?? "").split(",").sort(),
+        [
+          "instagram_basic",
+          "instagram_content_publish",
+          "pages_read_engagement",
+          "pages_show_list",
+        ].sort(),
+      );
+      const signedState = url.searchParams.get("state");
+      assert(signedState && consentRedirects === 0);
+      consentRedirects++;
+      const callback = new URL(
+        "/api/publishing/connections/instagram/callback",
+        origin,
+      );
+      callback.searchParams.set("state", signedState);
+      callback.searchParams.set("code", fixtureMeta.code);
+      await route.fulfill({
+        status: 303,
+        headers: { location: callback.href, "cache-control": "no-store" },
+        body: "",
+      });
+    } catch (error) {
+      await route.abort("blockedbyclient");
+      throw error;
+    }
+  };
+  // All browser Meta origins are intercepted, including undeclared subdomains.
+  const metaPattern =
+    /^https?:\/\/(?:[^/]+\.)?(?:facebook|instagram)\.com(?::\d+)?\//i;
+  await page.route(metaPattern, providerRedirect);
+  try {
+    const capacity = page.waitForResponse(
+      (r) =>
+        new URL(r.url()).pathname === path + "/connection-capacity" &&
+        r.request().method() === "GET",
+    );
+    await page.goto(origin.origin + "/settings/integrations");
+    const initial = await (await capacity).json();
+    assert(initial?.data);
+    if (initial.data.state !== "verified") {
+      await page
+        .getByRole("checkbox", {
+          name: "Review current accounts and unfinished authorizations while preserving existing usage.",
+        })
+        .check();
+      await action("Review actual existing connection capacity", () =>
+        page
+          .getByRole("button", {
+            name: "Review connection capacity",
+            exact: true,
+          })
+          .click(),
+      );
+    }
+    await expect(
+      page.getByText(/Pilot connections: .* out of five slots\./),
+    ).toBeVisible({ timeout: 30_000 });
+    const instagram = page
+      .locator(".info-row")
+      .filter({ has: page.getByText("Instagram", { exact: true }) });
+    const start = page.waitForResponse(
+      (r) =>
+        new URL(r.url()).pathname === path + "/connections/instagram" &&
+        r.request().method() === "POST",
+    );
+    await action("Start Instagram connection through the owner UI", () =>
+      instagram.getByRole("button", { name: "Connect", exact: true }).click(),
+    );
+    const started = await (await start).json();
+    assert(uuid.test(started?.data?.flowId));
+    const choices = page.getByRole("region", { name: "Choose social account" });
+    await expect(choices).toBeVisible({ timeout: 30_000 });
+    await expect(choices.locator("input[type=radio]")).toHaveCount(1);
+    await choices.locator("input[type=radio]").check();
+    const selection = page.waitForResponse(
+      (r) =>
+        new URL(r.url()).pathname ===
+          `/api/publishing/oauth/${workspaceId}/${started.data.flowId}/select` &&
+        r.request().method() === "POST",
+    );
+    await action(
+      "Select the actual controlled Instagram professional account",
+      () =>
+        choices
+          .getByRole("button", {
+            name: "Connect selected account",
+            exact: true,
+          })
+          .click(),
+    );
+    const selected = await (await selection).json();
+    assert(uuid.test(selected?.data?.accountId));
+    assert.equal(consentRedirects, 1);
+    await page.reload();
+    await expect(page.getByText(/controlled_browser/).first()).toBeVisible({
+      timeout: 30_000,
+    });
+    await capture("instagram-owner-connection-reloaded");
+    return {
+      accountId: selected.data.accountId,
+      flowId: started.data.flowId,
+      controlledProviderConsentRedirects: consentRedirects,
+      qualification:
+        "Actual Clerk and owner UI; controlled provider consent/code and Meta HTTP. No real Meta login, App Review, operator approval or publication.",
+    };
+  } finally {
+    await page.unroute(metaPattern, providerRedirect);
+  }
+}

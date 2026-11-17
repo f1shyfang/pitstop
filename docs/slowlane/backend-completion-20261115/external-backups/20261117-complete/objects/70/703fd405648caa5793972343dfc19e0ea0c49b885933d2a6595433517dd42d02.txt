@@ -1,0 +1,171 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts (7 tests | 7 failed) 14ms
+   × uses actual authenticated GET/prepare and real tokenizer with no completion; concurrent/repeated prepare never renews 9ms
+   × the controlled service consumes a prepared execution once; preparation itself never completes 1ms
+   × rejects unsupported/bounded capability {"unsupported":true} without prepare or completion 1ms
+   × rejects unsupported/bounded capability {"oversizeCapabilities":true} without prepare or completion 1ms
+   × retains unknown prepare acknowledgement and never sends a second prepare 1ms
+   × checks actual purpose before caller material and rejects cloned negotiated capabilities 1ms
+   × never extends the original physical deadline on backward wall clock between GET and prepare 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts > uses actual authenticated GET/prepare and real tokenizer with no completion; concurrent/repeated prepare never renews
+ZodError: [
+  {
+    "code": "unrecognized_keys",
+    "keys": [
+      "counts",
+      "prepared",
+      "close"
+    ],
+    "path": [],
+    "message": "Unrecognized keys: \"counts\", \"prepared\", \"close\""
+  }
+]
+ ❯ createPilotRelayPreparationClient ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-gateway.ts:27:52
+     25|  * Original paid v1 gateway implementation is unchanged. */
+     26| export function createPilotRelayPreparationClient(configuration:PilotR…
+     27|   const settings=Object.freeze(configurationSchema.parse(configuration…
+       |                                                    ^
+     28|   const endpoint=new URL(settings.endpoint),loopback=process.env.NODE_…
+     29|   if(endpoint.username||endpoint.password||endpoint.search||endpoint.h…
+ ❯ setup ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts:14:187
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts:16:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts > the controlled service consumes a prepared execution once; preparation itself never completes
+ZodError: [
+  {
+    "code": "unrecognized_keys",
+    "keys": [
+      "counts",
+      "prepared",
+      "close"
+    ],
+    "path": [],
+    "message": "Unrecognized keys: \"counts\", \"prepared\", \"close\""
+  }
+]
+ ❯ createPilotRelayPreparationClient ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-gateway.ts:27:52
+     25|  * Original paid v1 gateway implementation is unchanged. */
+     26| export function createPilotRelayPreparationClient(configuration:PilotR…
+     27|   const settings=Object.freeze(configurationSchema.parse(configuration…
+       |                                                    ^
+     28|   const endpoint=new URL(settings.endpoint),loopback=process.env.NODE_…
+     29|   if(endpoint.username||endpoint.password||endpoint.search||endpoint.h…
+ ❯ setup ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts:14:187
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts:21:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts > rejects unsupported/bounded capability {"unsupported":true} without prepare or completion
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts > rejects unsupported/bounded capability {"oversizeCapabilities":true} without prepare or completion
+ZodError: [
+  {
+    "code": "unrecognized_keys",
+    "keys": [
+      "counts",
+      "prepared",
+      "close"
+    ],
+    "path": [],
+    "message": "Unrecognized keys: \"counts\", \"prepared\", \"close\""
+  }
+]
+ ❯ createPilotRelayPreparationClient ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-gateway.ts:27:52
+     25|  * Original paid v1 gateway implementation is unchanged. */
+     26| export function createPilotRelayPreparationClient(configuration:PilotR…
+     27|   const settings=Object.freeze(configurationSchema.parse(configuration…
+       |                                                    ^
+     28|   const endpoint=new URL(settings.endpoint),loopback=process.env.NODE_…
+     29|   if(endpoint.username||endpoint.password||endpoint.search||endpoint.h…
+ ❯ setup ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts:14:187
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts:25:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts > retains unknown prepare acknowledgement and never sends a second prepare
+ZodError: [
+  {
+    "code": "unrecognized_keys",
+    "keys": [
+      "counts",
+      "prepared",
+      "close"
+    ],
+    "path": [],
+    "message": "Unrecognized keys: \"counts\", \"prepared\", \"close\""
+  }
+]
+ ❯ createPilotRelayPreparationClient ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-gateway.ts:27:52
+     25|  * Original paid v1 gateway implementation is unchanged. */
+     26| export function createPilotRelayPreparationClient(configuration:PilotR…
+     27|   const settings=Object.freeze(configurationSchema.parse(configuration…
+       |                                                    ^
+     28|   const endpoint=new URL(settings.endpoint),loopback=process.env.NODE_…
+     29|   if(endpoint.username||endpoint.password||endpoint.search||endpoint.h…
+ ❯ setup ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts:14:187
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts:28:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts > checks actual purpose before caller material and rejects cloned negotiated capabilities
+ZodError: [
+  {
+    "code": "unrecognized_keys",
+    "keys": [
+      "counts",
+      "prepared",
+      "close"
+    ],
+    "path": [],
+    "message": "Unrecognized keys: \"counts\", \"prepared\", \"close\""
+  }
+]
+ ❯ createPilotRelayPreparationClient ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-gateway.ts:27:52
+     25|  * Original paid v1 gateway implementation is unchanged. */
+     26| export function createPilotRelayPreparationClient(configuration:PilotR…
+     27|   const settings=Object.freeze(configurationSchema.parse(configuration…
+       |                                                    ^
+     28|   const endpoint=new URL(settings.endpoint),loopback=process.env.NODE_…
+     29|   if(endpoint.username||endpoint.password||endpoint.search||endpoint.h…
+ ❯ setup ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts:14:187
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts:31:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts > never extends the original physical deadline on backward wall clock between GET and prepare
+ZodError: [
+  {
+    "code": "unrecognized_keys",
+    "keys": [
+      "counts",
+      "prepared",
+      "close"
+    ],
+    "path": [],
+    "message": "Unrecognized keys: \"counts\", \"prepared\", \"close\""
+  }
+]
+ ❯ createPilotRelayPreparationClient ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-gateway.ts:27:52
+     25|  * Original paid v1 gateway implementation is unchanged. */
+     26| export function createPilotRelayPreparationClient(configuration:PilotR…
+     27|   const settings=Object.freeze(configurationSchema.parse(configuration…
+       |                                                    ^
+     28|   const endpoint=new URL(settings.endpoint),loopback=process.env.NODE_…
+     29|   if(endpoint.username||endpoint.password||endpoint.search||endpoint.h…
+ ❯ setup ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts:14:187
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-gateway.test.ts:34:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+
+ Test Files  1 failed | 2 passed (3)
+      Tests  7 failed | 32 passed (39)
+   Start at  13:35:55
+   Duration  1.15s (transform 306ms, setup 0ms, import 825ms, tests 44ms, environment 0ms)
+

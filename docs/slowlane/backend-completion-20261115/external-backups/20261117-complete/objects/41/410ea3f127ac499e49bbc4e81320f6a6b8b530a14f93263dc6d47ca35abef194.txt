@@ -1,0 +1,26 @@
+{
+  "status": "EXTERNAL_LAUNCHER_READY_FOR_ROOT_REVIEW_NOT_ADOPTED_NOT_BROWSER_EXECUTED",
+  "checks": {
+    "python": 6,
+    "node": 11,
+    "nodeBreakdown": {
+      "sealedMetaCallbacks": 5,
+      "sealedRealSdkStorageCallbacks": 3,
+      "newNetworkAttestationBrowserArgs": 3
+    },
+    "generatedAliases": "actual SDKCreateMultipart +actualGetSignedUrl unchanged equality +registered presignedPUT200, portable controlled adapter only",
+    "nodeVersion": "24.22.1",
+    "sealedOriginalInputsUnchanged": 8,
+    "defaultControl": "When optin=false wholePythonAST equals original; cleanup/doctor/run/port/stamp/stop_owned_process exact sourcebytes",
+    "syntax": "Pythoncompile and Nodeparse pass"
+  },
+  "strictBounds": [
+    "Requires controlledIG=1 +producer=1; rejects liveRelay and Brandworker optin before allocating scratch.",
+    "OnlydummyMeta/usehashes, explicitnotrealAppReview/operatorapproval; no contentfetch endpoint approval.",
+    "ExistingdefaultSDK/R2/scaffolding/cleanup path retained; activebranch addsserveronly exactpresigner alias and second transpilepackage.",
+    "Meta preload activated only after actual26migrator+real7fieldPGidentity/count via psql-X. Preload repeatsownedCWD/manifest/helperpins/dummyuse/actualPGchecks before fixedMeta fetch.",
+    "R2guard first; controlledMeta delegates Clerk/nonMeta toexistingguard; directMeta HTTP/HTTPS/DNS and mutation/unknownpaths denied.",
+    "Combinedbrowserargs keepsno-proxy/R2deny inone resolverflag, appendsMeta root/wildcarddenies. RawCDPR2 dynamicmanifest helpercopied unchanged exceptformat.",
+    "No main/native/PG/Next/browser/provider run by author. PortablePGprocessunit is explicitly controlled executable, not actualPGattestation proof. RootactualbrowsermustproveNextaliases/transport/realClerk and defaultcleanup."
+  ]
+}

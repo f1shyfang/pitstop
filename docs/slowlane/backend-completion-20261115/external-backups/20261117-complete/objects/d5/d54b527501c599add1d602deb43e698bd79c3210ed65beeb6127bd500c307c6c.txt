@@ -1,0 +1,12 @@
+{
+  "status": "PREPARED_NOT_EXECUTED",
+  "tests": 5,
+  "productionOrSQLEdits": false,
+  "inputs": {
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts": "7993810ea508de197eedda90084c7d4a8989c0da480edf31a2f0adc158c9a482",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1/vitest.config.mjs": "4d3240764704d18ec3611e89c1918cde9699ba3671a733d87157a3b0aae45948",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1/controls.inject.txt": "e898a3d305d4373532d952f614f6f346a4fc7bfff08c6544613fd00e62ef4eaf",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1/run.py": "a51d6ba1440d00047e9cc2058d436a0fc2b53173c93f87686000bbebcd474c2c"
+  },
+  "scope": "genuine same-key concurrency/replay/session/key retention; provider429 and actual annotation-change TxB invalidation; actual native TxA ACK delay and postGET workspace lock original10s; no main edits/no native started"
+}

@@ -1,0 +1,139 @@
+{
+  "status": "EXPLICIT_ADJUSTMENTS_REQUIRED_BEFORE_TRACKED_TEST_ADOPTION",
+  "inputs": [
+    {
+      "externalPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts",
+      "sha256": "d74c1580b140f7580cd390ebf6e356a58c953a5d28a3f1744f25f667cdc57bd6",
+      "copy": "test-source/review-native.test.ts",
+      "owner": "domain_investigation"
+    },
+    {
+      "externalPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/full-original-current.native.test.ts",
+      "sha256": "36a377d672c1e73d486fd3845639bed1809673a17480c3e925b563bdf3a8714d",
+      "copy": "test-source/full-original-current.native.test.ts",
+      "owner": "domain_investigation"
+    },
+    {
+      "externalPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/terminal-fairness.native.test.ts",
+      "sha256": "90c0ecf59b0c82b1c30201133f4add26f2199aa868121985c3452c3fb78cd74b",
+      "copy": "test-source/terminal-fairness.native.test.ts",
+      "owner": "domain_investigation"
+    },
+    {
+      "externalPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/worker-ack-config.native.test.ts",
+      "sha256": "98a61bc675a7f165936a7c03da0bb0d4af7753a7bb2744768a79deaaddba7588",
+      "copy": "test-source/worker-ack-config.native.test.ts",
+      "owner": "domain_investigation"
+    },
+    {
+      "externalPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/observation-ownership-probe.mjs",
+      "sha256": "04a2e65cc13a575f18914cd4bbb0a42e2ec17209443f17e8070f813d9d37598c",
+      "copy": "test-source/observation-ownership-probe.mjs",
+      "owner": "domain_investigation"
+    },
+    {
+      "externalPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.config.mjs",
+      "sha256": "0b1f5ffcd42258f7d3a904e818f1626a0a96500d4a8a912a06fcf2f012697a08",
+      "copy": "test-source/review-native.config.mjs",
+      "owner": "domain_investigation"
+    },
+    {
+      "externalPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/full-original-current.config.mjs",
+      "sha256": "cc1e4f16f0a27e0a4e5114c3273b9314d8f0f06bfdfaa922b4a91f97d499cb91",
+      "copy": "test-source/full-original-current.config.mjs",
+      "owner": "domain_investigation"
+    },
+    {
+      "externalPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/terminal-fairness.config.mjs",
+      "sha256": "9ca2a729c0e1cd86e46dc7ae521bcabfb0dba036eb31abb7a0b446e5dde6fc3c",
+      "copy": "test-source/terminal-fairness.config.mjs",
+      "owner": "domain_investigation"
+    },
+    {
+      "externalPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/worker-ack-config.config.mjs",
+      "sha256": "1147e8c7130c2aafa7234a7dbc0e4fa00f1b32d45546a3812448d875b792f62e",
+      "copy": "test-source/worker-ack-config.config.mjs",
+      "owner": "domain_investigation"
+    },
+    {
+      "externalPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/test-support/create-genuine-instagram-review.ts",
+      "sha256": "322508125c0d679e8c337a80e15aa87bed7fd0a28b3b16f88e7e3b2860f5997a",
+      "copy": "test-source/test-support/create-genuine-instagram-review.ts",
+      "owner": "domain_investigation"
+    },
+    {
+      "externalPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/test-support/connect-owned-instagram.ts",
+      "sha256": "15ec8d1475c181b15e1fdcc2f30e82ac588f00f4a39de4ea9945c7b927397b3d",
+      "copy": "test-source/test-support/connect-owned-instagram.ts",
+      "owner": "domain_investigation"
+    },
+    {
+      "externalPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/test-support/create-approved-instagram-campaign.ts",
+      "sha256": "aadde3fd2bc02fb1ccc3a0f642c5fcda137af43e3a876358da60834e8e1eb649",
+      "copy": "test-source/test-support/create-approved-instagram-campaign.ts",
+      "owner": "migration_investigation"
+    },
+    {
+      "externalPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/bootstrap-prefix25-adaptation/result.json",
+      "sha256": "be9f7b6cfbc7029812c45883c5beb9cd05878d695a606a68e6e30270abf87abb",
+      "copy": "test-source/bootstrap-prefix25-adaptation/result.json",
+      "owner": "domain_investigation"
+    }
+  ],
+  "adjustments": [
+    "Move genuine generated-parent/copy/approval/Planning/OAuth helpers under test support, with repo-relative imports; preserve actual producer calls and controlled generation prerequisites, no seeded successful authority.",
+    "Replace fixed repo/cache roots and evidence directories with import.meta URL / fixture temporary output directory. Controlled parent-storage manifest is actual acknowledged test transport state, never production authority.",
+    "Use fresh owned namespace per native case. Current prototype explicitly opens canonical prefix25 then reviewed11SQL; registered0033 tests must instead use actual full registered chain, assert exact canonical body equivalence, and never manually reapply the candidate.",
+    "Keep full-original-current native as the complete path/read case; avoid adding review-native as a duplicate happy test unless its extra replay assertions are extracted into a distinct negative/replay case.",
+    "Carry actual >=61 physical cadence and explicit DB clock due polling, original20s worker budget and retained timeout values. Do not relax source clocks or fake provider timing.",
+    "Retarget nonmutating ownership observer to tracked test-only ESM wrapper/spy without adding a production mint/export; preserve opaque public handle identity and recursively frozen output assertions.",
+    "Port Vitest source resolver overlays to ordinary main imports; configs and evidence writers are tooling, not runtime adoption files. Preserve authored callback/assertion tails; record import/bootstrap retargets separately.",
+    "Portable overlay tests can be adopted at listed production-relative paths using import-only relocation; actual test runner must also include current existing suites."
+  ],
+  "bootstrapProof": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/bootstrap-prefix25-adaptation/result.json",
+  "additionalNativeInputs": [
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1/controls.inject.txt",
+      "sha256": "15d45a3748316e87f4288c546d2ecf35643b4bef73a224311dbdd857acc66bb7"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1/vitest.config.mjs",
+      "sha256": "57e9134acfa49353569f9f13c0db1dc2cdbe1b03332703848381d3f32057277a"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1/run.py",
+      "sha256": "58fe6287a28464d2466ae0b739e4fc46ee711556eb54e73ccd709ce9ad2cac49"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n2/controls.inject.txt",
+      "sha256": "2c373dd7d7909e5f63173f7b35c25846b1eb6872c28fcd372ec5d7237bfe4816"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n2/vitest.config.mjs",
+      "sha256": "929d03d3373d0453c94e32a18560fd44318ab97f5add5b53a021ac59446f8cf7"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n2/run.py",
+      "sha256": "b4e87c18ac8d39c946a6a9cfb9d73bceca8ab26df14ca03f37365783c825c9db"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n3/controls.inject.txt",
+      "sha256": "dfaa2c035b6a013bdf2dcfd1a2da2b2113509befaff130554c0e47becd399c0d"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n3/vitest.config.mjs",
+      "sha256": "f35e999a1b6c94a5674a84498434433937dd878c9569239edd254df3116d85fc"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n3/run.py",
+      "sha256": "228cfc9486475f35e116b64298dd3416fe3638e897df945466abbd69ea55130e"
+    }
+  ],
+  "additionalAdjustments": [
+    "Preserve the now-accepted native callbacks/assertions for N1fiveunique3+2,N2unknown2+samecallbackcancel1,N3two; entry/bootstrap relocation must not rewrite result expectations or synthesize authority.",
+    "N3 precise test-only scheduling pause is AFTER real closed observation is recursively frozen and stored, BEFORE writer. Port its pinned Vite transform using repository-relative authority path; no production mint/export or fake lease/fence/phase writes.",
+    "Move helper dependencies together: create-genuine-instagram-review.ts,connect-owned-instagram.ts,create-approved-instagram-campaign.ts plus Perf produce-generated-parent.mjs/controlled-r2.ts. Retarget relative imports to one local test-support directory.",
+    "Only currently found hard-coded cache/repo dependencies: native base beforeAll11SQL/manualprefix, root/work constants for test artifact output, helper imports of sibling Creativeproposal, and controlled-r2.ts absolute SDK import. Overlay portable tests contain ZERO such strings. Use actual full registered26fixture (no manualcandidate SQL), local test-support imports, package SDK import, fileURL-derived repo and mkdtemp evidence paths with caller cleanup.",
+    "New tracked native tests should skip ONLY when required native allocation env is absent, as existing repository conventions. Explicit current real native run must have no skipped required cases. Fresh namespace per case; preserve original20s/25cap/10s budgets and real61s waits plus DBdue predicates."
+  ]
+}

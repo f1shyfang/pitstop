@@ -1,0 +1,5 @@
+{
+  "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/authenticated.mjs",
+  "sha256": "b30872fcb21294a96b35b8aedc54d3325e967a0d4c94f910a26669fafc8bf976",
+  "scope": "Optional IG profile and real UI driver, default existing YT producer journey preserved."
+}

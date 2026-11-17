@@ -1,0 +1,8 @@
+from pathlib import Path
+import subprocess,json,os,time,hashlib
+b=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116');r=Path('/home/micha/dev/fastlane-backend-acceptance-20261115');out=b/'evidence/instagram-runtime-build-retry-01';out.mkdir(exist_ok=False)
+original=json.loads((b/'evidence/instagram-runtime-whole-quality-02/source-before.json').read_text())
+def pins():return {n:hashlib.sha256((r/n).read_bytes()).hexdigest() for n in original}
+before=pins();assert before==original;(out/'source-before.json').write_text(json.dumps(before,indent=2)+'\n');env=dict(os.environ);env['PATH']=str(b/'node_modules/node/bin')+':'+str(b/'node_modules/.bin')+':'+env['PATH'];env['DATABASE_URL']='postgresql://micha@127.0.0.1:55493/test_backend_schema26_20261117';env['DATABASE_URL_UNPOOLED']=env['DATABASE_URL'];start=time.monotonic()
+with(out/'build.log').open('w') as f:ret=subprocess.run(['pnpm','build'],cwd=r,env=env,stdout=f,stderr=subprocess.STDOUT)
+after=pins();(out/'source-after.json').write_text(json.dumps(after,indent=2)+'\n');result={'exitCode':ret.returncode,'seconds':round(time.monotonic()-start,2),'sourceCount':len(before),'changedInputs':[n for n in before if before[n]!=after[n]],'sourceMatchesWholeQuality02':True,'scope':'Same normal build command after retained actual installed-Next security nudge. No dependencies, nudge configuration, guards or security settings changed. Upgrade recommendation remains material regardless of result.'};(out/'result.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result))

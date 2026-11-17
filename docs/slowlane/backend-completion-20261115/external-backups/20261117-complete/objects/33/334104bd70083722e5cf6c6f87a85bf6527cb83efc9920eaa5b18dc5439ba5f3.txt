@@ -1,0 +1,96 @@
+import { z } from "zod";
+import type { PilotProducerBindingReport } from "../application/pilot-producer-bindings";
+import { PILOT_METERS, type PilotMeter } from "../domain/pilot-policy";
+
+const owner = {
+  "creative.static": "creative",
+  "creative.video": "creative",
+  "intelligence.research": "intelligence",
+  "intelligence.competitors": "intelligence",
+  "planning.relay": "planning",
+  "planning.campaigns": "planning",
+  "storage.bytes": "creative",
+  "publishing.connections": "publishing",
+  "publishing.posts": "publishing",
+  "advertising.campaigns": "advertising",
+} as const;
+const reason = z.enum([
+  "producer_unbound",
+  "provider_unconfigured",
+  "capability_unavailable",
+  "storage_unconfigured",
+  "keyring_unconfigured",
+  "dependency_unavailable",
+]);
+const reportSchema = z.strictObject({
+  meter: z.enum(PILOT_METERS),
+  producer: z.enum([
+    "creative",
+    "intelligence",
+    "planning",
+    "publishing",
+    "advertising",
+  ]),
+  wiring: z.discriminatedUnion("state", [
+    z.strictObject({ state: z.literal("unbound") }),
+    z.strictObject({
+      state: z.literal("bound"),
+      protocol: z
+        .string()
+        .min(1)
+        .max(120)
+        .regex(/^[a-z0-9_.-]+$/u),
+    }),
+  ]),
+  readiness: z.discriminatedUnion("state", [
+    z.strictObject({ state: z.literal("ready") }),
+    z.strictObject({ state: z.literal("unavailable"), reason }),
+  ]),
+});
+export type PilotProducerBindingRegistry = Readonly<
+  Record<PilotMeter, PilotProducerBindingReport>
+>;
+/** Internal READ metadata only. This does not create permissions, grants, holds
+ * or financial proof. Production must supply reports from the actual default
+ * builders also used by mutations, not infer readiness from imported symbols.
+ * Missing composition remains explicit unbound; quota totals never enter here. */
+export function collectPilotProducerBindings(
+  reports: readonly PilotProducerBindingReport[],
+): PilotProducerBindingRegistry {
+  const result = {} as Record<PilotMeter, PilotProducerBindingReport>;
+  for (const meter of PILOT_METERS)
+    result[meter] = Object.freeze({
+      meter,
+      producer: owner[meter],
+      wiring: Object.freeze({ state: "unbound" as const }),
+      readiness: Object.freeze({
+        state: "unavailable" as const,
+        reason: "producer_unbound" as const,
+      }),
+    });
+  const seen = new Set<PilotMeter>();
+  for (const input of reports) {
+    const report = reportSchema.parse(input);
+    if (report.producer !== owner[report.meter] || seen.has(report.meter))
+      throw new Error("pilot_default_binding_owner_or_duplicate_mismatch");
+    if (report.wiring.state === "unbound" && report.readiness.state === "ready")
+      throw new Error("pilot_unbound_producer_cannot_report_ready");
+    seen.add(report.meter);
+    result[report.meter] = Object.freeze({
+      ...report,
+      wiring: Object.freeze(report.wiring),
+      readiness: Object.freeze(report.readiness),
+    });
+  }
+  return Object.freeze(result);
+}
+/** Wiring is distinct from current provider readiness and entitlement. This is
+ * the backward-compatible summary flag, gated additionally by real DB totals.
+ * Calling it never authorizes the mutation: the actual factory must recheck. */
+export function pilotMutationBindingReady(
+  registry: PilotProducerBindingRegistry,
+  meter: PilotMeter,
+  totalsState: "verified" | "unavailable",
+) {
+  return registry[meter].wiring.state === "bound" && totalsState === "verified";
+}
