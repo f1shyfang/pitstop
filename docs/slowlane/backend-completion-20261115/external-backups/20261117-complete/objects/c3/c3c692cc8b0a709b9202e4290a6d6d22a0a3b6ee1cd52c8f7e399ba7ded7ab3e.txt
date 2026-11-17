@@ -1,0 +1,6 @@
+{
+  "supersedesInferenceOnly": "Immutable revisions/boundary-red-01/receipt.json video.sourceCause was source inference, not an observed thrown error. It must not be cited as causal proof of that original500. Original raw/source/artifact bytes unchanged.",
+  "newObservedCause": "Focused later run boundary-video-after-mapping actual pass-through handler observer records PostgresError55P03 lock_timeout, despite narrow actual-class admission_denied translation. Thus observed later500 is lock contention classification, not evidence the quota translation failed. Do not infer exact original500 cause retroactively.",
+  "finiteInvariant": "Both video runs independently show exactly10 original jobs/actions/byteholds and524288000bytes held,0HTTP/paid rows.",
+  "pending": "Request root ruling on truthful409CONFLICT vs429RATE_LIMITED concurrent loser plus explicit same-losing-key exhaustion request, without weakening finite guard/controller budgets or hidden retries."
+}

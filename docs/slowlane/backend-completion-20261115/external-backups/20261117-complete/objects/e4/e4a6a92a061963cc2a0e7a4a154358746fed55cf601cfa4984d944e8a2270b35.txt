@@ -1,0 +1,14 @@
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/native/campaign-capacity.native.ts[0m:[93m3[0m:[93m65[0m - [91merror[0m[90m TS2307: [0mCannot find module 'vitest' or its corresponding type declarations.
+
+[7m3[0m import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+[7m [0m [91m                                                                ~~~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/native/campaign-capacity.native.ts[0m:[93m24[0m:[93m28[0m - [91merror[0m[90m TS7006: [0mParameter 'importOriginal' implicitly has an 'any' type.
+
+[7m24[0m vi.mock("@/lib/db", async (importOriginal) => ({
+[7m  [0m [91m                           ~~~~~~~~~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/native/campaign-capacity.native.ts[0m:[93m25[0m:[93m13[0m - [91merror[0m[90m TS2347: [0mUntyped function calls may not accept type arguments.
+
+[7m25[0m   ...(await importOriginal<typeof import("@/lib/db")>()),
+[7m  [0m [91m            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+External Advertising overlay TypeScript: 3 diagnostics; 24 external files; main unmodified.

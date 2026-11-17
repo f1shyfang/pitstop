@@ -1,0 +1,17 @@
+{
+  "commands": 20,
+  "approvals": {
+    "count": 9,
+    "minMs": 2703.976616,
+    "maxMs": 3146.826099,
+    "sumMs": 25957.171467999997,
+    "medianMs": 2843.8930419999997
+  },
+  "quotes": {
+    "count": 11,
+    "minMs": 7.224640000000363,
+    "maxMs": 19.628820000001724,
+    "sumMs": 108.2715270000026
+  },
+  "qualification": "Observed VIDEO actual distinct commands only. Static120s aggregate timeout stage/cost remains uncharacterized; no extrapolated static acceptance or timeout adjustment."
+}

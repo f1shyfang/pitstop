@@ -3,8 +3,8 @@
   "status": "SOURCE_AND_EVIDENCE_BACKUP_NOT_IMPLEMENTATION_ACCEPTANCE",
   "baseCommit": "a7393d6551afea0a81ac4e2d0fc6310c7c865d40",
   "branch": "MichaelF/external-backup-20261117-c395c135",
-  "capturePass": 47,
-  "capturedAtUtc": "2026-11-17T05:23:48.541429+00:00",
+  "capturePass": 48,
+  "capturedAtUtc": "2026-11-17T05:27:12.088327+00:00",
   "sourceRoots": {
     "acceptance-cache": "/home/micha/.cache/slowlane-backend-acceptance-20261116",
     "review-cache": "/home/micha/.cache/slowlane-review-20261116",
@@ -25,14 +25,14 @@
     "harness-worktree": "/home/micha/dev/fastlane-verify-harness-20261115"
   },
   "summary": {
-    "currentFiles": 15637,
-    "sourceBytes": 952794692,
-    "snapshot-blob": 5972,
-    "existing-tracked-blob": 9665,
+    "currentFiles": 15694,
+    "sourceBytes": 954476751,
+    "snapshot-blob": 6011,
+    "existing-tracked-blob": 9683,
     "sanitizedFiles": 4
   },
-  "newUniqueBlobs": 3887,
-  "newUniqueBlobBytes": 537177835,
+  "newUniqueBlobs": 3914,
+  "newUniqueBlobBytes": 538134489,
   "records": [
     {
       "sourceRoot": "acceptance-cache",
@@ -1113,9 +1113,26 @@
           "kind": "file",
           "mtimeNs": 1794892993696567236,
           "stableRead": true
+        },
+        {
+          "sha256": "95208138b3789f442000ea6ec8abec67937a9996a006576ff1e71a666430b3c9",
+          "bytes": 64828,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/95/95208138b3789f442000ea6ec8abec67937a9996a006576ff1e71a666430b3c9.txt",
+            "gitBlob": "73990d9cc51f8c52a445f28f898b9841bf2e7c12",
+            "sha256": "95208138b3789f442000ea6ec8abec67937a9996a006576ff1e71a666430b3c9",
+            "bytes": 64828
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.299911+00:00",
+          "redactions": [],
+          "mode": 384,
+          "kind": "file",
+          "mtimeNs": 1794893138858595778,
+          "stableRead": true
         }
       ],
-      "currentSha256": "3852ff0cc7fc9773bd67e85bbb1c859754245d7c2f54aa88640e0fb6b9df0a53",
+      "currentSha256": "95208138b3789f442000ea6ec8abec67937a9996a006576ff1e71a666430b3c9",
       "currentMode": 384,
       "presentInLatestCapture": true
     },
@@ -397505,9 +397522,26 @@
           "kind": "file",
           "mtimeNs": 1794892261336771749,
           "stableRead": true
+        },
+        {
+          "sha256": "f9ad15e99aab93077180a3aa717128bc73aff4bb73f73a8c0e393c6b2880613a",
+          "bytes": 11014,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f9/f9ad15e99aab93077180a3aa717128bc73aff4bb73f73a8c0e393c6b2880613a.txt",
+            "gitBlob": "bd03343d71164263bd977b56f0e610d18d99efc3",
+            "sha256": "f9ad15e99aab93077180a3aa717128bc73aff4bb73f73a8c0e393c6b2880613a",
+            "bytes": 11014
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.344531+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893170292886319,
+          "stableRead": true
         }
       ],
-      "currentSha256": "78ada48851368ba0d6f9b8c3ade45736d658ee31bd3b03ae1c06a439b84b2daa",
+      "currentSha256": "f9ad15e99aab93077180a3aa717128bc73aff4bb73f73a8c0e393c6b2880613a",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -406075,9 +406109,26 @@
           "kind": "file",
           "mtimeNs": 1794892842813268476,
           "stableRead": true
+        },
+        {
+          "sha256": "00b152ccfeb09bfd1ed58c0f9b8a9d8f5e7db897e1a9f201865e879e63e23058",
+          "bytes": 11386,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/00/00b152ccfeb09bfd1ed58c0f9b8a9d8f5e7db897e1a9f201865e879e63e23058.txt",
+            "gitBlob": "7448daa82936f0229583e9f868cf4d181cad3199",
+            "sha256": "00b152ccfeb09bfd1ed58c0f9b8a9d8f5e7db897e1a9f201865e879e63e23058",
+            "bytes": 11386
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.318272+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893135101787312,
+          "stableRead": true
         }
       ],
-      "currentSha256": "25645a4668c924375873b72bb241b59cdef744cebcb4fd6b44e0e387c8baf64e",
+      "currentSha256": "00b152ccfeb09bfd1ed58c0f9b8a9d8f5e7db897e1a9f201865e879e63e23058",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -406127,9 +406178,26 @@
           "kind": "file",
           "mtimeNs": 1794892842759398665,
           "stableRead": true
+        },
+        {
+          "sha256": "f6be74d855e4d4b482154a974c19cc89d9969cf5f049b1b9912aeed62e7729a7",
+          "bytes": 3784,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f6/f6be74d855e4d4b482154a974c19cc89d9969cf5f049b1b9912aeed62e7729a7.txt",
+            "gitBlob": "4ff8e6281b869d4bf33f0f27cb3f22567d0d632f",
+            "sha256": "f6be74d855e4d4b482154a974c19cc89d9969cf5f049b1b9912aeed62e7729a7",
+            "bytes": 3784
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.322457+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893135101906978,
+          "stableRead": true
         }
       ],
-      "currentSha256": "f8390b27cd02ed96e56f848e5dbe52608ab4d7340bc807ebf6c8303aa07b2e6d",
+      "currentSha256": "f6be74d855e4d4b482154a974c19cc89d9969cf5f049b1b9912aeed62e7729a7",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -411404,9 +411472,26 @@
           "kind": "file",
           "mtimeNs": 1794893015344656748,
           "stableRead": true
+        },
+        {
+          "sha256": "644125ba1bbb36d61d2e98ff224f8cea95fb5d830c9cf12dcfceebc893353628",
+          "bytes": 13267,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/64/644125ba1bbb36d61d2e98ff224f8cea95fb5d830c9cf12dcfceebc893353628.txt",
+            "gitBlob": "ca575a1e127efe9b8919ab24620130188d44d442",
+            "sha256": "644125ba1bbb36d61d2e98ff224f8cea95fb5d830c9cf12dcfceebc893353628",
+            "bytes": 13267
+          },
+          "capturedAtUtc": "2026-11-17T05:27:06.881926+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893164871001813,
+          "stableRead": true
         }
       ],
-      "currentSha256": "0adafe1f6c4ec655e2d891cc6349404673c6cd2c7615e94f6d6b9a2c8044ddf1",
+      "currentSha256": "644125ba1bbb36d61d2e98ff224f8cea95fb5d830c9cf12dcfceebc893353628",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -411612,9 +411697,26 @@
           "kind": "file",
           "mtimeNs": 1794893015344520077,
           "stableRead": true
+        },
+        {
+          "sha256": "c184513de53581287056a10b495a51c23e91b78dfe3c154474a0d215acfb21b0",
+          "bytes": 1652,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/c1/c184513de53581287056a10b495a51c23e91b78dfe3c154474a0d215acfb21b0.txt",
+            "gitBlob": "a0174f22e982905da22615b7d3b50feee3877e7d",
+            "sha256": "c184513de53581287056a10b495a51c23e91b78dfe3c154474a0d215acfb21b0",
+            "bytes": 1652
+          },
+          "capturedAtUtc": "2026-11-17T05:27:06.863595+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893094180433377,
+          "stableRead": true
         }
       ],
-      "currentSha256": "6ebfd78940637249796d337cbe8eee92b1bf211ee5ba014750e412f7cf1a382b",
+      "currentSha256": "c184513de53581287056a10b495a51c23e91b78dfe3c154474a0d215acfb21b0",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -411638,9 +411740,1508 @@
           "kind": "file",
           "mtimeNs": 1794893015345691088,
           "stableRead": true
+        },
+        {
+          "sha256": "e4a6a92a061963cc2a0e7a4a154358746fed55cf601cfa4984d944e8a2270b35",
+          "bytes": 1320,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/e4/e4a6a92a061963cc2a0e7a4a154358746fed55cf601cfa4984d944e8a2270b35.txt",
+            "gitBlob": "b1b8cb130953eecdd601f2f07ed65d596f72cc0e",
+            "sha256": "e4a6a92a061963cc2a0e7a4a154358746fed55cf601cfa4984d944e8a2270b35",
+            "bytes": 1320
+          },
+          "capturedAtUtc": "2026-11-17T05:27:06.875660+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893046273675070,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e4a6a92a061963cc2a0e7a4a154358746fed55cf601cfa4984d944e8a2270b35",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/source-after.json",
+      "versions": [
+        {
+          "sha256": "9e5d93ea00c92b50365933f2bfecff5add7bbb86638344552d6d1f805d9b4df6",
+          "bytes": 3311,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/9e/9e5d93ea00c92b50365933f2bfecff5add7bbb86638344552d6d1f805d9b4df6.txt",
+            "gitBlob": "ec081751e1630fb4dfdb818d51177c5f3e61b309",
+            "sha256": "9e5d93ea00c92b50365933f2bfecff5add7bbb86638344552d6d1f805d9b4df6",
+            "bytes": 3311
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.335741+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893072680323758,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9e5d93ea00c92b50365933f2bfecff5add7bbb86638344552d6d1f805d9b4df6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/20-python.log",
+      "versions": [
+        {
+          "sha256": "7cff755c4798e383c13daebc6ce521294a75310a26e60b64c083a519c5c6325c",
+          "bytes": 104,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/7c/7cff755c4798e383c13daebc6ce521294a75310a26e60b64c083a519c5c6325c.txt",
+            "gitBlob": "57ddf346843af94e4df7351c9b39325f6c17601e",
+            "sha256": "7cff755c4798e383c13daebc6ce521294a75310a26e60b64c083a519c5c6325c",
+            "bytes": 104
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.338773+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893072302869437,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "7cff755c4798e383c13daebc6ce521294a75310a26e60b64c083a519c5c6325c",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/result.json",
+      "versions": [
+        {
+          "sha256": "ffcca0d3ea47d6eef3c68eb4676ff340a8f4c0868e77bb16e1484ebb6195943e",
+          "bytes": 8216,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ff/ffcca0d3ea47d6eef3c68eb4676ff340a8f4c0868e77bb16e1484ebb6195943e.txt",
+            "gitBlob": "c07db713663c3cc83453dc7e7fc7222ec03eb4f4",
+            "sha256": "ffcca0d3ea47d6eef3c68eb4676ff340a8f4c0868e77bb16e1484ebb6195943e",
+            "bytes": 8216
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.341874+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893072680686540,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "ffcca0d3ea47d6eef3c68eb4676ff340a8f4c0868e77bb16e1484ebb6195943e",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/0-syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.342059+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071497404056,
+          "stableRead": true
         }
       ],
       "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/14-syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.342182+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071780845280,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/15-syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.342281+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071801397411,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/21-node.log",
+      "versions": [
+        {
+          "sha256": "0dd4141883b8d8b7223a063758875a8298a5e653f5b518a559736bda55aa8b97",
+          "bytes": 1378,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/0d/0dd4141883b8d8b7223a063758875a8298a5e653f5b518a559736bda55aa8b97.txt",
+            "gitBlob": "9e964c723a9f50001539b0897e28cafb3f2fa161",
+            "sha256": "0dd4141883b8d8b7223a063758875a8298a5e653f5b518a559736bda55aa8b97",
+            "bytes": 1378
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.344979+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893072668697388,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "0dd4141883b8d8b7223a063758875a8298a5e653f5b518a559736bda55aa8b97",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/2-syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.345190+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071534219694,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/19-biome.log",
+      "versions": [
+        {
+          "sha256": "8ed6e061e79ed00d62fe3d7880ce32521871395c70be5f7bff6671baf94f1527",
+          "bytes": 25014,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/8e/8ed6e061e79ed00d62fe3d7880ce32521871395c70be5f7bff6671baf94f1527.txt",
+            "gitBlob": "7e2a9734524b23780145e7b0cca209a6528a60e6",
+            "sha256": "8ed6e061e79ed00d62fe3d7880ce32521871395c70be5f7bff6671baf94f1527",
+            "bytes": 25014
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.349061+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071965814467,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "8ed6e061e79ed00d62fe3d7880ce32521871395c70be5f7bff6671baf94f1527",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/9-syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.349254+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071682195047,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/5-syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.349375+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071599986516,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/10-syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.349483+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071702747177,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/12-syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.349573+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071743851441,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/8-syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.349664+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071657532486,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/16-syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.349757+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071817839117,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/3-syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.349851+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071554771828,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/13-syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.349941+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071760293149,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/4-syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.350053+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071575323958,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/1-syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.350149+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071513667561,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/7-syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.350228+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071636980355,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/source-before.json",
+      "versions": [
+        {
+          "sha256": "9e5d93ea00c92b50365933f2bfecff5add7bbb86638344552d6d1f805d9b4df6",
+          "bytes": 3311,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/9e/9e5d93ea00c92b50365933f2bfecff5add7bbb86638344552d6d1f805d9b4df6.txt",
+            "gitBlob": "ec081751e1630fb4dfdb818d51177c5f3e61b309",
+            "sha256": "9e5d93ea00c92b50365933f2bfecff5add7bbb86638344552d6d1f805d9b4df6",
+            "bytes": 3311
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.350359+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071497404056,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9e5d93ea00c92b50365933f2bfecff5add7bbb86638344552d6d1f805d9b4df6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/18-syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.350425+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071858943381,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/11-syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.350491+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071723299310,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/6-syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.350564+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071616428224,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/17-syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.350644+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893071838391250,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/storage/actual-complete.xml",
+      "versions": [
+        {
+          "sha256": "f1d198db39f93026849cb0bec646553d690595437fcd7fdea8ad09351288df73",
+          "bytes": 265,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f1/f1d198db39f93026849cb0bec646553d690595437fcd7fdea8ad09351288df73.txt",
+            "gitBlob": "61fc1c6e8c7072b3d100bbac156ceb1b06c591c4",
+            "sha256": "f1d198db39f93026849cb0bec646553d690595437fcd7fdea8ad09351288df73",
+            "bytes": 265
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.350775+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893072545384596,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "f1d198db39f93026849cb0bec646553d690595437fcd7fdea8ad09351288df73",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-harness-final-checks/storage/roundtrip-result.json",
+      "versions": [
+        {
+          "sha256": "eb2d47b08108b8fc563dcbda670e30c2f403facef614458b7bfdeced69256689",
+          "bytes": 138,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/eb/eb2d47b08108b8fc563dcbda670e30c2f403facef614458b7bfdeced69256689.txt",
+            "gitBlob": "10010ef48d064c7d0c85d55fb002e4b6b02d076a",
+            "sha256": "eb2d47b08108b8fc563dcbda670e30c2f403facef614458b7bfdeced69256689",
+            "bytes": 138
+          },
+          "capturedAtUtc": "2026-11-17T05:26:55.350895+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893072524832464,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "eb2d47b08108b8fc563dcbda670e30c2f403facef614458b7bfdeced69256689",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/contracts/context-read-v1.md",
+      "versions": [
+        {
+          "sha256": "81f0c74d5135db0b07d965a0e1d9b9c1dcbdfe06b90981b710b19ecbc16e36b4",
+          "bytes": 3626,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/81/81f0c74d5135db0b07d965a0e1d9b9c1dcbdfe06b90981b710b19ecbc16e36b4.txt",
+            "gitBlob": "efa221dbd97a403349cd661d1be94d0c127a59b2",
+            "sha256": "81f0c74d5135db0b07d965a0e1d9b9c1dcbdfe06b90981b710b19ecbc16e36b4",
+            "bytes": 3626
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.327645+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893060299470354,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "81f0c74d5135db0b07d965a0e1d9b9c1dcbdfe06b90981b710b19ecbc16e36b4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052535132065Z/catalog-before.log",
+      "versions": [
+        {
+          "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+          "bytes": 561,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/53/53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6.txt",
+            "gitBlob": "9ade07aa9c67ec267b6b2219b3a25fd604c3b179",
+            "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+            "bytes": 561
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.478693+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893135487359901,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052535132065Z/source-after.json",
+      "versions": [
+        {
+          "sha256": "805824495f687a678f51d39bf53356e98418393cd592e1939a685bdfc7c120d2",
+          "bytes": 258113,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/80/805824495f687a678f51d39bf53356e98418393cd592e1939a685bdfc7c120d2.txt",
+            "gitBlob": "a6c66ce24fe7a7b8cdd27d3d521ee073455b17a9",
+            "sha256": "805824495f687a678f51d39bf53356e98418393cd592e1939a685bdfc7c120d2",
+            "bytes": 258113
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.488540+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893139440355803,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "805824495f687a678f51d39bf53356e98418393cd592e1939a685bdfc7c120d2",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052535132065Z/result.json",
+      "versions": [
+        {
+          "sha256": "340193406b0838c8f202b1d78d7555ccff8262c16d85fedaa63e7c0c08916e28",
+          "bytes": 1240,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/34/340193406b0838c8f202b1d78d7555ccff8262c16d85fedaa63e7c0c08916e28.txt",
+            "gitBlob": "176611123d4ff5fcb0eec80fb697892146eee7ce",
+            "sha256": "340193406b0838c8f202b1d78d7555ccff8262c16d85fedaa63e7c0c08916e28",
+            "bytes": 1240
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.491995+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893139440542498,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "340193406b0838c8f202b1d78d7555ccff8262c16d85fedaa63e7c0c08916e28",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052535132065Z/catalog-after.json",
+      "versions": [
+        {
+          "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+          "bytes": 635,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/06/068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf.txt",
+            "gitBlob": "a4a3ba5eb6365efb0f0dea714f5c27546f1a2aea",
+            "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+            "bytes": 635
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.492160+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893139256619574,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052535132065Z/native.log",
+      "versions": [
+        {
+          "sha256": "562867dc04bb44b79c47e8f31a50b94df512e8688d4d384530fd3d16db114db8",
+          "bytes": 10717,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/56/562867dc04bb44b79c47e8f31a50b94df512e8688d4d384530fd3d16db114db8.txt",
+            "gitBlob": "4fd593f8ee8908c033b3ed1de5b2bb29b712ac16",
+            "sha256": "562867dc04bb44b79c47e8f31a50b94df512e8688d4d384530fd3d16db114db8",
+            "bytes": 10717
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.495252+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893139117106079,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "562867dc04bb44b79c47e8f31a50b94df512e8688d4d384530fd3d16db114db8",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052535132065Z/catalog-after.log",
+      "versions": [
+        {
+          "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+          "bytes": 561,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/53/53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6.txt",
+            "gitBlob": "9ade07aa9c67ec267b6b2219b3a25fd604c3b179",
+            "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+            "bytes": 561
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.495415+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893139271292910,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052535132065Z/catalog-before.json",
+      "versions": [
+        {
+          "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+          "bytes": 635,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/06/068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf.txt",
+            "gitBlob": "a4a3ba5eb6365efb0f0dea714f5c27546f1a2aea",
+            "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+            "bytes": 635
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.495535+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893135473341836,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052535132065Z/source-before.json",
+      "versions": [
+        {
+          "sha256": "805824495f687a678f51d39bf53356e98418393cd592e1939a685bdfc7c120d2",
+          "bytes": 258113,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/80/805824495f687a678f51d39bf53356e98418393cd592e1939a685bdfc7c120d2.txt",
+            "gitBlob": "a6c66ce24fe7a7b8cdd27d3d521ee073455b17a9",
+            "sha256": "805824495f687a678f51d39bf53356e98418393cd592e1939a685bdfc7c120d2",
+            "bytes": 258113
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.499839+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893135346873055,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "805824495f687a678f51d39bf53356e98418393cd592e1939a685bdfc7c120d2",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052439847913Z/catalog-before.log",
+      "versions": [
+        {
+          "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+          "bytes": 561,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/53/53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6.txt",
+            "gitBlob": "9ade07aa9c67ec267b6b2219b3a25fd604c3b179",
+            "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+            "bytes": 561
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.509356+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893080595603909,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052439847913Z/source-after.json",
+      "versions": [
+        {
+          "sha256": "1b50fc2a8cd2036c11528d097ec0d6a13446c45d5a71f4a6cc953a7078402850",
+          "bytes": 258113,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/1b/1b50fc2a8cd2036c11528d097ec0d6a13446c45d5a71f4a6cc953a7078402850.txt",
+            "gitBlob": "8f223587545e094b9ac2ebe95bf5f84e52aae3e1",
+            "sha256": "1b50fc2a8cd2036c11528d097ec0d6a13446c45d5a71f4a6cc953a7078402850",
+            "bytes": 258113
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.518544+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893084632705825,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "1b50fc2a8cd2036c11528d097ec0d6a13446c45d5a71f4a6cc953a7078402850",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052439847913Z/result.json",
+      "versions": [
+        {
+          "sha256": "d92ed1e16731a9619f85f755766a50a8d7ab2016560ab78d07e02a5e7bba0d98",
+          "bytes": 1181,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/d9/d92ed1e16731a9619f85f755766a50a8d7ab2016560ab78d07e02a5e7bba0d98.txt",
+            "gitBlob": "9f4d99c2f92a954d08988615130bff7eab7b6302",
+            "sha256": "d92ed1e16731a9619f85f755766a50a8d7ab2016560ab78d07e02a5e7bba0d98",
+            "bytes": 1181
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.521968+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893084632903277,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "d92ed1e16731a9619f85f755766a50a8d7ab2016560ab78d07e02a5e7bba0d98",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052439847913Z/catalog-after.json",
+      "versions": [
+        {
+          "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+          "bytes": 635,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/06/068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf.txt",
+            "gitBlob": "a4a3ba5eb6365efb0f0dea714f5c27546f1a2aea",
+            "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+            "bytes": 635
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.522176+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893084441044027,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052439847913Z/native.log",
+      "versions": [
+        {
+          "sha256": "e349282631ad6ae9292ec25122f3af4ec08f894bbca872109c5f274b4bdd41c1",
+          "bytes": 9933,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/e3/e349282631ad6ae9292ec25122f3af4ec08f894bbca872109c5f274b4bdd41c1.txt",
+            "gitBlob": "4884d7d18dab37d9a591923d080e7679f48da69c",
+            "sha256": "e349282631ad6ae9292ec25122f3af4ec08f894bbca872109c5f274b4bdd41c1",
+            "bytes": 9933
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.525743+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893084305573874,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e349282631ad6ae9292ec25122f3af4ec08f894bbca872109c5f274b4bdd41c1",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052439847913Z/catalog-after.log",
+      "versions": [
+        {
+          "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+          "bytes": 561,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/53/53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6.txt",
+            "gitBlob": "9ade07aa9c67ec267b6b2219b3a25fd604c3b179",
+            "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+            "bytes": 561
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.525959+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893084458326916,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052439847913Z/catalog-before.json",
+      "versions": [
+        {
+          "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+          "bytes": 635,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/06/068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf.txt",
+            "gitBlob": "a4a3ba5eb6365efb0f0dea714f5c27546f1a2aea",
+            "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+            "bytes": 635
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.526088+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893080578092135,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052439847913Z/source-before.json",
+      "versions": [
+        {
+          "sha256": "1b50fc2a8cd2036c11528d097ec0d6a13446c45d5a71f4a6cc953a7078402850",
+          "bytes": 258113,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/1b/1b50fc2a8cd2036c11528d097ec0d6a13446c45d5a71f4a6cc953a7078402850.txt",
+            "gitBlob": "8f223587545e094b9ac2ebe95bf5f84e52aae3e1",
+            "sha256": "1b50fc2a8cd2036c11528d097ec0d6a13446c45d5a71f4a6cc953a7078402850",
+            "bytes": 258113
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.530276+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893080450884817,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "1b50fc2a8cd2036c11528d097ec0d6a13446c45d5a71f4a6cc953a7078402850",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052610322469Z/catalog-before.log",
+      "versions": [
+        {
+          "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+          "bytes": 561,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/53/53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6.txt",
+            "gitBlob": "9ade07aa9c67ec267b6b2219b3a25fd604c3b179",
+            "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+            "bytes": 561
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.538942+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893170671977348,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052610322469Z/source-after.json",
+      "versions": [
+        {
+          "sha256": "19e9b0c00a8ff02495aebccab8774031ecb565ff0f1cb1cd47667f7c8c2bf763",
+          "bytes": 258113,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/19/19e9b0c00a8ff02495aebccab8774031ecb565ff0f1cb1cd47667f7c8c2bf763.txt",
+            "gitBlob": "726dcee21e4b9a1a87e3c15720cecf7adc17a76d",
+            "sha256": "19e9b0c00a8ff02495aebccab8774031ecb565ff0f1cb1cd47667f7c8c2bf763",
+            "bytes": 258113
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.548908+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893174840480505,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "19e9b0c00a8ff02495aebccab8774031ecb565ff0f1cb1cd47667f7c8c2bf763",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052610322469Z/result.json",
+      "versions": [
+        {
+          "sha256": "fbbde5a512b3c058b6a72e84d3a5dad5d8b9af7de5ca1ac32843ca3839714cf0",
+          "bytes": 1240,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/fb/fbbde5a512b3c058b6a72e84d3a5dad5d8b9af7de5ca1ac32843ca3839714cf0.txt",
+            "gitBlob": "67dbfc94bf1cee8156ec8031b78e264d3410d9bb",
+            "sha256": "fbbde5a512b3c058b6a72e84d3a5dad5d8b9af7de5ca1ac32843ca3839714cf0",
+            "bytes": 1240
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.552121+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893174840681654,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "fbbde5a512b3c058b6a72e84d3a5dad5d8b9af7de5ca1ac32843ca3839714cf0",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052610322469Z/catalog-after.json",
+      "versions": [
+        {
+          "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+          "bytes": 635,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/06/068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf.txt",
+            "gitBlob": "a4a3ba5eb6365efb0f0dea714f5c27546f1a2aea",
+            "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+            "bytes": 635
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.552283+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893174656637389,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052610322469Z/native.log",
+      "versions": [
+        {
+          "sha256": "14aa9770156a9e66297f88cf5d7806b0e323af7011d990e664ea21931a5a664e",
+          "bytes": 246,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/14/14aa9770156a9e66297f88cf5d7806b0e323af7011d990e664ea21931a5a664e.txt",
+            "gitBlob": "0aac629e2facafc277b2dfe24b729d046efbd620",
+            "sha256": "14aa9770156a9e66297f88cf5d7806b0e323af7011d990e664ea21931a5a664e",
+            "bytes": 246
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.555217+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893174518319689,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "14aa9770156a9e66297f88cf5d7806b0e323af7011d990e664ea21931a5a664e",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052610322469Z/catalog-after.log",
+      "versions": [
+        {
+          "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+          "bytes": 561,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/53/53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6.txt",
+            "gitBlob": "9ade07aa9c67ec267b6b2219b3a25fd604c3b179",
+            "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+            "bytes": 561
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.555393+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893174671510687,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052610322469Z/catalog-before.json",
+      "versions": [
+        {
+          "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+          "bytes": 635,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/06/068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf.txt",
+            "gitBlob": "a4a3ba5eb6365efb0f0dea714f5c27546f1a2aea",
+            "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+            "bytes": 635
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.555518+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893170653908134,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/runs/original-preparation-20261117T052610322469Z/source-before.json",
+      "versions": [
+        {
+          "sha256": "19e9b0c00a8ff02495aebccab8774031ecb565ff0f1cb1cd47667f7c8c2bf763",
+          "bytes": 258113,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/19/19e9b0c00a8ff02495aebccab8774031ecb565ff0f1cb1cd47667f7c8c2bf763.txt",
+            "gitBlob": "726dcee21e4b9a1a87e3c15720cecf7adc17a76d",
+            "sha256": "19e9b0c00a8ff02495aebccab8774031ecb565ff0f1cb1cd47667f7c8c2bf763",
+            "bytes": 258113
+          },
+          "capturedAtUtc": "2026-11-17T05:27:04.560347+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893170541733694,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "19e9b0c00a8ff02495aebccab8774031ecb565ff0f1cb1cd47667f7c8c2bf763",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/run-capacity.py",
+      "versions": [
+        {
+          "sha256": "147ca94a219a89efaee31f410da9fc67ebd86b8451e553b0eeee5f477b224753",
+          "bytes": 3437,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/14/147ca94a219a89efaee31f410da9fc67ebd86b8451e553b0eeee5f477b224753.txt",
+            "gitBlob": "9ee76c8ccc52ea1e479a987932ec76e04a223cb3",
+            "sha256": "147ca94a219a89efaee31f410da9fc67ebd86b8451e553b0eeee5f477b224753",
+            "bytes": 3437
+          },
+          "capturedAtUtc": "2026-11-17T05:27:06.869700+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893066257260057,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "147ca94a219a89efaee31f410da9fc67ebd86b8451e553b0eeee5f477b224753",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/audit-allocation.cjs",
+      "versions": [
+        {
+          "sha256": "7f00964e22f4b0a16b36553254eebbef27888a1744ba72719b5502436eb4ba58",
+          "bytes": 3855,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/7f/7f00964e22f4b0a16b36553254eebbef27888a1744ba72719b5502436eb4ba58.txt",
+            "gitBlob": "1f99436552d175c46b095e1abec43b4c7458be42",
+            "sha256": "7f00964e22f4b0a16b36553254eebbef27888a1744ba72719b5502436eb4ba58",
+            "bytes": 3855
+          },
+          "capturedAtUtc": "2026-11-17T05:27:06.872875+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893193180665343,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "7f00964e22f4b0a16b36553254eebbef27888a1744ba72719b5502436eb4ba58",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/typecheck-second.log",
+      "versions": [
+        {
+          "sha256": "f9cdc8790abe950967d8ce32632f7bc0dec53f060ea7bd645f22770064a2f299",
+          "bytes": 92,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f9/f9cdc8790abe950967d8ce32632f7bc0dec53f060ea7bd645f22770064a2f299.txt",
+            "gitBlob": "4fb769dc633f42e6848081a94a1009ec6dd58ee8",
+            "sha256": "f9cdc8790abe950967d8ce32632f7bc0dec53f060ea7bd645f22770064a2f299",
+            "bytes": 92
+          },
+          "capturedAtUtc": "2026-11-17T05:27:06.878617+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893122069635864,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "f9cdc8790abe950967d8ce32632f7bc0dec53f060ea7bd645f22770064a2f299",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/runs/boundary-66086aac-1733-41f3-93d6-dc803b81e36f/timing-summary.json",
+      "versions": [
+        {
+          "sha256": "680f0802134d026d95441e2943fa308b6ab3b887b7e624cedcfc0976edb6c986",
+          "bytes": 501,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/68/680f0802134d026d95441e2943fa308b6ab3b887b7e624cedcfc0976edb6c986.txt",
+            "gitBlob": "c24aa92283f605e8ea98e71afffa3d3bcea5eb12",
+            "sha256": "680f0802134d026d95441e2943fa308b6ab3b887b7e624cedcfc0976edb6c986",
+            "bytes": 501
+          },
+          "capturedAtUtc": "2026-11-17T05:27:08.156951+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893190054240275,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "680f0802134d026d95441e2943fa308b6ab3b887b7e624cedcfc0976edb6c986",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/runs/boundary-first/erratum.json",
+      "versions": [
+        {
+          "sha256": "c3c692cc8b0a709b9202e4290a6d6d22a0a3b6ee1cd52c8f7e399ba7ded7ab3e",
+          "bytes": 973,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/c3/c3c692cc8b0a709b9202e4290a6d6d22a0a3b6ee1cd52c8f7e399ba7ded7ab3e.txt",
+            "gitBlob": "2ad1ec9bda09b16b696d500b8e3aa95f4cccb71c",
+            "sha256": "c3c692cc8b0a709b9202e4290a6d6d22a0a3b6ee1cd52c8f7e399ba7ded7ab3e",
+            "bytes": 973
+          },
+          "capturedAtUtc": "2026-11-17T05:27:08.162247+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893190054328495,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "c3c692cc8b0a709b9202e4290a6d6d22a0a3b6ee1cd52c8f7e399ba7ded7ab3e",
       "currentMode": 420,
       "presentInLatestCapture": true
     }
@@ -411829,6 +413430,11 @@
     {
       "sourceRoot": "acceptance-cache",
       "path": "proposals/instagram-model-generator-prototype-02/view/packages/datasets-infrastructure/node_modules/",
+      "reason": "generated dependency/cache, Git internals, or local Clerk credential state"
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/__pycache__/",
       "reason": "generated dependency/cache, Git internals, or local Clerk credential state"
     },
     {
