@@ -1,0 +1,25 @@
+{
+  "scope": "EXTERNAL component only; no DB, live provider, Actor, dispatch, Billing terminal or default binding authority",
+  "tests": {
+    "portable": {
+      "passed": 69,
+      "files": 6,
+      "log": "source/contracts/prepared-gateway-portable-first.log",
+      "composition": "existing52 +9 execution-contract cases +8 real loopback controlled single-use gateway cases; no additive counting with prior52"
+    },
+    "typecheck": {
+      "diagnostics": 0,
+      "externalModules": 14,
+      "log": "source/contracts/prepared-gateway-typecheck-first.log"
+    }
+  },
+  "actualTokenizer": "tiktoken0.12.0 encode_ordinary over entire controlled full rendering; synthetic one answer, not live model framing acceptance",
+  "predecessor": "retry-uuid-green-v1 preserved unchanged",
+  "failures": "format launcher missing cache binary and unquoted PATH retained; third invocation used actual main binary; no failed test assertions in this component run",
+  "remaining": [
+    "Actual committed original effects/private executor/native terminal verifier",
+    "Real default configured gateway acceptance",
+    "Full context source ACL lineage/read gates",
+    "Visible Guido100 complete flow and campaign10"
+  ]
+}

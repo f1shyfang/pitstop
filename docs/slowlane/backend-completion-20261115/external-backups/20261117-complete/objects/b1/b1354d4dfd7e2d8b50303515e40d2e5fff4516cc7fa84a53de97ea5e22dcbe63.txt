@@ -1,0 +1,258 @@
+pilot-relay-prepared-gateway.test.ts:94:37 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    92 │ 	).toBe("prepared");
+    93 │ 	const body = { original: f.original, preparationHash: p.preparationHash };
+  > 94 │ 	const sealed = await (await f.call(f.statusPath + "/seal", body)).json();
+       │ 	                                   ^^^^^^^^^^^^^^^^^^^^^^
+    95 │ 	const s = assertPilotRelayOriginalStatus(sealed.status, p);
+    96 │ 	expect(s.state).toBe("sealed_no_execution");
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     92  92 │     ).toBe("prepared");
+     93  93 │     const body = { original: f.original, preparationHash: p.preparationHash };
+     94     │ - → const·sealed·=·await·(await·f.call(f.statusPath·+·"/seal",·body)).json();
+         94 │ + → const·sealed·=·await·(await·f.call(`${f.statusPath}/seal`,·body)).json();
+     95  95 │     const s = assertPilotRelayOriginalStatus(sealed.status, p);
+     96  96 │     expect(s.state).toBe("sealed_no_execution");
+  
+
+pilot-relay-prepared-gateway.test.ts:97:29 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    95 │ 	const s = assertPilotRelayOriginalStatus(sealed.status, p);
+    96 │ 	expect(s.state).toBe("sealed_no_execution");
+  > 97 │ 	expect(await (await f.call(f.statusPath + "/seal", body)).json()).toEqual(
+       │ 	                           ^^^^^^^^^^^^^^^^^^^^^^
+    98 │ 		sealed,
+    99 │ 	);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     95  95 │     const s = assertPilotRelayOriginalStatus(sealed.status, p);
+     96  96 │     expect(s.state).toBe("sealed_no_execution");
+     97     │ - → expect(await·(await·f.call(f.statusPath·+·"/seal",·body)).json()).toEqual(
+         97 │ + → expect(await·(await·f.call(`${f.statusPath}/seal`,·body)).json()).toEqual(
+     98  98 │       sealed,
+     99  99 │     );
+  
+
+pilot-relay-prepared-gateway.test.ts:178:16 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    176 │ 	expect(f.gateway.counts.providerInvocations).toBe(1);
+    177 │ 	const seal = await (
+  > 178 │ 		await f.call(f.statusPath + "/seal", {
+        │ 		             ^^^^^^^^^^^^^^^^^^^^^^
+    179 │ 			original: f.original,
+    180 │ 			preparationHash: p.preparationHash,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    176 176 │     expect(f.gateway.counts.providerInvocations).toBe(1);
+    177 177 │     const seal = await (
+    178     │ - → → await·f.call(f.statusPath·+·"/seal",·{
+        178 │ + → → await·f.call(`${f.statusPath}/seal`,·{
+    179 179 │         original: f.original,
+    180 180 │         preparationHash: p.preparationHash,
+  
+
+pilot-relay-prepared-gateway.test.ts:200:17 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    198 │ 	expect(
+    199 │ 		await (
+  > 200 │ 			await f.call(f.statusPath + "/seal", {
+        │ 			             ^^^^^^^^^^^^^^^^^^^^^^
+    201 │ 				original: f.original,
+    202 │ 				preparationHash: p.preparationHash,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    198 198 │     expect(
+    199 199 │       await (
+    200     │ - → → → await·f.call(f.statusPath·+·"/seal",·{
+        200 │ + → → → await·f.call(`${f.statusPath}/seal`,·{
+    201 201 │           original: f.original,
+    202 202 │           preparationHash: p.preparationHash,
+  
+
+pilot-relay-prepared-gateway.test.ts:227:17 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    225 │ 	expect(
+    226 │ 		await (
+  > 227 │ 			await f.call(f.statusPath + "/seal", {
+        │ 			             ^^^^^^^^^^^^^^^^^^^^^^
+    228 │ 				original: f.original,
+    229 │ 				preparationHash: p.preparationHash,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    225 225 │     expect(
+    226 226 │       await (
+    227     │ - → → → await·f.call(f.statusPath·+·"/seal",·{
+        227 │ + → → → await·f.call(`${f.statusPath}/seal`,·{
+    228 228 │           original: f.original,
+    229 229 │           preparationHash: p.preparationHash,
+  
+
+pilot-relay-prepared-gateway.test.ts:345:17 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    343 │ 	expect(
+    344 │ 		(
+  > 345 │ 			await f.call(f.statusPath + "/seal", {
+        │ 			             ^^^^^^^^^^^^^^^^^^^^^^
+    346 │ 				original: f.original,
+    347 │ 				preparationHash: "b".repeat(64),
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    343 343 │     expect(
+    344 344 │       (
+    345     │ - → → → await·f.call(f.statusPath·+·"/seal",·{
+        345 │ + → → → await·f.call(`${f.statusPath}/seal`,·{
+    346 346 │           original: f.original,
+    347 347 │           preparationHash: "b".repeat(64),
+  
+
+pilot-relay-prepared-gateway.test.ts:352:32 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    350 │ 	).toBe(404);
+    351 │ 	const sealBody = { original: f.original, preparationIntent: f.prepareBody };
+  > 352 │ 	const response = await f.call(f.statusPath + "/seal", sealBody);
+        │ 	                              ^^^^^^^^^^^^^^^^^^^^^^
+    353 │ 	expect(response.status).toBe(200);
+    354 │ 	const data = await response.json(),
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    350 350 │     ).toBe(404);
+    351 351 │     const sealBody = { original: f.original, preparationIntent: f.prepareBody };
+    352     │ - → const·response·=·await·f.call(f.statusPath·+·"/seal",·sealBody);
+        352 │ + → const·response·=·await·f.call(`${f.statusPath}/seal`,·sealBody);
+    353 353 │     expect(response.status).toBe(200);
+    354 354 │     const data = await response.json(),
+  
+
+pilot-relay-prepared-gateway.test.ts:365:29 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    363 │ 	expect(plan.inputTokens).toBeNull();
+    364 │ 	expect(status.state).toBe("sealed_no_execution");
+  > 365 │ 	expect(await (await f.call(f.statusPath + "/seal", sealBody)).json()).toEqual(
+        │ 	                           ^^^^^^^^^^^^^^^^^^^^^^
+    366 │ 		data,
+    367 │ 	);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    363 363 │     expect(plan.inputTokens).toBeNull();
+    364 364 │     expect(status.state).toBe("sealed_no_execution");
+    365     │ - → expect(await·(await·f.call(f.statusPath·+·"/seal",·sealBody)).json()).toEqual(
+        365 │ + → expect(await·(await·f.call(`${f.statusPath}/seal`,·sealBody)).json()).toEqual(
+    366 366 │       data,
+    367 367 │     );
+  
+
+pilot-relay-prepared-gateway.test.ts:399:17 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    397 │ 	try {
+    398 │ 		const sealed = await (
+  > 399 │ 			await f.call(f.statusPath + "/seal", {
+        │ 			             ^^^^^^^^^^^^^^^^^^^^^^
+    400 │ 				original: f.original,
+    401 │ 				preparationIntent: f.prepareBody,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    397 397 │     try {
+    398 398 │       const sealed = await (
+    399     │ - → → → await·f.call(f.statusPath·+·"/seal",·{
+        399 │ + → → → await·f.call(`${f.statusPath}/seal`,·{
+    400 400 │           original: f.original,
+    401 401 │           preparationIntent: f.prepareBody,
+  
+
+pilot-relay-prepared-gateway.test.ts:417:17 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    415 │ 	expect(
+    416 │ 		(
+  > 417 │ 			await f.call(f.statusPath + "/seal", {
+        │ 			             ^^^^^^^^^^^^^^^^^^^^^^
+    418 │ 				original: { ...f.original, operationId: randomUUID() },
+    419 │ 				preparationIntent: f.prepareBody,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    415 415 │     expect(
+    416 416 │       (
+    417     │ - → → → await·f.call(f.statusPath·+·"/seal",·{
+        417 │ + → → → await·f.call(`${f.statusPath}/seal`,·{
+    418 418 │           original: { ...f.original, operationId: randomUUID() },
+    419 419 │           preparationIntent: f.prepareBody,
+  
+
+pilot-relay-prepared-gateway.test.ts:425:16 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    423 │ 	expect((await f.call(f.statusPath)).status).toBe(404);
+    424 │ 	const seal = await (
+  > 425 │ 		await f.call(f.statusPath + "/seal", {
+        │ 		             ^^^^^^^^^^^^^^^^^^^^^^
+    426 │ 			original: f.original,
+    427 │ 			preparationIntent: f.prepareBody,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    423 423 │     expect((await f.call(f.statusPath)).status).toBe(404);
+    424 424 │     const seal = await (
+    425     │ - → → await·f.call(f.statusPath·+·"/seal",·{
+        425 │ + → → await·f.call(`${f.statusPath}/seal`,·{
+    426 426 │         original: f.original,
+    427 427 │         preparationIntent: f.prepareBody,
+  
+
+Skipped 22 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 4 files in 18ms. Fixed 4 files.
+Found 11 infos.

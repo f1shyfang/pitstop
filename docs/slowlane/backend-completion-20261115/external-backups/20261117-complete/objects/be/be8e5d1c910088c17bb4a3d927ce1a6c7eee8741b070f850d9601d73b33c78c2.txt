@@ -1,0 +1,32 @@
+▲ Next.js 16.4.2 (webpack)
+- Local:         http://127.0.0.1:47565
+- Network:       http://127.0.0.1:47565
+✓ Ready in 236ms
+✓ Running next.config.ts took 131ms
+
+Clerk - DEPRECATION WARNING: "createRouteMatcher" is deprecated and will be removed in the next major release.
+Use resource-based auth checks instead. Move auth checks into each page, layout, API route, or Server Function that accesses protected data. Middleware-based auth checks rely on path matching, which can diverge from how Next.js routes requests and leave protected resources reachable. For a migration guide, see: https://clerk.com/docs/guides/development/upgrading/upgrade-guides/migrate-from-create-route-matcher
+Attention: Clerk collects telemetry data from its SDKs when connected to development instances.
+The data collected is used to inform Clerk's product roadmap.
+To learn more, including how to opt-out from the telemetry program, visit: https://clerk.com/docs/telemetry.
+
+○ Compiling /page ...
+Clerk - DEPRECATION WARNING: "createRouteMatcher" is deprecated and will be removed in the next major release.
+Use resource-based auth checks instead. Move auth checks into each page, layout, API route, or Server Function that accesses protected data. Middleware-based auth checks rely on path matching, which can diverge from how Next.js routes requests and leave protected resources reachable. For a migration guide, see: https://clerk.com/docs/guides/development/upgrading/upgrade-guides/migrate-from-create-route-matcher
+ GET / 200 in 413ms (next.js: 53ms, proxy.ts: 160ms, application-code: 200ms)
+ GET / 200 in 37ms (next.js: 2.0ms, proxy.ts: 6ms, application-code: 29ms)
+ GET / 200 in 35ms (next.js: 1.6ms, proxy.ts: 6ms, application-code: 28ms)
+ GET /sign-in 200 in 992ms (next.js: 837ms, proxy.ts: 6ms, application-code: 149ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /sign-in/SignIn_clerk_catchall_check_1794891436407 200 in 58ms (next.js: 20ms, proxy.ts: 5ms, application-code: 33ms)
+ POST /sign-in/client-trust 200 in 55ms (next.js: 17ms, proxy.ts: 8ms, application-code: 30ms)
+  └─ ƒ invalidateCacheAction() in 3ms ../../../../../../home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@clerk+nextjs@7.9.19_next@16.4.2_@types+node@24.19.2_react-dom@19.3.1_react@19.3.1__rea_d3db3606bce0143f351e7e104a65212d/node_modules/@clerk/nextjs/dist/esm/app-router/server-actions.js
+ GET /sign-in/client-trust/SignIn_clerk_catchall_check_1794891441792 200 in 40ms (next.js: 3ms, proxy.ts: 6ms, application-code: 31ms)
+ GET /home/new 200 in 3.0s (next.js: 3.0s, proxy.ts: 9ms, application-code: 29ms)
+Clerk - DEPRECATION WARNING: "createRouteMatcher" is deprecated and will be removed in the next major release.
+Use resource-based auth checks instead. Move auth checks into each page, layout, API route, or Server Function that accesses protected data. Middleware-based auth checks rely on path matching, which can diverge from how Next.js routes requests and leave protected resources reachable. For a migration guide, see: https://clerk.com/docs/guides/development/upgrading/upgrade-guides/migrate-from-create-route-matcher
+ GET /home/new 200 in 2.4s (next.js: 2.3s, proxy.ts: 13ms, application-code: 107ms)
+ POST /api/identity/bootstrap 200 in 2.8s (next.js: 2.2s, proxy.ts: 12ms, application-code: 585ms)
+ GET /home 200 in 831ms (next.js: 3ms, proxy.ts: 482ms, application-code: 345ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ POST /api/identity/bootstrap 200 in 344ms (next.js: 3ms, proxy.ts: 12ms, application-code: 328ms)

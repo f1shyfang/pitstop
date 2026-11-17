@@ -1,0 +1,41 @@
+{
+  "status": "SCOPED_EXTERNAL_PRIVATE_PROOF_DENIALS_GREEN_NOT_DEFAULT_ACCEPTANCE",
+  "testFileSHA256": "e2d88a9f4c1b6d2f41c26447c8995c671a069eeb3e1d06b9ca6e4259fd216ca5",
+  "sameCallbackAcrossBothRuns": true,
+  "setupFailure": {
+    "run": "runs/terminal-proof-first",
+    "businessReached": false,
+    "characterization": "Actual40001 usage timestamp guard, persisted OLD225ms ahead of actualpostrollbackDBclock. No retry/clamp/backdate/clock/guard changes. Primary safe observer and exact raw failure preserved. Underlying clock origin unestablished."
+  },
+  "freshRun": {
+    "run": "runs/terminal-proof-second",
+    "tests": 1,
+    "passed": 1,
+    "skipped": 0,
+    "seconds": 12.19,
+    "caseSeconds": 11.07,
+    "inputs": 136,
+    "changed": [],
+    "namespaceAbsent": [
+      "research_foundation_b0c86601561346aa9f5f08aa0ab2bbe6"
+    ]
+  },
+  "genuinePositivePrerequisites": "Production requireActor with controlledClerk/nativeDB, actual Identity/enrollment prerequisites, actual generation quote/approve/action+storage hold, real configured Replicate adapter controlledHTTP+ffprobe/fullffmpegdecode+actualSDK transport. repository.claimWork commits actual original work leases/fences; serviceCapabilityForCli mints genuine purpose capability; V2 proof issued by real private evidence issuer inside exactactualAppTx.",
+  "denials": [
+    "Cloned actual proof rejected even inside original live scope",
+    "Actual nested savepoint AppTx rejects proof owned by original tx object",
+    "Another genuinely claimed persisted job rejected by original scope",
+    "Original issued proof rejected after private scope ends in sameAppTx",
+    "Escaped original rejected in later AppTx",
+    "Forged service object rejected before proofissuer"
+  ],
+  "unchangedResults": "Proof-only transaction deliberately rollsback all receipt work. Accounting states, receipt IDs/hashes and media snapshots match exactbefore; no outputvisibility/action or byteeffect/newprovider orstorageHTTP. Both originals stay held.",
+  "databaseProtection": "Each fresh case uses full publiccatalog/ledger+actual7field/OID equality and ownednamespace cleanup; no paidquotes/creditoperations/lots.",
+  "checks": "0/100 compositeTSC before newtest formatting-only; Biome formattednewtest only with2warnings/7infos. Original3+4callback files and sealed predecessors unchanged.",
+  "limits": [
+    "Negative authority component proof, not default runtime/routes/UI acceptance",
+    "No liveClerk/provider/R2/Sandbox effects",
+    "No policy/grant/Actor/capability fabricated as accepted authority",
+    "Finite50/10 boundary,storagedeletion,paidpreservation,deadline/defaultimage+video remainopen"
+  ]
+}

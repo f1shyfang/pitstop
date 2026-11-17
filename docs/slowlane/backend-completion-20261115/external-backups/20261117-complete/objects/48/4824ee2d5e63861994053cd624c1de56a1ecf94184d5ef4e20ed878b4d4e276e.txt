@@ -1,0 +1,447 @@
+import { createHash, randomUUID } from "node:crypto";
+import { performance } from "node:perf_hooks";
+import { afterEach, expect, it } from "vitest";
+import {
+	assertFundedPilotRelayPreparation,
+	assertPilotRelayOriginalPlan,
+	assertPilotRelayOriginalStatus,
+	pilotRelayExecutionCapabilitySchema,
+} from "./overlay/apps/web/src/modules/planning/application/pilot-relay-execution-contract";
+import { openControlledPreparedGateway } from "./test-support/controlled-prepared-gateway";
+
+// Real loopback HTTP and actual pinned tokenizer, synthetic answer only. These
+// wire facts are deliberately not Actor, AppTx, dispatch or Billing authority.
+const closing: (() => Promise<void>)[] = [];
+afterEach(async () => {
+	await Promise.all(closing.splice(0).map((close) => close()));
+});
+async function setup(
+	options: Parameters<typeof openControlledPreparedGateway>[0] = {},
+) {
+	const gateway = await openControlledPreparedGateway(options);
+	closing.push(gateway.close);
+	const original = {
+		workspaceId: randomUUID(),
+		requestId: randomUUID(),
+		operationId: randomUUID(),
+		attemptId: randomUUID(),
+		preparationId: randomUUID(),
+		attemptOrdinal: 1,
+		requestInputHash: "a".repeat(64),
+	};
+	const call = (path: string, body?: unknown) =>
+		fetch(gateway.endpoint + path, {
+			method: body === undefined ? "GET" : "POST",
+			headers: {
+				authorization: `Bearer ${gateway.credential}`,
+				"content-type": "application/json",
+			},
+			...(body === undefined ? {} : { body: JSON.stringify(body) }),
+		});
+	const capabilityResponse = await call("/v1/relay/capabilities");
+	expect(capabilityResponse.status).toBe(200);
+	const capability = pilotRelayExecutionCapabilitySchema.parse(
+		await capabilityResponse.json(),
+	);
+	const prompt =
+		"SYSTEM: one answer only.\nHISTORY: no omitted framing.\nUSER: Help plan the next campaign.";
+	const prepareBody = {
+		protocol: "planning_relay_prepare_request_v1",
+		preparationId: original.preparationId,
+		original,
+		promptFormat: capability.promptFormat,
+		prompt,
+		promptSha256: createHash("sha256").update(prompt).digest("hex"),
+		capabilityVersion: capability.capabilityVersion,
+		model: gateway.model,
+		maximumInputTokens: 8192,
+		maximumOutputTokens: 2048,
+		maximumCompletions: 1,
+		deadlineAt: new Date(Date.now() + 10000).toISOString(),
+	};
+	async function prepare(body = prepareBody) {
+		const response = await call("/v1/relay/preparations", body);
+		expect(response.status).toBe(200);
+		return assertFundedPilotRelayPreparation(
+			await response.json(),
+			original,
+			capability,
+			body.promptSha256,
+			Date.parse(body.deadlineAt),
+			Date.now(),
+		);
+	}
+	const statusPath = `/v1/relay/preparations/${original.preparationId}`;
+	return {
+		gateway,
+		original,
+		capability,
+		call,
+		prepareBody,
+		prepare,
+		statusPath,
+	};
+}
+it("GET/prepare/status/seal perform zero completions; a delayed execute cannot pass a permanent original seal", async () => {
+	const f = await setup(),
+		p = await f.prepare();
+	const read = await f.call(f.statusPath);
+	expect(read.status).toBe(200);
+	expect(
+		assertPilotRelayOriginalStatus((await read.json()).status, p).state,
+	).toBe("prepared");
+	const body = { original: f.original, preparationHash: p.preparationHash };
+	const sealed = await (await f.call(f.statusPath + "/seal", body)).json();
+	const s = assertPilotRelayOriginalStatus(sealed.status, p);
+	expect(s.state).toBe("sealed_no_execution");
+	expect(await (await f.call(f.statusPath + "/seal", body)).json()).toEqual(
+		sealed,
+	);
+	const delayed = await f.call("/v1/relay/requests", {
+		protocol: "planning_relay_prepared_execute_v1",
+		preparationId: p.preparationId,
+		original: f.original,
+		preparationHash: p.preparationHash,
+		executeId: randomUUID(),
+	});
+	expect(delayed.status).toBe(410);
+	expect(f.gateway.counts.providerInvocations).toBe(0);
+	expect(f.gateway.counts.completions).toBe(0);
+});
+it("coalesces concurrent identical preparation and rejects changed original identity, full prompt, profile or deadline", async () => {
+	const f = await setup();
+	const [a, b] = await Promise.all([f.prepare(), f.prepare()]);
+	expect(a).toEqual(b);
+	for (const patch of [
+		{
+			deadlineAt: new Date(
+				Date.parse(f.prepareBody.deadlineAt) + 1000,
+			).toISOString(),
+		},
+		{ original: { ...f.original, operationId: randomUUID() } },
+		{
+			preparationId: randomUUID(),
+			original: { ...f.original, preparationId: randomUUID() },
+		},
+		{ capabilityVersion: "b".repeat(64) },
+		{ prompt: "changed but old hash" },
+	]) {
+		expect(
+			(await f.call("/v1/relay/preparations", { ...f.prepareBody, ...patch }))
+				.ok,
+		).toBe(false);
+	}
+	expect(f.gateway.counts.providerInvocations).toBe(0);
+});
+it("a second process-style HTTP client reads the original after lost prepare ACK without preparing or renewing it", async () => {
+	const f = await setup({ losePrepareAck: true });
+	await expect(
+		f.call("/v1/relay/preparations", f.prepareBody),
+	).rejects.toThrow();
+	const response = await fetch(f.gateway.endpoint + f.statusPath, {
+		headers: { authorization: `Bearer ${f.gateway.credential}` },
+	});
+	expect(response.status).toBe(200);
+	const data = await response.json();
+	const p = assertFundedPilotRelayPreparation(
+		data.preparation,
+		f.original,
+		f.capability,
+		f.prepareBody.promptSha256,
+		Date.parse(f.prepareBody.deadlineAt),
+		Date.now(),
+	);
+	expect(p.expiresAt).toBe(f.prepareBody.deadlineAt);
+	expect(assertPilotRelayOriginalStatus(data.status, p).state).toBe("prepared");
+	expect(f.gateway.counts.preparations).toBe(1);
+	expect(f.gateway.counts.providerInvocations).toBe(0);
+});
+it("execute winning the race is consumed before completion; seal and same-key concurrent POST cannot refund or invoke twice", async () => {
+	const f = await setup({ completeDelayMs: 100 }),
+		p = await f.prepare();
+	const body = {
+		protocol: "planning_relay_prepared_execute_v1",
+		preparationId: p.preparationId,
+		original: f.original,
+		preparationHash: p.preparationHash,
+		executeId: randomUUID(),
+	};
+	const first = f.call("/v1/relay/requests", body);
+	const until = performance.now() + 1000;
+	while (
+		f.gateway.counts.providerInvocations === 0 &&
+		performance.now() < until
+	)
+		await new Promise((resolve) => setTimeout(resolve, 5));
+	expect(f.gateway.counts.providerInvocations).toBe(1);
+	const seal = await (
+		await f.call(f.statusPath + "/seal", {
+			original: f.original,
+			preparationHash: p.preparationHash,
+		})
+	).json();
+	expect(assertPilotRelayOriginalStatus(seal.status, p).state).toBe("running");
+	const duplicate = await (await f.call("/v1/relay/requests", body)).json();
+	expect(assertPilotRelayOriginalStatus(duplicate.status, p).state).toBe(
+		"running",
+	);
+	const complete = await (await first).json(),
+		status = assertPilotRelayOriginalStatus(complete.status, p);
+	expect(status.state).toBe("completed");
+	expect(await (await f.call("/v1/relay/requests", body)).json()).toEqual(
+		complete,
+	);
+	expect(
+		(await f.call("/v1/relay/requests", { ...body, executeId: randomUUID() }))
+			.status,
+	).toBe(409);
+	expect(
+		await (
+			await f.call(f.statusPath + "/seal", {
+				original: f.original,
+				preparationHash: p.preparationHash,
+			})
+		).json(),
+	).toEqual(complete);
+	expect(f.gateway.counts.providerInvocations).toBe(1);
+	expect(f.gateway.counts.completions).toBe(1);
+});
+it("lost completion ACK is reconciled by original GET, which never turns completion into a no-execution seal", async () => {
+	const f = await setup({ loseExecuteAck: true }),
+		p = await f.prepare();
+	await expect(
+		f.call("/v1/relay/requests", {
+			protocol: "planning_relay_prepared_execute_v1",
+			preparationId: p.preparationId,
+			original: f.original,
+			preparationHash: p.preparationHash,
+			executeId: randomUUID(),
+		}),
+	).rejects.toThrow();
+	const data = await (await f.call(f.statusPath)).json();
+	expect(assertPilotRelayOriginalStatus(data.status, p).state).toBe(
+		"completed",
+	);
+	expect(
+		await (
+			await f.call(f.statusPath + "/seal", {
+				original: f.original,
+				preparationHash: p.preparationHash,
+			})
+		).json(),
+	).toEqual(data);
+	expect(f.gateway.counts.executeRequests).toBe(1);
+	expect(f.gateway.counts.providerInvocations).toBe(1);
+	expect(f.gateway.counts.completions).toBe(1);
+});
+it("a backward wall-clock step does not renew the remote original's physical execution window", async () => {
+	const f = await setup();
+	const body = {
+			...f.prepareBody,
+			deadlineAt: new Date(Date.now() + 1000).toISOString(),
+		},
+		p = await f.prepare(body);
+	const originalNow = Date.now,
+		cut = originalNow();
+	try {
+		Date.now = () => cut - 5000;
+		await new Promise((resolve) => setTimeout(resolve, 1050));
+		const data = await (await f.call(f.statusPath)).json();
+		const status = assertPilotRelayOriginalStatus(data.status, p);
+		expect(status.state).toBe("sealed_no_execution");
+		if (status.state !== "sealed_no_execution")
+			throw new Error("expected_expired_seal");
+		expect(status.reason).toBe("expired_before_execution");
+	} finally {
+		Date.now = originalNow;
+	}
+	expect(f.gateway.counts.providerInvocations).toBe(0);
+});
+it("actual full-prompt tokenization permanently seals an over8192 original with its real count, retaining the same UUID and deadline", async () => {
+	const f = await setup(),
+		prompt = " hello".repeat(8200),
+		body = {
+			...f.prepareBody,
+			prompt,
+			promptSha256: createHash("sha256").update(prompt).digest("hex"),
+		};
+	const response = await f.call("/v1/relay/preparations", body);
+	expect(response.status).toBe(200);
+	const data = await response.json(),
+		plan = assertPilotRelayOriginalPlan(
+			data.preparation,
+			f.original,
+			f.capability,
+			body.promptSha256,
+			Date.parse(body.deadlineAt),
+		),
+		status = assertPilotRelayOriginalStatus(data.status, plan);
+	expect(plan.inputTokens).toBe(8200);
+	expect(status.state).toBe("sealed_no_execution");
+	if (status.state !== "sealed_no_execution")
+		throw new Error("expected_over_limit_seal");
+	expect(status.reason).toBe("input_token_limit");
+	expect(status.permanentlyDisabled).toBe(true);
+	expect(() =>
+		assertFundedPilotRelayPreparation(
+			plan,
+			f.original,
+			f.capability,
+			body.promptSha256,
+			Date.parse(body.deadlineAt),
+			Date.now(),
+		),
+	).toThrow();
+	expect(await (await f.call(f.statusPath)).json()).toEqual(data);
+	expect(await (await f.call("/v1/relay/preparations", body)).json()).toEqual(
+		data,
+	);
+	expect(
+		(
+			await f.call("/v1/relay/preparations", {
+				...body,
+				deadlineAt: new Date(Date.parse(body.deadlineAt) + 1000).toISOString(),
+			})
+		).status,
+	).toBe(409);
+	expect(
+		(
+			await f.call("/v1/relay/requests", {
+				protocol: "planning_relay_prepared_execute_v1",
+				preparationId: plan.preparationId,
+				original: f.original,
+				preparationHash: plan.preparationHash,
+				executeId: randomUUID(),
+			})
+		).status,
+	).toBe(410);
+	expect(f.gateway.counts.providerInvocations).toBe(0);
+	expect(f.gateway.counts.completions).toBe(0);
+});
+
+it("rejects unknown fields, malformed UUIDs, wrong prompt bytes and unauthenticated original reads without creating work", async () => {
+	const f = await setup();
+	for (const patch of [
+		{ authority: true },
+		{ promptSha256: "c".repeat(64) },
+		{ original: { ...f.original, operationId: "not-a-uuid" } },
+		{ maximumCompletions: 2 },
+		{ protocol: "paid_legacy_dispatch" },
+	])
+		expect(
+			(await f.call("/v1/relay/preparations", { ...f.prepareBody, ...patch }))
+				.status,
+		).toBe(422);
+	expect((await fetch(f.gateway.endpoint + f.statusPath)).status).toBe(401);
+	expect(f.gateway.counts.providerInvocations).toBe(0);
+	expect(f.gateway.counts.completions).toBe(0);
+});
+
+it("an absent original GET remains unknown; an explicit same-intent seal creates a permanent original tombstone before any prepare", async () => {
+	const f = await setup();
+	expect((await f.call(f.statusPath)).status).toBe(404);
+	expect(
+		(
+			await f.call(f.statusPath + "/seal", {
+				original: f.original,
+				preparationHash: "b".repeat(64),
+			})
+		).status,
+	).toBe(404);
+	const sealBody = { original: f.original, preparationIntent: f.prepareBody };
+	const response = await f.call(f.statusPath + "/seal", sealBody);
+	expect(response.status).toBe(200);
+	const data = await response.json(),
+		plan = assertPilotRelayOriginalPlan(
+			data.preparation,
+			f.original,
+			f.capability,
+			f.prepareBody.promptSha256,
+			Date.parse(f.prepareBody.deadlineAt),
+		),
+		status = assertPilotRelayOriginalStatus(data.status, plan);
+	expect(plan.inputTokens).toBeNull();
+	expect(status.state).toBe("sealed_no_execution");
+	expect(await (await f.call(f.statusPath + "/seal", sealBody)).json()).toEqual(
+		data,
+	);
+	expect(
+		await (await f.call("/v1/relay/preparations", f.prepareBody)).json(),
+	).toEqual(data);
+	expect(
+		(
+			await f.call("/v1/relay/requests", {
+				protocol: "planning_relay_prepared_execute_v1",
+				preparationId: plan.preparationId,
+				original: f.original,
+				preparationHash: plan.preparationHash,
+				executeId: randomUUID(),
+			})
+		).status,
+	).toBe(410);
+	expect(f.gateway.counts.providerInvocations).toBe(0);
+	expect(f.gateway.counts.completions).toBe(0);
+});
+it("an exact-intent seal wins against a prepare still awaiting actual tokenization and cannot be overwritten by its late response", async () => {
+	let entered!: () => void, release!: () => void;
+	const enteredPromise = new Promise<void>((r) => (entered = r)),
+		barrier = new Promise<void>((r) => (release = r));
+	const f = await setup({
+		beforePrepareCount: async () => {
+			entered();
+			await barrier;
+		},
+	});
+	const pending = f.call("/v1/relay/preparations", f.prepareBody);
+	await enteredPromise;
+	try {
+		const sealed = await (
+			await f.call(f.statusPath + "/seal", {
+				original: f.original,
+				preparationIntent: f.prepareBody,
+			})
+		).json();
+		release();
+		expect(await (await pending).json()).toEqual(sealed);
+		expect(await (await f.call(f.statusPath)).json()).toEqual(sealed);
+		expect(f.gateway.counts.providerInvocations).toBe(0);
+	} finally {
+		release();
+		await pending.catch(() => {});
+	}
+});
+it("cannot seal a different original, renew a sealed original identity, or mistake malformed/absent metadata for a terminal proof", async () => {
+	const f = await setup();
+	expect(
+		(
+			await f.call(f.statusPath + "/seal", {
+				original: { ...f.original, operationId: randomUUID() },
+				preparationIntent: f.prepareBody,
+			})
+		).status,
+	).toBe(409);
+	expect((await f.call(f.statusPath)).status).toBe(404);
+	const seal = await (
+		await f.call(f.statusPath + "/seal", {
+			original: f.original,
+			preparationIntent: f.prepareBody,
+		})
+	).json();
+	const replacement = randomUUID(),
+		newBody = {
+			...f.prepareBody,
+			preparationId: replacement,
+			original: { ...f.original, preparationId: replacement },
+		};
+	expect((await f.call("/v1/relay/preparations", newBody)).status).toBe(409);
+	expect(
+		(
+			await f.call(`/v1/relay/preparations/${replacement}/seal`, {
+				original: newBody.original,
+				preparationIntent: newBody,
+			})
+		).status,
+	).toBe(409);
+	expect(await (await f.call(f.statusPath)).json()).toEqual(seal);
+	expect(f.gateway.counts.completions).toBe(0);
+});
