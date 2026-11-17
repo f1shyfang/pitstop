@@ -1,0 +1,206 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/terminal-proof-negatives.postgres.test.ts:77:11 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    75 │     opened = true;
+    76 │     bound.db = h.db;
+  > 77 │     dir = work + "/runs/terminal-proof-" + randomUUID();
+       │           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    78 │     await mkdir(dir, { recursive: true });
+    79 │     before = await fullPublicState(h);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     75  75 │       opened = true;
+     76  76 │       bound.db = h.db;
+     77     │ - ····dir·=·work·+·"/runs/terminal-proof-"·+·randomUUID();
+         77 │ + ····dir·=·`${work}/runs/terminal-proof-${randomUUID()}`;
+     78  78 │       await mkdir(dir, { recursive: true });
+     79  79 │       before = await fullPublicState(h);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/terminal-proof-negatives.postgres.test.ts:98:11 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+     96 │         const after = await fullPublicState(h);
+     97 │         await writeFile(
+   > 98 │           dir + "/public-state.json",
+        │           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+     99 │           JSON.stringify({ before, after }, null, 2) + "\n",
+    100 │         );
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     96  96 │           const after = await fullPublicState(h);
+     97  97 │           await writeFile(
+     98     │ - ··········dir·+·"/public-state.json",
+         98 │ + ··········`${dir}/public-state.json`,
+     99  99 │             JSON.stringify({ before, after }, null, 2) + "\n",
+    100 100 │           );
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/terminal-proof-negatives.postgres.test.ts:99:11 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+     97 │         await writeFile(
+     98 │           dir + "/public-state.json",
+   > 99 │           JSON.stringify({ before, after }, null, 2) + "\n",
+        │           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    100 │         );
+    101 │         expect(after).toEqual(before);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     97  97 │           await writeFile(
+     98  98 │             dir + "/public-state.json",
+     99     │ - ··········JSON.stringify({·before,·after·},·null,·2)·+·"\n",
+         99 │ + ··········`${JSON.stringify({·before,·after·},·null,·2)}\n`,
+    100 100 │           );
+    101 101 │           expect(after).toEqual(before);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/terminal-proof-negatives.postgres.test.ts:128:23 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    126 │     const owner = await h.ownerFixture();
+    127 │     bound.clerkId = owner.actor.clerkUserId;
+  > 128 │     bound.sessionId = "genuine-terminal-" + randomUUID();
+        │                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    129 │     const actor = await requireActor();
+    130 │     expect(actor.userId).toBe(owner.actor.userId);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    126 126 │       const owner = await h.ownerFixture();
+    127 127 │       bound.clerkId = owner.actor.clerkUserId;
+    128     │ - ····bound.sessionId·=·"genuine-terminal-"·+·randomUUID();
+        128 │ + ····bound.sessionId·=·`genuine-terminal-${randomUUID()}`;
+    129 129 │       const actor = await requireActor();
+    130 130 │       expect(actor.userId).toBe(owner.actor.userId);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/terminal-proof-negatives.postgres.test.ts:181:22 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    179 │       },
+    180 │     );
+  > 181 │     const filepath = dir + "/output.mp4";
+        │                      ^^^^^^^^^^^^^^^^^^^
+    182 │     await promisify(execFile)("/usr/bin/ffmpeg", [
+    183 │       "-nostdin",
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    179 179 │         },
+    180 180 │       );
+    181     │ - ····const·filepath·=·dir·+·"/output.mp4";
+        181 │ + ····const·filepath·=·`${dir}/output.mp4`;
+    182 182 │       await promisify(execFile)("/usr/bin/ffmpeg", [
+    183 183 │         "-nostdin",
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/terminal-proof-negatives.postgres.test.ts:209:27 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    207 │       bytes,
+    208 │       filepath,
+  > 209 │       objectManifestPath: dir + "/storage.json",
+        │                           ^^^^^^^^^^^^^^^^^^^^^
+    210 │       providerScenario: scenario,
+    211 │     });
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    207 207 │         bytes,
+    208 208 │         filepath,
+    209     │ - ······objectManifestPath:·dir·+·"/storage.json",
+        209 │ + ······objectManifestPath:·`${dir}/storage.json`,
+    210 210 │         providerScenario: scenario,
+    211 211 │       });
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/terminal-proof-negatives.postgres.test.ts:241:23 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    239 │     );
+    240 │     bound.clerkId = next.actor.clerkUserId;
+  > 241 │     bound.sessionId = "successor-" + randomUUID();
+        │                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    242 │     const nextActor = await requireActor();
+    243 │     await removeMemberWithDb(h.db, nextActor, f.workspaceId, f.actor.userId);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    239 239 │       );
+    240 240 │       bound.clerkId = next.actor.clerkUserId;
+    241     │ - ····bound.sessionId·=·"successor-"·+·randomUUID();
+        241 │ + ····bound.sessionId·=·`successor-${randomUUID()}`;
+    242 242 │       const nextActor = await requireActor();
+    243 243 │       await removeMemberWithDb(h.db, nextActor, f.workspaceId, f.actor.userId);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/terminal-proof-negatives.postgres.test.ts:377:11 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    375 │         finalizeCreativeGeneratedOutputTerminalInTransaction(
+    376 │           tx,
+  > 377 │           escaped!,
+        │           ^^^^^^^^
+    378 │           "captured",
+    379 │         ),
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/terminal-proof-negatives.postgres.test.ts:228:18 lint/correctness/noUnusedVariables  FIXABLE  ━━━━━━━━━━
+
+  ! This function removeAuthority is unused.
+  
+    226 │     throw Error("actual_original_work_not_due");
+    227 │   }
+  > 228 │   async function removeAuthority(f: Awaited<ReturnType<typeof fixture>>) {
+        │                  ^^^^^^^^^^^^^^^
+    229 │     const next = await h.ownerFixture();
+    230 │     await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${f.workspaceId},${next.actor.userId})`;
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+  i Unsafe fix: If this is intentional, prepend removeAuthority with an underscore.
+  
+    226 226 │       throw Error("actual_original_work_not_due");
+    227 227 │     }
+    228     │ - ··async·function·removeAuthority(f:·Awaited<ReturnType<typeof·fixture>>)·{
+        228 │ + ··async·function·_removeAuthority(f:·Awaited<ReturnType<typeof·fixture>>)·{
+    229 229 │       const next = await h.ownerFixture();
+    230 230 │       await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${f.workspaceId},${next.actor.userId})`;
+  
+
+Skipped 24 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 1 file in 14ms. Fixed 1 file.
+Found 2 warnings.
+Found 7 infos.

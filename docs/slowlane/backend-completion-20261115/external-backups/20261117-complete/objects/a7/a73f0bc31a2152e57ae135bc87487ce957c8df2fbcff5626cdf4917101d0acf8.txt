@@ -1,0 +1,10 @@
+Both esbuild and oxc options were set. oxc options will be used and esbuild options will be ignored. The following esbuild options were set: `{ jsx: 'automatic' }`
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+
+ Test Files  5 passed (5)
+      Tests  47 passed (47)
+   Start at  15:51:06
+   Duration  3.07s (transform 643ms, setup 0ms, import 1.01s, tests 1.07s, environment 520ms)
+

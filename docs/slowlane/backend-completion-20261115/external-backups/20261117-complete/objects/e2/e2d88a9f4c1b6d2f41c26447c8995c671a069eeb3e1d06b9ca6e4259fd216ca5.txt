@@ -1,0 +1,394 @@
+import { execFile } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { promisify } from "node:util";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { AppDb } from "@/lib/db";
+
+const bound = vi.hoisted(() => {
+  vi.stubGlobal("fetch", () => {
+    throw Error("external_http_denied");
+  });
+  return { db: null as AppDb | null, clerkId: "", sessionId: "" };
+});
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: async () => ({ userId: bound.clerkId, sessionId: bound.sessionId }),
+}));
+vi.mock("@/lib/db", async (original) => ({
+  ...(await original<object>()),
+  getDb: () => {
+    if (!bound.db) throw Error("owned_database_required");
+    return bound.db;
+  },
+}));
+
+import { requireActor } from "@/lib/auth/actor";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import type {
+  GeneratedOutputAccountingProof,
+  GeneratedOutputClaim,
+} from "@/modules/billing/application/generated-output-terminal";
+import { createAnnotationService } from "@/modules/creative/application/annotations";
+import { createCreativeService } from "@/modules/creative/application/creative-service";
+import {
+  createCreativeGeneratedOutputTerminalEvidenceBinding,
+  finalizeCreativeGeneratedOutputTerminalInTransaction,
+  withCreativePilotTerminalProofScope,
+} from "@/modules/creative/infrastructure/generated-output-terminal-evidence";
+import { createInstagramCopyBudget } from "@/modules/creative/infrastructure/instagram-copy-budget";
+import { createInstagramCopyIdentity } from "@/modules/creative/infrastructure/instagram-copy-identity";
+import { postgresAnnotationRepository } from "@/modules/creative/infrastructure/postgres-annotation-repository";
+import { createPostgresCreativeRepository } from "@/modules/creative/infrastructure/postgres-creative-repository";
+import {
+  removeMemberWithDb,
+  transferOwnershipWithDb,
+} from "@/modules/identity/application/workspaces";
+import {
+  openResearchFixture,
+  type ResearchFixture,
+} from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+import { applyCreativePilotCandidate } from "./test-support/candidate";
+import { fullPublicState } from "./test-support/full-public-catalog";
+import { prepareIncludedGeneration } from "./test-support/prepare-included-generation.mjs";
+
+const url = process.env.FREE_PILOT_CREATIVE_TEST_DATABASE_URL;
+if (!url) throw Error("explicit_owned_database_required");
+const work =
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation";
+describe("genuine private Pilot terminal evidence ownership", () => {
+  let h: ResearchFixture,
+    before: Awaited<ReturnType<typeof fullPublicState>> | undefined,
+    dir: string,
+    opened = false;
+  beforeEach(async () => {
+    opened = false;
+    before = undefined;
+    h = await openResearchFixture(url, 26);
+    opened = true;
+    bound.db = h.db;
+    dir = work + "/runs/terminal-proof-" + randomUUID();
+    await mkdir(dir, { recursive: true });
+    before = await fullPublicState(h);
+    await applyCreativePilotCandidate(h);
+    vi.stubEnv("REPLICATE_API_TOKEN", "controlled-no-live-token");
+    vi.stubEnv(
+      "CREATIVE_REPLICATE_VIDEO_VERSION",
+      createHash("sha256")
+        .update("isolated synthetic video model v1")
+        .digest("hex"),
+    );
+    vi.stubEnv(
+      "CREATIVE_REPLICATE_MANUAL_UNCERTAINTY_RECONCILIATION",
+      "enabled",
+    );
+  }, 120000);
+  afterEach(async () => {
+    try {
+      if (opened && before) {
+        const after = await fullPublicState(h);
+        await writeFile(
+          dir + "/public-state.json",
+          JSON.stringify({ before, after }, null, 2) + "\n",
+        );
+        expect(after).toEqual(before);
+        for (const table of [
+          "billing_quotes",
+          "billing_operations",
+          "billing_credit_lots",
+        ]) {
+          const [count] = await h.client.unsafe(
+            `SELECT count(*)::int AS n FROM ${table}`,
+          );
+          expect(count.n).toBe(0);
+        }
+      }
+    } finally {
+      bound.db = null;
+      if (opened) {
+        await h.close();
+        opened = false;
+      }
+      vi.unstubAllEnvs();
+    }
+  });
+  afterAll(() => vi.unstubAllGlobals());
+  async function fixture(
+    scenario: "succeeded" | "failed" | "unknown" = "succeeded",
+  ) {
+    const owner = await h.ownerFixture();
+    bound.clerkId = owner.actor.clerkUserId;
+    bound.sessionId = "genuine-terminal-" + randomUUID();
+    const actor = await requireActor();
+    expect(actor.userId).toBe(owner.actor.userId);
+    const origin = "https://included-terminal.test.invalid";
+    vi.stubEnv("APP_ORIGIN", origin);
+    const identity = createInstagramCopyIdentity(
+      h.db,
+      owner.workspaceId,
+      createInstagramCopyBudget(),
+    );
+    const material = await identity.withWorkspaceMutation(
+      new Request(
+        `${origin}/api/workspaces/${owner.workspaceId}/creative/creatives`,
+        {
+          method: "POST",
+          headers: {
+            origin,
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+          },
+          body: "{}",
+        },
+      ),
+      "member",
+      async (principal, tx) => {
+        const service = createCreativeService(
+          createPostgresCreativeRepository(),
+        );
+        const creative = await service.createCreative(tx, principal, {
+          title: "Original terminal lifecycle",
+          formatKey: "ai",
+          modeKey: "ai:video",
+          origin: { source: "controlled_actual_pilot_generation" },
+        });
+        const variant = await service.createVariant(
+          tx,
+          principal,
+          creative.id,
+          { input: {}, language: "en" },
+        );
+        await createAnnotationService(postgresAnnotationRepository).append(
+          tx,
+          principal,
+          variant.id,
+          {
+            expectedVersion: 1,
+            caption: "Original included output",
+            feedback: null,
+          },
+        );
+        return { creativeId: creative.id, variantId: variant.id };
+      },
+    );
+    const filepath = dir + "/output.mp4";
+    await promisify(execFile)("/usr/bin/ffmpeg", [
+      "-nostdin",
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "testsrc2=size=64x64:rate=24",
+      "-t",
+      "1.1",
+      "-c:v",
+      "libx264",
+      "-threads",
+      "1",
+      "-pix_fmt",
+      "yuv420p",
+      filepath,
+    ]);
+    const bytes = await readFile(filepath);
+    const prepared = await prepareIncludedGeneration({
+      root: "/home/micha/dev/fastlane-backend-acceptance-20261115",
+      database: h.db,
+      actor,
+      workspaceId: owner.workspaceId,
+      ...material,
+      bytes,
+      filepath,
+      objectManifestPath: dir + "/storage.json",
+      providerScenario: scenario,
+    });
+    return { ...prepared, actor, workspaceId: owner.workspaceId, bytes };
+  }
+  async function runNext(f: Awaited<ReturnType<typeof fixture>>) {
+    const until = performance.now() + 5000;
+    while (performance.now() < until) {
+      const due = await f.repository.getDueWork(10);
+      if (due.length) {
+        expect(
+          due.every((row: { jobId: string }) => row.jobId === f.jobId),
+        ).toBe(true);
+        return f.runner.runBatch(1);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw Error("actual_original_work_not_due");
+  }
+  async function removeAuthority(f: Awaited<ReturnType<typeof fixture>>) {
+    const next = await h.ownerFixture();
+    await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${f.workspaceId},${next.actor.userId})`;
+    const [workspace] =
+      await h.client`SELECT version FROM identity_workspaces WHERE id=${f.workspaceId}`;
+    await transferOwnershipWithDb(
+      h.db,
+      f.actor,
+      f.workspaceId,
+      next.actor.userId,
+      workspace.version,
+    );
+    bound.clerkId = next.actor.clerkUserId;
+    bound.sessionId = "successor-" + randomUUID();
+    const nextActor = await requireActor();
+    await removeMemberWithDb(h.db, nextActor, f.workspaceId, f.actor.userId);
+    // Administrative lifecycle fixture input under intact native grant guards; no exported revoke command exists.
+    await h.client`UPDATE billing_pilot_grants SET state='revoked',revoked_at=clock_timestamp() WHERE workspace_id=${f.workspaceId}`;
+    vi.stubEnv("REPLICATE_API_TOKEN", "");
+    vi.stubEnv("CREATIVE_REPLICATE_VIDEO_VERSION", "");
+    vi.stubEnv("CREATIVE_REPLICATE_MANUAL_UNCERTAINTY_RECONCILIATION", "");
+    expect(
+      await h.client`SELECT user_id FROM identity_memberships WHERE workspace_id=${f.workspaceId} AND user_id=${f.actor.userId}`,
+    ).toHaveLength(0);
+    expect(
+      await h.client`SELECT state FROM billing_pilot_grants WHERE workspace_id=${f.workspaceId}`,
+    ).toEqual([{ state: "revoked" }]);
+  }
+  async function state(f: Awaited<ReturnType<typeof fixture>>) {
+    return h.client`SELECT j.execution_state,j.settlement_state,j.output_quota_state,r.state AS action_state,l.committed::text,l.held::text,l.released::text,b.state AS bytes_state,b.actual_bytes::text FROM creative_jobs j JOIN billing_pilot_creative_operations o ON o.id=j.pilot_action_operation_id JOIN billing_pilot_reservations r ON r.id=o.reservation_id JOIN billing_pilot_reservation_lines l ON l.reservation_id=r.id JOIN billing_pilot_generated_output_allocations b ON b.job_id=j.id WHERE j.id=${f.jobId}`;
+  }
+  async function claimActual(f: Awaited<ReturnType<typeof fixture>>) {
+    const until = performance.now() + 5000;
+    while (performance.now() < until) {
+      const due = (await f.repository.getDueWork(10)).find(
+        (row: { jobId: string }) => row.jobId === f.jobId,
+      );
+      if (due) {
+        const leaseToken = randomUUID();
+        expect(
+          await f.repository.claimWork({
+            workId: due.id,
+            leaseToken,
+            leaseUntil: new Date(Date.now() + 30000),
+          }),
+        ).toBe(true);
+        const job = await f.repository.getClaimedJob({
+          jobId: f.jobId,
+          leaseToken,
+        });
+        expect(job).not.toBeNull();
+        return {
+          workspaceId: job.workspaceId,
+          jobId: job.id,
+          leaseToken,
+          fence: job.claimFence,
+        } satisfies GeneratedOutputClaim;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw Error("genuine_current_original_claim_unavailable");
+  }
+  it("rejects cloned, cross-AppTx, cross-job, escaped proofs and forged service objects around actual privately issued evidence", async () => {
+    const original = await fixture();
+    expect(await runNext(original)).toMatchObject({ claimed: 1, completed: 1 });
+    expect((await state(original))[0]).toMatchObject({
+      execution_state: "output_verified",
+      settlement_state: "capture_pending",
+      action_state: "held",
+      bytes_state: "held",
+    });
+    const other = await fixture();
+    const claim = await claimActual(original);
+    const otherClaim = await claimActual(other);
+    const capability = serviceCapabilityForCli("creative.jobs.run");
+    const evidence = createCreativeGeneratedOutputTerminalEvidenceBinding();
+    const before = {
+      original: await state(original),
+      other: await state(other),
+      receipts:
+        await h.client`SELECT id,receipt_hash FROM creative_generation_receipts ORDER BY id`,
+      media: await h.client`SELECT id,status FROM creative_media ORDER BY id`,
+    };
+    let escaped: GeneratedOutputAccountingProof | undefined;
+    const rollback = Error("test_rollback_privately_issued_proof_only");
+    await expect(
+      h.db.transaction(async (tx) => {
+        await expect(
+          Reflect.apply(evidence.lockTerminal, evidence, [
+            tx,
+            {},
+            claim,
+            "capture",
+          ]),
+        ).rejects.toMatchObject({ code: "FORBIDDEN" });
+        await withCreativePilotTerminalProofScope(
+          tx,
+          capability,
+          claim,
+          async () => {
+            const proof = await evidence.lockTerminal(
+              tx,
+              capability,
+              claim,
+              "capture",
+            );
+            expect(proof.authority).toBe(
+              "creative_generated_output_receipt_v2",
+            );
+            expect(proof.kind).toBe("captured_output");
+            expect(Object.isFrozen(proof)).toBe(true);
+            escaped = proof;
+            await expect(
+              finalizeCreativeGeneratedOutputTerminalInTransaction(
+                tx,
+                { ...proof },
+                "captured",
+              ),
+            ).rejects.toThrow("not issued in this live transaction scope");
+            await expect(
+              tx.transaction(async (otherTx) =>
+                finalizeCreativeGeneratedOutputTerminalInTransaction(
+                  otherTx,
+                  proof,
+                  "captured",
+                ),
+              ),
+            ).rejects.toThrow("not issued in this live transaction scope");
+            await expect(
+              evidence.lockTerminal(tx, capability, otherClaim, "capture"),
+            ).rejects.toThrow("scope is expired or foreign");
+          },
+        );
+        if (!escaped) throw Error("actual_private_proof_missing");
+        await expect(
+          finalizeCreativeGeneratedOutputTerminalInTransaction(
+            tx,
+            escaped,
+            "captured",
+          ),
+        ).rejects.toThrow("not issued in this live transaction scope");
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
+    if (!escaped) throw Error("actual_private_proof_missing");
+    await expect(
+      h.db.transaction(async (tx) =>
+        finalizeCreativeGeneratedOutputTerminalInTransaction(
+          tx,
+          escaped!,
+          "captured",
+        ),
+      ),
+    ).rejects.toThrow("not issued in this live transaction scope");
+    expect({
+      original: await state(original),
+      other: await state(other),
+      receipts:
+        await h.client`SELECT id,receipt_hash FROM creative_generation_receipts ORDER BY id`,
+      media: await h.client`SELECT id,status FROM creative_media ORDER BY id`,
+    }).toEqual(before);
+    expect(original.requests).toHaveLength(2);
+    expect(original.storageRequests).toHaveLength(3);
+    expect(other.requests).toHaveLength(0);
+    expect(other.storageRequests).toHaveLength(0);
+  });
+});

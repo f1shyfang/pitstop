@@ -1,0 +1,27 @@
+{
+  "protocol": "external_actual_usage_guard_rollback_v1",
+  "code": "40001",
+  "guard": "billing_pilot_guard_usage_projection",
+  "proposedUpdatedAtType": "string",
+  "proposedUpdatedAt": "2026-11-17T04:51:39.666Z",
+  "proposedUpdatedAtMs": 1794891099666,
+  "afterDefiniteRollback": [
+    {
+      "meter": "creative.video",
+      "meter_kind": "lifetime",
+      "meter_limit": "10",
+      "used": "0",
+      "held": "0",
+      "version": "1",
+      "updated_at": "2026-11-17 15:51:39.894788+11",
+      "updated_at_ms": "1794891099894.788000",
+      "db_now": "2026-11-17 15:51:39.669497+11",
+      "db_now_ms": "1794891099669.498000",
+      "job_count": 0,
+      "operation_count": 0
+    }
+  ],
+  "nodeNowMs": 1794891099669,
+  "physicalNowMs": 2522.88514,
+  "qualification": "Read only after the original approval transaction aborted. Actual whitelisted proposed timestamp and actual postrollback old usage/counters; no query before originalhold, retry, timestamp mutation or clockcause assumption."
+}

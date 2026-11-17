@@ -1,0 +1,18 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/presentation/paid-advertising-settings.tsx:162:19 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    160 │       "That local time occurs twice in the selected timezone. Choose a different time to avoid ambiguity.",
+    161 │     );
+  > 162 │   return new Date(unique[0]!).toISOString();
+        │                   ^^^^^^^^^^
+    163 │ }
+    164 │ 
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+Checked 5 files in 31ms. Fixed 5 files.
+Found 1 warning.
