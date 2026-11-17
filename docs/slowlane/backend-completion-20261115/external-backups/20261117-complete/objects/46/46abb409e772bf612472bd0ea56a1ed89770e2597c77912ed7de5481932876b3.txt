@@ -1,0 +1,418 @@
+{
+  "capabilities": {
+    "data": {
+      "capabilities": [
+        {
+          "formatKey": "slideshow",
+          "modeKey": "slideshow",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "wall-of-text",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "cutting-fruit",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "on-a-walk",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "netflix-documentary",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "talking-head-ugc",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "ugc-reaction",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "product-spokesperson",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "unboxing",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "street-interview",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "notes-green-screen",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "speaking-hook",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "talking-head-green-screen",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "green-screen-mobile-app",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "news-anchor",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "ted-talk",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "podcast",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "baby-podcast",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "comment-reply",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "ask-me-a-question",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "casual-car-ride",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "yapper",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "three-takes",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "two-people-car",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "whiteboard-explainer",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "claymation",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "lego",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "barbie",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "felt",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "talking-objects",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "talking-animals",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "talking-puppet",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "skeleton",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "studio-ghibli",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "zack-d",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "comic",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "paper-cutout",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "chalkboard",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "singing-ad",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "pixar",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "pixar-green-screen",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "video-hook-and-demo",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "character-swap",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "custom",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "ai",
+          "modeKey": "ai:image",
+          "available": true,
+          "models": [
+            {
+              "id": "openai-brand-image",
+              "label": "Brand reference image",
+              "operation": "image"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "ai",
+          "modeKey": "ai:video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        },
+        {
+          "formatKey": "ai",
+          "modeKey": "ai:image",
+          "available": true,
+          "models": [
+            {
+              "id": "openai-brand-image",
+              "label": "Brand reference image",
+              "operation": "image"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "ai",
+          "modeKey": "ai:video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [],
+          "options": []
+        }
+      ]
+    },
+    "meta": {
+      "requestId": "6c9485b3-0236-45b1-8a25-ed963329dc07"
+    }
+  },
+  "results": [
+    {
+      "operation": "image",
+      "status": 503,
+      "body": {
+        "error": {
+          "code": "CONFIGURATION_UNAVAILABLE",
+          "message": "Workspace billing is not configured.",
+          "requestId": "edea0f65-b065-476f-8b63-47fe144cd2fe"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+from pathlib import Path
+import json,hashlib,shutil,re
+w=Path(__file__).resolve().parent;out=w/'revisions/default-admission-01';out.mkdir(exist_ok=False)
+sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+def cp(src,target):
+ target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(src,target)
+labels=['default-main-runtime-red','default-main-genuine-brand-red','default-main-brand-transport-diagnostic','default-main-brand-shared-sdk-resolution','default-main-brand-public-media-dto','default-included-genuine-brand-first','default-main-final-source-red','default-included-final-source-green']
+for label in labels:
+ source=w/'runs'/label
+ if not source.exists():continue
+ for name in ['native.log','command.json','result.json','all-source-before.json','all-source-after.json','loaded-source-before.json']:
+  if (source/name).exists():cp(source/name,out/'runs'/label/name)
+for src in [w/'default-admission.postgres.test.ts',w/'default-native.config.mjs',w/'run-default.py',w/'typecheck.cjs',w/'test-support/controlled-input-r2.ts',w/'test-support/genuine-brand-image.ts',w/'test-support/production-app-db.ts',w/'test-support/full-public-catalog.ts',w/'test-support/candidate.ts']:
+ cp(src,out/src.relative_to(w))
+for src in (w/'contracts').glob('*.sql'):cp(src,out/'contracts'/src.name)
+for name in ['default-brand-typecheck-final.log','default-brand-biome-final.log','default-brand-biome-final-formatted.log']:
+ cp(w/'diagnostics'/name,out/'checks'/name)
+loaded=json.loads((w/'runs/default-included-final-source-green/all-source-before.json').read_text());originals=[]
+for name,h in loaded.items():
+ src=Path(name);assert sha(src)==h,name
+ cp(src,out/'loaded-source'/src.relative_to('/'))
+ originals.append({'path':name,'sha256':h,'mainEditedByThisUnit':False})
+for name in ['default-admission-aa3ff772-76e0-4827-ad40-0408d585fdbe','default-admission-e3eca123-5fac-4596-8573-b841042c8ea6']:
+ shutil.copytree(w/'runs'/name,out/'run-artifacts'/name)
+summary={'status':'SCOPED_EXTERNAL_DEFAULT_IMAGE_VIDEO_ADMISSION_RED_TO_GREEN','prefix':26,'sql':'Actual26 plus own2 additive candidate SQL, owned namespaces only; no0033manual double application','testSourceSHA256':sha(w/'default-admission.postgres.test.ts'),'sameFinalTestCallbacks':True,'baseline':{'scope':'ONLY creative/infrastructure/runtime.ts forced to actual current main; remaining source composite','result':'Actual genuine Brand upload/profile/reference prerequisites pass, image quote503 CONFIGURATION_UNAVAILABLE Workspace billing is not configured; no subscription/credit fixtures','run':'runs/default-main-final-source-red','loadedInputs':183,'changed':[]},'successor':{'run':'runs/default-included-final-source-green','passed':1,'loadedInputs':187,'changed':[],'assertions':['Actual mounted default capabilities/quote/approve/replay routes under production-minted Actor via controlled Clerk/nativeDB','Genuine current Media multipart upload/finalize/quota with actual SDK signing/PUT/List/Complete/HEAD/GET and full local ffprobe+ffmpeg decode','Actual mounted Brand profile and ready image association; no Ready/reference rows inserted','image and conditional configured video each quote201 included1, approve202, stored original replay202','Pilot immutable binding true, credit quote/reservation IDs NULL; no paid Billing rows','static held1/video held1/exact storage60MiB held plus uploaded PNG99bytes used','No generation output/terminal receipts/provider HTTP/default generation SDK/Sandbox calls','Training public endpoint unavailable, explicit undefined accounting rule plus provider requirement']},'environment':'Controlled synthetic adapter credentials/model-version only; no claim provider-approved configuration/live readiness','limitations':['Admission only; actual default worker/output/decoder not proved by this unit','No whole9families46slugs acceptance','No physical paidSandbox readiness or live external calls','Input decoder is controlled local actual ffprobe+fullffmpeg, not a fake Ready result','Video conditional ai:video adapter, not semantic still-reference/family acceptance'],'setupAttempts':['First Brand omitted ->400 actual pinned image prerequisite, NOT funding RED','Presigner observer missed due distinct module resolutions -> exact URL deny; anchored external test imports to same real main SDK, no URL guard weakening','Public DTO uses mimeType/bytes, helper corrected from internal names; actual assertions retained'],'guarding':'Both final runs full public catalog/ledger+allocation7fields/OID before/after identical, actual owned namespace cleanup;5s lock/10s statement matches production AppDb','checks':{'compositeTypecheck':'0 diagnostics/107 external files before formatter-only fixture delta','biome':'3 new fixture files readonly assist-disabled check0errors7warnings23infos; old formatter errors retained; no production edits'},'sourceAuthority':'No main/canonical/source authority edits; existing21 external production overrides unchanged in this unit'}
+(out/'receipt.json').write_text(json.dumps(summary,indent=2)+'\n');(out/'source-manifest.json').write_text(json.dumps(originals,indent=2)+'\n')
+files={str(p.relative_to(out)):sha(p) for p in sorted(out.rglob('*')) if p.is_file()};(out/'artifact-manifest.json').write_text(json.dumps(files,indent=2)+'\n')
+print(json.dumps({'path':str(out),'receiptSHA256':sha(out/'receipt.json'),'sourceManifestSHA256':sha(out/'source-manifest.json'),'artifactManifestSHA256':sha(out/'artifact-manifest.json'),'artifacts':len(files)}))

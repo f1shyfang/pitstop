@@ -1,0 +1,368 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { requireActor } from "@/lib/auth/actor";
+import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
+import type { AppDb } from "@/lib/db";
+import {
+	beginPilotEnrollmentInTransaction,
+	PILOT_POLICY_HASH,
+	PILOT_POLICY_VERSION,
+} from "@/modules/billing/application/pilot-service";
+import { grantPilotWorkspaceInTransaction } from "@/modules/billing/infrastructure/pilot-repository";
+import { createCreativePilotStorageOpeningCollector } from "@/modules/creative/infrastructure/media/pilot-storage-opening";
+import {
+	PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
+	recordPilotOwnerEnrollmentIntentInTransaction,
+} from "@/modules/identity/application/pilot-enrollment";
+import {
+	openResearchFixture,
+	type ResearchFixture,
+} from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+
+const runtime = vi.hoisted(() => ({
+	db: null as AppDb | null,
+	clerkUserId: "",
+	sessionId: "controlled-planning-native-session",
+}));
+vi.mock("@/lib/db", async (original) => ({
+	...(await original<object>()),
+	getDb: () => {
+		if (!runtime.db) throw new Error("owned_planning_database_required");
+		return runtime.db;
+	},
+}));
+vi.mock("@clerk/nextjs/server", () => ({
+	auth: async () => ({
+		userId: runtime.clerkUserId,
+		sessionId: runtime.sessionId,
+	}),
+}));
+
+import { POST as planningPost } from "@/app/api/planning/[...segments]/route";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import { createPilotPlanningRelayExecutor } from "@/modules/planning/infrastructure/pilot-relay-executor";
+import { openControlledPreparedGateway } from "./test-support/controlled-prepared-gateway";
+
+const origin = "http://localhost:3107",
+	work =
+		"/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation";
+const url = process.env.PLANNING_PILOT_TEST_DATABASE_URL;
+if (!url) throw new Error("owned_planning_database_url_required");
+let h: ResearchFixture;
+let gateway: Awaited<ReturnType<typeof openControlledPreparedGateway>>;
+const originalFetch = globalThis.fetch;
+beforeEach(async () => {
+	gateway = await openControlledPreparedGateway({
+		capabilityFailures: (expect.getState().currentTestName ?? "").includes(
+			"actual three",
+		)
+			? 3
+			: 1,
+	});
+	h = await openResearchFixture(url, 26);
+	runtime.db = h.db;
+	for (const file of [
+		"01-original-admission.sql",
+		"02-original-effects.sql",
+		"03-original-observations.sql",
+		"04-original-progress.sql",
+		"05-original-settlement.sql",
+		"06-original-result.sql",
+	]) {
+		try {
+			await h.client.unsafe(
+				readFileSync(
+					`${process.env.PLANNING_PILOT_CANDIDATE_SQL_ROOT ?? `${work}/contracts/sql`}/${file}`,
+					"utf8",
+				),
+			);
+		} catch (error) {
+			const detail = error as {
+				code?: string;
+				position?: string;
+				internalPosition?: string;
+				where?: string;
+			};
+			console.error(
+				"PLANNING_CANDIDATE_DDL",
+				JSON.stringify({
+					file,
+					code: detail.code,
+					position: detail.position,
+					internalPosition: detail.internalPosition,
+					where: detail.where,
+				}),
+			);
+			throw error;
+		}
+	}
+	vi.stubEnv("APP_ORIGIN", origin);
+	vi.stubEnv(
+		"PLANNING_CURSOR_SECRET",
+		"controlled-planning-session-secret-0123456789abcdef",
+	);
+	vi.stubEnv("PLANNING_RELAY_GATEWAY_URL", gateway.endpoint);
+	vi.stubEnv("PLANNING_RELAY_GATEWAY_TOKEN", gateway.credential);
+	vi.stubEnv("PLANNING_RELAY_GATEWAY_MODEL", gateway.model);
+	vi.stubEnv(
+		"INTERNAL_JOB_TOKEN",
+		"controlled-planning-native-service-token-0123456789abcdef",
+	);
+	vi.stubEnv("INTERNAL_JOB_SCOPES", "planning.jobs.run");
+	vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+		const target = new URL(
+			input instanceof Request ? input.url : String(input),
+		);
+		if (
+			target.origin !== gateway.endpoint ||
+			!target.pathname.startsWith("/v1/relay/")
+		)
+			throw new Error("unowned_native_gateway_http_denied");
+		return originalFetch(input, init);
+	});
+}, 120000);
+afterEach(async () => {
+	runtime.db = null;
+	if (h) await h.close();
+	await gateway.close();
+	vi.unstubAllGlobals();
+});
+function request(
+	workspaceId: string,
+	segments: string[],
+	body: unknown,
+	key: string,
+) {
+	return new Request(
+		`${origin}/api/planning/${segments.join("/")}?workspaceId=${workspaceId}`,
+		{
+			method: "POST",
+			headers: {
+				origin,
+				"sec-fetch-site": "same-origin",
+				"content-type": "application/json",
+				"Idempotency-Key": key,
+			},
+			body: JSON.stringify(body),
+		},
+	);
+}
+async function post(
+	workspaceId: string,
+	segments: string[],
+	body: unknown,
+	key = randomUUID(),
+) {
+	const response = await planningPost(
+		request(workspaceId, segments, body, key),
+	);
+	const payload = await response.json();
+	if (!response.ok)
+		throw new Error(
+			`actual_planning_http_${response.status}:${JSON.stringify(payload.error)}`,
+		);
+	return { response, payload };
+}
+/** Identity illustrative rows only. ALL Pilot enrollment below uses the actual
+ * Actor minted by production requireActor under controlled Clerk; no cast. */
+async function owner() {
+	const userId = randomUUID(),
+		workspaceId = randomUUID();
+	runtime.clerkUserId = `planning-native-${randomUUID()}`;
+	await h.client`INSERT INTO users(id,clerk_user_id) VALUES(${userId},${runtime.clerkUserId})`;
+	await h.client.begin(async (tx) => {
+		await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${workspaceId},'Owned Planning native',${userId})`;
+		await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${userId})`;
+	});
+	runtime.sessionId = `owned-planning-session-${randomUUID()}`;
+	const actor = await requireActor();
+	expect(actor.userId).toBe(userId);
+	await h.db.transaction(async (tx) => {
+		const enrollment = await beginPilotEnrollmentInTransaction(tx, actor),
+			current = await requireWorkspaceInTransaction(
+				tx,
+				actor,
+				workspaceId,
+				"owner",
+			),
+			operationId = randomUUID();
+		await recordPilotOwnerEnrollmentIntentInTransaction(
+			tx,
+			actor,
+			workspaceId,
+			operationId,
+			{
+				policyVersion: PILOT_POLICY_VERSION,
+				policyHash: PILOT_POLICY_HASH,
+				disclosureVersion: PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
+			},
+		);
+		await grantPilotWorkspaceInTransaction(
+			tx,
+			current,
+			{ source: "owner_enrollment", operationId },
+			enrollment,
+			{ "storage.bytes": createCreativePilotStorageOpeningCollector() },
+		);
+	});
+	return { actor, workspaceId };
+}
+
+async function fundedOriginal() {
+	const f = await owner(),
+		thread = await post(f.workspaceId, ["threads"], {
+			title: "Exact no-execution retry",
+		}),
+		threadId = thread.payload.data.id,
+		sent = await post(f.workspaceId, ["threads", threadId, "messages"], {
+			text: "Give one useful next campaign step.",
+			intent: "general",
+		});
+	return {
+		...f,
+		threadId,
+		requestId: sent.payload.data.request.id,
+		executor: createPilotPlanningRelayExecutor(
+			serviceCapabilityForCli("planning.jobs.run"),
+			h.db,
+		),
+	};
+}
+async function operation(f: Awaited<ReturnType<typeof fundedOriginal>>) {
+	const [row] =
+		await h.client`SELECT o.id,o.previous_operation_id,o.attempt_ordinal,o.original_hash,planning_pilot_relay_original_hash(o) AS actual_hash
+  FROM planning_requests q JOIN planning_pilot_relay_operations o ON o.workspace_id=q.workspace_id AND o.id=q.pilot_operation_id
+  WHERE q.workspace_id=${f.workspaceId} AND q.id=${f.requestId}`;
+	return row;
+}
+it("native actual local no-prepare exclusion releases the first original; explicit current-Actor ordinal2 holds then completes once with exact parent and permanent replay", async () => {
+	const f = await fundedOriginal(),
+		first = await operation(f);
+	expect(
+		await f.executor.run(
+			{ workspaceId: f.workspaceId, operationId: first.id },
+			15000,
+		),
+	).toMatchObject({ kind: "no_execution_observed" });
+	const [released] =
+		await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${f.workspaceId} AND meter='planning.relay'`;
+	expect(released).toEqual({ used: "0", held: "0" });
+	expect(gateway.counts).toMatchObject({
+		capabilities: 1,
+		preparations: 0,
+		executeRequests: 0,
+		providerInvocations: 0,
+	});
+	const retryKey = randomUUID(),
+		retried = await post(
+			f.workspaceId,
+			["requests", f.requestId, "retry"],
+			{},
+			retryKey,
+		);
+	expect(retried.response.status).toBe(202);
+	expect(retried.payload.data.attempt).toBe(2);
+	const second = await operation(f);
+	expect(second).toMatchObject({
+		previous_operation_id: first.id,
+		attempt_ordinal: 2,
+	});
+	expect(second.id).not.toBe(first.id);
+	expect(second.original_hash).toBe(second.actual_hash);
+	const [held] =
+		await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${f.workspaceId} AND meter='planning.relay'`;
+	expect(held).toEqual({ used: "0", held: "1" });
+	expect(
+		await f.executor.run(
+			{ workspaceId: f.workspaceId, operationId: second.id },
+			15000,
+		),
+	).toMatchObject({ kind: "completion_observed" });
+	vi.stubEnv("PLANNING_RELAY_GATEWAY_URL", undefined);
+	vi.stubEnv("PLANNING_CURSOR_SECRET", undefined);
+	const replay = await post(
+		f.workspaceId,
+		["requests", f.requestId, "retry"],
+		{},
+		retryKey,
+	);
+	expect(replay.response.status).toBe(202);
+	expect(replay.payload.data.id).toBe(f.requestId);
+	const [done] =
+		await h.client`SELECT q.state,q.attempt,u.used::text,u.held::text,
+  (SELECT count(*)::int FROM planning_pilot_relay_operations WHERE workspace_id=q.workspace_id AND request_id=q.id) AS originals,
+  (SELECT count(*)::int FROM billing_pilot_reservations r JOIN planning_pilot_relay_operations o ON o.reservation_id=r.id WHERE o.workspace_id=q.workspace_id AND o.request_id=q.id) AS reservations,
+  (SELECT count(*)::int FROM billing_pilot_settlement_evidence e JOIN planning_pilot_relay_operations o ON o.reservation_id=e.reservation_id WHERE o.workspace_id=q.workspace_id AND o.request_id=q.id AND e.outcome='capture') AS captures,
+  (SELECT count(*)::int FROM planning_messages WHERE workspace_id=q.workspace_id AND request_id=q.id AND role='assistant') AS answers
+  FROM planning_requests q JOIN billing_pilot_usage u ON u.workspace_id=q.workspace_id AND u.meter='planning.relay' WHERE q.workspace_id=${f.workspaceId} AND q.id=${f.requestId}`;
+	expect(done).toEqual({
+		state: "succeeded",
+		attempt: 2,
+		used: "1",
+		held: "0",
+		originals: 2,
+		reservations: 2,
+		captures: 1,
+		answers: 1,
+	});
+	expect(gateway.counts).toMatchObject({
+		capabilities: 2,
+		preparations: 1,
+		executeRequests: 1,
+		providerInvocations: 1,
+		completions: 1,
+	});
+});
+it("actual three original ordinals remain bounded across definite local zero-execution retries; fourth is rejected without new hold/profile call or resetting originals", async () => {
+	const f = await fundedOriginal();
+	for (let ordinal = 1; ordinal <= 3; ordinal++) {
+		const original = await operation(f);
+		expect(original.attempt_ordinal).toBe(ordinal);
+		expect(
+			await f.executor.run(
+				{ workspaceId: f.workspaceId, operationId: original.id },
+				15000,
+			),
+		).toMatchObject({ kind: "no_execution_observed" });
+		if (ordinal < 3) {
+			const retry = await post(
+				f.workspaceId,
+				["requests", f.requestId, "retry"],
+				{},
+			);
+			expect(retry.response.status).toBe(202);
+			expect(retry.payload.data.attempt).toBe(ordinal + 1);
+		}
+	}
+	const fourth = await planningPost(
+		request(
+			f.workspaceId,
+			["requests", f.requestId, "retry"],
+			{},
+			randomUUID(),
+		),
+	);
+	expect(fourth.status).toBe(422);
+	const body = await fourth.json();
+	expect(body.error.code).toBe("CONFLICT");
+	expect(body.error.message).toContain("three attempt limit");
+	const [facts] = await h.client`SELECT q.attempt,u.used::text,u.held::text,
+  (SELECT count(*)::int FROM planning_pilot_relay_operations WHERE workspace_id=q.workspace_id AND request_id=q.id) AS originals,
+  (SELECT count(*)::int FROM planning_request_attempts WHERE workspace_id=q.workspace_id AND request_id=q.id) AS attempts
+  FROM planning_requests q JOIN billing_pilot_usage u ON u.workspace_id=q.workspace_id AND u.meter='planning.relay' WHERE q.workspace_id=${f.workspaceId} AND q.id=${f.requestId}`;
+	expect(facts).toEqual({
+		attempt: 3,
+		used: "0",
+		held: "0",
+		originals: 3,
+		attempts: 3,
+	});
+	expect(gateway.counts).toMatchObject({
+		capabilities: 3,
+		preparations: 0,
+		executeRequests: 0,
+		providerInvocations: 0,
+		completions: 0,
+	});
+});

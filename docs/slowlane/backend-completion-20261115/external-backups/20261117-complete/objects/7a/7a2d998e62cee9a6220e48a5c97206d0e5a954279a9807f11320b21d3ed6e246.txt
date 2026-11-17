@@ -1,0 +1,49 @@
+{
+  "status": "SCOPED_EXTERNAL_DEFAULT_IMAGE_VIDEO_ADMISSION_RED_TO_GREEN",
+  "prefix": 26,
+  "sql": "Actual26 plus own2 additive candidate SQL, owned namespaces only; no0033manual double application",
+  "testSourceSHA256": "226c5537b4e21b54138d868692607af34cb7ecaacd826e9ce93bff6c50d0e57e",
+  "sameFinalTestCallbacks": true,
+  "baseline": {
+    "scope": "ONLY creative/infrastructure/runtime.ts forced to actual current main; remaining source composite",
+    "result": "Actual genuine Brand upload/profile/reference prerequisites pass, image quote503 CONFIGURATION_UNAVAILABLE Workspace billing is not configured; no subscription/credit fixtures",
+    "run": "runs/default-main-final-source-red",
+    "loadedInputs": 183,
+    "changed": []
+  },
+  "successor": {
+    "run": "runs/default-included-final-source-green",
+    "passed": 1,
+    "loadedInputs": 187,
+    "changed": [],
+    "assertions": [
+      "Actual mounted default capabilities/quote/approve/replay routes under production-minted Actor via controlled Clerk/nativeDB",
+      "Genuine current Media multipart upload/finalize/quota with actual SDK signing/PUT/List/Complete/HEAD/GET and full local ffprobe+ffmpeg decode",
+      "Actual mounted Brand profile and ready image association; no Ready/reference rows inserted",
+      "image and conditional configured video each quote201 included1, approve202, stored original replay202",
+      "Pilot immutable binding true, credit quote/reservation IDs NULL; no paid subscription/credits seeded; this callback does not separately count every Billing table",
+      "static held1/video held1/exact storage60MiB held plus uploaded PNG99bytes used",
+      "No generation output/terminal receipts/provider HTTP/default generation SDK/Sandbox calls",
+      "Training public endpoint unavailable, explicit undefined accounting rule plus provider requirement"
+    ]
+  },
+  "environment": "Controlled synthetic adapter credentials/model-version only; no claim provider-approved configuration/live readiness",
+  "limitations": [
+    "Admission only; actual default worker/output/decoder not proved by this unit",
+    "No whole9families46slugs acceptance",
+    "No physical paidSandbox readiness or live external calls",
+    "Input decoder is controlled local actual ffprobe+fullffmpeg, not a fake Ready result",
+    "Video conditional ai:video adapter, not semantic still-reference/family acceptance"
+  ],
+  "setupAttempts": [
+    "First Brand omitted ->400 actual pinned image prerequisite, NOT funding RED",
+    "Presigner observer missed due distinct module resolutions -> exact URL deny; anchored external test imports to same real main SDK, no URL guard weakening",
+    "Public DTO uses mimeType/bytes, helper corrected from internal names; actual assertions retained"
+  ],
+  "guarding": "Both final runs full public catalog/ledger+allocation7fields/OID before/after identical, actual owned namespace cleanup;5s lock/10s statement matches production AppDb",
+  "checks": {
+    "compositeTypecheck": "0 diagnostics/107 external files before formatter-only fixture delta",
+    "biome": "3 new fixture files readonly assist-disabled check0errors7warnings23infos; old formatter errors retained; no production edits"
+  },
+  "sourceAuthority": "No main/canonical/source authority edits; existing21 external production overrides unchanged in this unit"
+}

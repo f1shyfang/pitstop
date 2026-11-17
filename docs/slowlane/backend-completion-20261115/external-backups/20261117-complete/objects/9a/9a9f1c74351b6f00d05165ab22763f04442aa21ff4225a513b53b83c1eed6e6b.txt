@@ -1,0 +1,6 @@
+{
+  "namespace": "research_foundation_63c5302f997a4ca9944d7c22b5e8e614",
+  "statement_timeout": "10s",
+  "lock_timeout": "5s",
+  "exists": "research_foundation_63c5302f997a4ca9944d7c22b5e8e614"
+}
