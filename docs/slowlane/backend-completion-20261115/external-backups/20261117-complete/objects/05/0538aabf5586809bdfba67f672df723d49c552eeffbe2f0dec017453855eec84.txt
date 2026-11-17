@@ -1,0 +1,20 @@
+{
+  "protocol": "external_actual_capture_error_v1",
+  "errors": [
+    {
+      "name": "Error",
+      "message": "driver_query_wrapper",
+      "code": null,
+      "constraint": null,
+      "where": null
+    },
+    {
+      "name": "PostgresError",
+      "message": "Pilot Creative settlement lacks original live producer proof",
+      "code": "23514",
+      "constraint": null,
+      "where": "PL/pgSQL function billing_pilot_creative_settlement_evidence_guard() line 15 at RAISE"
+    }
+  ],
+  "qualification": "Same original capture call/arguments/transaction. Pass-through diagnostics only; no SQL values, detail, request token, outcome substitution or retries."
+}

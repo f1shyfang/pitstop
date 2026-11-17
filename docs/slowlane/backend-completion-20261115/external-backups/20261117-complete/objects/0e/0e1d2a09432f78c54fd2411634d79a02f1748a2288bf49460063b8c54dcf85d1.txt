@@ -1,0 +1,54 @@
+# A1 producer/schema protocol checkpoint
+
+EXTERNAL SOURCE PROTOTYPE. Root ratified the occupancy semantics; this packet has NOT been registered, migrated, native-tested, activated or independently source-approved. Main remains untouched. This is the first bounded producer/schema protocol for review, not a declaration that the ten-campaign path is executable yet.
+
+## Fixed semantics
+
+Original meter advertising.campaigns remains capacity10. One unarchived LOCAL campaign identity uses one slot, including drafts, accepted and unknown operations. No extra slot at review, submit, image upload, hierarchy members or activation. Real create captures its same-transaction held slot to used. Actual safe archive releases that exact original allocation. Ordinary content revisions do not create another allocation generation. No restore command or new allowance is added. Current cancel/remote-stop paths remain independently available under their existing policy.
+
+## Command and material identity
+
+The new pure user command has only create input (existing draft fields) or archive {campaignId,expectedRevision,expectedIntentGeneration}. A deliberate command uses a retained printable16..128 Idempotency-Key. Normalize/copy raw fields and hash the immutable canonical user command BEFORE any await. Permanent same-workspace/actor/operation/key lookup compares this request digest BEFORE current account, grant, config, material or quota reads. Matching retained request returns its actual retained result; different digest conflicts; no automatic fresh key or implicit retry.
+
+The server independently resolves actual account/currency/exponent/timezone via the existing repository validation. Its private preparation hashes a SECOND canonical intent containing original requestDigest and resolved material. This prevents a same-key transport replay from changing identity just because a current account dependency changed. Neither hash nor ordinary parsed material is authority. The live same-AppTx private preparation registry and actual SQL parents provide authority.
+
+## Additive native representation
+
+01 declares two new domain tables and two nullable old-table references. Existing Billing allocation/generation/reservation/effect/request-binding tables remain the only quantity ledger.
+
+`advertising_campaign_capacity_requests` is permanent: id,workspace_id,actor_id,operation,request_key,canonical_command,canonical_intent,intent_hash,request_digest,campaign_id,grant_id,allocation_id,generation,meter,capacity_operation_id,reservation_id OR opening_header_id+ordinal, expected_revision+expected_intent_generation only for archive, DB created_at and created_transaction_id. Unique tenant/actor/operation/key and scoped FKs; native digest checks hash exact UTF8 bytes, not an assertion of JS/PG serialization equivalence. A deferred campaign FK permits request→actual new campaign in one transaction.
+
+`advertising_campaign_capacity_receipts` is immutable: id,workspace_id,request_id unique,campaign_id,actor_id,previous_revision nullable,current_revision,effect=create|archive,archive_basis nullable,result(actual minimal resource outcome),native result_hash,audit_id unique,DB created_at+created_transaction_id. Native hash has an explicit whitelist and UTC timestamps with original PostgreSQL precision. It is not a provider receipt or Billing settlement authority by itself.
+
+Existing campaign gets nullable `capacity_create_request_id` and `capacity_archive_request_id`. Historical rows remain NULL; no fake backfill. New inserts must bind actual live request and exact server material. Archive binds actual expected revision+1/unchanged intent generation, safe whole original prefix and all material fields unchanged. Once archived it cannot be restored; delete cannot evade capacity. A deferred request guard requires the exact domain receipt AND actual Billing permanent effect/mapping to commit together. A pending preparation cannot silently commit as a hold without the actual domain result.
+
+02 contains current-owner/request/resource/receipt/deferred guard prototypes and native archive basis. 03 adds closed Ads-only effect/request-binding producer validation and a leading dispatch to the installed Billing functions. Non-Ads legacy function bodies are retained byte-exact after that leading dispatch. The new audit tuple is the ACTUAL registered `advertising.campaign.created|archived`, target_type=campaign, not the unused legacy underscore aliases in generic SQL. No earlier migration is edited.
+
+## Ordered actual producer (implementation next)
+
+Within the genuine current owner AppTx: normalize/copy request→permanent key replay lookup→resolve existing account material for NEW create→actual current Pilot grant/policy+verified usage lock→prepare one original reservation/allocation/generation (create) or lock original used allocation (archive)→insert immutable domain request→actual existing validated domain INSERT/UPDATE with its request pointer→registered actual audit ID→native domain receipt RETURNING hash→actual Billing effect/permanent mapping→generation/reservation/usage projection transition→COMMIT. Scope/handle expires with callback and is consumed once; wrong AppTx/actor/tenant, copied handle or function call cannot produce a proof. Definite serialization rollback can retry boundedly with the SAME original command/key; COMMIT uncertainty never becomes a new key.
+
+No arbitrary success callback or caller-supplied receipt/audit/result grants capture/release. The closed default producer owns the actual mutation and reloads its exact persisted result before proof issuance. UI/controller must eventually invoke this default producer, not the low-level unbound create/archive repository paths.
+
+## Archive closed matrix
+
+The caller never supplies archive_basis, stop status, terminal ID, account or grant facts. Native basis inspects actual original operations/steps/reserves/terminal receipts and exact system audits, including older fences. Missing reservation for a possible dispatched marker, unknown/missing/future terminal, wrong original operation/ordinal/hash/generation, or missing original audit returns unavailable. A reclaimed/expired lease and mutable rejected state do not prove no invocation.
+
+* NO operation/remote-object/stop history or accepted pointers at all: unused_original. Any historical succeeded/rejected/cancelled operation without exact original reserves is denied, even if its current flags look unsent. The later actual A3 immutable unsent-prefix producer is required before queued-operation cancellation can become safely archivable. Cancellation string alone is insufficient.
+* Actual local no-new-content cancellation plus every exact original reserve definitively no-effect: definitive_no_effect.
+* Actual cancellation plus ALL exact originals terminal, current exact stop intent and an authoritative original-dispatches-quiescent configured-PAUSED observation AFTER every original terminal: quiescent_stop.
+* Every other original, PAUSED-only/readback-only, timeout, config/credential/grant loss, unknown create/activation/pause, foreign/older stop or future evidence: NULL, no release.
+
+A local identity with unknown remote effects stays occupied. Image-retention release and Ads10 capacity release are distinct: full original accepted-PAUSED creation may finish media upload retention, but the local campaign slot remains used until safe actual archive.
+
+## Genuine opening collector and old history contract (not yet executable)
+
+Register advertising.campaigns.v1 on the actual same-AppTx opening permit. Finite UUID source order, <=200/page, global10000 limit with truthful incomplete result; no partial verified totals. One row per local identity, deduplicated from its actual allocation lineage. Current unarchived native identity contributes one occupied slot; archived historical identity contributes zero only with actual safe original archive basis and proven historical one-unit identity. Unsupported/ambiguous post-cutover source, inconsistent native allocation or unsafe legacy archive is unresolved/unavailable, never guessed empty. Released historical quantity stays1 with zero current contribution. Existing unavailable grants do not become verified from a raw count or status report. Initial empty inventory must come from genuine collector completion, not seeded zero totals.
+
+The collector must be paired with a narrow native Ads source validation branch after common existing opening validation, explicit stable source-fingerprint whitelist, and actual actor/permit/transaction-owned cursor. This checkpoint DOES NOT yet contain that collector/guard implementation, current-grant reconciliation or a main default builder. Their positive native proof remains mandatory before admission/default activation.
+
+## Current checks and limits
+
+Pure contract27 cases pass: immutable ownership, changed material versus retained raw request, property/date/UUID canonical identity, authority/restore field rejection and exact-key constraints. Composite source typecheck was0 at the preceding three-file snapshot; rerun receipt will pin final current sources. New Planning account facade is separately staged with SAME actual owner AppTx, strict credential facade, opaque native explicit-whitelist version and no secret output; native authority has not been tested here.
+
+NO SQL in01–03 has been executed/parsed against native PostgreSQL. No typed full schema proposal, actual owner capacity factory, opening collector, route/UI binding or remote activation producer is claimed complete. Required next tests: actual registered baseline→candidate DDL; genuine owner+Pilot collector create/edit/archive; tenth/eleventh concurrent admission; rollback/replay/foreign/stale/forged handle/null matrix; safe unused cancellation; actual known quiescent stop versus unknown nonrelease; native legacy hash/body preservation and current-catalog parity. Root still owns the database/browser/main window.

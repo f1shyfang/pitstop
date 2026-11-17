@@ -1,0 +1,41 @@
+▲ Next.js 16.4.2 (webpack)
+- Local:         http://127.0.0.1:52441
+- Network:       http://127.0.0.1:52441
+✓ Ready in 249ms
+✓ Running next.config.ts took 136ms
+
+Clerk - DEPRECATION WARNING: "createRouteMatcher" is deprecated and will be removed in the next major release.
+Use resource-based auth checks instead. Move auth checks into each page, layout, API route, or Server Function that accesses protected data. Middleware-based auth checks rely on path matching, which can diverge from how Next.js routes requests and leave protected resources reachable. For a migration guide, see: https://clerk.com/docs/guides/development/upgrading/upgrade-guides/migrate-from-create-route-matcher
+Attention: Clerk collects telemetry data from its SDKs when connected to development instances.
+The data collected is used to inform Clerk's product roadmap.
+To learn more, including how to opt-out from the telemetry program, visit: https://clerk.com/docs/telemetry.
+
+○ Compiling /page ...
+Clerk - DEPRECATION WARNING: "createRouteMatcher" is deprecated and will be removed in the next major release.
+Use resource-based auth checks instead. Move auth checks into each page, layout, API route, or Server Function that accesses protected data. Middleware-based auth checks rely on path matching, which can diverge from how Next.js routes requests and leave protected resources reachable. For a migration guide, see: https://clerk.com/docs/guides/development/upgrading/upgrade-guides/migrate-from-create-route-matcher
+ GET / 200 in 349ms (next.js: 48ms, proxy.ts: 143ms, application-code: 158ms)
+ GET / 200 in 31ms (next.js: 1.6ms, proxy.ts: 5ms, application-code: 24ms)
+ GET / 200 in 32ms (next.js: 1.6ms, proxy.ts: 6ms, application-code: 24ms)
+ GET /sign-in 200 in 931ms (next.js: 801ms, proxy.ts: 5ms, application-code: 124ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /sign-in/SignIn_clerk_catchall_check_1794888418350 200 in 58ms (next.js: 20ms, proxy.ts: 7ms, application-code: 30ms)
+ POST /sign-in/client-trust 200 in 71ms (next.js: 23ms, proxy.ts: 8ms, application-code: 40ms)
+  └─ ƒ invalidateCacheAction() in 4ms ../../../../../../home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@clerk+nextjs@7.9.19_next@16.4.2_@types+node@24.19.2_react-dom@19.3.1_react@19.3.1__rea_d3db3606bce0143f351e7e104a65212d/node_modules/@clerk/nextjs/dist/esm/app-router/server-actions.js
+ GET /sign-in/client-trust/SignIn_clerk_catchall_check_1794888424799 200 in 45ms (next.js: 5ms, proxy.ts: 9ms, application-code: 31ms)
+ GET /home/new 200 in 3.1s (next.js: 3.1s, proxy.ts: 10ms, application-code: 27ms)
+Clerk - DEPRECATION WARNING: "createRouteMatcher" is deprecated and will be removed in the next major release.
+Use resource-based auth checks instead. Move auth checks into each page, layout, API route, or Server Function that accesses protected data. Middleware-based auth checks rely on path matching, which can diverge from how Next.js routes requests and leave protected resources reachable. For a migration guide, see: https://clerk.com/docs/guides/development/upgrading/upgrade-guides/migrate-from-create-route-matcher
+ GET /home/new 200 in 2.4s (next.js: 2.3s, proxy.ts: 13ms, application-code: 112ms)
+ POST /api/identity/bootstrap 200 in 2.8s (next.js: 2.1s, proxy.ts: 12ms, application-code: 609ms)
+ GET /home 200 in 802ms (next.js: 3ms, proxy.ts: 504ms, application-code: 295ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ POST /api/identity/bootstrap 200 in 316ms (next.js: 4ms, proxy.ts: 10ms, application-code: 303ms)
+○ Compiling /api/chats/route ...
+ GET /api/chats?workspace=No%20workspace 200 in 3.6s (next.js: 3.4s, proxy.ts: 12ms, application-code: 186ms)
+ GET /api/identity/workspaces 200 in 855ms (next.js: 487ms, proxy.ts: 290ms, application-code: 79ms)
+ GET /settings/workspaces 200 in 96ms (next.js: 64ms, proxy.ts: 7ms, application-code: 25ms)
+ GET /api/chats?workspace=No%20workspace 200 in 165ms (next.js: 17ms, proxy.ts: 10ms, application-code: 139ms)
+ GET /api/chats?workspace=No%20workspace 200 in 179ms (next.js: 142ms, proxy.ts: 10ms, application-code: 26ms)
+ POST /api/identity/workspaces 200 in 117ms (next.js: 1.6ms, proxy.ts: 12ms, application-code: 103ms)
+ POST /api/identity/bootstrap 200 in 342ms (next.js: 11ms, proxy.ts: 8ms, application-code: 323ms)
+ GET /api/chats?workspace=Verification%2013e872aa 200 in 24ms (next.js: 2ms, proxy.ts: 10ms, application-code: 13ms)

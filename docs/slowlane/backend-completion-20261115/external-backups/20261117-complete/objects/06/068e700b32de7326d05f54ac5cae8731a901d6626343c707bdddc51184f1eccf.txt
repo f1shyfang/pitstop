@@ -1,0 +1,17 @@
+{
+  "scope": "Read-only seven-field/OID and public DDL/routine/trigger/enum/index/ledger inventory; no public mutation",
+  "identity": {
+    "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data",
+    "version": "170012",
+    "database": "test_backend_publishing25_20261116",
+    "role": "micha",
+    "address": "127.0.0.1",
+    "port": 55493,
+    "oid": "561039"
+  },
+  "namespaces": 0,
+  "catalogCount": 7988,
+  "catalogSha256": "1688f6efd3753e02a271b32015a48f33a1c40c4febfdbc82664789c6b87807de",
+  "ledgerCount": 26,
+  "ledgerSha256": "dd29a04086fe4d4475420d1d58b491e957b87c2be1dcfffc300d875dd865be42"
+}

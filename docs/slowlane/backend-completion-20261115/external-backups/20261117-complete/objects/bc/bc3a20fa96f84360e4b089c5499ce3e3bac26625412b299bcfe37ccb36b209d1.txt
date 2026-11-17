@@ -1,0 +1,19 @@
+{
+  "status": "TEST_ONLY_CAPTURE_OBSERVER_UNEXECUTED",
+  "beforeSHA": "e672ea3b5d2d1d59d5b63e505b4cc04396e814659de96a8e1ac3e2281d62b64e",
+  "afterSHA": "017a851cd2b968269db5964f3eb9fdd833de3c774c9ab30b36795a5e483195a5",
+  "originalBusinessTestFilesUnchanged": {
+    "admission.postgres.test.ts": {
+      "current": "75bfa37d4d2d34b452eda741efa4f37c6440e065994c28308bbe47e6de52783f",
+      "firstRun": "75bfa37d4d2d34b452eda741efa4f37c6440e065994c28308bbe47e6de52783f",
+      "unchanged": true
+    },
+    "producer.postgres.test.ts": {
+      "current": "4f2397287dedfa7e17b2293e723970fe020afb758581cba3d42492dc485aeddc",
+      "firstRun": "4f2397287dedfa7e17b2293e723970fe020afb758581cba3d42492dc485aeddc",
+      "unchanged": true
+    }
+  },
+  "qualification": "Only actual production terminal.capture pass-through wrapper; same args, method this, original transaction, error rethrow. No runtime/callback assertion/SQL changes.",
+  "syntaxExit": 0
+}

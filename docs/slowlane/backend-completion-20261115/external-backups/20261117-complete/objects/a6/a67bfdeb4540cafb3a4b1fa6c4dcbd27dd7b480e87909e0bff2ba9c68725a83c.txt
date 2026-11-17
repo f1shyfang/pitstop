@@ -1,0 +1,86 @@
+--- before/produce-free-parent.mjs
++++ after/produce-free-parent.mjs
+@@ -371,7 +371,82 @@
+     billing,
+     access,
+     materializer,
+-    terminalSettlement: terminal.settlement,
++    terminalSettlement: {
++      ...terminal.settlement,
++      async capture(...args) {
++        try {
++          return await Reflect.apply(
++            terminal.settlement.capture,
++            terminal.settlement,
++            args,
++          );
++        } catch (error) {
++          const safe = [];
++          let current = error;
++          for (
++            let depth = 0;
++            depth < 4 && current && typeof current === "object";
++            depth++
++          ) {
++            const message =
++              typeof current.message === "string" &&
++              !/^Failed query:|^Query:/i.test(current.message)
++                ? current.message
++                    .split(/\n(?:params|parameters|query):/i)[0]
++                    .replace(/https?:\/\/\S+/g, "<url>")
++                    .replace(/Bearer\s+\S+/gi, "Bearer <redacted>")
++                    .slice(0, 250)
++                : "driver_query_wrapper";
++            safe.push({
++              name:
++                typeof current.name === "string"
++                  ? current.name.slice(0, 80)
++                  : "unknown",
++              message,
++              code:
++                typeof current.code === "string" &&
++                /^[A-Za-z0-9_]{1,80}$/.test(current.code)
++                  ? current.code
++                  : null,
++              constraint:
++                typeof current.constraint === "string" &&
++                /^[A-Za-z0-9_]{1,160}$/.test(current.constraint)
++                  ? current.constraint
++                  : null,
++              where:
++                typeof current.where === "string"
++                  ? current.where
++                      .split("\n")
++                      .filter((line) => /^(PL\/pgSQL|SQL) function /.test(line))
++                      .join("\n")
++                      .slice(0, 250)
++                  : null,
++            });
++            current = current.cause;
++          }
++          const diagnostic = {
++            protocol: "external_actual_capture_error_v1",
++            errors: safe,
++            qualification:
++              "Same original capture call/arguments/transaction. Pass-through diagnostics only; no SQL values, detail, request token, outcome substitution or retries.",
++          };
++          try {
++            await writeFile(
++              path.join(
++                path.dirname(input.objectManifestPath),
++                "capture-error.json",
++              ),
++              JSON.stringify(diagnostic, null, 2) + "\n",
++              { mode: 0o600, flag: "wx" },
++            );
++          } catch {
++            console.error("External capture diagnostic file unavailable.");
++          }
++          console.error(JSON.stringify(diagnostic));
++          throw error;
++        }
++      },
++    },
+     providerFor: () => provider,
+     createLeaseToken: randomUUID,
+   });

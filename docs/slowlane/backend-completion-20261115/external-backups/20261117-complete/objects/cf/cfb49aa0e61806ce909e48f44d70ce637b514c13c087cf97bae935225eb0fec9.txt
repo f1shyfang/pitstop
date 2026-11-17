@@ -1,0 +1,9 @@
+{
+  "results": [
+    {
+      "id": "auth-bootstrap",
+      "status": "passed"
+    }
+  ],
+  "actions": []
+}

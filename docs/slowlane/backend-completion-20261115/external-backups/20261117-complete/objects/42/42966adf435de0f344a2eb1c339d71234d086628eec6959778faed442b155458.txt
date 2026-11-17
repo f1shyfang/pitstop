@@ -1,0 +1,8 @@
+[dotenv@17.2.2] injecting env (0) from .env.local,.env -- tip: 📡 auto-backup env with Radar: https://dotenvx.com/radar
+PASS auth-bootstrap
+PASS workspace-create-rename
+PASS workspace-selection-both-entries
+Producer setup requires the isolated Clerk test session.
+FAIL workspace-producer-baseline: Command failed: /home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node --import /home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/server-runtime.mjs -
+BLOCKED instagram-owner-connection: Requires the explicit isolated controlled Instagram producer profile.
+PASS studio-discovery
