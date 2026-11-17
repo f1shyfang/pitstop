@@ -1,0 +1,53 @@
+{
+  "status": "EXTERNAL_BOUNDARY_RED_FINITE_VIDEO_INVARIANT_PASSED_WIRE_MAPPING_FAILED_STATIC_AGGREGATE_TIMEOUT",
+  "callbackFileSHA256": "c98ab5e375e469a3aba05264a21ac15762792be5b872db0f2428db45d6a25a2d",
+  "actualPrefix": 26,
+  "candidateSQL": {
+    "contracts/pilot-creative-action-foundation.sql": "6e140a7718a105cbc13a8473ac044dcefd512fbdcda478b2bcaf443baf22bd72",
+    "contracts/pilot-creative-action-terminal.sql": "3ebc8ce2dd954b20d22fcc38fe3e5cbe300e11f46bb3a108968be7fe243746f9"
+  },
+  "nativeRun": {
+    "tests": 2,
+    "failed": 2,
+    "seconds": 152.46,
+    "loadedAndSQLInputs": 128,
+    "changed": []
+  },
+  "video": {
+    "actualCommands": "9real Creative quote/approve action+byteholds;2real handlers race for10thslot. No counters/producer rows seeded.",
+    "raceStatus": [
+      202,
+      500
+    ],
+    "expectedStatus": [
+      202,
+      429
+    ],
+    "finiteInvariantsPassed": {
+      "jobs": 10,
+      "operations": 10,
+      "byteHolds": 10,
+      "actionHeld": "10",
+      "storageHeldBytes": "524288000",
+      "httpCalls": 0
+    },
+    "sourceCause": "Original action reserve invokes PilotAccountingError admission_denied; it is neither BillingError nor IdentityError, so Creative HTTP mapper returns500. Narrow actual-class translation is separately authorized successor, not present in this RED.",
+    "replayReached": false
+  },
+  "static": {
+    "result": "120s aggregate test timeout; case123.55s inclcleanup",
+    "boundaryAccepted": false,
+    "stageKnown": false,
+    "qualification": "No wire/counter artifact beforetimeout. Do not infer a performance cause; actual per-command observation added only successor.49distinct genuine admissions aggregate is not one business command deadline; no bound adjustment in this RED."
+  },
+  "databaseProtection": {
+    "fullPublicCatalogLedger7FieldOIDEquality": "passed bothcases",
+    "namespacesVerifiedAbsent": [
+      "research_foundation_8330704d9a5247a08c22943d4d2e0844",
+      "research_foundation_b53a99c58ad3445298160bb4870d870f"
+    ],
+    "paidRows": 0
+  },
+  "followup": "Instrument each actual original command ordinal/duration and error code without retries/time changes; same race/replay assertions frozen. Separate setup clock characterization remains in prior proof packet, not attributed to this timeout.",
+  "limits": "No static boundary pass or default/gateway/provider/live/browser acceptance. No replay-after-loss reached because wire assertion failed first."
+}

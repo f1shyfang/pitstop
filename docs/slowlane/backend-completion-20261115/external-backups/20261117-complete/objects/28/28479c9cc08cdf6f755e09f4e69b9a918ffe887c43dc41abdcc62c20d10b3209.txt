@@ -1,0 +1,97 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/infrastructure/planning-account-reference.ts:108:11 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    106 │         connected,
+    107 │         usable:
+  > 108 │           connected &&
+        │           ^^^^^^^^^^^^
+  > 109 │           account.current_metadata &&
+  > 110 │           credential !== null &&
+  > 111 │           credential.scopes.includes("ads_read") &&
+        │           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    112 │           credential.scopes.includes("ads_management"),
+    113 │         version: `advertising-planning-account-v1:${account.source_hash}`,
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    108 108 │             connected &&
+    109 109 │             account.current_metadata &&
+    110     │ - ··········credential·!==·null·&&
+    111     │ - ··········credential.scopes.includes("ads_read")·&&
+        110 │ + ··········credential?.scopes.includes("ads_read")·&&
+    112 111 │             credential.scopes.includes("ads_management"),
+    113 112 │           version: `advertising-planning-account-v1:${account.source_hash}`,
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/infrastructure/repository.ts:20:3 lint/correctness/noUnusedImports  FIXABLE  ━━━━━━━━━━
+
+  ! Several of these imports are unused.
+  
+    18 │   advertisingAds,
+    19 │   advertisingCampaigns,
+  > 20 │   advertisingConnections,
+       │   ^^^^^^^^^^^^^^^^^^^^^^
+    21 │   advertisingReviews,
+    22 │ } from "./schema";
+  
+  i Unused imports might be the result of an incomplete refactoring.
+  
+  i Unsafe fix: Remove the unused imports.
+  
+     18  18 │     advertisingAds,
+     19  19 │     advertisingCampaigns,
+     20     │ - ··advertisingConnections,
+     21  20 │     advertisingReviews,
+     22  21 │   } from "./schema";
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/presentation/paid-advertising-settings.tsx:165:19 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    163 │       "That local time occurs twice in the selected timezone. Choose a different time to avoid ambiguity.",
+    164 │     );
+  > 165 │   return new Date(unique[0]!).toISOString();
+        │                   ^^^^^^^^^^
+    166 │ }
+    167 │ 
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/billing/infrastructure/pilot-advertising-capacity.ts:346:5 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    344 │   live(scope);
+    345 │   if (
+  > 346 │     !usage ||
+        │     ^^^^^^^^^
+  > 347 │     usage.totals_state !== "verified" ||
+        │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    348 │     usage.used === null ||
+    349 │     usage.held === null ||
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    344 344 │     live(scope);
+    345 345 │     if (
+    346     │ - ····!usage·||
+    347     │ - ····usage.totals_state·!==·"verified"·||
+        346 │ + ····usage?.totals_state·!==·"verified"·||
+    348 347 │       usage.used === null ||
+    349 348 │       usage.held === null ||
+  
+
+Skipped 3 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 24 files in 43ms. Fixed 4 files.
+Found 4 warnings.

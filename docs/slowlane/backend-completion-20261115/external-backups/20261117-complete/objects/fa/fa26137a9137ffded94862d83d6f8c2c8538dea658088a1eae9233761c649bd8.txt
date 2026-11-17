@@ -1,0 +1,24 @@
+from pathlib import Path
+import json,hashlib,tarfile,io,gzip,sys
+r=Path('/home/micha/dev/fastlane-backend-acceptance-20261115');b=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116');out=r/'docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117';index=json.loads((out/'archive-map.json').read_text())['packets']
+for label,relative,manifest,want in json.loads(Path(sys.argv[1]).read_text()):
+ p=b/relative;data=(p/manifest).read_bytes();assert hashlib.sha256(data).hexdigest()==want
+ d=json.loads(data);items=d if isinstance(d,list) else d.get('files',d.get('members',d));entries={x['path']:x['sha256'] for x in items} if isinstance(items,list) else dict(items);entries[manifest]=want
+ for name,h in entries.items():
+  f=p/name;assert not f.is_symlink() and f.resolve().is_relative_to(p.resolve());assert hashlib.sha256(f.read_bytes()).hexdigest()==h,name;assert not any(x in f.parts for x in ['.env','.env.local','__pycache__','clerk-fixtures.json'])
+ buffer=io.BytesIO()
+ with tarfile.open(fileobj=buffer,mode='w',format=tarfile.PAX_FORMAT) as tar:
+  for name,h in sorted(entries.items()):
+   raw=(p/name).read_bytes();info=tarfile.TarInfo(name);info.size=len(raw);info.mode=0o644;info.mtime=0;tar.addfile(info,io.BytesIO(raw))
+ packed=gzip.compress(buffer.getvalue(),mtime=0);dest=out/(label+'.tar.gz')
+ if dest.exists():assert dest.read_bytes()==packed
+ else:dest.write_bytes(packed)
+ with tarfile.open(fileobj=io.BytesIO(gzip.decompress(packed)),mode='r:') as tar:assert {m.name:hashlib.sha256(tar.extractfile(m).read()).hexdigest() for m in tar.getmembers()}==entries
+ target=out/(label+'-manifest.json')
+ if target.exists():assert target.read_bytes()==data
+ else:target.write_bytes(data)
+ entry={'packet':label,'source':relative,'originalManifestSha256':want,'archiveSha256':hashlib.sha256(packed).hexdigest(),'members':len(entries),'bytes':len(packed),'roundTripVerified':True}
+ existing=next((v for v in index if v['packet']==label),None)
+ if existing:assert existing==entry
+ else:index.append(entry)
+ (out/'archive-map.json').write_text(json.dumps({'status':'IMMUTABLE_UNADOPTED_PARTIAL_PROTOTYPES_ONLY','packets':index},indent=2)+'\n');print(label,len(entries),len(packed))

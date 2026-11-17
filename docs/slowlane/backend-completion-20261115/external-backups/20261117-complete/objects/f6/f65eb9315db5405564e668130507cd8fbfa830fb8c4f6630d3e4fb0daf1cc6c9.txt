@@ -1,0 +1,14 @@
+[96msrc/modules/advertising/presentation/paid-advertising-settings.tsx[0m:[93m965[0m:[93m15[0m - [91merror[0m[90m TS2322: [0mType '() => Promise<boolean>' is not assignable to type '() => void | Promise<void>'.
+  Type 'Promise<boolean>' is not assignable to type 'void | Promise<void>'.
+    Type 'Promise<boolean>' is not assignable to type 'Promise<void>'.
+      Type 'boolean' is not assignable to type 'void'.
+
+[7m965[0m               onReload={reloadDetail}
+[7m   [0m [91m              ~~~~~~~~[0m
+
+  [96msrc/modules/advertising/presentation/campaign-capacity-archive.tsx[0m:[93m29[0m:[93m3[0m
+    [7m29[0m   onReload: () => void | Promise<void>;
+    [7m  [0m [96m  ~~~~~~~~[0m
+    The expected type comes from property 'onReload' which is declared here on type 'IntrinsicAttributes & { campaignId: string; identityKey: string; scopeKey: string; disabled: boolean; action?: AdvertisingCampaignCapacityAction | undefined; onArchived: () => void | Promise<...>; onReload: () => void | Promise<...>; onStatus: (message: string) => void; }'
+
+External Advertising overlay TypeScript: 1 diagnostics; 24 external files; main unmodified.

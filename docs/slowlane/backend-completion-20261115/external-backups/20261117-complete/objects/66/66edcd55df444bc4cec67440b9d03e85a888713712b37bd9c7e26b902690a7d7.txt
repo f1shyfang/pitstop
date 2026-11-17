@@ -1,0 +1,143 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/default-admission.postgres.test.ts:90:9 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    88 │   h = await openResearchFixture(url, 26);
+    89 │   bound.db = h.db;
+  > 90 │   dir = work + "/runs/default-admission-" + randomUUID();
+       │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    91 │   await mkdir(dir, { recursive: true });
+    92 │   before = await fullPublicState(h);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     88  88 │     h = await openResearchFixture(url, 26);
+     89  89 │     bound.db = h.db;
+     90     │ - ··dir·=·work·+·"/runs/default-admission-"·+·randomUUID();
+         90 │ + ··dir·=·`${work}/runs/default-admission-${randomUUID()}`;
+     91  91 │     await mkdir(dir, { recursive: true });
+     92  92 │     before = await fullPublicState(h);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/default-admission.postgres.test.ts:121:7 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    119 │     const after = await fullPublicState(h);
+    120 │     await writeFile(
+  > 121 │       dir + "/public-state.json",
+        │       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    122 │       JSON.stringify({ before, after }, null, 2) + "\n",
+    123 │     );
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    119 119 │       const after = await fullPublicState(h);
+    120 120 │       await writeFile(
+    121     │ - ······dir·+·"/public-state.json",
+        121 │ + ······`${dir}/public-state.json`,
+    122 122 │         JSON.stringify({ before, after }, null, 2) + "\n",
+    123 123 │       );
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/default-admission.postgres.test.ts:122:7 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    120 │     await writeFile(
+    121 │       dir + "/public-state.json",
+  > 122 │       JSON.stringify({ before, after }, null, 2) + "\n",
+        │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    123 │     );
+    124 │     expect(after).toEqual(before);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    120 120 │       await writeFile(
+    121 121 │         dir + "/public-state.json",
+    122     │ - ······JSON.stringify({·before,·after·},·null,·2)·+·"\n",
+        122 │ + ······`${JSON.stringify({·before,·after·},·null,·2)}\n`,
+    123 123 │       );
+    124 124 │       expect(after).toEqual(before);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/default-admission.postgres.test.ts:145:21 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    143 │   const owner = await h.ownerFixture();
+    144 │   bound.clerkId = owner.actor.clerkUserId;
+  > 145 │   bound.sessionId = "default-owner-" + randomUUID();
+        │                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    146 │   const actor = await requireActor();
+    147 │   expect(actor.userId).toBe(owner.actor.userId);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    143 143 │     const owner = await h.ownerFixture();
+    144 144 │     bound.clerkId = owner.actor.clerkUserId;
+    145     │ - ··bound.sessionId·=·"default-owner-"·+·randomUUID();
+        145 │ + ··bound.sessionId·=·`default-owner-${randomUUID()}`;
+    146 146 │     const actor = await requireActor();
+    147 147 │     expect(actor.userId).toBe(owner.actor.userId);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/default-admission.postgres.test.ts:185:7 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    183 │     results.push({ operation, status: response.status, body });
+    184 │     await writeFile(
+  > 185 │       dir + "/default-wire.json",
+        │       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    186 │       JSON.stringify({ capabilities: capBody, results }, null, 2) + "\n",
+    187 │     );
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    183 183 │       results.push({ operation, status: response.status, body });
+    184 184 │       await writeFile(
+    185     │ - ······dir·+·"/default-wire.json",
+        185 │ + ······`${dir}/default-wire.json`,
+    186 186 │         JSON.stringify({ capabilities: capBody, results }, null, 2) + "\n",
+    187 187 │       );
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/default-admission.postgres.test.ts:186:7 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    184 │     await writeFile(
+    185 │       dir + "/default-wire.json",
+  > 186 │       JSON.stringify({ capabilities: capBody, results }, null, 2) + "\n",
+        │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    187 │     );
+    188 │     expect(response.status).toBe(201);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    184 184 │       await writeFile(
+    185 185 │         dir + "/default-wire.json",
+    186     │ - ······JSON.stringify({·capabilities:·capBody,·results·},·null,·2)·+·"\n",
+        186 │ + ······`${JSON.stringify({·capabilities:·capBody,·results·},·null,·2)}\n`,
+    187 187 │       );
+    188 188 │       expect(response.status).toBe(201);
+  
+
+Skipped 18 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 1 file in 14ms. Fixed 1 file.
+Found 6 infos.

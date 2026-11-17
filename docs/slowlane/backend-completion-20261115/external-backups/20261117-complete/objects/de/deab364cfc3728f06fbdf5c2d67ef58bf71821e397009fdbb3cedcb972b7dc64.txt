@@ -1,0 +1,23 @@
+[96msrc/modules/billing/infrastructure/pilot-planning-relay-runtime.ts[0m:[93m40[0m:[93m8[0m - [91merror[0m[90m TS2322: [0mType 'Readonly<{ producer: "planning"; verifyPersistedEvidenceInTransaction(tx: any, capability: any, input: any): Promise<{ producer: string; producerOperationId: string; lines: { meter: string; originallyHeld: string; ... 8 more ...; resultHash: string; }[]; }>; }>' is not assignable to type 'PilotProducerEvidenceVerifier'.
+  The types returned by 'verifyPersistedEvidenceInTransaction(...)' are incompatible between these types.
+    Type 'Promise<{ producer: string; producerOperationId: string; lines: { meter: string; originallyHeld: string; approvedGrowth: string; committed: string; released: string; stillHeld: string; resourceId: string; evidenceId: string; evidenceRevision: string; producerVersion: number; resultHash: string; }[]; }>' is not assignable to type 'Promise<Readonly<{ producer: PilotProducer; producerOperationId: string; lines: readonly PilotVerifiedSettlementLine[]; }>>'.
+      Type '{ producer: string; producerOperationId: string; lines: { meter: string; originallyHeld: string; approvedGrowth: string; committed: string; released: string; stillHeld: string; resourceId: string; evidenceId: string; evidenceRevision: string; producerVersion: number; resultHash: string; }[]; }' is not assignable to type 'Readonly<{ producer: PilotProducer; producerOperationId: string; lines: readonly PilotVerifiedSettlementLine[]; }>'.
+        Types of property 'producer' are incompatible.
+          Type 'string' is not assignable to type 'PilotProducer'.
+
+[7m40[0m  const verifier: PilotProducerEvidenceVerifier = Object.freeze({
+[7m  [0m [91m       ~~~~~~~~[0m
+[96msrc/modules/billing/infrastructure/pilot-planning-relay-runtime.ts[0m:[93m42[0m:[93m46[0m - [91merror[0m[90m TS7006: [0mParameter 'tx' implicitly has an 'any' type.
+
+[7m42[0m   async verifyPersistedEvidenceInTransaction(tx, capability, input) {
+[7m  [0m [91m                                             ~~[0m
+[96msrc/modules/billing/infrastructure/pilot-planning-relay-runtime.ts[0m:[93m42[0m:[93m50[0m - [91merror[0m[90m TS7006: [0mParameter 'capability' implicitly has an 'any' type.
+
+[7m42[0m   async verifyPersistedEvidenceInTransaction(tx, capability, input) {
+[7m  [0m [91m                                                 ~~~~~~~~~~[0m
+[96msrc/modules/billing/infrastructure/pilot-planning-relay-runtime.ts[0m:[93m42[0m:[93m62[0m - [91merror[0m[90m TS7006: [0mParameter 'input' implicitly has an 'any' type.
+
+[7m42[0m   async verifyPersistedEvidenceInTransaction(tx, capability, input) {
+[7m  [0m [91m                                                             ~~~~~[0m
+
+Planning Pilot overlay TypeScript: 4 diagnostics; 16 external files; main unmodified.
