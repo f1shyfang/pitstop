@@ -1,0 +1,3685 @@
+[
+  {
+    "name": "advertising_account_selections",
+    "columns": [
+      "id",
+      "workspace_id",
+      "connection_id",
+      "actor_id",
+      "initiating_session_hash",
+      "selection_hash",
+      "provider",
+      "external_account_id",
+      "name",
+      "currency",
+      "minor_unit_exponent",
+      "provider_timezone",
+      "account_status",
+      "expires_at",
+      "consumed_at",
+      "created_at"
+    ]
+  },
+  {
+    "name": "advertising_accounts",
+    "columns": [
+      "id",
+      "workspace_id",
+      "connection_id",
+      "provider",
+      "external_account_id",
+      "name",
+      "currency",
+      "minor_unit_exponent",
+      "provider_timezone",
+      "capabilities",
+      "state",
+      "account_revision",
+      "verified_at",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "advertising_ad_sets",
+    "columns": [
+      "id",
+      "workspace_id",
+      "campaign_id",
+      "name",
+      "targeting",
+      "placements",
+      "starts_at",
+      "ends_at",
+      "archived_at",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "advertising_ads",
+    "columns": [
+      "id",
+      "workspace_id",
+      "campaign_id",
+      "ad_set_id",
+      "name",
+      "creative_reference",
+      "creative_version",
+      "provider_image_hash",
+      "page_id",
+      "message",
+      "destination_url",
+      "archived_at",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "advertising_audit_events",
+    "columns": [
+      "id",
+      "workspace_id",
+      "actor_id",
+      "operation_id",
+      "campaign_id",
+      "event_type",
+      "revision",
+      "fence",
+      "metadata",
+      "created_at"
+    ]
+  },
+  {
+    "name": "advertising_campaigns",
+    "columns": [
+      "id",
+      "workspace_id",
+      "account_id",
+      "planning_reference",
+      "planning_version",
+      "name",
+      "objective",
+      "lifecycle",
+      "revision",
+      "budget_mode",
+      "amount_minor",
+      "currency",
+      "starts_at",
+      "ends_at",
+      "display_timezone",
+      "accepted_operation_id",
+      "activation_state",
+      "accepted_activation_operation_id",
+      "archived_at",
+      "created_at",
+      "updated_at",
+      "intent_generation",
+      "cancellation_state",
+      "cancelled_at",
+      "remote_stop_required",
+      "stop_state",
+      "current_stop_id"
+    ]
+  },
+  {
+    "name": "advertising_cancel_requests",
+    "columns": [
+      "id",
+      "workspace_id",
+      "campaign_id",
+      "actor_id",
+      "request_key",
+      "request_hash",
+      "cancellation_id",
+      "audit_id",
+      "created_at"
+    ]
+  },
+  {
+    "name": "advertising_connections",
+    "columns": [
+      "id",
+      "workspace_id",
+      "provider",
+      "provider_connection_subject",
+      "secret_ref",
+      "state",
+      "connection_revision",
+      "last_verified_at",
+      "revoked_at",
+      "safe_error",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "advertising_dispatch_reservations",
+    "columns": [
+      "id",
+      "workspace_id",
+      "campaign_id",
+      "source_kind",
+      "operation_id",
+      "step_ordinal",
+      "stop_id",
+      "intent_generation",
+      "fence",
+      "request_hash",
+      "worker_id",
+      "token_hash",
+      "created_at"
+    ]
+  },
+  {
+    "name": "advertising_dispatch_terminal_receipts",
+    "columns": [
+      "id",
+      "workspace_id",
+      "campaign_id",
+      "reservation_id",
+      "outcome",
+      "result_hash",
+      "provider_id",
+      "parent_provider_id",
+      "provider_status",
+      "safe_error",
+      "audit_id",
+      "recorded_at"
+    ]
+  },
+  {
+    "name": "advertising_local_cancellations",
+    "columns": [
+      "id",
+      "workspace_id",
+      "campaign_id",
+      "actor_id",
+      "expected_revision",
+      "expected_intent_generation",
+      "revision",
+      "intent_generation",
+      "remote_stop_required",
+      "audit_id",
+      "created_at"
+    ]
+  },
+  {
+    "name": "advertising_metrics_metadata_evidence",
+    "columns": [
+      "id",
+      "workspace_id",
+      "account_id",
+      "account_revision",
+      "connection_id",
+      "connection_revision",
+      "connection_subject_hash",
+      "initiator_user_id",
+      "credential_fingerprint",
+      "external_account_id",
+      "api_version",
+      "availability",
+      "reason",
+      "http_status",
+      "provider_status",
+      "reporting_time_zone",
+      "currency",
+      "response_hash",
+      "audit_id",
+      "verified_at",
+      "creation_transaction_id"
+    ]
+  },
+  {
+    "name": "advertising_oauth_states",
+    "columns": [
+      "id",
+      "workspace_id",
+      "actor_id",
+      "initiating_session_hash",
+      "state_hash",
+      "flow_mode",
+      "provider",
+      "redirect_key",
+      "redirect_uri",
+      "expires_at",
+      "consumed_at",
+      "consumed_status",
+      "created_at"
+    ]
+  },
+  {
+    "name": "advertising_operation_steps",
+    "columns": [
+      "id",
+      "workspace_id",
+      "operation_id",
+      "ordinal",
+      "kind",
+      "stable_provider_key",
+      "request_hash",
+      "request",
+      "state",
+      "provider_id",
+      "parent_provider_id",
+      "safe_evidence",
+      "dispatched_at",
+      "fence",
+      "created_at",
+      "updated_at",
+      "dispatch_reservation_id"
+    ]
+  },
+  {
+    "name": "advertising_operations",
+    "columns": [
+      "id",
+      "workspace_id",
+      "campaign_id",
+      "review_id",
+      "kind",
+      "creation_operation_id",
+      "actor_id",
+      "request_key",
+      "request_hash",
+      "snapshot",
+      "snapshot_hash",
+      "account_revision",
+      "connection_revision",
+      "state",
+      "fence",
+      "lease_owner",
+      "lease_expires_at",
+      "dispatch_started_at",
+      "outcome",
+      "safe_error",
+      "accepted_at",
+      "next_reconcile_at",
+      "created_at",
+      "updated_at",
+      "intent_generation"
+    ]
+  },
+  {
+    "name": "advertising_remote_objects",
+    "columns": [
+      "id",
+      "workspace_id",
+      "account_id",
+      "operation_id",
+      "local_kind",
+      "local_id",
+      "provider",
+      "external_id",
+      "parent_external_id",
+      "delivery_status",
+      "status_observed_at",
+      "created_at"
+    ]
+  },
+  {
+    "name": "advertising_reviews",
+    "columns": [
+      "id",
+      "workspace_id",
+      "campaign_id",
+      "kind",
+      "creation_operation_id",
+      "actor_id",
+      "campaign_revision",
+      "canonical_snapshot",
+      "snapshot_hash",
+      "dependency_versions",
+      "provider_inventory",
+      "provider_fingerprint",
+      "provider_observed_at",
+      "expires_at",
+      "consumed_at",
+      "invalidated_at",
+      "created_at",
+      "intent_generation"
+    ]
+  },
+  {
+    "name": "advertising_stop_intents",
+    "columns": [
+      "id",
+      "workspace_id",
+      "campaign_id",
+      "actor_id",
+      "review_id",
+      "supersedes_id",
+      "expected_revision",
+      "expected_intent_generation",
+      "revision",
+      "intent_generation",
+      "connection_id",
+      "connection_revision",
+      "account_id",
+      "account_revision",
+      "remote_account_id",
+      "remote_campaign_id",
+      "state",
+      "fence",
+      "lease_owner",
+      "lease_expires_at",
+      "audit_id",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "advertising_stop_observations",
+    "columns": [
+      "id",
+      "workspace_id",
+      "campaign_id",
+      "stop_id",
+      "remote_account_id",
+      "remote_campaign_id",
+      "configured_status",
+      "provider_observed_at",
+      "fence",
+      "read_started_at",
+      "authoritative",
+      "dispatch_snapshot_hash",
+      "audit_id",
+      "original_dispatches_quiescent",
+      "quiescence_checked_at",
+      "observed_at",
+      "recorded_at"
+    ]
+  },
+  {
+    "name": "advertising_stop_requests",
+    "columns": [
+      "id",
+      "workspace_id",
+      "campaign_id",
+      "actor_id",
+      "request_key",
+      "request_hash",
+      "stop_id",
+      "audit_id",
+      "created_at"
+    ]
+  },
+  {
+    "name": "advertising_stop_reviews",
+    "columns": [
+      "id",
+      "workspace_id",
+      "campaign_id",
+      "actor_id",
+      "campaign_revision",
+      "intent_generation",
+      "connection_id",
+      "connection_revision",
+      "account_id",
+      "account_revision",
+      "remote_account_id",
+      "remote_campaign_id",
+      "review_hash",
+      "configured_status",
+      "dispatch_snapshot_hash",
+      "originals_quiescent_at_review",
+      "read_boundary_at",
+      "observed_at",
+      "expires_at",
+      "consumed_stop_id",
+      "consumed_at",
+      "audit_id",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_accounts",
+    "columns": [
+      "id",
+      "owner_actor_id",
+      "state",
+      "financial_hold",
+      "version",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_adjustments",
+    "columns": [
+      "id",
+      "account_id",
+      "origin_reversal_key",
+      "credit_debt_units",
+      "amount_minor",
+      "currency",
+      "resolution",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_allocations",
+    "columns": [
+      "operation_id",
+      "lot_id",
+      "account_id",
+      "workspace_id",
+      "units",
+      "state"
+    ]
+  },
+  {
+    "name": "billing_catalog_versions",
+    "columns": [
+      "id",
+      "version",
+      "snapshot",
+      "source_hash",
+      "approved_by",
+      "approved_at",
+      "enabled_at",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_checkout_intents",
+    "columns": [
+      "id",
+      "account_id",
+      "workspace_id",
+      "actor_id",
+      "target_key",
+      "catalog_version",
+      "idempotency_key",
+      "state",
+      "provider_session_id",
+      "checkout_url",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "billing_credit_lots",
+    "columns": [
+      "id",
+      "account_id",
+      "origin_kind",
+      "origin_key",
+      "grant_period",
+      "units",
+      "available",
+      "reserved",
+      "captured",
+      "expired",
+      "revoked",
+      "expires_at",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_feedback",
+    "columns": [
+      "id",
+      "workspace_id",
+      "account_id",
+      "actor_id",
+      "category",
+      "message",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_ledger",
+    "columns": [
+      "id",
+      "account_id",
+      "workspace_id",
+      "operation_id",
+      "lot_id",
+      "event_kind",
+      "source_key",
+      "units",
+      "metadata",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_media_quota_deletions",
+    "columns": [
+      "id",
+      "workspace_id",
+      "reservation_id",
+      "evidence_id",
+      "deleted_bytes",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_media_quota_reservations",
+    "columns": [
+      "id",
+      "workspace_id",
+      "actor_id",
+      "upload_id",
+      "reservation_key",
+      "account_id",
+      "requested_bytes",
+      "actual_bytes",
+      "state",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "billing_occupancy",
+    "columns": [
+      "id",
+      "workspace_id",
+      "account_id",
+      "meter",
+      "used",
+      "reserved",
+      "version"
+    ]
+  },
+  {
+    "name": "billing_operations",
+    "columns": [
+      "id",
+      "account_id",
+      "workspace_id",
+      "actor_id",
+      "action",
+      "idempotency_key",
+      "payload_hash",
+      "state",
+      "quote_id",
+      "units",
+      "evidence_version",
+      "reconciliation_reason",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "billing_pilot_actor_slots",
+    "columns": [
+      "actor_id",
+      "policy_version",
+      "slot_ordinal",
+      "workspace_id",
+      "grant_id",
+      "source_operation_id",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_pilot_allocation_generations",
+    "columns": [
+      "allocation_id",
+      "generation",
+      "workspace_id",
+      "grant_id",
+      "meter",
+      "backing",
+      "opening_header_id",
+      "opening_entry_ordinal",
+      "reservation_id",
+      "birth_operation_id",
+      "state",
+      "quantity",
+      "current_effect_id",
+      "current_storage_effect_id",
+      "row_version",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_pilot_capacity_effects",
+    "columns": [
+      "id",
+      "workspace_id",
+      "grant_id",
+      "allocation_id",
+      "generation",
+      "meter",
+      "producer",
+      "operation_id",
+      "actor_id",
+      "domain_operation",
+      "request_key",
+      "request_digest",
+      "intent_hash",
+      "effect",
+      "previous_resource_version",
+      "current_resource_version",
+      "before_state",
+      "after_state",
+      "units",
+      "audit_id",
+      "evidence_revision",
+      "result_hash",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_pilot_capacity_request_bindings",
+    "columns": [
+      "id",
+      "workspace_id",
+      "actor_id",
+      "domain_operation",
+      "request_key",
+      "request_digest",
+      "state",
+      "grant_id",
+      "allocation_id",
+      "generation",
+      "resource_id",
+      "operation_id",
+      "effect_id",
+      "audit_id",
+      "scrub_audit_id",
+      "created_at",
+      "scrubbed_at"
+    ]
+  },
+  {
+    "name": "billing_pilot_generated_output_allocations",
+    "columns": [
+      "id",
+      "reservation_id",
+      "workspace_id",
+      "grant_id",
+      "job_id",
+      "actor_id",
+      "input_hash",
+      "operation",
+      "requested_bytes",
+      "actual_bytes",
+      "state",
+      "binding_hash",
+      "current_effect_id",
+      "version",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_pilot_generated_output_effects",
+    "columns": [
+      "id",
+      "allocation_id",
+      "reservation_id",
+      "workspace_id",
+      "grant_id",
+      "job_id",
+      "actor_id",
+      "input_hash",
+      "operation",
+      "kind",
+      "before_state",
+      "after_state",
+      "requested_bytes",
+      "actual_bytes",
+      "binding_hash",
+      "object_key",
+      "object_version",
+      "checksum_sha256",
+      "output_effect_id",
+      "no_output_effect_id",
+      "deletion_effect_id",
+      "provider_request_id",
+      "evidence_revision",
+      "job_fence",
+      "previous_effect_id",
+      "previous_version",
+      "audit_id",
+      "result_hash",
+      "created_at",
+      "terminal_receipt_id",
+      "terminal_receipt_hash",
+      "job_claim_token"
+    ]
+  },
+  {
+    "name": "billing_pilot_grants",
+    "columns": [
+      "id",
+      "workspace_id",
+      "policy_version",
+      "policy_hash",
+      "state",
+      "source",
+      "source_operation_id",
+      "issued_by",
+      "created_at",
+      "creation_transaction_id",
+      "revoked_at"
+    ]
+  },
+  {
+    "name": "billing_pilot_opening_entries",
+    "columns": [
+      "header_id",
+      "workspace_id",
+      "grant_id",
+      "meter",
+      "entry_ordinal",
+      "source_kind",
+      "source_id",
+      "source_fingerprint",
+      "resource_kind",
+      "resource_id",
+      "classification",
+      "quantity",
+      "known_lower_bound",
+      "known_used_lower_bound",
+      "known_held_lower_bound",
+      "backing_provenance",
+      "source_version",
+      "backing_hash"
+    ]
+  },
+  {
+    "name": "billing_pilot_opening_headers",
+    "columns": [
+      "id",
+      "grant_id",
+      "workspace_id",
+      "policy_version",
+      "policy_hash",
+      "sequence",
+      "predecessor_id",
+      "cutover_at",
+      "captured_at",
+      "issuer_actor_id",
+      "source_kind",
+      "collector_version",
+      "collector_source_hash",
+      "inventory_hash",
+      "provenance",
+      "audit_id",
+      "creation_transaction_id",
+      "recovery_operation_id"
+    ]
+  },
+  {
+    "name": "billing_pilot_opening_meter_snapshots",
+    "columns": [
+      "header_id",
+      "workspace_id",
+      "grant_id",
+      "header_sequence",
+      "meter",
+      "totals_state",
+      "used",
+      "held",
+      "known_used_lower_bound",
+      "known_held_lower_bound",
+      "reason",
+      "entry_count",
+      "entry_hash",
+      "collector_version",
+      "source_summary_hash"
+    ]
+  },
+  {
+    "name": "billing_pilot_policies",
+    "columns": [
+      "policy_version",
+      "policy_hash",
+      "policy_document",
+      "installed_at"
+    ]
+  },
+  {
+    "name": "billing_pilot_reservation_lines",
+    "columns": [
+      "reservation_id",
+      "workspace_id",
+      "meter",
+      "requested",
+      "committed",
+      "held",
+      "released",
+      "version",
+      "approved_growth",
+      "producer_version",
+      "evidence_revision",
+      "result_hash",
+      "resource_id",
+      "evidence_id"
+    ]
+  },
+  {
+    "name": "billing_pilot_reservations",
+    "columns": [
+      "id",
+      "grant_id",
+      "workspace_id",
+      "producer",
+      "operation_id",
+      "job_or_resource_id",
+      "idempotency_key",
+      "intent_json",
+      "intent_hash",
+      "policy_hash",
+      "state",
+      "version",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "billing_pilot_resource_allocations",
+    "columns": [
+      "id",
+      "workspace_id",
+      "grant_id",
+      "meter",
+      "producer",
+      "resource_kind",
+      "resource_id",
+      "current_generation",
+      "row_version",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_pilot_settlement_evidence",
+    "columns": [
+      "reservation_id",
+      "workspace_id",
+      "evidence_version",
+      "producer",
+      "producer_operation_id",
+      "evidence_revision",
+      "result_hash",
+      "outcome",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_pilot_storage_effects",
+    "columns": [
+      "id",
+      "allocation_id",
+      "generation",
+      "workspace_id",
+      "grant_id",
+      "meter",
+      "producer",
+      "media_id",
+      "actor_id",
+      "kind",
+      "before_state",
+      "after_state",
+      "units",
+      "binding_hash",
+      "object_version",
+      "checksum_sha256",
+      "predecessor_id",
+      "previous_version",
+      "source_effect_id",
+      "audit_id",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_pilot_usage",
+    "columns": [
+      "grant_id",
+      "workspace_id",
+      "meter",
+      "meter_kind",
+      "meter_limit",
+      "used",
+      "held",
+      "version",
+      "updated_at",
+      "totals_state",
+      "known_used_lower_bound",
+      "known_held_lower_bound",
+      "unavailable_reason",
+      "opening_header_id",
+      "opening_meter_sequence",
+      "creation_transaction_id"
+    ]
+  },
+  {
+    "name": "billing_provider_inbox",
+    "columns": [
+      "id",
+      "provider",
+      "provider_event_id",
+      "payload_hash",
+      "event_type",
+      "payload",
+      "received_at",
+      "processed_at",
+      "attempts"
+    ]
+  },
+  {
+    "name": "billing_provider_outbox",
+    "columns": [
+      "id",
+      "account_id",
+      "kind",
+      "effect_key",
+      "payload",
+      "state",
+      "attempts",
+      "lease_token",
+      "lease_until",
+      "available_at",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_provider_reconciliation_leases",
+    "columns": [
+      "provider",
+      "resource_id",
+      "lease_token",
+      "lease_until"
+    ]
+  },
+  {
+    "name": "billing_purchase_effects",
+    "columns": [
+      "id",
+      "operation_id",
+      "request_id",
+      "initiator_user_id",
+      "kind",
+      "amount_minor",
+      "expected_version",
+      "supplier_evidence_id",
+      "supplier_evidence_revision",
+      "supplier_evidence_hash",
+      "state",
+      "provider_effect_id",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_purchase_payments",
+    "columns": [
+      "id",
+      "operation_id",
+      "workspace_id",
+      "initiator_user_id",
+      "order_id",
+      "amount_minor",
+      "currency",
+      "state",
+      "paid_minor",
+      "authorized_minor",
+      "authorization_expires_at",
+      "refunded_minor",
+      "pending_refund_minor",
+      "evidence_version",
+      "provider",
+      "provider_payment_id",
+      "checkout_url",
+      "checkout_session_id",
+      "checkout_intent_key",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "billing_quotes",
+    "columns": [
+      "id",
+      "account_id",
+      "workspace_id",
+      "link_id",
+      "actor_id",
+      "action",
+      "input_hash",
+      "catalog_version",
+      "units",
+      "expires_at",
+      "accepted_operation_id",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_referral_attributions",
+    "columns": [
+      "id",
+      "code_id",
+      "referrer_actor_id",
+      "referred_customer_id",
+      "attributed_at",
+      "qualifies_until",
+      "service_start",
+      "service_end",
+      "state",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_referral_codes",
+    "columns": [
+      "id",
+      "referrer_actor_id",
+      "code_hash",
+      "state",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_referral_commissions",
+    "columns": [
+      "id",
+      "attribution_id",
+      "provider_invoice_id",
+      "invoice_line_id",
+      "currency",
+      "net_minor",
+      "commission_minor",
+      "reversed_minor",
+      "rate_basis_points",
+      "source_hash",
+      "state",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_resource_allocations",
+    "columns": [
+      "id",
+      "domain",
+      "resource_id",
+      "workspace_id",
+      "account_id",
+      "funding_link_id",
+      "meter",
+      "state",
+      "units",
+      "version",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "billing_subscription_grant_schedules",
+    "columns": [
+      "id",
+      "subscription_id",
+      "account_id",
+      "provider_invoice_id",
+      "period_start",
+      "period_end",
+      "grant_start",
+      "units",
+      "expires_at",
+      "source_hash",
+      "state",
+      "created_at"
+    ]
+  },
+  {
+    "name": "billing_subscriptions",
+    "columns": [
+      "id",
+      "account_id",
+      "provider",
+      "provider_customer_id",
+      "provider_subscription_id",
+      "status",
+      "catalog_version",
+      "plan_key",
+      "paid_period_start",
+      "paid_period_end",
+      "cancel_at_end",
+      "provider_revision",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "billing_usage_buckets",
+    "columns": [
+      "id",
+      "scope_kind",
+      "scope_id",
+      "meter",
+      "period_start",
+      "period_end",
+      "cap",
+      "used",
+      "reserved"
+    ]
+  },
+  {
+    "name": "billing_workspace_links",
+    "columns": [
+      "id",
+      "account_id",
+      "workspace_id",
+      "ownership_version",
+      "state",
+      "created_at"
+    ]
+  },
+  {
+    "name": "brand_command_receipts",
+    "columns": [
+      "id",
+      "workspace_id",
+      "actor_id",
+      "idempotency_key",
+      "operation",
+      "payload_hash",
+      "response",
+      "created_at"
+    ]
+  },
+  {
+    "name": "brand_media_links",
+    "columns": [
+      "id",
+      "workspace_id",
+      "profile_id",
+      "asset_id",
+      "asset_version",
+      "usage",
+      "product_id",
+      "ordinal",
+      "created_at"
+    ]
+  },
+  {
+    "name": "brand_products",
+    "columns": [
+      "id",
+      "workspace_id",
+      "profile_id",
+      "name",
+      "description",
+      "price_display",
+      "archived_at",
+      "revision",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "brand_profiles",
+    "columns": [
+      "id",
+      "workspace_id",
+      "revision",
+      "website",
+      "fields",
+      "selling_mode",
+      "service_description",
+      "pronunciation",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "brand_promotions",
+    "columns": [
+      "workspace_id",
+      "profile_id",
+      "text",
+      "last_day",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "brand_refresh_jobs",
+    "columns": [
+      "id",
+      "workspace_id",
+      "profile_id",
+      "initiated_by",
+      "website_snapshot",
+      "base_knowledge_revision",
+      "job_revision",
+      "status",
+      "suggestions",
+      "adapter_version",
+      "attempt_count",
+      "lease_expires_at",
+      "claim_token",
+      "error_code",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "brand_rules",
+    "columns": [
+      "id",
+      "workspace_id",
+      "profile_id",
+      "kind",
+      "text",
+      "normalized_text",
+      "ordinal",
+      "created_at"
+    ]
+  },
+  {
+    "name": "chat_conversations",
+    "columns": [
+      "id",
+      "owner_id",
+      "workspace",
+      "title",
+      "messages",
+      "pending",
+      "version",
+      "active_token",
+      "active_until",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "creative_annotation_heads",
+    "columns": [
+      "workspace_id",
+      "variant_id",
+      "revision_id",
+      "version",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "creative_annotation_revisions",
+    "columns": [
+      "id",
+      "workspace_id",
+      "variant_id",
+      "revision",
+      "caption",
+      "feedback",
+      "edited_by",
+      "created_at"
+    ]
+  },
+  {
+    "name": "creative_brand_preparations",
+    "columns": [
+      "id",
+      "workspace_id",
+      "actor_id",
+      "idempotency_key",
+      "request_hash",
+      "operation",
+      "input_snapshot",
+      "input_hash",
+      "capability_version",
+      "status",
+      "expires_at",
+      "error_code",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "creative_creatives",
+    "columns": [
+      "id",
+      "workspace_id",
+      "created_by",
+      "updated_by",
+      "title",
+      "format_key",
+      "mode_key",
+      "origin",
+      "version",
+      "archived_at",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "creative_distribution_retentions",
+    "columns": [
+      "workspace_id",
+      "placement_id",
+      "placement_revision",
+      "media_id",
+      "creative_version_id",
+      "media_version",
+      "source_job_id",
+      "execution_approval_id",
+      "source_revision",
+      "disclosure_policy_revision",
+      "mandatory_disclosures",
+      "object_key",
+      "object_version",
+      "checksum_sha256",
+      "byte_size",
+      "content_type",
+      "created_at",
+      "released_at"
+    ]
+  },
+  {
+    "name": "creative_generation_receipts",
+    "columns": [
+      "id",
+      "workspace_id",
+      "job_id",
+      "receipt_type",
+      "attempt_key",
+      "claim_fence",
+      "claim_token",
+      "receipt_sequence",
+      "provider_key",
+      "provider_client_ref",
+      "provider_external_id",
+      "object_key",
+      "object_version",
+      "provider_request_id",
+      "payload",
+      "receipt_hash",
+      "created_at"
+    ]
+  },
+  {
+    "name": "creative_job_events",
+    "columns": [
+      "id",
+      "workspace_id",
+      "job_id",
+      "event_type",
+      "metadata",
+      "created_at"
+    ]
+  },
+  {
+    "name": "creative_jobs",
+    "columns": [
+      "id",
+      "workspace_id",
+      "actor_id",
+      "quote_id",
+      "operation",
+      "input_snapshot",
+      "input_hash",
+      "idempotency_key",
+      "request_hash",
+      "execution_state",
+      "settlement_state",
+      "provider_key",
+      "provider_client_ref",
+      "provider_external_id",
+      "reservation_id",
+      "reserve_intent_at",
+      "output_quota_reservation_id",
+      "output_quota_key",
+      "output_quota_bytes",
+      "output_quota_state",
+      "output_quota_intent_at",
+      "cancellation_requested_at",
+      "error_code",
+      "error_detail",
+      "result_manifest",
+      "materialization_intents",
+      "lease_token",
+      "lease_until",
+      "attempts",
+      "next_attempt_at",
+      "deadline_at",
+      "version",
+      "created_at",
+      "updated_at",
+      "claim_fence"
+    ]
+  },
+  {
+    "name": "creative_media",
+    "columns": [
+      "id",
+      "workspace_id",
+      "created_by",
+      "object_key",
+      "storage_version",
+      "source_job_id",
+      "upload_token_hash",
+      "multipart_upload_id",
+      "multipart_state",
+      "part_size",
+      "expected_parts",
+      "reservation_id",
+      "context",
+      "original_name",
+      "declared_bytes",
+      "byte_size",
+      "mime",
+      "checksum_sha256",
+      "width",
+      "height",
+      "duration_ms",
+      "status",
+      "upload_state",
+      "quota_state",
+      "recovery_lease_token",
+      "recovery_lease_until",
+      "recovery_fence",
+      "expires_at",
+      "version",
+      "created_at",
+      "updated_at",
+      "quota_ledger_family"
+    ]
+  },
+  {
+    "name": "creative_media_effects",
+    "columns": [
+      "id",
+      "workspace_id",
+      "media_id",
+      "actor_id",
+      "effect_kind",
+      "reservation_key",
+      "object_key",
+      "multipart_upload_id",
+      "object_version",
+      "provider_request_id",
+      "command_binding_sha256",
+      "outcome",
+      "recovery_lease_token",
+      "recovery_lease_until",
+      "recovery_fence",
+      "created_at",
+      "updated_at",
+      "confirmed_at"
+    ]
+  },
+  {
+    "name": "creative_outbox",
+    "columns": [
+      "id",
+      "workspace_id",
+      "job_id",
+      "kind",
+      "operation_key",
+      "payload",
+      "status",
+      "lease_token",
+      "lease_until",
+      "attempts",
+      "next_attempt_at",
+      "last_error_code",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "creative_personas",
+    "columns": [
+      "id",
+      "workspace_id",
+      "created_by",
+      "name",
+      "attributes",
+      "base_media_id",
+      "base_media_version",
+      "base_reviewed_at",
+      "training_artifact",
+      "training_job_id",
+      "training_status",
+      "version",
+      "archived_at",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "creative_provider_inbox",
+    "columns": [
+      "id",
+      "provider_key",
+      "event_id",
+      "workspace_id",
+      "job_id",
+      "event_type",
+      "occurred_at",
+      "payload",
+      "received_at"
+    ]
+  },
+  {
+    "name": "creative_quotes",
+    "columns": [
+      "id",
+      "workspace_id",
+      "actor_id",
+      "operation",
+      "input_snapshot",
+      "input_hash",
+      "billing_quote_id",
+      "price",
+      "capability_version",
+      "expires_at",
+      "approved_at",
+      "consumed_by_job_id",
+      "created_at",
+      "brand_preparation_id"
+    ]
+  },
+  {
+    "name": "creative_scripts",
+    "columns": [
+      "id",
+      "workspace_id",
+      "creative_id",
+      "revision",
+      "language",
+      "body",
+      "created_by",
+      "created_at"
+    ]
+  },
+  {
+    "name": "creative_set_members",
+    "columns": [
+      "workspace_id",
+      "set_id",
+      "media_id",
+      "media_version",
+      "position",
+      "created_at"
+    ]
+  },
+  {
+    "name": "creative_sets",
+    "columns": [
+      "id",
+      "workspace_id",
+      "created_by",
+      "name",
+      "media_type",
+      "version",
+      "archived_at",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "creative_variants",
+    "columns": [
+      "id",
+      "workspace_id",
+      "creative_id",
+      "parent_variant_id",
+      "script_revision_id",
+      "created_by",
+      "lifecycle",
+      "draft_input",
+      "draft_input_hash",
+      "submitted_input",
+      "input_hash",
+      "result_manifest",
+      "version",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "dataset_budget",
+    "columns": [
+      "workspace_id",
+      "calls",
+      "call_limit"
+    ]
+  },
+  {
+    "name": "dataset_decisions",
+    "columns": [
+      "id",
+      "workspace_id",
+      "subject_id",
+      "revision_id",
+      "actor_id",
+      "action",
+      "reason",
+      "created_at"
+    ]
+  },
+  {
+    "name": "dataset_duplicates",
+    "columns": [
+      "id",
+      "workspace_id",
+      "left_id",
+      "right_id",
+      "state",
+      "reason",
+      "created_at"
+    ]
+  },
+  {
+    "name": "dataset_embeddings",
+    "columns": [
+      "workspace_id",
+      "revision_id",
+      "model",
+      "content_hash",
+      "vector",
+      "created_at"
+    ]
+  },
+  {
+    "name": "dataset_evidence",
+    "columns": [
+      "id",
+      "workspace_id",
+      "post_id",
+      "recording_id",
+      "generation",
+      "occurrence_key",
+      "frames",
+      "metrics",
+      "observed_at",
+      "created_at"
+    ]
+  },
+  {
+    "name": "dataset_exports",
+    "columns": [
+      "id",
+      "workspace_id",
+      "requester_id",
+      "format",
+      "filters",
+      "epoch",
+      "status",
+      "items",
+      "object_key",
+      "created_at",
+      "expires_at"
+    ]
+  },
+  {
+    "name": "dataset_idempotency",
+    "columns": [
+      "workspace_id",
+      "actor_id",
+      "operation",
+      "key",
+      "digest",
+      "response",
+      "created_at"
+    ]
+  },
+  {
+    "name": "dataset_jobs",
+    "columns": [
+      "id",
+      "workspace_id",
+      "recording_id",
+      "subject_id",
+      "stage",
+      "generation",
+      "manifest",
+      "payload",
+      "status",
+      "attempt",
+      "available_at",
+      "lease_token",
+      "lease_expires_at",
+      "result",
+      "error",
+      "created_at"
+    ]
+  },
+  {
+    "name": "dataset_memberships",
+    "columns": [
+      "workspace_id",
+      "user_id",
+      "role",
+      "enabled",
+      "version"
+    ]
+  },
+  {
+    "name": "dataset_posts",
+    "columns": [
+      "id",
+      "workspace_id",
+      "current_revision_id",
+      "canonical_id",
+      "suspended",
+      "deleted_at",
+      "created_at"
+    ]
+  },
+  {
+    "name": "dataset_pricing_validation",
+    "columns": [
+      "policy",
+      "status",
+      "checked_at",
+      "valid_until",
+      "next_attempt_at",
+      "fingerprint",
+      "evidence",
+      "last_error",
+      "lease_token",
+      "lease_until"
+    ]
+  },
+  {
+    "name": "dataset_recordings",
+    "columns": [
+      "id",
+      "workspace_id",
+      "uploader_id",
+      "filename",
+      "media_type",
+      "bytes",
+      "captured_at",
+      "object_key",
+      "sha256",
+      "upload_state",
+      "metadata",
+      "frames",
+      "declaration",
+      "permissions",
+      "permission_version",
+      "generation",
+      "cancelled",
+      "deleted_at",
+      "created_at"
+    ]
+  },
+  {
+    "name": "dataset_revisions",
+    "columns": [
+      "id",
+      "workspace_id",
+      "post_id",
+      "observed",
+      "patterns",
+      "model_versions",
+      "state",
+      "created_by",
+      "created_at"
+    ]
+  },
+  {
+    "name": "dataset_spending",
+    "columns": [
+      "workspace_id",
+      "limit_microusd",
+      "committed_microusd",
+      "created_at"
+    ]
+  },
+  {
+    "name": "dataset_spending_requests",
+    "columns": [
+      "id",
+      "workspace_id",
+      "reserved_microusd",
+      "charged_microusd",
+      "created_at"
+    ]
+  },
+  {
+    "name": "dataset_workspaces",
+    "columns": [
+      "id",
+      "name",
+      "enabled",
+      "epoch",
+      "created_at"
+    ]
+  },
+  {
+    "name": "identity_audit_events",
+    "columns": [
+      "id",
+      "workspace_id",
+      "actor_user_id",
+      "actor_kind",
+      "action",
+      "target_type",
+      "target_id",
+      "metadata",
+      "created_at"
+    ]
+  },
+  {
+    "name": "identity_dataset_bindings",
+    "columns": [
+      "workspace_id",
+      "dataset_workspace_id",
+      "enabled",
+      "version",
+      "approved_by",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "identity_invitation_attempts",
+    "columns": [
+      "id",
+      "workspace_id",
+      "invitation_id",
+      "sequence",
+      "status",
+      "requested_by",
+      "lease_token",
+      "lease_expires_at",
+      "provider_invitation_id",
+      "outcome_code",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "identity_invitations",
+    "columns": [
+      "id",
+      "workspace_id",
+      "email",
+      "created_by",
+      "key_id",
+      "nonce",
+      "token_hash",
+      "status",
+      "created_at",
+      "expires_at",
+      "accepted_by",
+      "accepted_at",
+      "revoked_at",
+      "attempt_sequence",
+      "delivery_status"
+    ]
+  },
+  {
+    "name": "identity_member_preferences",
+    "columns": [
+      "id",
+      "workspace_id",
+      "user_id",
+      "ready_to_review",
+      "daily_digest",
+      "urgent_decisions",
+      "unfinished_work",
+      "usage_cap",
+      "social_accounts",
+      "version",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "identity_memberships",
+    "columns": [
+      "id",
+      "workspace_id",
+      "user_id",
+      "joined_at"
+    ]
+  },
+  {
+    "name": "identity_operations",
+    "columns": [
+      "id",
+      "actor_user_id",
+      "operation_id",
+      "payload_hash",
+      "result_workspace_id",
+      "created_at",
+      "purpose"
+    ]
+  },
+  {
+    "name": "identity_preferences",
+    "columns": [
+      "user_id",
+      "selected_workspace_id",
+      "timezone",
+      "region",
+      "version",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "identity_workspace_preferences",
+    "columns": [
+      "workspace_id",
+      "language",
+      "notification_email_enabled",
+      "failed_posts",
+      "disclosure_review",
+      "version",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "identity_workspaces",
+    "columns": [
+      "id",
+      "name",
+      "owner_user_id",
+      "created_at",
+      "updated_at",
+      "version"
+    ]
+  },
+  {
+    "name": "intelligence_audiences",
+    "columns": [
+      "workspace_id",
+      "id",
+      "client_row_key",
+      "name",
+      "normalized_name",
+      "description",
+      "position",
+      "version",
+      "created_at",
+      "updated_at",
+      "archived_at"
+    ]
+  },
+  {
+    "name": "intelligence_batch_observations",
+    "columns": [
+      "workspace_id",
+      "batch_id",
+      "evidence_id",
+      "revision",
+      "target_type",
+      "target_id",
+      "competitor_id",
+      "target_version",
+      "captured_at"
+    ]
+  },
+  {
+    "name": "intelligence_competitors",
+    "columns": [
+      "workspace_id",
+      "id",
+      "name",
+      "normalized_website",
+      "description",
+      "meta_page_id",
+      "version",
+      "created_at",
+      "updated_at",
+      "archived_at"
+    ]
+  },
+  {
+    "name": "intelligence_evidence",
+    "columns": [
+      "workspace_id",
+      "id",
+      "kind",
+      "origin",
+      "provider",
+      "provider_version",
+      "external_id",
+      "identity_digest",
+      "current_revision",
+      "version",
+      "redacted_at",
+      "created_at"
+    ]
+  },
+  {
+    "name": "intelligence_evidence_revisions",
+    "columns": [
+      "workspace_id",
+      "evidence_id",
+      "revision",
+      "excerpt",
+      "payload",
+      "reference_url",
+      "observed_at",
+      "captured_at",
+      "origin",
+      "provider",
+      "provider_version",
+      "external_id",
+      "dedupe_digest",
+      "source_class"
+    ]
+  },
+  {
+    "name": "intelligence_insight_sources",
+    "columns": [
+      "workspace_id",
+      "insight_id",
+      "evidence_id",
+      "revision"
+    ]
+  },
+  {
+    "name": "intelligence_insights",
+    "columns": [
+      "workspace_id",
+      "id",
+      "kind",
+      "title",
+      "body",
+      "derivation",
+      "status",
+      "provider_metadata",
+      "version",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "intelligence_invalidation_outbox",
+    "columns": [
+      "id",
+      "workspace_id",
+      "generation",
+      "event_type",
+      "evidence_id",
+      "insight_id",
+      "destination",
+      "acknowledged_at",
+      "consumer_receipt_id",
+      "consumer_generation",
+      "attempts",
+      "safe_error",
+      "created_at"
+    ]
+  },
+  {
+    "name": "intelligence_mutation_receipts",
+    "columns": [
+      "workspace_id",
+      "actor_id",
+      "operation",
+      "key",
+      "input_digest",
+      "state",
+      "result",
+      "expires_at",
+      "created_at"
+    ]
+  },
+  {
+    "name": "intelligence_pilot_research_operations",
+    "columns": [
+      "creation_transaction_id",
+      "workspace_id",
+      "job_id",
+      "reservation_id",
+      "grant_id",
+      "protocol",
+      "policy_hash",
+      "intent_hash",
+      "plan_hash",
+      "planned_count",
+      "semantic_scope_hash",
+      "scope_key_id",
+      "producer_version",
+      "reconciliation_epoch",
+      "reconciliation_token",
+      "reconciliation_lease_until",
+      "cancel_requested_at",
+      "final_revision_id",
+      "created_at"
+    ]
+  },
+  {
+    "name": "intelligence_receipt_sources",
+    "columns": [
+      "workspace_id",
+      "actor_id",
+      "operation",
+      "key",
+      "evidence_id",
+      "insight_id"
+    ]
+  },
+  {
+    "name": "intelligence_research_aggregates",
+    "columns": [
+      "workspace_id",
+      "job_id",
+      "revision_id",
+      "producer_version",
+      "reconciliation_epoch",
+      "decision",
+      "result_hash",
+      "sealed_at"
+    ]
+  },
+  {
+    "name": "intelligence_research_authorizations",
+    "columns": [
+      "creation_transaction_id",
+      "workspace_id",
+      "job_id",
+      "child_ordinal",
+      "dispatch_id",
+      "attempt",
+      "execution_fence",
+      "execution_lease_until",
+      "authorized_at",
+      "request_digest",
+      "producer_version"
+    ]
+  },
+  {
+    "name": "intelligence_research_batches",
+    "columns": [
+      "workspace_id",
+      "id",
+      "job_id",
+      "outcome",
+      "received_at",
+      "returned_count",
+      "inserted_count",
+      "incomplete_reason"
+    ]
+  },
+  {
+    "name": "intelligence_research_children",
+    "columns": [
+      "workspace_id",
+      "job_id",
+      "child_ordinal",
+      "provider",
+      "adapter_protocol",
+      "target_kind",
+      "competitor_id",
+      "target_version",
+      "query_digest",
+      "digest_key_id",
+      "request_digest"
+    ]
+  },
+  {
+    "name": "intelligence_research_deliveries",
+    "columns": [
+      "creation_transaction_id",
+      "workspace_id",
+      "job_id",
+      "child_ordinal",
+      "batch_id",
+      "evidence_id",
+      "revision",
+      "target_type",
+      "target_id",
+      "target_version",
+      "delivery_id",
+      "usability_protocol",
+      "producer_version",
+      "delivered_at"
+    ]
+  },
+  {
+    "name": "intelligence_research_finalities",
+    "columns": [
+      "workspace_id",
+      "job_id",
+      "child_ordinal",
+      "terminal_id",
+      "terminal_kind",
+      "dispatch_id",
+      "reason_code",
+      "adapter_protocol",
+      "producer_version",
+      "reconciliation_epoch",
+      "outcome_hash",
+      "recorded_at"
+    ]
+  },
+  {
+    "name": "intelligence_research_job_inputs",
+    "columns": [
+      "workspace_id",
+      "job_id",
+      "position",
+      "target_type",
+      "competitor_id",
+      "target_version",
+      "source_evidence_id",
+      "source_revision"
+    ]
+  },
+  {
+    "name": "intelligence_research_jobs",
+    "columns": [
+      "workspace_id",
+      "id",
+      "requested_by",
+      "type",
+      "scope_hash",
+      "input_refs",
+      "provider",
+      "config_revision",
+      "state",
+      "attempt",
+      "fencing_token",
+      "lease_until",
+      "queued_at",
+      "started_at",
+      "finished_at",
+      "safe_reason",
+      "provider_request_id",
+      "generation",
+      "billing_state",
+      "billing_reference",
+      "accounting_protocol"
+    ]
+  },
+  {
+    "name": "intelligence_research_request_bindings",
+    "columns": [
+      "workspace_id",
+      "actor_id",
+      "request_key_digest",
+      "digest_key_id",
+      "command_digest",
+      "job_id",
+      "state",
+      "created_at"
+    ]
+  },
+  {
+    "name": "intelligence_workspace_state",
+    "columns": [
+      "workspace_id",
+      "generation",
+      "audience_set_version",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "performance_attribution_consent",
+    "columns": [
+      "workspace_id",
+      "enabled",
+      "generation",
+      "changed_by",
+      "changed_at",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "performance_attribution_heads",
+    "columns": [
+      "workspace_id",
+      "source_id",
+      "source_event_id",
+      "result_id",
+      "calculation_version",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "performance_attribution_jobs",
+    "columns": [
+      "id",
+      "workspace_id",
+      "namespace_id",
+      "initiator_user_id",
+      "token_hash",
+      "source_id",
+      "source_event_id",
+      "state",
+      "attempts",
+      "fence",
+      "lease_until",
+      "next_attempt_at"
+    ]
+  },
+  {
+    "name": "performance_attribution_results",
+    "columns": [
+      "id",
+      "workspace_id",
+      "source_id",
+      "source_event_id",
+      "conversion_revision_id",
+      "model_version",
+      "calculation_version",
+      "history_epoch",
+      "consent_generation",
+      "input_hash",
+      "touchpoint_id",
+      "state",
+      "calculated_at",
+      "created_at"
+    ]
+  },
+  {
+    "name": "performance_consent_jobs",
+    "columns": [
+      "workspace_id",
+      "generation",
+      "job_kind",
+      "status",
+      "attempts",
+      "fence",
+      "next_attempt_at",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "performance_conversion_adjustments",
+    "columns": [
+      "id",
+      "workspace_id",
+      "source_id",
+      "source_event_id",
+      "conversion_source_event_id",
+      "revision",
+      "payload_hash",
+      "conversion_revision_id",
+      "amount_minor",
+      "currency",
+      "reason",
+      "created_at"
+    ]
+  },
+  {
+    "name": "performance_conversion_heads",
+    "columns": [
+      "workspace_id",
+      "source_id",
+      "source_event_id",
+      "revision_id",
+      "revision",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "performance_conversion_revisions",
+    "columns": [
+      "id",
+      "workspace_id",
+      "source_id",
+      "source_event_id",
+      "revision",
+      "payload_hash",
+      "conversion_type",
+      "occurred_at",
+      "token_hash",
+      "token_namespace_id",
+      "amount_minor",
+      "currency",
+      "created_at"
+    ]
+  },
+  {
+    "name": "performance_coverage_segments",
+    "columns": [
+      "id",
+      "workspace_id",
+      "source_id",
+      "metric",
+      "definition_version",
+      "dimensions_hash",
+      "interval_start",
+      "interval_end",
+      "revision_epoch",
+      "verified_at",
+      "complete",
+      "baseline_available",
+      "created_at",
+      "configuration_revision",
+      "sync_run_id"
+    ]
+  },
+  {
+    "name": "performance_decisions",
+    "columns": [
+      "id",
+      "workspace_id",
+      "learning_id",
+      "state",
+      "version",
+      "actor_id",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "performance_handoff_outbox",
+    "columns": [
+      "id",
+      "workspace_id",
+      "decision_id",
+      "request_key",
+      "payload",
+      "evidence_hash",
+      "status",
+      "authorization_version",
+      "acknowledgment_id",
+      "attempts",
+      "lease_until",
+      "sanitized_error",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "performance_history_coverage",
+    "columns": [
+      "workspace_id",
+      "namespace_id",
+      "token_hash",
+      "interval_start",
+      "interval_end",
+      "closed_through",
+      "complete",
+      "purged_gap",
+      "verified_at",
+      "epoch"
+    ]
+  },
+  {
+    "name": "performance_learnings",
+    "columns": [
+      "id",
+      "workspace_id",
+      "canonical_query",
+      "policy_version",
+      "evidence_revision_ids",
+      "evidence_hash",
+      "numerator",
+      "denominator",
+      "status",
+      "computed_at",
+      "evidence_epoch",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "performance_metric_heads",
+    "columns": [
+      "workspace_id",
+      "source_id",
+      "logical_key",
+      "revision_id",
+      "revision_order",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "performance_metric_revisions",
+    "columns": [
+      "id",
+      "workspace_id",
+      "source_id",
+      "logical_key",
+      "revision_key",
+      "revision_order",
+      "payload_hash",
+      "metric",
+      "definition_version",
+      "interval_start",
+      "interval_end",
+      "observation_kind",
+      "counter_epoch",
+      "value",
+      "amount_minor",
+      "currency",
+      "dimensions",
+      "provider_as_of",
+      "received_at",
+      "created_at",
+      "configuration_revision",
+      "sync_run_id"
+    ]
+  },
+  {
+    "name": "performance_metrics_configuration_receipts",
+    "columns": [
+      "workspace_id",
+      "actor_id",
+      "request_key",
+      "command_hash",
+      "source_id",
+      "result",
+      "created_at",
+      "expires_at"
+    ]
+  },
+  {
+    "name": "performance_metrics_configurations",
+    "columns": [
+      "workspace_id",
+      "source_id",
+      "revision",
+      "state",
+      "provider",
+      "upstream_kind",
+      "upstream_account_id",
+      "external_account_id",
+      "upstream_binding_revision",
+      "protocol",
+      "definition_version",
+      "metadata",
+      "api_version",
+      "reporting_time_zone",
+      "configured_by",
+      "created_at"
+    ]
+  },
+  {
+    "name": "performance_request_keys",
+    "columns": [
+      "workspace_id",
+      "actor_id",
+      "operation",
+      "idempotency_key",
+      "payload_hash",
+      "result",
+      "status",
+      "expires_at",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "performance_retention_jobs",
+    "columns": [
+      "id",
+      "workspace_id",
+      "initiator_user_id",
+      "run_date",
+      "status",
+      "attempts",
+      "fence",
+      "lease_until",
+      "next_attempt_at",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "performance_source_import_nonces",
+    "columns": [
+      "workspace_id",
+      "source_id",
+      "nonce",
+      "operation",
+      "request_hash",
+      "idempotency_key",
+      "created_at"
+    ]
+  },
+  {
+    "name": "performance_sources",
+    "columns": [
+      "id",
+      "workspace_id",
+      "source_key",
+      "provider",
+      "upstream_account_id",
+      "token_namespace_id",
+      "fetch_generation",
+      "state",
+      "metric_definition_version",
+      "capabilities",
+      "created_at",
+      "updated_at",
+      "metrics_configuration_version",
+      "current_metrics_configuration_revision"
+    ]
+  },
+  {
+    "name": "performance_sync_coverage_staging",
+    "columns": [
+      "workspace_id",
+      "run_id",
+      "source_id",
+      "metric",
+      "definition_version",
+      "dimensions_hash",
+      "interval_start",
+      "interval_end",
+      "complete",
+      "baseline_available",
+      "verified_at",
+      "received_at",
+      "configuration_revision"
+    ]
+  },
+  {
+    "name": "performance_sync_runs",
+    "columns": [
+      "id",
+      "workspace_id",
+      "source_id",
+      "request_key",
+      "initiator_user_id",
+      "range_start",
+      "range_end",
+      "status",
+      "attempt",
+      "lease_fence",
+      "fetch_generation",
+      "lease_until",
+      "next_attempt_at",
+      "cursor",
+      "sanitized_error",
+      "created_at",
+      "updated_at",
+      "configuration_revision",
+      "upstream_binding_revision"
+    ]
+  },
+  {
+    "name": "performance_token_history_epochs",
+    "columns": [
+      "workspace_id",
+      "namespace_id",
+      "token_hash",
+      "epoch",
+      "consent_generation",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "performance_touchpoints",
+    "columns": [
+      "id",
+      "workspace_id",
+      "source_id",
+      "source_event_id",
+      "revision",
+      "payload_hash",
+      "namespace_id",
+      "token_hash",
+      "placement_id",
+      "clicked_at",
+      "consent_generation",
+      "expires_at",
+      "created_at"
+    ]
+  },
+  {
+    "name": "planning_angles",
+    "columns": [
+      "id",
+      "workspace_id",
+      "audience_id",
+      "version",
+      "name",
+      "description",
+      "normalized_name",
+      "provenance",
+      "request_id",
+      "archived_at",
+      "created_at",
+      "updated_at",
+      "created_by"
+    ]
+  },
+  {
+    "name": "planning_billing_settlement_outbox",
+    "columns": [
+      "id",
+      "workspace_id",
+      "request_id",
+      "attempt_id",
+      "reservation_id",
+      "action",
+      "delivery_reference",
+      "units",
+      "reason",
+      "idempotency_key",
+      "state",
+      "lease_token",
+      "lease_expires_at",
+      "attempts",
+      "created_at",
+      "updated_at",
+      "completed_at"
+    ]
+  },
+  {
+    "name": "planning_brief_events",
+    "columns": [
+      "id",
+      "workspace_id",
+      "brief_id",
+      "kind",
+      "actor_id",
+      "campaign_version",
+      "created_at"
+    ]
+  },
+  {
+    "name": "planning_briefs",
+    "columns": [
+      "id",
+      "workspace_id",
+      "campaign_id",
+      "revision",
+      "source_campaign_version",
+      "schema_version",
+      "snapshot",
+      "created_by",
+      "created_at",
+      "brand_snapshot",
+      "brand_snapshot_hash",
+      "brand_knowledge_revision"
+    ]
+  },
+  {
+    "name": "planning_campaign_accounts",
+    "columns": [
+      "workspace_id",
+      "campaign_id",
+      "kind",
+      "account_id",
+      "source_version"
+    ]
+  },
+  {
+    "name": "planning_campaign_angles",
+    "columns": [
+      "workspace_id",
+      "campaign_id",
+      "angle_id",
+      "position"
+    ]
+  },
+  {
+    "name": "planning_campaigns",
+    "columns": [
+      "id",
+      "workspace_id",
+      "version",
+      "audience_id",
+      "objective_text",
+      "objective_version",
+      "audience_snapshot",
+      "channel",
+      "format",
+      "pace",
+      "spoken_captions",
+      "current_step",
+      "state",
+      "review_brief_id",
+      "archived_at",
+      "created_at",
+      "updated_at",
+      "created_by"
+    ]
+  },
+  {
+    "name": "planning_idempotency",
+    "columns": [
+      "id",
+      "workspace_id",
+      "actor_id",
+      "operation",
+      "key",
+      "input_hash",
+      "result",
+      "created_at",
+      "expires_at"
+    ]
+  },
+  {
+    "name": "planning_message_media",
+    "columns": [
+      "workspace_id",
+      "message_id",
+      "media_id",
+      "position"
+    ]
+  },
+  {
+    "name": "planning_messages",
+    "columns": [
+      "id",
+      "workspace_id",
+      "thread_id",
+      "sequence",
+      "role",
+      "text",
+      "intent",
+      "request_id",
+      "reply_to_message_id",
+      "created_by",
+      "created_at"
+    ]
+  },
+  {
+    "name": "planning_objectives",
+    "columns": [
+      "id",
+      "workspace_id",
+      "version",
+      "text",
+      "created_at",
+      "updated_at",
+      "created_by"
+    ]
+  },
+  {
+    "name": "planning_preferences",
+    "columns": [
+      "id",
+      "workspace_id",
+      "version",
+      "people",
+      "business_name",
+      "influencers",
+      "caption_style",
+      "text_styles",
+      "tiktok_ai_label",
+      "warmed_ad_label",
+      "created_at",
+      "updated_at",
+      "created_by"
+    ]
+  },
+  {
+    "name": "planning_proposals",
+    "columns": [
+      "id",
+      "workspace_id",
+      "version",
+      "thread_id",
+      "request_id",
+      "message_id",
+      "draft_payload",
+      "schema_version",
+      "state",
+      "accepted_campaign_id",
+      "created_at",
+      "updated_at",
+      "created_by"
+    ]
+  },
+  {
+    "name": "planning_recommendation_receipts",
+    "columns": [
+      "id",
+      "workspace_id",
+      "request_key",
+      "input_hash",
+      "recommendation_id",
+      "source_version",
+      "campaign_id",
+      "created_at"
+    ]
+  },
+  {
+    "name": "planning_relay_policies",
+    "columns": [
+      "workspace_id",
+      "place",
+      "enabled",
+      "daily_limit",
+      "version",
+      "updated_at",
+      "updated_by"
+    ]
+  },
+  {
+    "name": "planning_request_attempts",
+    "columns": [
+      "id",
+      "workspace_id",
+      "request_id",
+      "ordinal",
+      "lease_token",
+      "phase",
+      "dispatch_marked_at",
+      "completed_at",
+      "remote_operation_id",
+      "safe_evidence",
+      "billing_reservation_id",
+      "settlement_state",
+      "delivery_reference",
+      "billable_units",
+      "validated_output",
+      "started_at",
+      "ended_at",
+      "brand_snapshot",
+      "brand_snapshot_hash",
+      "brand_knowledge_revision"
+    ]
+  },
+  {
+    "name": "planning_requests",
+    "columns": [
+      "id",
+      "workspace_id",
+      "version",
+      "actor_id",
+      "kind",
+      "thread_id",
+      "audience_id",
+      "state",
+      "attempt",
+      "input",
+      "input_hash",
+      "context_versions",
+      "lease_token",
+      "lease_expires_at",
+      "next_attempt_at",
+      "cancel_requested_at",
+      "error_code",
+      "provider_operation_id",
+      "created_at",
+      "updated_at",
+      "created_by",
+      "brand_snapshot",
+      "brand_snapshot_hash",
+      "brand_knowledge_revision"
+    ]
+  },
+  {
+    "name": "planning_suggestion_acceptances",
+    "columns": [
+      "workspace_id",
+      "result_id",
+      "suggestion_index",
+      "angle_id",
+      "actor_id",
+      "created_at"
+    ]
+  },
+  {
+    "name": "planning_suggestion_results",
+    "columns": [
+      "id",
+      "workspace_id",
+      "request_id",
+      "suggestions",
+      "adapter_id",
+      "model_id",
+      "created_at"
+    ]
+  },
+  {
+    "name": "planning_threads",
+    "columns": [
+      "id",
+      "workspace_id",
+      "version",
+      "title",
+      "campaign_id",
+      "next_sequence",
+      "created_at",
+      "updated_at",
+      "created_by"
+    ]
+  },
+  {
+    "name": "provisioning_assignments",
+    "columns": [
+      "id",
+      "workspace_id",
+      "order_id",
+      "unit_id",
+      "activated_by_actor_id",
+      "activated_at",
+      "released_at",
+      "released_by_actor_id",
+      "release_reason",
+      "version"
+    ]
+  },
+  {
+    "name": "provisioning_events",
+    "columns": [
+      "id",
+      "provider_namespace",
+      "event_id",
+      "payload_digest",
+      "received_at",
+      "sanitized_payload",
+      "evidence_ref",
+      "authentication_metadata",
+      "operation_id",
+      "source_version",
+      "processing_status",
+      "processing_reason"
+    ]
+  },
+  {
+    "name": "provisioning_offers",
+    "columns": [
+      "id",
+      "supplier_id",
+      "external_offer_id",
+      "platform",
+      "version",
+      "attributes",
+      "price_minor",
+      "currency",
+      "available_count",
+      "verified_at",
+      "valid_until",
+      "active",
+      "source_evidence_ref",
+      "availability_mode",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "provisioning_operations",
+    "columns": [
+      "id",
+      "workspace_id",
+      "order_id",
+      "kind",
+      "operation_id",
+      "generation",
+      "provider_namespace",
+      "external_reference",
+      "request_hash",
+      "dispatch_status",
+      "lease_owner",
+      "lease_until",
+      "fence_version",
+      "evidence_ref",
+      "attempts",
+      "next_attempt_at",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "provisioning_orders",
+    "columns": [
+      "id",
+      "workspace_id",
+      "creator_actor_id",
+      "offer_id",
+      "offer_version",
+      "quote_price_minor",
+      "currency",
+      "quote_snapshot",
+      "billing_authorization_ref",
+      "billing_authorization_expires_at",
+      "fulfillment_state",
+      "payment_state",
+      "recovery_state",
+      "cancel_requested_at",
+      "version",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "provisioning_outbox",
+    "columns": [
+      "id",
+      "event_id",
+      "workspace_id",
+      "order_id",
+      "topic",
+      "idempotency_key",
+      "payload",
+      "status",
+      "attempts",
+      "lease_owner",
+      "lease_until",
+      "next_attempt_at",
+      "delivered_at",
+      "created_at"
+    ]
+  },
+  {
+    "name": "provisioning_requests",
+    "columns": [
+      "id",
+      "workspace_id",
+      "actor_id",
+      "action",
+      "client_key",
+      "input_hash",
+      "resource_id",
+      "result",
+      "status",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "provisioning_reservations",
+    "columns": [
+      "id",
+      "workspace_id",
+      "order_id",
+      "unit_id",
+      "expires_at",
+      "released_at",
+      "release_evidence_ref",
+      "created_at"
+    ]
+  },
+  {
+    "name": "provisioning_units",
+    "columns": [
+      "id",
+      "supplier_id",
+      "external_unit_id",
+      "offer_id",
+      "platform",
+      "state",
+      "source_evidence_ref",
+      "secret_ref",
+      "origin_workspace_id",
+      "origin_order_id",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "publishing_accounts",
+    "columns": [
+      "id",
+      "workspace_id",
+      "provider",
+      "provider_subject",
+      "display_name",
+      "handle",
+      "status",
+      "granted_scopes",
+      "mode_capabilities",
+      "credential_id",
+      "created_at",
+      "updated_at",
+      "revision"
+    ]
+  },
+  {
+    "name": "publishing_allowance_days",
+    "columns": [
+      "workspace_id",
+      "account_id",
+      "mode",
+      "day_key",
+      "time_zone",
+      "reserved",
+      "unknown",
+      "consumed"
+    ]
+  },
+  {
+    "name": "publishing_allowance_reservations",
+    "columns": [
+      "workspace_id",
+      "placement_id",
+      "account_id",
+      "mode",
+      "day_key",
+      "state",
+      "created_at"
+    ]
+  },
+  {
+    "name": "publishing_attempts",
+    "columns": [
+      "id",
+      "workspace_id",
+      "placement_id",
+      "operation_key",
+      "phase",
+      "status",
+      "created_at"
+    ]
+  },
+  {
+    "name": "publishing_commands",
+    "columns": [
+      "workspace_id",
+      "command_key",
+      "command_digest",
+      "response",
+      "created_at"
+    ]
+  },
+  {
+    "name": "publishing_connections_oauth",
+    "columns": [
+      "id",
+      "workspace_id",
+      "actor_user_id",
+      "provider",
+      "state_hash",
+      "status",
+      "lease_until",
+      "candidate_metadata",
+      "reservation_key",
+      "expires_at",
+      "created_at",
+      "revision",
+      "pilot_protocol",
+      "pilot_mode",
+      "pilot_operation_id",
+      "pilot_grant_id",
+      "pilot_allocation_id",
+      "pilot_generation",
+      "pilot_reservation_id",
+      "pilot_policy_hash",
+      "pilot_session_hash",
+      "pilot_session_key_id",
+      "pilot_account_revision_at_start",
+      "pilot_request_key",
+      "pilot_request_digest",
+      "pilot_start_response",
+      "pilot_start_response_key_id",
+      "pilot_exchange_revision",
+      "pilot_exchange_fence",
+      "pilot_exchange_expires_at",
+      "pilot_discovery_hash",
+      "pilot_terminal_result_id"
+    ]
+  },
+  {
+    "name": "publishing_credential_vault",
+    "columns": [
+      "id",
+      "workspace_id",
+      "provider",
+      "purpose",
+      "subject_ref",
+      "key_id",
+      "payload_version",
+      "sealed_payload",
+      "expires_at",
+      "revoked_at",
+      "revision",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "publishing_evidence_inbox",
+    "columns": [
+      "id",
+      "workspace_id",
+      "job_id",
+      "fence",
+      "evidence_digest",
+      "redacted_evidence",
+      "recorded_at"
+    ]
+  },
+  {
+    "name": "publishing_feed_events",
+    "columns": [
+      "workspace_id",
+      "sequence",
+      "placement_id",
+      "observation_id",
+      "state",
+      "reason",
+      "created_at"
+    ]
+  },
+  {
+    "name": "publishing_feed_heads",
+    "columns": [
+      "workspace_id",
+      "next_sequence",
+      "oldest_sequence"
+    ]
+  },
+  {
+    "name": "publishing_jobs",
+    "columns": [
+      "id",
+      "workspace_id",
+      "placement_id",
+      "initiator_user_id",
+      "job_kind",
+      "status",
+      "reason",
+      "not_before",
+      "lease_until",
+      "fence",
+      "effect_started_at",
+      "attempts",
+      "created_at",
+      "placement_revision",
+      "snapshot_digest",
+      "execution_deadline",
+      "required_role"
+    ]
+  },
+  {
+    "name": "publishing_label_defaults",
+    "columns": [
+      "workspace_id",
+      "provider",
+      "label",
+      "enabled",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "publishing_oauth_expiry_progress",
+    "columns": [
+      "worker_key",
+      "version",
+      "cycle_cutoff_at",
+      "after_expires_at",
+      "after_flow_id",
+      "lease_token",
+      "lease_expires_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "publishing_operation_current",
+    "columns": [
+      "workspace_id",
+      "operation_key",
+      "observation_id"
+    ]
+  },
+  {
+    "name": "publishing_operation_headers",
+    "columns": [
+      "workspace_id",
+      "operation_key",
+      "placement_id",
+      "binding_digest",
+      "created_at"
+    ]
+  },
+  {
+    "name": "publishing_operation_observations",
+    "columns": [
+      "id",
+      "workspace_id",
+      "operation_key",
+      "observation_digest",
+      "visibility",
+      "external_id",
+      "provider_observed_at",
+      "recorded_at"
+    ]
+  },
+  {
+    "name": "publishing_pilot_connection_results",
+    "columns": [
+      "id",
+      "workspace_id",
+      "operation_id",
+      "connection_id",
+      "flow_id",
+      "grant_id",
+      "allocation_id",
+      "generation",
+      "reservation_id",
+      "actor_id",
+      "authority",
+      "session_hash",
+      "session_key_id",
+      "kind",
+      "reason",
+      "source_flow_revision",
+      "flow_revision",
+      "source_flow_status",
+      "exchange_fence",
+      "provider_outcome_hash",
+      "previous_account_revision",
+      "account_revision",
+      "provider_subject_hash",
+      "credential_id",
+      "candidate_credential_id",
+      "previous_credential_id",
+      "request_key",
+      "request_digest",
+      "intent_hash",
+      "audit_id",
+      "effect_id",
+      "result_hash",
+      "created_at"
+    ]
+  },
+  {
+    "name": "publishing_pilot_post_operations",
+    "columns": [
+      "id",
+      "workspace_id",
+      "protocol",
+      "placement_id",
+      "placement_revision",
+      "job_id",
+      "initiator_user_id",
+      "account_id",
+      "account_revision",
+      "provider_subject",
+      "credential_id",
+      "snapshot_digest",
+      "grant_id",
+      "reservation_id",
+      "intent_hash",
+      "policy_hash",
+      "audit_id",
+      "version",
+      "state",
+      "next_offset",
+      "current_phase_id",
+      "final_outcome_id",
+      "remote_id",
+      "sealed_session",
+      "session_key_id",
+      "observer_user_id",
+      "created_at",
+      "updated_at",
+      "creation_transaction_id",
+      "provider",
+      "provider_operation_id",
+      "creator_receipt_id"
+    ]
+  },
+  {
+    "name": "publishing_pilot_post_outcomes",
+    "columns": [
+      "id",
+      "workspace_id",
+      "operation_id",
+      "phase_id",
+      "producer_version",
+      "job_fence",
+      "kind",
+      "reason",
+      "remote_id",
+      "next_offset",
+      "sealed_session",
+      "session_key_id",
+      "evidence_hash",
+      "actor_user_id",
+      "audit_id",
+      "result_hash",
+      "created_at",
+      "protocol",
+      "provider_receipt"
+    ]
+  },
+  {
+    "name": "publishing_pilot_post_phases",
+    "columns": [
+      "id",
+      "workspace_id",
+      "operation_id",
+      "ordinal",
+      "operation_version",
+      "job_fence",
+      "kind",
+      "request_digest",
+      "start_offset",
+      "actor_user_id",
+      "recovery_evidence_id",
+      "created_at",
+      "protocol",
+      "fetch_token_hash",
+      "fetch_expires_at"
+    ]
+  },
+  {
+    "name": "publishing_placement_snapshots",
+    "columns": [
+      "workspace_id",
+      "placement_id",
+      "revision",
+      "creative_version_id",
+      "media_id",
+      "media_sha256",
+      "media_bytes",
+      "media_content_type",
+      "account_id",
+      "mode",
+      "caption",
+      "audience",
+      "disclosures",
+      "disclosure_policy_revision",
+      "source_revision",
+      "provider_options",
+      "scheduled_at",
+      "time_zone",
+      "chosen_offset",
+      "snapshot_digest",
+      "created_at",
+      "asset_version",
+      "immutable_object_version",
+      "execution_approval_id",
+      "provenance_source_id",
+      "provenance_approval_digest",
+      "account_source_version",
+      "campaign_id",
+      "campaign_version",
+      "campaign_brief_id",
+      "review_expires_at",
+      "review_author_user_id"
+    ]
+  },
+  {
+    "name": "publishing_placements",
+    "columns": [
+      "id",
+      "workspace_id",
+      "request_key",
+      "request_digest",
+      "draft_payload",
+      "state",
+      "current_revision",
+      "approved_digest",
+      "automation_requested",
+      "reason",
+      "created_by",
+      "created_at",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "publishing_platform_requests",
+    "columns": [
+      "id",
+      "workspace_id",
+      "requested_by",
+      "platform",
+      "details",
+      "created_at"
+    ]
+  },
+  {
+    "name": "publishing_policies",
+    "columns": [
+      "workspace_id",
+      "account_id",
+      "mode",
+      "automation_enabled",
+      "daily_limit",
+      "time_zone",
+      "revision",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "publishing_review_retentions",
+    "columns": [
+      "workspace_id",
+      "placement_id",
+      "revision",
+      "media_id",
+      "creative_version_id",
+      "asset_version",
+      "expires_at",
+      "released_at"
+    ]
+  },
+  {
+    "name": "publishing_reviews",
+    "columns": [
+      "workspace_id",
+      "placement_id",
+      "revision",
+      "reviewer_id",
+      "approved_digest",
+      "created_at"
+    ]
+  },
+  {
+    "name": "publishing_settlements",
+    "columns": [
+      "workspace_id",
+      "placement_id",
+      "provider_operation_id",
+      "status",
+      "revision",
+      "updated_at"
+    ]
+  },
+  {
+    "name": "publishing_tiktok_creator_reviews",
+    "columns": [
+      "id",
+      "workspace_id",
+      "actor_user_id",
+      "account_id",
+      "account_revision",
+      "credential_id",
+      "credential_revision",
+      "credential_fingerprint",
+      "actor_session_hash",
+      "session_key_id",
+      "provider_subject",
+      "creator",
+      "observed_at",
+      "expires_at",
+      "audit_id",
+      "result_hash",
+      "creation_transaction_id"
+    ]
+  },
+  {
+    "name": "users",
+    "columns": [
+      "id",
+      "email",
+      "created_at",
+      "updated_at",
+      "clerk_user_id",
+      "display_name",
+      "image_url",
+      "profile_synced_at"
+    ]
+  }
+]

@@ -1,0 +1,231 @@
+{
+  "index": 0,
+  "tag": "0000_create_users",
+  "status": "representable-prefix-parity",
+  "sourceSha256": "f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f",
+  "projectedSqlSha256": "f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f",
+  "snapshotSha256": "1198d4ac892c648c4ce137060ce0c8908ec12b1fc9a6a1e1c497cc8d02c9b8eb",
+  "originalSnapshotSha256": "1198d4ac892c648c4ce137060ce0c8908ec12b1fc9a6a1e1c497cc8d02c9b8eb",
+  "applied": [
+    {
+      "hash": "f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f",
+      "created_at": "1792724930550"
+    }
+  ],
+  "failures": [],
+  "rawDifferences": [],
+  "semanticDifferences": [],
+  "nativeParserReceipts": [],
+  "prerequisiteRoutines": [],
+  "physicalColumnOrder": [],
+  "canonical": {
+    "catalog": {
+      "relations": [
+        {
+          "name": "users",
+          "kind": "r",
+          "persistence": "p",
+          "row_security": false,
+          "force_row_security": false,
+          "replica_identity": "d",
+          "options": null
+        }
+      ],
+      "columns": [
+        {
+          "table_name": "users",
+          "name": "id",
+          "ordinal": 1,
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": "gen_random_uuid()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "table_name": "users",
+          "name": "email",
+          "ordinal": 2,
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "pg_catalog.default"
+        },
+        {
+          "table_name": "users",
+          "name": "created_at",
+          "ordinal": 3,
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "table_name": "users",
+          "name": "updated_at",
+          "ordinal": 4,
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        }
+      ],
+      "constraints": [
+        {
+          "table_name": "users",
+          "name": "users_email_unique",
+          "kind": "u",
+          "definition": "UNIQUE (email)",
+          "validated": true,
+          "no_inherit": true
+        },
+        {
+          "table_name": "users",
+          "name": "users_pkey",
+          "kind": "p",
+          "definition": "PRIMARY KEY (id)",
+          "validated": true,
+          "no_inherit": true
+        }
+      ],
+      "indexes": [
+        {
+          "table_name": "users",
+          "name": "users_email_unique",
+          "definition": "CREATE UNIQUE INDEX users_email_unique ON public.users USING btree (email)",
+          "valid": true,
+          "ready": true,
+          "constraint_name": "users_email_unique"
+        },
+        {
+          "table_name": "users",
+          "name": "users_pkey",
+          "definition": "CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)",
+          "valid": true,
+          "ready": true,
+          "constraint_name": "users_pkey"
+        }
+      ],
+      "enums": [],
+      "sequences": [],
+      "policies": []
+    },
+    "unsupported": {
+      "deferredConstraints": [],
+      "routines": [],
+      "triggers": []
+    }
+  },
+  "model": {
+    "catalog": {
+      "relations": [
+        {
+          "name": "users",
+          "kind": "r",
+          "persistence": "p",
+          "row_security": false,
+          "force_row_security": false,
+          "replica_identity": "d",
+          "options": null
+        }
+      ],
+      "columns": [
+        {
+          "table_name": "users",
+          "name": "id",
+          "ordinal": 1,
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": "gen_random_uuid()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "table_name": "users",
+          "name": "email",
+          "ordinal": 2,
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "pg_catalog.default"
+        },
+        {
+          "table_name": "users",
+          "name": "created_at",
+          "ordinal": 3,
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "table_name": "users",
+          "name": "updated_at",
+          "ordinal": 4,
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        }
+      ],
+      "constraints": [
+        {
+          "table_name": "users",
+          "name": "users_email_unique",
+          "kind": "u",
+          "definition": "UNIQUE (email)",
+          "validated": true,
+          "no_inherit": true
+        },
+        {
+          "table_name": "users",
+          "name": "users_pkey",
+          "kind": "p",
+          "definition": "PRIMARY KEY (id)",
+          "validated": true,
+          "no_inherit": true
+        }
+      ],
+      "indexes": [
+        {
+          "table_name": "users",
+          "name": "users_email_unique",
+          "definition": "CREATE UNIQUE INDEX users_email_unique ON public.users USING btree (email)",
+          "valid": true,
+          "ready": true,
+          "constraint_name": "users_email_unique"
+        },
+        {
+          "table_name": "users",
+          "name": "users_pkey",
+          "definition": "CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)",
+          "valid": true,
+          "ready": true,
+          "constraint_name": "users_pkey"
+        }
+      ],
+      "enums": [],
+      "sequences": [],
+      "policies": []
+    },
+    "unsupported": {
+      "deferredConstraints": [],
+      "routines": [],
+      "triggers": []
+    }
+  }
+}

@@ -1,0 +1,11 @@
+[
+  "flock",
+  "-o",
+  "-w",
+  "60",
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+  "--import",
+  "tsx",
+  "src/lib/db/schema-parity-history-audit.ts"
+]

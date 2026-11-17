@@ -176,6 +176,13 @@
       "when": 1794800050674,
       "tag": "0032_provider_aware_publication_v2",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1794878476597,
+      "tag": "0033_instagram_publication_v3",
+      "breakpoints": true
     }
   ]
 }

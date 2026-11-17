@@ -1295,3 +1295,4 @@ export const creativeDistributionRetentions = pgTable(
       .where(paritySql.raw("released_at IS NULL")),
   ],
 );
+export * from "./instagram-schema";

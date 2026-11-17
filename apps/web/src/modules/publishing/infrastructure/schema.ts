@@ -29,6 +29,10 @@ import {
   identityAuditEvents,
   identityWorkspaces,
 } from "@/modules/identity/infrastructure/schema";
+import {
+  publishingInstagramPublicReceipts,
+  publishingInstagramReviewReceipts,
+} from "@/modules/publishing/infrastructure/instagram-schema";
 import { users } from "@/modules/users/infrastructure/schema";
 
 const binary = customType<{ data: Buffer; driverData: Buffer }>({
@@ -264,6 +268,7 @@ export const publishingPlacements = pgTable(
 export const publishingPlacementSnapshots = pgTable(
   "publishing_placement_snapshots",
   {
+    instagramReviewId: uuid("instagram_review_id"),
     workspaceId: uuid("workspace_id").notNull(),
     placementId: uuid("placement_id").notNull(),
     revision: integer("revision").notNull(),
@@ -375,6 +380,29 @@ export const publishingPlacementSnapshots = pgTable(
     })
       .onDelete("cascade")
       .onUpdate("no action"),
+    parityCheck(
+      "publishing_snapshot_instagram_kind_ck",
+      paritySql.raw(
+        "(mode = 'instagram_reels'::text OR instagram_review_id IS NULL) IS TRUE",
+      ),
+    ),
+    parityForeignKey({
+      name: "publishing_snapshot_instagram_review_fk",
+      columns: [t.workspaceId, t.instagramReviewId],
+      foreignColumns: [
+        publishingInstagramReviewReceipts.workspaceId,
+        publishingInstagramReviewReceipts.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUniqueIndex("publishing_snapshot_instagram_review_uq")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("instagram_review_id"),
+      )
+      .where(paritySql.raw("instagram_review_id IS NOT NULL")),
   ],
 );
 
@@ -1487,6 +1515,9 @@ export const publishingOAuthExpiryProgress = pgTable(
 export const publishingPilotPostOperations = pgTable(
   "publishing_pilot_post_operations",
   {
+    instagramReviewId: uuid("instagram_review_id"),
+    instagramContainerOutcomeId: uuid("instagram_container_outcome_id"),
+    instagramMediaOutcomeId: uuid("instagram_media_outcome_id"),
     id: uuid("id").notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     protocol: text("protocol")
@@ -1534,6 +1565,42 @@ export const publishingPilotPostOperations = pgTable(
     creatorReceiptId: uuid("creator_receipt_id"),
   },
   (t): ParityExtraConfig[] => [
+    parityCheck(
+      "publishing_post_instagram_columns_ck",
+      paritySql.raw(
+        "(protocol = 'pilot_publishing_post_v3'::text AND instagram_review_id IS NOT NULL OR protocol <> 'pilot_publishing_post_v3'::text AND instagram_review_id IS NULL AND instagram_container_outcome_id IS NULL AND instagram_media_outcome_id IS NULL) IS TRUE",
+      ),
+    ),
+    parityForeignKey({
+      name: "publishing_post_instagram_container_fk",
+      columns: [t.workspaceId, t.instagramContainerOutcomeId],
+      foreignColumns: [
+        publishingPilotPostOutcomes.workspaceId,
+        publishingPilotPostOutcomes.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_post_instagram_media_fk",
+      columns: [t.workspaceId, t.instagramMediaOutcomeId],
+      foreignColumns: [
+        publishingPilotPostOutcomes.workspaceId,
+        publishingPilotPostOutcomes.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_post_instagram_review_fk",
+      columns: [t.workspaceId, t.instagramReviewId],
+      foreignColumns: [
+        publishingInstagramReviewReceipts.workspaceId,
+        publishingInstagramReviewReceipts.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
     parityForeignKey({
       name: "publishing_post_operation_account_fk",
       columns: [t.workspaceId, t.accountId],
@@ -1633,7 +1700,7 @@ export const publishingPilotPostOperations = pgTable(
     parityCheck(
       "publishing_post_operation_protocol_ck",
       paritySql.raw(
-        "(protocol = 'pilot_publishing_post_v1'::text AND provider = 'youtube'::text AND creator_receipt_id IS NULL AND provider_operation_id IS NULL OR protocol = 'pilot_publishing_post_v2'::text AND provider = 'tiktok'::text AND creator_receipt_id IS NOT NULL AND next_offset = 0 AND (provider_operation_id IS NULL OR length(provider_operation_id) >= 1 AND length(provider_operation_id) <= 64)) IS TRUE",
+        "((protocol = 'pilot_publishing_post_v1'::text AND provider = 'youtube'::text AND creator_receipt_id IS NULL AND provider_operation_id IS NULL OR protocol = 'pilot_publishing_post_v2'::text AND provider = 'tiktok'::text AND creator_receipt_id IS NOT NULL AND next_offset = 0 AND (provider_operation_id IS NULL OR length(provider_operation_id) >= 1 AND length(provider_operation_id) <= 64)) IS TRUE OR protocol = 'pilot_publishing_post_v3'::text AND provider = 'instagram'::text AND creator_receipt_id IS NULL AND next_offset = 0 AND sealed_session IS NULL AND session_key_id IS NULL AND (provider_operation_id IS NULL OR provider_operation_id ~ '^[1-9][0-9]{0,63}$'::text) AND (remote_id IS NULL OR remote_id ~ '^[1-9][0-9]{0,63}$'::text)) IS TRUE",
       ),
     ),
     parityCheck(
@@ -1697,6 +1764,15 @@ export const publishingPilotPostOperations = pgTable(
 export const publishingPilotPostPhases = pgTable(
   "publishing_pilot_post_phases",
   {
+    observedAccountRevision: bigint("observed_account_revision", {
+      mode: "bigint",
+    }),
+    observedAccountSourceVersion: text("observed_account_source_version"),
+    observedCredentialRevision: bigint("observed_credential_revision", {
+      mode: "bigint",
+    }),
+    observedCredentialFingerprint: text("observed_credential_fingerprint"),
+    instagramIntentStage: text("instagram_intent_stage"),
     id: uuid("id").notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     operationId: uuid("operation_id").notNull(),
@@ -1720,6 +1796,12 @@ export const publishingPilotPostPhases = pgTable(
   },
   (t): ParityExtraConfig[] => [
     parityCheck(
+      "publishing_post_instagram_observation_ck",
+      paritySql.raw(
+        "(protocol <> 'pilot_publishing_post_v3'::text AND observed_account_revision IS NULL AND observed_account_source_version IS NULL AND observed_credential_revision IS NULL AND observed_credential_fingerprint IS NULL AND instagram_intent_stage IS NULL OR protocol = 'pilot_publishing_post_v3'::text AND (kind = 'recover'::text AND observed_account_revision IS NULL AND observed_account_source_version IS NULL AND observed_credential_revision IS NULL AND observed_credential_fingerprint IS NULL OR kind <> 'recover'::text AND observed_account_revision >= 1 AND observed_account_revision <= '9000000000000000'::bigint AND octet_length(observed_account_source_version) >= 1 AND octet_length(observed_account_source_version) <= 120 AND observed_credential_revision >= 1 AND observed_credential_revision <= '9000000000000000'::bigint AND observed_credential_fingerprint ~ '^[a-f0-9]{64}$'::text) AND (kind = 'preflight'::text AND (instagram_intent_stage = ANY (ARRAY['before_initialize'::text, 'before_publish'::text])) OR kind <> 'preflight'::text AND instagram_intent_stage IS NULL)) IS TRUE",
+      ),
+    ),
+    parityCheck(
       "publishing_post_phase_bounds_ck",
       paritySql.raw(
         "(ordinal >= 1 AND ordinal <= 100 AND operation_version >= 2 AND operation_version <= '9000000000000000'::bigint AND job_fence >= 1 AND job_fence <= '9000000000000000'::bigint AND start_offset >= 0 AND start_offset <= 52428800) IS TRUE",
@@ -1728,7 +1810,7 @@ export const publishingPilotPostPhases = pgTable(
     parityCheck(
       "publishing_post_phase_kind_ck",
       paritySql.raw(
-        "((protocol = 'pilot_publishing_post_v1'::text AND (kind = ANY (ARRAY['initialize'::text, 'upload'::text, 'probe'::text, 'verify'::text, 'recover'::text])) AND fetch_token_hash IS NULL AND fetch_expires_at IS NULL OR protocol = 'pilot_publishing_post_v2'::text AND (kind = ANY (ARRAY['creator_check'::text, 'initialize'::text, 'probe'::text, 'verify'::text, 'recover'::text])) AND start_offset = 0 AND (kind = 'initialize'::text AND fetch_token_hash ~ '^[a-f0-9]{64}$'::text AND fetch_expires_at > created_at AND fetch_expires_at <= (created_at + '00:15:00'::interval) OR kind <> 'initialize'::text AND fetch_token_hash IS NULL AND fetch_expires_at IS NULL)) AND request_digest ~ '^[a-f0-9]{64}$'::text AND (kind = 'recover'::text) = (recovery_evidence_id IS NOT NULL)) IS TRUE",
+        "(((protocol = 'pilot_publishing_post_v1'::text AND (kind = ANY (ARRAY['initialize'::text, 'upload'::text, 'probe'::text, 'verify'::text, 'recover'::text])) AND fetch_token_hash IS NULL AND fetch_expires_at IS NULL OR protocol = 'pilot_publishing_post_v2'::text AND (kind = ANY (ARRAY['creator_check'::text, 'initialize'::text, 'probe'::text, 'verify'::text, 'recover'::text])) AND start_offset = 0 AND (kind = 'initialize'::text AND fetch_token_hash ~ '^[a-f0-9]{64}$'::text AND fetch_expires_at > created_at AND fetch_expires_at <= (created_at + '00:15:00'::interval) OR kind <> 'initialize'::text AND fetch_token_hash IS NULL AND fetch_expires_at IS NULL)) AND request_digest ~ '^[a-f0-9]{64}$'::text AND (kind = 'recover'::text) = (recovery_evidence_id IS NOT NULL)) IS TRUE OR protocol = 'pilot_publishing_post_v3'::text AND (kind = ANY (ARRAY['preflight'::text, 'initialize'::text, 'probe'::text, 'publish'::text, 'verify'::text, 'recover'::text])) AND start_offset = 0 AND request_digest ~ '^[a-f0-9]{64}$'::text AND (kind = 'recover'::text) = (recovery_evidence_id IS NOT NULL) AND (kind = 'initialize'::text AND fetch_token_hash ~ '^[a-f0-9]{64}$'::text AND fetch_expires_at > created_at AND fetch_expires_at <= (created_at + '24:00:00'::interval) OR kind <> 'initialize'::text AND fetch_token_hash IS NULL AND fetch_expires_at IS NULL)) IS TRUE",
       ),
     ),
     parityForeignKey({
@@ -1763,6 +1845,7 @@ export const publishingPilotPostPhases = pgTable(
 export const publishingPilotPostOutcomes = pgTable(
   "publishing_pilot_post_outcomes",
   {
+    instagramPublicReceiptId: uuid("instagram_public_receipt_id"),
     id: uuid("id").notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     operationId: uuid("operation_id").notNull(),
@@ -1790,6 +1873,22 @@ export const publishingPilotPostOutcomes = pgTable(
   },
   (t): ParityExtraConfig[] => [
     parityForeignKey({
+      name: "publishing_post_instagram_public_fk",
+      columns: [t.workspaceId, t.instagramPublicReceiptId],
+      foreignColumns: [
+        publishingInstagramPublicReceipts.workspaceId,
+        publishingInstagramPublicReceipts.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "publishing_post_instagram_public_kind_ck",
+      paritySql.raw(
+        "(protocol = 'pilot_publishing_post_v3'::text AND kind = 'public'::text AND instagram_public_receipt_id IS NOT NULL OR (protocol <> 'pilot_publishing_post_v3'::text OR kind <> 'public'::text) AND instagram_public_receipt_id IS NULL) IS TRUE",
+      ),
+    ),
+    parityForeignKey({
       name: "publishing_post_outcome_audit_fk",
       columns: [t.auditId],
       foreignColumns: [identityAuditEvents.id],
@@ -1805,7 +1904,7 @@ export const publishingPilotPostOutcomes = pgTable(
     parityCheck(
       "publishing_post_outcome_matrix_ck",
       paritySql.raw(
-        "(protocol = 'pilot_publishing_post_v1'::text AND provider_receipt IS NULL AND (kind = 'session'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NOT NULL AND octet_length(sealed_session) >= 29 AND octet_length(sealed_session) <= 16384 AND session_key_id ~ '^[A-Za-z0-9._-]{1,64}$'::text AND evidence_hash IS NULL OR kind = 'progress'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND next_offset >= 0 AND next_offset <= 52428800 AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL OR kind = 'video'::text AND phase_id IS NOT NULL AND reason IS NULL AND length(remote_id) >= 1 AND length(remote_id) <= 256 AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL OR kind = 'public'::text AND phase_id IS NOT NULL AND reason IS NULL AND length(remote_id) >= 1 AND length(remote_id) <= 256 AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash ~ '^[a-f0-9]{64}$'::text OR kind = 'unknown'::text AND phase_id IS NOT NULL AND (reason = ANY (ARRAY['request_uncertain'::text, 'evidence_unavailable'::text, 'provider_failed'::text, 'authority_unavailable'::text, 'configuration_unavailable'::text])) AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL OR kind = 'nonsubmitted'::text AND phase_id IS NOT NULL AND reason = 'deadline_before_dispatch'::text AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL OR kind = 'cancelled'::text AND phase_id IS NULL AND reason = 'cancelled_before_claim'::text AND job_fence = 0 AND actor_user_id IS NOT NULL AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL OR kind = 'unsent'::text AND phase_id IS NULL AND (reason = ANY (ARRAY['authority_revoked'::text, 'grant_revoked'::text, 'schedule_overdue'::text])) AND job_fence = 0 AND actor_user_id IS NULL AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL) IS TRUE OR protocol = 'pilot_publishing_post_v2'::text AND (provider_receipt IS NULL OR octet_length(provider_receipt::text) <= 32768) AND next_offset IS NULL AND (kind = 'creator'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND actor_user_id IS NULL AND (provider_receipt ->> 'protocol'::text) = 'tiktok_creator_check_v1'::text AND jsonb_typeof(provider_receipt -> 'eligible'::text) = 'boolean'::text AND jsonb_typeof(provider_receipt -> 'creator'::text) = 'object'::text OR kind = 'session'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND sealed_session IS NOT NULL AND octet_length(sealed_session) >= 29 AND octet_length(sealed_session) <= 16384 AND session_key_id ~ '^[A-Za-z0-9._-]{1,64}$'::text AND evidence_hash IS NULL AND actor_user_id IS NULL AND (provider_receipt ->> 'protocol'::text) = 'tiktok_direct_session_v1'::text AND length(provider_receipt ->> 'publishId'::text) >= 1 AND length(provider_receipt ->> 'publishId'::text) <= 64 AND (provider_receipt ->> 'sourceTokenDigest'::text) ~ '^[a-f0-9]{64}$'::text AND (provider_receipt ->> 'sourceExpiresAtMs'::text) ~ '^[0-9]{1,16}$'::text OR kind = 'processing'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND actor_user_id IS NULL AND (provider_receipt ->> 'protocol'::text) = 'tiktok_direct_status_v1'::text AND (provider_receipt ->> 'status'::text) = 'PROCESSING_DOWNLOAD'::text OR kind = 'public'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id ~ '^[0-9]{1,20}$'::text AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash ~ '^[a-f0-9]{64}$'::text AND actor_user_id IS NULL AND (provider_receipt ->> 'protocol'::text) = 'tiktok_direct_status_v1'::text AND (provider_receipt ->> 'status'::text) = 'PUBLISH_COMPLETE'::text AND jsonb_array_length(provider_receipt -> 'publicIds'::text) = 1 OR kind = 'unknown'::text AND phase_id IS NOT NULL AND (reason = ANY (ARRAY['request_uncertain'::text, 'evidence_unavailable'::text, 'provider_failed'::text, 'authority_unavailable'::text, 'configuration_unavailable'::text, 'public_cardinality_unavailable'::text])) AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND actor_user_id IS NULL AND (reason = 'public_cardinality_unavailable'::text AND (provider_receipt ->> 'protocol'::text) = 'tiktok_direct_status_v1'::text AND (provider_receipt ->> 'status'::text) = 'PUBLISH_COMPLETE'::text AND jsonb_array_length(provider_receipt -> 'publicIds'::text) >= 1 AND jsonb_array_length(provider_receipt -> 'publicIds'::text) <= 100 OR reason <> 'public_cardinality_unavailable'::text AND provider_receipt IS NULL) OR kind = 'nonsubmitted'::text AND phase_id IS NOT NULL AND reason = 'deadline_before_dispatch'::text AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND provider_receipt IS NULL AND actor_user_id IS NULL OR kind = 'cancelled'::text AND phase_id IS NULL AND reason = 'cancelled_before_content'::text AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND provider_receipt IS NULL AND actor_user_id IS NOT NULL OR kind = 'unsent'::text AND phase_id IS NULL AND (reason = ANY (ARRAY['authority_revoked'::text, 'grant_revoked'::text, 'schedule_overdue'::text])) AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND provider_receipt IS NULL AND actor_user_id IS NULL)) IS TRUE",
+        "((protocol = 'pilot_publishing_post_v1'::text AND provider_receipt IS NULL AND (kind = 'session'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NOT NULL AND octet_length(sealed_session) >= 29 AND octet_length(sealed_session) <= 16384 AND session_key_id ~ '^[A-Za-z0-9._-]{1,64}$'::text AND evidence_hash IS NULL OR kind = 'progress'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND next_offset >= 0 AND next_offset <= 52428800 AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL OR kind = 'video'::text AND phase_id IS NOT NULL AND reason IS NULL AND length(remote_id) >= 1 AND length(remote_id) <= 256 AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL OR kind = 'public'::text AND phase_id IS NOT NULL AND reason IS NULL AND length(remote_id) >= 1 AND length(remote_id) <= 256 AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash ~ '^[a-f0-9]{64}$'::text OR kind = 'unknown'::text AND phase_id IS NOT NULL AND (reason = ANY (ARRAY['request_uncertain'::text, 'evidence_unavailable'::text, 'provider_failed'::text, 'authority_unavailable'::text, 'configuration_unavailable'::text])) AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL OR kind = 'nonsubmitted'::text AND phase_id IS NOT NULL AND reason = 'deadline_before_dispatch'::text AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL OR kind = 'cancelled'::text AND phase_id IS NULL AND reason = 'cancelled_before_claim'::text AND job_fence = 0 AND actor_user_id IS NOT NULL AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL OR kind = 'unsent'::text AND phase_id IS NULL AND (reason = ANY (ARRAY['authority_revoked'::text, 'grant_revoked'::text, 'schedule_overdue'::text])) AND job_fence = 0 AND actor_user_id IS NULL AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL) IS TRUE OR protocol = 'pilot_publishing_post_v2'::text AND (provider_receipt IS NULL OR octet_length(provider_receipt::text) <= 32768) AND next_offset IS NULL AND (kind = 'creator'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND actor_user_id IS NULL AND (provider_receipt ->> 'protocol'::text) = 'tiktok_creator_check_v1'::text AND jsonb_typeof(provider_receipt -> 'eligible'::text) = 'boolean'::text AND jsonb_typeof(provider_receipt -> 'creator'::text) = 'object'::text OR kind = 'session'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND sealed_session IS NOT NULL AND octet_length(sealed_session) >= 29 AND octet_length(sealed_session) <= 16384 AND session_key_id ~ '^[A-Za-z0-9._-]{1,64}$'::text AND evidence_hash IS NULL AND actor_user_id IS NULL AND (provider_receipt ->> 'protocol'::text) = 'tiktok_direct_session_v1'::text AND length(provider_receipt ->> 'publishId'::text) >= 1 AND length(provider_receipt ->> 'publishId'::text) <= 64 AND (provider_receipt ->> 'sourceTokenDigest'::text) ~ '^[a-f0-9]{64}$'::text AND (provider_receipt ->> 'sourceExpiresAtMs'::text) ~ '^[0-9]{1,16}$'::text OR kind = 'processing'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND actor_user_id IS NULL AND (provider_receipt ->> 'protocol'::text) = 'tiktok_direct_status_v1'::text AND (provider_receipt ->> 'status'::text) = 'PROCESSING_DOWNLOAD'::text OR kind = 'public'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id ~ '^[0-9]{1,20}$'::text AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash ~ '^[a-f0-9]{64}$'::text AND actor_user_id IS NULL AND (provider_receipt ->> 'protocol'::text) = 'tiktok_direct_status_v1'::text AND (provider_receipt ->> 'status'::text) = 'PUBLISH_COMPLETE'::text AND jsonb_array_length(provider_receipt -> 'publicIds'::text) = 1 OR kind = 'unknown'::text AND phase_id IS NOT NULL AND (reason = ANY (ARRAY['request_uncertain'::text, 'evidence_unavailable'::text, 'provider_failed'::text, 'authority_unavailable'::text, 'configuration_unavailable'::text, 'public_cardinality_unavailable'::text])) AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND actor_user_id IS NULL AND (reason = 'public_cardinality_unavailable'::text AND (provider_receipt ->> 'protocol'::text) = 'tiktok_direct_status_v1'::text AND (provider_receipt ->> 'status'::text) = 'PUBLISH_COMPLETE'::text AND jsonb_array_length(provider_receipt -> 'publicIds'::text) >= 1 AND jsonb_array_length(provider_receipt -> 'publicIds'::text) <= 100 OR reason <> 'public_cardinality_unavailable'::text AND provider_receipt IS NULL) OR kind = 'nonsubmitted'::text AND phase_id IS NOT NULL AND reason = 'deadline_before_dispatch'::text AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND provider_receipt IS NULL AND actor_user_id IS NULL OR kind = 'cancelled'::text AND phase_id IS NULL AND reason = 'cancelled_before_content'::text AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND provider_receipt IS NULL AND actor_user_id IS NOT NULL OR kind = 'unsent'::text AND phase_id IS NULL AND (reason = ANY (ARRAY['authority_revoked'::text, 'grant_revoked'::text, 'schedule_overdue'::text])) AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND provider_receipt IS NULL AND actor_user_id IS NULL)) IS TRUE OR protocol = 'pilot_publishing_post_v3'::text AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND (provider_receipt IS NULL OR octet_length(provider_receipt::text) <= 8192) AND publishing_instagram_provider_receipt_shape(kind, reason, provider_receipt) AND (phase_id IS NOT NULL AND actor_user_id IS NULL AND ((kind = ANY (ARRAY['prerequisites'::text, 'container'::text, 'container_status'::text, 'media'::text])) AND reason IS NULL AND evidence_hash IS NULL AND (kind = 'media'::text AND remote_id = (provider_receipt ->> 'mediaId'::text) OR kind <> 'media'::text AND remote_id IS NULL) OR kind = 'public'::text AND reason IS NULL AND remote_id ~ '^[1-9][0-9]{0,63}$'::text AND evidence_hash ~ '^[a-f0-9]{64}$'::text AND instagram_public_receipt_id::text = (provider_receipt ->> 'receiptId'::text) OR kind = 'unknown'::text AND (reason = ANY (ARRAY['request_uncertain'::text, 'evidence_unavailable'::text, 'provider_failed'::text, 'authority_unavailable'::text, 'configuration_unavailable'::text, 'original_locator_conflict'::text])) AND remote_id IS NULL AND evidence_hash IS NULL OR kind = 'nonsubmitted'::text AND (reason = ANY (ARRAY['deadline_before_dispatch'::text, 'local_precondition_before_dispatch'::text])) AND remote_id IS NULL AND evidence_hash IS NULL) OR phase_id IS NULL AND provider_receipt IS NULL AND remote_id IS NULL AND evidence_hash IS NULL AND (kind = 'cancelled'::text AND reason = 'cancelled_before_content'::text AND actor_user_id IS NOT NULL OR kind = 'unsent'::text AND (reason = ANY (ARRAY['authority_revoked'::text, 'grant_revoked'::text, 'schedule_overdue'::text])) AND actor_user_id IS NULL))) IS TRUE",
       ),
     ),
     parityForeignKey({
@@ -1924,3 +2023,5 @@ export const publishingTikTokCreatorReviews = pgTable(
     ),
   ],
 );
+
+export * from "./instagram-schema";
