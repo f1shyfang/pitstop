@@ -1,0 +1,61 @@
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Renamed 2563cc61"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification 2563cc61 slowlane-verify-2563cc61+clerk_test@example.com Renamed 2563cc61 Free Pilot · active":
+    - text: VE
+    - strong: Verification 2563cc61
+    - text: slowlane-verify-2563cc61+clerk_test@example.com Renamed 2563cc61 Free Pilot · active
+- main:
+  - heading "Support" [level=1]
+  - paragraph: Open our support Discord or draft an email.
+  - heading "Contact support" [level=2]
+  - link "Open support Discord":
+    - /url: https://discord.gg/aaAQ9VzQ6j
+  - link "Draft an email":
+    - /url: mailto:hello@usefastlane.ai
+  - paragraph: hello@usefastlane.ai
+  - button "Feedback" [pressed]
+  - button "Changelog"
+  - heading "Feedback" [level=2]
+  - paragraph: Save a feedback draft on this device for this account and workspace. Nothing is sent.
+  - paragraph: Keep up to 20 drafts, with 1–4,000 characters each and 100 KiB total.
+  - article:
+    - strong: Idea
+    - paragraph: Scoped local feedback 2563cc61
+    - text: Updated
+    - time: 11/17/2026, 5:11:29 PM
+    - button "Edit draft"
+    - button "Remove draft"
+  - button "New draft"
+- status: Switched to Renamed 2563cc61
+- alert

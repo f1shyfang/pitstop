@@ -354,6 +354,27 @@ try {
     await expect(page.locator(".workspace-select")).toContainText(renamed);
     await saveRead("bootstrap-selected", await api("/api/identity/workspaces"));
   });
+  if (
+    process.env.VERIFY_FOCUS?.split(",").some((value) =>
+      ["settings", "support"].includes(value),
+    )
+  ) {
+    const { settingsSupportJourneys } = await import("./settings-support.mjs");
+    for (const [id, journey] of settingsSupportJourneys({
+      page,
+      expect,
+      api,
+      action,
+      saveRead,
+      state,
+      workspaceId,
+      renamed,
+      secondName,
+      runId,
+    })) {
+      await test(id, journey);
+    }
+  }
   if (state.producer_fixtures) {
     await test("workspace-producer-baseline", async () => {
       if (!workspaceId) throw Error("UI workspace creation failed");
