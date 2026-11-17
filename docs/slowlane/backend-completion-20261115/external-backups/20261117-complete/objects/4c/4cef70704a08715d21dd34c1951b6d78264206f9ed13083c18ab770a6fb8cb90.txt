@@ -1,0 +1,31 @@
+{
+  "scope": "Original5 callback/assertion/timeout bodies preserved; only imports and one additive actual OAuth/readonly callback changed",
+  "originalCases": [
+    {
+      "name": "owns one local identity through ordinary edits and cancel, then releases only actual safe archive and replays exact stored outcomes",
+      "byteExact": true,
+      "sha256": "49dc8c74262d6d064a6ef287dea562db53b6c614521c842f11d5e339b587ef49"
+    },
+    {
+      "name": "admits exactly the tenth of two concurrent original local identities and never charges a replay or an extra submit slot",
+      "byteExact": true,
+      "sha256": "7044d2f0986e71e2573bf9b70073c05ee122e002cc32d09fe79e25faa25e08fb"
+    },
+    {
+      "name": "denies new capacity after genuine original grant revocation but still releases the exact safe original without regrant or redispatch",
+      "byteExact": true,
+      "sha256": "2957acfbce0a9ec5fe6137a9debd5f51112bda4b3a7034d8970d47722e2b5ae6"
+    },
+    {
+      "name": "rolls back an actual incomplete preparation and denies every escaped original port after its real transaction ends",
+      "byteExact": true,
+      "sha256": "5c7954f98b0cfe7a7855250a62cef053b5c9a0cfea7dcdaffeed0e06ec30dac1"
+    },
+    {
+      "name": "rejects changed-key bodies, stale CAS and member writes, then safely archives under the actual successor owner without new enrollment",
+      "byteExact": true,
+      "sha256": "c5b89ba6b72ebda17619fb423c04d6525fff44dd9d150ed452df0a034b3e2fdf"
+    }
+  ],
+  "successorCases": 6
+}

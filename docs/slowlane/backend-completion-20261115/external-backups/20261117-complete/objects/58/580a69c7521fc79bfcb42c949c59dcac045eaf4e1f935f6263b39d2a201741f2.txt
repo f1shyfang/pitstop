@@ -1,0 +1,10 @@
+{
+  "approvals": 49,
+  "approvalMinMs": 2624.9983770000035,
+  "approvalMaxMs": 4134.2256890000135,
+  "approvalSumMs": 150873.62122,
+  "approvalMedianMs": 2922.591450000007,
+  "quotes": 51,
+  "quoteMaxMs": 17.742053999972995,
+  "quoteSumMs": 376.64115099992205
+}

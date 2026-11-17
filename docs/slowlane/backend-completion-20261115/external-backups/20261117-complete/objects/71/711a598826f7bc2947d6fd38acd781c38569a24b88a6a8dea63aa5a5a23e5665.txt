@@ -1,0 +1,182 @@
+{
+  "status": "SCOPED_EXTERNAL_STATIC50_BOUNDARY_REPLAY_GREEN_AGGREGATE_ONLY_SUCCESSOR",
+  "actualPrefix": 26,
+  "selected": 1,
+  "passed": 1,
+  "filteredVideoCase": 1,
+  "seconds": 159.3,
+  "caseSeconds": 157.796,
+  "inputs": 129,
+  "changed": [],
+  "namespaceVerifiedAbsent": [
+    "research_foundation_ec690c8c558942779c9b18bde95602aa"
+  ],
+  "businessCallbackSHA256": "588d27c585dd92edffb84437c246f234038b456e7f2b334dd2494774804cd352",
+  "aggregateChange": "ONLY final testaggregate120000\u2192240000 in SEPARATE successorfile; original120s source and both RED histories preserved. No original request/DB5slock+10sstatement/controller/SQLguard/clock/actor/ledger changes.",
+  "timings": {
+    "approvals": 49,
+    "approvalMinMs": 2624.9983770000035,
+    "approvalMaxMs": 4134.2256890000135,
+    "approvalSumMs": 150873.62122,
+    "approvalMedianMs": 2922.591450000007,
+    "quotes": 51,
+    "quoteMaxMs": 17.742053999972995,
+    "quoteSumMs": 376.64115099992205
+  },
+  "results": {
+    "prefill": "49genuine individually quoted and approved jobs, action1+bytehold each, no counter/ready/evidence rows seeded",
+    "finalRace": "Twoactual sameworkspace handlers compete50thslot\u2192202+429 RATE_LIMITED",
+    "winningReplay": "Originalbody/key returns202samejob normally and after existinggrantadministrative revocation+optionalproviderenvabsence",
+    "persisted": {
+      "usage": [
+        {
+          "meter": "creative.static",
+          "used": "0",
+          "held": "50"
+        },
+        {
+          "meter": "storage.bytes",
+          "used": "0",
+          "held": "524288000"
+        }
+      ],
+      "counts": {
+        "jobs": 50,
+        "operations": 50,
+        "byte_holds": 50
+      },
+      "httpCalls": 0
+    },
+    "afterLoss": {
+      "status": 202,
+      "body": {
+        "data": {
+          "jobId": "fc69240e-0777-4b24-bdd3-ab5e1929487c",
+          "state": "queued",
+          "reused": true
+        },
+        "meta": {
+          "requestId": "2a04170a-b576-44c7-903a-f12071d91ea1"
+        }
+      }
+    },
+    "effects": "50jobs/actionoperations/byteholds exactly,500MiBheld, used0,0providerHTTP/paidrows/newmedia/terminalreceipts"
+  },
+  "timingPredecessor": "Original120s diagnostic timedout after40successful distinct approvals,122.67s inclcleanup; last begun118.78s ended122.34s/3.566s. No staticboundary acceptance attached to predecessor. Aggregate setup is49separatecommands, not one business invocation.",
+  "sourceFiles": [
+    {
+      "path": "overlay/apps/web/src/modules/billing/application/generated-output-terminal.ts",
+      "sha256": "8881dbd1c90aeeaf763cee7780135a358023227bbc2e07a6b5a78ac5885acf37",
+      "nativeLoaded": false
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/application/pilot-creative-action-contract.ts",
+      "sha256": "04b892dbbd3a95d8abb74e46cc4a99d1e0087529d223456a56e2372093a6b6c0",
+      "nativeLoaded": false
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-repository.ts",
+      "sha256": "dfcfa08d9437ad07b8ee9293c909454f4a950bb8142eeed487274346f978d06b",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-runtime.ts",
+      "sha256": "b2432e4e6d8d67687b53617469b8e0db48f82ba5f2533165c2b16fb544806a69",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-terminal.ts",
+      "sha256": "af5b2fe5b3e550a2739546258c5632ac51376be0fcdbf027378395d019ed159e",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-funding-selection.ts",
+      "sha256": "02879a07a08c06351a9c3e1061e779627b2d6f3c14fbace2413f26fd3e57332e",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-generated-output-quota.ts",
+      "sha256": "684001c6b35e94968455d1614f20e1d076fe265a86d817935da00e066c12361b",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/application/existing-effect-policy.ts",
+      "sha256": "d9cbdee2b92613b5ebc76020ebedaf67b23edcedc876e1dbaca2e0a4f153ff7e",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/application/generation-jobs.ts",
+      "sha256": "dbb419152d766f709a677cf6e6e7ff7987303f345e158b46e6f9cad637b4ef44",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/application/persona-service.ts",
+      "sha256": "16020640893e2433c7287b8c2d06404393e87ab959e55a7f97f6fadd681fab5f",
+      "nativeLoaded": false
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/application/pilot-existing-effect-policy.ts",
+      "sha256": "a9907c727fbc09846a6ee07944d9eef58ac9625eab46c83f78ac6ee79e1a1485",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/app-creative-sql.ts",
+      "sha256": "5022a539727039e2d0fa66ccd6efae924e72dffedeb37e380fe1619084e994e2",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/generated-output-terminal-evidence.ts",
+      "sha256": "787d698f7f171f97c8c367d2bad950ff92252b8eee1f6721cf01b6e288a2cdb4",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/generation-funding-quote.ts",
+      "sha256": "948a3ff38fddd6303e790e364742375936e2d2fc8f73c14b27a68de3ccf588e8",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/generation-terminal-runtime.ts",
+      "sha256": "604ed0d437f4975b0608f75893f3b51072bb9180cc9a15d40ad50e290662c81a",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/media/app-media-recovery-sql.ts",
+      "sha256": "a7f5e0bcd3a1f080c1e4d2b2fc49b7393b2f163764829a3dcf29018e8dfcef04",
+      "nativeLoaded": false
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/postgres-generation-repository.ts",
+      "sha256": "d270282d705e76891d778824424a33f8521e1262c24895689da2486a1b851392",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/runtime.ts",
+      "sha256": "f664be041bf65dd0915db8231bd7e4326ae58b1fa4d8bce5c318c50ee82bf209",
+      "nativeLoaded": false
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/presentation/generation-quote-price.ts",
+      "sha256": "0a251f0847eef7fa788d81b45f6803cff8dde504a40aef598c7bb79c11ea547d",
+      "nativeLoaded": false
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/presentation/media-handlers.ts",
+      "sha256": "07facc472e5c68e962877055e9a2059c1281601c7bbb725a5689d1ec691b2c43",
+      "nativeLoaded": false
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/presentation/studio-builder.tsx",
+      "sha256": "1f02038cd01b5b2e12dcbb9d476b0b5ba44524e5501d2316c1af75782f1fad29",
+      "nativeLoaded": false
+    }
+  ],
+  "authorityQualification": "RealrequireActor controlledClerk/nativeDB; currentIdentity actualkernel/AppTx. Enrollment prerequisites controlledexistingfixture. Provider metadata synthetic immutable fixtureconfig,no transportcalls. Administrative existinggrant revocation is lifecycleinput undernativeguards,notownerAPIproof. No fake Actor/lease/evidence/credits or newallowance.",
+  "databaseProtection": "Wholepubliccatalog+ledger+operator7field/OID equality andownednamespaceabsence passed. No publicDDL/main/canonicalchanges.",
+  "limits": [
+    "DefaultgenuineBrand prerequisite fixture stillpending; preliminary400 correctly retained,notpaid-gateRED",
+    "Actualdefault image+video output/worker/UI remainsunproven",
+    "Deadline/COMMIT ACK boundedproof pending",
+    "Originalpaid compatibility andactualcapturedoutputdeletion producer pending",
+    "All9families46slugs remainincluded; batches requireseparateapproved per-output originals,traininggatedperuser"
+  ]
+}

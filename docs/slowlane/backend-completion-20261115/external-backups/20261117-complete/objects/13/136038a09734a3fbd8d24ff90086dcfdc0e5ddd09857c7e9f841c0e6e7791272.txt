@@ -1,0 +1,21 @@
+▲ Next.js 16.4.2 (webpack)
+- Local:         http://127.0.0.1:42275
+- Network:       http://127.0.0.1:42275
+✓ Ready in 246ms
+✓ Running next.config.ts took 139ms
+
+Clerk - DEPRECATION WARNING: "createRouteMatcher" is deprecated and will be removed in the next major release.
+Use resource-based auth checks instead. Move auth checks into each page, layout, API route, or Server Function that accesses protected data. Middleware-based auth checks rely on path matching, which can diverge from how Next.js routes requests and leave protected resources reachable. For a migration guide, see: https://clerk.com/docs/guides/development/upgrading/upgrade-guides/migrate-from-create-route-matcher
+Attention: Clerk collects telemetry data from its SDKs when connected to development instances.
+The data collected is used to inform Clerk's product roadmap.
+To learn more, including how to opt-out from the telemetry program, visit: https://clerk.com/docs/telemetry.
+
+○ Compiling /page ...
+Clerk - DEPRECATION WARNING: "createRouteMatcher" is deprecated and will be removed in the next major release.
+Use resource-based auth checks instead. Move auth checks into each page, layout, API route, or Server Function that accesses protected data. Middleware-based auth checks rely on path matching, which can diverge from how Next.js routes requests and leave protected resources reachable. For a migration guide, see: https://clerk.com/docs/guides/development/upgrading/upgrade-guides/migrate-from-create-route-matcher
+ GET / 200 in 383ms (next.js: 56ms, proxy.ts: 148ms, application-code: 179ms)
+ GET / 200 in 35ms (next.js: 2ms, proxy.ts: 6ms, application-code: 27ms)
+ GET / 200 in 36ms (next.js: 1.4ms, proxy.ts: 6ms, application-code: 29ms)
+ GET /sign-in 200 in 976ms (next.js: 820ms, proxy.ts: 6ms, application-code: 150ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /sign-in/SignIn_clerk_catchall_check_1794896522102 200 in 57ms (next.js: 20ms, proxy.ts: 6ms, application-code: 31ms)

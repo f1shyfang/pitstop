@@ -1,0 +1,392 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { performance } from "node:perf_hooks";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { requireActor } from "@/lib/auth/actor";
+import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
+import type { AppDb } from "@/lib/db";
+import {
+	beginPilotEnrollmentInTransaction,
+	PILOT_POLICY_HASH,
+	PILOT_POLICY_VERSION,
+} from "@/modules/billing/application/pilot-service";
+import { grantPilotWorkspaceInTransaction } from "@/modules/billing/infrastructure/pilot-repository";
+import { createCreativePilotStorageOpeningCollector } from "@/modules/creative/infrastructure/media/pilot-storage-opening";
+import {
+	PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
+	recordPilotOwnerEnrollmentIntentInTransaction,
+} from "@/modules/identity/application/pilot-enrollment";
+import {
+	openResearchFixture,
+	type ResearchFixture,
+} from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+
+const runtime = vi.hoisted(() => ({
+	db: null as AppDb | null,
+	clerkUserId: "",
+	sessionId: "controlled-planning-native-session",
+}));
+vi.mock("@/lib/db", async (original) => ({
+	...(await original<object>()),
+	getDb: () => {
+		if (!runtime.db) throw new Error("owned_planning_database_required");
+		return runtime.db;
+	},
+}));
+vi.mock("@clerk/nextjs/server", () => ({
+	auth: async () => ({
+		userId: runtime.clerkUserId,
+		sessionId: runtime.sessionId,
+	}),
+}));
+
+import { POST as planningPost } from "@/app/api/planning/[...segments]/route";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import { createPilotPlanningRelayExecutor } from "@/modules/planning/infrastructure/pilot-relay-executor";
+import { openControlledPreparedGateway } from "./test-support/controlled-prepared-gateway";
+
+const origin = "http://localhost:3107",
+	work =
+		"/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation";
+const url = process.env.PLANNING_PILOT_TEST_DATABASE_URL;
+if (!url) throw new Error("owned_planning_database_url_required");
+let h: ResearchFixture;
+let gateway: Awaited<ReturnType<typeof openControlledPreparedGateway>>;
+const originalFetch = globalThis.fetch;
+beforeEach(async () => {
+	const name = expect.getState().currentTestName ?? "";
+	gateway = await openControlledPreparedGateway({
+		losePrepareAck: name.includes("lost prepare"),
+		loseExecuteAck: name.includes("lost completion"),
+	});
+	h = await openResearchFixture(url, 26);
+	runtime.db = h.db;
+	for (const file of [
+		"01-original-admission.sql",
+		"02-original-effects.sql",
+		"03-original-observations.sql",
+		"04-original-progress.sql",
+		"05-original-settlement.sql",
+		"06-original-result.sql",
+	]) {
+		try {
+			await h.client.unsafe(
+				readFileSync(
+					`${process.env.PLANNING_PILOT_CANDIDATE_SQL_ROOT ?? `${work}/contracts/sql`}/${file}`,
+					"utf8",
+				),
+			);
+		} catch (error) {
+			const detail = error as {
+				code?: string;
+				position?: string;
+				internalPosition?: string;
+				where?: string;
+			};
+			console.error(
+				"PLANNING_CANDIDATE_DDL",
+				JSON.stringify({
+					file,
+					code: detail.code,
+					position: detail.position,
+					internalPosition: detail.internalPosition,
+					where: detail.where,
+				}),
+			);
+			throw error;
+		}
+	}
+	vi.stubEnv("APP_ORIGIN", origin);
+	vi.stubEnv(
+		"PLANNING_CURSOR_SECRET",
+		"controlled-planning-session-secret-0123456789abcdef",
+	);
+	vi.stubEnv("PLANNING_RELAY_GATEWAY_URL", gateway.endpoint);
+	vi.stubEnv("PLANNING_RELAY_GATEWAY_TOKEN", gateway.credential);
+	vi.stubEnv("PLANNING_RELAY_GATEWAY_MODEL", gateway.model);
+	vi.stubEnv(
+		"INTERNAL_JOB_TOKEN",
+		"controlled-planning-native-service-token-0123456789abcdef",
+	);
+	vi.stubEnv("INTERNAL_JOB_SCOPES", "planning.jobs.run");
+	vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+		const target = new URL(
+			input instanceof Request ? input.url : String(input),
+		);
+		if (
+			target.origin !== gateway.endpoint ||
+			!target.pathname.startsWith("/v1/relay/")
+		)
+			throw new Error("unowned_native_gateway_http_denied");
+		return originalFetch(input, init);
+	});
+}, 120000);
+afterEach(async () => {
+	runtime.db = null;
+	if (h) await h.close();
+	await gateway.close();
+	vi.unstubAllGlobals();
+});
+function request(
+	workspaceId: string,
+	segments: string[],
+	body: unknown,
+	key: string,
+) {
+	return new Request(
+		`${origin}/api/planning/${segments.join("/")}?workspaceId=${workspaceId}`,
+		{
+			method: "POST",
+			headers: {
+				origin,
+				"sec-fetch-site": "same-origin",
+				"content-type": "application/json",
+				"Idempotency-Key": key,
+			},
+			body: JSON.stringify(body),
+		},
+	);
+}
+async function post(
+	workspaceId: string,
+	segments: string[],
+	body: unknown,
+	key = randomUUID(),
+) {
+	const response = await planningPost(
+		request(workspaceId, segments, body, key),
+	);
+	const payload = await response.json();
+	if (!response.ok)
+		throw new Error(
+			`actual_planning_http_${response.status}:${JSON.stringify(payload.error)}`,
+		);
+	return { response, payload };
+}
+/** Identity illustrative rows only. ALL Pilot enrollment below uses the actual
+ * Actor minted by production requireActor under controlled Clerk; no cast. */
+async function owner() {
+	const userId = randomUUID(),
+		workspaceId = randomUUID();
+	runtime.clerkUserId = `planning-native-${randomUUID()}`;
+	await h.client`INSERT INTO users(id,clerk_user_id) VALUES(${userId},${runtime.clerkUserId})`;
+	await h.client.begin(async (tx) => {
+		await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${workspaceId},'Owned Planning native',${userId})`;
+		await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${userId})`;
+	});
+	runtime.sessionId = `owned-planning-session-${randomUUID()}`;
+	const actor = await requireActor();
+	expect(actor.userId).toBe(userId);
+	await h.db.transaction(async (tx) => {
+		const enrollment = await beginPilotEnrollmentInTransaction(tx, actor),
+			current = await requireWorkspaceInTransaction(
+				tx,
+				actor,
+				workspaceId,
+				"owner",
+			),
+			operationId = randomUUID();
+		await recordPilotOwnerEnrollmentIntentInTransaction(
+			tx,
+			actor,
+			workspaceId,
+			operationId,
+			{
+				policyVersion: PILOT_POLICY_VERSION,
+				policyHash: PILOT_POLICY_HASH,
+				disclosureVersion: PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
+			},
+		);
+		await grantPilotWorkspaceInTransaction(
+			tx,
+			current,
+			{ source: "owner_enrollment", operationId },
+			enrollment,
+			{ "storage.bytes": createCreativePilotStorageOpeningCollector() },
+		);
+	});
+	return { actor, workspaceId };
+}
+
+async function originalRequest(text: string) {
+	const f = await owner(),
+		thread = await post(f.workspaceId, ["threads"], {
+			title: "Exact original recovery",
+		}),
+		threadId = thread.payload.data.id,
+		sent = await post(f.workspaceId, ["threads", threadId, "messages"], {
+			text,
+			intent: "general",
+		});
+	const [operation] =
+		await h.client`SELECT id,grant_id,preparation_id FROM planning_pilot_relay_operations WHERE workspace_id=${f.workspaceId} AND request_id=${sent.payload.data.request.id}`;
+	return {
+		...f,
+		threadId,
+		requestId: sent.payload.data.request.id,
+		operation,
+		executor: createPilotPlanningRelayExecutor(
+			serviceCapabilityForCli("planning.jobs.run"),
+			h.db,
+		),
+	};
+}
+async function cannotRetryUnknown(
+	f: Awaited<ReturnType<typeof originalRequest>>,
+) {
+	const response = await planningPost(
+		request(
+			f.workspaceId,
+			["requests", f.requestId, "retry"],
+			{},
+			randomUUID(),
+		),
+	);
+	expect(response.status).toBe(409);
+	const body = await response.json();
+	expect(body.error.code).toBe("INVALID_TRANSITION");
+	expect(body.error.message).toContain("reconciliation");
+}
+async function waitActualReadDue(
+	f: Awaited<ReturnType<typeof originalRequest>>,
+) {
+	const cutoff = performance.now() + 15000;
+	while (performance.now() < cutoff) {
+		const [row] =
+			await h.client`SELECT next_attempt_at<=clock_timestamp() AS due FROM planning_requests WHERE workspace_id=${f.workspaceId} AND id=${f.requestId}`;
+		if (row.due) return;
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	}
+	throw new Error("actual_original_read_cadence_not_due");
+}
+it("lost prepare ACK remains held on prepared0 GET; exact original permanent seal after actual grant revocation releases once without reprepare or completion", async () => {
+	const f = await originalRequest(
+			"Preserve this original while its prepare acknowledgement is lost.",
+		),
+		location = { workspaceId: f.workspaceId, operationId: f.operation.id };
+	expect(await f.executor.run(location, 15000)).toMatchObject({
+		kind: "unknown",
+	});
+	await cannotRetryUnknown(f);
+	expect(gateway.counts).toMatchObject({
+		preparations: 1,
+		executeRequests: 0,
+		providerInvocations: 0,
+		completions: 0,
+	});
+	expect(
+		await f.executor.reconcileOriginal({ ...location, mode: "status" }, 10000),
+	).toMatchObject({ kind: "original_still_unresolved" });
+	const [held] =
+		await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${f.workspaceId} AND meter='planning.relay'`;
+	expect(held).toEqual({ used: "0", held: "1" });
+	expect(
+		await f.executor.reconcileOriginal({ ...location, mode: "seal" }, 10000),
+	).toEqual({ kind: "busy" });
+	expect(gateway.counts.seals).toBe(0);
+	// Valid irreversible revocation of the ACTUAL admitted grant. Canonical native
+	// provenance guard remains enabled; no grant/policy/counter is fabricated.
+	const revoked =
+		await h.client`UPDATE billing_pilot_grants SET state='revoked',revoked_at=clock_timestamp() WHERE workspace_id=${f.workspaceId} AND id=${f.operation.grant_id} AND state='active' RETURNING id`;
+	expect(revoked).toHaveLength(1);
+	await waitActualReadDue(f);
+	expect(
+		await f.executor.reconcileOriginal({ ...location, mode: "seal" }, 10000),
+	).toMatchObject({ kind: "sealed_observed" });
+	const [done] =
+		await h.client`SELECT q.state,q.attempt,u.used::text,u.held::text,l.committed::text,l.released::text,g.state AS grant_state,
+  (SELECT count(*)::int FROM planning_pilot_relay_operations WHERE workspace_id=q.workspace_id AND request_id=q.id) AS originals,
+  (SELECT count(*)::int FROM billing_pilot_reservations WHERE workspace_id=q.workspace_id AND operation_id=o.id) AS reservations,
+  (SELECT count(*)::int FROM billing_pilot_settlement_evidence WHERE workspace_id=q.workspace_id AND producer_operation_id=o.id) AS settlements,
+  (SELECT count(DISTINCT original_deadline_at)::int FROM planning_pilot_relay_effects WHERE workspace_id=q.workspace_id AND operation_id=o.id) AS deadlines
+  FROM planning_requests q JOIN planning_pilot_relay_operations o ON o.workspace_id=q.workspace_id AND o.id=q.pilot_operation_id
+  JOIN billing_pilot_usage u ON u.workspace_id=q.workspace_id AND u.meter='planning.relay'
+  JOIN billing_pilot_reservation_lines l ON l.reservation_id=o.reservation_id AND l.meter='planning.relay'
+  JOIN billing_pilot_grants g ON g.id=o.grant_id WHERE q.workspace_id=${f.workspaceId} AND q.id=${f.requestId}`;
+	expect(done).toEqual({
+		state: "unavailable",
+		attempt: 1,
+		used: "0",
+		held: "0",
+		committed: "0",
+		released: "1",
+		grant_state: "revoked",
+		originals: 1,
+		reservations: 1,
+		settlements: 1,
+		deadlines: 1,
+	});
+	expect(gateway.counts).toMatchObject({
+		capabilities: 1,
+		preparations: 1,
+		status: 1,
+		seals: 1,
+		executeRequests: 0,
+		providerInvocations: 0,
+		completions: 0,
+	});
+	vi.stubEnv("PLANNING_RELAY_GATEWAY_URL", undefined);
+	expect(
+		await f.executor.reconcileOriginal({ ...location, mode: "status" }, 10000),
+	).toEqual({ kind: "known_terminal_applied" });
+	expect(gateway.counts).toMatchObject({
+		preparations: 1,
+		status: 1,
+		seals: 1,
+		executeRequests: 0,
+	});
+});
+it("lost completion ACK never permits another prepare/POST; original GET observes and captures the one actual completion after the real read claim", async () => {
+	const f = await originalRequest(
+			"Keep one useful answer despite losing its original completion acknowledgement.",
+		),
+		location = { workspaceId: f.workspaceId, operationId: f.operation.id };
+	expect(await f.executor.run(location, 15000)).toMatchObject({
+		kind: "unknown",
+	});
+	await cannotRetryUnknown(f);
+	const [held] =
+		await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${f.workspaceId} AND meter='planning.relay'`;
+	expect(held).toEqual({ used: "0", held: "1" });
+	expect(gateway.counts).toMatchObject({
+		preparations: 1,
+		executeRequests: 1,
+		providerInvocations: 1,
+		completions: 1,
+	});
+	expect(await f.executor.run(location, 15000)).toEqual({ kind: "busy" });
+	expect(
+		await f.executor.reconcileOriginal({ ...location, mode: "status" }, 10000),
+	).toMatchObject({ kind: "completion_observed" });
+	const [done] =
+		await h.client`SELECT q.state,q.attempt,a.phase,a.settlement_state,u.used::text,u.held::text,
+   (SELECT count(*)::int FROM billing_pilot_settlement_evidence WHERE workspace_id=q.workspace_id AND producer_operation_id=o.id) AS settlements,
+   (SELECT count(*)::int FROM planning_messages WHERE workspace_id=q.workspace_id AND request_id=q.id AND role='assistant') AS answers,
+   (SELECT count(DISTINCT original_deadline_at)::int FROM planning_pilot_relay_effects WHERE workspace_id=q.workspace_id AND operation_id=o.id) AS deadlines
+  FROM planning_requests q JOIN planning_pilot_relay_operations o ON o.workspace_id=q.workspace_id AND o.id=q.pilot_operation_id
+  JOIN planning_request_attempts a ON a.workspace_id=q.workspace_id AND a.id=o.attempt_id
+  JOIN billing_pilot_usage u ON u.workspace_id=q.workspace_id AND u.meter='planning.relay' WHERE q.workspace_id=${f.workspaceId} AND q.id=${f.requestId}`;
+	expect(done).toEqual({
+		state: "succeeded",
+		attempt: 1,
+		phase: "completed",
+		settlement_state: "captured",
+		used: "1",
+		held: "0",
+		settlements: 1,
+		answers: 1,
+		deadlines: 1,
+	});
+	expect(
+		await f.executor.reconcileOriginal({ ...location, mode: "status" }, 10000),
+	).toEqual({ kind: "known_terminal_applied" });
+	expect(gateway.counts).toMatchObject({
+		capabilities: 1,
+		preparations: 1,
+		status: 1,
+		seals: 0,
+		executeRequests: 1,
+		providerInvocations: 1,
+		completions: 1,
+	});
+});

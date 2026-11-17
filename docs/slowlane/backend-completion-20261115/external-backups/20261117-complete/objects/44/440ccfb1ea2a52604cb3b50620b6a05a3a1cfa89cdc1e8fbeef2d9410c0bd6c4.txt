@@ -1,0 +1,210 @@
+{
+  "results": [
+    {
+      "id": "brand-core",
+      "status": "passed"
+    }
+  ],
+  "events": [
+    {
+      "label": "create workspace Brand primary 22664e1a",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "create workspace Brand primary 22664e1a",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "open Name and cancel draft",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "open Name and cancel draft",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "save Name",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "save Name",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "save pronunciation text",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "save pronunciation text",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "confirm pronunciation text",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "confirm pronunciation text",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "edit confirmed pronunciation text",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "edit confirmed pronunciation text",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "reconfirm revised pronunciation",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "reconfirm revised pronunciation",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "change Brand name after pronunciation confirmation",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "change Brand name after pronunciation confirmation",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "restore Brand name",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "restore Brand name",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "save service description",
+      "phase": "before",
+      "path": "/brand/products"
+    },
+    {
+      "label": "save service description",
+      "phase": "after",
+      "path": "/brand/products"
+    },
+    {
+      "label": "add voice rule Keep wording plain 22664e1a",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "add voice rule Keep wording plain 22664e1a",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "add voice rule Use short sentences 22664e1a",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "add voice rule Use short sentences 22664e1a",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "remove voice rule Keep wording plain 22664e1a",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "remove voice rule Keep wording plain 22664e1a",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "save expired promotion",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "save expired promotion",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "clear promotion",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "clear promotion",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "switch selling mode to Products",
+      "phase": "before",
+      "path": "/brand/products"
+    },
+    {
+      "label": "switch selling mode to Products",
+      "phase": "after",
+      "path": "/brand/products"
+    },
+    {
+      "label": "save text product",
+      "phase": "before",
+      "path": "/brand/products"
+    },
+    {
+      "label": "save text product",
+      "phase": "after",
+      "path": "/brand/products"
+    },
+    {
+      "label": "archive text product Text product 22664e1a",
+      "phase": "before",
+      "path": "/brand/products"
+    },
+    {
+      "label": "archive text product Text product 22664e1a",
+      "phase": "after",
+      "path": "/brand/products"
+    },
+    {
+      "label": "create workspace Brand empty 22664e1a",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "create workspace Brand empty 22664e1a",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "switch back to workspace Brand primary 22664e1a",
+      "phase": "before",
+      "path": "/brand/products"
+    },
+    {
+      "label": "switch back to workspace Brand primary 22664e1a",
+      "phase": "after",
+      "path": "/brand/products"
+    }
+  ]
+}
