@@ -1,0 +1,13 @@
+{
+  "status": 202,
+  "body": {
+    "data": {
+      "jobId": "45bcdc42-5780-44d9-b158-035080666991",
+      "state": "queued",
+      "reused": true
+    },
+    "meta": {
+      "requestId": "bee733f7-5b52-4f5b-b375-7bdce50b9200"
+    }
+  }
+}

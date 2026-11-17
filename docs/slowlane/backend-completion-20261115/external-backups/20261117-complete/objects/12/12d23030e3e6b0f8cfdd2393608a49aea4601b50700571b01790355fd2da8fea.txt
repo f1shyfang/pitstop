@@ -1,0 +1,15 @@
+{
+  "head": "165fd2380197af2e0e04d08974f4fc7eba1505cc",
+  "status": [
+    {
+      "status": "M ",
+      "path": ".cursor/skills/verify-slowlane/scripts/authenticated.mjs"
+    },
+    {
+      "status": "AM",
+      "path": ".cursor/skills/verify-slowlane/scripts/settings-support.mjs"
+    }
+  ],
+  "deletedPaths": [],
+  "committedHistoryBundle": "git-state/backend-worktree/committed-history.bundle"
+}

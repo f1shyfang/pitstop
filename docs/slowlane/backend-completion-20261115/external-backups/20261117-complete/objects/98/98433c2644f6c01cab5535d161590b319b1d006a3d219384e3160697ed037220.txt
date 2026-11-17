@@ -1,0 +1,14 @@
+{
+  "exit": 0,
+  "before": {
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/billing/application/pilot-creative-action-contract.ts": "04b892dbbd3a95d8abb74e46cc4a99d1e0087529d223456a56e2372093a6b6c0",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-runtime.ts": "b2432e4e6d8d67687b53617469b8e0db48f82ba5f2533165c2b16fb544806a69",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/application/generation-jobs.ts": "dbb419152d766f709a677cf6e6e7ff7987303f345e158b46e6f9cad637b4ef44"
+  },
+  "after": {
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/billing/application/pilot-creative-action-contract.ts": "04b892dbbd3a95d8abb74e46cc4a99d1e0087529d223456a56e2372093a6b6c0",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-runtime.ts": "b2432e4e6d8d67687b53617469b8e0db48f82ba5f2533165c2b16fb544806a69",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/application/generation-jobs.ts": "dbb419152d766f709a677cf6e6e7ff7987303f345e158b46e6f9cad637b4ef44"
+  },
+  "changed": []
+}

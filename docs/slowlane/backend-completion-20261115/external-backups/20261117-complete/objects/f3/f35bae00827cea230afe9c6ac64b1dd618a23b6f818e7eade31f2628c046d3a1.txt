@@ -1,0 +1,44 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/application/account-eligibility-contract.test.ts (36 tests | 5 failed) 33ms
+     × requires explicit returned ADVERTISE task undefined 5ms
+     × requires explicit returned ADVERTISE task "ANALYZE" 1ms
+     × requires explicit returned ADVERTISE task "MANAGE" 1ms
+     × requires explicit returned ADVERTISE task "DRAFT" 1ms
+     × requires explicit returned ADVERTISE task "MANAGE" 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/application/account-eligibility-contract.test.ts > Ads-owned account eligibility parsed fact, not launch authority > requires explicit returned ADVERTISE task undefined
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/application/account-eligibility-contract.test.ts > Ads-owned account eligibility parsed fact, not launch authority > requires explicit returned ADVERTISE task "ANALYZE"
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/application/account-eligibility-contract.test.ts > Ads-owned account eligibility parsed fact, not launch authority > requires explicit returned ADVERTISE task "MANAGE"
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/application/account-eligibility-contract.test.ts > Ads-owned account eligibility parsed fact, not launch authority > requires explicit returned ADVERTISE task "DRAFT"
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/application/account-eligibility-contract.test.ts > Ads-owned account eligibility parsed fact, not launch authority > requires explicit returned ADVERTISE task "MANAGE"
+AssertionError: expected { state: 'unavailable', …(1) } to deeply equal { state: 'unavailable', …(1) }
+
+- Expected
++ Received
+
+  {
+-   "reason": "advertise_task_missing",
++   "reason": "unverified_response",
+    "state": "unavailable",
+  }
+
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/application/account-eligibility-contract.test.ts:94:9
+     92|           user_tasks,
+     93|         }),
+     94|       ).toEqual({ state: "unavailable", reason: "advertise_task_missin…
+       |         ^
+     95|     },
+     96|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+
+ Test Files  1 failed | 6 passed (7)
+      Tests  5 failed | 83 passed (88)
+   Start at  16:48:30
+   Duration  3.94s (transform 656ms, setup 0ms, import 1.22s, tests 1.23s, environment 828ms)
+

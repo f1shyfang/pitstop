@@ -1,0 +1,13 @@
+diff --git a/.cursor/skills/verify-slowlane/scripts/settings-support.mjs b/.cursor/skills/verify-slowlane/scripts/settings-support.mjs
+index cff83321..9c5e8a06 100644
+--- a/.cursor/skills/verify-slowlane/scripts/settings-support.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/settings-support.mjs
+@@ -181,7 +181,7 @@ export function settingsSupportJourneys({
+         ).toBeVisible();
+         await button("Feedback").click();
+         const text = `Scoped local feedback ${runId}`;
+-        await button("New draft").click();
++        await expect(page.getByRole("textbox", { name: "Feedback draft", exact: true })).toBeVisible();
+         await button("Idea").click();
+         await page
+           .getByRole("textbox", { name: "Feedback draft", exact: true })
