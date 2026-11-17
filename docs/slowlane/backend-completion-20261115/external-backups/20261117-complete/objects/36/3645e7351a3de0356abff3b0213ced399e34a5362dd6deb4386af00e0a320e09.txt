@@ -1,0 +1,10 @@
+{
+  "status": "SOURCE_REPAIR_PENDING_NATIVE",
+  "actualRed": "runs/capture-diagnostic/native.log:23514 settlement original proof at new guardline15",
+  "existingLedgerSource": "apps/web/src/modules/billing/infrastructure/pilot-repository.ts:5232-5277 canonical array family result hash",
+  "change": "Pure fixed one-line family hash matches existing ledger canonical schema, checked by actual action +terminal sequence/id/raw hash in BEFOREINSERT, deferred projection AND ready visibility. Raw terminal/line hash checks remain unchanged.",
+  "sql": {
+    "pilot-creative-action-foundation.sql": "6e140a7718a105cbc13a8473ac044dcefd512fbdcda478b2bcaf443baf22bd72",
+    "pilot-creative-action-terminal.sql": "3ebc8ce2dd954b20d22fcc38fe3e5cbe300e11f46bb3a108968be7fe243746f9"
+  }
+}

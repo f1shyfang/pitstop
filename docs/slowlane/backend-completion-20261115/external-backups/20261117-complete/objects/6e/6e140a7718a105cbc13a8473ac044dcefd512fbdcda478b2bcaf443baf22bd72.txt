@@ -1,0 +1,231 @@
+-- External unregistered foundation prototype. Apply only after the complete prospective 0033 unit.
+-- Terminal/visibility protocol dispatch is intentionally absent: this foundation cannot expose Pilot output.
+ALTER TABLE creative_quotes ADD COLUMN generation_funding_protocol text;
+ALTER TABLE creative_quotes ADD COLUMN pilot_grant_id uuid;
+ALTER TABLE creative_quotes ADD COLUMN pilot_policy_version varchar(80);
+ALTER TABLE creative_quotes ADD COLUMN pilot_policy_hash varchar(64);
+ALTER TABLE creative_quotes ADD CONSTRAINT creative_quotes_pilot_funding_ck CHECK (((
+  generation_funding_protocol IS NULL AND pilot_grant_id IS NULL AND pilot_policy_version IS NULL AND pilot_policy_hash IS NULL
+) OR (
+  generation_funding_protocol='pilot_creative_v1' AND billing_quote_id IS NULL AND pilot_grant_id IS NOT NULL
+  AND pilot_policy_version='mvp-free-pilot-v1' AND pilot_policy_hash ~ '^[a-f0-9]{64}$'
+  AND operation IN ('image','persona_base','video') AND capability_version IS NOT NULL AND length(capability_version)>0
+)) IS TRUE);
+ALTER TABLE creative_quotes ADD CONSTRAINT creative_quotes_pilot_grant_fk
+  FOREIGN KEY(pilot_grant_id,workspace_id,pilot_policy_version,pilot_policy_hash)
+  REFERENCES billing_pilot_grants(id,workspace_id,policy_version,policy_hash) ON DELETE RESTRICT;
+ALTER TABLE creative_jobs ADD COLUMN pilot_action_operation_id uuid;
+
+CREATE TABLE billing_pilot_creative_operations (
+  id uuid PRIMARY KEY,
+  workspace_id uuid NOT NULL,
+  job_id uuid NOT NULL,
+  quote_id uuid NOT NULL,
+  actor_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  grant_id uuid NOT NULL,
+  reservation_id uuid NOT NULL,
+  protocol text NOT NULL CHECK(protocol='pilot_creative_v1'),
+  action text NOT NULL CHECK(action IN ('creative.static','creative.video')),
+  units bigint NOT NULL CHECK(units=1),
+  input_hash varchar(64) NOT NULL CHECK(input_hash ~ '^[a-f0-9]{64}$'),
+  capability_version text NOT NULL CHECK(length(capability_version)>0),
+  policy_version varchar(80) NOT NULL CHECK(policy_version='mvp-free-pilot-v1'),
+  policy_hash varchar(64) NOT NULL CHECK(policy_hash ~ '^[a-f0-9]{64}$'),
+  intent_hash varchar(64) NOT NULL CHECK(intent_hash ~ '^[a-f0-9]{64}$'),
+  audit_id uuid NOT NULL REFERENCES identity_audit_events(id) ON DELETE RESTRICT,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  creation_transaction_id bigint NOT NULL DEFAULT txid_current(),
+  UNIQUE(workspace_id,id), UNIQUE(workspace_id,job_id,id), UNIQUE(workspace_id,job_id), UNIQUE(workspace_id,quote_id), UNIQUE(reservation_id),
+  FOREIGN KEY(workspace_id,job_id) REFERENCES creative_jobs(workspace_id,id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED,
+  FOREIGN KEY(workspace_id,quote_id) REFERENCES creative_quotes(workspace_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY(grant_id,workspace_id,policy_version,policy_hash) REFERENCES billing_pilot_grants(id,workspace_id,policy_version,policy_hash) ON DELETE RESTRICT,
+  FOREIGN KEY(reservation_id,workspace_id,grant_id) REFERENCES billing_pilot_reservations(id,workspace_id,grant_id) ON DELETE RESTRICT
+);
+ALTER TABLE creative_jobs ADD CONSTRAINT creative_jobs_pilot_action_fk
+  FOREIGN KEY(workspace_id,id,pilot_action_operation_id) REFERENCES billing_pilot_creative_operations(workspace_id,job_id,id)
+  ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
+
+CREATE FUNCTION billing_pilot_creative_assert_admission(w uuid,a uuid,jid uuid,qid uuid,aid uuid)
+RETURNS boolean LANGUAGE sql STABLE AS $$
+ SELECT EXISTS (
+ SELECT 1 FROM creative_jobs j
+ JOIN creative_quotes q ON q.workspace_id=j.workspace_id AND q.id=j.quote_id
+ JOIN billing_pilot_grants g ON g.workspace_id=q.workspace_id AND g.id=q.pilot_grant_id
+ JOIN identity_memberships m ON m.workspace_id=j.workspace_id AND m.user_id=j.actor_id
+ JOIN identity_audit_events audit ON audit.id=aid AND audit.workspace_id=j.workspace_id
+ WHERE j.workspace_id=w AND j.id=jid AND q.id=qid AND j.actor_id=a AND q.actor_id=a
+ AND q.generation_funding_protocol='pilot_creative_v1' AND q.billing_quote_id IS NULL AND j.reservation_id IS NULL
+ AND g.state='active' AND g.policy_version=q.pilot_policy_version AND g.policy_hash=q.pilot_policy_hash
+ AND g.policy_version='mvp-free-pilot-v1'
+ AND j.operation=q.operation AND j.operation IN ('image','persona_base','video') AND j.input_hash=q.input_hash
+ AND j.input_snapshot=q.input_snapshot AND q.capability_version IS NOT NULL AND length(q.capability_version)>0
+ AND q.consumed_by_job_id=j.id AND q.approved_at IS NOT NULL AND q.approved_at>=q.created_at
+ AND q.approved_at<=clock_timestamp() AND q.approved_at<q.expires_at
+ AND j.execution_state='queued' AND j.settlement_state='reserved' AND j.claim_fence=0
+ AND j.provider_key IS NULL AND j.provider_external_id IS NULL AND j.lease_token IS NULL
+ AND j.provider_client_ref='creative:'||j.id::text
+ AND audit.actor_user_id=a AND audit.actor_kind='user' AND audit.action='creative.job.approved'
+ AND audit.target_type='job' AND audit.target_id=j.id::text AND audit.metadata='{}'::jsonb
+ )
+$$;
+
+CREATE FUNCTION billing_pilot_creative_assert_bound(w uuid,op uuid)
+RETURNS boolean LANGUAGE sql STABLE AS $$
+ SELECT EXISTS (
+ SELECT 1 FROM billing_pilot_creative_operations o
+ JOIN creative_jobs j ON j.workspace_id=o.workspace_id AND j.id=o.job_id
+ JOIN creative_quotes q ON q.workspace_id=o.workspace_id AND q.id=o.quote_id
+ JOIN billing_pilot_generated_output_allocations bytes ON bytes.workspace_id=o.workspace_id AND bytes.job_id=o.job_id
+   AND bytes.actor_id=o.actor_id AND bytes.input_hash=o.input_hash AND bytes.operation=j.operation
+   AND bytes.reservation_id::text=j.output_quota_reservation_id
+ JOIN billing_pilot_grants g ON g.id=o.grant_id AND g.workspace_id=o.workspace_id
+ JOIN billing_pilot_reservations r ON r.id=o.reservation_id AND r.workspace_id=o.workspace_id AND r.grant_id=o.grant_id
+ JOIN billing_pilot_reservation_lines l ON l.reservation_id=r.id AND l.workspace_id=o.workspace_id AND l.meter=o.action
+ JOIN identity_audit_events audit ON audit.id=o.audit_id AND audit.workspace_id=o.workspace_id
+ WHERE o.workspace_id=w AND o.id=op AND o.protocol='pilot_creative_v1'
+ AND j.pilot_action_operation_id=o.id AND j.quote_id=o.quote_id AND j.actor_id=o.actor_id AND j.reservation_id IS NULL
+ AND q.generation_funding_protocol=o.protocol AND q.billing_quote_id IS NULL AND q.actor_id=o.actor_id
+ AND q.consumed_by_job_id=j.id AND q.approved_at IS NOT NULL AND q.pilot_grant_id=o.grant_id
+ AND q.pilot_policy_version=o.policy_version AND q.pilot_policy_hash=o.policy_hash
+ AND j.operation=q.operation AND o.action=CASE WHEN j.operation='video' THEN 'creative.video' ELSE 'creative.static' END
+ AND j.operation IN ('image','persona_base','video') AND j.input_hash=o.input_hash AND q.input_hash=o.input_hash
+ AND j.input_snapshot=q.input_snapshot AND q.capability_version=o.capability_version
+ AND g.policy_version=o.policy_version AND g.policy_hash=o.policy_hash
+ AND r.producer='creative' AND r.operation_id=o.id AND r.job_or_resource_id=j.id::text
+ AND r.policy_hash=o.policy_hash AND r.intent_hash=o.intent_hash
+ AND r.intent_json=jsonb_build_object('protocol',o.protocol,'workspaceId',w::text,'actorId',o.actor_id::text,
+   'operationId',o.id::text,'jobId',j.id::text,'quoteId',q.id::text,'inputHash',o.input_hash,
+   'capabilityVersion',o.capability_version,'action',o.action,'auditId',o.audit_id::text)
+ AND l.requested=1 AND o.units=1 AND (SELECT count(*) FROM billing_pilot_reservation_lines x WHERE x.reservation_id=r.id)=1
+ AND audit.actor_user_id=o.actor_id AND audit.actor_kind='user' AND audit.action='creative.job.approved'
+ AND audit.target_type='job' AND audit.target_id=j.id::text AND audit.metadata='{}'::jsonb
+ )
+$$;
+
+CREATE FUNCTION billing_pilot_creative_settlement_family_hash(action text,producer_version bigint,receipt_id uuid,receipt_hash text)
+RETURNS text LANGUAGE sql IMMUTABLE STRICT AS $$
+ SELECT encode(digest(convert_to(
+  '[{"evidenceRevision":'||to_jsonb(receipt_id::text)::text||',"meter":'||to_jsonb(action)::text||
+  ',"producerVersion":'||producer_version::text||',"resultHash":'||to_jsonb(receipt_hash)::text||'}]',
+  'UTF8'),'sha256'),'hex')
+$$;
+
+CREATE FUNCTION billing_pilot_creative_assert_projection(w uuid,oid uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+ SELECT EXISTS(SELECT 1 FROM billing_pilot_creative_operations o
+ JOIN creative_jobs j ON j.workspace_id=o.workspace_id AND j.id=o.job_id
+ JOIN billing_pilot_reservations r ON r.id=o.reservation_id AND r.workspace_id=o.workspace_id
+ JOIN billing_pilot_reservation_lines l ON l.reservation_id=r.id AND l.meter=o.action
+ JOIN billing_pilot_generated_output_allocations bytes ON bytes.workspace_id=o.workspace_id AND bytes.job_id=o.job_id
+ WHERE o.workspace_id=w AND o.id=oid AND billing_pilot_creative_assert_bound(w,oid)
+ AND l.approved_growth=0 AND (
+  (r.state='held' AND l.held=1 AND l.committed=0 AND l.released=0 AND l.producer_version=0 AND bytes.state='held' AND j.output_quota_state='reserved'
+   AND j.settlement_state IN ('reserved','capture_pending','release_pending','reconciling')
+   AND NOT EXISTS(SELECT 1 FROM creative_media m WHERE m.workspace_id=w AND m.source_job_id=j.id AND m.quota_ledger_family='generated'))
+  OR ((r.state='captured' AND l.committed=1 AND l.held=0 AND l.released=0 AND j.settlement_state='captured'
+    AND j.execution_state='output_verified' AND bytes.state IN ('used','released')
+    AND (SELECT count(*) FROM creative_media m WHERE m.workspace_id=w AND m.source_job_id=j.id AND m.quota_ledger_family='generated')=1)
+   OR (r.state='released' AND l.released=1 AND l.committed=0 AND l.held=0 AND j.settlement_state='released'
+    AND j.execution_state IN ('failed_definitive','cancelled_confirmed') AND bytes.state='released' AND j.output_quota_state='released'
+    AND NOT EXISTS(SELECT 1 FROM creative_media m WHERE m.workspace_id=w AND m.source_job_id=j.id AND m.quota_ledger_family='generated')))
+   AND EXISTS(SELECT 1 FROM creative_generation_receipts t JOIN billing_pilot_settlement_evidence e
+    ON e.reservation_id=r.id AND e.workspace_id=w AND e.producer='creative' AND e.producer_operation_id=o.id
+     AND e.evidence_revision=t.id::text AND e.result_hash=billing_pilot_creative_settlement_family_hash(o.action,t.receipt_sequence,t.id,t.receipt_hash)
+    WHERE t.workspace_id=w AND t.job_id=j.id AND t.receipt_type='terminal_proof'
+     AND t.id::text=l.evidence_revision AND t.id::text=l.evidence_id AND t.receipt_hash=l.result_hash
+     AND l.resource_id=j.id::text AND l.producer_version=t.receipt_sequence
+     AND t.payload->>'authority'='creative_generated_output_receipt_v2' AND NOT(t.payload?'billingOperationId')
+     AND t.payload->'pilotFunding'=jsonb_build_object('protocol',o.protocol,'operationId',o.id::text,'reservationId',r.id::text,
+      'quoteId',o.quote_id::text,'grantId',o.grant_id::text,'action',o.action,'policyVersion',o.policy_version,'policyHash',o.policy_hash)
+     AND ((r.state='captured' AND e.outcome='capture' AND t.payload->>'kind'='captured_output' AND t.payload->>'outcome'='captured')
+      OR (r.state='released' AND e.outcome='release' AND t.payload->>'kind' IN ('never_dispatched','terminal_no_output') AND t.payload->>'outcome'='released')))
+ ))
+$$;
+
+CREATE FUNCTION billing_pilot_creative_operation_birth() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ NEW.created_at:=clock_timestamp(); NEW.creation_transaction_id:=txid_current();
+ IF NOT billing_pilot_creative_assert_admission(NEW.workspace_id,NEW.actor_id,NEW.job_id,NEW.quote_id,NEW.audit_id)
+ OR NOT EXISTS(SELECT 1 FROM billing_pilot_reservations r JOIN billing_pilot_reservation_lines l ON l.reservation_id=r.id
+ WHERE r.id=NEW.reservation_id AND r.workspace_id=NEW.workspace_id AND r.grant_id=NEW.grant_id
+ AND r.producer='creative' AND r.operation_id=NEW.id AND r.state='held' AND l.meter=NEW.action
+ AND l.requested=1 AND l.held=1 AND l.committed=0 AND l.released=0 AND l.producer_version=0) THEN
+ RAISE EXCEPTION 'Original Pilot Creative admission proof unavailable' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER billing_pilot_creative_operation_birth_guard BEFORE INSERT ON billing_pilot_creative_operations
+ FOR EACH ROW EXECUTE FUNCTION billing_pilot_creative_operation_birth();
+
+CREATE FUNCTION billing_pilot_creative_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'Pilot Creative original binding is immutable' USING ERRCODE='23514'; END $$;
+CREATE TRIGGER billing_pilot_creative_immutable_rows BEFORE UPDATE OR DELETE ON billing_pilot_creative_operations
+ FOR EACH ROW EXECUTE FUNCTION billing_pilot_creative_immutable();
+CREATE TRIGGER billing_pilot_creative_immutable_truncate BEFORE TRUNCATE ON billing_pilot_creative_operations
+ FOR EACH STATEMENT EXECUTE FUNCTION billing_pilot_creative_immutable();
+
+CREATE FUNCTION creative_quote_pilot_funding_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP='UPDATE' AND ROW(NEW.generation_funding_protocol,NEW.pilot_grant_id,NEW.pilot_policy_version,NEW.pilot_policy_hash)
+ IS DISTINCT FROM ROW(OLD.generation_funding_protocol,OLD.pilot_grant_id,OLD.pilot_policy_version,OLD.pilot_policy_hash) THEN
+ RAISE EXCEPTION 'Original Creative quote funding cannot change' USING ERRCODE='23514'; END IF;
+ IF NEW.generation_funding_protocol='pilot_creative_v1' AND NOT EXISTS(
+ SELECT 1 FROM billing_pilot_grants g JOIN identity_memberships m ON m.workspace_id=g.workspace_id
+ WHERE g.id=NEW.pilot_grant_id AND g.workspace_id=NEW.workspace_id AND g.policy_version=NEW.pilot_policy_version
+ AND g.policy_hash=NEW.pilot_policy_hash AND g.state='active' AND m.user_id=NEW.actor_id) THEN
+ RAISE EXCEPTION 'Current Pilot quote admission is unavailable' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER creative_quote_pilot_funding BEFORE INSERT OR UPDATE ON creative_quotes
+ FOR EACH ROW EXECUTE FUNCTION creative_quote_pilot_funding_guard();
+
+CREATE FUNCTION billing_pilot_creative_complete() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE w uuid; jid uuid; q creative_quotes%ROWTYPE; j creative_jobs%ROWTYPE;
+ op billing_pilot_creative_operations%ROWTYPE; r billing_pilot_reservations%ROWTYPE; l billing_pilot_reservation_lines%ROWTYPE;
+ bytes billing_pilot_generated_output_allocations%ROWTYPE;
+BEGIN
+ IF TG_TABLE_NAME='creative_quotes' THEN w:=NEW.workspace_id; jid:=NEW.consumed_by_job_id;
+ ELSIF TG_TABLE_NAME='creative_jobs' THEN w:=NEW.workspace_id; jid:=NEW.id;
+ ELSE w:=NEW.workspace_id; jid:=NEW.job_id; END IF;
+ IF jid IS NULL THEN RETURN NULL; END IF;
+ SELECT * INTO j FROM creative_jobs WHERE workspace_id=w AND id=jid;
+ SELECT * INTO q FROM creative_quotes WHERE workspace_id=w AND id=j.quote_id;
+ IF q.generation_funding_protocol IS NULL AND j.pilot_action_operation_id IS NULL THEN RETURN NULL; END IF;
+ IF q.generation_funding_protocol='pilot_creative_v1' AND j.settlement_state NOT IN ('reserved','capture_pending','captured','release_pending','released','reconciling') THEN RAISE EXCEPTION 'Pilot actions cannot use legacy credit reservation states' USING ERRCODE='23514'; END IF;
+ IF q.generation_funding_protocol IS DISTINCT FROM 'pilot_creative_v1' OR j.pilot_action_operation_id IS NULL
+ OR NOT EXISTS(SELECT 1 FROM billing_pilot_creative_operations o WHERE o.workspace_id=w AND o.id=j.pilot_action_operation_id AND o.job_id=jid AND o.quote_id=j.quote_id)
+ OR NOT billing_pilot_creative_assert_bound(w,j.pilot_action_operation_id) THEN
+ RAISE EXCEPTION 'Pilot action/job/quote original binding incomplete' USING ERRCODE='23514'; END IF;
+ IF NOT billing_pilot_creative_assert_projection(w,j.pilot_action_operation_id) THEN
+  RAISE EXCEPTION 'Pilot action/bytes/job visibility projection is incomplete' USING ERRCODE='23514'; END IF;
+ RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER billing_pilot_creative_action_complete AFTER INSERT ON billing_pilot_creative_operations
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION billing_pilot_creative_complete();
+CREATE CONSTRAINT TRIGGER creative_job_pilot_action_complete AFTER INSERT OR UPDATE ON creative_jobs
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION billing_pilot_creative_complete();
+CREATE CONSTRAINT TRIGGER creative_quote_pilot_action_complete AFTER INSERT OR UPDATE ON creative_quotes
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION billing_pilot_creative_complete();
+
+CREATE FUNCTION billing_pilot_creative_reservation_complete() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE rid uuid; action_family boolean;
+BEGIN
+ IF TG_TABLE_NAME='billing_pilot_reservations' THEN rid:=NEW.id;
+ ELSE rid:=CASE WHEN TG_OP='DELETE' THEN OLD.reservation_id ELSE NEW.reservation_id END; END IF;
+ SELECT EXISTS(SELECT 1 FROM billing_pilot_reservations r JOIN billing_pilot_reservation_lines l ON l.reservation_id=r.id
+  WHERE r.id=rid AND r.producer='creative' AND l.meter IN ('creative.static','creative.video'))
+  OR EXISTS(SELECT 1 FROM billing_pilot_creative_operations o WHERE o.reservation_id=rid)
+  INTO action_family;
+ IF TG_TABLE_NAME='billing_pilot_reservation_lines' THEN
+  IF TG_OP='DELETE' THEN
+   IF OLD.meter IN ('creative.static','creative.video') THEN action_family:=true; END IF;
+  END IF;
+ END IF;
+ IF action_family AND NOT EXISTS(SELECT 1 FROM billing_pilot_creative_operations o
+  WHERE o.reservation_id=rid AND billing_pilot_creative_assert_bound(o.workspace_id,o.id)
+    AND billing_pilot_creative_assert_projection(o.workspace_id,o.id)) THEN
+  RAISE EXCEPTION 'Creative action reservation lacks its genuine producer binding' USING ERRCODE='23514'; END IF;
+ RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER billing_pilot_creative_reservation_complete AFTER INSERT OR UPDATE ON billing_pilot_reservations
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION billing_pilot_creative_reservation_complete();
+CREATE CONSTRAINT TRIGGER billing_pilot_creative_line_complete AFTER INSERT OR UPDATE OR DELETE ON billing_pilot_reservation_lines
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION billing_pilot_creative_reservation_complete();

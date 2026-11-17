@@ -1,32 +1,27 @@
 {
   "schema": "slowlane-external-backup-verification-v1",
-  "verifiedAtUtc": "2026-11-17T04:08:03.084962+00:00",
-  "capturedAtUtc": "2026-11-17T04:07:54.725282+00:00",
-  "capturePass": 19,
-  "manifestSha256": "a4e534ad1c44d674add285f04a19e94aba3830244bbd3630b9241a5f57a75d66",
+  "verifiedAtUtc": "2026-11-17T04:12:15.008090+00:00",
+  "capturedAtUtc": "2026-11-17T04:12:07.086684+00:00",
+  "capturePass": 20,
+  "manifestSha256": "060fdab9a63f64f774ce0c89eca7899850070e50fda7edf2422e471c111e1208",
   "summary": {
-    "currentFiles": 10291,
-    "sourceBytes": 797209114,
-    "snapshot-blob": 3895,
-    "existing-tracked-blob": 6396
+    "currentFiles": 10424,
+    "sourceBytes": 803588814,
+    "snapshot-blob": 4021,
+    "existing-tracked-blob": 6403
   },
-  "allHistoricalAndCurrentBlobsChecked": 4741,
-  "checkedUniqueBlobBytes": 520759257,
-  "privateIndexTree": "dd43051fa54353600fd22f2aa42a8948579285e5",
+  "allHistoricalAndCurrentBlobsChecked": 4823,
+  "checkedUniqueBlobBytes": 524744778,
+  "privateIndexTree": "14da380ca111a30d0dd46db40c39813dcd36eb17",
   "allStoragePathsReachableInTree": true,
-  "currentSourceFilesRescanned": 10268,
-  "sourceHashMismatches": [
-    "acceptance-cache/proposals/free-pilot-creative-implementation/contracts/pilot-creative-action-terminal.sql",
-    "acceptance-cache/evidence/instagram-browser-main-04/next.log",
-    "acceptance-cache/evidence/instagram-browser-main-04/drive.log",
-    "acceptance-cache/evidence/instagram-browser-main-04/authenticated-result.json"
-  ],
+  "currentSourceFilesRescanned": 10401,
+  "sourceHashMismatches": [],
   "missingSourceFiles": [],
   "changedGitStates": [],
-  "restoredFilesChecked": 10291,
+  "restoredFilesChecked": 10424,
   "restoreErrors": [],
   "unstableReads": [],
   "vanishedDuringScan": [],
-  "status": "PASS_WITH_NEWER_SOURCE",
+  "status": "PASS",
   "scope": "Point-in-time source, proposals and evidence backup; credentials, dependencies, live database runtime, uploaded application media and generated caches excluded. No implementation acceptance, merge or deployment."
 }

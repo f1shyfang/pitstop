@@ -1,0 +1,7 @@
+{
+  "native": "2 failed /0 completepasses; original first-admission-v1native1 is separate history.",
+  "finding": "Source canonical planning_idempotency.key UUID; new lower(key) query unsupported. Both funded paths503; expected42883 source inference until safe diagnostic/next execution confirms.",
+  "partialOnly": "Second failed body reached saved-unavailable/permanent-key cache-loss replay/held0 assertions before retry; not counted as a passing test.",
+  "publicAndSourcePinsUnchanged": true,
+  "cleanup": "exact7field/OID/postpubliccatalog+ledger equal; research namespaces0"
+}

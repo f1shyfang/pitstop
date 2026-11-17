@@ -1,0 +1,89 @@
+- alert: a4f5aa38 2924 4bfe bc7a 633c254e91a0 · Pitstop
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Renamed 13e872aa"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification 13e872aa slowlane-verify-13e872aa+clerk_test@example.com Renamed 13e872aa Free Pilot · active":
+    - text: VE
+    - strong: Verification 13e872aa
+    - text: slowlane-verify-13e872aa+clerk_test@example.com Renamed 13e872aa Free Pilot · active
+- main:
+  - heading "Plan a campaign" [level=1]
+  - paragraph:
+    - link "Strategy":
+      - /url: /strategy
+    - text: › Audience 13e872aa
+  - alert: signal is aborted without reason
+  - heading "Review · 5 of 5" [level=2]
+  - heading "Review your draft" [level=2]
+  - term: Goal
+  - definition: Reach first-time marketers with useful launch advice
+  - term: Audience
+  - definition: Audience 13e872aa
+  - term: Angles
+  - definition:
+    - list:
+      - listitem:
+        - text: "Angle 13e872aa 1: Distinct verified proposition 1"
+        - button "Remove from this draft"
+      - listitem:
+        - text: "Angle 13e872aa 2: Distinct verified proposition 2"
+        - button "Remove from this draft"
+      - listitem:
+        - text: "Angle 13e872aa 3: Distinct verified proposition 3"
+        - button "Remove from this draft"
+      - listitem:
+        - text: "Angle 13e872aa 4: Distinct verified proposition 4"
+        - button "Remove from this draft"
+      - listitem:
+        - text: "Angle 13e872aa 5: Distinct verified proposition 5"
+        - button "Remove from this draft"
+  - term: Where
+  - definition: organic
+  - term: Accounts
+  - definition: Not set
+  - term: Format
+  - definition: mix
+  - term: Pace
+  - definition: three_weekly
+  - term: Spoken captions
+  - definition: "On"
+  - paragraph: A draft is not approved, scheduled, published, or an ad activation.
+  - button "Save draft"
+  - button "Submit brief for review"
+  - button "Back"
+  - complementary:
+    - button "1 Angles"
+    - button "2 Where it runs"
+    - button "3 Accounts"
+    - button "4 Format and pace"
+    - button "5 Review"

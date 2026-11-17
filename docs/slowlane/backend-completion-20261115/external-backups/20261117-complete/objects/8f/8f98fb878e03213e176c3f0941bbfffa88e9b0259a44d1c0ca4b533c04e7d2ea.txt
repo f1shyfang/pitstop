@@ -1,0 +1,46 @@
+--- before/pilot-creative-action-foundation.sql
++++ after/pilot-creative-action-foundation.sql
+@@ -102,6 +102,14 @@
+  )
+ $$;
+ 
++CREATE FUNCTION billing_pilot_creative_settlement_family_hash(action text,producer_version bigint,receipt_id uuid,receipt_hash text)
++RETURNS text LANGUAGE sql IMMUTABLE STRICT AS $$
++ SELECT encode(digest(convert_to(
++  '[{"evidenceRevision":'||to_jsonb(receipt_id::text)::text||',"meter":'||to_jsonb(action)::text||
++  ',"producerVersion":'||producer_version::text||',"resultHash":'||to_jsonb(receipt_hash)::text||'}]',
++  'UTF8'),'sha256'),'hex')
++$$;
++
+ CREATE FUNCTION billing_pilot_creative_assert_projection(w uuid,oid uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT EXISTS(SELECT 1 FROM billing_pilot_creative_operations o
+  JOIN creative_jobs j ON j.workspace_id=o.workspace_id AND j.id=o.job_id
+@@ -121,7 +129,7 @@
+     AND NOT EXISTS(SELECT 1 FROM creative_media m WHERE m.workspace_id=w AND m.source_job_id=j.id AND m.quota_ledger_family='generated')))
+    AND EXISTS(SELECT 1 FROM creative_generation_receipts t JOIN billing_pilot_settlement_evidence e
+     ON e.reservation_id=r.id AND e.workspace_id=w AND e.producer='creative' AND e.producer_operation_id=o.id
+-     AND e.evidence_revision=t.id::text AND e.result_hash=t.receipt_hash
++     AND e.evidence_revision=t.id::text AND e.result_hash=billing_pilot_creative_settlement_family_hash(o.action,t.receipt_sequence,t.id,t.receipt_hash)
+     WHERE t.workspace_id=w AND t.job_id=j.id AND t.receipt_type='terminal_proof'
+      AND t.id::text=l.evidence_revision AND t.id::text=l.evidence_id AND t.receipt_hash=l.result_hash
+      AND l.resource_id=j.id::text AND l.producer_version=t.receipt_sequence
+--- before/pilot-creative-action-terminal.sql
++++ after/pilot-creative-action-terminal.sql
+@@ -1290,7 +1290,7 @@
+        NOT billing_pilot_creative_funding_matches(target_workspace,target_job,action_terminal.payload) OR
+        NOT EXISTS(SELECT 1 FROM billing_pilot_settlement_evidence e WHERE e.reservation_id=action_reservation.id
+          AND e.workspace_id=target_workspace AND e.producer='creative' AND e.producer_operation_id=action_row.id
+-         AND e.evidence_revision=action_terminal.id::text AND e.result_hash=action_terminal.receipt_hash AND e.outcome='capture') OR
++         AND e.evidence_revision=action_terminal.id::text AND e.result_hash=billing_pilot_creative_settlement_family_hash(action_row.action,action_terminal.receipt_sequence,action_terminal.id,action_terminal.receipt_hash) AND e.outcome='capture') OR
+        job_row.settlement_state IS DISTINCT FROM 'captured' OR
+        job_row.execution_state IS DISTINCT FROM 'output_verified' OR
+        action_row.action IS DISTINCT FROM (CASE WHEN job_row.operation='video' THEN 'creative.video' ELSE 'creative.static' END) OR
+@@ -1484,7 +1484,7 @@
+  SELECT * INTO j FROM creative_jobs WHERE workspace_id=NEW.workspace_id AND id=original.job_id FOR UPDATE;
+  IF original.id IS NULL OR NOT billing_pilot_creative_assert_bound(NEW.workspace_id,original.id)
+  OR NEW.producer IS DISTINCT FROM 'creative' OR NEW.producer_operation_id IS DISTINCT FROM original.id
+- OR terminal.id IS NULL OR terminal.receipt_hash IS DISTINCT FROM NEW.result_hash
++ OR terminal.id IS NULL OR NEW.result_hash IS DISTINCT FROM billing_pilot_creative_settlement_family_hash(original.action,terminal.receipt_sequence,terminal.id,terminal.receipt_hash)
+  OR NOT billing_pilot_creative_funding_matches(NEW.workspace_id,original.job_id,terminal.payload)
+  OR j.lease_token IS NULL OR (j.lease_until>clock_timestamp()) IS NOT TRUE OR j.claim_fence<terminal.claim_fence
+  THEN RAISE EXCEPTION 'Pilot Creative settlement lacks original live producer proof' USING ERRCODE='23514'; END IF;
