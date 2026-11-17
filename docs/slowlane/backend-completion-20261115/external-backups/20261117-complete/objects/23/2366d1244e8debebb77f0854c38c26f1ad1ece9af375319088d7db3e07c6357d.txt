@@ -1,0 +1,62 @@
+Package: libraw23t64
+Source: libraw
+Priority: optional
+Section: libs
+Installed-Size: 2370
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Architecture: amd64
+Version: 0.21.2-2.1ubuntu0.24.04.2
+Replaces: libraw23
+Provides: libraw23 (= 0.21.2-2.1ubuntu0.24.04.2)
+Depends: libc6 (>= 2.38), libgcc-s1 (>= 3.3.1), libgomp1 (>= 6), libjpeg8 (>= 8c), liblcms2-2 (>= 2.2+git20110628), libstdc++6 (>= 5.2)
+Breaks: libraw23 (<< 0.21.2-2.1ubuntu0.24.04.2)
+Filename: pool/main/libr/libraw/libraw23t64_0.21.2-2.1ubuntu0.24.04.2_amd64.deb
+Size: 379252
+MD5sum: b2a73abf18f18176de9b4e06892e069d
+SHA1: 2f644f25d68671ace88eaf6471538d1934b6e4e5
+SHA256: 0bc45859a07b3986d160f04be52a80d5d274151b02142def3755124263105035
+SHA512: 7141ee6088ea3caf78243dfa89541f51e36b022a9eaccad320a6575e82d1c7252807be3fba69bd88f726cebda8880eb1c4c9f475265d7aaeb6b49f227fc70fbf
+Homepage: https://www.libraw.org
+Description-en: raw image decoder library
+ LibRaw is a library for reading RAW files obtained from digital photo cameras
+ (CRW/CR2, NEF, RAF, DNG, and others).
+ .
+ This package contains the shared library.
+Description-md5: 436cf471e5e66b160c9d836328eeba54
+Multi-Arch: same
+Original-Maintainer: Debian PhotoTools Maintainers <pkg-phototools-devel@lists.alioth.debian.org>
+Origin: Ubuntu
+Bugs: https://bugs.launchpad.net/ubuntu/+filebug
+Task: ubuntu-desktop, ubuntu-desktop-raspi, kubuntu-desktop, kubuntu-full, xubuntu-desktop, lubuntu-desktop, ubuntustudio-desktop, ubuntukylin-desktop, ubuntukylin-desktop-minimal, ubuntu-mate-core, ubuntu-mate-desktop, ubuntu-budgie-desktop, ubuntu-budgie-desktop-raspi, ubuntu-unity-desktop, edubuntu-desktop-gnome-minimal, edubuntu-desktop-gnome, edubuntu-desktop-gnome-raspi, ubuntucinnamon-desktop-minimal, ubuntucinnamon-desktop, ubuntucinnamon-desktop, ubuntucinnamon-desktop-raspi
+
+Package: libraw23t64
+Architecture: amd64
+Version: 0.21.2-2.1build1
+Multi-Arch: same
+Priority: optional
+Section: libs
+Source: libraw
+Origin: Ubuntu
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Original-Maintainer: Debian PhotoTools Maintainers <pkg-phototools-devel@lists.alioth.debian.org>
+Bugs: https://bugs.launchpad.net/ubuntu/+filebug
+Installed-Size: 2362
+Provides: libraw23 (= 0.21.2-2.1build1)
+Depends: libc6 (>= 2.38), libgcc-s1 (>= 3.3.1), libgomp1 (>= 6), libjpeg8 (>= 8c), liblcms2-2 (>= 2.2+git20110628), libstdc++6 (>= 5.2)
+Breaks: libraw23 (<< 0.21.2-2.1build1)
+Replaces: libraw23
+Filename: pool/main/libr/libraw/libraw23t64_0.21.2-2.1build1_amd64.deb
+Size: 377958
+MD5sum: 507667fa10b8a8b1fec9367fbe84b0f2
+SHA1: 07baca940134eb0bd5cb01793858a44a5ce9fb0e
+SHA256: 2395693ebd8223dccd0617be5ee9285b5dd0f9911172450ff03b77802fa70716
+SHA512: 0bc9b0e96b35d3d00016994746510dd2f2bda8a33f77e580b655d7c9daddf1002f30a8050eb73d4f09863c5954ea17d47380af4e8f13cdf1c83f707f2c9c9755
+Homepage: https://www.libraw.org
+Description-en: raw image decoder library
+ LibRaw is a library for reading RAW files obtained from digital photo cameras
+ (CRW/CR2, NEF, RAF, DNG, and others).
+ .
+ This package contains the shared library.
+Description-md5: 436cf471e5e66b160c9d836328eeba54
+Task: ubuntu-desktop, ubuntu-desktop-raspi, kubuntu-desktop, kubuntu-full, xubuntu-desktop, lubuntu-desktop, ubuntustudio-desktop, ubuntukylin-desktop, ubuntukylin-desktop-minimal, ubuntu-mate-core, ubuntu-mate-desktop, ubuntu-budgie-desktop, ubuntu-budgie-desktop-raspi, ubuntu-unity-desktop, edubuntu-desktop-gnome-minimal, edubuntu-desktop-gnome, edubuntu-desktop-gnome-raspi, ubuntucinnamon-desktop-minimal, ubuntucinnamon-desktop, ubuntucinnamon-desktop, ubuntucinnamon-desktop-raspi
+

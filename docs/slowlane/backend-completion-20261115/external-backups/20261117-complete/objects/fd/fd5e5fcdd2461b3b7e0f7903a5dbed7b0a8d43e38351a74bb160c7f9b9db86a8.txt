@@ -1,0 +1,101 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const calls = vi.hoisted(() => ({
+  auth: vi.fn(async () => {
+    throw new Error("clerk_must_not_be_called");
+  }),
+  db: vi.fn(() => {
+    throw new Error("database_must_not_be_resolved");
+  }),
+}));
+vi.mock("@clerk/nextjs/server", () => ({ auth: calls.auth }));
+vi.mock("@/lib/db", async (original) => ({
+  ...(await original<typeof import("@/lib/db")>()),
+  getDb: calls.db,
+}));
+
+import {
+  observeAdvertisingAccountForPlanning,
+  persistAdvertisingAccountObservation,
+  readAdvertisingAccountObservationInTransaction,
+} from "./planning-account-observation";
+
+const command = {
+  workspaceId: "00000000-0000-4000-8000-000000000001",
+  accountId: "10000000-0000-4000-8000-000000000001",
+  expectedRevision: 1,
+};
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+describe("closed actual account observation boundary (negative-only)", () => {
+  it.each([
+    null,
+    undefined,
+    {},
+    Object.freeze({}),
+    {
+      result: {
+        state: "observed_eligible",
+        fact: { accountStatus: 1, userTasks: ["ADVERTISE"] },
+      },
+    },
+  ])(
+    "rejects an ordinary observation DTO before SQL/identity %j",
+    async (value) => {
+      await expect(
+        readAdvertisingAccountObservationInTransaction(value),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(calls.db).not.toHaveBeenCalled();
+      expect(calls.auth).not.toHaveBeenCalled();
+    },
+  );
+  it.each([
+    null,
+    undefined,
+    {},
+    Object.freeze({}),
+    { sourceHash: "a".repeat(64), result: { state: "observed_eligible" } },
+  ])(
+    "never treats a public/internal read DTO as persistence authority: %j",
+    async (value) => {
+      await expect(
+        persistAdvertisingAccountObservation(value),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(calls.db).not.toHaveBeenCalled();
+      expect(calls.auth).not.toHaveBeenCalled();
+    },
+  );
+  it("stays unavailable without the exact local reviewed query policy, before auth/DB/HTTP", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    vi.stubEnv("META_ADS_ACCOUNT_REVIEW_POLICY", "");
+    await expect(
+      observeAdvertisingAccountForPlanning(command),
+    ).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE" });
+    expect(calls.db).not.toHaveBeenCalled();
+    expect(calls.auth).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it.each([
+    { ...command, actor: { userId: "asserted" } },
+    { ...command, accountStatus: 1 },
+    { ...command, userTasks: ["ADVERTISE"] },
+    { ...command, credentialRef: "asserted" },
+    { ...command, signal: { aborted: false } },
+  ])(
+    "does not accept caller identity/provider/credential/signal facts %j",
+    async (body) => {
+      const fetch = vi.fn();
+      vi.stubGlobal("fetch", fetch);
+      await expect(
+        observeAdvertisingAccountForPlanning(body),
+      ).rejects.toThrow();
+      expect(calls.db).not.toHaveBeenCalled();
+      expect(calls.auth).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+});

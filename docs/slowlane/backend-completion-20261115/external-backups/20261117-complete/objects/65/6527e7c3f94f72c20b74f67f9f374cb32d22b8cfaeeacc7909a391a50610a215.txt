@@ -1,0 +1,8 @@
+{
+  "scope": "Supplement to immutable funded-retry-native-v1. Old2 admission callbacks semantically exact under TypeScript printer, formatting changed, NOT byte-exact callback hash claim; no old2 native rerun. New funded2 callbacks/results exact captured source.",
+  "canonicalPrintedCallbackHashes": [
+    "145d4ebda5f3215996e4558855b026f533b1ef3c6b3632b5293813f130398465",
+    "7f02454d244052d3f58ef6588c4a462238f19a0ab115beeeaccd0fbfce54ae4d"
+  ],
+  "unchanged": true
+}

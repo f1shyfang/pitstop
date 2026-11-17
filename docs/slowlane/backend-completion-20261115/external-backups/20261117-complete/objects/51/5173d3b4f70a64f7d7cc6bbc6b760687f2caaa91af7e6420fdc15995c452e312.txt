@@ -1,0 +1,67 @@
+{
+  "results": [
+    {
+      "operation": "image",
+      "pass": 0,
+      "body": {
+        "data": {
+          "claimed": 1,
+          "completed": 1
+        },
+        "meta": {
+          "requestId": "39b4bdce-1234-4c7e-b626-a383a106e0c5"
+        }
+      },
+      "state": {
+        "execution_state": "failed_definitive",
+        "settlement_state": "release_pending",
+        "output_quota_state": "reserved"
+      }
+    },
+    {
+      "operation": "image",
+      "pass": 1,
+      "body": {
+        "data": {
+          "claimed": 1,
+          "completed": 1
+        },
+        "meta": {
+          "requestId": "0dddeb28-4b1d-464d-8b0a-7c01b8644e00"
+        }
+      },
+      "state": {
+        "execution_state": "failed_definitive",
+        "settlement_state": "released",
+        "output_quota_state": "released"
+      }
+    }
+  ],
+  "storage": [],
+  "decoder": [
+    {
+      "operation": "create"
+    },
+    {
+      "operation": "artifact_hash"
+    },
+    {
+      "operation": "write"
+    },
+    {
+      "operation": "inspect_start",
+      "mime": "image/png"
+    },
+    {
+      "operation": "program_identify"
+    },
+    {
+      "operation": "program_failure",
+      "code": "ENOENT",
+      "message": "spawn /usr/bin/identify ENOENT"
+    },
+    {
+      "operation": "stop"
+    }
+  ]
+}

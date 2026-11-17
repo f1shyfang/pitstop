@@ -1,0 +1,32 @@
+Package: imagemagick-6-common
+Architecture: all
+Version: 8:6.9.12.98+dfsg1-5.2build2
+Multi-Arch: foreign
+Priority: optional
+Section: universe/graphics
+Source: imagemagick
+Origin: Ubuntu
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Original-Maintainer: ImageMagick Packaging Team <pkg-gmagick-im-team@lists.alioth.debian.org>
+Bugs: https://bugs.launchpad.net/ubuntu/+filebug
+Installed-Size: 481
+Provides: imagemagick-common (= 8:6.9.12.98+dfsg1-5.2build2)
+Breaks: imagemagick-common (<< 8:6.9.12.98+dfsg1-1~), libmagickcore-6.q16-2 (<< 8:6.9.6.2+dfsg-3~), libmagickcore-6.q16-3 (<< 8:6.9.6.8+dfsg-1~), libmagickcore-6.q16-4 (<< 8:6.9.8.9+dfsg-1~), libmagickcore-6.q16hdri-4 (<< 8:6.9.8.9+dfsg-1~)
+Replaces: imagemagick-common (<< 8:6.9.12.98+dfsg1-1~)
+Filename: pool/universe/i/imagemagick/imagemagick-6-common_6.9.12.98+dfsg1-5.2build2_all.deb
+Size: 69496
+MD5sum: 80bdcf352960943f76d3086424b03bf0
+SHA1: 97f5a6b9c098084ac0276117ca3c253b60349a77
+SHA256: d8f682afd12a677aa8033947fe7df3a032aadec23573cc3d711c97eda6820319
+SHA512: 85d9fc479a5dc4be75f1aa91bf3139f6488fc085e465760901ce892e40e1aaac96e7fd23090d5b4b0ddf5c4d568723a237a582c29e20c6a0112a153d7e34de32
+Homepage: https://www.imagemagick.org/
+Description-en: image manipulation programs -- infrastructure
+ imagemagick-common contains the filesystem infrastructure required for
+ further installation of imagemagick in any configuration; it does not provide
+ a full installation of binaries, libraries, and utilities
+ required to run imagemagick.
+ .
+ This package is independent of channel depth.
+Description-md5: 242e9070bb8cf8876ae8723472cc8f76
+Task: lubuntu-desktop, ubuntustudio-video, ubuntustudio-photography, ubuntustudio-graphics, ubuntustudio-audio, ubuntukylin-desktop, ubuntukylin-desktop, ubuntukylin-desktop-minimal, ubuntu-mate-core, ubuntu-mate-desktop, ubuntu-budgie-desktop, ubuntu-budgie-desktop-raspi, ubuntu-unity-desktop, edubuntu-desktop-gnome, edubuntu-desktop-gnome-raspi, ubuntucinnamon-desktop-minimal, ubuntucinnamon-desktop, ubuntucinnamon-desktop, ubuntucinnamon-desktop-raspi
+

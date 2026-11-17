@@ -1,0 +1,38 @@
+Package: libmagickwand-6.q16-7t64
+Architecture: amd64
+Version: 8:6.9.12.98+dfsg1-5.2build2
+Multi-Arch: same
+Priority: optional
+Section: universe/libs
+Source: imagemagick
+Origin: Ubuntu
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Original-Maintainer: ImageMagick Packaging Team <pkg-gmagick-im-team@lists.alioth.debian.org>
+Bugs: https://bugs.launchpad.net/ubuntu/+filebug
+Installed-Size: 1352
+Provides: libmagickwand-6.q16-7 (= 8:6.9.12.98+dfsg1-5.2build2)
+Pre-Depends: dpkg (>= 1.17.6)
+Depends: libc6 (>= 2.38), libgcc-s1 (>= 3.3.1), libgomp1 (>= 4.9), libmagickcore-6.q16-7t64 (>= 8:6.9.12.89), libx11-6, imagemagick-6-common (>= 8:6.9.6.2+dfsg-3)
+Breaks: libmagickwand-6.q16-7 (<< 8:6.9.12.98+dfsg1-5.2build2)
+Replaces: libmagickwand-6.q16-7
+Filename: pool/universe/i/imagemagick/libmagickwand-6.q16-7t64_6.9.12.98+dfsg1-5.2build2_amd64.deb
+Size: 318196
+MD5sum: f0ed0685c9cad51a457c53f972007583
+SHA1: 8304a0439caf275beb4ebd64deb664b803bf08f7
+SHA256: ad2fd826b05f25565a62f84594dcc11d47d5337a61f76f41c1a1619a3d9ac60f
+SHA512: a76435e5c5c7fc5e8daa53f98cc381c15bc5751260e6628a3992abfe9a8fdb9971a0d67f04ca6ee743b6b115d14d45caa8fce36993936471994006927b010cab
+Homepage: https://www.imagemagick.org/
+Description-en: image manipulation library -- quantum depth Q16
+ The MagickWand API is the recommended interface between the C programming
+ language and the ImageMagick image processing libraries. Unlike the
+ MagickCore C API, MagickWand uses only a few opaque types. Accessors are
+ available to set or get important wand properties.
+ .
+ This package contains the C libraries needed to run executables that make
+ use of MagickWand.
+ .
+ This version of libmagickwand is compiled for a channel
+ depth of 16 bits (Q16).
+Description-md5: 0c875be0fa5c3c27073edfb377baa500
+Task: lubuntu-desktop, ubuntustudio-video, ubuntustudio-photography, ubuntustudio-graphics, ubuntustudio-audio, ubuntukylin-desktop, ubuntukylin-desktop, ubuntukylin-desktop-minimal, ubuntu-mate-core, ubuntu-mate-desktop, ubuntu-budgie-desktop, ubuntu-budgie-desktop-raspi, ubuntu-unity-desktop, edubuntu-desktop-gnome, edubuntu-desktop-gnome-raspi, ubuntucinnamon-desktop-minimal, ubuntucinnamon-desktop, ubuntucinnamon-desktop, ubuntucinnamon-desktop-raspi
+

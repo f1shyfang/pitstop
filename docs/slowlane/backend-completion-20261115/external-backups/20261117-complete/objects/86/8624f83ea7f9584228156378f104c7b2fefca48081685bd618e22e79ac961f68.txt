@@ -1,0 +1,34 @@
+{
+  "scope": "EXTERNAL bounded genuine funded retry only, registered26 plus unregistered Planning01\u201306; no default/fullcontext/UI/100th101st acceptance",
+  "native": {
+    "passed": 2,
+    "files": 1,
+    "skips": 0,
+    "durationSeconds": 4.4,
+    "testSeconds": 3.17,
+    "sourcePins": 1345,
+    "inputsUnchanged": true,
+    "publicCatalog26LedgerSevenFieldOIDExact": true,
+    "ownedNamespacesAbsent": true
+  },
+  "business": [
+    "Actual controlled capability503 before any prepare/execute creates real local zero-execution prefix receipt and releases first original. Actual current Actor explicit retry binds new ordinal2 to exact released parent, holds one then single completion/capture/answer.",
+    "Same immutable retry key acknowledges original outcome after optional gateway/cursor config removal, no HTTP/hold/ordinal renewal.",
+    "Three actual zero-execution originals release separately; fourth actual request rejects422 CONFLICT with three-attempt limit, no new original/attempt/hold/profile call.",
+    "Unknown and captured originals remain denied by repository phase/error/native released-original predicates; prior unknown native2 retained as separate predecessor evidence, not rerun here."
+  ],
+  "typecheck": "0 diagnostics,17 external modules plus funded native2 fixture; contracts/funded-retry-native-typecheck-first.log",
+  "preservation": "63 unrelated method bodies exact; only existing explicitly owned appendMessage/retryRequest + dispatch/factory extensions changed. Main remained untouched. Native old2 admission callback bodies unchanged, bootstrap extended01 to actual01\u201306; no fresh old2 native claim.",
+  "qualifications": [
+    "Controlled loopback gateway synthetic one completion; no live model or gateway restart durability proof.",
+    "Source comment in retry-command still describes predecessor closed-funded branch; executable implementation/tests now explicitly require native released-parent proof.",
+    "Formatting whole rooted repository temporarily changed unrelated formatting offline; AST restoration returned all63 unrelated bodies exactly before final type/native pins. Intermediate log retained."
+  ],
+  "remaining": [
+    "Current-owner original recovery/read gates",
+    "Actual persisted language/fullDatasetcontext/lineage/invalidation",
+    "Visible Guido/history/proposals/campaign10/default registry",
+    "Actual100th/101st boundary",
+    "Root-owned typed/canonical adoption"
+  ]
+}

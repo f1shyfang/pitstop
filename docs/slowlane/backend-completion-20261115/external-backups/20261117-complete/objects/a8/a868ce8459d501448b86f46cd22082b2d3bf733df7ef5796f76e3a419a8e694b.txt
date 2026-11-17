@@ -1,0 +1,247 @@
+-- EXTERNAL IN-PROGRESS successor. Requires01; no canonical tag/default binding.
+-- Durable causal decisions only. Private service issuer + actual HTTP observer
+-- and source-bound terminal verifier remain required; JSON is never authority.
+CREATE TABLE planning_pilot_relay_effects (
+  id uuid NOT NULL,
+  workspace_id uuid NOT NULL,
+  operation_id uuid NOT NULL,
+  attempt_id uuid NOT NULL,
+  lease_token uuid NOT NULL,
+  kind text NOT NULL,
+  observer_user_id uuid REFERENCES users(id) ON DELETE RESTRICT,
+  prepare_effect_id uuid,
+  prepared_observation_id uuid,
+  original_hash text NOT NULL,
+  gateway_configuration_hash text NOT NULL,
+  capability_body_canonical text NOT NULL,
+  capability_version text NOT NULL,
+  original_deadline_at timestamptz NOT NULL,
+  request_deadline_at timestamptz NOT NULL,
+  audit_event_id uuid NOT NULL REFERENCES identity_audit_events(id) ON DELETE RESTRICT,
+  effect_hash text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  creation_transaction_id bigint NOT NULL,
+  CONSTRAINT planning_pilot_relay_effects_pk PRIMARY KEY(id,workspace_id),
+  CONSTRAINT planning_pilot_relay_effects_operation_fk FOREIGN KEY(operation_id,workspace_id)
+    REFERENCES planning_pilot_relay_operations(id,workspace_id) ON DELETE RESTRICT,
+  CONSTRAINT planning_pilot_relay_effects_attempt_fk FOREIGN KEY(attempt_id,workspace_id)
+    REFERENCES planning_request_attempts(id,workspace_id) ON DELETE RESTRICT,
+  CONSTRAINT planning_pilot_relay_effects_parent_fk FOREIGN KEY(prepare_effect_id,workspace_id,operation_id)
+    REFERENCES planning_pilot_relay_effects(id,workspace_id,operation_id) ON DELETE RESTRICT,
+  CONSTRAINT planning_pilot_relay_effects_identity_uq UNIQUE(id,workspace_id,operation_id),
+  CONSTRAINT planning_pilot_relay_effects_bounds_ck CHECK ((
+    kind IN ('prepare','execute','reconcile','seal')
+    AND (observer_user_id IS NULL OR kind IN ('reconcile','seal'))
+    AND original_hash~'^[0-9a-f]{64}$' AND gateway_configuration_hash~'^[0-9a-f]{64}$'
+    AND capability_version~'^[0-9a-f]{64}$' AND effect_hash~'^[0-9a-f]{64}$'
+    AND octet_length(capability_body_canonical) BETWEEN 1 AND 16384
+    AND ((kind='prepare' AND prepare_effect_id IS NULL AND prepared_observation_id IS NULL)
+      OR (kind='execute' AND prepare_effect_id IS NOT NULL AND prepared_observation_id IS NOT NULL)
+      OR (kind IN ('reconcile','seal') AND prepare_effect_id IS NOT NULL AND prepared_observation_id IS NULL))
+  ) IS TRUE)
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX planning_pilot_relay_effects_one_prepare_uq ON planning_pilot_relay_effects(operation_id,workspace_id) WHERE kind='prepare';
+--> statement-breakpoint
+CREATE UNIQUE INDEX planning_pilot_relay_effects_one_execute_uq ON planning_pilot_relay_effects(operation_id,workspace_id) WHERE kind='execute';
+--> statement-breakpoint
+CREATE INDEX planning_pilot_relay_effects_attempt_idx ON planning_pilot_relay_effects(attempt_id,workspace_id);
+--> statement-breakpoint
+CREATE INDEX planning_pilot_relay_effects_observer_idx ON planning_pilot_relay_effects(observer_user_id);
+--> statement-breakpoint
+CREATE INDEX planning_pilot_relay_effects_prepare_idx ON planning_pilot_relay_effects(prepare_effect_id,workspace_id,operation_id);
+--> statement-breakpoint
+CREATE TABLE planning_pilot_relay_observations (
+  id uuid NOT NULL,
+  workspace_id uuid NOT NULL,
+  operation_id uuid NOT NULL,
+  source_effect_id uuid,
+  source_effect_hash text,
+  kind text NOT NULL,
+  http_invoked boolean NOT NULL,
+  facts jsonb,
+  preparation_body_canonical text,
+  status_body_canonical text,
+  facts_hash text,
+  audit_event_id uuid NOT NULL REFERENCES identity_audit_events(id) ON DELETE RESTRICT,
+  observation_hash text NOT NULL,
+  producer_version integer NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  creation_transaction_id bigint NOT NULL,
+  CONSTRAINT planning_pilot_relay_observations_pk PRIMARY KEY(id,workspace_id),
+  CONSTRAINT planning_pilot_relay_observations_identity_uq UNIQUE(id,workspace_id,operation_id),
+  CONSTRAINT planning_pilot_relay_observations_version_uq UNIQUE(workspace_id,operation_id,producer_version),
+  CONSTRAINT planning_pilot_relay_observations_operation_fk FOREIGN KEY(operation_id,workspace_id)
+    REFERENCES planning_pilot_relay_operations(id,workspace_id) ON DELETE RESTRICT,
+  CONSTRAINT planning_pilot_relay_observations_effect_fk FOREIGN KEY(source_effect_id,workspace_id,operation_id)
+    REFERENCES planning_pilot_relay_effects(id,workspace_id,operation_id) ON DELETE RESTRICT,
+  CONSTRAINT planning_pilot_relay_observations_bounds_ck CHECK ((
+    producer_version>0 AND observation_hash~'^[0-9a-f]{64}$'
+    AND ((source_effect_id IS NULL AND source_effect_hash IS NULL AND kind='local_no_execution')
+      OR (source_effect_id IS NOT NULL AND source_effect_hash~'^[0-9a-f]{64}$'))
+    AND ((kind='transport_unknown' AND http_invoked AND source_effect_id IS NOT NULL AND facts IS NULL
+        AND preparation_body_canonical IS NULL AND status_body_canonical IS NULL AND facts_hash IS NULL)
+      OR (kind='local_no_execution' AND NOT http_invoked AND facts IS NULL
+        AND preparation_body_canonical IS NULL AND status_body_canonical IS NULL AND facts_hash IS NULL)
+      OR (kind='prepared' AND http_invoked AND source_effect_id IS NOT NULL AND jsonb_typeof(facts)='object'
+        AND preparation_body_canonical IS NOT NULL AND status_body_canonical IS NULL AND facts_hash~'^[0-9a-f]{64}$')
+      OR (kind='status' AND http_invoked AND source_effect_id IS NOT NULL AND jsonb_typeof(facts)='object'
+        AND preparation_body_canonical IS NOT NULL AND status_body_canonical IS NOT NULL AND facts_hash~'^[0-9a-f]{64}$'))
+    AND (facts IS NULL OR octet_length(facts::text)<=131072)
+    AND (preparation_body_canonical IS NULL OR octet_length(preparation_body_canonical) BETWEEN 1 AND 32768)
+    AND (status_body_canonical IS NULL OR octet_length(status_body_canonical) BETWEEN 1 AND 131072)
+  ) IS TRUE)
+);
+--> statement-breakpoint
+-- A timed-out invocation may later yield ONE real original response. Preserve
+-- both facts: unknown is not an immutable claim that no response can ever arrive.
+CREATE UNIQUE INDEX planning_pilot_relay_observations_one_unknown_uq ON planning_pilot_relay_observations(source_effect_id,workspace_id) WHERE kind='transport_unknown';
+--> statement-breakpoint
+CREATE UNIQUE INDEX planning_pilot_relay_observations_one_response_uq ON planning_pilot_relay_observations(source_effect_id,workspace_id) WHERE kind IN ('prepared','status');
+--> statement-breakpoint
+CREATE UNIQUE INDEX planning_pilot_relay_observations_one_local_effect_uq ON planning_pilot_relay_observations(source_effect_id,workspace_id) WHERE kind='local_no_execution' AND source_effect_id IS NOT NULL;
+--> statement-breakpoint
+CREATE UNIQUE INDEX planning_pilot_relay_observations_one_local_original_uq ON planning_pilot_relay_observations(operation_id,workspace_id) WHERE kind='local_no_execution' AND source_effect_id IS NULL;
+--> statement-breakpoint
+CREATE INDEX planning_pilot_relay_observations_operation_idx ON planning_pilot_relay_observations(operation_id,workspace_id,created_at,id);
+--> statement-breakpoint
+ALTER TABLE planning_pilot_relay_effects ADD CONSTRAINT planning_pilot_relay_effects_observation_fk
+  FOREIGN KEY(prepared_observation_id,workspace_id,operation_id)
+  REFERENCES planning_pilot_relay_observations(id,workspace_id,operation_id) ON DELETE RESTRICT;
+--> statement-breakpoint
+CREATE INDEX planning_pilot_relay_effects_observation_idx ON planning_pilot_relay_effects(prepared_observation_id,workspace_id,operation_id);
+--> statement-breakpoint
+CREATE FUNCTION planning_pilot_relay_exact_keys(value jsonb,expected text[])
+RETURNS boolean LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
+  SELECT jsonb_typeof(value)='object' AND
+    (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(value) k)
+      IS NOT DISTINCT FROM (SELECT array_agg(k ORDER BY k) FROM unnest(expected) k)
+$$;
+--> statement-breakpoint
+CREATE FUNCTION planning_pilot_relay_original_json(o planning_pilot_relay_operations)
+RETURNS jsonb LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
+  SELECT jsonb_build_object('workspaceId',o.workspace_id,'requestId',o.request_id,'operationId',o.id,
+    'attemptId',o.attempt_id,'preparationId',o.preparation_id,'attemptOrdinal',o.attempt_ordinal,'requestInputHash',o.request_input_hash)
+$$;
+--> statement-breakpoint
+CREATE FUNCTION planning_pilot_relay_execution_capability_ok(doc jsonb,o planning_pilot_relay_operations)
+RETURNS boolean LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
+  SELECT (jsonb_typeof(doc)='object' AND
+    doc-ARRAY['model','modelVersion','tokenizer']::text[] = '{
+      "protocol":"planning_relay_prepared_v1","promptFormat":"slowlane-guido-full-prompt-v1",
+      "maximumInputTokens":8192,"maximumOutputTokens":2048,"maximumCompletions":1,
+      "preparationExecutesCompletion":false,"singleUsePreparation":true,
+      "preparedExecutionProtocol":"slowlane-relay-single-use-v1","callerPreallocatedPreparation":true,
+      "originalKeyCoalescing":true,"permanentNoExecutionSeal":true,"originalStatus":true,
+      "maximumProviderInvocations":1,"fullModelRenderingCounted":true,
+      "overLimitPermanentSeal":true,"originalSealBeforePreparation":true}'::jsonb
+    AND doc->>'model'=o.configured_model AND jsonb_typeof(doc->'modelVersion')='string'
+    AND length(doc->>'modelVersion') BETWEEN 1 AND 120
+    AND doc->'tokenizer' IN ('{"implementation":"tiktoken","version":"0.12.0","encoding":"o200k_base"}'::jsonb,
+      '{"implementation":"tiktoken","version":"0.12.0","encoding":"cl100k_base"}'::jsonb)) IS TRUE
+$$;
+--> statement-breakpoint
+CREATE FUNCTION planning_pilot_relay_effect_hash(e planning_pilot_relay_effects)
+RETURNS text LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
+  SELECT encode(digest(convert_to(jsonb_build_array('planning-pilot-relay-effect-v1',e.id,e.workspace_id,e.operation_id,
+    e.attempt_id,e.lease_token,e.kind,e.prepare_effect_id,e.prepared_observation_id,e.original_hash,e.gateway_configuration_hash,
+    e.capability_body_canonical,e.capability_version,
+    floor(extract(epoch FROM e.original_deadline_at)*1000000)::bigint,
+    floor(extract(epoch FROM e.request_deadline_at)*1000000)::bigint,e.audit_event_id)
+    || CASE WHEN e.observer_user_id IS NULL THEN '[]'::jsonb ELSE jsonb_build_array('current-owner-read-v1',e.observer_user_id) END)::text,'UTF8'),'sha256'),'hex')
+$$;
+--> statement-breakpoint
+CREATE FUNCTION planning_pilot_relay_observation_hash(r planning_pilot_relay_observations)
+RETURNS text LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
+  SELECT encode(digest(convert_to(jsonb_build_array('planning-pilot-relay-observation-v1',r.id,r.workspace_id,r.operation_id,
+    r.source_effect_id,r.source_effect_hash,r.kind,r.http_invoked,r.facts,r.preparation_body_canonical,r.status_body_canonical,
+    r.facts_hash,r.audit_event_id,r.producer_version)::text,'UTF8'),'sha256'),'hex')
+$$;
+--> statement-breakpoint
+CREATE FUNCTION planning_pilot_relay_guard_effect() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE o planning_pilot_relay_operations; q planning_requests; a planning_request_attempts;
+  parent planning_pilot_relay_effects; observed planning_pilot_relay_observations; at_now timestamptz; cap jsonb; p jsonb;
+BEGIN
+  IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'planning_pilot_effect_immutable' USING ERRCODE='55000'; END IF;
+  PERFORM id FROM identity_workspaces WHERE id=NEW.workspace_id FOR UPDATE;
+  SELECT r.* INTO q FROM planning_requests r JOIN planning_pilot_relay_operations original
+    ON original.workspace_id=r.workspace_id AND original.request_id=r.id
+    WHERE original.workspace_id=NEW.workspace_id AND original.id=NEW.operation_id FOR UPDATE OF r;
+  SELECT * INTO o FROM planning_pilot_relay_operations WHERE workspace_id=NEW.workspace_id AND id=NEW.operation_id FOR UPDATE;
+  SELECT * INTO a FROM planning_request_attempts WHERE workspace_id=NEW.workspace_id AND id=NEW.attempt_id FOR UPDATE;
+  at_now:=clock_timestamp();
+  IF o.id IS NULL OR q.id IS NULL OR a.id IS NULL OR q.pilot_protocol IS DISTINCT FROM 'pilot_planning_relay_v1'
+    OR q.pilot_operation_id IS DISTINCT FROM o.id OR q.state IS DISTINCT FROM 'running'
+    OR q.attempt IS DISTINCT FROM o.attempt_ordinal OR q.actor_id IS DISTINCT FROM o.actor_user_id
+    OR q.lease_token IS DISTINCT FROM NEW.lease_token OR q.lease_expires_at<=at_now OR q.updated_at>at_now
+    OR NEW.request_deadline_at<=at_now OR NEW.request_deadline_at>at_now+interval '60 seconds'
+    OR NEW.request_deadline_at>q.lease_expires_at
+    OR a.id IS DISTINCT FROM o.attempt_id OR a.request_id IS DISTINCT FROM o.request_id OR a.ordinal IS DISTINCT FROM o.attempt_ordinal
+    OR a.billing_reservation_id IS DISTINCT FROM o.reservation_id::text
+    OR o.original_hash IS DISTINCT FROM planning_pilot_relay_original_hash(o)
+    OR NEW.original_hash IS DISTINCT FROM o.original_hash OR NEW.gateway_configuration_hash IS DISTINCT FROM o.gateway_configuration_hash
+    OR (NEW.observer_user_id IS NULL AND NOT EXISTS(SELECT 1 FROM identity_memberships WHERE workspace_id=o.workspace_id AND user_id=o.actor_user_id))
+    OR (NEW.observer_user_id IS NOT NULL AND (NEW.kind NOT IN ('reconcile','seal')
+      OR NOT EXISTS(SELECT 1 FROM identity_workspaces w JOIN identity_memberships m ON m.workspace_id=w.id AND m.user_id=w.owner_user_id
+        WHERE w.id=o.workspace_id AND w.owner_user_id=NEW.observer_user_id)))
+    OR (NEW.kind IN ('prepare','execute') AND NOT EXISTS(SELECT 1 FROM billing_pilot_grants WHERE workspace_id=o.workspace_id AND id=o.grant_id AND state='active' AND policy_hash=o.policy_hash))
+    OR NOT EXISTS(SELECT 1 FROM billing_pilot_reservations r JOIN billing_pilot_reservation_lines l ON l.reservation_id=r.id
+      WHERE r.workspace_id=o.workspace_id AND r.id=o.reservation_id AND r.operation_id=o.id AND r.state='held'
+        AND l.meter='planning.relay' AND l.requested=1 AND l.held=1 AND l.committed=0 AND l.released=0)
+    OR EXISTS(SELECT 1 FROM planning_pilot_relay_observations WHERE workspace_id=o.workspace_id AND operation_id=o.id AND kind='local_no_execution')
+    OR NOT EXISTS(SELECT 1 FROM identity_audit_events WHERE id=NEW.audit_event_id AND workspace_id=o.workspace_id
+      AND ((NEW.observer_user_id IS NULL AND actor_kind='system' AND actor_user_id IS NULL AND action='planning.relay.pilot_effect')
+        OR (NEW.observer_user_id IS NOT NULL AND actor_kind='user' AND actor_user_id=NEW.observer_user_id AND action='planning.relay.pilot_owner_effect'
+          AND creation_transaction_id=txid_current()))
+      AND target_type='request' AND target_id=o.request_id::text AND metadata=jsonb_build_object('kind',NEW.kind)) THEN
+    RAISE EXCEPTION 'planning_pilot_effect_original_required' USING ERRCODE='23514';
+  END IF;
+  cap:=NEW.capability_body_canonical::jsonb;
+  IF planning_pilot_relay_execution_capability_ok(cap,o) IS DISTINCT FROM true
+    OR NEW.capability_version<>encode(digest(convert_to(NEW.capability_body_canonical,'UTF8'),'sha256'),'hex') THEN
+    RAISE EXCEPTION 'planning_pilot_execution_profile_required' USING ERRCODE='23514';
+  END IF;
+  IF NEW.kind='prepare' THEN
+    IF NEW.original_deadline_at IS DISTINCT FROM NEW.request_deadline_at OR q.cancel_requested_at IS NOT NULL
+      OR a.lease_token IS DISTINCT FROM q.lease_token OR a.phase IS DISTINCT FROM 'prepared'
+      OR a.settlement_state IS DISTINCT FROM 'reserved' THEN
+      RAISE EXCEPTION 'planning_pilot_prepare_original_required' USING ERRCODE='23514';
+    END IF;
+  ELSE
+    SELECT * INTO parent FROM planning_pilot_relay_effects
+      WHERE workspace_id=o.workspace_id AND id=NEW.prepare_effect_id AND operation_id=o.id;
+    IF parent.id IS NULL OR parent.kind<>'prepare' OR parent.effect_hash<>planning_pilot_relay_effect_hash(parent)
+      OR parent.original_deadline_at IS DISTINCT FROM NEW.original_deadline_at
+      OR parent.capability_body_canonical IS DISTINCT FROM NEW.capability_body_canonical
+      OR parent.capability_version IS DISTINCT FROM NEW.capability_version THEN
+      RAISE EXCEPTION 'planning_pilot_prepare_parent_required' USING ERRCODE='23514';
+    END IF;
+    IF NEW.kind='execute' THEN
+      SELECT * INTO observed FROM planning_pilot_relay_observations
+        WHERE workspace_id=o.workspace_id AND id=NEW.prepared_observation_id AND operation_id=o.id;
+      p:=observed.facts->'preparation';
+      IF q.cancel_requested_at IS NOT NULL OR a.lease_token IS DISTINCT FROM q.lease_token
+        OR a.phase IS DISTINCT FROM 'prepared' OR a.settlement_state IS DISTINCT FROM 'reserved'
+        OR NEW.request_deadline_at>NEW.original_deadline_at OR NEW.original_deadline_at<=at_now
+        OR observed.id IS NULL OR observed.kind IS DISTINCT FROM 'prepared' OR observed.source_effect_id IS DISTINCT FROM parent.id
+        OR observed.observation_hash<>planning_pilot_relay_observation_hash(observed)
+        OR (p->>'createdAt')::timestamptz>at_now OR (p->>'expiresAt')::timestamptz<=at_now
+        OR (p->>'expiresAt')::timestamptz>NEW.original_deadline_at THEN
+        RAISE EXCEPTION 'planning_pilot_execute_original_required' USING ERRCODE='23514';
+      END IF;
+    END IF;
+  END IF;
+  NEW.creation_transaction_id:=txid_current(); NEW.created_at:=at_now;
+  NEW.effect_hash:=planning_pilot_relay_effect_hash(NEW); RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER planning_pilot_relay_effects_insert_guard BEFORE INSERT ON planning_pilot_relay_effects
+  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_effect();
+--> statement-breakpoint
+CREATE TRIGGER planning_pilot_relay_effects_immutable BEFORE UPDATE OR DELETE ON planning_pilot_relay_effects
+  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_effect();
+--> statement-breakpoint
+CREATE TRIGGER planning_pilot_relay_effects_no_truncate BEFORE TRUNCATE ON planning_pilot_relay_effects
+  FOR EACH STATEMENT EXECUTE FUNCTION planning_pilot_relay_guard_effect();
+-- INCOMPLETE UNTIL03 installs closed observation/terminal/attempt guards. Do not
+-- run a default producer or claim native authority from this structural draft.

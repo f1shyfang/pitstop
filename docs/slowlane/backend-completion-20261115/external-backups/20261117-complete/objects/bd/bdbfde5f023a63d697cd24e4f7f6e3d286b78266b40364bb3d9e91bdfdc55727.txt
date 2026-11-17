@@ -1,0 +1,13 @@
+file:///home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/scripts/creative-decoder/stage-apt-packages.mjs:26
+  const error = new Error("Pinned apt package staging failed.");
+                ^
+
+Error: Pinned apt package staging failed.
+    at stageError (file:///home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/scripts/creative-decoder/stage-apt-packages.mjs:26:17)
+    at fetchVerifiedArtifact (file:///home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/scripts/creative-decoder/stage-apt-packages.mjs:218:13)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file:///home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/decoder-tools/stage-image-tools.mjs:6:299 {
+  stageCode: 'apt-package-fetch-network-failed'
+}
+
+Node.js v24.22.1

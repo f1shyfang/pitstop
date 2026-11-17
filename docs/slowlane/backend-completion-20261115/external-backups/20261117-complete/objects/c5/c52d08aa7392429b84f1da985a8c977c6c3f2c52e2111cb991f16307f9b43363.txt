@@ -1,0 +1,37 @@
+{
+  "protocol": "genuine_native_brand_upload_reference_v1",
+  "mediaId": "c31c235d-f21c-8e26-af2d-24b6245410f0",
+  "mediaVersion": 3,
+  "mime": "image/png",
+  "bytes": 99,
+  "width": 16,
+  "height": 16,
+  "brandRevision": 2,
+  "transport": [
+    {
+      "method": "POST",
+      "path": "/slowlane-verify-fixture/creative/private/d07323c4-957c-4fab-ab74-ba8578cb78e3/uploads/c31c235d-f21c-8e26-af2d-24b6245410f0"
+    },
+    {
+      "method": "PUT",
+      "path": "/slowlane-verify-fixture/creative/private/d07323c4-957c-4fab-ab74-ba8578cb78e3/uploads/c31c235d-f21c-8e26-af2d-24b6245410f0"
+    },
+    {
+      "method": "GET",
+      "path": "/slowlane-verify-fixture/creative/private/d07323c4-957c-4fab-ab74-ba8578cb78e3/uploads/c31c235d-f21c-8e26-af2d-24b6245410f0"
+    },
+    {
+      "method": "POST",
+      "path": "/slowlane-verify-fixture/creative/private/d07323c4-957c-4fab-ab74-ba8578cb78e3/uploads/c31c235d-f21c-8e26-af2d-24b6245410f0"
+    },
+    {
+      "method": "HEAD",
+      "path": "/slowlane-verify-fixture/creative/private/d07323c4-957c-4fab-ab74-ba8578cb78e3/uploads/c31c235d-f21c-8e26-af2d-24b6245410f0"
+    },
+    {
+      "method": "GET",
+      "path": "/slowlane-verify-fixture/creative/private/d07323c4-957c-4fab-ab74-ba8578cb78e3/uploads/c31c235d-f21c-8e26-af2d-24b6245410f0"
+    }
+  ],
+  "qualification": "Actual sharedIdentity/currentActor media upload/finalize/quota+SDK MPU/part/list/seal/HEAD/GET and actual full ffprobe+ffmpeg decode; actual mounted Brand profile/association. No Ready/reference rows seeded; decoder transport is controlled local execution, not paidSandbox readiness."
+}

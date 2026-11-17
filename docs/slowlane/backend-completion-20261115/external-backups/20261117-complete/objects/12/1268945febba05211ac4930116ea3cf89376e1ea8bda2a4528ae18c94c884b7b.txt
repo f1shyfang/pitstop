@@ -1,0 +1,41 @@
+Package: libmagickcore-6.q16-7t64
+Architecture: amd64
+Version: 8:6.9.12.98+dfsg1-5.2build2
+Multi-Arch: same
+Priority: optional
+Section: universe/libs
+Source: imagemagick
+Origin: Ubuntu
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Original-Maintainer: ImageMagick Packaging Team <pkg-gmagick-im-team@lists.alioth.debian.org>
+Bugs: https://bugs.launchpad.net/ubuntu/+filebug
+Installed-Size: 6648
+Provides: libmagickcore-6.q16-7 (= 8:6.9.12.98+dfsg1-5.2build2)
+Pre-Depends: dpkg (>= 1.17.6)
+Depends: libbz2-1.0, libc6 (>= 2.38), libfftw3-double3 (>= 3.3.10), libfontconfig1 (>= 2.12.6), libfreetype6 (>= 2.10.1), libgcc-s1 (>= 3.3.1), libgomp1 (>= 6), libheif1 (>= 1.13.0), libjbig0 (>= 2.0), libjpeg8 (>= 8c), liblcms2-2 (>= 2.6), liblqr-1-0 (>= 0.4.0), libltdl7 (>= 2.4.7), liblzma5 (>= 5.1.1alpha+20120614), libopenjp2-7 (>= 2.0.0), libpng16-16t64 (>= 1.6.2), libraw23t64 (>= 0.16.0), libtiff6 (>= 4.5.0~rc1), libwebp7 (>= 1.3.2), libwebpdemux2 (>= 1.3.2), libwebpmux3 (>= 1.3.2), libx11-6, libxext6, libxml2 (>= 2.7.4), zlib1g (>= 1:1.1.4), imagemagick-6-common (>= 8:6.9.6.2+dfsg-3)
+Recommends: ghostscript, fonts-urw-base35
+Suggests: libmagickcore-6.q16-7-extra
+Breaks: libmagickcore-6.q16-7 (<< 8:6.9.12.98+dfsg1-5.2build2)
+Replaces: libmagickcore-6.q16-7
+Filename: pool/universe/i/imagemagick/libmagickcore-6.q16-7t64_6.9.12.98+dfsg1-5.2build2_amd64.deb
+Size: 1811366
+MD5sum: a183ab36fcb6ac9597ad60da71d0c102
+SHA1: 3a6b6e089e68e163b41661bbfb923d3180594541
+SHA256: 0e063cfdeb994267b75a6d5b633d9a52ec8d5684fb2424ce7578fb37df09cd6f
+SHA512: 094f7d4bb7603d8446d4b01445e0b16da8136e62d3c5c2e2014d1c4bac5a6798c02bbb0fbdc29615247c81055e5d5c35ef72165c90fdb9628dbd460887f604ba
+Homepage: https://www.imagemagick.org/
+Description-en: low-level image manipulation library -- quantum depth Q16
+ The MagickCore API is a low-level interface between the C programming language
+ and the ImageMagick image processing libraries and is recommended for
+ wizard-level programmers only. Unlike the MagickWand C API which uses only a
+ few opaque types and accessors, with MagickCore you almost exclusively access
+ the structure members directly.
+ .
+ This package contains the C libraries needed to run executables that make
+ use of MagickCore.
+ .
+ This version of libmagickcore is compiled for a channel
+ depth of 16 bits (Q16).
+Description-md5: f688f89f9dd63da95c49e94b4496cd52
+Task: lubuntu-desktop, ubuntustudio-video, ubuntustudio-photography, ubuntustudio-graphics, ubuntustudio-audio, ubuntukylin-desktop, ubuntukylin-desktop, ubuntukylin-desktop-minimal, ubuntu-mate-core, ubuntu-mate-desktop, ubuntu-budgie-desktop, ubuntu-budgie-desktop-raspi, ubuntu-unity-desktop, edubuntu-desktop-gnome, edubuntu-desktop-gnome-raspi, ubuntucinnamon-desktop-minimal, ubuntucinnamon-desktop, ubuntucinnamon-desktop, ubuntucinnamon-desktop-raspi
+

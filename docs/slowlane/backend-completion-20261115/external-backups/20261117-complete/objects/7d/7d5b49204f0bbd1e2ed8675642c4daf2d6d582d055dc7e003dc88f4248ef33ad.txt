@@ -1,0 +1,54 @@
+{
+  "source": "Actual apt signed metadata closure, existing staging helpers validate official HTTPS hosts, exact package identity/version/size/SHA256; extracted into owned cache only; no apt install/system changes",
+  "receipt": [
+    {
+      "uri": "https://archive.ubuntu.com/ubuntu/pool/universe/libl/liblqr/liblqr-1-0_0.4.2-2.1build2_amd64.deb",
+      "file": "liblqr-1-0_0.4.2-2.1build2_amd64.deb",
+      "size": 28510,
+      "sha256": "9ed7d7a803ece6a6455f1ff607403eac4b8e7fa60ab19cbcfbc58389a5e2d508",
+      "matches": true
+    },
+    {
+      "uri": "https://archive.ubuntu.com/ubuntu/pool/main/libr/libraw/libraw23t64_0.21.2-2.1ubuntu0.24.04.2_amd64.deb",
+      "file": "libraw23t64_0.21.2-2.1ubuntu0.24.04.2_amd64.deb",
+      "size": 379252,
+      "sha256": "0bc45859a07b3986d160f04be52a80d5d274151b02142def3755124263105035",
+      "matches": true
+    },
+    {
+      "uri": "https://archive.ubuntu.com/ubuntu/pool/main/libw/libwebp/libwebpdemux2_1.3.2-0.4build3_amd64.deb",
+      "file": "libwebpdemux2_1.3.2-0.4build3_amd64.deb",
+      "size": 12388,
+      "sha256": "15e98f127e1fdbf0889cf4b2f5604b60a6da0b988f20bf34731c9a2307d490d6",
+      "matches": true
+    },
+    {
+      "uri": "https://archive.ubuntu.com/ubuntu/pool/universe/i/imagemagick/imagemagick-6-common_6.9.12.98+dfsg1-5.2build2_all.deb",
+      "file": "imagemagick-6-common_8%3a6.9.12.98+dfsg1-5.2build2_all.deb",
+      "size": 69496,
+      "sha256": "d8f682afd12a677aa8033947fe7df3a032aadec23573cc3d711c97eda6820319",
+      "matches": true
+    },
+    {
+      "uri": "https://archive.ubuntu.com/ubuntu/pool/universe/i/imagemagick/libmagickcore-6.q16-7t64_6.9.12.98+dfsg1-5.2build2_amd64.deb",
+      "file": "libmagickcore-6.q16-7t64_8%3a6.9.12.98+dfsg1-5.2build2_amd64.deb",
+      "size": 1811366,
+      "sha256": "0e063cfdeb994267b75a6d5b633d9a52ec8d5684fb2424ce7578fb37df09cd6f",
+      "matches": true
+    },
+    {
+      "uri": "https://archive.ubuntu.com/ubuntu/pool/universe/i/imagemagick/libmagickwand-6.q16-7t64_6.9.12.98+dfsg1-5.2build2_amd64.deb",
+      "file": "libmagickwand-6.q16-7t64_8%3a6.9.12.98+dfsg1-5.2build2_amd64.deb",
+      "size": 318196,
+      "sha256": "ad2fd826b05f25565a62f84594dcc11d47d5337a61f76f41c1a1619a3d9ac60f",
+      "matches": true
+    },
+    {
+      "uri": "https://archive.ubuntu.com/ubuntu/pool/universe/i/imagemagick/imagemagick-6.q16_6.9.12.98+dfsg1-5.2build2_amd64.deb",
+      "file": "imagemagick-6.q16_8%3a6.9.12.98+dfsg1-5.2build2_amd64.deb",
+      "size": 254016,
+      "sha256": "5dd63a2b9343783caa918c6d74d0dfb708ff7b6ebf5b5d4a22ef9c8adbc73f2f",
+      "matches": true
+    }
+  ]
+}

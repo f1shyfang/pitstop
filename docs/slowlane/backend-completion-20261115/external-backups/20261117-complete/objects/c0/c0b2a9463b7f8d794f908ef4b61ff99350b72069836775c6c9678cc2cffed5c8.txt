@@ -1,0 +1,43 @@
+Package: imagemagick-6.q16
+Architecture: amd64
+Version: 8:6.9.12.98+dfsg1-5.2build2
+Multi-Arch: foreign
+Priority: optional
+Section: universe/graphics
+Source: imagemagick
+Origin: Ubuntu
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Original-Maintainer: ImageMagick Packaging Team <pkg-gmagick-im-team@lists.alioth.debian.org>
+Bugs: https://bugs.launchpad.net/ubuntu/+filebug
+Installed-Size: 566
+Provides: imagemagick, imagemagick-6.defaultquantum (= 8:6.9.12.98+dfsg1-5.2build2)
+Depends: libc6 (>= 2.34), libmagickcore-6.q16-7t64 (>= 8:6.9.10.2), libmagickwand-6.q16-7t64 (>= 8:6.9.12.98+dfsg1-5.2build2), hicolor-icon-theme
+Recommends: libmagickcore-6.q16-7-extra, ghostscript, netpbm
+Suggests: imagemagick-6-doc, autotrace, cups-bsd | lpr | lprng, curl, enscript, ffmpeg, gimp, gnuplot, grads, graphviz, groff-base, hp2xx, html2ps, libwmf-bin, mplayer, povray, radiance, sane-utils, texlive-base-bin, transfig, libraw-bin, xdg-utils
+Breaks: libmagickcore-dev (<< 8:6.9.2.10+dfsg-2~)
+Replaces: imagemagick (<< 8:6.9.2.10+dfsg-2~)
+Filename: pool/universe/i/imagemagick/imagemagick-6.q16_6.9.12.98+dfsg1-5.2build2_amd64.deb
+Size: 254016
+MD5sum: 1c06ffb13cb687980abddce13ed77aa8
+SHA1: 91a652957dfc1ec1f6f3dbda92308344edf570c6
+SHA256: 5dd63a2b9343783caa918c6d74d0dfb708ff7b6ebf5b5d4a22ef9c8adbc73f2f
+SHA512: 86f78fc6a02fda2985de0f4d6b28e6e71202c877a12867cf688a5494c521e82392e026bd57a8d6dd6350e325565ed329eadc021b253c36f77e60b6a9ca1ea56f
+Homepage: https://www.imagemagick.org/
+Description-en: image manipulation programs -- quantum depth Q16
+ ImageMagick is a software suite to create, edit, and compose bitmap images.
+ It can read, convert and write images in a variety of formats (over 100)
+ including DPX, EXR, GIF, JPEG, JPEG-2000, PDF, PhotoCD, PNG, Postscript,
+ SVG, and TIFF. Use ImageMagick to translate, flip, mirror, rotate, scale,
+ shear and transform images, adjust image colors, apply various special
+ effects, or draw text, lines, polygons, ellipses and Bézier curves.
+ All manipulations can be achieved through shell commands as well as through
+ an X11 graphical interface (display).
+ .
+ For working with the SVG, WMF, OpenEXR, DjVu and Graphviz formats,
+ you need to install the libmagickcore-6.q16-7-extra package.
+ .
+ This version of imagemagick is compiled for a channel
+ depth of 16 bits (Q16).
+Description-md5: 49e9a0c98638bff268b4ff3d89f9b404
+Task: lubuntu-desktop, ubuntustudio-video, ubuntustudio-photography, ubuntustudio-graphics, ubuntu-mate-core, ubuntu-mate-desktop, edubuntu-desktop-gnome, edubuntu-desktop-gnome-raspi, ubuntucinnamon-desktop-minimal, ubuntucinnamon-desktop, ubuntucinnamon-desktop, ubuntucinnamon-desktop-raspi
+

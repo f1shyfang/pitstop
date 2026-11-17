@@ -1,0 +1,155 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { promisify } from "node:util";
+import { inspectDecodedMediaPolicy } from "@/modules/creative/infrastructure/media/decoded-media-policy";
+import { policyId } from "@/modules/creative/infrastructure/media/decoded-media-policy-id.json";
+
+const execute = promisify(execFile);
+const main = "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web";
+
+/** SDK transport fixture, NOT a real VM/security attestation. All inspection facts come from the actual policy and real bounded decoders. */
+export function createControlledDecoderSandbox(directory: string) {
+	const calls: Array<{
+		operation: string;
+		mime?: string;
+		code?: string;
+		message?: string;
+	}> = [];
+	return {
+		calls,
+		async create(options: Record<string, unknown>) {
+			assert.deepEqual(options.source, {
+				type: "snapshot",
+				snapshotId: "controlled_default_decoder",
+			});
+			assert.equal(options.networkPolicy, "deny-all");
+			assert.equal(options.persistent, false);
+			assert.deepEqual(options.ports, []);
+			assert.deepEqual(options.resources, { vcpus: 1 });
+			const signal = options.signal as AbortSignal;
+			signal.throwIfAborted();
+			const root = directory + "/decoder-" + randomUUID();
+			await mkdir(root, { recursive: true });
+			let bytes: Uint8Array | undefined,
+				stopped = false;
+			calls.push({ operation: "create" });
+			function command(value: unknown) {
+				const data = JSON.stringify(value);
+				return {
+					logs({ signal: actual }: { signal: AbortSignal }) {
+						assert.equal(actual, signal);
+						return {
+							async *[Symbol.asyncIterator]() {
+								signal.throwIfAborted();
+								yield { stream: "stdout", data };
+							},
+							close() {},
+						};
+					},
+					async wait({ signal: actual }: { signal: AbortSignal }) {
+						assert.equal(actual, signal);
+						signal.throwIfAborted();
+						return { exitCode: 0 };
+					},
+				};
+			}
+			return {
+				async writeFiles(
+					files: Array<{ path: string; content: Uint8Array; mode: number }>,
+					context: { signal: AbortSignal },
+				) {
+					assert(!stopped);
+					assert.equal(context.signal, signal);
+					signal.throwIfAborted();
+					assert.equal(files.length, 1);
+					assert.equal(files[0].path, "/vercel/sandbox/media-transfer");
+					assert.equal(files[0].mode, 0o600);
+					assert(files[0].content instanceof Uint8Array);
+					bytes = Uint8Array.from(files[0].content);
+					await writeFile(root + "/media", bytes, { mode: 0o600, flag: "wx" });
+					calls.push({ operation: "write" });
+				},
+				async runCommand(input: {
+					cmd: string;
+					args: string[];
+					sudo: boolean;
+					detached: boolean;
+					timeoutMs: number;
+					signal: AbortSignal;
+				}) {
+					assert(!stopped);
+					assert.equal(input.signal, signal);
+					signal.throwIfAborted();
+					assert.equal(input.cmd, "/usr/local/bin/node");
+					assert.equal(input.sudo, true);
+					assert.equal(input.detached, true);
+					assert.equal(input.args[0], "/opt/creative-decoder/worker.cjs");
+					assert.equal(input.args[2], policyId);
+					if (input.args[1] === "--attest") {
+						assert.equal(input.args.length, 3);
+						assert.equal(input.timeoutMs, 5000);
+						const hash = createHash("sha256");
+						for (const name of ["worker.cjs", "launcher.c"])
+							hash.update(
+								await readFile(main + "/scripts/creative-decoder/" + name),
+							);
+						assert.equal(hash.digest("hex"), policyId);
+						calls.push({ operation: "artifact_hash" });
+						return command({ version: 1, policyId });
+					}
+					assert.equal(input.args[1], "--inspect");
+					assert.equal(input.args.length, 4);
+					assert.equal(input.timeoutMs, 32000);
+					assert(bytes);
+					calls.push({ operation: "inspect_start", mime: input.args[3] });
+					const inspection = await inspectDecodedMediaPolicy(
+						bytes.byteLength,
+						input.args[3],
+						async (program, args) => {
+							assert(
+								["identify", "convert", "ffprobe", "ffmpeg"].includes(program),
+							);
+							// Same actual policy arguments and owned immutable input; controlled local process transport, not paid VM isolation readiness.
+							const actual = args.map((part) =>
+								part.replaceAll("/input/media", root + "/media"),
+							);
+							calls.push({ operation: "program_" + program });
+							return execute("/usr/bin/" + program, actual, {
+								signal,
+								timeout: 15000,
+								maxBuffer: 65536,
+								encoding: "utf8",
+								env: {
+									NODE_ENV: "test",
+									PATH: "/usr/bin:/bin",
+									LANG: "C",
+									LC_ALL: "C",
+									MAGICK_THREAD_LIMIT: "1",
+								},
+							}).catch((error: Error & { code?: string }) => {
+								calls.push({
+									operation: "program_failure",
+									code: String(error.code ?? error.name).slice(0, 80),
+									message: error.message.slice(0, 250),
+								});
+								throw error;
+							});
+						},
+					);
+					signal.throwIfAborted();
+					calls.push({ operation: "inspect", mime: input.args[3] });
+					return command({ version: 1, inspection });
+				},
+				async stop() {
+					assert(!stopped);
+					stopped = true;
+					bytes = undefined;
+					await rm(root, { recursive: true });
+					calls.push({ operation: "stop" });
+				},
+			};
+		},
+	};
+}

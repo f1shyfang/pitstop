@@ -1,0 +1,145 @@
+-- EXTERNAL DRAFT ONLY. No canonical registration/default binding.
+-- Requires registered26; independent of capacity01–04. No historical backfill.
+CREATE TABLE advertising_account_eligibility_observations (
+ id uuid PRIMARY KEY,
+ workspace_id uuid NOT NULL REFERENCES identity_workspaces(id),
+ account_id uuid NOT NULL,
+ actor_id uuid NOT NULL REFERENCES users(id),
+ session_digest text NOT NULL CHECK (session_digest ~ '^[a-f0-9]{64}$'),
+ before_revision bigint NOT NULL CHECK (before_revision>0),
+ before_state text NOT NULL CHECK (before_state IN ('connected','expired','error','disconnected')),
+ before_source_hash text NOT NULL CHECK (before_source_hash ~ '^[a-f0-9]{64}$'),
+ after_revision bigint NOT NULL CHECK (after_revision=before_revision+1),
+ after_state text NOT NULL CHECK (after_state IN ('connected','error')),
+ after_source_hash text NOT NULL DEFAULT repeat('0',64) CHECK (after_source_hash ~ '^[a-f0-9]{64}$'),
+ connection_id uuid NOT NULL,
+ connection_revision bigint NOT NULL CHECK (connection_revision>0),
+ provider_subject text NOT NULL CHECK (provider_subject ~ '^[1-9][0-9]{0,63}$'),
+ credential_ref uuid NOT NULL REFERENCES publishing_credential_vault(id),
+ credential_revision integer NOT NULL CHECK (credential_revision>0),
+ credential_fingerprint text NOT NULL CHECK (credential_fingerprint ~ '^[a-f0-9]{64}$'),
+ app_id text NOT NULL CHECK (app_id ~ '^[1-9][0-9]{0,63}$'),
+ api_version text NOT NULL CHECK (api_version='v26.0'),
+ query_policy text NOT NULL CHECK (query_policy='meta-account-planning-v26-v2'),
+ configuration_revision text NOT NULL CHECK (configuration_revision ~ '^[a-f0-9]{64}$'),
+ result_state text NOT NULL CHECK (result_state IN ('observed_eligible','unavailable')),
+ unavailable_reason text,
+ account_fact jsonb,
+ token_fact jsonb NOT NULL,
+ fact_hash text NOT NULL DEFAULT repeat('0',64) CHECK (fact_hash ~ '^[a-f0-9]{64}$'),
+ result_hash text NOT NULL DEFAULT repeat('0',64) CHECK (result_hash ~ '^[a-f0-9]{64}$'),
+ original_started_at timestamptz NOT NULL,
+ original_deadline_at timestamptz NOT NULL,
+ recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ creation_transaction_id bigint NOT NULL DEFAULT txid_current(),
+ audit_event_id uuid NOT NULL UNIQUE REFERENCES identity_audit_events(id),
+ UNIQUE(workspace_id,id),
+ UNIQUE(workspace_id,account_id,after_revision),
+ FOREIGN KEY(workspace_id,account_id) REFERENCES advertising_accounts(workspace_id,id),
+ FOREIGN KEY(workspace_id,connection_id) REFERENCES advertising_connections(workspace_id,id),
+ CHECK (((result_state='observed_eligible' AND after_state='connected' AND unavailable_reason IS NULL AND account_fact IS NOT NULL) OR
+        (result_state='unavailable' AND after_state='error' AND account_fact IS NULL AND unavailable_reason IN ('unsupported_original','unverified_response','different_original','account_not_active','advertise_task_missing'))) IS TRUE)
+);
+CREATE INDEX advertising_account_observations_account_idx ON advertising_account_eligibility_observations(workspace_id,account_id,recorded_at,id);
+CREATE INDEX advertising_account_observations_actor_idx ON advertising_account_eligibility_observations(workspace_id,actor_id,id);
+ALTER TABLE advertising_accounts ADD COLUMN planning_eligibility_observation_id uuid;
+ALTER TABLE advertising_accounts ADD CONSTRAINT advertising_account_observation_pointer_fk
+ FOREIGN KEY(workspace_id,planning_eligibility_observation_id) REFERENCES advertising_account_eligibility_observations(workspace_id,id) DEFERRABLE INITIALLY DEFERRED;
+
+-- Explicit whitelist identical to the private pre-read; no future-column hash drift.
+CREATE FUNCTION advertising_account_observation_source(a advertising_accounts,c advertising_connections,v publishing_credential_vault) RETURNS text
+LANGUAGE sql STABLE SET TimeZone='UTC' AS $$
+ SELECT encode(digest(jsonb_build_object('protocol','advertising-account-observation-v1','workspaceId',a.workspace_id,'accountId',a.id,'accountRevision',a.account_revision,'externalAccountId',a.external_account_id,'currency',a.currency,'timezone',a.provider_timezone,'state',a.state,'connectionId',c.id,'connectionRevision',c.connection_revision,'providerSubject',c.provider_connection_subject,'connectionState',c.state,'credentialRef',v.id,'credentialRevision',v.revision,'credentialFingerprint',encode(digest(v.sealed_payload,'sha256'),'hex'),'credentialExpiry',extract(epoch FROM v.expires_at)::text)::text,'sha256'),'hex');
+$$;
+CREATE FUNCTION advertising_account_observation_hash(r advertising_account_eligibility_observations) RETURNS text
+LANGUAGE sql STABLE SET TimeZone='UTC' AS $$
+ SELECT encode(digest((jsonb_build_object('protocol','advertising-account-observation-receipt-v1','id',r.id,'workspaceId',r.workspace_id,'accountId',r.account_id,'actorId',r.actor_id,'sessionDigest',r.session_digest,'beforeRevision',r.before_revision,'beforeState',r.before_state,'beforeSourceHash',r.before_source_hash,'afterRevision',r.after_revision,'afterState',r.after_state,'afterSourceHash',r.after_source_hash,'connectionId',r.connection_id,'connectionRevision',r.connection_revision,'providerSubject',r.provider_subject,'credentialRef',r.credential_ref,'credentialRevision',r.credential_revision,'credentialFingerprint',r.credential_fingerprint)
+ ||jsonb_build_object('appId',r.app_id,'apiVersion',r.api_version,'queryPolicy',r.query_policy,'configurationRevision',r.configuration_revision,'resultState',r.result_state,'unavailableReason',r.unavailable_reason,'accountFact',r.account_fact,'tokenFact',r.token_fact,'factHash',r.fact_hash,'originalStartedAt',r.original_started_at,'originalDeadlineAt',r.original_deadline_at,'recordedAt',r.recorded_at,'creationTransactionId',r.creation_transaction_id,'auditEventId',r.audit_event_id))::text,'sha256'),'hex');
+$$;
+CREATE FUNCTION advertising_account_guard_observation() RETURNS trigger LANGUAGE plpgsql SET TimeZone='UTC' AS $$
+DECLARE a advertising_accounts%ROWTYPE; c advertising_connections%ROWTYPE; v publishing_credential_vault%ROWTYPE; actual_now timestamptz; f jsonb; t jsonb;
+BEGIN
+ PERFORM w.id FROM identity_workspaces w JOIN identity_memberships m ON m.workspace_id=w.id AND m.user_id=NEW.actor_id
+  WHERE w.id=NEW.workspace_id AND w.owner_user_id=NEW.actor_id FOR UPDATE OF w;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Advertising observation requires the actual current owner' USING ERRCODE='23514'; END IF;
+ SELECT * INTO a FROM advertising_accounts WHERE workspace_id=NEW.workspace_id AND id=NEW.account_id FOR UPDATE;
+ SELECT * INTO c FROM advertising_connections WHERE workspace_id=NEW.workspace_id AND id=a.connection_id FOR SHARE;
+ SELECT * INTO v FROM publishing_credential_vault WHERE workspace_id=NEW.workspace_id AND id::text=c.secret_ref AND provider='meta' AND purpose='advertising' FOR SHARE;
+ actual_now:=clock_timestamp();
+ IF a.id IS NULL OR c.id IS NULL OR v.id IS NULL OR a.provider IS DISTINCT FROM 'meta' OR c.provider IS DISTINCT FROM 'meta' OR c.state IS DISTINCT FROM 'connected' OR c.revoked_at IS NOT NULL OR v.revoked_at IS NOT NULL OR
+    a.account_revision IS DISTINCT FROM NEW.before_revision OR a.state IS DISTINCT FROM NEW.before_state OR
+    c.id IS DISTINCT FROM NEW.connection_id OR c.connection_revision IS DISTINCT FROM NEW.connection_revision OR c.provider_connection_subject IS DISTINCT FROM NEW.provider_subject OR
+    v.id IS DISTINCT FROM NEW.credential_ref OR v.revision IS DISTINCT FROM NEW.credential_revision OR encode(digest(v.sealed_payload,'sha256'),'hex') IS DISTINCT FROM NEW.credential_fingerprint OR
+    NEW.before_source_hash IS DISTINCT FROM advertising_account_observation_source(a,c,v) OR
+    (v.expires_at IS NOT NULL AND v.expires_at<=actual_now) OR a.verified_at>actual_now OR c.last_verified_at IS NULL OR c.last_verified_at>actual_now OR v.created_at>actual_now THEN
+  RAISE EXCEPTION 'Advertising observation original native source changed' USING ERRCODE='23514';
+ END IF;
+ IF NEW.creation_transaction_id IS DISTINCT FROM txid_current() OR NEW.recorded_at>actual_now OR NEW.original_started_at>NEW.recorded_at OR NEW.original_deadline_at<=actual_now OR NEW.original_deadline_at>NEW.original_started_at+interval '30 seconds' THEN
+  RAISE EXCEPTION 'Advertising observation original window is unavailable' USING ERRCODE='23514';
+ END IF;
+ PERFORM id FROM identity_audit_events WHERE id=NEW.audit_event_id AND workspace_id=NEW.workspace_id AND actor_user_id=NEW.actor_id AND actor_kind='user'
+  AND action='advertising.account.eligibility_observed' AND target_type='account' AND target_id=NEW.account_id::text AND metadata=jsonb_build_object('result',NEW.result_state,'observation_id',NEW.id::text) AND created_at<=actual_now;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Advertising observation audit differs' USING ERRCODE='23514'; END IF;
+ t:=NEW.token_fact;
+ IF (jsonb_typeof(t)='object' AND (SELECT count(*) FROM jsonb_object_keys(t))=8 AND t ?& ARRAY['appId','providerSubject','type','apiVersion','expiresAtSeconds','dataAccessExpiresAtSeconds','scopes','valid'] AND
+    t->>'appId'=NEW.app_id AND t->>'providerSubject'=NEW.provider_subject AND t->>'type'='USER' AND t->>'apiVersion'=NEW.api_version AND t->'valid'='true'::jsonb AND
+    jsonb_typeof(t->'expiresAtSeconds')='number' AND (t->>'expiresAtSeconds') ~ '^[0-9]+$' AND jsonb_typeof(t->'dataAccessExpiresAtSeconds')='number' AND (t->>'dataAccessExpiresAtSeconds') ~ '^[0-9]+$' AND
+    ((t->>'expiresAtSeconds')::numeric=0 OR (t->>'expiresAtSeconds')::numeric>extract(epoch FROM actual_now)) AND
+    ((t->>'dataAccessExpiresAtSeconds')::numeric=0 OR (t->>'dataAccessExpiresAtSeconds')::numeric>extract(epoch FROM actual_now)) AND
+    jsonb_typeof(t->'scopes')='array' AND jsonb_array_length(t->'scopes') BETWEEN 2 AND 100 AND t->'scopes' @> '["ads_read","ads_management"]'::jsonb AND
+    NOT EXISTS(SELECT 1 FROM jsonb_array_elements(t->'scopes') s WHERE jsonb_typeof(s)<>'string' OR (s#>>'{}') !~ '^[a-z_]{1,128}$') AND
+    t->'scopes'=(SELECT jsonb_agg(s ORDER BY s) FROM (SELECT DISTINCT value AS s FROM jsonb_array_elements_text(t->'scopes')) q)) IS NOT TRUE THEN
+  RAISE EXCEPTION 'Advertising observation User binding is not closed' USING ERRCODE='23514';
+ END IF;
+ IF NEW.result_state='observed_eligible' THEN
+  f:=NEW.account_fact;
+  IF (jsonb_typeof(f)='object' AND (SELECT count(*) FROM jsonb_object_keys(f))=7 AND f ?& ARRAY['policy','apiVersion','externalAccountId','accountStatus','currency','timezone','userTasks'] AND
+    f->>'policy'=NEW.query_policy AND f->>'apiVersion'=NEW.api_version AND f->>'externalAccountId'=a.external_account_id AND f->'accountStatus'='1'::jsonb AND f->>'currency'=a.currency AND f->>'timezone'=a.provider_timezone AND
+    jsonb_typeof(f->'userTasks')='array' AND jsonb_array_length(f->'userTasks') BETWEEN 1 AND 100 AND f->'userTasks' @> '["ADVERTISE"]'::jsonb AND
+    NOT EXISTS(SELECT 1 FROM jsonb_array_elements(f->'userTasks') s WHERE jsonb_typeof(s)<>'string' OR (s#>>'{}') !~ '^[A-Z_]{1,64}$') AND
+    f->'userTasks'=(SELECT jsonb_agg(s ORDER BY s) FROM (SELECT DISTINCT value AS s FROM jsonb_array_elements_text(f->'userTasks')) q)) IS NOT TRUE THEN
+   RAISE EXCEPTION 'Advertising observation account fact is not closed' USING ERRCODE='23514';
+  END IF;
+ END IF;
+ a.account_revision:=NEW.after_revision; a.state:=NEW.after_state;
+ NEW.after_source_hash:=advertising_account_observation_source(a,c,v);
+ NEW.fact_hash:=encode(digest(jsonb_build_object('account',NEW.account_fact,'token',NEW.token_fact,'queryPolicy',NEW.query_policy,'configurationRevision',NEW.configuration_revision)::text,'sha256'),'hex');
+ NEW.result_hash:=advertising_account_observation_hash(NEW);
+ RETURN NEW;
+END;
+$$;
+CREATE TRIGGER advertising_account_observation_guard BEFORE INSERT ON advertising_account_eligibility_observations FOR EACH ROW EXECUTE FUNCTION advertising_account_guard_observation();
+CREATE FUNCTION advertising_account_guard_observation_pointer() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE r advertising_account_eligibility_observations%ROWTYPE;
+BEGIN
+ IF NEW.planning_eligibility_observation_id IS NOT NULL AND NEW.planning_eligibility_observation_id IS DISTINCT FROM OLD.planning_eligibility_observation_id THEN
+  SELECT * INTO r FROM advertising_account_eligibility_observations WHERE id=NEW.planning_eligibility_observation_id AND workspace_id=NEW.workspace_id AND account_id=NEW.id;
+  IF r.id IS NULL OR r.creation_transaction_id IS DISTINCT FROM txid_current() OR r.result_hash IS DISTINCT FROM advertising_account_observation_hash(r) OR OLD.account_revision IS DISTINCT FROM r.before_revision OR OLD.state IS DISTINCT FROM r.before_state OR NEW.account_revision IS DISTINCT FROM r.after_revision OR NEW.state IS DISTINCT FROM r.after_state OR
+     (to_jsonb(NEW)-'planning_eligibility_observation_id'-'account_revision'-'state'-'verified_at'-'updated_at') IS DISTINCT FROM (to_jsonb(OLD)-'planning_eligibility_observation_id'-'account_revision'-'state'-'verified_at'-'updated_at') THEN
+   RAISE EXCEPTION 'Advertising observation pointer lacks exact original CAS' USING ERRCODE='23514';
+  END IF;
+ END IF;
+ RETURN NEW;
+END;
+$$;
+CREATE TRIGGER advertising_account_observation_pointer_guard BEFORE UPDATE ON advertising_accounts FOR EACH ROW EXECUTE FUNCTION advertising_account_guard_observation_pointer();
+CREATE FUNCTION advertising_account_commit_observation() RETURNS trigger LANGUAGE plpgsql SET TimeZone='UTC' AS $$
+DECLARE a advertising_accounts%ROWTYPE; c advertising_connections%ROWTYPE; v publishing_credential_vault%ROWTYPE;
+BEGIN
+ SELECT * INTO a FROM advertising_accounts WHERE workspace_id=NEW.workspace_id AND id=NEW.account_id;
+ SELECT * INTO c FROM advertising_connections WHERE workspace_id=NEW.workspace_id AND id=NEW.connection_id;
+ SELECT * INTO v FROM publishing_credential_vault WHERE workspace_id=NEW.workspace_id AND id=NEW.credential_ref;
+ IF NEW.original_started_at>clock_timestamp() OR NEW.original_deadline_at<=clock_timestamp() OR (v.expires_at IS NOT NULL AND v.expires_at<=clock_timestamp()) OR
+    a.id IS NULL OR c.id IS NULL OR v.id IS NULL OR a.planning_eligibility_observation_id IS DISTINCT FROM NEW.id OR a.account_revision IS DISTINCT FROM NEW.after_revision OR a.state IS DISTINCT FROM NEW.after_state OR
+    advertising_account_observation_source(a,c,v) IS DISTINCT FROM NEW.after_source_hash OR NEW.result_hash IS DISTINCT FROM advertising_account_observation_hash(NEW) THEN
+  RAISE EXCEPTION 'Advertising observation requires exact committed after state' USING ERRCODE='23514';
+ END IF;
+ RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER advertising_account_observation_commit AFTER INSERT ON advertising_account_eligibility_observations DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION advertising_account_commit_observation();
+CREATE FUNCTION advertising_account_observation_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'Advertising account observations are immutable' USING ERRCODE='55000'; END;
+$$;
+CREATE TRIGGER advertising_account_observation_immutable_rows BEFORE UPDATE OR DELETE ON advertising_account_eligibility_observations FOR EACH ROW EXECUTE FUNCTION advertising_account_observation_immutable();
+CREATE TRIGGER advertising_account_observation_immutable_table BEFORE TRUNCATE ON advertising_account_eligibility_observations FOR EACH STATEMENT EXECUTE FUNCTION advertising_account_observation_immutable();

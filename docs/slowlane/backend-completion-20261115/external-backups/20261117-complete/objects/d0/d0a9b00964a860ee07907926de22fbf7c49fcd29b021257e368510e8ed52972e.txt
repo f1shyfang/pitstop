@@ -1,0 +1,1360 @@
+2026-11-17 12:04:11.848 AEDT [8726] LOG:  starting PostgreSQL 17.12 (Ubuntu 17.12-1.pgdg24.04+1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+2026-11-17 12:04:11.848 AEDT [8726] LOG:  listening on IPv4 address "127.0.0.1", port 55493
+2026-11-17 12:04:11.850 AEDT [8726] LOG:  listening on Unix socket "/home/micha/.cache/slowlane-backend-acceptance-20261116/.s.PGSQL.55493"
+2026-11-17 12:04:11.856 AEDT [8729] LOG:  database system was interrupted; last known up at 2026-11-17 02:47:42 AEDT
+2026-11-17 12:04:12.900 AEDT [8729] LOG:  database system was not properly shut down; automatic recovery in progress
+2026-11-17 12:04:12.904 AEDT [8729] LOG:  redo starts at 0/EF9E7BF8
+2026-11-17 12:04:13.043 AEDT [8729] LOG:  invalid record length at 0/F09D4AA0: expected at least 24, got 0
+2026-11-17 12:04:13.043 AEDT [8729] LOG:  redo done at 0/F09D4A68 system usage: CPU: user: 0.05 s, system: 0.07 s, elapsed: 0.13 s
+2026-11-17 12:04:13.051 AEDT [8727] LOG:  checkpoint starting: end-of-recovery immediate wait
+2026-11-17 12:04:13.077 AEDT [8727] LOG:  checkpoint complete: wrote 946 buffers (5.8%); 0 WAL file(s) added, 1 removed, 0 recycled; write=0.011 s, sync=0.010 s, total=0.027 s; sync files=77, longest=0.002 s, average=0.001 s; distance=16307 kB, estimate=16307 kB; lsn=0/F09D4AA0, redo lsn=0/F09D4AA0
+2026-11-17 12:04:13.081 AEDT [8726] LOG:  database system is ready to accept connections
+2026-11-17 12:09:13.171 AEDT [8727] LOG:  checkpoint starting: time
+2026-11-17 12:09:14.380 AEDT [8727] LOG:  checkpoint complete: wrote 12 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=1.203 s, sync=0.003 s, total=1.210 s; sync files=8, longest=0.002 s, average=0.001 s; distance=11 kB, estimate=14678 kB; lsn=0/F09D7928, redo lsn=0/F09D78D0
+2026-11-17 12:13:03.281 AEDT [8726] LOG:  received fast shutdown request
+2026-11-17 12:13:03.282 AEDT [8726] LOG:  aborting any active transactions
+2026-11-17 12:13:03.284 AEDT [8726] LOG:  background worker "logical replication launcher" (PID 8732) exited with exit code 1
+2026-11-17 12:13:03.284 AEDT [8727] LOG:  shutting down
+2026-11-17 12:13:03.285 AEDT [8727] LOG:  checkpoint starting: shutdown immediate
+2026-11-17 12:13:03.291 AEDT [8727] LOG:  checkpoint complete: wrote 0 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.007 s; sync files=0, longest=0.000 s, average=0.000 s; distance=0 kB, estimate=13210 kB; lsn=0/F09D79D8, redo lsn=0/F09D79D8
+2026-11-17 12:13:03.297 AEDT [8726] LOG:  database system is shut down
+2026-11-17 12:13:10.036 AEDT [11284] LOG:  starting PostgreSQL 17.12 (Ubuntu 17.12-1.pgdg24.04+1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+2026-11-17 12:13:10.036 AEDT [11284] LOG:  listening on IPv4 address "127.0.0.1", port 55493
+2026-11-17 12:13:10.039 AEDT [11284] LOG:  listening on Unix socket "/home/micha/.cache/slowlane-backend-acceptance-20261116/.s.PGSQL.55493"
+2026-11-17 12:13:10.045 AEDT [11287] LOG:  database system was shut down at 2026-11-17 12:13:03 AEDT
+2026-11-17 12:13:10.050 AEDT [11284] LOG:  database system is ready to accept connections
+2026-11-17 12:15:49.428 AEDT [11511] ERROR:  Instagram derived approval is immutable
+2026-11-17 12:15:49.428 AEDT [11511] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-17 12:15:49.428 AEDT [11511] STATEMENT:  UPDATE creative_instagram_copy_approvals SET source_version=$1 WHERE id=$2
+2026-11-17 12:18:10.146 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 12:19:50.578 AEDT [11285] LOG:  checkpoint complete: wrote 1002 buffers (6.1%); 0 WAL file(s) added, 1 removed, 0 recycled; write=100.230 s, sync=0.182 s, total=100.433 s; sync files=1315, longest=0.002 s, average=0.001 s; distance=16280 kB, estimate=16280 kB; lsn=0/F19BED60, redo lsn=0/F19BDB68
+2026-11-17 12:23:10.676 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 12:26:52.359 AEDT [11285] LOG:  checkpoint complete: wrote 1513 buffers (9.2%); 0 WAL file(s) added, 1 removed, 0 recycled; write=221.149 s, sync=0.523 s, total=221.683 s; sync files=3602, longest=0.012 s, average=0.001 s; distance=14636 kB, estimate=16116 kB; lsn=0/F4A3D3F0, redo lsn=0/F2808E90
+2026-11-17 12:28:10.437 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 12:30:10.374 AEDT [11285] LOG:  checkpoint complete: wrote 1197 buffers (7.3%); 0 WAL file(s) added, 2 removed, 0 recycled; write=119.866 s, sync=0.020 s, total=119.938 s; sync files=94, longest=0.003 s, average=0.001 s; distance=35031 kB, estimate=35031 kB; lsn=0/F4A3ED70, redo lsn=0/F4A3ECE0
+2026-11-17 12:33:10.340 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 12:36:33.835 AEDT [11285] LOG:  checkpoint complete: wrote 1075 buffers (6.6%); 0 WAL file(s) added, 2 removed, 0 recycled; write=200.443 s, sync=3.026 s, total=203.495 s; sync files=25064, longest=0.024 s, average=0.001 s; distance=31334 kB, estimate=34661 kB; lsn=1/4657288, redo lsn=0/F68D8878
+2026-11-17 12:46:48.859 AEDT [23632] ERROR:  canceling statement due to statement timeout
+2026-11-17 12:46:48.859 AEDT [23632] CONTEXT:  while locking tuple (0,1) in relation "identity_workspaces"
+2026-11-17 12:46:48.859 AEDT [23632] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-17 12:48:11.020 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 12:52:42.978 AEDT [11285] LOG:  checkpoint complete: wrote 7005 buffers (42.8%); 0 WAL file(s) added, 0 removed, 20 recycled; write=269.996 s, sync=1.562 s, total=271.958 s; sync files=12510, longest=0.006 s, average=0.001 s; distance=324170 kB, estimate=324170 kB; lsn=1/CEE2040, redo lsn=1/A56B178
+2026-11-17 13:03:12.828 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 13:07:42.761 AEDT [11285] LOG:  checkpoint complete: wrote 2432 buffers (14.8%); 0 WAL file(s) added, 0 removed, 6 recycled; write=269.173 s, sync=0.672 s, total=269.933 s; sync files=4995, longest=0.021 s, average=0.001 s; distance=93326 kB, estimate=301085 kB; lsn=1/10BB9AC0, redo lsn=1/1008EBB0
+2026-11-17 13:38:13.829 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 13:38:53.544 AEDT [30783] ERROR:  canceling statement due to statement timeout
+2026-11-17 13:38:53.544 AEDT [30783] CONTEXT:  while locking tuple (0,23) in relation "billing_pilot_usage"
+2026-11-17 13:38:53.544 AEDT [30783] STATEMENT:  select "meter_kind", "meter_limit", "used", "held" from "billing_pilot_usage" where ("billing_pilot_usage"."grant_id" = $1 and "billing_pilot_usage"."meter" = $2) for update
+2026-11-17 13:39:52.100 AEDT [30783] ERROR:  Instagram derived approval is immutable
+2026-11-17 13:39:52.100 AEDT [30783] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-17 13:39:52.100 AEDT [30783] STATEMENT:  UPDATE creative_instagram_copy_approvals SET source_version=$1 WHERE id=$2
+2026-11-17 13:41:13.284 AEDT [30897] ERROR:  Instagram derived approval is immutable
+2026-11-17 13:41:13.284 AEDT [30897] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-17 13:41:13.284 AEDT [30897] STATEMENT:  UPDATE creative_instagram_copy_approvals SET source_version=$1 WHERE id=$2
+2026-11-17 13:42:26.751 AEDT [11285] LOG:  checkpoint complete: wrote 1874 buffers (11.4%); 0 WAL file(s) added, 0 removed, 1 recycled; write=251.361 s, sync=1.523 s, total=252.922 s; sync files=5027, longest=0.009 s, average=0.001 s; distance=24724 kB, estimate=273449 kB; lsn=1/148AAF50, redo lsn=1/118B3D48
+2026-11-17 13:43:13.792 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 13:45:19.472 AEDT [32175] ERROR:  canceling statement due to statement timeout
+2026-11-17 13:45:19.472 AEDT [32175] CONTEXT:  while locking tuple (0,1) in relation "identity_workspaces"
+2026-11-17 13:45:19.472 AEDT [32175] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-17 13:47:45.208 AEDT [11285] LOG:  checkpoint complete: wrote 2409 buffers (14.7%); 0 WAL file(s) added, 0 removed, 3 recycled; write=269.196 s, sync=2.155 s, total=271.417 s; sync files=10043, longest=0.006 s, average=0.001 s; distance=49258 kB, estimate=251030 kB; lsn=1/1B994D80, redo lsn=1/148CE5E8
+2026-11-17 13:48:13.706 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 13:52:43.659 AEDT [11285] LOG:  checkpoint complete: wrote 3884 buffers (23.7%); 0 WAL file(s) added, 0 removed, 9 recycled; write=269.340 s, sync=0.477 s, total=269.953 s; sync files=3923, longest=0.006 s, average=0.001 s; distance=141872 kB, estimate=240114 kB; lsn=1/1F196810, redo lsn=1/1D35A788
+2026-11-17 14:18:13.909 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 14:20:31.878 AEDT [11285] LOG:  checkpoint complete: wrote 1396 buffers (8.5%); 0 WAL file(s) added, 0 removed, 3 recycled; write=137.750 s, sync=0.168 s, total=137.969 s; sync files=1379, longest=0.006 s, average=0.001 s; distance=45912 kB, estimate=220694 kB; lsn=1/20030A90, redo lsn=1/20030A00
+2026-11-17 14:24:39.657 AEDT [42719] ERROR:  record "old" has no field "meter"
+2026-11-17 14:24:39.657 AEDT [42719] CONTEXT:  SQL expression "TG_TABLE_NAME='billing_pilot_reservation_lines' AND TG_OP='DELETE' AND OLD.meter IN ('creative.static','creative.video')"
+	PL/pgSQL function billing_pilot_creative_reservation_complete() line 10 at IF
+2026-11-17 14:24:39.657 AEDT [42719] STATEMENT:  commit
+2026-11-17 14:24:40.912 AEDT [42719] ERROR:  record "old" has no field "meter"
+2026-11-17 14:24:40.912 AEDT [42719] CONTEXT:  SQL expression "TG_TABLE_NAME='billing_pilot_reservation_lines' AND TG_OP='DELETE' AND OLD.meter IN ('creative.static','creative.video')"
+	PL/pgSQL function billing_pilot_creative_reservation_complete() line 10 at IF
+2026-11-17 14:24:40.912 AEDT [42719] STATEMENT:  commit
+2026-11-17 14:24:43.526 AEDT [42733] ERROR:  record "old" has no field "meter"
+2026-11-17 14:24:43.526 AEDT [42733] CONTEXT:  SQL expression "TG_TABLE_NAME='billing_pilot_reservation_lines' AND TG_OP='DELETE' AND OLD.meter IN ('creative.static','creative.video')"
+	PL/pgSQL function billing_pilot_creative_reservation_complete() line 10 at IF
+2026-11-17 14:24:43.526 AEDT [42733] STATEMENT:  commit
+2026-11-17 14:28:13.094 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 14:30:10.013 AEDT [11285] LOG:  checkpoint complete: wrote 1178 buffers (7.2%); 0 WAL file(s) added, 0 removed, 1 recycled; write=116.554 s, sync=0.336 s, total=116.919 s; sync files=2558, longest=0.011 s, average=0.001 s; distance=28434 kB, estimate=201468 kB; lsn=1/21BF5598, redo lsn=1/21BF5508
+2026-11-17 14:50:18.114 AEDT [54788] ERROR:  canceling statement due to statement timeout
+2026-11-17 14:50:18.114 AEDT [54788] CONTEXT:  while locking tuple (0,1) in relation "identity_workspaces"
+2026-11-17 14:50:18.114 AEDT [54788] STATEMENT:  SELECT id FROM identity_workspaces WHERE id=$1::uuid FOR UPDATE
+2026-11-17 14:50:45.004 AEDT [55442] ERROR:  pilot usage identity or compare-and-swap version changed
+2026-11-17 14:50:45.004 AEDT [55442] CONTEXT:  PL/pgSQL function billing_pilot_guard_usage_projection() line 14 at RAISE
+2026-11-17 14:50:45.004 AEDT [55442] STATEMENT:  update "billing_pilot_usage" set "held" = "billing_pilot_usage"."held" + $1, "version" = "billing_pilot_usage"."version" + 1, "updated_at" = $2, "known_held_lower_bound" = "billing_pilot_usage"."known_held_lower_bound" + $3 where ("billing_pilot_usage"."grant_id" = $4 and "billing_pilot_usage"."meter" = $5)
+2026-11-17 14:51:45.185 AEDT [57529] ERROR:  canceling statement due to statement timeout
+2026-11-17 14:51:45.185 AEDT [57529] CONTEXT:  while locking tuple (0,1) in relation "identity_workspaces"
+2026-11-17 14:51:45.185 AEDT [57529] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-17 14:53:13.617 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 14:57:49.978 AEDT [11285] LOG:  checkpoint complete: wrote 6297 buffers (38.4%); 0 WAL file(s) added, 0 removed, 27 recycled; write=269.388 s, sync=6.472 s, total=276.362 s; sync files=41652, longest=0.016 s, average=0.001 s; distance=439657 kB, estimate=439657 kB; lsn=1/3D869EE8, redo lsn=1/3C94FB10
+2026-11-17 15:00:35.024 AEDT [64357] ERROR:  Pilot Creative settlement lacks original live producer proof
+2026-11-17 15:00:35.024 AEDT [64357] CONTEXT:  PL/pgSQL function billing_pilot_creative_settlement_evidence_guard() line 15 at RAISE
+2026-11-17 15:00:35.024 AEDT [64357] STATEMENT:  insert into "billing_pilot_settlement_evidence" ("reservation_id", "workspace_id", "evidence_version", "producer", "producer_operation_id", "evidence_revision", "result_hash", "outcome", "created_at") values ($1, $2, $3, $4, $5, $6, $7, $8, default)
+2026-11-17 15:03:13.376 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 15:04:59.086 AEDT [66447] ERROR:  function lower(uuid) does not exist at character 99
+2026-11-17 15:04:59.086 AEDT [66447] HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
+2026-11-17 15:04:59.086 AEDT [66447] STATEMENT:  SELECT input_hash FROM planning_idempotency WHERE workspace_id=$1::uuid AND actor_id=$2::uuid AND lower(key)=$3 AND operation=$4
+2026-11-17 15:04:59.191 AEDT [66447] ERROR:  function lower(uuid) does not exist at character 99
+2026-11-17 15:04:59.191 AEDT [66447] HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
+2026-11-17 15:04:59.191 AEDT [66447] STATEMENT:  SELECT input_hash FROM planning_idempotency WHERE workspace_id=$1::uuid AND actor_id=$2::uuid AND lower(key)=$3 AND operation=$4
+2026-11-17 15:05:26.834 AEDT [11285] LOG:  checkpoint complete: wrote 1340 buffers (8.2%); 0 WAL file(s) added, 0 removed, 3 recycled; write=132.844 s, sync=0.550 s, total=133.458 s; sync files=3795, longest=0.003 s, average=0.001 s; distance=42297 kB, estimate=399921 kB; lsn=1/400ADCD0, redo lsn=1/3F29E2F8
+2026-11-17 15:06:25.592 AEDT [66588] ERROR:  Pilot Creative settlement lacks original live producer proof
+2026-11-17 15:06:25.592 AEDT [66588] CONTEXT:  PL/pgSQL function billing_pilot_creative_settlement_evidence_guard() line 15 at RAISE
+2026-11-17 15:06:25.592 AEDT [66588] STATEMENT:  insert into "billing_pilot_settlement_evidence" ("reservation_id", "workspace_id", "evidence_version", "producer", "producer_operation_id", "evidence_revision", "result_hash", "outcome", "created_at") values ($1, $2, $3, $4, $5, $6, $7, $8, default)
+2026-11-17 15:08:13.461 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 15:10:20.290 AEDT [11285] LOG:  checkpoint complete: wrote 1285 buffers (7.8%); 0 WAL file(s) added, 0 removed, 1 recycled; write=126.550 s, sync=0.229 s, total=126.829 s; sync files=1329, longest=0.011 s, average=0.001 s; distance=28550 kB, estimate=362784 kB; lsn=1/40E7FDC0, redo lsn=1/40E7FD30
+2026-11-17 15:13:13.104 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 15:14:52.335 AEDT [11285] LOG:  checkpoint complete: wrote 1007 buffers (6.1%); 0 WAL file(s) added, 0 removed, 1 recycled; write=98.689 s, sync=0.522 s, total=99.231 s; sync files=3790, longest=0.003 s, average=0.001 s; distance=14956 kB, estimate=328001 kB; lsn=1/4390F6A8, redo lsn=1/41D1B110
+2026-11-17 15:18:13.122 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 15:19:45.881 AEDT [11285] LOG:  checkpoint complete: wrote 944 buffers (5.8%); 0 WAL file(s) added, 0 removed, 2 recycled; write=92.696 s, sync=0.010 s, total=92.759 s; sync files=73, longest=0.002 s, average=0.001 s; distance=28650 kB, estimate=298066 kB; lsn=1/43915C38, redo lsn=1/43915BA8
+2026-11-17 15:34:12.074 AEDT [89006] ERROR:  pilot usage identity or compare-and-swap version changed
+2026-11-17 15:34:12.074 AEDT [89006] CONTEXT:  PL/pgSQL function billing_pilot_guard_usage_projection() line 14 at RAISE
+2026-11-17 15:34:12.074 AEDT [89006] STATEMENT:  update "billing_pilot_usage" set "held" = "billing_pilot_usage"."held" + $1, "version" = "billing_pilot_usage"."version" + 1, "updated_at" = $2, "known_held_lower_bound" = "billing_pilot_usage"."known_held_lower_bound" + $3 where ("billing_pilot_usage"."grant_id" = $4 and "billing_pilot_usage"."meter" = $5)
+2026-11-17 15:38:13.215 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 15:41:09.712 AEDT [11285] LOG:  checkpoint complete: wrote 1785 buffers (10.9%); 0 WAL file(s) added, 0 removed, 3 recycled; write=175.731 s, sync=0.710 s, total=176.498 s; sync files=5022, longest=0.005 s, average=0.001 s; distance=55189 kB, estimate=273778 kB; lsn=1/47715008, redo lsn=1/46EFAFA8
+2026-11-17 15:43:13.325 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 15:45:21.283 AEDT [11285] LOG:  checkpoint complete: wrote 1267 buffers (7.7%); 0 WAL file(s) added, 0 removed, 2 recycled; write=126.084 s, sync=1.839 s, total=127.958 s; sync files=6234, longest=0.007 s, average=0.001 s; distance=28067 kB, estimate=249207 kB; lsn=1/4AFDD168, redo lsn=1/48A63F48
+2026-11-17 15:48:13.589 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 15:51:09.754 AEDT [11285] LOG:  checkpoint complete: wrote 1792 buffers (10.9%); 0 WAL file(s) added, 0 removed, 4 recycled; write=175.900 s, sync=0.176 s, total=176.166 s; sync files=1341, longest=0.002 s, average=0.001 s; distance=55443 kB, estimate=229831 kB; lsn=1/4C088E40, redo lsn=1/4C088DB0
+2026-11-17 15:51:39.667 AEDT [100424] ERROR:  pilot usage identity or compare-and-swap version changed
+2026-11-17 15:51:39.667 AEDT [100424] CONTEXT:  PL/pgSQL function billing_pilot_guard_usage_projection() line 14 at RAISE
+2026-11-17 15:51:39.667 AEDT [100424] STATEMENT:  update "billing_pilot_usage" set "held" = "billing_pilot_usage"."held" + $1, "version" = "billing_pilot_usage"."version" + 1, "updated_at" = $2, "known_held_lower_bound" = "billing_pilot_usage"."known_held_lower_bound" + $3 where ("billing_pilot_usage"."grant_id" = $4 and "billing_pilot_usage"."meter" = $5)
+2026-11-17 15:53:13.541 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 15:54:51.893 AEDT [11285] LOG:  checkpoint complete: wrote 1011 buffers (6.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=98.137 s, sync=0.195 s, total=98.352 s; sync files=1326, longest=0.002 s, average=0.001 s; distance=14985 kB, estimate=208346 kB; lsn=1/4CF2B5F8, redo lsn=1/4CF2B568
+2026-11-17 15:58:13.050 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 15:59:51.018 AEDT [11285] LOG:  checkpoint complete: wrote 998 buffers (6.1%); 0 WAL file(s) added, 1 removed, 0 recycled; write=97.777 s, sync=0.167 s, total=97.969 s; sync files=1324, longest=0.002 s, average=0.001 s; distance=15066 kB, estimate=189018 kB; lsn=1/4DDE21E8, redo lsn=1/4DDE2158
+2026-11-17 16:08:13.156 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 16:10:24.527 AEDT [11285] LOG:  checkpoint complete: wrote 1331 buffers (8.1%); 0 WAL file(s) added, 2 removed, 0 recycled; write=130.927 s, sync=0.387 s, total=131.372 s; sync files=2560, longest=0.003 s, average=0.001 s; distance=29675 kB, estimate=173084 kB; lsn=1/4FB0C878, redo lsn=1/4FADD088
+2026-11-17 16:22:34.738 AEDT [119457] ERROR:  canceling statement due to lock timeout
+2026-11-17 16:22:34.738 AEDT [119457] CONTEXT:  while locking tuple (0,1) in relation "identity_workspaces"
+2026-11-17 16:22:34.738 AEDT [119457] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-17 16:23:13.697 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 16:24:42.992 AEDT [121061] ERROR:  syntax error at end of input at character 5031
+2026-11-17 16:24:42.992 AEDT [121061] STATEMENT:  -- EXTERNAL IN-PROGRESS. Closes future Pilot attempt/request mutations while
+	-- returning old NULL-family rows unchanged. No historical row promotion.
+	CREATE FUNCTION planning_pilot_relay_guard_attempt() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE q planning_requests; o planning_pilot_relay_operations; at_now timestamptz;
+	  proof planning_pilot_relay_observations; decision text;
+	BEGIN
+	  SELECT * INTO q FROM planning_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.request_id;
+	  IF q.pilot_protocol IS NULL THEN RETURN NEW; END IF;
+	  PERFORM id FROM identity_workspaces WHERE id=NEW.workspace_id FOR UPDATE;
+	  SELECT * INTO q FROM planning_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.request_id FOR UPDATE;
+	  SELECT * INTO o FROM planning_pilot_relay_operations WHERE workspace_id=NEW.workspace_id AND id=q.pilot_operation_id FOR UPDATE;
+	  at_now:=clock_timestamp();
+	  IF o.id IS NULL OR o.original_hash<>planning_pilot_relay_original_hash(o)
+	    OR NEW.id IS DISTINCT FROM o.attempt_id OR NEW.ordinal IS DISTINCT FROM o.attempt_ordinal
+	    OR NEW.billing_reservation_id IS DISTINCT FROM o.reservation_id::text
+	    OR NEW.brand_snapshot IS NOT NULL OR NEW.brand_snapshot_hash IS NOT NULL OR NEW.brand_knowledge_revision IS NOT NULL THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_original_required' USING ERRCODE='23514'; END IF;
+	  IF TG_OP='INSERT' THEN
+	    IF q.state IS DISTINCT FROM 'running' OR q.lease_token IS DISTINCT FROM NEW.lease_token OR q.lease_expires_at<=at_now
+	      OR q.cancel_requested_at IS NOT NULL OR NEW.phase IS DISTINCT FROM 'prepared' OR NEW.settlement_state IS DISTINCT FROM 'reserved'
+	      OR NEW.dispatch_marked_at IS NOT NULL OR NEW.completed_at IS NOT NULL OR NEW.ended_at IS NOT NULL
+	      OR NEW.remote_operation_id IS NOT NULL OR NEW.safe_evidence IS NOT NULL
+	      OR NEW.delivery_reference IS NOT NULL OR NEW.billable_units IS NOT NULL OR NEW.validated_output IS NOT NULL THEN
+	      RAISE EXCEPTION 'planning_pilot_attempt_claim_required' USING ERRCODE='23514'; END IF;
+	    NEW.started_at:=at_now; RETURN NEW;
+	  END IF;
+	  IF NEW.id IS DISTINCT FROM OLD.id OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.request_id IS DISTINCT FROM OLD.request_id
+	    OR NEW.ordinal IS DISTINCT FROM OLD.ordinal OR NEW.lease_token IS DISTINCT FROM OLD.lease_token OR NEW.started_at IS DISTINCT FROM OLD.started_at
+	    OR NEW.billing_reservation_id IS DISTINCT FROM OLD.billing_reservation_id THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_identity_immutable' USING ERRCODE='23514'; END IF;
+	  IF NEW.remote_operation_id IS NOT NULL AND NEW.remote_operation_id IS DISTINCT FROM o.preparation_id::text THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_locator_required' USING ERRCODE='23514'; END IF;
+	  IF OLD.phase IN ('completed','confirmed_no_execution') AND NEW.phase IS DISTINCT FROM OLD.phase THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_terminal_immutable' USING ERRCODE='23514'; END IF;
+	  IF NEW.phase='dispatch_possible' THEN
+	    IF OLD.phase NOT IN ('prepared','dispatch_possible') OR NEW.settlement_state IS DISTINCT FROM 'reserved'
+	      OR q.state IS DISTINCT FROM 'running' OR q.lease_token IS DISTINCT FROM NEW.lease_token OR q.lease_expires_at<=at_now
+	      OR q.cancel_requested_at IS NOT NULL OR NOT EXISTS(SELECT 1 FROM planning_pilot_relay_effects
+	        WHERE workspace_id=o.workspace_id AND operation_id=o.id AND kind='execute'
+	          AND attempt_id=NEW.id AND lease_token=NEW.lease_token
+	          AND (OLD.phase='dispatch_possible' OR creation_transaction_id=txid_current())) THEN
+	      RAISE EXCEPTION 'planning_pilot_attempt_execute_effect_required' USING ERRCODE='23514'; END IF;
+	    IF OLD.phase='prepared' THEN NEW.dispatch_marked_at:=at_now;
+	    ELSIF NEW.dispatch_marked_at IS DISTINCT FROM OLD.dispatch_marked_at THEN
+	      RAISE EXCEPTION 'planning_pilot_attempt_dispatch_immutable' USING ERRCODE='23514'; END IF;
+	  ELSIF NEW.phase='unknown' THEN
+	    IF OLD.phase NOT IN ('prepared','dispatch_possible','unknown') OR NEW.settlement_state NOT IN ('reserved','unknown')
+	      OR NOT EXISTS(SELECT 1 FROM planning_pilot_relay_effects WHERE workspace_id=o.workspace_id AND operation_id=o.id) THEN
+	      RAISE EXCEPTION 'planning_pilot_attempt_unknown_original_required' USING ERRCODE='23514'; END IF;
+	  ELSIF NEW.phase IN ('completed','confirmed_no_execution') THEN
+	    SELECT * INTO proof FROM planning_pilot_relay_observations WHERE workspace_id=o.workspace_id AND operation_id=o.id AND id::text=NEW.delivery_reference;
+	    IF proof.id IS NULL THEN RAISE EXCEPTION 'planning_pilot_attempt_terminal_receipt_required' USING ERRCODE='23514'; END IF;
+	    decision:=planning_pilot_relay_assert_terminal(o.workspace_id,o.id,proof.id);
+	    IF NEW.phase='completed' THEN
+	      IF decision IS DISTINCT FROM 'capture' OR NEW.billable_units IS DISTINCT FROM 1::numeric
+	        OR NEW.settlement_state NOT IN ('capture_pending','captured')
+	        OR NEW.validated_output IS DISTINCT FROM CASE WHEN proof.facts->'status'->>'outputStatus'='valid'
+	          THEN jsonb_build_object('kind','chat','text',proof.facts->'status'->'output'->>'text') ELSE NULL END THEN
+	        RAISE EXCEPTION 'planning_pilot_attempt_completion_required' USING ERRCODE='23514'; END IF;
+	    ELSE
+	      IF decision IS DISTINCT FROM 'release' OR NEW.billable_units IS DISTINCT FROM 0::numeric
+	        OR NEW.validated_output IS NOT NULL OR NEW.settlement_state NOT IN ('release_pending','released') THEN
+	        RAISE EXCEPTION 'planning_pilot_attempt_no_execution_required' USING ERRCODE='23514'; END IF;
+	    END IF;
+	    IF OLD.phase NOT IN ('completed','confirmed_no_execution') THEN NEW.completed_at:=at_now; NEW.ended_at:=at_now;
+	    ELSIF NEW.completed_at IS DISTINCT FROM OLD.completed_at OR NEW.ended_at IS DISTINCT FROM OLD.ended_at
+	      OR NEW.delivery_reference IS DISTINCT FROM OLD.delivery_reference OR NEW.billable_units IS DISTINCT FROM OLD.billable_units
+	      OR NEW.validated_output IS DISTINCT FROM OLD.validated_output THEN
+	      RAISE EXCEPTION 'planning_pilot_attempt_terminal_immutable' USING ERRCODE='23514'; END IF;
+	  ELSIF NEW.phase IS DISTINCT FROM 'prepared' OR OLD.phase IS DISTINCT FROM 'prepared' OR NEW.settlement_state IS DISTINCT FROM 'reserved' THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_phase_required' USING ERRCODE='23514';
+	  END IF;
+	  IF NEW.phase NOT IN ('completed','confirmed_no_execution') AND (NEW.delivery_reference IS NOT NULL OR NEW.billable_units IS NOT NULL
+	    OR NEW.validated_output IS NOT NULL OR NEW.completed_at IS NOT NULL OR NEW.ended_at IS NOT NULL) THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_terminal_receipt_required' USING ERRCODE='23514'; END IF;
+	  IF NEW.settlement_state IN ('captured','released') AND NOT EXISTS(SELECT 1 FROM billing_pilot_reservation_lines l
+	    JOIN billing_pilot_reservations r ON r.id=l.reservation_id WHERE l.reservation_id=o.reservation_id AND l.workspace_id=o.workspace_id
+	      AND l.meter='planning.relay' AND l.requested=1 AND l.held=0
+	      AND ((NEW.settlement_state='captured' AND r.state='captured' AND l.committed=1 AND l.released=0)
+	        OR (NEW.settlement_state='released' AND r.state='released' AND l.committed=0 AND l.released=1))) THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_settlement_required' USING ERRCODE='23514'; END IF;
+	  RETURN NEW;
+	END $$;
+	--> statement-breakpoint
+	CREATE TRIGGER planning_pilot_attempt_insert_guard BEFORE INSERT ON planning_request_attempts
+	  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_attempt();
+	--> statement-breakpoint
+	CREATE TRIGGER planning_pilot_attempt_update_guard BEFORE UPDATE ON planning_request_attempts
+	  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_attempt();
+	--> statement-breakpoint
+	CREATE FUNCTION planning_pilot_relay_assert_progress() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE q planning_requests; o planning_pilot_relay_operations; a planning_request_attempts; at_now timestamptz;
+	BEGIN
+	  SELECT * INTO q FROM planning_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.id;
+	  IF q.pilot_protocol IS NULL OR q.pilot_operation_id IS NULL THEN RETURN NULL; END IF;
+	  SELECT * INTO o FROM planning_pilot_relay_operations WHERE workspace_id=q.workspace_id AND id=q.pilot_operation_id;
+	  SELECT * INTO a FROM planning_request_attempts WHERE workspace_id=q.workspace_id AND id=o.attempt_id;
+	  at_now:=clock_timestamp();
+	  IF q.attempt IS DISTINCT FROM o.attempt_ordinal OR (q.provider_operation_id IS NOT NULL AND q.provider_operation_id IS DISTINCT FROM o.preparation_id::text) THEN
+	    RAISE EXCEPTION 'planning_pilot_request_progress_original_required' USING ERRCODE='23514'; END IF;
+	  IF q.state='pending' THEN
+	    IF a.id IS NOT NULL OR q.lease_token IS NOT NULL OR EXISTS(SELECT 1 FROM planning_pilot_relay_effects WHERE workspace_id=o.workspace_id AND operation_id=o.id) THEN
+	      RAISE EXCEPTION 'planning_pilot_original_cannot_redispatch' USING ERRCODE='23514'; END IF;
+	  ELSIF q.state='running' THEN
+	    IF a.id IS NULL OR q.lease_token IS NULL OR q.lease_expires_at IS NULL OR q.lease_expires_at<=at_now THEN
+	      RAISE EXCEPTION 'planning_pilot_actual_attempt_required' USING ERRCODE='23514'; END IF;
+	  ELSIF q.state='failed' AND q.error_code='OUTCOME_UNKNOWN' THEN
+	    IF a.id IS NULL OR a.phase NOT IN ('dispatch_possible','unknown') OR a.settlement_state NOT IN ('reserved','unknown') THEN
+	      RAISE EXCEPTION 'planning_pilot_unknown_original_required' USING ERRCODE='23514'; END IF;
+	  ELSIF q.state='succeeded' THEN
+	    IF a.phase IS DISTINCT FROM 'completed' OR a.validated_output IS NULL
+	      OR NOT EXISTS(SELECT 1 FROM planning_messages m WHERE m.workspace_id=q.workspace_id AND m.request_id=q.id
+	        AND m.thread_id=q.thread_id AND m.role='assistant' AND m.text=a.validated_output->>'text') THEN
+	      RAISE EXCEPTION 'planning_pilot_original_answer_required' USING ERRCODE='23514'; END IF;
+	  ELSIF q.state='failed' AND q.error_code='INVALID_PROVIDER_RESULT' THEN
+	    IF a.phase IS DISTINCT FROM 'completed' OR a.validated_output IS NOT NULL THEN
+	      RAISE EXCEPTION 'planning_pilot_invalid_completion_required' USING ERRCODE='23514'; END IF;
+	  ELSIF q.state IN ('cancelled','denied','unavailable') THEN
+	    IF NOT EXISTS(SELECT 1 FROM planning_pilot_relay_observations r WHERE r.workspace_id=o.workspace_id AND r.operation_id=o.id
+	      AND planning_pilot_relay_assert_terminal(o.workspace_id,o.id,r.id)='release') THEN
+	      RAISE EXCEPTION 'planning_pilot_original_no_execution_required' USING ERRCODE='23514'; END IF;
+	  ELSE RAISE EXCEPTION 'planning_pilot_request_state_required' USING ERRCODE='23514'; END IF;
+	  RETURN NULL;
+	END $$;
+	--> statement-breakpoint
+	CREATE CONSTRAINT TRIGGER planning_pilot_request_progress AFTER INSERT OR UPDATE ON planning_requests
+	  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_assert_progress();
+	-- Funded explicit retry remains closed by01 until the actual original release
+	-- proof and new ordinal/previous-operation coupling are installed together.
+	
+2026-11-17 16:24:44.054 AEDT [121062] ERROR:  syntax error at end of input at character 5031
+2026-11-17 16:24:44.054 AEDT [121062] STATEMENT:  -- EXTERNAL IN-PROGRESS. Closes future Pilot attempt/request mutations while
+	-- returning old NULL-family rows unchanged. No historical row promotion.
+	CREATE FUNCTION planning_pilot_relay_guard_attempt() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE q planning_requests; o planning_pilot_relay_operations; at_now timestamptz;
+	  proof planning_pilot_relay_observations; decision text;
+	BEGIN
+	  SELECT * INTO q FROM planning_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.request_id;
+	  IF q.pilot_protocol IS NULL THEN RETURN NEW; END IF;
+	  PERFORM id FROM identity_workspaces WHERE id=NEW.workspace_id FOR UPDATE;
+	  SELECT * INTO q FROM planning_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.request_id FOR UPDATE;
+	  SELECT * INTO o FROM planning_pilot_relay_operations WHERE workspace_id=NEW.workspace_id AND id=q.pilot_operation_id FOR UPDATE;
+	  at_now:=clock_timestamp();
+	  IF o.id IS NULL OR o.original_hash<>planning_pilot_relay_original_hash(o)
+	    OR NEW.id IS DISTINCT FROM o.attempt_id OR NEW.ordinal IS DISTINCT FROM o.attempt_ordinal
+	    OR NEW.billing_reservation_id IS DISTINCT FROM o.reservation_id::text
+	    OR NEW.brand_snapshot IS NOT NULL OR NEW.brand_snapshot_hash IS NOT NULL OR NEW.brand_knowledge_revision IS NOT NULL THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_original_required' USING ERRCODE='23514'; END IF;
+	  IF TG_OP='INSERT' THEN
+	    IF q.state IS DISTINCT FROM 'running' OR q.lease_token IS DISTINCT FROM NEW.lease_token OR q.lease_expires_at<=at_now
+	      OR q.cancel_requested_at IS NOT NULL OR NEW.phase IS DISTINCT FROM 'prepared' OR NEW.settlement_state IS DISTINCT FROM 'reserved'
+	      OR NEW.dispatch_marked_at IS NOT NULL OR NEW.completed_at IS NOT NULL OR NEW.ended_at IS NOT NULL
+	      OR NEW.remote_operation_id IS NOT NULL OR NEW.safe_evidence IS NOT NULL
+	      OR NEW.delivery_reference IS NOT NULL OR NEW.billable_units IS NOT NULL OR NEW.validated_output IS NOT NULL THEN
+	      RAISE EXCEPTION 'planning_pilot_attempt_claim_required' USING ERRCODE='23514'; END IF;
+	    NEW.started_at:=at_now; RETURN NEW;
+	  END IF;
+	  IF NEW.id IS DISTINCT FROM OLD.id OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.request_id IS DISTINCT FROM OLD.request_id
+	    OR NEW.ordinal IS DISTINCT FROM OLD.ordinal OR NEW.lease_token IS DISTINCT FROM OLD.lease_token OR NEW.started_at IS DISTINCT FROM OLD.started_at
+	    OR NEW.billing_reservation_id IS DISTINCT FROM OLD.billing_reservation_id THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_identity_immutable' USING ERRCODE='23514'; END IF;
+	  IF NEW.remote_operation_id IS NOT NULL AND NEW.remote_operation_id IS DISTINCT FROM o.preparation_id::text THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_locator_required' USING ERRCODE='23514'; END IF;
+	  IF OLD.phase IN ('completed','confirmed_no_execution') AND NEW.phase IS DISTINCT FROM OLD.phase THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_terminal_immutable' USING ERRCODE='23514'; END IF;
+	  IF NEW.phase='dispatch_possible' THEN
+	    IF OLD.phase NOT IN ('prepared','dispatch_possible') OR NEW.settlement_state IS DISTINCT FROM 'reserved'
+	      OR q.state IS DISTINCT FROM 'running' OR q.lease_token IS DISTINCT FROM NEW.lease_token OR q.lease_expires_at<=at_now
+	      OR q.cancel_requested_at IS NOT NULL OR NOT EXISTS(SELECT 1 FROM planning_pilot_relay_effects
+	        WHERE workspace_id=o.workspace_id AND operation_id=o.id AND kind='execute'
+	          AND attempt_id=NEW.id AND lease_token=NEW.lease_token
+	          AND (OLD.phase='dispatch_possible' OR creation_transaction_id=txid_current())) THEN
+	      RAISE EXCEPTION 'planning_pilot_attempt_execute_effect_required' USING ERRCODE='23514'; END IF;
+	    IF OLD.phase='prepared' THEN NEW.dispatch_marked_at:=at_now;
+	    ELSIF NEW.dispatch_marked_at IS DISTINCT FROM OLD.dispatch_marked_at THEN
+	      RAISE EXCEPTION 'planning_pilot_attempt_dispatch_immutable' USING ERRCODE='23514'; END IF;
+	  ELSIF NEW.phase='unknown' THEN
+	    IF OLD.phase NOT IN ('prepared','dispatch_possible','unknown') OR NEW.settlement_state NOT IN ('reserved','unknown')
+	      OR NOT EXISTS(SELECT 1 FROM planning_pilot_relay_effects WHERE workspace_id=o.workspace_id AND operation_id=o.id) THEN
+	      RAISE EXCEPTION 'planning_pilot_attempt_unknown_original_required' USING ERRCODE='23514'; END IF;
+	  ELSIF NEW.phase IN ('completed','confirmed_no_execution') THEN
+	    SELECT * INTO proof FROM planning_pilot_relay_observations WHERE workspace_id=o.workspace_id AND operation_id=o.id AND id::text=NEW.delivery_reference;
+	    IF proof.id IS NULL THEN RAISE EXCEPTION 'planning_pilot_attempt_terminal_receipt_required' USING ERRCODE='23514'; END IF;
+	    decision:=planning_pilot_relay_assert_terminal(o.workspace_id,o.id,proof.id);
+	    IF NEW.phase='completed' THEN
+	      IF decision IS DISTINCT FROM 'capture' OR NEW.billable_units IS DISTINCT FROM 1::numeric
+	        OR NEW.settlement_state NOT IN ('capture_pending','captured')
+	        OR NEW.validated_output IS DISTINCT FROM CASE WHEN proof.facts->'status'->>'outputStatus'='valid'
+	          THEN jsonb_build_object('kind','chat','text',proof.facts->'status'->'output'->>'text') ELSE NULL END THEN
+	        RAISE EXCEPTION 'planning_pilot_attempt_completion_required' USING ERRCODE='23514'; END IF;
+	    ELSE
+	      IF decision IS DISTINCT FROM 'release' OR NEW.billable_units IS DISTINCT FROM 0::numeric
+	        OR NEW.validated_output IS NOT NULL OR NEW.settlement_state NOT IN ('release_pending','released') THEN
+	        RAISE EXCEPTION 'planning_pilot_attempt_no_execution_required' USING ERRCODE='23514'; END IF;
+	    END IF;
+	    IF OLD.phase NOT IN ('completed','confirmed_no_execution') THEN NEW.completed_at:=at_now; NEW.ended_at:=at_now;
+	    ELSIF NEW.completed_at IS DISTINCT FROM OLD.completed_at OR NEW.ended_at IS DISTINCT FROM OLD.ended_at
+	      OR NEW.delivery_reference IS DISTINCT FROM OLD.delivery_reference OR NEW.billable_units IS DISTINCT FROM OLD.billable_units
+	      OR NEW.validated_output IS DISTINCT FROM OLD.validated_output THEN
+	      RAISE EXCEPTION 'planning_pilot_attempt_terminal_immutable' USING ERRCODE='23514'; END IF;
+	  ELSIF NEW.phase IS DISTINCT FROM 'prepared' OR OLD.phase IS DISTINCT FROM 'prepared' OR NEW.settlement_state IS DISTINCT FROM 'reserved' THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_phase_required' USING ERRCODE='23514';
+	  END IF;
+	  IF NEW.phase NOT IN ('completed','confirmed_no_execution') AND (NEW.delivery_reference IS NOT NULL OR NEW.billable_units IS NOT NULL
+	    OR NEW.validated_output IS NOT NULL OR NEW.completed_at IS NOT NULL OR NEW.ended_at IS NOT NULL) THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_terminal_receipt_required' USING ERRCODE='23514'; END IF;
+	  IF NEW.settlement_state IN ('captured','released') AND NOT EXISTS(SELECT 1 FROM billing_pilot_reservation_lines l
+	    JOIN billing_pilot_reservations r ON r.id=l.reservation_id WHERE l.reservation_id=o.reservation_id AND l.workspace_id=o.workspace_id
+	      AND l.meter='planning.relay' AND l.requested=1 AND l.held=0
+	      AND ((NEW.settlement_state='captured' AND r.state='captured' AND l.committed=1 AND l.released=0)
+	        OR (NEW.settlement_state='released' AND r.state='released' AND l.committed=0 AND l.released=1))) THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_settlement_required' USING ERRCODE='23514'; END IF;
+	  RETURN NEW;
+	END $$;
+	--> statement-breakpoint
+	CREATE TRIGGER planning_pilot_attempt_insert_guard BEFORE INSERT ON planning_request_attempts
+	  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_attempt();
+	--> statement-breakpoint
+	CREATE TRIGGER planning_pilot_attempt_update_guard BEFORE UPDATE ON planning_request_attempts
+	  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_attempt();
+	--> statement-breakpoint
+	CREATE FUNCTION planning_pilot_relay_assert_progress() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE q planning_requests; o planning_pilot_relay_operations; a planning_request_attempts; at_now timestamptz;
+	BEGIN
+	  SELECT * INTO q FROM planning_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.id;
+	  IF q.pilot_protocol IS NULL OR q.pilot_operation_id IS NULL THEN RETURN NULL; END IF;
+	  SELECT * INTO o FROM planning_pilot_relay_operations WHERE workspace_id=q.workspace_id AND id=q.pilot_operation_id;
+	  SELECT * INTO a FROM planning_request_attempts WHERE workspace_id=q.workspace_id AND id=o.attempt_id;
+	  at_now:=clock_timestamp();
+	  IF q.attempt IS DISTINCT FROM o.attempt_ordinal OR (q.provider_operation_id IS NOT NULL AND q.provider_operation_id IS DISTINCT FROM o.preparation_id::text) THEN
+	    RAISE EXCEPTION 'planning_pilot_request_progress_original_required' USING ERRCODE='23514'; END IF;
+	  IF q.state='pending' THEN
+	    IF a.id IS NOT NULL OR q.lease_token IS NOT NULL OR EXISTS(SELECT 1 FROM planning_pilot_relay_effects WHERE workspace_id=o.workspace_id AND operation_id=o.id) THEN
+	      RAISE EXCEPTION 'planning_pilot_original_cannot_redispatch' USING ERRCODE='23514'; END IF;
+	  ELSIF q.state='running' THEN
+	    IF a.id IS NULL OR q.lease_token IS NULL OR q.lease_expires_at IS NULL OR q.lease_expires_at<=at_now THEN
+	      RAISE EXCEPTION 'planning_pilot_actual_attempt_required' USING ERRCODE='23514'; END IF;
+	  ELSIF q.state='failed' AND q.error_code='OUTCOME_UNKNOWN' THEN
+	    IF a.id IS NULL OR a.phase NOT IN ('dispatch_possible','unknown') OR a.settlement_state NOT IN ('reserved','unknown') THEN
+	      RAISE EXCEPTION 'planning_pilot_unknown_original_required' USING ERRCODE='23514'; END IF;
+	  ELSIF q.state='succeeded' THEN
+	    IF a.phase IS DISTINCT FROM 'completed' OR a.validated_output IS NULL
+	      OR NOT EXISTS(SELECT 1 FROM planning_messages m WHERE m.workspace_id=q.workspace_id AND m.request_id=q.id
+	        AND m.thread_id=q.thread_id AND m.role='assistant' AND m.text=a.validated_output->>'text') THEN
+	      RAISE EXCEPTION 'planning_pilot_original_answer_required' USING ERRCODE='23514'; END IF;
+	  ELSIF q.state='failed' AND q.error_code='INVALID_PROVIDER_RESULT' THEN
+	    IF a.phase IS DISTINCT FROM 'completed' OR a.validated_output IS NOT NULL THEN
+	      RAISE EXCEPTION 'planning_pilot_invalid_completion_required' USING ERRCODE='23514'; END IF;
+	  ELSIF q.state IN ('cancelled','denied','unavailable') THEN
+	    IF NOT EXISTS(SELECT 1 FROM planning_pilot_relay_observations r WHERE r.workspace_id=o.workspace_id AND r.operation_id=o.id
+	      AND planning_pilot_relay_assert_terminal(o.workspace_id,o.id,r.id)='release') THEN
+	      RAISE EXCEPTION 'planning_pilot_original_no_execution_required' USING ERRCODE='23514'; END IF;
+	  ELSE RAISE EXCEPTION 'planning_pilot_request_state_required' USING ERRCODE='23514'; END IF;
+	  RETURN NULL;
+	END $$;
+	--> statement-breakpoint
+	CREATE CONSTRAINT TRIGGER planning_pilot_request_progress AFTER INSERT OR UPDATE ON planning_requests
+	  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_assert_progress();
+	-- Funded explicit retry remains closed by01 until the actual original release
+	-- proof and new ordinal/previous-operation coupling are installed together.
+	
+2026-11-17 16:24:55.301 AEDT [11285] LOG:  checkpoint complete: wrote 1027 buffers (6.3%); 0 WAL file(s) added, 1 removed, 0 recycled; write=101.037 s, sync=0.541 s, total=101.605 s; sync files=3841, longest=0.006 s, average=0.001 s; distance=15133 kB, estimate=157289 kB; lsn=1/524D48C0, redo lsn=1/509A4510
+2026-11-17 16:25:37.836 AEDT [121273] ERROR:  syntax error at end of input at character 5031
+2026-11-17 16:25:37.836 AEDT [121273] STATEMENT:  -- EXTERNAL IN-PROGRESS. Closes future Pilot attempt/request mutations while
+	-- returning old NULL-family rows unchanged. No historical row promotion.
+	CREATE FUNCTION planning_pilot_relay_guard_attempt() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE q planning_requests; o planning_pilot_relay_operations; at_now timestamptz;
+	  proof planning_pilot_relay_observations; decision text;
+	BEGIN
+	  SELECT * INTO q FROM planning_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.request_id;
+	  IF q.pilot_protocol IS NULL THEN RETURN NEW; END IF;
+	  PERFORM id FROM identity_workspaces WHERE id=NEW.workspace_id FOR UPDATE;
+	  SELECT * INTO q FROM planning_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.request_id FOR UPDATE;
+	  SELECT * INTO o FROM planning_pilot_relay_operations WHERE workspace_id=NEW.workspace_id AND id=q.pilot_operation_id FOR UPDATE;
+	  at_now:=clock_timestamp();
+	  IF o.id IS NULL OR o.original_hash<>planning_pilot_relay_original_hash(o)
+	    OR NEW.id IS DISTINCT FROM o.attempt_id OR NEW.ordinal IS DISTINCT FROM o.attempt_ordinal
+	    OR NEW.billing_reservation_id IS DISTINCT FROM o.reservation_id::text
+	    OR NEW.brand_snapshot IS NOT NULL OR NEW.brand_snapshot_hash IS NOT NULL OR NEW.brand_knowledge_revision IS NOT NULL THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_original_required' USING ERRCODE='23514'; END IF;
+	  IF TG_OP='INSERT' THEN
+	    IF q.state IS DISTINCT FROM 'running' OR q.lease_token IS DISTINCT FROM NEW.lease_token OR q.lease_expires_at<=at_now
+	      OR q.cancel_requested_at IS NOT NULL OR NEW.phase IS DISTINCT FROM 'prepared' OR NEW.settlement_state IS DISTINCT FROM 'reserved'
+	      OR NEW.dispatch_marked_at IS NOT NULL OR NEW.completed_at IS NOT NULL OR NEW.ended_at IS NOT NULL
+	      OR NEW.remote_operation_id IS NOT NULL OR NEW.safe_evidence IS NOT NULL
+	      OR NEW.delivery_reference IS NOT NULL OR NEW.billable_units IS NOT NULL OR NEW.validated_output IS NOT NULL THEN
+	      RAISE EXCEPTION 'planning_pilot_attempt_claim_required' USING ERRCODE='23514'; END IF;
+	    NEW.started_at:=at_now; RETURN NEW;
+	  END IF;
+	  IF NEW.id IS DISTINCT FROM OLD.id OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.request_id IS DISTINCT FROM OLD.request_id
+	    OR NEW.ordinal IS DISTINCT FROM OLD.ordinal OR NEW.lease_token IS DISTINCT FROM OLD.lease_token OR NEW.started_at IS DISTINCT FROM OLD.started_at
+	    OR NEW.billing_reservation_id IS DISTINCT FROM OLD.billing_reservation_id THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_identity_immutable' USING ERRCODE='23514'; END IF;
+	  IF NEW.remote_operation_id IS NOT NULL AND NEW.remote_operation_id IS DISTINCT FROM o.preparation_id::text THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_locator_required' USING ERRCODE='23514'; END IF;
+	  IF OLD.phase IN ('completed','confirmed_no_execution') AND NEW.phase IS DISTINCT FROM OLD.phase THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_terminal_immutable' USING ERRCODE='23514'; END IF;
+	  IF NEW.phase='dispatch_possible' THEN
+	    IF OLD.phase NOT IN ('prepared','dispatch_possible') OR NEW.settlement_state IS DISTINCT FROM 'reserved'
+	      OR q.state IS DISTINCT FROM 'running' OR q.lease_token IS DISTINCT FROM NEW.lease_token OR q.lease_expires_at<=at_now
+	      OR q.cancel_requested_at IS NOT NULL OR NOT EXISTS(SELECT 1 FROM planning_pilot_relay_effects
+	        WHERE workspace_id=o.workspace_id AND operation_id=o.id AND kind='execute'
+	          AND attempt_id=NEW.id AND lease_token=NEW.lease_token
+	          AND (OLD.phase='dispatch_possible' OR creation_transaction_id=txid_current())) THEN
+	      RAISE EXCEPTION 'planning_pilot_attempt_execute_effect_required' USING ERRCODE='23514'; END IF;
+	    IF OLD.phase='prepared' THEN NEW.dispatch_marked_at:=at_now;
+	    ELSIF NEW.dispatch_marked_at IS DISTINCT FROM OLD.dispatch_marked_at THEN
+	      RAISE EXCEPTION 'planning_pilot_attempt_dispatch_immutable' USING ERRCODE='23514'; END IF;
+	  ELSIF NEW.phase='unknown' THEN
+	    IF OLD.phase NOT IN ('prepared','dispatch_possible','unknown') OR NEW.settlement_state NOT IN ('reserved','unknown')
+	      OR NOT EXISTS(SELECT 1 FROM planning_pilot_relay_effects WHERE workspace_id=o.workspace_id AND operation_id=o.id) THEN
+	      RAISE EXCEPTION 'planning_pilot_attempt_unknown_original_required' USING ERRCODE='23514'; END IF;
+	  ELSIF NEW.phase IN ('completed','confirmed_no_execution') THEN
+	    SELECT * INTO proof FROM planning_pilot_relay_observations WHERE workspace_id=o.workspace_id AND operation_id=o.id AND id::text=NEW.delivery_reference;
+	    IF proof.id IS NULL THEN RAISE EXCEPTION 'planning_pilot_attempt_terminal_receipt_required' USING ERRCODE='23514'; END IF;
+	    decision:=planning_pilot_relay_assert_terminal(o.workspace_id,o.id,proof.id);
+	    IF NEW.phase='completed' THEN
+	      IF decision IS DISTINCT FROM 'capture' OR NEW.billable_units IS DISTINCT FROM 1::numeric
+	        OR NEW.settlement_state NOT IN ('capture_pending','captured')
+	        OR NEW.validated_output IS DISTINCT FROM CASE WHEN proof.facts->'status'->>'outputStatus'='valid'
+	          THEN jsonb_build_object('kind','chat','text',proof.facts->'status'->'output'->>'text') ELSE NULL END THEN
+	        RAISE EXCEPTION 'planning_pilot_attempt_completion_required' USING ERRCODE='23514'; END IF;
+	    ELSE
+	      IF decision IS DISTINCT FROM 'release' OR NEW.billable_units IS DISTINCT FROM 0::numeric
+	        OR NEW.validated_output IS NOT NULL OR NEW.settlement_state NOT IN ('release_pending','released') THEN
+	        RAISE EXCEPTION 'planning_pilot_attempt_no_execution_required' USING ERRCODE='23514'; END IF;
+	    END IF;
+	    IF OLD.phase NOT IN ('completed','confirmed_no_execution') THEN NEW.completed_at:=at_now; NEW.ended_at:=at_now;
+	    ELSIF NEW.completed_at IS DISTINCT FROM OLD.completed_at OR NEW.ended_at IS DISTINCT FROM OLD.ended_at
+	      OR NEW.delivery_reference IS DISTINCT FROM OLD.delivery_reference OR NEW.billable_units IS DISTINCT FROM OLD.billable_units
+	      OR NEW.validated_output IS DISTINCT FROM OLD.validated_output THEN
+	      RAISE EXCEPTION 'planning_pilot_attempt_terminal_immutable' USING ERRCODE='23514'; END IF;
+	  ELSIF NEW.phase IS DISTINCT FROM 'prepared' OR OLD.phase IS DISTINCT FROM 'prepared' OR NEW.settlement_state IS DISTINCT FROM 'reserved' THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_phase_required' USING ERRCODE='23514';
+	  END IF;
+	  IF NEW.phase NOT IN ('completed','confirmed_no_execution') AND (NEW.delivery_reference IS NOT NULL OR NEW.billable_units IS NOT NULL
+	    OR NEW.validated_output IS NOT NULL OR NEW.completed_at IS NOT NULL OR NEW.ended_at IS NOT NULL) THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_terminal_receipt_required' USING ERRCODE='23514'; END IF;
+	  IF NEW.settlement_state IN ('captured','released') AND NOT EXISTS(SELECT 1 FROM billing_pilot_reservation_lines l
+	    JOIN billing_pilot_reservations r ON r.id=l.reservation_id WHERE l.reservation_id=o.reservation_id AND l.workspace_id=o.workspace_id
+	      AND l.meter='planning.relay' AND l.requested=1 AND l.held=0
+	      AND ((NEW.settlement_state='captured' AND r.state='captured' AND l.committed=1 AND l.released=0)
+	        OR (NEW.settlement_state='released' AND r.state='released' AND l.committed=0 AND l.released=1))) THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_settlement_required' USING ERRCODE='23514'; END IF;
+	  RETURN NEW;
+	END $$;
+	--> statement-breakpoint
+	CREATE TRIGGER planning_pilot_attempt_insert_guard BEFORE INSERT ON planning_request_attempts
+	  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_attempt();
+	--> statement-breakpoint
+	CREATE TRIGGER planning_pilot_attempt_update_guard BEFORE UPDATE ON planning_request_attempts
+	  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_attempt();
+	--> statement-breakpoint
+	CREATE FUNCTION planning_pilot_relay_assert_progress() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE q planning_requests; o planning_pilot_relay_operations; a planning_request_attempts; at_now timestamptz;
+	BEGIN
+	  SELECT * INTO q FROM planning_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.id;
+	  IF q.pilot_protocol IS NULL OR q.pilot_operation_id IS NULL THEN RETURN NULL; END IF;
+	  SELECT * INTO o FROM planning_pilot_relay_operations WHERE workspace_id=q.workspace_id AND id=q.pilot_operation_id;
+	  SELECT * INTO a FROM planning_request_attempts WHERE workspace_id=q.workspace_id AND id=o.attempt_id;
+	  at_now:=clock_timestamp();
+	  IF q.attempt IS DISTINCT FROM o.attempt_ordinal OR (q.provider_operation_id IS NOT NULL AND q.provider_operation_id IS DISTINCT FROM o.preparation_id::text) THEN
+	    RAISE EXCEPTION 'planning_pilot_request_progress_original_required' USING ERRCODE='23514'; END IF;
+	  IF q.state='pending' THEN
+	    IF a.id IS NOT NULL OR q.lease_token IS NOT NULL OR EXISTS(SELECT 1 FROM planning_pilot_relay_effects WHERE workspace_id=o.workspace_id AND operation_id=o.id) THEN
+	      RAISE EXCEPTION 'planning_pilot_original_cannot_redispatch' USING ERRCODE='23514'; END IF;
+	  ELSIF q.state='running' THEN
+	    IF a.id IS NULL OR q.lease_token IS NULL OR q.lease_expires_at IS NULL OR q.lease_expires_at<=at_now THEN
+	      RAISE EXCEPTION 'planning_pilot_actual_attempt_required' USING ERRCODE='23514'; END IF;
+	  ELSIF q.state='failed' AND q.error_code='OUTCOME_UNKNOWN' THEN
+	    IF a.id IS NULL OR a.phase NOT IN ('dispatch_possible','unknown') OR a.settlement_state NOT IN ('reserved','unknown') THEN
+	      RAISE EXCEPTION 'planning_pilot_unknown_original_required' USING ERRCODE='23514'; END IF;
+	  ELSIF q.state='succeeded' THEN
+	    IF a.phase IS DISTINCT FROM 'completed' OR a.validated_output IS NULL
+	      OR NOT EXISTS(SELECT 1 FROM planning_messages m WHERE m.workspace_id=q.workspace_id AND m.request_id=q.id
+	        AND m.thread_id=q.thread_id AND m.role='assistant' AND m.text=a.validated_output->>'text') THEN
+	      RAISE EXCEPTION 'planning_pilot_original_answer_required' USING ERRCODE='23514'; END IF;
+	  ELSIF q.state='failed' AND q.error_code='INVALID_PROVIDER_RESULT' THEN
+	    IF a.phase IS DISTINCT FROM 'completed' OR a.validated_output IS NOT NULL THEN
+	      RAISE EXCEPTION 'planning_pilot_invalid_completion_required' USING ERRCODE='23514'; END IF;
+	  ELSIF q.state IN ('cancelled','denied','unavailable') THEN
+	    IF NOT EXISTS(SELECT 1 FROM planning_pilot_relay_observations r WHERE r.workspace_id=o.workspace_id AND r.operation_id=o.id
+	      AND planning_pilot_relay_assert_terminal(o.workspace_id,o.id,r.id)='release') THEN
+	      RAISE EXCEPTION 'planning_pilot_original_no_execution_required' USING ERRCODE='23514'; END IF;
+	  ELSE RAISE EXCEPTION 'planning_pilot_request_state_required' USING ERRCODE='23514'; END IF;
+	  RETURN NULL;
+	END $$;
+	--> statement-breakpoint
+	CREATE CONSTRAINT TRIGGER planning_pilot_request_progress AFTER INSERT OR UPDATE ON planning_requests
+	  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_assert_progress();
+	-- Funded explicit retry remains closed by01 until the actual original release
+	-- proof and new ordinal/previous-operation coupling are installed together.
+	
+2026-11-17 16:25:38.863 AEDT [121299] ERROR:  syntax error at end of input at character 5031
+2026-11-17 16:25:38.863 AEDT [121299] STATEMENT:  -- EXTERNAL IN-PROGRESS. Closes future Pilot attempt/request mutations while
+	-- returning old NULL-family rows unchanged. No historical row promotion.
+	CREATE FUNCTION planning_pilot_relay_guard_attempt() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE q planning_requests; o planning_pilot_relay_operations; at_now timestamptz;
+	  proof planning_pilot_relay_observations; decision text;
+	BEGIN
+	  SELECT * INTO q FROM planning_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.request_id;
+	  IF q.pilot_protocol IS NULL THEN RETURN NEW; END IF;
+	  PERFORM id FROM identity_workspaces WHERE id=NEW.workspace_id FOR UPDATE;
+	  SELECT * INTO q FROM planning_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.request_id FOR UPDATE;
+	  SELECT * INTO o FROM planning_pilot_relay_operations WHERE workspace_id=NEW.workspace_id AND id=q.pilot_operation_id FOR UPDATE;
+	  at_now:=clock_timestamp();
+	  IF o.id IS NULL OR o.original_hash<>planning_pilot_relay_original_hash(o)
+	    OR NEW.id IS DISTINCT FROM o.attempt_id OR NEW.ordinal IS DISTINCT FROM o.attempt_ordinal
+	    OR NEW.billing_reservation_id IS DISTINCT FROM o.reservation_id::text
+	    OR NEW.brand_snapshot IS NOT NULL OR NEW.brand_snapshot_hash IS NOT NULL OR NEW.brand_knowledge_revision IS NOT NULL THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_original_required' USING ERRCODE='23514'; END IF;
+	  IF TG_OP='INSERT' THEN
+	    IF q.state IS DISTINCT FROM 'running' OR q.lease_token IS DISTINCT FROM NEW.lease_token OR q.lease_expires_at<=at_now
+	      OR q.cancel_requested_at IS NOT NULL OR NEW.phase IS DISTINCT FROM 'prepared' OR NEW.settlement_state IS DISTINCT FROM 'reserved'
+	      OR NEW.dispatch_marked_at IS NOT NULL OR NEW.completed_at IS NOT NULL OR NEW.ended_at IS NOT NULL
+	      OR NEW.remote_operation_id IS NOT NULL OR NEW.safe_evidence IS NOT NULL
+	      OR NEW.delivery_reference IS NOT NULL OR NEW.billable_units IS NOT NULL OR NEW.validated_output IS NOT NULL THEN
+	      RAISE EXCEPTION 'planning_pilot_attempt_claim_required' USING ERRCODE='23514'; END IF;
+	    NEW.started_at:=at_now; RETURN NEW;
+	  END IF;
+	  IF NEW.id IS DISTINCT FROM OLD.id OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.request_id IS DISTINCT FROM OLD.request_id
+	    OR NEW.ordinal IS DISTINCT FROM OLD.ordinal OR NEW.lease_token IS DISTINCT FROM OLD.lease_token OR NEW.started_at IS DISTINCT FROM OLD.started_at
+	    OR NEW.billing_reservation_id IS DISTINCT FROM OLD.billing_reservation_id THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_identity_immutable' USING ERRCODE='23514'; END IF;
+	  IF NEW.remote_operation_id IS NOT NULL AND NEW.remote_operation_id IS DISTINCT FROM o.preparation_id::text THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_locator_required' USING ERRCODE='23514'; END IF;
+	  IF OLD.phase IN ('completed','confirmed_no_execution') AND NEW.phase IS DISTINCT FROM OLD.phase THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_terminal_immutable' USING ERRCODE='23514'; END IF;
+	  IF NEW.phase='dispatch_possible' THEN
+	    IF OLD.phase NOT IN ('prepared','dispatch_possible') OR NEW.settlement_state IS DISTINCT FROM 'reserved'
+	      OR q.state IS DISTINCT FROM 'running' OR q.lease_token IS DISTINCT FROM NEW.lease_token OR q.lease_expires_at<=at_now
+	      OR q.cancel_requested_at IS NOT NULL OR NOT EXISTS(SELECT 1 FROM planning_pilot_relay_effects
+	        WHERE workspace_id=o.workspace_id AND operation_id=o.id AND kind='execute'
+	          AND attempt_id=NEW.id AND lease_token=NEW.lease_token
+	          AND (OLD.phase='dispatch_possible' OR creation_transaction_id=txid_current())) THEN
+	      RAISE EXCEPTION 'planning_pilot_attempt_execute_effect_required' USING ERRCODE='23514'; END IF;
+	    IF OLD.phase='prepared' THEN NEW.dispatch_marked_at:=at_now;
+	    ELSIF NEW.dispatch_marked_at IS DISTINCT FROM OLD.dispatch_marked_at THEN
+	      RAISE EXCEPTION 'planning_pilot_attempt_dispatch_immutable' USING ERRCODE='23514'; END IF;
+	  ELSIF NEW.phase='unknown' THEN
+	    IF OLD.phase NOT IN ('prepared','dispatch_possible','unknown') OR NEW.settlement_state NOT IN ('reserved','unknown')
+	      OR NOT EXISTS(SELECT 1 FROM planning_pilot_relay_effects WHERE workspace_id=o.workspace_id AND operation_id=o.id) THEN
+	      RAISE EXCEPTION 'planning_pilot_attempt_unknown_original_required' USING ERRCODE='23514'; END IF;
+	  ELSIF NEW.phase IN ('completed','confirmed_no_execution') THEN
+	    SELECT * INTO proof FROM planning_pilot_relay_observations WHERE workspace_id=o.workspace_id AND operation_id=o.id AND id::text=NEW.delivery_reference;
+	    IF proof.id IS NULL THEN RAISE EXCEPTION 'planning_pilot_attempt_terminal_receipt_required' USING ERRCODE='23514'; END IF;
+	    decision:=planning_pilot_relay_assert_terminal(o.workspace_id,o.id,proof.id);
+	    IF NEW.phase='completed' THEN
+	      IF decision IS DISTINCT FROM 'capture' OR NEW.billable_units IS DISTINCT FROM 1::numeric
+	        OR NEW.settlement_state NOT IN ('capture_pending','captured')
+	        OR NEW.validated_output IS DISTINCT FROM CASE WHEN proof.facts->'status'->>'outputStatus'='valid'
+	          THEN jsonb_build_object('kind','chat','text',proof.facts->'status'->'output'->>'text') ELSE NULL END THEN
+	        RAISE EXCEPTION 'planning_pilot_attempt_completion_required' USING ERRCODE='23514'; END IF;
+	    ELSE
+	      IF decision IS DISTINCT FROM 'release' OR NEW.billable_units IS DISTINCT FROM 0::numeric
+	        OR NEW.validated_output IS NOT NULL OR NEW.settlement_state NOT IN ('release_pending','released') THEN
+	        RAISE EXCEPTION 'planning_pilot_attempt_no_execution_required' USING ERRCODE='23514'; END IF;
+	    END IF;
+	    IF OLD.phase NOT IN ('completed','confirmed_no_execution') THEN NEW.completed_at:=at_now; NEW.ended_at:=at_now;
+	    ELSIF NEW.completed_at IS DISTINCT FROM OLD.completed_at OR NEW.ended_at IS DISTINCT FROM OLD.ended_at
+	      OR NEW.delivery_reference IS DISTINCT FROM OLD.delivery_reference OR NEW.billable_units IS DISTINCT FROM OLD.billable_units
+	      OR NEW.validated_output IS DISTINCT FROM OLD.validated_output THEN
+	      RAISE EXCEPTION 'planning_pilot_attempt_terminal_immutable' USING ERRCODE='23514'; END IF;
+	  ELSIF NEW.phase IS DISTINCT FROM 'prepared' OR OLD.phase IS DISTINCT FROM 'prepared' OR NEW.settlement_state IS DISTINCT FROM 'reserved' THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_phase_required' USING ERRCODE='23514';
+	  END IF;
+	  IF NEW.phase NOT IN ('completed','confirmed_no_execution') AND (NEW.delivery_reference IS NOT NULL OR NEW.billable_units IS NOT NULL
+	    OR NEW.validated_output IS NOT NULL OR NEW.completed_at IS NOT NULL OR NEW.ended_at IS NOT NULL) THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_terminal_receipt_required' USING ERRCODE='23514'; END IF;
+	  IF NEW.settlement_state IN ('captured','released') AND NOT EXISTS(SELECT 1 FROM billing_pilot_reservation_lines l
+	    JOIN billing_pilot_reservations r ON r.id=l.reservation_id WHERE l.reservation_id=o.reservation_id AND l.workspace_id=o.workspace_id
+	      AND l.meter='planning.relay' AND l.requested=1 AND l.held=0
+	      AND ((NEW.settlement_state='captured' AND r.state='captured' AND l.committed=1 AND l.released=0)
+	        OR (NEW.settlement_state='released' AND r.state='released' AND l.committed=0 AND l.released=1))) THEN
+	    RAISE EXCEPTION 'planning_pilot_attempt_settlement_required' USING ERRCODE='23514'; END IF;
+	  RETURN NEW;
+	END $$;
+	--> statement-breakpoint
+	CREATE TRIGGER planning_pilot_attempt_insert_guard BEFORE INSERT ON planning_request_attempts
+	  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_attempt();
+	--> statement-breakpoint
+	CREATE TRIGGER planning_pilot_attempt_update_guard BEFORE UPDATE ON planning_request_attempts
+	  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_attempt();
+	--> statement-breakpoint
+	CREATE FUNCTION planning_pilot_relay_assert_progress() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE q planning_requests; o planning_pilot_relay_operations; a planning_request_attempts; at_now timestamptz;
+	BEGIN
+	  SELECT * INTO q FROM planning_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.id;
+	  IF q.pilot_protocol IS NULL OR q.pilot_operation_id IS NULL THEN RETURN NULL; END IF;
+	  SELECT * INTO o FROM planning_pilot_relay_operations WHERE workspace_id=q.workspace_id AND id=q.pilot_operation_id;
+	  SELECT * INTO a FROM planning_request_attempts WHERE workspace_id=q.workspace_id AND id=o.attempt_id;
+	  at_now:=clock_timestamp();
+	  IF q.attempt IS DISTINCT FROM o.attempt_ordinal OR (q.provider_operation_id IS NOT NULL AND q.provider_operation_id IS DISTINCT FROM o.preparation_id::text) THEN
+	    RAISE EXCEPTION 'planning_pilot_request_progress_original_required' USING ERRCODE='23514'; END IF;
+	  IF q.state='pending' THEN
+	    IF a.id IS NOT NULL OR q.lease_token IS NOT NULL OR EXISTS(SELECT 1 FROM planning_pilot_relay_effects WHERE workspace_id=o.workspace_id AND operation_id=o.id) THEN
+	      RAISE EXCEPTION 'planning_pilot_original_cannot_redispatch' USING ERRCODE='23514'; END IF;
+	  ELSIF q.state='running' THEN
+	    IF a.id IS NULL OR q.lease_token IS NULL OR q.lease_expires_at IS NULL OR q.lease_expires_at<=at_now THEN
+	      RAISE EXCEPTION 'planning_pilot_actual_attempt_required' USING ERRCODE='23514'; END IF;
+	  ELSIF q.state='failed' AND q.error_code='OUTCOME_UNKNOWN' THEN
+	    IF a.id IS NULL OR a.phase NOT IN ('dispatch_possible','unknown') OR a.settlement_state NOT IN ('reserved','unknown') THEN
+	      RAISE EXCEPTION 'planning_pilot_unknown_original_required' USING ERRCODE='23514'; END IF;
+	  ELSIF q.state='succeeded' THEN
+	    IF a.phase IS DISTINCT FROM 'completed' OR a.validated_output IS NULL
+	      OR NOT EXISTS(SELECT 1 FROM planning_messages m WHERE m.workspace_id=q.workspace_id AND m.request_id=q.id
+	        AND m.thread_id=q.thread_id AND m.role='assistant' AND m.text=a.validated_output->>'text') THEN
+	      RAISE EXCEPTION 'planning_pilot_original_answer_required' USING ERRCODE='23514'; END IF;
+	  ELSIF q.state='failed' AND q.error_code='INVALID_PROVIDER_RESULT' THEN
+	    IF a.phase IS DISTINCT FROM 'completed' OR a.validated_output IS NOT NULL THEN
+	      RAISE EXCEPTION 'planning_pilot_invalid_completion_required' USING ERRCODE='23514'; END IF;
+	  ELSIF q.state IN ('cancelled','denied','unavailable') THEN
+	    IF NOT EXISTS(SELECT 1 FROM planning_pilot_relay_observations r WHERE r.workspace_id=o.workspace_id AND r.operation_id=o.id
+	      AND planning_pilot_relay_assert_terminal(o.workspace_id,o.id,r.id)='release') THEN
+	      RAISE EXCEPTION 'planning_pilot_original_no_execution_required' USING ERRCODE='23514'; END IF;
+	  ELSE RAISE EXCEPTION 'planning_pilot_request_state_required' USING ERRCODE='23514'; END IF;
+	  RETURN NULL;
+	END $$;
+	--> statement-breakpoint
+	CREATE CONSTRAINT TRIGGER planning_pilot_request_progress AFTER INSERT OR UPDATE ON planning_requests
+	  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_assert_progress();
+	-- Funded explicit retry remains closed by01 until the actual original release
+	-- proof and new ordinal/previous-operation coupling are installed together.
+	
+2026-11-17 16:27:45.894 AEDT [122385] ERROR:  syntax error at end of input at character 6921
+2026-11-17 16:27:45.894 AEDT [122385] STATEMENT:  -- EXTERNAL UNEXECUTED DRAFT. Requires01 and the forward Billing dispatch in03.
+	CREATE FUNCTION advertising_capacity_material(c advertising_campaigns) RETURNS jsonb
+	LANGUAGE sql STABLE SET TimeZone='UTC' AS $$
+	  SELECT jsonb_build_object(
+	    'accountId',c.account_id,'planningReference',c.planning_reference,'planningVersion',c.planning_version,
+	    'name',c.name,'objective',c.objective,'budgetMode',c.budget_mode,'amountMinor',c.amount_minor::text,
+	    'currency',c.currency,'startsAt',CASE WHEN c.starts_at IS NULL THEN NULL ELSE to_char(c.starts_at,'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END,
+	    'endsAt',CASE WHEN c.ends_at IS NULL THEN NULL ELSE to_char(c.ends_at,'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END,
+	    'displayTimezone',c.display_timezone
+	  );
+	$$;
+	
+	CREATE FUNCTION advertising_capacity_public_result(c advertising_campaigns) RETURNS jsonb
+	LANGUAGE sql STABLE SET TimeZone='UTC' AS $$
+	 SELECT jsonb_build_object('id',c.id,'workspaceId',c.workspace_id,'accountId',c.account_id,'planningReference',c.planning_reference,'planningVersion',c.planning_version,'name',c.name,'objective',c.objective,'lifecycle',c.lifecycle,'revision',c.revision,'intentGeneration',c.intent_generation,'cancellationState',c.cancellation_state,'cancelledAt',c.cancelled_at,'remoteStopRequired',c.remote_stop_required,'budgetMode',c.budget_mode,'amountMinor',c.amount_minor::text,'currency',c.currency,'startsAt',c.starts_at,'endsAt',c.ends_at,'displayTimezone',c.display_timezone,'acceptedOperationId',c.accepted_operation_id,'activationState',c.activation_state,'acceptedActivationOperationId',c.accepted_activation_operation_id,'archivedAt',c.archived_at,'createdAt',c.created_at,'updatedAt',c.updated_at,'stopState',c.stop_state,'currentStopId',c.current_stop_id);
+	$$;
+	
+	CREATE FUNCTION advertising_capacity_guard_request() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE
+	  allocation billing_pilot_resource_allocations%ROWTYPE;
+	  generation_row billing_pilot_allocation_generations%ROWTYPE;
+	  intent jsonb;
+	  user_command jsonb;
+	  user_input jsonb;
+	BEGIN
+	  PERFORM id FROM identity_workspaces WHERE id=NEW.workspace_id AND owner_user_id=NEW.actor_id FOR UPDATE;
+	  IF NOT FOUND THEN RAISE EXCEPTION 'Advertising capacity requires the actual current workspace owner' USING ERRCODE='23514'; END IF;
+	  PERFORM g.id FROM billing_pilot_grants g JOIN billing_pilot_policies p ON p.policy_version=g.policy_version AND p.policy_hash=g.policy_hash
+	   WHERE g.id=NEW.grant_id AND g.workspace_id=NEW.workspace_id AND (NEW.operation='advertising.campaign.archive' OR g.state='active') FOR UPDATE OF g;
+	  IF NOT FOUND THEN RAISE EXCEPTION 'Advertising capacity original grant is unavailable' USING ERRCODE='23514'; END IF;
+	  IF NEW.created_transaction_id IS DISTINCT FROM txid_current() OR NEW.created_at>clock_timestamp() THEN
+	    RAISE EXCEPTION 'Advertising capacity request is not born in this transaction' USING ERRCODE='23514';
+	  END IF;
+	  intent:=NEW.canonical_intent::jsonb;
+	  user_command:=NEW.canonical_command::jsonb;
+	  user_input:=user_command->'input';
+	  IF jsonb_typeof(intent) IS DISTINCT FROM 'object' OR intent->>'protocol' IS DISTINCT FROM 'advertising-pilot-owner-v1' OR intent->>'operation' IS DISTINCT FROM NEW.operation OR intent->>'requestDigest' IS DISTINCT FROM NEW.request_digest OR (NEW.canonical_command::jsonb)->>'protocol' IS DISTINCT FROM 'advertising-owner-command-v1' OR (NEW.canonical_command::jsonb)->>'operation' IS DISTINCT FROM NEW.operation THEN
+	    RAISE EXCEPTION 'Advertising capacity request identity differs' USING ERRCODE='23514';
+	  END IF;
+	  IF NEW.operation='advertising.campaign.create' THEN
+	    IF jsonb_typeof(user_command) IS DISTINCT FROM 'object' OR (SELECT count(*) FROM jsonb_object_keys(user_command))<>3 OR NOT(user_command ?& ARRAY['protocol','operation','input']) OR
+	       jsonb_typeof(user_input) IS DISTINCT FROM 'object' OR (SELECT count(*) FROM jsonb_object_keys(user_input))<>9 OR NOT(user_input ?& ARRAY['name','objective','accountId','budgetMode','amount','currency','startsAt','endsAt','timezone']) OR
+	       user_input->>'name' IS DISTINCT FROM intent->'material'->>'name' OR user_input->'objective' IS DISTINCT FROM intent->'material'->'objective' OR user_input->'accountId' IS DISTINCT FROM intent->'material'->'accountId' OR
+	       user_input->'startsAt' IS DISTINCT FROM intent->'material'->'startsAt' OR user_input->'endsAt' IS DISTINCT FROM intent->'material'->'endsAt' OR user_input->'budgetMode' IS DISTINCT FROM intent->'material'->'budgetMode' OR
+	       intent->'material'->'planningReference' IS DISTINCT FROM 'null'::jsonb OR intent->'material'->'planningVersion' IS DISTINCT FROM 'null'::jsonb THEN
+	      RAISE EXCEPTION 'Advertising canonical command is not its exact closed user input and resolved material' USING ERRCODE='23514';
+	    END IF;
+	    IF (SELECT count(*) FROM jsonb_object_keys(intent))<>4 OR NOT(intent ?& ARRAY['protocol','operation','requestDigest','material']) OR jsonb_typeof(intent->'material') IS DISTINCT FROM 'object' THEN
+	      RAISE EXCEPTION 'Advertising create material is not closed' USING ERRCODE='23514';
+	    END IF;
+	  ELSIF jsonb_typeof(user_command) IS DISTINCT FROM 'object' OR (SELECT count(*) FROM jsonb_object_keys(user_command))<>5 OR (user_command-'protocol') IS DISTINCT FROM (intent-'protocol'-'requestDigest') OR (SELECT count(*) FROM jsonb_object_keys(intent))<>6 OR NOT(intent ?& ARRAY['protocol','operation','requestDigest','campaignId','expectedRevision','expectedIntentGeneration']) OR
+	    intent->>'campaignId' IS DISTINCT FROM NEW.campaign_id::text OR (intent->>'expectedRevision')::bigint IS DISTINCT FROM NEW.expected_revision OR (intent->>'expectedIntentGeneration')::bigint IS DISTINCT FROM NEW.expected_intent_generation THEN
+	    RAISE EXCEPTION 'Advertising archive original identity differs' USING ERRCODE='23514';
+	  END IF;
+	  SELECT * INTO allocation FROM billing_pilot_resource_allocations WHERE id=NEW.allocation_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter='advertising.campaigns' FOR UPDATE;
+	  SELECT * INTO generation_row FROM billing_pilot_allocation_generations WHERE allocation_id=NEW.allocation_id AND generation=NEW.generation AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter='advertising.campaigns' FOR UPDATE;
+	  IF allocation.id IS NULL OR allocation.producer IS DISTINCT FROM 'advertising' OR allocation.resource_kind IS DISTINCT FROM 'advertising_campaign' OR allocation.resource_id IS DISTINCT FROM NEW.campaign_id OR allocation.current_generation IS DISTINCT FROM NEW.generation OR generation_row.allocation_id IS NULL OR
+	     generation_row.reservation_id IS DISTINCT FROM NEW.reservation_id OR generation_row.opening_header_id IS DISTINCT FROM NEW.opening_header_id OR generation_row.opening_entry_ordinal IS DISTINCT FROM NEW.opening_entry_ordinal OR
+	     generation_row.state IS DISTINCT FROM CASE NEW.operation WHEN 'advertising.campaign.create' THEN 'held' ELSE 'used' END OR
+	     (NEW.operation='advertising.campaign.create' AND (generation_row.backing IS DISTINCT FROM 'pilot_reservation' OR generation_row.birth_operation_id IS DISTINCT FROM NEW.capacity_operation_id)) THEN
+	    RAISE EXCEPTION 'Advertising request lacks its exact original capacity preparation' USING ERRCODE='23514';
+	  END IF;
+	  RETURN NEW;
+	END;
+	$$;
+	CREATE TRIGGER advertising_capacity_request_guard BEFORE INSERT ON advertising_campaign_capacity_requests FOR EACH ROW EXECUTE FUNCTION advertising_capacity_guard_request();
+	
+	-- This function uses actual immutable original rows. Its returned basis is not
+	-- an input authority DTO; unknown/missing/late-future evidence yields NULL.
+	CREATE FUNCTION advertising_capacity_archive_basis(w uuid,cid uuid) RETURNS jsonb
+	LANGUAGE plpgsql VOLATILE SET TimeZone='UTC' AS $$
+	DECLARE
+	  c advertising_campaigns%ROWTYPE;
+	  observation advertising_stop_observations%ROWTYPE;
+	  original_facts jsonb;
+	  original_count bigint;
+	  last_terminal timestamptz;
+	  all_no_effect boolean;
+	BEGIN
+	  SELECT * INTO c FROM advertising_campaigns WHERE workspace_id=w AND id=cid;
+	  IF NOT FOUND THEN RETURN NULL; END IF;
+	  -- Every historical marker must name the exact persisted original reserve;
+	  -- neither a reclaimed lease nor a mutable rejected state repairs a missing one.
+	  IF EXISTS(SELECT 1 FROM advertising_operations o LEFT JOIN advertising_operation_steps s ON s.workspace_id=o.workspace_id AND s.operation_id=o.id
+	    LEFT JOIN advertising_dispatch_reservations d ON d.workspace_id=o.workspace_id AND d.campaign_id=o.campaign_id AND d.id=s.dispatch_reservation_id AND d.operation_id=o.id AND d.step_ordinal=s.ordinal AND d.request_hash=s.request_hash
+	    WHERE o.workspace_id=w AND o.campaign_id=cid AND
+	      ((s.dispatched_at IS NOT NULL OR s.state IN ('dispatching','confirmed','unknown')) AND d.id IS NULL OR
+	       (o.dispatch_started_at IS NOT NULL OR o.state IN ('accepted','reconciliation_required','manual_resolution_required')) AND NOT EXISTS(SELECT 1 FROM advertising_dispatch_reservations actual WHERE actual.workspace_id=w AND actual.campaign_id=cid AND actual.operation_id=o.id))) THEN RETURN NULL; END IF;
+	  IF EXISTS(SELECT 1 FROM advertising_dispatch_reservations d
+	    LEFT JOIN advertising_operations o ON o.workspace_id=d.workspace_id AND o.campaign_id=d.campaign_id AND o.id=d.operation_id
+	    LEFT JOIN advertising_operation_steps step ON step.workspace_id=o.workspace_id AND step.operation_id=o.id AND step.ordinal=d.step_ordinal
+	    LEFT JOIN advertising_stop_intents pause ON pause.workspace_id=d.workspace_id AND pause.campaign_id=d.campaign_id AND pause.id=d.stop_id
+	    WHERE d.workspace_id=w AND d.campaign_id=cid AND
+	      ((d.source_kind='operation' AND (o.id IS NULL OR step.id IS NULL OR d.intent_generation IS DISTINCT FROM o.intent_generation OR d.request_hash IS DISTINCT FROM step.request_hash)) OR
+	       (d.source_kind='pause' AND (pause.id IS NULL OR d.intent_generation IS DISTINCT FROM pause.intent_generation)) OR d.source_kind NOT IN ('operation','pause'))) THEN RETURN NULL; END IF;
+	  IF EXISTS(SELECT 1 FROM advertising_dispatch_reservations d
+	    LEFT JOIN advertising_dispatch_terminal_receipts r ON r.workspace_id=d.workspace_id AND r.campaign_id=d.campaign_id AND r.reservation_id=d.id
+	    LEFT JOIN identity_audit_events a ON a.id=r.audit_id
+	    WHERE d.workspace_id=w AND d.campaign_id=cid AND
+	      (r.id IS NULL OR r.outcome NOT IN ('confirmed_response','definitive_no_effect') OR r.recorded_at<d.created_at OR r.recorded_at>clock_timestamp() OR
+	       a.workspace_id IS DISTINCT FROM w OR a.actor_kind IS DISTINCT FROM 'system' OR a.actor_user_id IS NOT NULL OR a.action IS DISTINCT FROM 'advertising.dispatch.original_response' OR a.target_type IS DISTINCT FROM 'campaign' OR a.target_id IS DISTINCT FROM cid::text OR a.metadata->>'reservation_id' IS DISTINCT FROM d.id::text OR a.metadata->>'outcome' IS DISTINCT FROM r.outcome)) THEN RETURN NULL; END IF;
+	  SELECT count(*),max(r.recorded_at),bool_and(r.outcome='definitive_no_effect'),coalesce(jsonb_agg(jsonb_build_object('reservation',to_jsonb(d),'receipt',to_jsonb(r)) ORDER BY d.id),'[]'::jsonb)
+	    INTO original_count,last_terminal,all_no_effect,original_facts
+	    FROM advertising_dispatch_reservations d JOIN advertising_dispatch_terminal_receipts r ON r.reservation_id=d.id AND r.workspace_id=d.workspace_id AND r.campaign_id=d.campaign_id
+	    WHERE d.workspace_id=w AND d.campaign_id=cid;
+	  IF original_count=0 THEN
+	    -- Historical succeeded/rejected/cancelled operations with absent markers
+	    -- are not proof of never invoking HTTP. Only an entirely unused identity
+	    -- reaches this basis; a future actual immutable unsent-prefix protocol is
+	    -- needed before any marker-free operation can become refundable.
+	    IF c.capacity_create_request_id IS NULL OR c.lifecycle NOT IN ('draft','archived') OR c.remote_stop_required OR c.current_stop_id IS NOT NULL OR c.stop_state<>'none' OR c.accepted_operation_id IS NOT NULL OR c.accepted_activation_operation_id IS NOT NULL OR c.activation_state<>'not_requested' OR
+	       EXISTS(SELECT 1 FROM advertising_operations o WHERE o.workspace_id=w AND o.campaign_id=cid) OR
+	       EXISTS(SELECT 1 FROM advertising_remote_objects remote JOIN advertising_operations parent ON parent.workspace_id=remote.workspace_id AND parent.id=remote.operation_id WHERE parent.workspace_id=w AND parent.campaign_id=cid) OR
+	       EXISTS(SELECT 1 FROM advertising_stop_intents stop WHERE stop.workspace_id=w AND stop.campaign_id=cid) OR
+	       EXISTS(SELECT 1 FROM advertising_stop_observations observed WHERE observed.workspace_id=w AND observed.campaign_id=cid) THEN RETURN NULL; END IF;
+	    RETURN jsonb_build_object('protocol','advertising-safe-archive-v1','kind','unused_original','intentGeneration',c.intent_generation,'originalsHash',encode(digest(original_facts::text,'sha256'),'hex'));
+	  END IF;
+	  -- Existing originals must first have actual local no-new-content cancellation.
+	  IF c.cancellation_state IS DISTINCT FROM 'local_cancelled' OR NOT EXISTS(
+	    SELECT 1 FROM advertising_local_cancellations lc WHERE lc.workspace_id=w AND lc.campaign_id=cid AND lc.revision<=c.revision AND lc.intent_generation=c.intent_generation AND lc.created_at=c.cancelled_at) THEN RETURN NULL; END IF;
+	  IF all_no_effect THEN
+	    RETURN jsonb_build_object('protocol','advertising-safe-archive-v1','kind','definitive_no_effect','intentGeneration',c.intent_generation,'originalsHash',encode(digest(original_facts::text,'sha256'),'hex'));
+	  END IF;
+	  SELECT o.* INTO observation FROM advertising_stop_observations o
+	    JOIN advertising_stop_intents p ON p.workspace_id=o.workspace_id AND p.campaign_id=o.campaign_id AND p.id=o.stop_id
+	    WHERE o.workspace_id=w AND o.campaign_id=cid AND p.id=c.current_stop_id AND p.intent_generation=c.intent_generation AND p.state='configured_paused_observed'
+	    ORDER BY o.observed_at DESC,o.id DESC LIMIT 1;
+	  IF observation.id IS NULL OR NOT observation.authoritative OR NOT observation.original_dispatches_quiescent OR observation.configured_status IS DISTINCT FROM 'PAUSED' OR
+	     observation.quiescence_checked_at IS NULL OR observation.quiescence_checked_at<last_terminal OR observation.observed_at<=observation.quiescence_checked_at OR observation.observed_at>clock_timestamp() THEN RETURN NULL; END IF;
+	  RETURN jsonb_build_object('protocol','advertising-safe-archive-v1','kind','quiescent_stop','intentGeneration',c.intent_generation,'observationId',observation.id,'originalsHash',encode(digest(original_facts::text,'sha256'),'hex'));
+	END;
+	$$;
+	
+	CREATE FUNCTION advertising_capacity_guard_campaign() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE request advertising_campaign_capacity_requests%ROWTYPE;
+	BEGIN
+	  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'Advertising campaign capacity requires safe archive, not deletion' USING ERRCODE='55000'; END IF;
+	  IF TG_OP='UPDATE' THEN
+	    IF NEW.id IS DISTINCT FROM OLD.id OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.capacity_create_request_id IS DISTINCT FROM OLD.capacity_create_request_id OR
+	       (OLD.archived_at IS NOT NULL AND (NEW.archived_at IS DISTINCT FROM OLD.archived_at OR NEW.lifecycle IS DISTINCT FROM 'archived')) THEN
+	      RAISE EXCEPTION 'Advertising capacity identity cannot be replaced or restored' USING ERRCODE='23514';
+	    END IF;
+	    IF NEW.capacity_archive_request_id IS DISTINCT FROM OLD.capacity_archive_request_id AND NOT (OLD.capacity_archive_request_id IS NULL AND OLD.archived_at IS NULL AND NEW.archived_at IS NOT NULL AND NEW.lifecycle='archived') THEN
+	      RAISE EXCEPTION 'Advertising archive request cannot be substituted' USING ERRCODE='23514';
+	    END IF;
+	    IF OLD.archived_at IS NOT NULL OR (NEW.archived_at IS NULL AND NEW.lifecycle<>'archived') THEN RETURN NEW; END IF;
+	  END IF;
+	  SELECT * INTO request FROM advertising_campaign_capacity_requests
+	    WHERE workspace_id=NEW.workspace_id AND id=CASE WHEN TG_OP='INSERT' THEN NEW.capacity_create_request_id ELSE NEW.capacity_archive_request_id END;
+	  IF request.id IS NULL OR request.created_transaction_id IS DISTINCT FROM txid_current() OR request.campaign_id IS DISTINCT FROM NEW.id THEN
+	    RAISE EXCEPTION 'Advertising campaign mutation lacks its original current preparation' USING ERRCODE='23514';
+	  END IF;
+	  IF TG_OP='INSERT' THEN
+	    IF request.operation IS DISTINCT FROM 'advertising.campaign.create' OR NEW.capacity_archive_request_id IS NOT NULL OR NEW.lifecycle IS DISTINCT FROM 'draft' OR NEW.revision IS DISTINCT FROM 1::bigint OR NEW.intent_generation IS DISTINCT FROM 1::bigint OR NEW.cancellation_state IS DISTINCT FROM 'none' OR NEW.archived_at IS NOT NULL OR NEW.accepted_operation_id IS NOT NULL OR NEW.accepted_activation_operation_id IS NOT NULL OR NEW.activation_state IS DISTINCT FROM 'not_requested' OR
+	       (request.canonical_intent::jsonb)->'material' IS DISTINCT FROM advertising_capacity_material(NEW) OR
+	       NEW.starts_at IS DISTINCT FROM date_trunc('milliseconds',NEW.starts_at) OR NEW.ends_at IS DISTINCT FROM date_trunc('milliseconds',NEW.ends_at) THEN
+	      RAISE EXCEPTION 'Advertising new local resource differs from prepared material' USING ERRCODE='23514';
+	    END IF;
+	  ELSE
+	    IF request.operation IS DISTINCT FROM 'advertising.campaign.archive' OR OLD.archived_at IS NOT NULL OR OLD.revision IS DISTINCT FROM request.expected_revision OR OLD.intent_generation IS DISTINCT FROM request.expected_intent_generation OR NEW.revision IS DISTINCT FROM OLD.revision+1 OR NEW.intent_generation IS DISTINCT FROM OLD.intent_generation OR NEW.archived_at IS NULL OR NEW.archived_at>clock_timestamp() OR NEW.lifecycle IS DISTINCT FROM 'archived' OR
+	       (to_jsonb(NEW)-'capacity_archive_request_id'-'revision'-'archived_at'-'lifecycle'-'updated_at') IS DISTINCT FROM (to_jsonb(OLD)-'capacity_archive_request_id'-'revision'-'archived_at'-'lifecycle'-'updated_at') OR
+	       advertising_capacity_archive_basis(NEW.workspace_id,NEW.id) IS NULL THEN
+	      RAISE EXCEPTION 'Advertising archive lacks exact safe original lifecycle proof' USING ERRCODE='23514';
+	    END IF;
+	  END IF;
+	  RETURN NEW;
+	END;
+	$$;
+	CREATE TRIGGER advertising_capacity_campaign_guard BEFORE INSERT OR UPDATE OR DELETE ON advertising_campaigns FOR EACH ROW EXECUTE FUNCTION advertising_capacity_guard_campaign();
+	
+	CREATE FUNCTION advertising_capacity_receipt_hash(r advertising_campaign_capacity_receipts) RETURNS text
+	LANGUAGE sql STABLE SET TimeZone='UTC' AS $$
+	  SELECT encode(digest(jsonb_build_object('protocol','advertising-capacity-receipt-v1','id',r.id,'workspaceId',r.workspace_id,'requestId',r.request_id,'campaignId',r.campaign_id,'actorId',r.actor_id,'previousRevision',r.previous_revision,'currentRevision',r.current_revision,'effect',r.effect,'archiveBasis',r.archive_basis,'result',r.result,'auditId',r.audit_id,'createdAt',r.created_at,'createdTransactionId',r.created_transaction_id)::text,'sha256'),'hex');
+	$$;
+	CREATE FUNCTION advertising_capacity_guard_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE request advertising_campaign_capacity_requests%ROWTYPE;
+	 c advertising_campaigns%ROWTYPE;
+	 a identity_audit_events%ROWTYPE;
+	 actual_basis jsonb;
+	 actual_result jsonb;
+	BEGIN
+	  SELECT * INTO request FROM advertising_campaign_capacity_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.request_id;
+	  SELECT * INTO c FROM advertising_campaigns WHERE workspace_id=NEW.workspace_id AND id=NEW.campaign_id FOR UPDATE;
+	  SELECT * INTO a FROM identity_audit_events WHERE id=NEW.audit_id;
+	  IF request.id IS NULL OR c.id IS NULL OR NEW.created_transaction_id IS DISTINCT FROM txid_current() OR request.created_transaction_id IS DISTINCT FROM txid_current() OR NEW.created_at<request.created_at OR NEW.created_at>clock_timestamp() OR
+	     request.campaign_id IS DISTINCT FROM NEW.campaign_id OR request.actor_id IS DISTINCT FROM NEW.actor_id OR c.revision IS DISTINCT FROM NEW.current_revision OR
+	     a.workspace_id IS DISTINCT FROM NEW.workspace_id OR a.actor_kind IS DISTINCT FROM 'user' OR a.actor_user_id IS DISTINCT FROM NEW.actor_id OR a.target_type IS DISTINCT FROM 'campaign' OR a.target_id IS DISTINCT FROM NEW.campaign_id::text OR a.action IS DISTINCT FROM 'advertising.campaign.'||CASE NEW.effect WHEN 'create' THEN 'created' ELSE 'archived' END THEN
+	    RAISE EXCEPTION 'Advertising capacity receipt differs from actual original mutation and audit' USING ERRCODE='23514';
+	  END IF;
+	  IF NEW.effect='create' THEN
+	    IF request.operation IS DISTINCT FROM 'advertising.campaign.create' OR c.capacity_create_request_id IS DISTINCT FROM request.id OR c.archived_at IS NOT NULL OR c.lifecycle IS DISTINCT FROM 'draft' THEN
+	      RAISE EXCEPTION 'Advertising create receipt lacks its actual new resource' USING ERRCODE='23514';
+	    END IF;
+	  ELSE
+	    actual_basis:=advertising_capacity_archive_basis(NEW.workspace_id,NEW.campaign_id);
+	    IF request.operation IS DISTINCT FROM 'advertising.campaign.archive' OR c.capacity_archive_request_id IS DISTINCT FROM request.id OR c.archived_at IS NULL OR c.lifecycle IS DISTINCT FROM 'archived' OR NEW.previous_revision IS DISTINCT FROM request.expected_revision OR actual_basis IS NULL OR NEW.archive_basis IS DISTINCT FROM actual_basis THEN
+	      RAISE EXCEPTION 'Advertising archive receipt lacks its native original safety basis' USING ERRCODE='23514';
+	    END IF;
+	  END IF;
+	  actual_result:=advertising_capacity_public_result(c);
+	  IF NEW.result IS DISTINCT FROM actual_result THEN RAISE EXCEPTION 'Advertising capacity receipt result is not its actual resource' USING ERRCODE='23514'; END IF;
+	  NEW.result_hash:=advertising_capacity_receipt_hash(NEW);
+	  RETURN NEW;
+	END;
+	$$;
+	CREATE TRIGGER advertising_capacity_receipt_guard BEFORE INSERT ON advertising_campaign_capacity_receipts FOR EACH ROW EXECUTE FUNCTION advertising_capacity_guard_receipt();
+	
+	CREATE FUNCTION advertising_capacity_check_committed_command() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE receipt advertising_campaign_capacity_receipts%ROWTYPE;
+	BEGIN
+	  SELECT * INTO receipt FROM advertising_campaign_capacity_receipts WHERE request_id=NEW.id AND workspace_id=NEW.workspace_id;
+	  IF receipt.id IS NULL OR receipt.created_transaction_id IS DISTINCT FROM NEW.created_transaction_id OR NOT EXISTS(
+	    SELECT 1 FROM billing_pilot_capacity_request_bindings b JOIN billing_pilot_capacity_effects e ON e.id=b.effect_id AND e.workspace_id=b.workspace_id AND e.grant_id=b.grant_id AND e.allocation_id=b.allocation_id AND e.generation=b.generation
+	    WHERE b.workspace_id=NEW.workspace_id AND b.actor_id=NEW.actor_id AND b.domain_operation=NEW.operation AND b.request_key=NEW.request_key AND b.request_digest=NEW.request_digest AND b.state='committed'
+	      AND b.resource_id=NEW.campaign_id AND b.allocation_id=NEW.allocation_id AND b.generation=NEW.generation AND b.grant_id=NEW.grant_id AND b.operation_id=NEW.capacity_operation_id
+	      AND e.meter='advertising.campaigns' AND e.producer='advertising' AND e.operation_id=NEW.capacity_operation_id AND e.audit_id=receipt.audit_id AND e.current_resource_version=receipt.current_revision AND e.previous_resource_version IS NOT DISTINCT FROM receipt.previous_revision AND e.effect=receipt.effect AND e.units=1
+	  ) THEN RAISE EXCEPTION 'Advertising domain command and original allocation must commit together' USING ERRCODE='23514'; END IF;
+	  RETURN NULL;
+	END;
+	$$;
+	CREATE CONSTRAINT TRIGGER advertising_capacity_command_commit AFTER INSERT ON advertising_campaign_capacity_requests DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION advertising_capacity_check_committed_command();
+	
+2026-11-17 16:28:13.745 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 16:28:21.232 AEDT [122525] ERROR:  syntax error at end of input at character 6921
+2026-11-17 16:28:21.232 AEDT [122525] STATEMENT:  -- EXTERNAL UNEXECUTED DRAFT. Requires01 and the forward Billing dispatch in03.
+	CREATE FUNCTION advertising_capacity_material(c advertising_campaigns) RETURNS jsonb
+	LANGUAGE sql STABLE SET TimeZone='UTC' AS $$
+	  SELECT jsonb_build_object(
+	    'accountId',c.account_id,'planningReference',c.planning_reference,'planningVersion',c.planning_version,
+	    'name',c.name,'objective',c.objective,'budgetMode',c.budget_mode,'amountMinor',c.amount_minor::text,
+	    'currency',c.currency,'startsAt',CASE WHEN c.starts_at IS NULL THEN NULL ELSE to_char(c.starts_at,'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END,
+	    'endsAt',CASE WHEN c.ends_at IS NULL THEN NULL ELSE to_char(c.ends_at,'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END,
+	    'displayTimezone',c.display_timezone
+	  );
+	$$;
+	
+	CREATE FUNCTION advertising_capacity_public_result(c advertising_campaigns) RETURNS jsonb
+	LANGUAGE sql STABLE SET TimeZone='UTC' AS $$
+	 SELECT jsonb_build_object('id',c.id,'workspaceId',c.workspace_id,'accountId',c.account_id,'planningReference',c.planning_reference,'planningVersion',c.planning_version,'name',c.name,'objective',c.objective,'lifecycle',c.lifecycle,'revision',c.revision,'intentGeneration',c.intent_generation,'cancellationState',c.cancellation_state,'cancelledAt',c.cancelled_at,'remoteStopRequired',c.remote_stop_required,'budgetMode',c.budget_mode,'amountMinor',c.amount_minor::text,'currency',c.currency,'startsAt',c.starts_at,'endsAt',c.ends_at,'displayTimezone',c.display_timezone,'acceptedOperationId',c.accepted_operation_id,'activationState',c.activation_state,'acceptedActivationOperationId',c.accepted_activation_operation_id,'archivedAt',c.archived_at,'createdAt',c.created_at,'updatedAt',c.updated_at,'stopState',c.stop_state,'currentStopId',c.current_stop_id);
+	$$;
+	
+	CREATE FUNCTION advertising_capacity_guard_request() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE
+	  allocation billing_pilot_resource_allocations%ROWTYPE;
+	  generation_row billing_pilot_allocation_generations%ROWTYPE;
+	  intent jsonb;
+	  user_command jsonb;
+	  user_input jsonb;
+	BEGIN
+	  PERFORM id FROM identity_workspaces WHERE id=NEW.workspace_id AND owner_user_id=NEW.actor_id FOR UPDATE;
+	  IF NOT FOUND THEN RAISE EXCEPTION 'Advertising capacity requires the actual current workspace owner' USING ERRCODE='23514'; END IF;
+	  PERFORM g.id FROM billing_pilot_grants g JOIN billing_pilot_policies p ON p.policy_version=g.policy_version AND p.policy_hash=g.policy_hash
+	   WHERE g.id=NEW.grant_id AND g.workspace_id=NEW.workspace_id AND (NEW.operation='advertising.campaign.archive' OR g.state='active') FOR UPDATE OF g;
+	  IF NOT FOUND THEN RAISE EXCEPTION 'Advertising capacity original grant is unavailable' USING ERRCODE='23514'; END IF;
+	  IF NEW.created_transaction_id IS DISTINCT FROM txid_current() OR NEW.created_at>clock_timestamp() THEN
+	    RAISE EXCEPTION 'Advertising capacity request is not born in this transaction' USING ERRCODE='23514';
+	  END IF;
+	  intent:=NEW.canonical_intent::jsonb;
+	  user_command:=NEW.canonical_command::jsonb;
+	  user_input:=user_command->'input';
+	  IF jsonb_typeof(intent) IS DISTINCT FROM 'object' OR intent->>'protocol' IS DISTINCT FROM 'advertising-pilot-owner-v1' OR intent->>'operation' IS DISTINCT FROM NEW.operation OR intent->>'requestDigest' IS DISTINCT FROM NEW.request_digest OR (NEW.canonical_command::jsonb)->>'protocol' IS DISTINCT FROM 'advertising-owner-command-v1' OR (NEW.canonical_command::jsonb)->>'operation' IS DISTINCT FROM NEW.operation THEN
+	    RAISE EXCEPTION 'Advertising capacity request identity differs' USING ERRCODE='23514';
+	  END IF;
+	  IF NEW.operation='advertising.campaign.create' THEN
+	    IF jsonb_typeof(user_command) IS DISTINCT FROM 'object' OR (SELECT count(*) FROM jsonb_object_keys(user_command))<>3 OR NOT(user_command ?& ARRAY['protocol','operation','input']) OR
+	       jsonb_typeof(user_input) IS DISTINCT FROM 'object' OR (SELECT count(*) FROM jsonb_object_keys(user_input))<>9 OR NOT(user_input ?& ARRAY['name','objective','accountId','budgetMode','amount','currency','startsAt','endsAt','timezone']) OR
+	       user_input->>'name' IS DISTINCT FROM intent->'material'->>'name' OR user_input->'objective' IS DISTINCT FROM intent->'material'->'objective' OR user_input->'accountId' IS DISTINCT FROM intent->'material'->'accountId' OR
+	       user_input->'startsAt' IS DISTINCT FROM intent->'material'->'startsAt' OR user_input->'endsAt' IS DISTINCT FROM intent->'material'->'endsAt' OR user_input->'budgetMode' IS DISTINCT FROM intent->'material'->'budgetMode' OR
+	       intent->'material'->'planningReference' IS DISTINCT FROM 'null'::jsonb OR intent->'material'->'planningVersion' IS DISTINCT FROM 'null'::jsonb THEN
+	      RAISE EXCEPTION 'Advertising canonical command is not its exact closed user input and resolved material' USING ERRCODE='23514';
+	    END IF;
+	    IF (SELECT count(*) FROM jsonb_object_keys(intent))<>4 OR NOT(intent ?& ARRAY['protocol','operation','requestDigest','material']) OR jsonb_typeof(intent->'material') IS DISTINCT FROM 'object' THEN
+	      RAISE EXCEPTION 'Advertising create material is not closed' USING ERRCODE='23514';
+	    END IF;
+	  ELSIF jsonb_typeof(user_command) IS DISTINCT FROM 'object' OR (SELECT count(*) FROM jsonb_object_keys(user_command))<>5 OR (user_command-'protocol') IS DISTINCT FROM (intent-'protocol'-'requestDigest') OR (SELECT count(*) FROM jsonb_object_keys(intent))<>6 OR NOT(intent ?& ARRAY['protocol','operation','requestDigest','campaignId','expectedRevision','expectedIntentGeneration']) OR
+	    intent->>'campaignId' IS DISTINCT FROM NEW.campaign_id::text OR (intent->>'expectedRevision')::bigint IS DISTINCT FROM NEW.expected_revision OR (intent->>'expectedIntentGeneration')::bigint IS DISTINCT FROM NEW.expected_intent_generation THEN
+	    RAISE EXCEPTION 'Advertising archive original identity differs' USING ERRCODE='23514';
+	  END IF;
+	  SELECT * INTO allocation FROM billing_pilot_resource_allocations WHERE id=NEW.allocation_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter='advertising.campaigns' FOR UPDATE;
+	  SELECT * INTO generation_row FROM billing_pilot_allocation_generations WHERE allocation_id=NEW.allocation_id AND generation=NEW.generation AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter='advertising.campaigns' FOR UPDATE;
+	  IF allocation.id IS NULL OR allocation.producer IS DISTINCT FROM 'advertising' OR allocation.resource_kind IS DISTINCT FROM 'advertising_campaign' OR allocation.resource_id IS DISTINCT FROM NEW.campaign_id OR allocation.current_generation IS DISTINCT FROM NEW.generation OR generation_row.allocation_id IS NULL OR
+	     generation_row.reservation_id IS DISTINCT FROM NEW.reservation_id OR generation_row.opening_header_id IS DISTINCT FROM NEW.opening_header_id OR generation_row.opening_entry_ordinal IS DISTINCT FROM NEW.opening_entry_ordinal OR
+	     generation_row.state IS DISTINCT FROM CASE NEW.operation WHEN 'advertising.campaign.create' THEN 'held' ELSE 'used' END OR
+	     (NEW.operation='advertising.campaign.create' AND (generation_row.backing IS DISTINCT FROM 'pilot_reservation' OR generation_row.birth_operation_id IS DISTINCT FROM NEW.capacity_operation_id)) THEN
+	    RAISE EXCEPTION 'Advertising request lacks its exact original capacity preparation' USING ERRCODE='23514';
+	  END IF;
+	  RETURN NEW;
+	END;
+	$$;
+	CREATE TRIGGER advertising_capacity_request_guard BEFORE INSERT ON advertising_campaign_capacity_requests FOR EACH ROW EXECUTE FUNCTION advertising_capacity_guard_request();
+	
+	-- This function uses actual immutable original rows. Its returned basis is not
+	-- an input authority DTO; unknown/missing/late-future evidence yields NULL.
+	CREATE FUNCTION advertising_capacity_archive_basis(w uuid,cid uuid) RETURNS jsonb
+	LANGUAGE plpgsql VOLATILE SET TimeZone='UTC' AS $$
+	DECLARE
+	  c advertising_campaigns%ROWTYPE;
+	  observation advertising_stop_observations%ROWTYPE;
+	  original_facts jsonb;
+	  original_count bigint;
+	  last_terminal timestamptz;
+	  all_no_effect boolean;
+	BEGIN
+	  SELECT * INTO c FROM advertising_campaigns WHERE workspace_id=w AND id=cid;
+	  IF NOT FOUND THEN RETURN NULL; END IF;
+	  -- Every historical marker must name the exact persisted original reserve;
+	  -- neither a reclaimed lease nor a mutable rejected state repairs a missing one.
+	  IF EXISTS(SELECT 1 FROM advertising_operations o LEFT JOIN advertising_operation_steps s ON s.workspace_id=o.workspace_id AND s.operation_id=o.id
+	    LEFT JOIN advertising_dispatch_reservations d ON d.workspace_id=o.workspace_id AND d.campaign_id=o.campaign_id AND d.id=s.dispatch_reservation_id AND d.operation_id=o.id AND d.step_ordinal=s.ordinal AND d.request_hash=s.request_hash
+	    WHERE o.workspace_id=w AND o.campaign_id=cid AND
+	      ((s.dispatched_at IS NOT NULL OR s.state IN ('dispatching','confirmed','unknown')) AND d.id IS NULL OR
+	       (o.dispatch_started_at IS NOT NULL OR o.state IN ('accepted','reconciliation_required','manual_resolution_required')) AND NOT EXISTS(SELECT 1 FROM advertising_dispatch_reservations actual WHERE actual.workspace_id=w AND actual.campaign_id=cid AND actual.operation_id=o.id))) THEN RETURN NULL; END IF;
+	  IF EXISTS(SELECT 1 FROM advertising_dispatch_reservations d
+	    LEFT JOIN advertising_operations o ON o.workspace_id=d.workspace_id AND o.campaign_id=d.campaign_id AND o.id=d.operation_id
+	    LEFT JOIN advertising_operation_steps step ON step.workspace_id=o.workspace_id AND step.operation_id=o.id AND step.ordinal=d.step_ordinal
+	    LEFT JOIN advertising_stop_intents pause ON pause.workspace_id=d.workspace_id AND pause.campaign_id=d.campaign_id AND pause.id=d.stop_id
+	    WHERE d.workspace_id=w AND d.campaign_id=cid AND
+	      ((d.source_kind='operation' AND (o.id IS NULL OR step.id IS NULL OR d.intent_generation IS DISTINCT FROM o.intent_generation OR d.request_hash IS DISTINCT FROM step.request_hash)) OR
+	       (d.source_kind='pause' AND (pause.id IS NULL OR d.intent_generation IS DISTINCT FROM pause.intent_generation)) OR d.source_kind NOT IN ('operation','pause'))) THEN RETURN NULL; END IF;
+	  IF EXISTS(SELECT 1 FROM advertising_dispatch_reservations d
+	    LEFT JOIN advertising_dispatch_terminal_receipts r ON r.workspace_id=d.workspace_id AND r.campaign_id=d.campaign_id AND r.reservation_id=d.id
+	    LEFT JOIN identity_audit_events a ON a.id=r.audit_id
+	    WHERE d.workspace_id=w AND d.campaign_id=cid AND
+	      (r.id IS NULL OR r.outcome NOT IN ('confirmed_response','definitive_no_effect') OR r.recorded_at<d.created_at OR r.recorded_at>clock_timestamp() OR
+	       a.workspace_id IS DISTINCT FROM w OR a.actor_kind IS DISTINCT FROM 'system' OR a.actor_user_id IS NOT NULL OR a.action IS DISTINCT FROM 'advertising.dispatch.original_response' OR a.target_type IS DISTINCT FROM 'campaign' OR a.target_id IS DISTINCT FROM cid::text OR a.metadata->>'reservation_id' IS DISTINCT FROM d.id::text OR a.metadata->>'outcome' IS DISTINCT FROM r.outcome)) THEN RETURN NULL; END IF;
+	  SELECT count(*),max(r.recorded_at),bool_and(r.outcome='definitive_no_effect'),coalesce(jsonb_agg(jsonb_build_object('reservation',to_jsonb(d),'receipt',to_jsonb(r)) ORDER BY d.id),'[]'::jsonb)
+	    INTO original_count,last_terminal,all_no_effect,original_facts
+	    FROM advertising_dispatch_reservations d JOIN advertising_dispatch_terminal_receipts r ON r.reservation_id=d.id AND r.workspace_id=d.workspace_id AND r.campaign_id=d.campaign_id
+	    WHERE d.workspace_id=w AND d.campaign_id=cid;
+	  IF original_count=0 THEN
+	    -- Historical succeeded/rejected/cancelled operations with absent markers
+	    -- are not proof of never invoking HTTP. Only an entirely unused identity
+	    -- reaches this basis; a future actual immutable unsent-prefix protocol is
+	    -- needed before any marker-free operation can become refundable.
+	    IF c.capacity_create_request_id IS NULL OR c.lifecycle NOT IN ('draft','archived') OR c.remote_stop_required OR c.current_stop_id IS NOT NULL OR c.stop_state<>'none' OR c.accepted_operation_id IS NOT NULL OR c.accepted_activation_operation_id IS NOT NULL OR c.activation_state<>'not_requested' OR
+	       EXISTS(SELECT 1 FROM advertising_operations o WHERE o.workspace_id=w AND o.campaign_id=cid) OR
+	       EXISTS(SELECT 1 FROM advertising_remote_objects remote JOIN advertising_operations parent ON parent.workspace_id=remote.workspace_id AND parent.id=remote.operation_id WHERE parent.workspace_id=w AND parent.campaign_id=cid) OR
+	       EXISTS(SELECT 1 FROM advertising_stop_intents stop WHERE stop.workspace_id=w AND stop.campaign_id=cid) OR
+	       EXISTS(SELECT 1 FROM advertising_stop_observations observed WHERE observed.workspace_id=w AND observed.campaign_id=cid) THEN RETURN NULL; END IF;
+	    RETURN jsonb_build_object('protocol','advertising-safe-archive-v1','kind','unused_original','intentGeneration',c.intent_generation,'originalsHash',encode(digest(original_facts::text,'sha256'),'hex'));
+	  END IF;
+	  -- Existing originals must first have actual local no-new-content cancellation.
+	  IF c.cancellation_state IS DISTINCT FROM 'local_cancelled' OR NOT EXISTS(
+	    SELECT 1 FROM advertising_local_cancellations lc WHERE lc.workspace_id=w AND lc.campaign_id=cid AND lc.revision<=c.revision AND lc.intent_generation=c.intent_generation AND lc.created_at=c.cancelled_at) THEN RETURN NULL; END IF;
+	  IF all_no_effect THEN
+	    RETURN jsonb_build_object('protocol','advertising-safe-archive-v1','kind','definitive_no_effect','intentGeneration',c.intent_generation,'originalsHash',encode(digest(original_facts::text,'sha256'),'hex'));
+	  END IF;
+	  SELECT o.* INTO observation FROM advertising_stop_observations o
+	    JOIN advertising_stop_intents p ON p.workspace_id=o.workspace_id AND p.campaign_id=o.campaign_id AND p.id=o.stop_id
+	    WHERE o.workspace_id=w AND o.campaign_id=cid AND p.id=c.current_stop_id AND p.intent_generation=c.intent_generation AND p.state='configured_paused_observed'
+	    ORDER BY o.observed_at DESC,o.id DESC LIMIT 1;
+	  IF observation.id IS NULL OR NOT observation.authoritative OR NOT observation.original_dispatches_quiescent OR observation.configured_status IS DISTINCT FROM 'PAUSED' OR
+	     observation.quiescence_checked_at IS NULL OR observation.quiescence_checked_at<last_terminal OR observation.observed_at<=observation.quiescence_checked_at OR observation.observed_at>clock_timestamp() THEN RETURN NULL; END IF;
+	  RETURN jsonb_build_object('protocol','advertising-safe-archive-v1','kind','quiescent_stop','intentGeneration',c.intent_generation,'observationId',observation.id,'originalsHash',encode(digest(original_facts::text,'sha256'),'hex'));
+	END;
+	$$;
+	
+	CREATE FUNCTION advertising_capacity_guard_campaign() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE request advertising_campaign_capacity_requests%ROWTYPE;
+	BEGIN
+	  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'Advertising campaign capacity requires safe archive, not deletion' USING ERRCODE='55000'; END IF;
+	  IF TG_OP='UPDATE' THEN
+	    IF NEW.id IS DISTINCT FROM OLD.id OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.capacity_create_request_id IS DISTINCT FROM OLD.capacity_create_request_id OR
+	       (OLD.archived_at IS NOT NULL AND (NEW.archived_at IS DISTINCT FROM OLD.archived_at OR NEW.lifecycle IS DISTINCT FROM 'archived')) THEN
+	      RAISE EXCEPTION 'Advertising capacity identity cannot be replaced or restored' USING ERRCODE='23514';
+	    END IF;
+	    IF NEW.capacity_archive_request_id IS DISTINCT FROM OLD.capacity_archive_request_id AND NOT (OLD.capacity_archive_request_id IS NULL AND OLD.archived_at IS NULL AND NEW.archived_at IS NOT NULL AND NEW.lifecycle='archived') THEN
+	      RAISE EXCEPTION 'Advertising archive request cannot be substituted' USING ERRCODE='23514';
+	    END IF;
+	    IF OLD.archived_at IS NOT NULL OR (NEW.archived_at IS NULL AND NEW.lifecycle<>'archived') THEN RETURN NEW; END IF;
+	  END IF;
+	  SELECT * INTO request FROM advertising_campaign_capacity_requests
+	    WHERE workspace_id=NEW.workspace_id AND id=CASE WHEN TG_OP='INSERT' THEN NEW.capacity_create_request_id ELSE NEW.capacity_archive_request_id END;
+	  IF request.id IS NULL OR request.created_transaction_id IS DISTINCT FROM txid_current() OR request.campaign_id IS DISTINCT FROM NEW.id THEN
+	    RAISE EXCEPTION 'Advertising campaign mutation lacks its original current preparation' USING ERRCODE='23514';
+	  END IF;
+	  IF TG_OP='INSERT' THEN
+	    IF request.operation IS DISTINCT FROM 'advertising.campaign.create' OR NEW.capacity_archive_request_id IS NOT NULL OR NEW.lifecycle IS DISTINCT FROM 'draft' OR NEW.revision IS DISTINCT FROM 1::bigint OR NEW.intent_generation IS DISTINCT FROM 1::bigint OR NEW.cancellation_state IS DISTINCT FROM 'none' OR NEW.archived_at IS NOT NULL OR NEW.accepted_operation_id IS NOT NULL OR NEW.accepted_activation_operation_id IS NOT NULL OR NEW.activation_state IS DISTINCT FROM 'not_requested' OR
+	       (request.canonical_intent::jsonb)->'material' IS DISTINCT FROM advertising_capacity_material(NEW) OR
+	       NEW.starts_at IS DISTINCT FROM date_trunc('milliseconds',NEW.starts_at) OR NEW.ends_at IS DISTINCT FROM date_trunc('milliseconds',NEW.ends_at) THEN
+	      RAISE EXCEPTION 'Advertising new local resource differs from prepared material' USING ERRCODE='23514';
+	    END IF;
+	  ELSE
+	    IF request.operation IS DISTINCT FROM 'advertising.campaign.archive' OR OLD.archived_at IS NOT NULL OR OLD.revision IS DISTINCT FROM request.expected_revision OR OLD.intent_generation IS DISTINCT FROM request.expected_intent_generation OR NEW.revision IS DISTINCT FROM OLD.revision+1 OR NEW.intent_generation IS DISTINCT FROM OLD.intent_generation OR NEW.archived_at IS NULL OR NEW.archived_at>clock_timestamp() OR NEW.lifecycle IS DISTINCT FROM 'archived' OR
+	       (to_jsonb(NEW)-'capacity_archive_request_id'-'revision'-'archived_at'-'lifecycle'-'updated_at') IS DISTINCT FROM (to_jsonb(OLD)-'capacity_archive_request_id'-'revision'-'archived_at'-'lifecycle'-'updated_at') OR
+	       advertising_capacity_archive_basis(NEW.workspace_id,NEW.id) IS NULL THEN
+	      RAISE EXCEPTION 'Advertising archive lacks exact safe original lifecycle proof' USING ERRCODE='23514';
+	    END IF;
+	  END IF;
+	  RETURN NEW;
+	END;
+	$$;
+	CREATE TRIGGER advertising_capacity_campaign_guard BEFORE INSERT OR UPDATE OR DELETE ON advertising_campaigns FOR EACH ROW EXECUTE FUNCTION advertising_capacity_guard_campaign();
+	
+	CREATE FUNCTION advertising_capacity_receipt_hash(r advertising_campaign_capacity_receipts) RETURNS text
+	LANGUAGE sql STABLE SET TimeZone='UTC' AS $$
+	  SELECT encode(digest(jsonb_build_object('protocol','advertising-capacity-receipt-v1','id',r.id,'workspaceId',r.workspace_id,'requestId',r.request_id,'campaignId',r.campaign_id,'actorId',r.actor_id,'previousRevision',r.previous_revision,'currentRevision',r.current_revision,'effect',r.effect,'archiveBasis',r.archive_basis,'result',r.result,'auditId',r.audit_id,'createdAt',r.created_at,'createdTransactionId',r.created_transaction_id)::text,'sha256'),'hex');
+	$$;
+	CREATE FUNCTION advertising_capacity_guard_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE request advertising_campaign_capacity_requests%ROWTYPE;
+	 c advertising_campaigns%ROWTYPE;
+	 a identity_audit_events%ROWTYPE;
+	 actual_basis jsonb;
+	 actual_result jsonb;
+	BEGIN
+	  SELECT * INTO request FROM advertising_campaign_capacity_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.request_id;
+	  SELECT * INTO c FROM advertising_campaigns WHERE workspace_id=NEW.workspace_id AND id=NEW.campaign_id FOR UPDATE;
+	  SELECT * INTO a FROM identity_audit_events WHERE id=NEW.audit_id;
+	  IF request.id IS NULL OR c.id IS NULL OR NEW.created_transaction_id IS DISTINCT FROM txid_current() OR request.created_transaction_id IS DISTINCT FROM txid_current() OR NEW.created_at<request.created_at OR NEW.created_at>clock_timestamp() OR
+	     request.campaign_id IS DISTINCT FROM NEW.campaign_id OR request.actor_id IS DISTINCT FROM NEW.actor_id OR c.revision IS DISTINCT FROM NEW.current_revision OR
+	     a.workspace_id IS DISTINCT FROM NEW.workspace_id OR a.actor_kind IS DISTINCT FROM 'user' OR a.actor_user_id IS DISTINCT FROM NEW.actor_id OR a.target_type IS DISTINCT FROM 'campaign' OR a.target_id IS DISTINCT FROM NEW.campaign_id::text OR a.action IS DISTINCT FROM 'advertising.campaign.'||CASE NEW.effect WHEN 'create' THEN 'created' ELSE 'archived' END THEN
+	    RAISE EXCEPTION 'Advertising capacity receipt differs from actual original mutation and audit' USING ERRCODE='23514';
+	  END IF;
+	  IF NEW.effect='create' THEN
+	    IF request.operation IS DISTINCT FROM 'advertising.campaign.create' OR c.capacity_create_request_id IS DISTINCT FROM request.id OR c.archived_at IS NOT NULL OR c.lifecycle IS DISTINCT FROM 'draft' THEN
+	      RAISE EXCEPTION 'Advertising create receipt lacks its actual new resource' USING ERRCODE='23514';
+	    END IF;
+	  ELSE
+	    actual_basis:=advertising_capacity_archive_basis(NEW.workspace_id,NEW.campaign_id);
+	    IF request.operation IS DISTINCT FROM 'advertising.campaign.archive' OR c.capacity_archive_request_id IS DISTINCT FROM request.id OR c.archived_at IS NULL OR c.lifecycle IS DISTINCT FROM 'archived' OR NEW.previous_revision IS DISTINCT FROM request.expected_revision OR actual_basis IS NULL OR NEW.archive_basis IS DISTINCT FROM actual_basis THEN
+	      RAISE EXCEPTION 'Advertising archive receipt lacks its native original safety basis' USING ERRCODE='23514';
+	    END IF;
+	  END IF;
+	  actual_result:=advertising_capacity_public_result(c);
+	  IF NEW.result IS DISTINCT FROM actual_result THEN RAISE EXCEPTION 'Advertising capacity receipt result is not its actual resource' USING ERRCODE='23514'; END IF;
+	  NEW.result_hash:=advertising_capacity_receipt_hash(NEW);
+	  RETURN NEW;
+	END;
+	$$;
+	CREATE TRIGGER advertising_capacity_receipt_guard BEFORE INSERT ON advertising_campaign_capacity_receipts FOR EACH ROW EXECUTE FUNCTION advertising_capacity_guard_receipt();
+	
+	CREATE FUNCTION advertising_capacity_check_committed_command() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE receipt advertising_campaign_capacity_receipts%ROWTYPE;
+	BEGIN
+	  SELECT * INTO receipt FROM advertising_campaign_capacity_receipts WHERE request_id=NEW.id AND workspace_id=NEW.workspace_id;
+	  IF receipt.id IS NULL OR receipt.created_transaction_id IS DISTINCT FROM NEW.created_transaction_id OR NOT EXISTS(
+	    SELECT 1 FROM billing_pilot_capacity_request_bindings b JOIN billing_pilot_capacity_effects e ON e.id=b.effect_id AND e.workspace_id=b.workspace_id AND e.grant_id=b.grant_id AND e.allocation_id=b.allocation_id AND e.generation=b.generation
+	    WHERE b.workspace_id=NEW.workspace_id AND b.actor_id=NEW.actor_id AND b.domain_operation=NEW.operation AND b.request_key=NEW.request_key AND b.request_digest=NEW.request_digest AND b.state='committed'
+	      AND b.resource_id=NEW.campaign_id AND b.allocation_id=NEW.allocation_id AND b.generation=NEW.generation AND b.grant_id=NEW.grant_id AND b.operation_id=NEW.capacity_operation_id
+	      AND e.meter='advertising.campaigns' AND e.producer='advertising' AND e.operation_id=NEW.capacity_operation_id AND e.audit_id=receipt.audit_id AND e.current_resource_version=receipt.current_revision AND e.previous_resource_version IS NOT DISTINCT FROM receipt.previous_revision AND e.effect=receipt.effect AND e.units=1
+	  ) THEN RAISE EXCEPTION 'Advertising domain command and original allocation must commit together' USING ERRCODE='23514'; END IF;
+	  RETURN NULL;
+	END;
+	$$;
+	CREATE CONSTRAINT TRIGGER advertising_capacity_command_commit AFTER INSERT ON advertising_campaign_capacity_requests DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION advertising_capacity_check_committed_command();
+	
+2026-11-17 16:28:47.174 AEDT [122662] ERROR:  syntax error at end of input at character 20175
+2026-11-17 16:28:47.174 AEDT [122662] STATEMENT:  -- EXTERNAL UNEXECUTED DRAFT. Requires01 and the forward Billing dispatch in03.
+	CREATE FUNCTION advertising_capacity_material(c advertising_campaigns) RETURNS jsonb
+	LANGUAGE sql STABLE SET TimeZone='UTC' AS $$
+	  SELECT jsonb_build_object(
+	    'accountId',c.account_id,'planningReference',c.planning_reference,'planningVersion',c.planning_version,
+	    'name',c.name,'objective',c.objective,'budgetMode',c.budget_mode,'amountMinor',c.amount_minor::text,
+	    'currency',c.currency,'startsAt',CASE WHEN c.starts_at IS NULL THEN NULL ELSE to_char(c.starts_at,'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END,
+	    'endsAt',CASE WHEN c.ends_at IS NULL THEN NULL ELSE to_char(c.ends_at,'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END,
+	    'displayTimezone',c.display_timezone
+	  );
+	$$;
+	
+	CREATE FUNCTION advertising_capacity_public_result(c advertising_campaigns) RETURNS jsonb
+	LANGUAGE sql STABLE SET TimeZone='UTC' AS $$
+	 SELECT jsonb_build_object('id',c.id,'workspaceId',c.workspace_id,'accountId',c.account_id,'planningReference',c.planning_reference,'planningVersion',c.planning_version,'name',c.name,'objective',c.objective,'lifecycle',c.lifecycle,'revision',c.revision,'intentGeneration',c.intent_generation,'cancellationState',c.cancellation_state,'cancelledAt',c.cancelled_at,'remoteStopRequired',c.remote_stop_required,'budgetMode',c.budget_mode,'amountMinor',c.amount_minor::text,'currency',c.currency,'startsAt',c.starts_at,'endsAt',c.ends_at,'displayTimezone',c.display_timezone,'acceptedOperationId',c.accepted_operation_id,'activationState',c.activation_state,'acceptedActivationOperationId',c.accepted_activation_operation_id,'archivedAt',c.archived_at,'createdAt',c.created_at,'updatedAt',c.updated_at,'stopState',c.stop_state,'currentStopId',c.current_stop_id);
+	$$;
+	
+	CREATE FUNCTION advertising_capacity_guard_request() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE
+	  allocation billing_pilot_resource_allocations%ROWTYPE;
+	  generation_row billing_pilot_allocation_generations%ROWTYPE;
+	  intent jsonb;
+	  user_command jsonb;
+	  user_input jsonb;
+	BEGIN
+	  PERFORM id FROM identity_workspaces WHERE id=NEW.workspace_id AND owner_user_id=NEW.actor_id FOR UPDATE;
+	  IF NOT FOUND THEN RAISE EXCEPTION 'Advertising capacity requires the actual current workspace owner' USING ERRCODE='23514'; END IF;
+	  PERFORM g.id FROM billing_pilot_grants g JOIN billing_pilot_policies p ON p.policy_version=g.policy_version AND p.policy_hash=g.policy_hash
+	   WHERE g.id=NEW.grant_id AND g.workspace_id=NEW.workspace_id AND (NEW.operation='advertising.campaign.archive' OR g.state='active') FOR UPDATE OF g;
+	  IF NOT FOUND THEN RAISE EXCEPTION 'Advertising capacity original grant is unavailable' USING ERRCODE='23514'; END IF;
+	  IF NEW.created_transaction_id IS DISTINCT FROM txid_current() OR NEW.created_at>clock_timestamp() THEN
+	    RAISE EXCEPTION 'Advertising capacity request is not born in this transaction' USING ERRCODE='23514';
+	  END IF;
+	  intent:=NEW.canonical_intent::jsonb;
+	  user_command:=NEW.canonical_command::jsonb;
+	  user_input:=user_command->'input';
+	  IF jsonb_typeof(intent) IS DISTINCT FROM 'object' OR intent->>'protocol' IS DISTINCT FROM 'advertising-pilot-owner-v1' OR intent->>'operation' IS DISTINCT FROM NEW.operation OR intent->>'requestDigest' IS DISTINCT FROM NEW.request_digest OR (NEW.canonical_command::jsonb)->>'protocol' IS DISTINCT FROM 'advertising-owner-command-v1' OR (NEW.canonical_command::jsonb)->>'operation' IS DISTINCT FROM NEW.operation THEN
+	    RAISE EXCEPTION 'Advertising capacity request identity differs' USING ERRCODE='23514';
+	  END IF;
+	  IF NEW.operation='advertising.campaign.create' THEN
+	    IF jsonb_typeof(user_command) IS DISTINCT FROM 'object' OR (SELECT count(*) FROM jsonb_object_keys(user_command))<>3 OR NOT(user_command ?& ARRAY['protocol','operation','input']) OR
+	       jsonb_typeof(user_input) IS DISTINCT FROM 'object' OR (SELECT count(*) FROM jsonb_object_keys(user_input))<>9 OR NOT(user_input ?& ARRAY['name','objective','accountId','budgetMode','amount','currency','startsAt','endsAt','timezone']) OR
+	       user_input->>'name' IS DISTINCT FROM intent->'material'->>'name' OR user_input->'objective' IS DISTINCT FROM intent->'material'->'objective' OR user_input->'accountId' IS DISTINCT FROM intent->'material'->'accountId' OR
+	       user_input->'startsAt' IS DISTINCT FROM intent->'material'->'startsAt' OR user_input->'endsAt' IS DISTINCT FROM intent->'material'->'endsAt' OR user_input->'budgetMode' IS DISTINCT FROM intent->'material'->'budgetMode' OR
+	       intent->'material'->'planningReference' IS DISTINCT FROM 'null'::jsonb OR intent->'material'->'planningVersion' IS DISTINCT FROM 'null'::jsonb THEN
+	      RAISE EXCEPTION 'Advertising canonical command is not its exact closed user input and resolved material' USING ERRCODE='23514';
+	    END IF;
+	    IF (SELECT count(*) FROM jsonb_object_keys(intent))<>4 OR NOT(intent ?& ARRAY['protocol','operation','requestDigest','material']) OR jsonb_typeof(intent->'material') IS DISTINCT FROM 'object' THEN
+	      RAISE EXCEPTION 'Advertising create material is not closed' USING ERRCODE='23514';
+	    END IF;
+	  ELSIF jsonb_typeof(user_command) IS DISTINCT FROM 'object' OR (SELECT count(*) FROM jsonb_object_keys(user_command))<>5 OR (user_command-'protocol') IS DISTINCT FROM (intent-'protocol'-'requestDigest') OR (SELECT count(*) FROM jsonb_object_keys(intent))<>6 OR NOT(intent ?& ARRAY['protocol','operation','requestDigest','campaignId','expectedRevision','expectedIntentGeneration']) OR
+	    intent->>'campaignId' IS DISTINCT FROM NEW.campaign_id::text OR (intent->>'expectedRevision')::bigint IS DISTINCT FROM NEW.expected_revision OR (intent->>'expectedIntentGeneration')::bigint IS DISTINCT FROM NEW.expected_intent_generation THEN
+	    RAISE EXCEPTION 'Advertising archive original identity differs' USING ERRCODE='23514';
+	  END IF;
+	  SELECT * INTO allocation FROM billing_pilot_resource_allocations WHERE id=NEW.allocation_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter='advertising.campaigns' FOR UPDATE;
+	  SELECT * INTO generation_row FROM billing_pilot_allocation_generations WHERE allocation_id=NEW.allocation_id AND generation=NEW.generation AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter='advertising.campaigns' FOR UPDATE;
+	  IF allocation.id IS NULL OR allocation.producer IS DISTINCT FROM 'advertising' OR allocation.resource_kind IS DISTINCT FROM 'advertising_campaign' OR allocation.resource_id IS DISTINCT FROM NEW.campaign_id OR allocation.current_generation IS DISTINCT FROM NEW.generation OR generation_row.allocation_id IS NULL OR
+	     generation_row.reservation_id IS DISTINCT FROM NEW.reservation_id OR generation_row.opening_header_id IS DISTINCT FROM NEW.opening_header_id OR generation_row.opening_entry_ordinal IS DISTINCT FROM NEW.opening_entry_ordinal OR
+	     generation_row.state IS DISTINCT FROM (CASE NEW.operation WHEN 'advertising.campaign.create' THEN 'held' ELSE 'used' END) OR
+	     (NEW.operation='advertising.campaign.create' AND (generation_row.backing IS DISTINCT FROM 'pilot_reservation' OR generation_row.birth_operation_id IS DISTINCT FROM NEW.capacity_operation_id)) THEN
+	    RAISE EXCEPTION 'Advertising request lacks its exact original capacity preparation' USING ERRCODE='23514';
+	  END IF;
+	  RETURN NEW;
+	END;
+	$$;
+	CREATE TRIGGER advertising_capacity_request_guard BEFORE INSERT ON advertising_campaign_capacity_requests FOR EACH ROW EXECUTE FUNCTION advertising_capacity_guard_request();
+	
+	-- This function uses actual immutable original rows. Its returned basis is not
+	-- an input authority DTO; unknown/missing/late-future evidence yields NULL.
+	CREATE FUNCTION advertising_capacity_archive_basis(w uuid,cid uuid) RETURNS jsonb
+	LANGUAGE plpgsql VOLATILE SET TimeZone='UTC' AS $$
+	DECLARE
+	  c advertising_campaigns%ROWTYPE;
+	  observation advertising_stop_observations%ROWTYPE;
+	  original_facts jsonb;
+	  original_count bigint;
+	  last_terminal timestamptz;
+	  all_no_effect boolean;
+	BEGIN
+	  SELECT * INTO c FROM advertising_campaigns WHERE workspace_id=w AND id=cid;
+	  IF NOT FOUND THEN RETURN NULL; END IF;
+	  -- Every historical marker must name the exact persisted original reserve;
+	  -- neither a reclaimed lease nor a mutable rejected state repairs a missing one.
+	  IF EXISTS(SELECT 1 FROM advertising_operations o LEFT JOIN advertising_operation_steps s ON s.workspace_id=o.workspace_id AND s.operation_id=o.id
+	    LEFT JOIN advertising_dispatch_reservations d ON d.workspace_id=o.workspace_id AND d.campaign_id=o.campaign_id AND d.id=s.dispatch_reservation_id AND d.operation_id=o.id AND d.step_ordinal=s.ordinal AND d.request_hash=s.request_hash
+	    WHERE o.workspace_id=w AND o.campaign_id=cid AND
+	      ((s.dispatched_at IS NOT NULL OR s.state IN ('dispatching','confirmed','unknown')) AND d.id IS NULL OR
+	       (o.dispatch_started_at IS NOT NULL OR o.state IN ('accepted','reconciliation_required','manual_resolution_required')) AND NOT EXISTS(SELECT 1 FROM advertising_dispatch_reservations actual WHERE actual.workspace_id=w AND actual.campaign_id=cid AND actual.operation_id=o.id))) THEN RETURN NULL; END IF;
+	  IF EXISTS(SELECT 1 FROM advertising_dispatch_reservations d
+	    LEFT JOIN advertising_operations o ON o.workspace_id=d.workspace_id AND o.campaign_id=d.campaign_id AND o.id=d.operation_id
+	    LEFT JOIN advertising_operation_steps step ON step.workspace_id=o.workspace_id AND step.operation_id=o.id AND step.ordinal=d.step_ordinal
+	    LEFT JOIN advertising_stop_intents pause ON pause.workspace_id=d.workspace_id AND pause.campaign_id=d.campaign_id AND pause.id=d.stop_id
+	    WHERE d.workspace_id=w AND d.campaign_id=cid AND
+	      ((d.source_kind='operation' AND (o.id IS NULL OR step.id IS NULL OR d.intent_generation IS DISTINCT FROM o.intent_generation OR d.request_hash IS DISTINCT FROM step.request_hash)) OR
+	       (d.source_kind='pause' AND (pause.id IS NULL OR d.intent_generation IS DISTINCT FROM pause.intent_generation)) OR d.source_kind NOT IN ('operation','pause'))) THEN RETURN NULL; END IF;
+	  IF EXISTS(SELECT 1 FROM advertising_dispatch_reservations d
+	    LEFT JOIN advertising_dispatch_terminal_receipts r ON r.workspace_id=d.workspace_id AND r.campaign_id=d.campaign_id AND r.reservation_id=d.id
+	    LEFT JOIN identity_audit_events a ON a.id=r.audit_id
+	    WHERE d.workspace_id=w AND d.campaign_id=cid AND
+	      (r.id IS NULL OR r.outcome NOT IN ('confirmed_response','definitive_no_effect') OR r.recorded_at<d.created_at OR r.recorded_at>clock_timestamp() OR
+	       a.workspace_id IS DISTINCT FROM w OR a.actor_kind IS DISTINCT FROM 'system' OR a.actor_user_id IS NOT NULL OR a.action IS DISTINCT FROM 'advertising.dispatch.original_response' OR a.target_type IS DISTINCT FROM 'campaign' OR a.target_id IS DISTINCT FROM cid::text OR a.metadata->>'reservation_id' IS DISTINCT FROM d.id::text OR a.metadata->>'outcome' IS DISTINCT FROM r.outcome)) THEN RETURN NULL; END IF;
+	  SELECT count(*),max(r.recorded_at),bool_and(r.outcome='definitive_no_effect'),coalesce(jsonb_agg(jsonb_build_object('reservation',to_jsonb(d),'receipt',to_jsonb(r)) ORDER BY d.id),'[]'::jsonb)
+	    INTO original_count,last_terminal,all_no_effect,original_facts
+	    FROM advertising_dispatch_reservations d JOIN advertising_dispatch_terminal_receipts r ON r.reservation_id=d.id AND r.workspace_id=d.workspace_id AND r.campaign_id=d.campaign_id
+	    WHERE d.workspace_id=w AND d.campaign_id=cid;
+	  IF original_count=0 THEN
+	    -- Historical succeeded/rejected/cancelled operations with absent markers
+	    -- are not proof of never invoking HTTP. Only an entirely unused identity
+	    -- reaches this basis; a future actual immutable unsent-prefix protocol is
+	    -- needed before any marker-free operation can become refundable.
+	    IF c.capacity_create_request_id IS NULL OR c.lifecycle NOT IN ('draft','archived') OR c.remote_stop_required OR c.current_stop_id IS NOT NULL OR c.stop_state<>'none' OR c.accepted_operation_id IS NOT NULL OR c.accepted_activation_operation_id IS NOT NULL OR c.activation_state<>'not_requested' OR
+	       EXISTS(SELECT 1 FROM advertising_operations o WHERE o.workspace_id=w AND o.campaign_id=cid) OR
+	       EXISTS(SELECT 1 FROM advertising_remote_objects remote JOIN advertising_operations parent ON parent.workspace_id=remote.workspace_id AND parent.id=remote.operation_id WHERE parent.workspace_id=w AND parent.campaign_id=cid) OR
+	       EXISTS(SELECT 1 FROM advertising_stop_intents stop WHERE stop.workspace_id=w AND stop.campaign_id=cid) OR
+	       EXISTS(SELECT 1 FROM advertising_stop_observations observed WHERE observed.workspace_id=w AND observed.campaign_id=cid) THEN RETURN NULL; END IF;
+	    RETURN jsonb_build_object('protocol','advertising-safe-archive-v1','kind','unused_original','intentGeneration',c.intent_generation,'originalsHash',encode(digest(original_facts::text,'sha256'),'hex'));
+	  END IF;
+	  -- Existing originals must first have actual local no-new-content cancellation.
+	  IF c.cancellation_state IS DISTINCT FROM 'local_cancelled' OR NOT EXISTS(
+	    SELECT 1 FROM advertising_local_cancellations lc WHERE lc.workspace_id=w AND lc.campaign_id=cid AND lc.revision<=c.revision AND lc.intent_generation=c.intent_generation AND lc.created_at=c.cancelled_at) THEN RETURN NULL; END IF;
+	  IF all_no_effect THEN
+	    RETURN jsonb_build_object('protocol','advertising-safe-archive-v1','kind','definitive_no_effect','intentGeneration',c.intent_generation,'originalsHash',encode(digest(original_facts::text,'sha256'),'hex'));
+	  END IF;
+	  SELECT o.* INTO observation FROM advertising_stop_observations o
+	    JOIN advertising_stop_intents p ON p.workspace_id=o.workspace_id AND p.campaign_id=o.campaign_id AND p.id=o.stop_id
+	    WHERE o.workspace_id=w AND o.campaign_id=cid AND p.id=c.current_stop_id AND p.intent_generation=c.intent_generation AND p.state='configured_paused_observed'
+	    ORDER BY o.observed_at DESC,o.id DESC LIMIT 1;
+	  IF observation.id IS NULL OR NOT observation.authoritative OR NOT observation.original_dispatches_quiescent OR observation.configured_status IS DISTINCT FROM 'PAUSED' OR
+	     observation.quiescence_checked_at IS NULL OR observation.quiescence_checked_at<last_terminal OR observation.observed_at<=observation.quiescence_checked_at OR observation.observed_at>clock_timestamp() THEN RETURN NULL; END IF;
+	  RETURN jsonb_build_object('protocol','advertising-safe-archive-v1','kind','quiescent_stop','intentGeneration',c.intent_generation,'observationId',observation.id,'originalsHash',encode(digest(original_facts::text,'sha256'),'hex'));
+	END;
+	$$;
+	
+	CREATE FUNCTION advertising_capacity_guard_campaign() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE request advertising_campaign_capacity_requests%ROWTYPE;
+	BEGIN
+	  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'Advertising campaign capacity requires safe archive, not deletion' USING ERRCODE='55000'; END IF;
+	  IF TG_OP='UPDATE' THEN
+	    IF NEW.id IS DISTINCT FROM OLD.id OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.capacity_create_request_id IS DISTINCT FROM OLD.capacity_create_request_id OR
+	       (OLD.archived_at IS NOT NULL AND (NEW.archived_at IS DISTINCT FROM OLD.archived_at OR NEW.lifecycle IS DISTINCT FROM 'archived')) THEN
+	      RAISE EXCEPTION 'Advertising capacity identity cannot be replaced or restored' USING ERRCODE='23514';
+	    END IF;
+	    IF NEW.capacity_archive_request_id IS DISTINCT FROM OLD.capacity_archive_request_id AND NOT (OLD.capacity_archive_request_id IS NULL AND OLD.archived_at IS NULL AND NEW.archived_at IS NOT NULL AND NEW.lifecycle='archived') THEN
+	      RAISE EXCEPTION 'Advertising archive request cannot be substituted' USING ERRCODE='23514';
+	    END IF;
+	    IF OLD.archived_at IS NOT NULL OR (NEW.archived_at IS NULL AND NEW.lifecycle<>'archived') THEN RETURN NEW; END IF;
+	  END IF;
+	  SELECT * INTO request FROM advertising_campaign_capacity_requests
+	    WHERE workspace_id=NEW.workspace_id AND id=CASE WHEN TG_OP='INSERT' THEN NEW.capacity_create_request_id ELSE NEW.capacity_archive_request_id END;
+	  IF request.id IS NULL OR request.created_transaction_id IS DISTINCT FROM txid_current() OR request.campaign_id IS DISTINCT FROM NEW.id THEN
+	    RAISE EXCEPTION 'Advertising campaign mutation lacks its original current preparation' USING ERRCODE='23514';
+	  END IF;
+	  IF TG_OP='INSERT' THEN
+	    IF request.operation IS DISTINCT FROM 'advertising.campaign.create' OR NEW.capacity_archive_request_id IS NOT NULL OR NEW.lifecycle IS DISTINCT FROM 'draft' OR NEW.revision IS DISTINCT FROM 1::bigint OR NEW.intent_generation IS DISTINCT FROM 1::bigint OR NEW.cancellation_state IS DISTINCT FROM 'none' OR NEW.archived_at IS NOT NULL OR NEW.accepted_operation_id IS NOT NULL OR NEW.accepted_activation_operation_id IS NOT NULL OR NEW.activation_state IS DISTINCT FROM 'not_requested' OR
+	       (request.canonical_intent::jsonb)->'material' IS DISTINCT FROM advertising_capacity_material(NEW) OR
+	       NEW.starts_at IS DISTINCT FROM date_trunc('milliseconds',NEW.starts_at) OR NEW.ends_at IS DISTINCT FROM date_trunc('milliseconds',NEW.ends_at) THEN
+	      RAISE EXCEPTION 'Advertising new local resource differs from prepared material' USING ERRCODE='23514';
+	    END IF;
+	  ELSE
+	    IF request.operation IS DISTINCT FROM 'advertising.campaign.archive' OR OLD.archived_at IS NOT NULL OR OLD.revision IS DISTINCT FROM request.expected_revision OR OLD.intent_generation IS DISTINCT FROM request.expected_intent_generation OR NEW.revision IS DISTINCT FROM OLD.revision+1 OR NEW.intent_generation IS DISTINCT FROM OLD.intent_generation OR NEW.archived_at IS NULL OR NEW.archived_at>clock_timestamp() OR NEW.lifecycle IS DISTINCT FROM 'archived' OR
+	       (to_jsonb(NEW)-'capacity_archive_request_id'-'revision'-'archived_at'-'lifecycle'-'updated_at') IS DISTINCT FROM (to_jsonb(OLD)-'capacity_archive_request_id'-'revision'-'archived_at'-'lifecycle'-'updated_at') OR
+	       advertising_capacity_archive_basis(NEW.workspace_id,NEW.id) IS NULL THEN
+	      RAISE EXCEPTION 'Advertising archive lacks exact safe original lifecycle proof' USING ERRCODE='23514';
+	    END IF;
+	  END IF;
+	  RETURN NEW;
+	END;
+	$$;
+	CREATE TRIGGER advertising_capacity_campaign_guard BEFORE INSERT OR UPDATE OR DELETE ON advertising_campaigns FOR EACH ROW EXECUTE FUNCTION advertising_capacity_guard_campaign();
+	
+	CREATE FUNCTION advertising_capacity_receipt_hash(r advertising_campaign_capacity_receipts) RETURNS text
+	LANGUAGE sql STABLE SET TimeZone='UTC' AS $$
+	  SELECT encode(digest(jsonb_build_object('protocol','advertising-capacity-receipt-v1','id',r.id,'workspaceId',r.workspace_id,'requestId',r.request_id,'campaignId',r.campaign_id,'actorId',r.actor_id,'previousRevision',r.previous_revision,'currentRevision',r.current_revision,'effect',r.effect,'archiveBasis',r.archive_basis,'result',r.result,'auditId',r.audit_id,'createdAt',r.created_at,'createdTransactionId',r.created_transaction_id)::text,'sha256'),'hex');
+	$$;
+	CREATE FUNCTION advertising_capacity_guard_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE request advertising_campaign_capacity_requests%ROWTYPE;
+	 c advertising_campaigns%ROWTYPE;
+	 a identity_audit_events%ROWTYPE;
+	 actual_basis jsonb;
+	 actual_result jsonb;
+	BEGIN
+	  SELECT * INTO request FROM advertising_campaign_capacity_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.request_id;
+	  SELECT * INTO c FROM advertising_campaigns WHERE workspace_id=NEW.workspace_id AND id=NEW.campaign_id FOR UPDATE;
+	  SELECT * INTO a FROM identity_audit_events WHERE id=NEW.audit_id;
+	  IF request.id IS NULL OR c.id IS NULL OR NEW.created_transaction_id IS DISTINCT FROM txid_current() OR request.created_transaction_id IS DISTINCT FROM txid_current() OR NEW.created_at<request.created_at OR NEW.created_at>clock_timestamp() OR
+	     request.campaign_id IS DISTINCT FROM NEW.campaign_id OR request.actor_id IS DISTINCT FROM NEW.actor_id OR c.revision IS DISTINCT FROM NEW.current_revision OR
+	     a.workspace_id IS DISTINCT FROM NEW.workspace_id OR a.actor_kind IS DISTINCT FROM 'user' OR a.actor_user_id IS DISTINCT FROM NEW.actor_id OR a.target_type IS DISTINCT FROM 'campaign' OR a.target_id IS DISTINCT FROM NEW.campaign_id::text OR a.action IS DISTINCT FROM 'advertising.campaign.'||CASE NEW.effect WHEN 'create' THEN 'created' ELSE 'archived' END THEN
+	    RAISE EXCEPTION 'Advertising capacity receipt differs from actual original mutation and audit' USING ERRCODE='23514';
+	  END IF;
+	  IF NEW.effect='create' THEN
+	    IF request.operation IS DISTINCT FROM 'advertising.campaign.create' OR c.capacity_create_request_id IS DISTINCT FROM request.id OR c.archived_at IS NOT NULL OR c.lifecycle IS DISTINCT FROM 'draft' THEN
+	      RAISE EXCEPTION 'Advertising create receipt lacks its actual new resource' USING ERRCODE='23514';
+	    END IF;
+	  ELSE
+	    actual_basis:=advertising_capacity_archive_basis(NEW.workspace_id,NEW.campaign_id);
+	    IF request.operation IS DISTINCT FROM 'advertising.campaign.archive' OR c.capacity_archive_request_id IS DISTINCT FROM request.id OR c.archived_at IS NULL OR c.lifecycle IS DISTINCT FROM 'archived' OR NEW.previous_revision IS DISTINCT FROM request.expected_revision OR actual_basis IS NULL OR NEW.archive_basis IS DISTINCT FROM actual_basis THEN
+	      RAISE EXCEPTION 'Advertising archive receipt lacks its native original safety basis' USING ERRCODE='23514';
+	    END IF;
+	  END IF;
+	  actual_result:=advertising_capacity_public_result(c);
+	  IF NEW.result IS DISTINCT FROM actual_result THEN RAISE EXCEPTION 'Advertising capacity receipt result is not its actual resource' USING ERRCODE='23514'; END IF;
+	  NEW.result_hash:=advertising_capacity_receipt_hash(NEW);
+	  RETURN NEW;
+	END;
+	$$;
+	CREATE TRIGGER advertising_capacity_receipt_guard BEFORE INSERT ON advertising_campaign_capacity_receipts FOR EACH ROW EXECUTE FUNCTION advertising_capacity_guard_receipt();
+	
+	CREATE FUNCTION advertising_capacity_check_committed_command() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE receipt advertising_campaign_capacity_receipts%ROWTYPE;
+	BEGIN
+	  SELECT * INTO receipt FROM advertising_campaign_capacity_receipts WHERE request_id=NEW.id AND workspace_id=NEW.workspace_id;
+	  IF receipt.id IS NULL OR receipt.created_transaction_id IS DISTINCT FROM NEW.created_transaction_id OR NOT EXISTS(
+	    SELECT 1 FROM billing_pilot_capacity_request_bindings b JOIN billing_pilot_capacity_effects e ON e.id=b.effect_id AND e.workspace_id=b.workspace_id AND e.grant_id=b.grant_id AND e.allocation_id=b.allocation_id AND e.generation=b.generation
+	    WHERE b.workspace_id=NEW.workspace_id AND b.actor_id=NEW.actor_id AND b.domain_operation=NEW.operation AND b.request_key=NEW.request_key AND b.request_digest=NEW.request_digest AND b.state='committed'
+	      AND b.resource_id=NEW.campaign_id AND b.allocation_id=NEW.allocation_id AND b.generation=NEW.generation AND b.grant_id=NEW.grant_id AND b.operation_id=NEW.capacity_operation_id
+	      AND e.meter='advertising.campaigns' AND e.producer='advertising' AND e.operation_id=NEW.capacity_operation_id AND e.audit_id=receipt.audit_id AND e.current_resource_version=receipt.current_revision AND e.previous_resource_version IS NOT DISTINCT FROM receipt.previous_revision AND e.effect=receipt.effect AND e.units=1
+	  ) THEN RAISE EXCEPTION 'Advertising domain command and original allocation must commit together' USING ERRCODE='23514'; END IF;
+	  RETURN NULL;
+	END;
+	$$;
+	CREATE CONSTRAINT TRIGGER advertising_capacity_command_commit AFTER INSERT ON advertising_campaign_capacity_requests DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION advertising_capacity_check_committed_command();
+	
+2026-11-17 16:31:10.751 AEDT [11285] LOG:  checkpoint complete: wrote 1784 buffers (10.9%); 0 WAL file(s) added, 4 removed, 2 recycled; write=175.165 s, sync=1.734 s, total=177.006 s; sync files=12563, longest=0.002 s, average=0.001 s; distance=96163 kB, estimate=151176 kB; lsn=1/5AAD0F28, redo lsn=1/5678D4B0
+2026-11-17 16:38:13.910 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 16:41:14.216 AEDT [11285] LOG:  checkpoint complete: wrote 1822 buffers (11.1%); 0 WAL file(s) added, 1 removed, 6 recycled; write=179.495 s, sync=0.697 s, total=180.307 s; sync files=5066, longest=0.002 s, average=0.001 s; distance=109323 kB, estimate=146991 kB; lsn=1/5E15A028, redo lsn=1/5D2501D0
+2026-11-17 16:43:13.778 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 16:44:40.529 AEDT [11285] LOG:  checkpoint complete: wrote 888 buffers (5.4%); 0 WAL file(s) added, 1 removed, 0 recycled; write=86.719 s, sync=0.011 s, total=86.752 s; sync files=66, longest=0.002 s, average=0.001 s; distance=15406 kB, estimate=133832 kB; lsn=1/5E15BBB8, redo lsn=1/5E15BB28
+2026-11-17 16:53:13.114 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 16:55:42.138 AEDT [11285] LOG:  checkpoint complete: wrote 1279 buffers (7.8%); 0 WAL file(s) added, 0 removed, 0 recycled; write=148.779 s, sync=0.227 s, total=149.024 s; sync files=1325, longest=0.008 s, average=0.001 s; distance=14943 kB, estimate=121944 kB; lsn=1/5F320A10, redo lsn=1/5EFF3AC8
+2026-11-17 16:57:14.221 AEDT [138184] ERROR:  canceling statement due to statement timeout
+2026-11-17 16:57:14.221 AEDT [138184] CONTEXT:  while locking tuple (0,16) in relation "billing_pilot_usage"
+2026-11-17 16:57:14.221 AEDT [138184] STATEMENT:  select "meter_kind", "meter_limit", "used", "held" from "billing_pilot_usage" where ("billing_pilot_usage"."grant_id" = $1 and "billing_pilot_usage"."meter" = $2) for update
+2026-11-17 16:57:49.975 AEDT [138577] ERROR:  canceling statement due to statement timeout
+2026-11-17 16:57:49.975 AEDT [138577] CONTEXT:  while locking tuple (0,16) in relation "billing_pilot_usage"
+2026-11-17 16:57:49.975 AEDT [138577] STATEMENT:  select "meter_kind", "meter_limit", "used", "held" from "billing_pilot_usage" where ("billing_pilot_usage"."grant_id" = $1 and "billing_pilot_usage"."meter" = $2) for update
+2026-11-17 16:58:13.430 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 17:00:48.061 AEDT [11285] LOG:  checkpoint complete: wrote 1566 buffers (9.6%); 0 WAL file(s) added, 2 removed, 1 recycled; write=154.010 s, sync=0.554 s, total=154.631 s; sync files=3875, longest=0.002 s, average=0.001 s; distance=43979 kB, estimate=114147 kB; lsn=1/61B16100, redo lsn=1/61AE6910
+2026-11-17 17:03:13.356 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 17:05:58.392 AEDT [11285] LOG:  checkpoint complete: wrote 1465 buffers (8.9%); 0 WAL file(s) added, 1 removed, 0 recycled; write=164.866 s, sync=0.163 s, total=165.037 s; sync files=1326, longest=0.001 s, average=0.001 s; distance=12867 kB, estimate=104019 kB; lsn=1/631366A0, redo lsn=1/62777748
+2026-11-17 17:08:13.815 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 17:10:07.945 AEDT [11285] LOG:  checkpoint complete: wrote 1154 buffers (7.0%); 0 WAL file(s) added, 1 removed, 0 recycled; write=113.918 s, sync=0.182 s, total=114.131 s; sync files=1327, longest=0.002 s, average=0.001 s; distance=23410 kB, estimate=95958 kB; lsn=1/63E54398, redo lsn=1/63E54308
+2026-11-17 17:18:13.725 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 17:19:54.812 AEDT [11285] LOG:  checkpoint complete: wrote 1025 buffers (6.3%); 0 WAL file(s) added, 1 removed, 0 recycled; write=100.884 s, sync=0.158 s, total=101.087 s; sync files=1325, longest=0.002 s, average=0.001 s; distance=16195 kB, estimate=87982 kB; lsn=1/64E25190, redo lsn=1/64E25100
+2026-11-17 17:23:13.981 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 17:24:52.217 AEDT [11285] LOG:  checkpoint complete: wrote 1008 buffers (6.2%); 0 WAL file(s) added, 1 removed, 0 recycled; write=97.966 s, sync=0.226 s, total=98.237 s; sync files=1334, longest=0.008 s, average=0.001 s; distance=15097 kB, estimate=80693 kB; lsn=1/65CE3720, redo lsn=1/65CE3690
+2026-11-17 17:38:13.619 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 17:41:09.055 AEDT [11285] LOG:  checkpoint complete: wrote 1777 buffers (10.8%); 0 WAL file(s) added, 1 removed, 3 recycled; write=175.446 s, sync=0.000 s, total=175.436 s; sync files=6367, longest=0.002 s, average=0.001 s; distance=56123 kB, estimate=78236 kB; lsn=1/6A25CFB8, redo lsn=1/693B2548
+2026-11-17 17:43:13.058 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 17:44:47.281 AEDT [11285] LOG:  checkpoint complete: wrote 956 buffers (5.8%); 0 WAL file(s) added, 1 removed, 0 recycled; write=94.020 s, sync=0.170 s, total=94.223 s; sync files=1318, longest=0.003 s, average=0.001 s; distance=15025 kB, estimate=71915 kB; lsn=1/6B07CAA8, redo lsn=1/6A25E948
+2026-11-17 17:48:13.024 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 17:49:57.342 AEDT [11285] LOG:  checkpoint complete: wrote 1058 buffers (6.5%); 0 WAL file(s) added, 1 removed, 0 recycled; write=104.094 s, sync=0.202 s, total=104.318 s; sync files=1327, longest=0.003 s, average=0.001 s; distance=15227 kB, estimate=66246 kB; lsn=1/6BF2C8D8, redo lsn=1/6B13D780
+2026-11-17 17:53:13.646 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 17:55:45.795 AEDT [11285] LOG:  checkpoint complete: wrote 1528 buffers (9.3%); 0 WAL file(s) added, 0 removed, 3 recycled; write=151.202 s, sync=0.871 s, total=152.150 s; sync files=6254, longest=0.011 s, average=0.001 s; distance=55505 kB, estimate=65172 kB; lsn=1/70333CC0, redo lsn=1/6E771D40
+2026-11-17 17:58:13.574 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 17:59:47.960 AEDT [11285] LOG:  checkpoint complete: wrote 960 buffers (5.9%); 0 WAL file(s) added, 0 removed, 2 recycled; write=94.346 s, sync=0.009 s, total=94.387 s; sync files=64, longest=0.001 s, average=0.001 s; distance=28430 kB, estimate=61498 kB; lsn=1/703355E8, redo lsn=1/70335558
+2026-11-17 18:08:13.876 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 18:10:54.045 AEDT [11285] LOG:  checkpoint complete: wrote 1590 buffers (9.7%); 0 WAL file(s) added, 0 removed, 2 recycled; write=159.467 s, sync=0.658 s, total=160.169 s; sync files=5078, longest=0.008 s, average=0.001 s; distance=42663 kB, estimate=59614 kB; lsn=1/73BA1CC0, redo lsn=1/72CDF390

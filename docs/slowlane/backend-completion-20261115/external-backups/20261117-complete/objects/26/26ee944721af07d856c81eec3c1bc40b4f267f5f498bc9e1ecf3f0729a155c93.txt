@@ -1,0 +1,31 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/infrastructure/planning-account-observation.ts:308:7 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    306 │     });
+    307 │     if (
+  > 308 │       !credential ||
+        │       ^^^^^^^^^^^^^^
+  > 309 │       !credential.scopes.includes("ads_read") ||
+        │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    310 │       !credential.scopes.includes("ads_management") ||
+    311 │       credential.revision !== frame.credential_revision
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    306 306 │       });
+    307 307 │       if (
+    308     │ - ······!credential·||
+    309     │ - ······!credential.scopes.includes("ads_read")·||
+        308 │ + ······!credential?.scopes.includes("ads_read")·||
+    310 309 │         !credential.scopes.includes("ads_management") ||
+    311 310 │         credential.revision !== frame.credential_revision
+  
+
+Skipped 2 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 1 file in 17ms. Fixed 1 file.
+Found 1 warning.

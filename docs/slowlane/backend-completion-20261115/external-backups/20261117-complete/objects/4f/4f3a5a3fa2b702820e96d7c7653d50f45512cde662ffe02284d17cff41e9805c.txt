@@ -1,0 +1,182 @@
+{
+  "results": [
+    {
+      "operation": "image",
+      "pass": 0,
+      "body": {
+        "data": {
+          "claimed": 1,
+          "completed": 1
+        },
+        "meta": {
+          "requestId": "fc9a0b1f-cdc6-44ff-adf0-edd96c5e4a9e"
+        }
+      },
+      "state": {
+        "execution_state": "output_verified",
+        "settlement_state": "capture_pending",
+        "output_quota_state": "reserved"
+      }
+    },
+    {
+      "operation": "image",
+      "pass": 1,
+      "body": {
+        "data": {
+          "claimed": 1,
+          "completed": 1
+        },
+        "meta": {
+          "requestId": "50656a7b-a4eb-4069-92e8-d62387ebe8d0"
+        }
+      },
+      "state": {
+        "execution_state": "output_verified",
+        "settlement_state": "captured",
+        "output_quota_state": "committed"
+      }
+    },
+    {
+      "operation": "video",
+      "pass": 0,
+      "body": {
+        "data": {
+          "claimed": 1,
+          "completed": 1
+        },
+        "meta": {
+          "requestId": "af95a826-ac97-48e1-af34-e85df48784d9"
+        }
+      },
+      "state": {
+        "execution_state": "output_verified",
+        "settlement_state": "capture_pending",
+        "output_quota_state": "reserved"
+      }
+    },
+    {
+      "operation": "video",
+      "pass": 1,
+      "body": {
+        "data": {
+          "claimed": 1,
+          "completed": 1
+        },
+        "meta": {
+          "requestId": "a2cc7db3-3a12-428e-b261-302bc6642c9c"
+        }
+      },
+      "state": {
+        "execution_state": "output_verified",
+        "settlement_state": "captured",
+        "output_quota_state": "committed"
+      }
+    }
+  ],
+  "storage": [
+    {
+      "method": "PUT",
+      "jobId": "e996d62e-cc02-430e-b693-635e6e502de1"
+    },
+    {
+      "method": "HEAD",
+      "jobId": "e996d62e-cc02-430e-b693-635e6e502de1"
+    },
+    {
+      "method": "GET",
+      "jobId": "e996d62e-cc02-430e-b693-635e6e502de1"
+    },
+    {
+      "method": "PUT",
+      "jobId": "1b87d77a-3ddf-4f18-a89e-b28b1582825c"
+    },
+    {
+      "method": "HEAD",
+      "jobId": "1b87d77a-3ddf-4f18-a89e-b28b1582825c"
+    },
+    {
+      "method": "GET",
+      "jobId": "1b87d77a-3ddf-4f18-a89e-b28b1582825c"
+    }
+  ],
+  "decoder": [
+    {
+      "operation": "create"
+    },
+    {
+      "operation": "artifact_hash"
+    },
+    {
+      "operation": "write"
+    },
+    {
+      "operation": "inspect_start",
+      "mime": "image/png"
+    },
+    {
+      "operation": "program_identify"
+    },
+    {
+      "operation": "program_convert"
+    },
+    {
+      "operation": "inspect",
+      "mime": "image/png"
+    },
+    {
+      "operation": "stop"
+    },
+    {
+      "operation": "create"
+    },
+    {
+      "operation": "artifact_hash"
+    },
+    {
+      "operation": "write"
+    },
+    {
+      "operation": "inspect_start",
+      "mime": "image/jpeg"
+    },
+    {
+      "operation": "program_identify"
+    },
+    {
+      "operation": "program_convert"
+    },
+    {
+      "operation": "inspect",
+      "mime": "image/jpeg"
+    },
+    {
+      "operation": "stop"
+    },
+    {
+      "operation": "create"
+    },
+    {
+      "operation": "artifact_hash"
+    },
+    {
+      "operation": "write"
+    },
+    {
+      "operation": "inspect_start",
+      "mime": "video/mp4"
+    },
+    {
+      "operation": "program_ffprobe"
+    },
+    {
+      "operation": "program_ffmpeg"
+    },
+    {
+      "operation": "inspect",
+      "mime": "video/mp4"
+    },
+    {
+      "operation": "stop"
+    }
+  ]
+}
