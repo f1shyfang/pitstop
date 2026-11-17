@@ -1,0 +1,7 @@
+{
+  "status": "SOURCE_REPAIR_PENDING_UNCHANGED_NATIVE",
+  "nativeRed": "runs/terminal-negatives-first/native.log:3real member/grant/configloss claims1/completed0 before terminal; unknown case separately40001approvalsetup",
+  "cause": "getClaimedJob explicit fallback requests worker_read. Closed new Pilot effect policy had no such case, returnedfalse before callback. Legacy allows same original families.",
+  "scope": "Only worker_read joins SAME existing queued/provider/settlement/cleanup/terminalCompletion condition; private existing Pilot binding/current leasedwork/service purpose remain mandatory. No newcontent/Actor/eligibility granted.",
+  "originalFourCallbackSourceSHA": "3133a2cb7d88e65c74f5592eedbbbee9529b5b1326aef81646e984c1ccd12b44"
+}

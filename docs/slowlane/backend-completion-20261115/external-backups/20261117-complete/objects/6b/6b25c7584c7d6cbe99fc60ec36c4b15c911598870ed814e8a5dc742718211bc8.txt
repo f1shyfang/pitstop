@@ -1,0 +1,221 @@
+-- EXTERNAL UNEXECUTED DRAFT. Requires01 and the forward Billing dispatch in03.
+CREATE FUNCTION advertising_capacity_material(c advertising_campaigns) RETURNS jsonb
+LANGUAGE sql STABLE SET TimeZone='UTC' AS $$
+  SELECT jsonb_build_object(
+    'accountId',c.account_id,'planningReference',c.planning_reference,'planningVersion',c.planning_version,
+    'name',c.name,'objective',c.objective,'budgetMode',c.budget_mode,'amountMinor',c.amount_minor::text,
+    'currency',c.currency,'startsAt',CASE WHEN c.starts_at IS NULL THEN NULL ELSE to_char(c.starts_at,'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END,
+    'endsAt',CASE WHEN c.ends_at IS NULL THEN NULL ELSE to_char(c.ends_at,'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END,
+    'displayTimezone',c.display_timezone
+  );
+$$;
+
+CREATE FUNCTION advertising_capacity_public_result(c advertising_campaigns) RETURNS jsonb
+LANGUAGE sql STABLE SET TimeZone='UTC' AS $$
+ SELECT jsonb_build_object('id',c.id,'workspaceId',c.workspace_id,'accountId',c.account_id,'planningReference',c.planning_reference,'planningVersion',c.planning_version,'name',c.name,'objective',c.objective,'lifecycle',c.lifecycle,'revision',c.revision,'intentGeneration',c.intent_generation,'cancellationState',c.cancellation_state,'cancelledAt',c.cancelled_at,'remoteStopRequired',c.remote_stop_required,'budgetMode',c.budget_mode,'amountMinor',c.amount_minor::text,'currency',c.currency,'startsAt',c.starts_at,'endsAt',c.ends_at,'displayTimezone',c.display_timezone,'acceptedOperationId',c.accepted_operation_id,'activationState',c.activation_state,'acceptedActivationOperationId',c.accepted_activation_operation_id,'archivedAt',c.archived_at,'createdAt',c.created_at,'updatedAt',c.updated_at,'stopState',c.stop_state,'currentStopId',c.current_stop_id);
+$$;
+
+CREATE FUNCTION advertising_capacity_guard_request() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  allocation billing_pilot_resource_allocations%ROWTYPE;
+  generation_row billing_pilot_allocation_generations%ROWTYPE;
+  intent jsonb;
+  user_command jsonb;
+  user_input jsonb;
+BEGIN
+  PERFORM id FROM identity_workspaces WHERE id=NEW.workspace_id AND owner_user_id=NEW.actor_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Advertising capacity requires the actual current workspace owner' USING ERRCODE='23514'; END IF;
+  PERFORM g.id FROM billing_pilot_grants g JOIN billing_pilot_policies p ON p.policy_version=g.policy_version AND p.policy_hash=g.policy_hash
+   WHERE g.id=NEW.grant_id AND g.workspace_id=NEW.workspace_id AND (NEW.operation='advertising.campaign.archive' OR g.state='active') FOR UPDATE OF g;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Advertising capacity original grant is unavailable' USING ERRCODE='23514'; END IF;
+  IF NEW.created_transaction_id IS DISTINCT FROM txid_current() OR NEW.created_at>clock_timestamp() THEN
+    RAISE EXCEPTION 'Advertising capacity request is not born in this transaction' USING ERRCODE='23514';
+  END IF;
+  intent:=NEW.canonical_intent::jsonb;
+  user_command:=NEW.canonical_command::jsonb;
+  user_input:=user_command->'input';
+  IF jsonb_typeof(intent) IS DISTINCT FROM 'object' OR intent->>'protocol' IS DISTINCT FROM 'advertising-pilot-owner-v1' OR intent->>'operation' IS DISTINCT FROM NEW.operation OR intent->>'requestDigest' IS DISTINCT FROM NEW.request_digest OR (NEW.canonical_command::jsonb)->>'protocol' IS DISTINCT FROM 'advertising-owner-command-v1' OR (NEW.canonical_command::jsonb)->>'operation' IS DISTINCT FROM NEW.operation THEN
+    RAISE EXCEPTION 'Advertising capacity request identity differs' USING ERRCODE='23514';
+  END IF;
+  IF NEW.operation='advertising.campaign.create' THEN
+    IF jsonb_typeof(user_command) IS DISTINCT FROM 'object' OR (SELECT count(*) FROM jsonb_object_keys(user_command))<>3 OR NOT(user_command ?& ARRAY['protocol','operation','input']) OR
+       jsonb_typeof(user_input) IS DISTINCT FROM 'object' OR (SELECT count(*) FROM jsonb_object_keys(user_input))<>9 OR NOT(user_input ?& ARRAY['name','objective','accountId','budgetMode','amount','currency','startsAt','endsAt','timezone']) OR
+       user_input->>'name' IS DISTINCT FROM intent->'material'->>'name' OR user_input->'objective' IS DISTINCT FROM intent->'material'->'objective' OR user_input->'accountId' IS DISTINCT FROM intent->'material'->'accountId' OR
+       user_input->'startsAt' IS DISTINCT FROM intent->'material'->'startsAt' OR user_input->'endsAt' IS DISTINCT FROM intent->'material'->'endsAt' OR user_input->'budgetMode' IS DISTINCT FROM intent->'material'->'budgetMode' OR
+       intent->'material'->'planningReference' IS DISTINCT FROM 'null'::jsonb OR intent->'material'->'planningVersion' IS DISTINCT FROM 'null'::jsonb THEN
+      RAISE EXCEPTION 'Advertising canonical command is not its exact closed user input and resolved material' USING ERRCODE='23514';
+    END IF;
+    IF (SELECT count(*) FROM jsonb_object_keys(intent))<>4 OR NOT(intent ?& ARRAY['protocol','operation','requestDigest','material']) OR jsonb_typeof(intent->'material') IS DISTINCT FROM 'object' THEN
+      RAISE EXCEPTION 'Advertising create material is not closed' USING ERRCODE='23514';
+    END IF;
+  ELSIF jsonb_typeof(user_command) IS DISTINCT FROM 'object' OR (SELECT count(*) FROM jsonb_object_keys(user_command))<>5 OR (user_command-'protocol') IS DISTINCT FROM (intent-'protocol'-'requestDigest') OR (SELECT count(*) FROM jsonb_object_keys(intent))<>6 OR NOT(intent ?& ARRAY['protocol','operation','requestDigest','campaignId','expectedRevision','expectedIntentGeneration']) OR
+    intent->>'campaignId' IS DISTINCT FROM NEW.campaign_id::text OR (intent->>'expectedRevision')::bigint IS DISTINCT FROM NEW.expected_revision OR (intent->>'expectedIntentGeneration')::bigint IS DISTINCT FROM NEW.expected_intent_generation THEN
+    RAISE EXCEPTION 'Advertising archive original identity differs' USING ERRCODE='23514';
+  END IF;
+  SELECT * INTO allocation FROM billing_pilot_resource_allocations WHERE id=NEW.allocation_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter='advertising.campaigns' FOR UPDATE;
+  SELECT * INTO generation_row FROM billing_pilot_allocation_generations WHERE allocation_id=NEW.allocation_id AND generation=NEW.generation AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter='advertising.campaigns' FOR UPDATE;
+  IF allocation.id IS NULL OR allocation.producer IS DISTINCT FROM 'advertising' OR allocation.resource_kind IS DISTINCT FROM 'advertising_campaign' OR allocation.resource_id IS DISTINCT FROM NEW.campaign_id OR allocation.current_generation IS DISTINCT FROM NEW.generation OR generation_row.allocation_id IS NULL OR
+     generation_row.reservation_id IS DISTINCT FROM NEW.reservation_id OR generation_row.opening_header_id IS DISTINCT FROM NEW.opening_header_id OR generation_row.opening_entry_ordinal IS DISTINCT FROM NEW.opening_entry_ordinal OR
+     generation_row.state IS DISTINCT FROM CASE NEW.operation WHEN 'advertising.campaign.create' THEN 'held' ELSE 'used' END OR
+     (NEW.operation='advertising.campaign.create' AND (generation_row.backing IS DISTINCT FROM 'pilot_reservation' OR generation_row.birth_operation_id IS DISTINCT FROM NEW.capacity_operation_id)) THEN
+    RAISE EXCEPTION 'Advertising request lacks its exact original capacity preparation' USING ERRCODE='23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER advertising_capacity_request_guard BEFORE INSERT ON advertising_campaign_capacity_requests FOR EACH ROW EXECUTE FUNCTION advertising_capacity_guard_request();
+
+-- This function uses actual immutable original rows. Its returned basis is not
+-- an input authority DTO; unknown/missing/late-future evidence yields NULL.
+CREATE FUNCTION advertising_capacity_archive_basis(w uuid,cid uuid) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SET TimeZone='UTC' AS $$
+DECLARE
+  c advertising_campaigns%ROWTYPE;
+  observation advertising_stop_observations%ROWTYPE;
+  original_facts jsonb;
+  original_count bigint;
+  last_terminal timestamptz;
+  all_no_effect boolean;
+BEGIN
+  SELECT * INTO c FROM advertising_campaigns WHERE workspace_id=w AND id=cid;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  -- Every historical marker must name the exact persisted original reserve;
+  -- neither a reclaimed lease nor a mutable rejected state repairs a missing one.
+  IF EXISTS(SELECT 1 FROM advertising_operations o LEFT JOIN advertising_operation_steps s ON s.workspace_id=o.workspace_id AND s.operation_id=o.id
+    LEFT JOIN advertising_dispatch_reservations d ON d.workspace_id=o.workspace_id AND d.campaign_id=o.campaign_id AND d.id=s.dispatch_reservation_id AND d.operation_id=o.id AND d.step_ordinal=s.ordinal AND d.request_hash=s.request_hash
+    WHERE o.workspace_id=w AND o.campaign_id=cid AND
+      ((s.dispatched_at IS NOT NULL OR s.state IN ('dispatching','confirmed','unknown')) AND d.id IS NULL OR
+       (o.dispatch_started_at IS NOT NULL OR o.state IN ('accepted','reconciliation_required','manual_resolution_required')) AND NOT EXISTS(SELECT 1 FROM advertising_dispatch_reservations actual WHERE actual.workspace_id=w AND actual.campaign_id=cid AND actual.operation_id=o.id))) THEN RETURN NULL; END IF;
+  IF EXISTS(SELECT 1 FROM advertising_dispatch_reservations d
+    LEFT JOIN advertising_operations o ON o.workspace_id=d.workspace_id AND o.campaign_id=d.campaign_id AND o.id=d.operation_id
+    LEFT JOIN advertising_operation_steps step ON step.workspace_id=o.workspace_id AND step.operation_id=o.id AND step.ordinal=d.step_ordinal
+    LEFT JOIN advertising_stop_intents pause ON pause.workspace_id=d.workspace_id AND pause.campaign_id=d.campaign_id AND pause.id=d.stop_id
+    WHERE d.workspace_id=w AND d.campaign_id=cid AND
+      ((d.source_kind='operation' AND (o.id IS NULL OR step.id IS NULL OR d.intent_generation IS DISTINCT FROM o.intent_generation OR d.request_hash IS DISTINCT FROM step.request_hash)) OR
+       (d.source_kind='pause' AND (pause.id IS NULL OR d.intent_generation IS DISTINCT FROM pause.intent_generation)) OR d.source_kind NOT IN ('operation','pause'))) THEN RETURN NULL; END IF;
+  IF EXISTS(SELECT 1 FROM advertising_dispatch_reservations d
+    LEFT JOIN advertising_dispatch_terminal_receipts r ON r.workspace_id=d.workspace_id AND r.campaign_id=d.campaign_id AND r.reservation_id=d.id
+    LEFT JOIN identity_audit_events a ON a.id=r.audit_id
+    WHERE d.workspace_id=w AND d.campaign_id=cid AND
+      (r.id IS NULL OR r.outcome NOT IN ('confirmed_response','definitive_no_effect') OR r.recorded_at<d.created_at OR r.recorded_at>clock_timestamp() OR
+       a.workspace_id IS DISTINCT FROM w OR a.actor_kind IS DISTINCT FROM 'system' OR a.actor_user_id IS NOT NULL OR a.action IS DISTINCT FROM 'advertising.dispatch.original_response' OR a.target_type IS DISTINCT FROM 'campaign' OR a.target_id IS DISTINCT FROM cid::text OR a.metadata->>'reservation_id' IS DISTINCT FROM d.id::text OR a.metadata->>'outcome' IS DISTINCT FROM r.outcome)) THEN RETURN NULL; END IF;
+  SELECT count(*),max(r.recorded_at),bool_and(r.outcome='definitive_no_effect'),coalesce(jsonb_agg(jsonb_build_object('reservation',to_jsonb(d),'receipt',to_jsonb(r)) ORDER BY d.id),'[]'::jsonb)
+    INTO original_count,last_terminal,all_no_effect,original_facts
+    FROM advertising_dispatch_reservations d JOIN advertising_dispatch_terminal_receipts r ON r.reservation_id=d.id AND r.workspace_id=d.workspace_id AND r.campaign_id=d.campaign_id
+    WHERE d.workspace_id=w AND d.campaign_id=cid;
+  IF original_count=0 THEN
+    -- Historical succeeded/rejected/cancelled operations with absent markers
+    -- are not proof of never invoking HTTP. Only an entirely unused identity
+    -- reaches this basis; a future actual immutable unsent-prefix protocol is
+    -- needed before any marker-free operation can become refundable.
+    IF c.capacity_create_request_id IS NULL OR c.lifecycle NOT IN ('draft','archived') OR c.remote_stop_required OR c.current_stop_id IS NOT NULL OR c.stop_state<>'none' OR c.accepted_operation_id IS NOT NULL OR c.accepted_activation_operation_id IS NOT NULL OR c.activation_state<>'not_requested' OR
+       EXISTS(SELECT 1 FROM advertising_operations o WHERE o.workspace_id=w AND o.campaign_id=cid) OR
+       EXISTS(SELECT 1 FROM advertising_remote_objects remote JOIN advertising_operations parent ON parent.workspace_id=remote.workspace_id AND parent.id=remote.operation_id WHERE parent.workspace_id=w AND parent.campaign_id=cid) OR
+       EXISTS(SELECT 1 FROM advertising_stop_intents stop WHERE stop.workspace_id=w AND stop.campaign_id=cid) OR
+       EXISTS(SELECT 1 FROM advertising_stop_observations observed WHERE observed.workspace_id=w AND observed.campaign_id=cid) THEN RETURN NULL; END IF;
+    RETURN jsonb_build_object('protocol','advertising-safe-archive-v1','kind','unused_original','intentGeneration',c.intent_generation,'originalsHash',encode(digest(original_facts::text,'sha256'),'hex'));
+  END IF;
+  -- Existing originals must first have actual local no-new-content cancellation.
+  IF c.cancellation_state IS DISTINCT FROM 'local_cancelled' OR NOT EXISTS(
+    SELECT 1 FROM advertising_local_cancellations lc WHERE lc.workspace_id=w AND lc.campaign_id=cid AND lc.revision<=c.revision AND lc.intent_generation=c.intent_generation AND lc.created_at=c.cancelled_at) THEN RETURN NULL; END IF;
+  IF all_no_effect THEN
+    RETURN jsonb_build_object('protocol','advertising-safe-archive-v1','kind','definitive_no_effect','intentGeneration',c.intent_generation,'originalsHash',encode(digest(original_facts::text,'sha256'),'hex'));
+  END IF;
+  SELECT o.* INTO observation FROM advertising_stop_observations o
+    JOIN advertising_stop_intents p ON p.workspace_id=o.workspace_id AND p.campaign_id=o.campaign_id AND p.id=o.stop_id
+    WHERE o.workspace_id=w AND o.campaign_id=cid AND p.id=c.current_stop_id AND p.intent_generation=c.intent_generation AND p.state='configured_paused_observed'
+    ORDER BY o.observed_at DESC,o.id DESC LIMIT 1;
+  IF observation.id IS NULL OR NOT observation.authoritative OR NOT observation.original_dispatches_quiescent OR observation.configured_status IS DISTINCT FROM 'PAUSED' OR
+     observation.quiescence_checked_at IS NULL OR observation.quiescence_checked_at<last_terminal OR observation.observed_at<=observation.quiescence_checked_at OR observation.observed_at>clock_timestamp() THEN RETURN NULL; END IF;
+  RETURN jsonb_build_object('protocol','advertising-safe-archive-v1','kind','quiescent_stop','intentGeneration',c.intent_generation,'observationId',observation.id,'originalsHash',encode(digest(original_facts::text,'sha256'),'hex'));
+END;
+$$;
+
+CREATE FUNCTION advertising_capacity_guard_campaign() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE request advertising_campaign_capacity_requests%ROWTYPE;
+BEGIN
+  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'Advertising campaign capacity requires safe archive, not deletion' USING ERRCODE='55000'; END IF;
+  IF TG_OP='UPDATE' THEN
+    IF NEW.id IS DISTINCT FROM OLD.id OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.capacity_create_request_id IS DISTINCT FROM OLD.capacity_create_request_id OR
+       (OLD.archived_at IS NOT NULL AND (NEW.archived_at IS DISTINCT FROM OLD.archived_at OR NEW.lifecycle IS DISTINCT FROM 'archived')) THEN
+      RAISE EXCEPTION 'Advertising capacity identity cannot be replaced or restored' USING ERRCODE='23514';
+    END IF;
+    IF NEW.capacity_archive_request_id IS DISTINCT FROM OLD.capacity_archive_request_id AND NOT (OLD.capacity_archive_request_id IS NULL AND OLD.archived_at IS NULL AND NEW.archived_at IS NOT NULL AND NEW.lifecycle='archived') THEN
+      RAISE EXCEPTION 'Advertising archive request cannot be substituted' USING ERRCODE='23514';
+    END IF;
+    IF OLD.archived_at IS NOT NULL OR (NEW.archived_at IS NULL AND NEW.lifecycle<>'archived') THEN RETURN NEW; END IF;
+  END IF;
+  SELECT * INTO request FROM advertising_campaign_capacity_requests
+    WHERE workspace_id=NEW.workspace_id AND id=CASE WHEN TG_OP='INSERT' THEN NEW.capacity_create_request_id ELSE NEW.capacity_archive_request_id END;
+  IF request.id IS NULL OR request.created_transaction_id IS DISTINCT FROM txid_current() OR request.campaign_id IS DISTINCT FROM NEW.id THEN
+    RAISE EXCEPTION 'Advertising campaign mutation lacks its original current preparation' USING ERRCODE='23514';
+  END IF;
+  IF TG_OP='INSERT' THEN
+    IF request.operation IS DISTINCT FROM 'advertising.campaign.create' OR NEW.capacity_archive_request_id IS NOT NULL OR NEW.lifecycle IS DISTINCT FROM 'draft' OR NEW.revision IS DISTINCT FROM 1::bigint OR NEW.intent_generation IS DISTINCT FROM 1::bigint OR NEW.cancellation_state IS DISTINCT FROM 'none' OR NEW.archived_at IS NOT NULL OR NEW.accepted_operation_id IS NOT NULL OR NEW.accepted_activation_operation_id IS NOT NULL OR NEW.activation_state IS DISTINCT FROM 'not_requested' OR
+       (request.canonical_intent::jsonb)->'material' IS DISTINCT FROM advertising_capacity_material(NEW) OR
+       NEW.starts_at IS DISTINCT FROM date_trunc('milliseconds',NEW.starts_at) OR NEW.ends_at IS DISTINCT FROM date_trunc('milliseconds',NEW.ends_at) THEN
+      RAISE EXCEPTION 'Advertising new local resource differs from prepared material' USING ERRCODE='23514';
+    END IF;
+  ELSE
+    IF request.operation IS DISTINCT FROM 'advertising.campaign.archive' OR OLD.archived_at IS NOT NULL OR OLD.revision IS DISTINCT FROM request.expected_revision OR OLD.intent_generation IS DISTINCT FROM request.expected_intent_generation OR NEW.revision IS DISTINCT FROM OLD.revision+1 OR NEW.intent_generation IS DISTINCT FROM OLD.intent_generation OR NEW.archived_at IS NULL OR NEW.archived_at>clock_timestamp() OR NEW.lifecycle IS DISTINCT FROM 'archived' OR
+       (to_jsonb(NEW)-'capacity_archive_request_id'-'revision'-'archived_at'-'lifecycle'-'updated_at') IS DISTINCT FROM (to_jsonb(OLD)-'capacity_archive_request_id'-'revision'-'archived_at'-'lifecycle'-'updated_at') OR
+       advertising_capacity_archive_basis(NEW.workspace_id,NEW.id) IS NULL THEN
+      RAISE EXCEPTION 'Advertising archive lacks exact safe original lifecycle proof' USING ERRCODE='23514';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER advertising_capacity_campaign_guard BEFORE INSERT OR UPDATE OR DELETE ON advertising_campaigns FOR EACH ROW EXECUTE FUNCTION advertising_capacity_guard_campaign();
+
+CREATE FUNCTION advertising_capacity_receipt_hash(r advertising_campaign_capacity_receipts) RETURNS text
+LANGUAGE sql STABLE SET TimeZone='UTC' AS $$
+  SELECT encode(digest(jsonb_build_object('protocol','advertising-capacity-receipt-v1','id',r.id,'workspaceId',r.workspace_id,'requestId',r.request_id,'campaignId',r.campaign_id,'actorId',r.actor_id,'previousRevision',r.previous_revision,'currentRevision',r.current_revision,'effect',r.effect,'archiveBasis',r.archive_basis,'result',r.result,'auditId',r.audit_id,'createdAt',r.created_at,'createdTransactionId',r.created_transaction_id)::text,'sha256'),'hex');
+$$;
+CREATE FUNCTION advertising_capacity_guard_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE request advertising_campaign_capacity_requests%ROWTYPE;
+ c advertising_campaigns%ROWTYPE;
+ a identity_audit_events%ROWTYPE;
+ actual_basis jsonb;
+ actual_result jsonb;
+BEGIN
+  SELECT * INTO request FROM advertising_campaign_capacity_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.request_id;
+  SELECT * INTO c FROM advertising_campaigns WHERE workspace_id=NEW.workspace_id AND id=NEW.campaign_id FOR UPDATE;
+  SELECT * INTO a FROM identity_audit_events WHERE id=NEW.audit_id;
+  IF request.id IS NULL OR c.id IS NULL OR NEW.created_transaction_id IS DISTINCT FROM txid_current() OR request.created_transaction_id IS DISTINCT FROM txid_current() OR NEW.created_at<request.created_at OR NEW.created_at>clock_timestamp() OR
+     request.campaign_id IS DISTINCT FROM NEW.campaign_id OR request.actor_id IS DISTINCT FROM NEW.actor_id OR c.revision IS DISTINCT FROM NEW.current_revision OR
+     a.workspace_id IS DISTINCT FROM NEW.workspace_id OR a.actor_kind IS DISTINCT FROM 'user' OR a.actor_user_id IS DISTINCT FROM NEW.actor_id OR a.target_type IS DISTINCT FROM 'campaign' OR a.target_id IS DISTINCT FROM NEW.campaign_id::text OR a.action IS DISTINCT FROM 'advertising.campaign.'||CASE NEW.effect WHEN 'create' THEN 'created' ELSE 'archived' END THEN
+    RAISE EXCEPTION 'Advertising capacity receipt differs from actual original mutation and audit' USING ERRCODE='23514';
+  END IF;
+  IF NEW.effect='create' THEN
+    IF request.operation IS DISTINCT FROM 'advertising.campaign.create' OR c.capacity_create_request_id IS DISTINCT FROM request.id OR c.archived_at IS NOT NULL OR c.lifecycle IS DISTINCT FROM 'draft' THEN
+      RAISE EXCEPTION 'Advertising create receipt lacks its actual new resource' USING ERRCODE='23514';
+    END IF;
+  ELSE
+    actual_basis:=advertising_capacity_archive_basis(NEW.workspace_id,NEW.campaign_id);
+    IF request.operation IS DISTINCT FROM 'advertising.campaign.archive' OR c.capacity_archive_request_id IS DISTINCT FROM request.id OR c.archived_at IS NULL OR c.lifecycle IS DISTINCT FROM 'archived' OR NEW.previous_revision IS DISTINCT FROM request.expected_revision OR actual_basis IS NULL OR NEW.archive_basis IS DISTINCT FROM actual_basis THEN
+      RAISE EXCEPTION 'Advertising archive receipt lacks its native original safety basis' USING ERRCODE='23514';
+    END IF;
+  END IF;
+  actual_result:=advertising_capacity_public_result(c);
+  IF NEW.result IS DISTINCT FROM actual_result THEN RAISE EXCEPTION 'Advertising capacity receipt result is not its actual resource' USING ERRCODE='23514'; END IF;
+  NEW.result_hash:=advertising_capacity_receipt_hash(NEW);
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER advertising_capacity_receipt_guard BEFORE INSERT ON advertising_campaign_capacity_receipts FOR EACH ROW EXECUTE FUNCTION advertising_capacity_guard_receipt();
+
+CREATE FUNCTION advertising_capacity_check_committed_command() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE receipt advertising_campaign_capacity_receipts%ROWTYPE;
+BEGIN
+  SELECT * INTO receipt FROM advertising_campaign_capacity_receipts WHERE request_id=NEW.id AND workspace_id=NEW.workspace_id;
+  IF receipt.id IS NULL OR receipt.created_transaction_id IS DISTINCT FROM NEW.created_transaction_id OR NOT EXISTS(
+    SELECT 1 FROM billing_pilot_capacity_request_bindings b JOIN billing_pilot_capacity_effects e ON e.id=b.effect_id AND e.workspace_id=b.workspace_id AND e.grant_id=b.grant_id AND e.allocation_id=b.allocation_id AND e.generation=b.generation
+    WHERE b.workspace_id=NEW.workspace_id AND b.actor_id=NEW.actor_id AND b.domain_operation=NEW.operation AND b.request_key=NEW.request_key AND b.request_digest=NEW.request_digest AND b.state='committed'
+      AND b.resource_id=NEW.campaign_id AND b.allocation_id=NEW.allocation_id AND b.generation=NEW.generation AND b.grant_id=NEW.grant_id AND b.operation_id=NEW.capacity_operation_id
+      AND e.meter='advertising.campaigns' AND e.producer='advertising' AND e.operation_id=NEW.capacity_operation_id AND e.audit_id=receipt.audit_id AND e.current_resource_version=receipt.current_revision AND e.previous_resource_version IS NOT DISTINCT FROM receipt.previous_revision AND e.effect=receipt.effect AND e.units=1
+  ) THEN RAISE EXCEPTION 'Advertising domain command and original allocation must commit together' USING ERRCODE='23514'; END IF;
+  RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER advertising_capacity_command_commit AFTER INSERT ON advertising_campaign_capacity_requests DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION advertising_capacity_check_committed_command();

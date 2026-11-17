@@ -1,0 +1,546 @@
+import { spawnSync } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
+import { Readable } from "node:stream";
+import { pathToFileURL } from "node:url";
+
+/** Controlled external producer setup, not a browser generation acceptance test. */
+export async function prepareIncludedGeneration(input) {
+  const {
+    root,
+    database,
+    actor,
+    workspaceId,
+    creativeId,
+    variantId,
+    bytes,
+    filepath,
+  } = input;
+  const load = (name) => {
+    switch (name) {
+      case "lib/auth/workspace.ts":
+        return import("@/lib/auth/workspace");
+      case "lib/jobs/service.ts":
+        return import("@/lib/jobs/service");
+      case "modules/billing/infrastructure/identity-runtime.ts":
+        return import("@/modules/billing/infrastructure/identity-runtime");
+      case "modules/creative/application/generation-jobs.ts":
+        return import("@/modules/creative/application/generation-jobs");
+      case "modules/creative/infrastructure/app-creative-sql.ts":
+        return import("@/modules/creative/infrastructure/app-creative-sql");
+      case "modules/creative/infrastructure/audit.ts":
+        return import("@/modules/creative/infrastructure/audit");
+      case "modules/creative/infrastructure/drizzle-sql-bridge.ts":
+        return import("@/modules/creative/infrastructure/drizzle-sql-bridge");
+      case "modules/creative/infrastructure/generation-access.ts":
+        return import("@/modules/creative/infrastructure/generation-access");
+      case "modules/creative/infrastructure/generation-funding-quote.ts":
+        return import(
+          "@/modules/creative/infrastructure/generation-funding-quote"
+        );
+      case "modules/creative/infrastructure/generation-billing-adapter.ts":
+        return import(
+          "@/modules/creative/infrastructure/generation-billing-adapter"
+        );
+      case "modules/creative/infrastructure/generation-terminal-runtime.ts":
+        return import(
+          "@/modules/creative/infrastructure/generation-terminal-runtime"
+        );
+      case "modules/creative/infrastructure/media/r2-generated-output-storage.ts":
+        return import(
+          "@/modules/creative/infrastructure/media/r2-generated-output-storage"
+        );
+      case "modules/creative/infrastructure/output-materializer.ts":
+        return import("@/modules/creative/infrastructure/output-materializer");
+      case "modules/creative/infrastructure/postgres-generation-repository.ts":
+        return import(
+          "@/modules/creative/infrastructure/postgres-generation-repository"
+        );
+      case "modules/creative/infrastructure/providers/replicate-provider.ts":
+        return import(
+          "@/modules/creative/infrastructure/providers/replicate-provider"
+        );
+      default:
+        throw new Error("unlisted_controlled_native_producer_import");
+    }
+  };
+  const [
+    { requireWorkspaceInTransaction },
+    { serviceCapabilityForCli },
+    { createBillingIdentityRuntime },
+    { createGenerationService, createGenerationRunner },
+    { createGenerationTerminalRuntime },
+    { createGenerationBillingAdapter },
+    { createGenerationFundingQuotePort },
+    { createAppCreativeSql },
+    { createPostgresGenerationRepository },
+    { createPostgresGenerationAccess },
+    { creativeSqlRows, creativeSqlStatement },
+    { appendCreativeAudit },
+    { createR2GeneratedOutputStorage },
+    { createPrivateOutputMaterializer },
+    { createReplicateProviderFromEnv },
+  ] = await Promise.all([
+    load("lib/auth/workspace.ts"),
+    load("lib/jobs/service.ts"),
+    load("modules/billing/infrastructure/identity-runtime.ts"),
+    load("modules/creative/application/generation-jobs.ts"),
+    load("modules/creative/infrastructure/generation-terminal-runtime.ts"),
+    load("modules/creative/infrastructure/generation-billing-adapter.ts"),
+    load("modules/creative/infrastructure/generation-funding-quote.ts"),
+    load("modules/creative/infrastructure/app-creative-sql.ts"),
+    load("modules/creative/infrastructure/postgres-generation-repository.ts"),
+    load("modules/creative/infrastructure/generation-access.ts"),
+    load("modules/creative/infrastructure/drizzle-sql-bridge.ts"),
+    load("modules/creative/infrastructure/audit.ts"),
+    load(
+      "modules/creative/infrastructure/media/r2-generated-output-storage.ts",
+    ),
+    load("modules/creative/infrastructure/output-materializer.ts"),
+    load("modules/creative/infrastructure/providers/replicate-provider.ts"),
+  ]);
+  process.env.INTERNAL_JOB_TOKEN = `isolated-producer-${randomUUID()}-${randomUUID()}`;
+  process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
+  const modelVersion = createHash("sha256")
+    .update("isolated synthetic video model v1")
+    .digest("hex");
+  const identity = createBillingIdentityRuntime({
+    database: () => database,
+    actor: async () => actor,
+  });
+  const terminal = createGenerationTerminalRuntime({
+    database,
+    capability: () => serviceCapabilityForCli("creative.jobs.run"),
+    billingOptions: { identity: identity.consumer },
+  });
+  const appSql = createAppCreativeSql();
+  const repository = createPostgresGenerationRepository(appSql);
+  const asCreative = async (tx) => ({
+    appTx: tx,
+    workspaceContext: await requireWorkspaceInTransaction(
+      tx,
+      actor,
+      workspaceId,
+      "member",
+    ),
+    unsafe: async (query, values = []) =>
+      creativeSqlRows(await tx.execute(creativeSqlStatement(query, values))),
+    audit: (event) =>
+      appendCreativeAudit(tx, { ...event, workspaceId, actorId: actor.userId }),
+  });
+  const billing = createGenerationBillingAdapter(terminal.billing);
+  const access = createPostgresGenerationAccess(appSql);
+  const providerConfig = process.env;
+  const registered = createReplicateProviderFromEnv(providerConfig);
+  const service = createGenerationService({
+    repository,
+    access,
+    capabilities: {
+      resolve: async (request) => ({
+        enabled: registered
+          .capabilities()
+          .some(
+            (item) =>
+              item.model === request.model &&
+              item.operation === request.operation,
+          ),
+        version: modelVersion,
+      }),
+    },
+    billing,
+    fundingQuotes: createGenerationFundingQuotePort(billing),
+    pilotActions: terminal.pilotActions,
+    outputAdmission: terminal.admission,
+  });
+  const quote = await database.transaction(async (tx) => {
+    await tx.execute(
+      creativeSqlStatement(
+        "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ",
+        [],
+      ),
+    );
+    const creative = await asCreative(tx);
+    const prepared = await service.prepareQuote({
+      tx: creative,
+      workspaceId,
+      actorId: actor.userId,
+      request: {
+        operation: "video",
+        creativeId,
+        variantId,
+        formatKey: "ai",
+        modeKey: "ai:video",
+        model: "replicate-video",
+        prompt: "Synthetic external producer fixture. No paid generation.",
+        options: {},
+        inspiration: [],
+        media: [],
+        sets: [],
+      },
+    });
+    return service.persistQuote(
+      creative,
+      await service.issueQuote(prepared, creative),
+    );
+  });
+  if ("preparationError" in quote)
+    throw Error("Controlled producer quote preparation failed.");
+  let approved;
+  try {
+    approved = await database.transaction(async (tx) =>
+      service.approve({
+        tx: await asCreative(tx),
+        workspaceId,
+        actorId: actor.userId,
+        quoteId: quote.quoteId,
+        approved: true,
+        idempotencyKey: `fixture-producer-${variantId}`,
+      }),
+    );
+  } catch (error) {
+    let current = error,
+      guard = null,
+      update = null;
+    for (
+      let depth = 0;
+      depth < 4 && current && typeof current === "object";
+      depth++
+    ) {
+      if (
+        current.code === "40001" &&
+        typeof current.where === "string" &&
+        current.where.includes("billing_pilot_guard_usage_projection")
+      )
+        guard = current;
+      if (
+        typeof current.query === "string" &&
+        /^update "billing_pilot_usage" set "held" = /i.test(current.query) &&
+        Array.isArray(current.params)
+      )
+        update = current;
+      current = current.cause;
+    }
+    if (
+      guard &&
+      update &&
+      update.params.length === 5 &&
+      ["creative.static", "creative.video"].includes(update.params[4]) &&
+      /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(
+        String(update.params[3]),
+      )
+    ) {
+      try {
+        const proposed = update.params[1],
+          proposedMs =
+            proposed instanceof Date
+              ? proposed.getTime()
+              : typeof proposed === "string"
+                ? Date.parse(proposed)
+                : NaN;
+        const facts = creativeSqlRows(
+          await database.execute(
+            creativeSqlStatement(
+              "SELECT meter,meter_kind,meter_limit::text,used::text,held::text,version::text,updated_at::text,(extract(epoch FROM updated_at)*1000)::text AS updated_at_ms,clock_timestamp()::text AS db_now,(extract(epoch FROM clock_timestamp())*1000)::text AS db_now_ms,(SELECT count(*)::int FROM creative_jobs WHERE workspace_id=$1) AS job_count,(SELECT count(*)::int FROM billing_pilot_creative_operations WHERE workspace_id=$1) AS operation_count FROM billing_pilot_usage WHERE workspace_id=$1 AND grant_id=$2 AND meter=$3",
+              [workspaceId, update.params[3], update.params[4]],
+            ),
+          ),
+        );
+        const diagnostic = {
+          protocol: "external_actual_usage_guard_rollback_v1",
+          code: "40001",
+          guard: "billing_pilot_guard_usage_projection",
+          proposedUpdatedAtType: typeof proposed,
+          proposedUpdatedAt: String(proposed),
+          proposedUpdatedAtMs: Number.isFinite(proposedMs) ? proposedMs : null,
+          afterDefiniteRollback: facts,
+          nodeNowMs: Date.now(),
+          physicalNowMs: performance.now(),
+          qualification:
+            "Read only after the original approval transaction aborted. Actual whitelisted proposed timestamp and actual postrollback old usage/counters; no query before originalhold, retry, timestamp mutation or clockcause assumption.",
+        };
+        await writeFile(
+          path.join(
+            path.dirname(input.objectManifestPath),
+            "approval-usage-guard-error.json",
+          ),
+          JSON.stringify(diagnostic, null, 2) + "\n",
+          { mode: 0o600, flag: "wx" },
+        );
+        console.error(JSON.stringify(diagnostic));
+      } catch {
+        console.error("External postrollback usage diagnostic unavailable.");
+      }
+    }
+    throw error;
+  }
+  const jobId = approved.jobId;
+  const checksum = createHash("sha256").update(bytes).digest("hex");
+  const artifactUrl = `https://fixture.replicate.delivery/${jobId}.mp4`;
+  const requests = [];
+  const controlledFetch = async (raw, init) => {
+    const url = String(raw),
+      method = init?.method ?? "GET";
+    requests.push({ method, url });
+    if (
+      url === "https://api.replicate.com/v1/predictions" &&
+      method === "POST"
+    ) {
+      const body = JSON.parse(init.body);
+      if (body.version !== modelVersion)
+        throw Error("Controlled provider model changed.");
+      if (input.onProviderResponse) await input.onProviderResponse();
+      if (input.providerScenario === "unknown")
+        throw new TypeError("controlled_invoked_transport_unknown");
+      return Response.json({
+        id: `fixture-${jobId}`,
+        version: modelVersion,
+        status: input.providerScenario === "failed" ? "failed" : "succeeded",
+        output: input.providerScenario === "failed" ? [] : artifactUrl,
+      });
+    }
+    if (url === artifactUrl && method === "GET")
+      return new Response(bytes, { headers: { "content-type": "video/mp4" } });
+    throw Error("Unexpected controlled generation HTTP request.");
+  };
+  const provider = createReplicateProviderFromEnv(
+    providerConfig,
+    controlledFetch,
+  );
+  const storageRequests = [];
+  let stored;
+  const storage = createR2GeneratedOutputStorage({
+    bucket: "slowlane-verify-fixture",
+    accountId: "0".repeat(32),
+    sessionSecret: "slowlane-fixture-session-secret-0123456789",
+    accessKeyId: "slowlane-fixture-access",
+    secretAccessKey: "slowlane-fixture-secret",
+    requestHandler: {
+      async handle(request) {
+        const objectPath = request.path;
+        if (
+          !objectPath.includes(
+            `/creative/private/${workspaceId}/generated-output/`,
+          ) ||
+          request.hostname !== `${"0".repeat(32)}.r2.cloudflarestorage.com`
+        )
+          throw Error("Unexpected controlled output storage path.");
+        storageRequests.push({ method: request.method, path: request.path });
+        if (request.method === "PUT") {
+          if (
+            stored ||
+            request.headers["x-amz-meta-workspace"] !== workspaceId ||
+            request.headers["x-amz-meta-job"] !== jobId ||
+            request.headers["x-amz-meta-sha256"] !== checksum ||
+            request.headers["content-type"] !== "video/mp4" ||
+            !Buffer.from(request.body).equals(bytes)
+          )
+            throw Error("Unexpected controlled output storage write.");
+          stored = {
+            filepath,
+            bucket: "slowlane-verify-fixture",
+            objectKey: decodeURIComponent(objectPath).replace(
+              /^\/slowlane-verify-fixture\//,
+              "",
+            ),
+            workspaceId,
+            jobId,
+            writeAttemptKey: request.headers["x-amz-meta-attempt"],
+            sha256: checksum,
+            byteSize: bytes.length,
+          };
+        } else if (
+          !stored ||
+          !["HEAD", "GET"].includes(request.method) ||
+          decodeURIComponent(objectPath) !==
+            `/${stored.bucket}/${stored.objectKey}`
+        )
+          throw Error("Unexpected controlled output verification read.");
+        const etag = `"${checksum}"`;
+        if (request.method === "GET" && request.headers["if-match"] !== etag)
+          throw Error(
+            "Controlled output verification lacks its original validator.",
+          );
+        return {
+          response: {
+            statusCode: 200,
+            headers: {
+              "x-amz-request-id": `fixture-${request.method.toLowerCase()}-${jobId}`,
+              etag,
+              "content-type": "video/mp4",
+              "content-length": String(bytes.length),
+              "x-amz-meta-workspace": workspaceId,
+              "x-amz-meta-job": jobId,
+              "x-amz-meta-attempt": stored.writeAttemptKey,
+              "x-amz-meta-sha256": checksum,
+            },
+            body: Readable.from(request.method === "GET" ? [bytes] : []),
+          },
+        };
+      },
+      destroy() {},
+    },
+  });
+  const probe = {
+    async inspect(actual, mime) {
+      if (mime !== "video/mp4" || !Buffer.from(actual).equals(bytes))
+        throw Error("Controlled decoder received different bytes.");
+      const result = spawnSync(
+        "ffprobe",
+        [
+          "-v",
+          "error",
+          "-show_streams",
+          "-show_format",
+          "-of",
+          "json",
+          filepath,
+        ],
+        {
+          encoding: "utf8",
+          timeout: 10000,
+          maxBuffer: 1024 * 1024,
+        },
+      );
+      if (result.error || result.status !== 0)
+        throw Error("Controlled video ffprobe failed.");
+      const facts = JSON.parse(result.stdout);
+      const videos = facts.streams.filter((s) => s.codec_type === "video");
+      const decoded = spawnSync(
+        "ffmpeg",
+        ["-v", "error", "-nostdin", "-i", filepath, "-f", "null", "-"],
+        {
+          encoding: "utf8",
+          timeout: 10000,
+          maxBuffer: 1024 * 1024,
+        },
+      );
+      if (videos.length !== 1 || decoded.error || decoded.status !== 0)
+        throw Error("Controlled video full decode failed.");
+      return {
+        kind: "video",
+        mime,
+        width: videos[0].width,
+        height: videos[0].height,
+        durationMs: Math.round(Number(facts.format.duration) * 1000),
+      };
+    },
+  };
+  const privateStorage = new Proxy(
+    {},
+    {
+      get() {
+        return () => {
+          throw Error(
+            "Legacy output storage is not part of the controlled Pilot producer.",
+          );
+        };
+      },
+    },
+  );
+  const materializer = createPrivateOutputMaterializer({
+    storage: privateStorage,
+    generatedOutputStorage: storage,
+    probe,
+  });
+  const runner = createGenerationRunner({
+    repository,
+    billing,
+    access,
+    materializer,
+    terminalSettlement: {
+      ...terminal.settlement,
+      async capture(...args) {
+        try {
+          return await Reflect.apply(
+            terminal.settlement.capture,
+            terminal.settlement,
+            args,
+          );
+        } catch (error) {
+          const safe = [];
+          let current = error;
+          for (
+            let depth = 0;
+            depth < 4 && current && typeof current === "object";
+            depth++
+          ) {
+            const message =
+              typeof current.message === "string" &&
+              !/^Failed query:|^Query:/i.test(current.message)
+                ? current.message
+                    .split(/\n(?:params|parameters|query):/i)[0]
+                    .replace(/https?:\/\/\S+/g, "<url>")
+                    .replace(/Bearer\s+\S+/gi, "Bearer <redacted>")
+                    .slice(0, 250)
+                : "driver_query_wrapper";
+            safe.push({
+              name:
+                typeof current.name === "string"
+                  ? current.name.slice(0, 80)
+                  : "unknown",
+              message,
+              code:
+                typeof current.code === "string" &&
+                /^[A-Za-z0-9_]{1,80}$/.test(current.code)
+                  ? current.code
+                  : null,
+              constraint:
+                typeof current.constraint === "string" &&
+                /^[A-Za-z0-9_]{1,160}$/.test(current.constraint)
+                  ? current.constraint
+                  : null,
+              where:
+                typeof current.where === "string"
+                  ? current.where
+                      .split("\n")
+                      .filter((line) => /^(PL\/pgSQL|SQL) function /.test(line))
+                      .join("\n")
+                      .slice(0, 250)
+                  : null,
+            });
+            current = current.cause;
+          }
+          const diagnostic = {
+            protocol: "external_actual_capture_error_v1",
+            errors: safe,
+            qualification:
+              "Same original capture call/arguments/transaction. Pass-through diagnostics only; no SQL values, detail, request token, outcome substitution or retries.",
+          };
+          try {
+            await writeFile(
+              path.join(
+                path.dirname(input.objectManifestPath),
+                "capture-error.json",
+              ),
+              JSON.stringify(diagnostic, null, 2) + "\n",
+              { mode: 0o600, flag: "wx" },
+            );
+          } catch {
+            console.error("External capture diagnostic file unavailable.");
+          }
+          console.error(JSON.stringify(diagnostic));
+          throw error;
+        }
+      },
+    },
+    providerFor: () => provider,
+    createLeaseToken: randomUUID,
+  });
+  return {
+    jobId,
+    quoteId: quote.quoteId,
+    runner,
+    repository,
+    terminal,
+    service,
+    asCreative,
+    requests,
+    storageRequests,
+    readStored: () => stored,
+    provider,
+    materializer,
+    billing,
+    access,
+  };
+}

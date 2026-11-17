@@ -1,0 +1,8 @@
+{
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/application/pilot-existing-effect-policy.ts": "a9907c727fbc09846a6ee07944d9eef58ac9625eab46c83f78ac6ee79e1a1485",
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/prepare-included-generation.mjs": "4a45b2ce93da9e32a42a8bef66f4c9e7bc91fd251d0a54abf9fcb10bf568f323",
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/terminal-negatives.postgres.test.ts": "3133a2cb7d88e65c74f5592eedbbbee9529b5b1326aef81646e984c1ccd12b44",
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/full-public-catalog.ts": "83e18cd6291783c5ab8cb61954667769a4de2b1b7e876f8cc0f014d57d3b9f50",
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/contracts/pilot-creative-action-foundation.sql": "6e140a7718a105cbc13a8473ac044dcefd512fbdcda478b2bcaf443baf22bd72",
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/contracts/pilot-creative-action-terminal.sql": "3ebc8ce2dd954b20d22fcc38fe3e5cbe300e11f46bb3a108968be7fe243746f9"
+}

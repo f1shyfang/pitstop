@@ -1,0 +1,15 @@
+--- before/pilot-existing-effect-policy.ts
++++ after/pilot-existing-effect-policy.ts
+@@ -73,7 +73,11 @@
+   if (effect === "settlement") return settlement;
+   if (effect === "terminal_failure") return queued || provider || settlement;
+   if (effect === "output_cleanup") return cleanup;
+-  if (effect === "claim_existing_work" || effect === "outbox_complete")
++  if (
++    effect === "worker_read" ||
++    effect === "claim_existing_work" ||
++    effect === "outbox_complete"
++  )
+     return queued || provider || settlement || cleanup || terminalCompletion;
+   return false;
+ }
