@@ -1,0 +1,14 @@
+[
+  [
+    "creative-static-boundary01",
+    "proposals/free-pilot-creative-implementation/revisions/static-boundary-01",
+    "artifact-manifest.json",
+    "b6ecadb9664b55aacefd0d52a933e77459d9e83cd2b49a7fb8455d99bc56af38"
+  ],
+  [
+    "advertising-a2-readonly05",
+    "proposals/advertising-pilot-implementation/checkpoints/a2-readonly-precursor-05",
+    "manifest.json",
+    "046d189cb18fed65e56706e609013f84f6c4573e9e94dbb55542e78885accbdd"
+  ]
+]

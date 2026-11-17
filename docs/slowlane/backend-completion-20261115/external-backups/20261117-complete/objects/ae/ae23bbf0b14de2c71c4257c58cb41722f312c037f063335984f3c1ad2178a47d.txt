@@ -1,0 +1,428 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/default-admission.postgres.test.ts:132:9 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    130 │   h = await openResearchFixture(url, 26);
+    131 │   bound.db = h.db;
+  > 132 │   dir = work + "/runs/default-admission-" + randomUUID();
+        │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    133 │   await mkdir(dir, { recursive: true });
+    134 │   before = await fullPublicState(h);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    130 130 │     h = await openResearchFixture(url, 26);
+    131 131 │     bound.db = h.db;
+    132     │ - ··dir·=·work·+·"/runs/default-admission-"·+·randomUUID();
+        132 │ + ··dir·=·`${work}/runs/default-admission-${randomUUID()}`;
+    133 133 │     await mkdir(dir, { recursive: true });
+    134 134 │     before = await fullPublicState(h);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/default-admission.postgres.test.ts:139:5 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    137 │   bound.db = app.database;
+    138 │   await writeFile(
+  > 139 │     dir + "/production-app-db-settings.json",
+        │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    140 │     JSON.stringify(app.settings, null, 2) + "\n",
+    141 │   );
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    137 137 │     bound.db = app.database;
+    138 138 │     await writeFile(
+    139     │ - ····dir·+·"/production-app-db-settings.json",
+        139 │ + ····`${dir}/production-app-db-settings.json`,
+    140 140 │       JSON.stringify(app.settings, null, 2) + "\n",
+    141 141 │     );
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/default-admission.postgres.test.ts:140:5 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    138 │   await writeFile(
+    139 │     dir + "/production-app-db-settings.json",
+  > 140 │     JSON.stringify(app.settings, null, 2) + "\n",
+        │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    141 │   );
+    142 │   for (const [key, value] of Object.entries({
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    138 138 │     await writeFile(
+    139 139 │       dir + "/production-app-db-settings.json",
+    140     │ - ····JSON.stringify(app.settings,·null,·2)·+·"\n",
+        140 │ + ····`${JSON.stringify(app.settings,·null,·2)}\n`,
+    141 141 │     );
+    142 142 │     for (const [key, value] of Object.entries({
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/default-admission.postgres.test.ts:169:7 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    167 │     const after = await fullPublicState(h);
+    168 │     await writeFile(
+  > 169 │       dir + "/public-state.json",
+        │       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    170 │       JSON.stringify({ before, after }, null, 2) + "\n",
+    171 │     );
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    167 167 │       const after = await fullPublicState(h);
+    168 168 │       await writeFile(
+    169     │ - ······dir·+·"/public-state.json",
+        169 │ + ······`${dir}/public-state.json`,
+    170 170 │         JSON.stringify({ before, after }, null, 2) + "\n",
+    171 171 │       );
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/default-admission.postgres.test.ts:170:7 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    168 │     await writeFile(
+    169 │       dir + "/public-state.json",
+  > 170 │       JSON.stringify({ before, after }, null, 2) + "\n",
+        │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    171 │     );
+    172 │     expect(after).toEqual(before);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    168 168 │       await writeFile(
+    169 169 │         dir + "/public-state.json",
+    170     │ - ······JSON.stringify({·before,·after·},·null,·2)·+·"\n",
+        170 │ + ······`${JSON.stringify({·before,·after·},·null,·2)}\n`,
+    171 171 │       );
+    172 172 │       expect(after).toEqual(before);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/default-admission.postgres.test.ts:195:21 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    193 │   const owner = await h.ownerFixture();
+    194 │   bound.clerkId = owner.actor.clerkUserId;
+  > 195 │   bound.sessionId = "default-owner-" + randomUUID();
+        │                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    196 │   const actor = await requireActor();
+    197 │   expect(actor.userId).toBe(owner.actor.userId);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    193 193 │     const owner = await h.ownerFixture();
+    194 194 │     bound.clerkId = owner.actor.clerkUserId;
+    195     │ - ··bound.sessionId·=·"default-owner-"·+·randomUUID();
+        195 │ + ··bound.sessionId·=·`default-owner-${randomUUID()}`;
+    196 196 │     const actor = await requireActor();
+    197 197 │     expect(actor.userId).toBe(owner.actor.userId);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/default-admission.postgres.test.ts:253:7 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    251 │     results.push({ operation, status: response.status, body });
+    252 │     await writeFile(
+  > 253 │       dir + "/default-wire.json",
+        │       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    254 │       JSON.stringify({ capabilities: capBody, results }, null, 2) + "\n",
+    255 │     );
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    251 251 │       results.push({ operation, status: response.status, body });
+    252 252 │       await writeFile(
+    253     │ - ······dir·+·"/default-wire.json",
+        253 │ + ······`${dir}/default-wire.json`,
+    254 254 │         JSON.stringify({ capabilities: capBody, results }, null, 2) + "\n",
+    255 255 │       );
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/default-admission.postgres.test.ts:254:7 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    252 │     await writeFile(
+    253 │       dir + "/default-wire.json",
+  > 254 │       JSON.stringify({ capabilities: capBody, results }, null, 2) + "\n",
+        │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    255 │     );
+    256 │     expect(response.status).toBe(201);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    252 252 │       await writeFile(
+    253 253 │         dir + "/default-wire.json",
+    254     │ - ······JSON.stringify({·capabilities:·capBody,·results·},·null,·2)·+·"\n",
+        254 │ + ······`${JSON.stringify({·capabilities:·capBody,·results·},·null,·2)}\n`,
+    255 255 │       );
+    256 256 │       expect(response.status).toBe(201);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/controlled-input-r2.ts:62:21 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    60 │         body: Uint8Array | string = "",
+    61 │         headers: Record<string, string> = {
+  > 62 │           "cf-ray": "owned-input-" + ++sequence,
+       │                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    63 │         };
+    64 │       if (r.method === "POST" && r.query && "uploads" in r.query) {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     60  60 │           body: Uint8Array | string = "",
+     61  61 │           headers: Record<string, string> = {
+     62     │ - ··········"cf-ray":·"owned-input-"·+·++sequence,
+         62 │ + ··········"cf-ray":·`owned-input-${++sequence}`,
+     63  63 │           };
+     64  64 │         if (r.method === "POST" && r.query && "uploads" in r.query) {
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/controlled-input-r2.ts:77:20 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    75 │         )
+    76 │           throw Error("controlled_input_unbound_metadata");
+  > 77 │         const id = "owned-input-multipart-" + sequence;
+       │                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    78 │         uploads.set(id, {
+    79 │           key,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     75  75 │           )
+     76  76 │             throw Error("controlled_input_unbound_metadata");
+     77     │ - ········const·id·=·"owned-input-multipart-"·+·sequence;
+         77 │ + ········const·id·=·`owned-input-multipart-${sequence}`;
+     78  78 │           uploads.set(id, {
+     79  79 │             key,
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/controlled-input-r2.ts:96:11 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    94 │         const bytes = Uint8Array.from(u.parts.get(1)!);
+    95 │         const etag =
+  > 96 │           '"' + createHash("sha256").update(bytes).digest("hex") + '"';
+       │           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    97 │         objects.set(key, { bytes, meta: { ...u.meta }, etag, mime: u.mime });
+    98 │         uploads.delete(r.query.uploadId);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     94  94 │           const bytes = Uint8Array.from(u.parts.get(1)!);
+     95  95 │           const etag =
+     96     │ - ··········'"'·+·createHash("sha256").update(bytes).digest("hex")·+·'"';
+         96 │ + ··········`"${createHash("sha256").update(bytes).digest("hex")}"`;
+     97  97 │           objects.set(key, { bytes, meta: { ...u.meta }, etag, mime: u.mime });
+     98  98 │           uploads.delete(r.query.uploadId);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/controlled-input-r2.ts:115:21 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    113 │           };
+    114 │           for (const [k, v] of Object.entries(object.meta))
+  > 115 │             headers["x-amz-meta-" + k] = v;
+        │                     ^^^^^^^^^^^^^^^^^
+    116 │           if (r.method === "GET") body = Uint8Array.from(object.bytes);
+    117 │         }
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    113 113 │             };
+    114 114 │             for (const [k, v] of Object.entries(object.meta))
+    115     │ - ············headers["x-amz-meta-"·+·k]·=·v;
+        115 │ + ············headers[`x-amz-meta-${k}`]·=·v;
+    116 116 │             if (r.method === "GET") body = Uint8Array.from(object.bytes);
+    117 117 │           }
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/genuine-brand-image.ts:45:20 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    43 │   });
+    44 │   input.observeSignedPart(backend.observeActualSignedPart);
+  > 45 │   const filepath = input.directory + "/actual-brand-source.png";
+       │                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    46 │   await execute(
+    47 │     "/usr/bin/ffmpeg",
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     43  43 │     });
+     44  44 │     input.observeSignedPart(backend.observeActualSignedPart);
+     45     │ - ··const·filepath·=·input.directory·+·"/actual-brand-source.png";
+         45 │ + ··const·filepath·=·`${input.directory}/actual-brand-source.png`;
+     46  46 │     await execute(
+     47  47 │       "/usr/bin/ffmpeg",
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/default-admission.postgres.test.ts:215:15 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    213 │   }
+    214 │   const brand = await prepareGenuineBrandImage({
+  > 215 │     database: app!.database,
+        │               ^^^^
+    216 │     workspaceId: owner.workspaceId,
+    217 │     origin: "https://default-included.test.invalid",
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    213 213 │     }
+    214 214 │     const brand = await prepareGenuineBrandImage({
+    215     │ - ····database:·app!.database,
+        215 │ + ····database:·app?.database,
+    216 216 │       workspaceId: owner.workspaceId,
+    217 217 │       origin: "https://default-included.test.invalid",
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/default-admission.postgres.test.ts:219:20 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    217 │     origin: "https://default-included.test.invalid",
+    218 │     directory: dir,
+  > 219 │     sessionSecret: process.env.CREATIVE_MEDIA_SESSION_SECRET!,
+        │                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    220 │     allowHandler: (handler) => bound.allowedHandlers.add(handler),
+    221 │     observeSignedPart: (observer) => {
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/controlled-input-r2.ts:94:39 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    92 │         if (!u || u.key !== key || u.parts.size !== 1 || !u.parts.has(1))
+    93 │           throw Error("controlled_input_incomplete_multipart");
+  > 94 │         const bytes = Uint8Array.from(u.parts.get(1)!);
+       │                                       ^^^^^^^^^^^^^^^
+    95 │         const etag =
+    96 │           '"' + createHash("sha256").update(bytes).digest("hex") + '"';
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/controlled-input-r2.ts:171:9 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    169 │         command.PartNumber !== 1 ||
+    170 │         !Number.isSafeInteger(command.ContentLength) ||
+  > 171 │         command.ContentLength! < 1 ||
+        │         ^^^^^^^^^^^^^^^^^^^^^^
+    172 │         command.ContentLength! > 8388608 ||
+    173 │         u.origin !== endpoint ||
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/controlled-input-r2.ts:172:9 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    170 │         !Number.isSafeInteger(command.ContentLength) ||
+    171 │         command.ContentLength! < 1 ||
+  > 172 │         command.ContentLength! > 8388608 ||
+        │         ^^^^^^^^^^^^^^^^^^^^^^
+    173 │         u.origin !== endpoint ||
+    174 │         decodeURIComponent(u.pathname) !== `/${bucket}/${upload.key}` ||
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/controlled-input-r2.ts:181:19 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    179 │         throw Error("controlled_input_unbound_sdk_presign");
+    180 │       signed.set(url, {
+  > 181 │         uploadId: command.UploadId!,
+        │                   ^^^^^^^^^^^^^^^^^
+    182 │         partNumber: 1,
+    183 │         bytes: command.ContentLength!,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/controlled-input-r2.ts:183:16 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    181 │         uploadId: command.UploadId!,
+    182 │         partNumber: 1,
+  > 183 │         bytes: command.ContentLength!,
+        │                ^^^^^^^^^^^^^^^^^^^^^^
+    184 │       });
+    185 │     },
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+Skipped 46 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 10.
+Checked 3 files in 10ms. Fixed 2 files.
+Found 7 warnings.
+Found 23 infos.

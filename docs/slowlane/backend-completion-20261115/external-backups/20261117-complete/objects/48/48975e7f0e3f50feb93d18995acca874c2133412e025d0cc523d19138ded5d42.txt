@@ -1,0 +1,586 @@
+import "server-only";
+import { createHmac } from "node:crypto";
+import { sql } from "drizzle-orm";
+import { z } from "zod";
+import { IdentityError } from "@/lib/api/errors";
+import { type Actor, requireActor } from "@/lib/auth/actor";
+import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
+import { type AppTx, getDb } from "@/lib/db";
+import { rowsFromExecution } from "@/modules/planning/infrastructure/planning-sql-connection";
+import { createAdvertisingCredentialReference } from "@/modules/publishing/infrastructure/advertising-credential-reference";
+import {
+  ADVERTISING_ACCOUNT_REVIEW_FIELDS,
+  ADVERTISING_ACCOUNT_REVIEW_POLICY,
+  type AdvertisingAccountEligibilityResult,
+  inspectAdvertisingAccountEligibility,
+} from "../application/account-eligibility-contract";
+import {
+  type AdvertisingUserTokenBindingFact,
+  inspectAdvertisingUserTokenBinding,
+} from "../application/user-token-binding-contract";
+import { createConfiguredMetaCredentialKeyring } from "./meta-credentials";
+import {
+  createRemoteStopBudget,
+  type RemoteStopBudget,
+  withRemoteStopTransaction,
+} from "./remote-stop-budget";
+
+const unavailable = () =>
+  new IdentityError(
+    "PROVIDER_UNAVAILABLE",
+    "The current Advertising account could not be verified. Refresh its status before another deliberate verification.",
+  );
+const inputSchema = z.strictObject({
+  workspaceId: z.uuid(),
+  accountId: z.uuid(),
+  expectedRevision: z.number().int().positive().safe(),
+  signal: z
+    .custom<AbortSignal>((value) => value instanceof AbortSignal)
+    .optional(),
+});
+function configuration() {
+  const values = {
+    policy: process.env.META_ADS_ACCOUNT_REVIEW_POLICY,
+    appId: process.env.META_ADS_APP_ID,
+    appSecret: process.env.META_ADS_APP_SECRET,
+    apiVersion: process.env.META_ADS_API_VERSION ?? "v26.0",
+    keyId: process.env.PUBLISHING_KEYRING_ACTIVE_ID,
+    keys: process.env.PUBLISHING_KEYRING_KEYS,
+  };
+  if (
+    values.policy !== ADVERTISING_ACCOUNT_REVIEW_POLICY ||
+    !values.appId ||
+    !/^\d{1,64}$/u.test(values.appId) ||
+    !values.appSecret ||
+    !/^[\x21-\x7e]{16,512}$/u.test(values.appSecret) ||
+    values.apiVersion !== "v26.0" ||
+    !values.keyId ||
+    !values.keys ||
+    !createConfiguredMetaCredentialKeyring()
+  )
+    throw unavailable();
+  return Object.freeze({
+    ...values,
+    appId: values.appId,
+    appSecret: values.appSecret,
+    apiVersion: "v26.0" as const,
+  });
+}
+function assertConfiguration(original: ReturnType<typeof configuration>) {
+  const now = configuration();
+  if (
+    Object.keys(original).some(
+      (key) => Reflect.get(original, key) !== Reflect.get(now, key),
+    )
+  )
+    throw unavailable();
+}
+function invocation(
+  signal?: AbortSignal,
+  original: RemoteStopBudget = createRemoteStopBudget(),
+) {
+  const combined = AbortSignal.any([
+    original.signal,
+    ...(signal ? [signal] : []),
+  ]);
+  return {
+    signal: combined,
+    remaining() {
+      if (combined.aborted) throw unavailable();
+      return original.remaining();
+    },
+    assert() {
+      if (combined.aborted) throw unavailable();
+      return original.assert();
+    },
+  };
+}
+type Clock = ReturnType<typeof invocation>;
+type Frame = {
+  account_id: string;
+  account_revision: string;
+  external_account_id: string;
+  currency: string;
+  timezone: string;
+  connection_id: string;
+  connection_revision: string;
+  provider_subject: string;
+  credential_ref: string;
+  credential_revision: number;
+  credential_fingerprint: string;
+  outer_expires_at: string | null;
+  db_now: string;
+  source_hash: string;
+};
+async function current(
+  tx: AppTx,
+  actor: Actor,
+  workspaceId: string,
+  accountId: string,
+) {
+  const owner = await requireWorkspaceInTransaction(
+    tx,
+    actor,
+    workspaceId,
+    "owner",
+  );
+  const [row] = rowsFromExecution<Frame>(
+    await tx.execute(sql`
+  SELECT a.id AS account_id,a.account_revision::text AS account_revision,a.external_account_id,a.currency,a.provider_timezone AS timezone,c.id AS connection_id,c.connection_revision::text AS connection_revision,c.provider_connection_subject AS provider_subject,v.id::text AS credential_ref,v.revision AS credential_revision,encode(digest(v.sealed_payload,'sha256'),'hex') AS credential_fingerprint,v.expires_at::text AS outer_expires_at,clock_timestamp()::text AS db_now,
+   encode(digest(jsonb_build_object('protocol','advertising-account-observation-v1','workspaceId',a.workspace_id,'accountId',a.id,'accountRevision',a.account_revision,'externalAccountId',a.external_account_id,'currency',a.currency,'timezone',a.provider_timezone,'state',a.state,'connectionId',c.id,'connectionRevision',c.connection_revision,'providerSubject',c.provider_connection_subject,'connectionState',c.state,'credentialRef',v.id,'credentialRevision',v.revision,'credentialFingerprint',encode(digest(v.sealed_payload,'sha256'),'hex'),'credentialExpiry',extract(epoch FROM v.expires_at)::text)::text,'sha256'),'hex') AS source_hash
+  FROM advertising_accounts a JOIN advertising_connections c ON c.workspace_id=a.workspace_id AND c.id=a.connection_id
+  JOIN publishing_credential_vault v ON v.workspace_id=c.workspace_id AND v.id::text=c.secret_ref AND v.provider='meta' AND v.purpose='advertising'
+  WHERE a.workspace_id=${owner.workspaceId}::uuid AND a.id=${accountId}::uuid AND a.provider='meta' AND c.provider='meta' AND c.state='connected' AND c.revoked_at IS NULL AND v.revoked_at IS NULL AND a.verified_at<=clock_timestamp() AND c.last_verified_at<=clock_timestamp() AND v.created_at<=clock_timestamp()
+  FOR SHARE OF a,c,v
+ `),
+  );
+  if (
+    !row ||
+    !/^act_[1-9][0-9]{0,31}$/u.test(row.external_account_id) ||
+    !/^\d{1,64}$/u.test(row.provider_subject) ||
+    !/^[a-f0-9]{64}$/u.test(row.source_hash) ||
+    !/^[a-f0-9]{64}$/u.test(row.credential_fingerprint)
+  )
+    throw unavailable();
+  return Object.freeze({ ...row });
+}
+class AdvertisingAccountObservation {
+  readonly #original = true;
+  isOriginal() {
+    return this.#original;
+  }
+}
+
+export type { AdvertisingAccountObservation };
+
+type Stored = Readonly<{
+  workspaceId: string;
+  actorId: string;
+  sessionId: string;
+  frame: Readonly<Frame>;
+  result: AdvertisingAccountEligibilityResult;
+  config: ReturnType<typeof configuration>;
+  clock: Clock;
+  credentialCutoff: number;
+  tokenBinding: AdvertisingUserTokenBindingFact | null;
+}>;
+const observations = new WeakMap<object, Stored>();
+function assertWindow(stored: Stored) {
+  stored.clock.assert();
+  if (performance.now() >= stored.credentialCutoff) throw unavailable();
+  assertConfiguration(stored.config);
+}
+async function bounded<T>(
+  work: Promise<T>,
+  signal: AbortSignal,
+  discard?: (late: T) => void,
+): Promise<T> {
+  if (signal.aborted) {
+    void work.then(
+      (value) => discard?.(value),
+      () => {},
+    );
+    throw unavailable();
+  }
+  return new Promise<T>((resolve, reject) => {
+    let done = false;
+    const abort = () => {
+      if (!done) {
+        done = true;
+        reject(unavailable());
+      }
+    };
+    signal.addEventListener("abort", abort, { once: true });
+    work.then(
+      (value) => {
+        signal.removeEventListener("abort", abort);
+        if (done || signal.aborted) {
+          discard?.(value);
+          if (!done) reject(unavailable());
+        } else {
+          done = true;
+          resolve(value);
+        }
+      },
+      (error) => {
+        signal.removeEventListener("abort", abort);
+        if (!done) {
+          done = true;
+          reject(error);
+        }
+      },
+    );
+  });
+}
+async function responseJSON(response: Response, signal: AbortSignal) {
+  if (
+    !response.ok ||
+    response.status !== 200 ||
+    !response.body ||
+    response.headers
+      .get("content-type")
+      ?.split(";")[0]
+      ?.trim()
+      .toLowerCase() !== "application/json"
+  ) {
+    void response.body?.cancel().catch(() => {});
+    throw unavailable();
+  }
+  const declared = response.headers.get("content-length");
+  if (
+    declared !== null &&
+    (!/^\d{1,10}$/u.test(declared) || Number(declared) > 65536)
+  ) {
+    void response.body.cancel().catch(() => {});
+    throw unavailable();
+  }
+  const reader = response.body.getReader(),
+    chunks: Uint8Array[] = [];
+  let bytes = 0;
+  try {
+    while (true) {
+      const piece = await bounded(reader.read(), signal);
+      if (piece.done) break;
+      bytes += piece.value.byteLength;
+      if (bytes > 65536) throw unavailable();
+      chunks.push(new Uint8Array(piece.value));
+    }
+    const joined = new Uint8Array(bytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      joined.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(joined));
+  } catch {
+    throw unavailable();
+  } finally {
+    void reader.cancel().then(
+      () => {
+        try {
+          reader.releaseLock();
+        } catch {}
+      },
+      () => {
+        try {
+          reader.releaseLock();
+        } catch {}
+      },
+    );
+  }
+}
+
+/** Closed readonly User-token producer. Input has locators/CAS/signal only;
+ * actual Clerk Actor/current owner and private credential are loaded through the
+ * real bounded AppTx. It returns an opaque in-process observation, NOT a public
+ * ready/sourceVersion/launch result. No DB metadata or provider content mutates. */
+export async function observeAdvertisingAccountForPlanning(
+  input: unknown,
+): Promise<AdvertisingAccountObservation> {
+  const entered = performance.now(),
+    original = createRemoteStopBudget();
+  const owned = inputSchema.parse(input),
+    clock = invocation(owned.signal, original),
+    config = configuration();
+  const keyring = createConfiguredMetaCredentialKeyring();
+  if (!keyring) throw unavailable();
+  const first = await withRemoteStopTransaction(getDb(), clock, async (tx) => {
+    const actor = await requireActor({ tx }),
+      frame = await current(tx, actor, owned.workspaceId, owned.accountId);
+    if (frame.account_revision !== String(owned.expectedRevision))
+      throw new IdentityError(
+        "CONFLICT",
+        "The account changed. Refresh it before verifying.",
+      );
+    const credential = await createAdvertisingCredentialReference({
+      keyring,
+    }).readForOwner({
+      tx,
+      actor,
+      workspaceId: owned.workspaceId,
+      credentialRef: frame.credential_ref,
+      requiredScope: "ads_management",
+    });
+    if (
+      !credential ||
+      !credential.scopes.includes("ads_read") ||
+      !credential.scopes.includes("ads_management") ||
+      credential.revision !== frame.credential_revision
+    )
+      throw unavailable();
+    const now = Date.parse(frame.db_now);
+    const knownExpiries = [credential.expiresAt, frame.outer_expires_at]
+      .filter((value): value is string => value !== null)
+      .map((value) => Date.parse(value));
+    if (
+      !Number.isFinite(now) ||
+      knownExpiries.some((value) => !Number.isFinite(value) || value <= now)
+    )
+      throw unavailable();
+    // Missing local expiry is not a non-expiring claim. It permits only the
+    // readonly token inspection; actual debug metadata is required before the
+    // account GET, still capped by the original thirty-second invocation.
+    const credentialCutoff = Math.min(
+      entered + 30_000,
+      ...knownExpiries.map((expires) => entered + expires - now),
+    );
+    return {
+      actorId: actor.userId,
+      sessionId: actor.sessionId,
+      frame,
+      token: credential.accessToken,
+      credentialCutoff,
+    };
+  });
+  const base = {
+    workspaceId: owned.workspaceId,
+    actorId: first.actorId,
+    sessionId: first.sessionId,
+    frame: first.frame,
+    config,
+    clock,
+    credentialCutoff: first.credentialCutoff,
+    tokenBinding: null,
+  };
+  const preflight: Stored = Object.freeze({
+    ...base,
+    result: Object.freeze({
+      state: "unavailable",
+      reason: "unverified_response",
+    }),
+  });
+  assertWindow(preflight); // AFTER actual COMMIT ACK and before either fixed GET.
+  const originalSignal = AbortSignal.any([
+    clock.signal,
+    AbortSignal.timeout(
+      Math.max(
+        1,
+        Math.floor(
+          Math.min(
+            clock.remaining(),
+            first.credentialCutoff - performance.now(),
+          ),
+        ),
+      ),
+    ),
+  ]);
+  async function get(
+    url: URL,
+    headers: Record<string, string>,
+    scope: Stored,
+    signal: AbortSignal,
+  ) {
+    assertWindow(scope);
+    let response: Response;
+    try {
+      response = await bounded(
+        globalThis.fetch(url, {
+          method: "GET",
+          headers,
+          redirect: "error",
+          cache: "no-store",
+          signal,
+        }),
+        signal,
+        (late) => {
+          void late.body?.cancel().catch(() => {});
+        },
+      );
+    } catch {
+      throw unavailable();
+    }
+    assertWindow(scope);
+    const body = await responseJSON(response, signal);
+    assertWindow(scope);
+    return body;
+  }
+  const debugURL = new URL(
+    `https://graph.facebook.com/${config.apiVersion}/debug_token`,
+  );
+  // Official debug_token GET parameters. This secret-bearing URL remains only
+  // in the private transport call: never return, persist or log it. No custom
+  // signing or inferred app-token/approval grants are introduced.
+  debugURL.searchParams.set("input_token", first.token);
+  debugURL.searchParams.set(
+    "access_token",
+    `${config.appId}|${config.appSecret}`,
+  );
+  const rawBinding = await get(
+    debugURL,
+    { accept: "application/json" },
+    preflight,
+    originalSignal,
+  );
+  const binding = inspectAdvertisingUserTokenBinding(
+    {
+      appId: config.appId,
+      providerSubject: first.frame.provider_subject,
+      apiVersion: config.apiVersion,
+    },
+    rawBinding,
+  );
+  if (binding.state !== "observed_valid") throw unavailable();
+  const nativeNow = Date.parse(first.frame.db_now);
+  const finiteProviderExpiries = [
+    binding.fact.expiresAtSeconds,
+    binding.fact.dataAccessExpiresAtSeconds,
+  ]
+    .filter((value) => value !== 0)
+    .map((value) => value * 1000);
+  const credentialCutoff = Math.min(
+    first.credentialCutoff,
+    ...finiteProviderExpiries.map((value) => entered + value - nativeNow),
+  );
+  const authorized: Stored = Object.freeze({
+    ...preflight,
+    credentialCutoff,
+    tokenBinding: binding.fact,
+  });
+  assertWindow(authorized);
+  const signal = AbortSignal.any([
+    originalSignal,
+    AbortSignal.timeout(
+      Math.max(
+        1,
+        Math.floor(
+          Math.min(clock.remaining(), credentialCutoff - performance.now()),
+        ),
+      ),
+    ),
+  ]);
+  const url = new URL(
+    `https://graph.facebook.com/${config.apiVersion}/${first.frame.external_account_id}`,
+  );
+  url.searchParams.set("fields", ADVERTISING_ACCOUNT_REVIEW_FIELDS);
+  url.searchParams.set(
+    "appsecret_proof",
+    createHmac("sha256", config.appSecret).update(first.token).digest("hex"),
+  );
+  const raw = await get(
+    url,
+    { authorization: `Bearer ${first.token}`, accept: "application/json" },
+    authorized,
+    signal,
+  );
+  const result = inspectAdvertisingAccountEligibility(
+    {
+      externalAccountId: first.frame.external_account_id,
+      currency: first.frame.currency,
+      timezone: first.frame.timezone,
+      apiVersion: config.apiVersion,
+    },
+    raw,
+  );
+  const handle = new AdvertisingAccountObservation();
+  Object.freeze(handle);
+  observations.set(handle, Object.freeze({ ...authorized, result }));
+  clock.signal.addEventListener("abort", () => observations.delete(handle), {
+    once: true,
+  });
+  return handle;
+}
+
+function sameBudgetTransaction(tx: AppTx, clock: Clock): AppTx {
+  async function run<T>(query: () => PromiseLike<T> | T): Promise<T> {
+    const left = clock.remaining();
+    await tx.execute(
+      sql`select set_config('statement_timeout',${String(left)},true),set_config('lock_timeout',${String(left)},true)`,
+    );
+    clock.assert();
+    const result = await query();
+    clock.assert();
+    return result;
+  }
+  const wrap = (builder: object): object =>
+    new Proxy(builder, {
+      get(target, property) {
+        const value = Reflect.get(target, property, target);
+        if (typeof value !== "function") return value;
+        if (property === "then")
+          return (
+            yes: (value: unknown) => void,
+            no: (error: unknown) => void,
+          ) =>
+            run(
+              () =>
+                new Promise((resolve, reject) =>
+                  Reflect.apply(value, target, [resolve, reject]),
+                ),
+            ).then(yes, no);
+        return (...args: unknown[]) => {
+          const result = Reflect.apply(value, target, args);
+          return result && typeof result === "object" ? wrap(result) : result;
+        };
+      },
+    });
+  return new Proxy(tx, {
+    get(target, property) {
+      const value = Reflect.get(target, property, target);
+      if (typeof value !== "function") return value;
+      if (property === "execute")
+        return (...args: unknown[]) =>
+          run(() => Reflect.apply(value, target, args));
+      return (...args: unknown[]) => {
+        const result = Reflect.apply(value, target, args);
+        return result && typeof result === "object" ? wrap(result) : result;
+      };
+    },
+  });
+}
+
+/** Internal native-writer seam. The handle is a real observation lookup first;
+ * JSON/DTO/cross-process copies cannot authorize a row. Revalidates actual Clerk
+ * session/current owner/original native tuple on caller's genuine bounded Tx.
+ * Server-only binding facts stay internal; never return this shape as a DTO. */
+export async function readAdvertisingAccountObservationInTransaction(
+  handle: unknown,
+  tx?: AppTx,
+) {
+  const stored =
+    handle && typeof handle === "object" ? observations.get(handle) : undefined;
+  if (!stored)
+    throw new IdentityError(
+      "FORBIDDEN",
+      "A genuine original Advertising observation is required.",
+    );
+  assertWindow(stored);
+  if (!tx)
+    throw new IdentityError(
+      "FORBIDDEN",
+      "The actual original writer transaction is required.",
+    );
+  const bounded = sameBudgetTransaction(tx, stored.clock);
+  const actor = await requireActor({ tx: bounded });
+  if (actor.userId !== stored.actorId || actor.sessionId !== stored.sessionId)
+    throw new IdentityError(
+      "FORBIDDEN",
+      "The original account observer changed.",
+    );
+  const frame = await current(
+    bounded,
+    actor,
+    stored.workspaceId,
+    stored.frame.account_id,
+  );
+  assertWindow(stored);
+  if (frame.source_hash !== stored.frame.source_hash)
+    throw new IdentityError(
+      "CONFLICT",
+      "The account authority changed after its original observation.",
+    );
+  return Object.freeze({
+    workspaceId: stored.workspaceId,
+    actorId: stored.actorId,
+    accountId: stored.frame.account_id,
+    sourceHash: stored.frame.source_hash,
+    accountRevision: stored.frame.account_revision,
+    connectionId: stored.frame.connection_id,
+    connectionRevision: stored.frame.connection_revision,
+    providerSubject: stored.frame.provider_subject,
+    credentialRef: stored.frame.credential_ref,
+    credentialRevision: stored.frame.credential_revision,
+    credentialFingerprint: stored.frame.credential_fingerprint,
+    result: stored.result,
+    tokenBinding: stored.tokenBinding,
+  });
+}

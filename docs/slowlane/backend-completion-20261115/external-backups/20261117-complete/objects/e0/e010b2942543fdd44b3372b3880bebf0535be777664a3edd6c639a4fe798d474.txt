@@ -1,0 +1,435 @@
+{
+  "head": "125645fb70a526b47ddcd1c0e16f8aa152cfaeb0",
+  "status": [
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/brand-fields.mjs"
+    },
+    {
+      "status": "M ",
+      "path": ".cursor/skills/verify-slowlane/scripts/brand.mjs"
+    },
+    {
+      "status": " M",
+      "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/advertising-a2-readonly05-manifest.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/advertising-a2-readonly05.tar.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/creative-static-boundary01-manifest.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/creative-static-boundary01.tar.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/archive-map.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/auth-cleanup.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-browser-errors.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-cancel-no-write.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-core.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-empty-profile.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-expired-promotion-saved-reloaded.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-field-controls-failure-pronunciation.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-field-controls-failure.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-field-controls-failure.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-fields-results.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-fields-stale-draft-preserved-pronunciation.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-fields-stale-draft-preserved.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-fields-stale-draft-preserved.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-name-edit-invalidated-pronunciation.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-name-restored-pronunciation-unconfirmed.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-network.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-persisted-read.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-primary-workspace-restored.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-profile-saved-reloaded.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-promotion-cleared.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-pronunciation-confirmed-reloaded.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-pronunciation-edit-invalidated.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-pronunciation-text-saved-reloaded.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-rules-saved-reordered-and-removed.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-second-session-pronunciation-unconfirmed.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-second-session-read.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-second-session.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-secondary-workspace-empty.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-service-saved-reloaded.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-text-product-archived.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/brand-text-product-saved-reloaded.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/cleanup.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/database.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/doctor.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/drive.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/launch.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/migrate.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/next.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/postgres.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/run.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/runner-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/runtime-source-after.json.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/runtime-source-before.json.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-01/runtime-source-copy.json.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/auth-cleanup.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-browser-errors.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-cancel-no-write.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-core.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-empty-profile.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-expired-promotion-saved-reloaded.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-field-controls-pronunciation.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-field-controls.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-field-controls.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-fields-rebase-response.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-fields-rebased-read.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-fields-results.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-fields-stale-draft-preserved-pronunciation.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-fields-stale-draft-preserved.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-fields-stale-draft-preserved.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-name-edit-invalidated-pronunciation.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-name-restored-pronunciation-unconfirmed.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-network.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-persisted-read.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-primary-workspace-restored.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-profile-saved-reloaded.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-promotion-cleared.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-pronunciation-confirmed-reloaded.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-pronunciation-edit-invalidated.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-pronunciation-text-saved-reloaded.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-rules-saved-reordered-and-removed.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-second-session-pronunciation-unconfirmed.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-second-session-read.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-second-session.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-secondary-workspace-empty.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-service-saved-reloaded.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-text-product-archived.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/brand-text-product-saved-reloaded.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/cleanup.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/database.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/doctor.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/drive.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/launch.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/migrate.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/next.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/postgres.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/run.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/runner-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/runtime-source-after.json.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/runtime-source-before.json.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-current26-02/runtime-source-copy.json.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-reload-synchronization/0-syntax.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-reload-synchronization/1-syntax.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-reload-synchronization/before.mjs.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-reload-synchronization/biome-final.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-reload-synchronization/biome.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/brand-fields-reload-synchronization/result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-fields-current26/runners/browser-brand-fields-workflow.py"
+    }
+  ],
+  "deletedPaths": [],
+  "committedHistoryBundle": "git-state/backend-worktree/committed-history.bundle"
+}

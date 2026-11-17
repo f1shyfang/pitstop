@@ -1,0 +1,18 @@
+{
+  "scope": "ATTEMPT target only; actual outcomes in raw/exitCode. Genuine registered26+unregistered01\u201306 original lostprepare/lostcompletion ACK\u2192actual readonly original status/seal claims. No reprepare/second completion; activegrant-free original seal after valid grantrevocation; actual native accounting. No successor-owner/fullcontext/default/visibleUI acceptance",
+  "exitCode": 1,
+  "publicCatalogAndLedgerUnchanged": true,
+  "catalogAuditExitCode": 0,
+  "nativeCases": 2,
+  "inputsUnchanged": true,
+  "inputCount": 1340,
+  "command": [
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/vitest.unknown-native.config.mjs"
+  ],
+  "allocation": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/publishing25-allocation.json",
+  "cleanup": "Actual h.close succeeded; separate seven-field/OID before-after catalog audit confirms zero owned research namespaces."
+}

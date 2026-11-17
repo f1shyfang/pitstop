@@ -1,0 +1,64 @@
+import { z } from "zod";
+
+const id = z.string().regex(/^[1-9][0-9]{0,63}$/u);
+const expectedSchema = z.strictObject({
+  appId: id,
+  providerSubject: id,
+  apiVersion: z.literal("v26.0"),
+});
+const seconds = z.number().int().nonnegative().max(8_640_000_000_000);
+const responseSchema = z.object({
+  data: z.object({
+    app_id: id,
+    user_id: id,
+    type: z.literal("USER"),
+    is_valid: z.literal(true),
+    expires_at: seconds,
+    data_access_expires_at: seconds,
+    scopes: z.array(z.string().regex(/^[a-z_]{1,128}$/u)).max(100),
+  }),
+});
+export type AdvertisingUserTokenBindingFact = Readonly<{
+  appId: string;
+  providerSubject: string;
+  type: "USER";
+  apiVersion: "v26.0";
+  expiresAtSeconds: number;
+  dataAccessExpiresAtSeconds: number;
+  scopes: readonly string[];
+}>;
+export function inspectAdvertisingUserTokenBinding(
+  expectedInput: unknown,
+  responseInput: unknown,
+):
+  | Readonly<{ state: "observed_valid"; fact: AdvertisingUserTokenBindingFact }>
+  | Readonly<{ state: "unavailable" }> {
+  const expected = expectedSchema.safeParse(expectedInput),
+    response = responseSchema.safeParse(responseInput);
+  if (!expected.success || !response.success)
+    return Object.freeze({ state: "unavailable" });
+  const data = response.data.data;
+  if (
+    data.app_id !== expected.data.appId ||
+    data.user_id !== expected.data.providerSubject ||
+    !data.scopes.includes("ads_read") ||
+    !data.scopes.includes("ads_management")
+  )
+    return Object.freeze({ state: "unavailable" });
+  // Retain explicit zero metadata, never replace missing expiry with zero.
+  // expires_at zero is Meta's documented never-expiring marker. A zero data
+  // access timestamp asserts no future lifetime here; actual current validity,
+  // the account GET and original physical cutoff remain mandatory.
+  return Object.freeze({
+    state: "observed_valid",
+    fact: Object.freeze({
+      appId: data.app_id,
+      providerSubject: data.user_id,
+      type: "USER",
+      apiVersion: expected.data.apiVersion,
+      expiresAtSeconds: data.expires_at,
+      dataAccessExpiresAtSeconds: data.data_access_expires_at,
+      scopes: Object.freeze([...new Set(data.scopes)].sort()),
+    }),
+  });
+}
