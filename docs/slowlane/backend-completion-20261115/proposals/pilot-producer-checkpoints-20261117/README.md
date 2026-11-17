@@ -68,6 +68,20 @@ the archive was independently decoded and checked byte for byte.
   and releases exactly one unit through the native verifier. No completion POST
   occurs. All1,328 source pins and protected catalog/ledger/allocation match, and
   owned namespaces are absent. Two setup-only failures remain retained.
+- `advertising-a1-negatives04`: two additional native cases pass exact-body/key
+  conflict, stale CAS, private scope rollback/escape and current member/old-owner
+  denial. Actual owner transfer permits the successor's safe original archive
+  without regranting. All1,311 source pins and protected catalog/ledger match;
+  owned namespaces are absent. The original three callback bodies are unchanged.
+  This adds two cases across a separate batch, not one complete five-case run.
+- `planning-original-completion-native-v1`: one actual native happy path captures
+  one original request unit and inserts one real thread answer after a unique
+  prepare/execute effect and controlled loopback completion. All1,333 source pins,
+  catalog/ledger/allocation and cleanup match. The raw runner label says SQL01–05;
+  the actual frozen fixture applies01–06. Source review subsequently identified
+  that response persistence and settlement need separate transactions so a
+  settlement lock cannot erase observed facts. That successor is not accepted by
+  this happy-path checkpoint; unknown/reconciliation/default/UI gates remain open.
 
 `CREATIVE-FAMILY-GAPS.md` and `creative-families.json` map all nine families and46
 slugs to their source gaps; they do not certify those families. Persona training
