@@ -1,0 +1,29 @@
+{
+  "operation": "image",
+  "limit": 50,
+  "outcomes": [
+    {
+      "status": 202,
+      "body": {
+        "data": {
+          "jobId": "fc69240e-0777-4b24-bdd3-ab5e1929487c",
+          "state": "queued",
+          "reused": false
+        },
+        "meta": {
+          "requestId": "86b2100a-d2e8-4ae0-8023-79d361a3c354"
+        }
+      }
+    },
+    {
+      "status": 429,
+      "body": {
+        "error": {
+          "code": "RATE_LIMITED",
+          "message": "The included Pilot Creative allowance is already used or held.",
+          "requestId": "66ee9359-9a91-477e-81b5-11ac43ab25a6"
+        }
+      }
+    }
+  ]
+}

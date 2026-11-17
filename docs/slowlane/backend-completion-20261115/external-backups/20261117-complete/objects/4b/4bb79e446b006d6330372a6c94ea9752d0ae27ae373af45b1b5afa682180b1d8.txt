@@ -1,0 +1,35 @@
+{
+  "checks": {
+    "0-syntax": {
+      "exitCode": 0,
+      "command": [
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+        "--check",
+        ".cursor/skills/verify-slowlane/scripts/authenticated.mjs"
+      ]
+    },
+    "1-syntax": {
+      "exitCode": 0,
+      "command": [
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+        "--check",
+        ".cursor/skills/verify-slowlane/scripts/settings-support.mjs"
+      ]
+    },
+    "biome": {
+      "exitCode": 0,
+      "command": [
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+        "node_modules/@biomejs/biome/bin/biome",
+        "check",
+        ".cursor/skills/verify-slowlane/scripts/authenticated.mjs",
+        ".cursor/skills/verify-slowlane/scripts/settings-support.mjs"
+      ]
+    }
+  },
+  "sourcePins": {
+    ".cursor/skills/verify-slowlane/scripts/authenticated.mjs": "1db8132b6b78f9ee76249fbfedd0a18646457dc4240661436dd16fa1dcc75b43",
+    ".cursor/skills/verify-slowlane/scripts/settings-support.mjs": "d499de1a71fbe89bfc510b542cb61eab643fcd488662ff882ec64a7644d08931"
+  },
+  "matchActualBrowserRun": true
+}

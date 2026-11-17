@@ -1,0 +1,15 @@
+{
+  "head": "125645fb70a526b47ddcd1c0e16f8aa152cfaeb0",
+  "status": [
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/brand-fields.mjs"
+    },
+    {
+      "status": "M ",
+      "path": ".cursor/skills/verify-slowlane/scripts/brand.mjs"
+    }
+  ],
+  "deletedPaths": [],
+  "committedHistoryBundle": "git-state/backend-worktree/committed-history.bundle"
+}

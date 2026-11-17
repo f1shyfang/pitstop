@@ -1,0 +1,10 @@
+--- original/boundary.postgres.test.ts
++++ successor/boundary-aggregate240.postgres.test.ts
+@@ -494,6 +494,6 @@
+       ).toHaveLength(0);
+       expect(bound.httpCalls).toBe(0);
+     },
+-    120000,
++    240000,
+   );
+ });

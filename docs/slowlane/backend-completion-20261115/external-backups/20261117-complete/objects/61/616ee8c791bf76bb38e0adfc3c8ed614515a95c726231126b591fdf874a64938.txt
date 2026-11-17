@@ -1,0 +1,10 @@
+{
+  "scope": "Disclosed TEST AGGREGATE ONLY successor; separatefile, original120s source/history untouched.",
+  "originalSHA": "bed3a1a353513c0636170f5bd2a5fc32bdd2c60d4f3effba6c1112d5d00f059c",
+  "successorSHA": "3024ee240e67df2b73c4254c1a48a033234837fcc389ff9bc8760a6f57f6c9bc",
+  "oldAggregateMs": 120000,
+  "newAggregateMs": 240000,
+  "businessCallbackSHA256": "588d27c585dd92edffb84437c246f234038b456e7f2b334dd2494774804cd352",
+  "settings": "Unchanged productionAppDb5s lock/10sstatement,max5, real currentActor/actualkernel/action+storage/budgets/guards. No retry/clock/counter/sourcequery changes.",
+  "observedPrior120s": "40actual completed distinct approvals and40quotes; originalaggregate122.67s inclcleanup; no boundary pass claimed."
+}

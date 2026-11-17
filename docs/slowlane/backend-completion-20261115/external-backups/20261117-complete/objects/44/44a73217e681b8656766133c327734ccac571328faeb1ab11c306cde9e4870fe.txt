@@ -1,0 +1,20 @@
+{
+  "usage": [
+    {
+      "meter": "creative.static",
+      "used": "0",
+      "held": "50"
+    },
+    {
+      "meter": "storage.bytes",
+      "used": "0",
+      "held": "524288000"
+    }
+  ],
+  "counts": {
+    "jobs": 50,
+    "operations": 50,
+    "byte_holds": 50
+  },
+  "httpCalls": 0
+}
