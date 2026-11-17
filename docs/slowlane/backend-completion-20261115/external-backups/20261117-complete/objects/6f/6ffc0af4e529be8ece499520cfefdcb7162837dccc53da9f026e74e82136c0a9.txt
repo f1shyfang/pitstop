@@ -1,0 +1,28 @@
+from pathlib import Path
+import json,hashlib,gzip,re,shutil
+r=Path('/home/micha/dev/fastlane-backend-acceptance-20261115');b=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116');o=r/'docs/slowlane/backend-completion-20261115/verification/instagram-browser-main26';o.mkdir(exist_ok=True)
+sources=[b/'evidence'/('instagram-browser-main-'+f'{i:02}') for i in range(2,14)]+[b/'evidence/instagram-browser-main-14-diagnostic',b/'evidence/instagram-browser-main-15',b/'evidence/instagram-browser-harness-final-checks',b/'evidence/instagram-browser-harness-import-order',b/'evidence/browser-localhost-origin-repair',b/'evidence/instagram-browser-harness-main-adoption-01']
+entries=[]
+patterns=[re.compile(rb'sk_(?:live|test)_[A-Za-z0-9]{20,}'),re.compile(rb'eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'),re.compile(rb'X-Amz-Signature=[0-9a-fA-F]{64}')]
+for src in sources:
+ assert src.is_dir(),src
+ for f in sorted(src.rglob('*')):
+  if not f.is_file() or f.is_symlink():continue
+  rel=f.relative_to(src)
+  if any(x in rel.parts for x in ['__pycache__','node_modules']):continue
+  keep=f.suffix in ['.json','.jsonl','.log','.txt','.py','.cjs','.mjs','.ts']
+  if f.suffix=='.png':keep=src.name=='instagram-browser-main-15' or 'failed' in f.name.lower() or (src.name.endswith('14-diagnostic') and 'calendar-reloaded' in f.name)
+  if not keep:continue
+  assert not any(s in f.name for s in ['clerk-fixtures','storage-state','pending-multipart'])
+  raw=f.read_bytes()
+  if f.suffix!='.png':assert not any(p.search(raw) for p in patterns),f
+  target=o/src.name/rel;target.parent.mkdir(parents=True,exist_ok=True)
+  zipped=f.suffix!='.png' and len(raw)>100000
+  if zipped:target=Path(str(target)+'.gz');packed=gzip.compress(raw,mtime=0);assert gzip.decompress(packed)==raw
+  else:packed=raw
+  if target.exists():assert target.read_bytes()==packed,target
+  else:target.write_bytes(packed)
+  entries.append({'source':str(f.relative_to(b)),'archive':str(target.relative_to(o)),'rawSha256':hashlib.sha256(raw).hexdigest(),'archiveSha256':hashlib.sha256(packed).hexdigest(),'rawBytes':len(raw),'archiveBytes':len(packed),'gzip':zipped,'roundTripVerified':True})
+for name in ['browser-instagram-workflow.py','browser-instagram-diagnostic-workflow.py']:
+ f=b/name;raw=f.read_bytes();target=o/'runners'/name;target.parent.mkdir(exist_ok=True);target.write_bytes(raw);entries.append({'source':name,'archive':str(target.relative_to(o)),'rawSha256':hashlib.sha256(raw).hexdigest(),'archiveSha256':hashlib.sha256(raw).hexdigest(),'rawBytes':len(raw),'archiveBytes':len(raw),'gzip':False,'roundTripVerified':True})
+(o/'archive-map.json').write_text(json.dumps({'scope':'Raw text/JSON/ARIA for attempts02–15 and harness checks; final15 screenshots, failed screenshots where named, diagnostic14 Calendar only. Earlier01 remains in instagram-runtime-main. Media binaries, caches, owned pending state and intermediate non-failure screenshots omitted. All raw retained externally; no secret values matched scan.','entries':entries},indent=2)+'\n');print(json.dumps({'members':len(entries),'rawBytes':sum(x['rawBytes'] for x in entries),'archiveBytes':sum(x['archiveBytes'] for x in entries)}))

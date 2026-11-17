@@ -1,0 +1,24 @@
+{
+  "scope": "EXTERNAL first actual single original completion/capture/answer happy path only; no default or full context acceptance",
+  "native": {
+    "passed": 1,
+    "files": 1,
+    "skips": 0,
+    "durationSeconds": 3.71,
+    "testSeconds": 2.33,
+    "sourceInputs": 1333,
+    "allInputsUnchanged": true,
+    "publicCatalogLedgerSevenFieldsOIDExact": true,
+    "ownedNamespacesAbsent": true
+  },
+  "business": "Genuine requireActor/enrollment/mounted original planning.relay100hold\u2192actual preallocated attempt\u2192committed prepare+unique execute effects\u2192actual pinned-tokenizer loopback synthetic completion1\u2192native immutable original verifier+existing generic Billing capture1 used1/held0\u2192one receipt-bound real thread answer; replay busy/zero extra completion HTTP.",
+  "qualification": "Copied runner result scope incorrectly labels unregistered01\u201305; actual frozen fixture and source maps apply01\u201306. Raw result is preserved unchanged; this receipt corrects the label. No live model/profile acceptance, default dispatch/readiness, fullcontext/Dataset ACL, visible UI, unknown/cancel/late/100boundary claims.",
+  "checks": {
+    "typeDiagnostics": 0,
+    "externalModules": 17,
+    "log": "source/contracts/completion-typecheck-second.log",
+    "qualification": "Before assignment-expression\u2192statement lint fix; no semantic type change."
+  },
+  "remainingFinding": "Known response observation and financial settlement currently share one transaction. Happy path passes, but settlement lock failure can roll back known facts; split durable append from idempotent terminal application before terminal/recovery acceptance.",
+  "predecessor": "original-preparation-native-v1 a6c9cc70 preserved; preparation2 is not repeated/added to this one-case count."
+}

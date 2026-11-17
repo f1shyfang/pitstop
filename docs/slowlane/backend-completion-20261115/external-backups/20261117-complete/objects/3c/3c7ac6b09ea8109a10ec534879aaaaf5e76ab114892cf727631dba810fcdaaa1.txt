@@ -1,0 +1,27 @@
+{
+  "head": "bd30cb8138b03a87f3ac8783e3bc3e541233dd28",
+  "status": [
+    {
+      "status": " M",
+      "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/advertising-a1-negatives04-manifest.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/advertising-a1-negatives04.tar.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/planning-original-completion-native-v1-manifest.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/planning-original-completion-native-v1.tar.gz"
+    }
+  ],
+  "deletedPaths": [],
+  "committedHistoryBundle": "git-state/backend-worktree/committed-history.bundle"
+}

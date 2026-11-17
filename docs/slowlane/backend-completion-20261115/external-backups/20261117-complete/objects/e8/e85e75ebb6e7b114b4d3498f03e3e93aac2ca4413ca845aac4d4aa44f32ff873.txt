@@ -1,0 +1,6 @@
+{
+  "head": "bd30cb8138b03a87f3ac8783e3bc3e541233dd28",
+  "status": [],
+  "deletedPaths": [],
+  "committedHistoryBundle": "git-state/backend-worktree/committed-history.bundle"
+}

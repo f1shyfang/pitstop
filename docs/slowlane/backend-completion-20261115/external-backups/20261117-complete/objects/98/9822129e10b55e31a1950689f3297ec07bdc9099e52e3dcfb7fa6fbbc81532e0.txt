@@ -1,0 +1,55 @@
+-- EXTERNAL IN-PROGRESS. New Planning originals only; old paid/NULL rows retain
+-- their existing settlement behavior. Native original receipt, not delivery DTO.
+CREATE FUNCTION planning_pilot_relay_guard_line() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE o planning_pilot_relay_operations; r planning_pilot_relay_observations; decision text;
+BEGIN
+  SELECT * INTO o FROM planning_pilot_relay_operations WHERE workspace_id=NEW.workspace_id AND reservation_id=NEW.reservation_id;
+  IF o.id IS NULL THEN RETURN NEW; END IF;
+  IF OLD.producer_version>0 AND to_jsonb(NEW) IS DISTINCT FROM to_jsonb(OLD) THEN
+    RAISE EXCEPTION 'planning_pilot_original_settlement_final' USING ERRCODE='55000'; END IF;
+  SELECT * INTO r FROM planning_pilot_relay_observations WHERE workspace_id=o.workspace_id AND operation_id=o.id AND id::text=NEW.evidence_id;
+  IF r.id IS NULL THEN RAISE EXCEPTION 'planning_pilot_original_settlement_receipt_required' USING ERRCODE='23514'; END IF;
+  decision:=planning_pilot_relay_assert_terminal(o.workspace_id,o.id,r.id);
+  IF NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.reservation_id IS DISTINCT FROM OLD.reservation_id
+    OR NEW.meter IS DISTINCT FROM 'planning.relay' OR NEW.requested IS DISTINCT FROM 1::bigint OR NEW.approved_growth IS DISTINCT FROM 0::bigint
+    OR NEW.resource_id IS DISTINCT FROM o.id::text OR NEW.evidence_revision IS DISTINCT FROM r.id::text
+    OR NEW.producer_version IS DISTINCT FROM r.producer_version::bigint OR NEW.result_hash IS DISTINCT FROM r.observation_hash
+    OR NEW.held IS DISTINCT FROM 0::bigint OR (decision='capture' AND (NEW.committed<>1 OR NEW.released<>0))
+    OR (decision='release' AND (NEW.committed<>0 OR NEW.released<>1)) OR decision NOT IN ('capture','release') THEN
+    RAISE EXCEPTION 'planning_pilot_original_settlement_required' USING ERRCODE='23514'; END IF;
+  RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER planning_pilot_relay_line_guard BEFORE UPDATE ON billing_pilot_reservation_lines
+  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_line();
+--> statement-breakpoint
+CREATE FUNCTION planning_pilot_relay_guard_settlement() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE o planning_pilot_relay_operations; r planning_pilot_relay_observations; l billing_pilot_reservation_lines;
+  decision text; family_text text; expected_hash text;
+BEGIN
+  SELECT * INTO o FROM planning_pilot_relay_operations WHERE workspace_id=NEW.workspace_id AND reservation_id=NEW.reservation_id;
+  IF o.id IS NULL THEN RETURN NEW; END IF;
+  SELECT * INTO r FROM planning_pilot_relay_observations WHERE workspace_id=o.workspace_id AND operation_id=o.id AND id::text=NEW.evidence_revision;
+  SELECT * INTO l FROM billing_pilot_reservation_lines WHERE reservation_id=o.reservation_id AND meter='planning.relay';
+  IF r.id IS NULL OR l.reservation_id IS NULL THEN RAISE EXCEPTION 'planning_pilot_original_settlement_receipt_required' USING ERRCODE='23514'; END IF;
+  IF EXISTS(SELECT 1 FROM billing_pilot_settlement_evidence WHERE reservation_id=o.reservation_id) THEN
+    RAISE EXCEPTION 'planning_pilot_original_settlement_final' USING ERRCODE='23514'; END IF;
+  decision:=planning_pilot_relay_assert_terminal(o.workspace_id,o.id,r.id);
+  -- Fixed ASCII key order and native UUID/hash/positive-int scalars match the
+  -- existing one-line family algorithm. Actual JS/native vector proof pending.
+  -- This is NOT a general JSONB/JS serialization-equivalence assertion.
+  family_text:='[{"evidenceRevision":'||to_json(r.id::text)::text||',"meter":"planning.relay","producerVersion":'||r.producer_version::text
+    ||',"resultHash":'||to_json(r.observation_hash)::text||'}]';
+  expected_hash:=encode(digest(convert_to(family_text,'UTF8'),'sha256'),'hex');
+  IF NEW.producer IS DISTINCT FROM 'planning' OR NEW.producer_operation_id IS DISTINCT FROM o.id
+    OR NEW.outcome IS DISTINCT FROM decision OR decision NOT IN ('capture','release') OR NEW.result_hash IS DISTINCT FROM expected_hash
+    OR l.workspace_id IS DISTINCT FROM o.workspace_id OR l.requested<>1 OR l.approved_growth<>0 OR l.held<>0
+    OR l.producer_version IS DISTINCT FROM r.producer_version::bigint OR l.evidence_id IS DISTINCT FROM r.id::text
+    OR l.evidence_revision IS DISTINCT FROM r.id::text OR l.resource_id IS DISTINCT FROM o.id::text OR l.result_hash IS DISTINCT FROM r.observation_hash
+    OR (decision='capture' AND (l.committed<>1 OR l.released<>0)) OR (decision='release' AND (l.committed<>0 OR l.released<>1)) THEN
+    RAISE EXCEPTION 'planning_pilot_original_settlement_required' USING ERRCODE='23514'; END IF;
+  RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER planning_pilot_relay_settlement_guard BEFORE INSERT ON billing_pilot_settlement_evidence
+  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_settlement();

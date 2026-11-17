@@ -1,0 +1,10 @@
+{
+  "status": 409,
+  "body": {
+    "error": {
+      "code": "RECONCILIATION_PENDING",
+      "message": "Active fixed Pilot storage authority unavailable",
+      "requestId": "eadb8f6c-3337-49c2-b191-a15b617c93b2"
+    }
+  }
+}

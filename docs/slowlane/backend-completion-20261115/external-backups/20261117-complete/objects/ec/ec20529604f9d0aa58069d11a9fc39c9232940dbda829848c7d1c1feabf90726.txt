@@ -1,0 +1,29 @@
+diff --git a/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json b/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json
+index ceefc4c6..decfb9cb 100644
+--- a/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json
++++ b/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json
+@@ -117,6 +117,24 @@
+       "members": 66,
+       "bytes": 481414,
+       "roundTripVerified": true
++    },
++    {
++      "packet": "advertising-a1-negatives04",
++      "source": "proposals/advertising-pilot-implementation/checkpoints/a1-native-negatives-04",
++      "originalManifestSha256": "533257d6db36e41172c74ef77bdac68c729d8e4292e0c0ab0376fc060a1f8313",
++      "archiveSha256": "161acfa13acfea0f0a86cd27aae82bcb1b11eca2db6a5fd2e7f8f6cfa3e5917c",
++      "members": 52,
++      "bytes": 943919,
++      "roundTripVerified": true
++    },
++    {
++      "packet": "planning-original-completion-native-v1",
++      "source": "proposals/planning-pilot-implementation/revisions/original-completion-native-v1",
++      "originalManifestSha256": "e3bcabb623473b194201598362f197e5f06385f4e0ef2654136d8a6e1780d03d",
++      "archiveSha256": "b1a4f25efaf9f8ae2d6aeb88b38ca88ac22e65113f37c746cb11b715bd895679",
++      "members": 46,
++      "bytes": 212166,
++      "roundTripVerified": true
+     }
+   ]
+ }
