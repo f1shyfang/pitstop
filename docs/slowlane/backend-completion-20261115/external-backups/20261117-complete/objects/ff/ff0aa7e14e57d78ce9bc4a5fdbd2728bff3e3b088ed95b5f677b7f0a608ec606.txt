@@ -1,0 +1,47 @@
+diff --git a/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json b/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json
+index 57edf2bb..7a052a4e 100644
+--- a/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json
++++ b/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json
+@@ -54,6 +54,42 @@
+       "members": 14,
+       "bytes": 21518,
+       "roundTripVerified": true
++    },
++    {
++      "packet": "creative-terminal-negatives01",
++      "source": "proposals/free-pilot-creative-implementation/revisions/terminal-negatives-01",
++      "originalManifestSha256": "b8fd7775c5824b2d9891e75da79b334ba2c005e4e7bb18f7f7616256a28250c0",
++      "archiveSha256": "48eb59e1c5537afbde2aeaceb5a475c2c83b143abdbdbbd1923c5652d624966e",
++      "members": 338,
++      "bytes": 942000,
++      "roundTripVerified": true
++    },
++    {
++      "packet": "creative-terminal-proof01",
++      "source": "proposals/free-pilot-creative-implementation/revisions/terminal-proof-01",
++      "originalManifestSha256": "ff18442a5c0b55a4bd0ef5db701d474c0aa21bcf6637a3b8fcfe5a1fa7a508b5",
++      "archiveSha256": "b8fc9e030669364c44e0661d661564f3f9115a3387e87ebe5098554a058b0884",
++      "members": 321,
++      "bytes": 929601,
++      "roundTripVerified": true
++    },
++    {
++      "packet": "planning-prepared-execution-v1",
++      "source": "proposals/planning-pilot-implementation/revisions/prepared-execution-component-v1",
++      "originalManifestSha256": "6ccc167cfd3d836c6cdbb074867b414688476280422d96fe597201e820f61cd8",
++      "archiveSha256": "39ac2e575a016c0b1a816ebfe39f114c6bdb89eb552cda8f5bbb85bd18bf69f3",
++      "members": 34,
++      "bytes": 60399,
++      "roundTripVerified": true
++    },
++    {
++      "packet": "planning-permanent-rejection-v1",
++      "source": "proposals/planning-pilot-implementation/revisions/permanent-rejection-component-v1",
++      "originalManifestSha256": "70b91ffe55ee93100aa8bf9e3ae81261e74e564ebd62ae97db47bca201bedac4",
++      "archiveSha256": "4c5d7857e335e01e89ee829e5ebb8939b54b445e8a0129ac915e98e34d9d7db4",
++      "members": 34,
++      "bytes": 66428,
++      "roundTripVerified": true
+     }
+   ]
+ }

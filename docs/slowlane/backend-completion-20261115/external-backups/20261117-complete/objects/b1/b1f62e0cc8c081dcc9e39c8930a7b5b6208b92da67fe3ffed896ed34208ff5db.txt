@@ -1,0 +1,6 @@
+{
+  "beforeSHA": "588d27c585dd92edffb84437c246f234038b456e7f2b334dd2494774804cd352",
+  "afterSHA": "588d27c585dd92edffb84437c246f234038b456e7f2b334dd2494774804cd352",
+  "byteExactBusinessCallback": true,
+  "qualification": "Only outer actual-command timing/lifecycle capture and handler error observer changed; original race/replay/finite assertions and120s aggregate timeout remain exact."
+}

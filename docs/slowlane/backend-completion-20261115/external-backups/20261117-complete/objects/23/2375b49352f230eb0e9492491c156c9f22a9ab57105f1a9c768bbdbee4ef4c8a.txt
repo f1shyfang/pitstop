@@ -1,0 +1,16 @@
+{
+  "qualification": "Readonly observer during active owned test; no locks/source/time/guard changes, no raw query text. Initial observer representation inettext/32 mismatch failed before any namespace read; uses actual host(inet_server_addr()) consistent existing fixture.",
+  "identity": {
+    "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data",
+    "version": "170012",
+    "database": "test_backend_publishing25_20261116",
+    "role": "micha",
+    "address": "127.0.0.1",
+    "port": 55493,
+    "oid": "561039"
+  },
+  "namespace": "research_foundation_8330704d9a5247a08c22943d4d2e0844",
+  "exists": [],
+  "counts": [],
+  "waits": []
+}

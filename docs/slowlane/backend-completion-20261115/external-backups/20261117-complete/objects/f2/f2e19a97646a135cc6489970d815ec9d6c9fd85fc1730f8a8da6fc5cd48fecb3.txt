@@ -1,0 +1,17 @@
+{
+  "sourceCommit": "1d90b7240ba3d7cae454956fcc12b9d30a212247",
+  "sourceCount": 1417,
+  "checks": {
+    "launch": 0,
+    "drive": 0,
+    "cleanup": 0
+  },
+  "ownedCopyInstrumentation": {
+    "scope": "DIAGNOSTIC ONLY: owned copied identityRoute console payload adds bounded error name/code/constraint/function/frames. No message/SQL/detail/parameters/tokens or response/control-flow changes. Not a clean byte-identical-source browser acceptance run.",
+    "path": "apps/web/src/lib/api/route.ts",
+    "originalSha256": "ad1c2acc632458c15ee0f458c1ad31f197bbe8fff540a0e2e45eee0dc335e4e3",
+    "observedSha256": "258e52e866fd86cf48dc878ac3a3eb12f12c53b6a2ac570e1b87d1965b2fe1f4"
+  },
+  "runtimeInputsUnchanged": true,
+  "cleaned": true
+}

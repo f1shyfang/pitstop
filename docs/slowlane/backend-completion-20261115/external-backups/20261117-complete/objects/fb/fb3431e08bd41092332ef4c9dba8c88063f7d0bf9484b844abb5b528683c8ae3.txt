@@ -1,0 +1,31 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-runtime.ts:103:19 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    101 │                 WHERE j.workspace_id=${current.workspaceId}::uuid AND j.id=${input.jobId}::uuid AND q.id=${input.quoteId}::uuid FOR UPDATE OF j,q`);
+    102 │                 if (
+  > 103 │                   !job ||
+        │                   ^^^^^^^
+  > 104 │                   job.valid !== true ||
+        │                   ^^^^^^^^^^^^^^^^^^
+    105 │                   job.pilot_action_operation_id !== null ||
+    106 │                   job.actor_id !== current.actor.userId ||
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    101 101 │                   WHERE j.workspace_id=${current.workspaceId}::uuid AND j.id=${input.jobId}::uuid AND q.id=${input.quoteId}::uuid FOR UPDATE OF j,q`);
+    102 102 │                   if (
+    103     │ - ··················!job·||
+    104     │ - ··················job.valid·!==·true·||
+        103 │ + ··················job?.valid·!==·true·||
+    105 104 │                     job.pilot_action_operation_id !== null ||
+    106 105 │                     job.actor_id !== current.actor.userId ||
+  
+
+Skipped 2 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 1 file in 11ms. Fixed 1 file.
+Found 1 warning.

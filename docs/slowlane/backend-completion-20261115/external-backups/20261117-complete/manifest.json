@@ -3,8 +3,8 @@
   "status": "SOURCE_AND_EVIDENCE_BACKUP_NOT_IMPLEMENTATION_ACCEPTANCE",
   "baseCommit": "a7393d6551afea0a81ac4e2d0fc6310c7c865d40",
   "branch": "MichaelF/external-backup-20261117-c395c135",
-  "capturePass": 41,
-  "capturedAtUtc": "2026-11-17T05:07:11.178274+00:00",
+  "capturePass": 42,
+  "capturedAtUtc": "2026-11-17T05:12:17.982189+00:00",
   "sourceRoots": {
     "acceptance-cache": "/home/micha/.cache/slowlane-backend-acceptance-20261116",
     "review-cache": "/home/micha/.cache/slowlane-review-20261116",
@@ -25,14 +25,14 @@
     "harness-worktree": "/home/micha/dev/fastlane-verify-harness-20261115"
   },
   "summary": {
-    "currentFiles": 14981,
-    "sourceBytes": 931053526,
-    "snapshot-blob": 5546,
-    "existing-tracked-blob": 9435,
+    "currentFiles": 15123,
+    "sourceBytes": 940308755,
+    "snapshot-blob": 5683,
+    "existing-tracked-blob": 9440,
     "sanitizedFiles": 4
   },
-  "newUniqueBlobs": 3610,
-  "newUniqueBlobBytes": 522762173,
+  "newUniqueBlobs": 3730,
+  "newUniqueBlobBytes": 530888821,
   "records": [
     {
       "sourceRoot": "acceptance-cache",
@@ -1062,9 +1062,26 @@
           "kind": "file",
           "mtimeNs": 1794891591014816114,
           "stableRead": true
+        },
+        {
+          "sha256": "a09b2fc58b587382f46fbe6df7f305ebbc2cbcb4b498a3df0b975f8784639b09",
+          "bytes": 19006,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a0/a09b2fc58b587382f46fbe6df7f305ebbc2cbcb4b498a3df0b975f8784639b09.txt",
+            "gitBlob": "7376aef7c890855bb6fa6738ff4b3770643426bf",
+            "sha256": "a09b2fc58b587382f46fbe6df7f305ebbc2cbcb4b498a3df0b975f8784639b09",
+            "bytes": 19006
+          },
+          "capturedAtUtc": "2026-11-17T05:11:56.504112+00:00",
+          "redactions": [],
+          "mode": 384,
+          "kind": "file",
+          "mtimeNs": 1794892224522160157,
+          "stableRead": true
         }
       ],
-      "currentSha256": "6566e9bdd6a90783e1b337a6f105c109b3181cd4a0b7771838f3ec33d65e83d5",
+      "currentSha256": "a09b2fc58b587382f46fbe6df7f305ebbc2cbcb4b498a3df0b975f8784639b09",
       "currentMode": 384,
       "presentInLatestCapture": true
     },
@@ -144051,9 +144068,24 @@
           "redactions": [],
           "mode": 420,
           "kind": "file"
+        },
+        {
+          "sha256": "ff0aa7e14e57d78ce9bc4a5fdbd2728bff3e3b088ed95b5f677b7f0a608ec606",
+          "bytes": 2333,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ff/ff0aa7e14e57d78ce9bc4a5fdbd2728bff3e3b088ed95b5f677b7f0a608ec606.txt",
+            "gitBlob": "dc9ec30d377b7bea74e9391d488a2f4050e26592",
+            "sha256": "ff0aa7e14e57d78ce9bc4a5fdbd2728bff3e3b088ed95b5f677b7f0a608ec606",
+            "bytes": 2333
+          },
+          "capturedAtUtc": "2026-11-17T05:12:16.377465+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file"
         }
       ],
-      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentSha256": "ff0aa7e14e57d78ce9bc4a5fdbd2728bff3e3b088ed95b5f677b7f0a608ec606",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -144240,9 +144272,24 @@
           "redactions": [],
           "mode": 420,
           "kind": "file"
+        },
+        {
+          "sha256": "72841fe07474861b3471f3e3b943fec74bdde3f0c93bb21fdf00d435379f42bd",
+          "bytes": 4897,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/72/72841fe07474861b3471f3e3b943fec74bdde3f0c93bb21fdf00d435379f42bd.txt",
+            "gitBlob": "ea13aa0ccdd282bd74067713d712ffdc5246a3eb",
+            "sha256": "72841fe07474861b3471f3e3b943fec74bdde3f0c93bb21fdf00d435379f42bd",
+            "bytes": 4897
+          },
+          "capturedAtUtc": "2026-11-17T05:12:16.381095+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file"
         }
       ],
-      "currentSha256": "f8f20c56af19b9f127c7741f0169404d9365cd3b85f3670b19363e1c087ba729",
+      "currentSha256": "72841fe07474861b3471f3e3b943fec74bdde3f0c93bb21fdf00d435379f42bd",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -169167,9 +169214,26 @@
           "kind": "file",
           "mtimeNs": 1794885801640468711,
           "stableRead": true
+        },
+        {
+          "sha256": "2c20923e9ac9cce51e0d6ac12ecb63a5a3aaad7dbd01f73d0f03e38125111a67",
+          "bytes": 8924,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/2c/2c20923e9ac9cce51e0d6ac12ecb63a5a3aaad7dbd01f73d0f03e38125111a67.txt",
+            "gitBlob": "39940300809c65eb2626ae72bb169c8e4353adaa",
+            "sha256": "2c20923e9ac9cce51e0d6ac12ecb63a5a3aaad7dbd01f73d0f03e38125111a67",
+            "bytes": 8924
+          },
+          "capturedAtUtc": "2026-11-17T05:12:13.345528+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892256794017539,
+          "stableRead": true
         }
       ],
-      "currentSha256": "fff3d0817f8f91329b74f96d676b51199903a91a8cefa47751ac6737a893058b",
+      "currentSha256": "2c20923e9ac9cce51e0d6ac12ecb63a5a3aaad7dbd01f73d0f03e38125111a67",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -258038,9 +258102,26 @@
           "kind": "file",
           "mtimeNs": 1794889544527152827,
           "stableRead": true
+        },
+        {
+          "sha256": "49a1689d3abd0857fca3564a887a410bb3100c2d17fa06dbf70ecb22ec32ec24",
+          "bytes": 4281,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/49/49a1689d3abd0857fca3564a887a410bb3100c2d17fa06dbf70ecb22ec32ec24.txt",
+            "gitBlob": "7a052a4e1e41fd5a9393075f72e20ac154df0c8c",
+            "sha256": "49a1689d3abd0857fca3564a887a410bb3100c2d17fa06dbf70ecb22ec32ec24",
+            "bytes": 4281
+          },
+          "capturedAtUtc": "2026-11-17T05:12:15.713159+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892319926931071,
+          "stableRead": true
         }
       ],
-      "currentSha256": "2987f48e001bc841dee28a346036a3ddf1036bec287ba4ceb76076c4d5f2f171",
+      "currentSha256": "49a1689d3abd0857fca3564a887a410bb3100c2d17fa06dbf70ecb22ec32ec24",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -307602,9 +307683,26 @@
           "kind": "file",
           "mtimeNs": 1794889417041096497,
           "stableRead": true
+        },
+        {
+          "sha256": "5874b0cb8c0dc86ca3f2f226ad7dfcb87858f90b516d457a3457ff934938a986",
+          "bytes": 13704,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/58/5874b0cb8c0dc86ca3f2f226ad7dfcb87858f90b516d457a3457ff934938a986.txt",
+            "gitBlob": "19a5b83bbf25a73bb90286edc2ab2d28d10f0149",
+            "sha256": "5874b0cb8c0dc86ca3f2f226ad7dfcb87858f90b516d457a3457ff934938a986",
+            "bytes": 13704
+          },
+          "capturedAtUtc": "2026-11-17T05:12:08.196327+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892139237001019,
+          "stableRead": true
         }
       ],
-      "currentSha256": "3b35897b265c60163fae9bfe3d1150fef7d4889320b919fff3f56a56d967b655",
+      "currentSha256": "5874b0cb8c0dc86ca3f2f226ad7dfcb87858f90b516d457a3457ff934938a986",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -390506,9 +390604,26 @@
           "kind": "file",
           "mtimeNs": 1794891806936358750,
           "stableRead": true
+        },
+        {
+          "sha256": "a30f120e65f7468f70adf34cd65ad2112fe7e92aff0df450268aa4328fd05b2a",
+          "bytes": 17575,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a3/a30f120e65f7468f70adf34cd65ad2112fe7e92aff0df450268aa4328fd05b2a.txt",
+            "gitBlob": "9d8df26b42d2cbf8bff2cba1cf9ee15e98c6e0ba",
+            "sha256": "a30f120e65f7468f70adf34cd65ad2112fe7e92aff0df450268aa4328fd05b2a",
+            "bytes": 17575
+          },
+          "capturedAtUtc": "2026-11-17T05:12:11.607237+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892236412317568,
+          "stableRead": true
         }
       ],
-      "currentSha256": "c98ab5e375e469a3aba05264a21ac15762792be5b872db0f2428db45d6a25a2d",
+      "currentSha256": "a30f120e65f7468f70adf34cd65ad2112fe7e92aff0df450268aa4328fd05b2a",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -390636,9 +390751,26 @@
           "kind": "file",
           "mtimeNs": 1794892017975911556,
           "stableRead": true
+        },
+        {
+          "sha256": "479fc4f46f6f196350d7e8d0d1e396c8b5e4e24dda32527e215e39e3254b28f8",
+          "bytes": 13614,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/47/479fc4f46f6f196350d7e8d0d1e396c8b5e4e24dda32527e215e39e3254b28f8.txt",
+            "gitBlob": "23b107bce9314e38cf9bd534475fb2a514fcacee",
+            "sha256": "479fc4f46f6f196350d7e8d0d1e396c8b5e4e24dda32527e215e39e3254b28f8",
+            "bytes": 13614
+          },
+          "capturedAtUtc": "2026-11-17T05:12:08.224002+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892139236414548,
+          "stableRead": true
         }
       ],
-      "currentSha256": "5b60619d00b5eba80b9ee31a3a189687137c0ac36cf0bf70425c8de75c72d160",
+      "currentSha256": "479fc4f46f6f196350d7e8d0d1e396c8b5e4e24dda32527e215e39e3254b28f8",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -390766,9 +390898,26 @@
           "kind": "file",
           "mtimeNs": 1794891923088422516,
           "stableRead": true
+        },
+        {
+          "sha256": "35e146851aa72c2b90f4a4ccff8c80915b8d991b0dacc4d59f128904c1e567f7",
+          "bytes": 9957,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/35/35e146851aa72c2b90f4a4ccff8c80915b8d991b0dacc4d59f128904c1e567f7.txt",
+            "gitBlob": "3094e9b5a018913e2360f525a335649b8842e93a",
+            "sha256": "35e146851aa72c2b90f4a4ccff8c80915b8d991b0dacc4d59f128904c1e567f7",
+            "bytes": 9957
+          },
+          "capturedAtUtc": "2026-11-17T05:12:13.366721+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892069237811770,
+          "stableRead": true
         }
       ],
-      "currentSha256": "8a13b0ec6ed5f575edcd46d8b51d0b42da91548950407e770fe7df3f4ae03f50",
+      "currentSha256": "35e146851aa72c2b90f4a4ccff8c80915b8d991b0dacc4d59f128904c1e567f7",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -394045,6 +394194,3698 @@
         }
       ],
       "currentSha256": "787d698f7f171f97c8c367d2bad950ff92252b8eee1f6721cf01b6e288a2cdb4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/workspace-selection-both-entries.aria.txt",
+      "versions": [
+        {
+          "sha256": "86c5587061935b2dd01f17e0c60d0c59e12c65c3ed974843a1dcbac45036cddc",
+          "bytes": 1763,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/86/86c5587061935b2dd01f17e0c60d0c59e12c65c3ed974843a1dcbac45036cddc.txt",
+            "gitBlob": "6e102f2778daca7ec01fff13852b452102e9f782",
+            "sha256": "86c5587061935b2dd01f17e0c60d0c59e12c65c3ed974843a1dcbac45036cddc",
+            "bytes": 1763
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.681526+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892182005953561,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "86c5587061935b2dd01f17e0c60d0c59e12c65c3ed974843a1dcbac45036cddc",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/authenticated-network.json",
+      "versions": [
+        {
+          "sha256": "0a1d497e8978f76acb97dee9230610de5198d3ab363212bfa2771b45eeb82948",
+          "bytes": 34786,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/0a/0a1d497e8978f76acb97dee9230610de5198d3ab363212bfa2771b45eeb82948.txt",
+            "gitBlob": "30ba5e79ead62d35a7fc872e5938237d29bd356a",
+            "sha256": "0a1d497e8978f76acb97dee9230610de5198d3ab363212bfa2771b45eeb82948",
+            "bytes": 34786
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.685489+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892304236831374,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "0a1d497e8978f76acb97dee9230610de5198d3ab363212bfa2771b45eeb82948",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/planning-approval-availability.png",
+      "versions": [
+        {
+          "sha256": "9a26932fa9ccdc3ee802322bc2d4dd44450a085daaeb2a66bb1bcb434f690c1e",
+          "bytes": 99503,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/9a/9a26932fa9ccdc3ee802322bc2d4dd44450a085daaeb2a66bb1bcb434f690c1e.bin",
+            "gitBlob": "7c1da98c46682d308278a5c06c0433f1bbe5810b",
+            "sha256": "9a26932fa9ccdc3ee802322bc2d4dd44450a085daaeb2a66bb1bcb434f690c1e",
+            "bytes": 99503
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.685878+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892263454685948,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9a26932fa9ccdc3ee802322bc2d4dd44450a085daaeb2a66bb1bcb434f690c1e",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/workspaces-renamed.json",
+      "versions": [
+        {
+          "sha256": "2be1f577b1346bf6e16ad22d2fe8eb8f357fc96ba1024a5d14d34e4727720b6f",
+          "bytes": 208,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/2b/2be1f577b1346bf6e16ad22d2fe8eb8f357fc96ba1024a5d14d34e4727720b6f.txt",
+            "gitBlob": "bb036f0ce9ca2eed32d270a553ebd0bc69bc681a",
+            "sha256": "2be1f577b1346bf6e16ad22d2fe8eb8f357fc96ba1024a5d14d34e4727720b6f",
+            "bytes": 208
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.688671+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892177692663219,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "2be1f577b1346bf6e16ad22d2fe8eb8f357fc96ba1024a5d14d34e4727720b6f",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/controlled-r2-objects.json",
+      "versions": [
+        {
+          "sha256": "b9ea5f1b37cc95f749f55d032ef184b2767d2907d68c344c2e802b16daa3d6fb",
+          "bytes": 1329,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/b9/b9ea5f1b37cc95f749f55d032ef184b2767d2907d68c344c2e802b16daa3d6fb.txt",
+            "gitBlob": "22f28ada10dd790df7536fd6ce835e3c9089f1d8",
+            "sha256": "b9ea5f1b37cc95f749f55d032ef184b2767d2907d68c344c2e802b16daa3d6fb",
+            "bytes": 1329
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.691883+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892304464714230,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "b9ea5f1b37cc95f749f55d032ef184b2767d2907d68c344c2e802b16daa3d6fb",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/controlled-r2-browser-transports.json",
+      "versions": [
+        {
+          "sha256": "10e794fd5325a4e1073ade6bd7b89c245a3fcbae8b8511cbe81a4af00bbb9c90",
+          "bytes": 754,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/10/10e794fd5325a4e1073ade6bd7b89c245a3fcbae8b8511cbe81a4af00bbb9c90.txt",
+            "gitBlob": "d307eee40a85e4381aa65cbb25a74bf26439a913",
+            "sha256": "10e794fd5325a4e1073ade6bd7b89c245a3fcbae8b8511cbe81a4af00bbb9c90",
+            "bytes": 754
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.695410+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892304236831374,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "10e794fd5325a4e1073ade6bd7b89c245a3fcbae8b8511cbe81a4af00bbb9c90",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/controlled-r2-browser-redirects.json",
+      "versions": [
+        {
+          "sha256": "f0c435672a64dad2f879c0230f7a7577a39fc76139fe6bf01ae041083a8dc712",
+          "bytes": 1584,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f0/f0c435672a64dad2f879c0230f7a7577a39fc76139fe6bf01ae041083a8dc712.txt",
+            "gitBlob": "91ef8fe21ab8754f0197a1df01dafa49aec5e84a",
+            "sha256": "f0c435672a64dad2f879c0230f7a7577a39fc76139fe6bf01ae041083a8dc712",
+            "bytes": 1584
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.698756+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892304236831374,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "f0c435672a64dad2f879c0230f7a7577a39fc76139fe6bf01ae041083a8dc712",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/controlled-meta-events.jsonl",
+      "versions": [
+        {
+          "sha256": "1e2806d47642033bb78b98ca65eea290a4c608b0e26bdca4b42eed6f178eae00",
+          "bytes": 1288,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/1e/1e2806d47642033bb78b98ca65eea290a4c608b0e26bdca4b42eed6f178eae00.txt",
+            "gitBlob": "bce56479472c42d00bb60d97905ff1aeb9121157",
+            "sha256": "1e2806d47642033bb78b98ca65eea290a4c608b0e26bdca4b42eed6f178eae00",
+            "bytes": 1288
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.698968+00:00",
+          "redactions": [],
+          "mode": 384,
+          "kind": "file",
+          "mtimeNs": 1794892296315920651,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "1e2806d47642033bb78b98ca65eea290a4c608b0e26bdca4b42eed6f178eae00",
+      "currentMode": 384,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/auth-bootstrap.png",
+      "versions": [
+        {
+          "sha256": "126ff15a7ba961dd4f501fdc872a874e5d738c130fc9daaafac2f1d88980fb25",
+          "bytes": 131316,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/12/126ff15a7ba961dd4f501fdc872a874e5d738c130fc9daaafac2f1d88980fb25.bin",
+            "gitBlob": "5f60284afa0720f839ac396d4fc5dc95f6b92361",
+            "sha256": "126ff15a7ba961dd4f501fdc872a874e5d738c130fc9daaafac2f1d88980fb25",
+            "bytes": 131316
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.708816+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892172858001437,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "126ff15a7ba961dd4f501fdc872a874e5d738c130fc9daaafac2f1d88980fb25",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-compatible-copy-selected.aria.txt",
+      "versions": [
+        {
+          "sha256": "8cac8318e6c503d2894c079ccf830b83fb9ff98361475f3286bba74261203950",
+          "bytes": 5705,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/8c/8cac8318e6c503d2894c079ccf830b83fb9ff98361475f3286bba74261203950.txt",
+            "gitBlob": "5eb2d2df50d206586d6a030d2152b4c7d0dbbe87",
+            "sha256": "8cac8318e6c503d2894c079ccf830b83fb9ff98361475f3286bba74261203950",
+            "bytes": 5705
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.712569+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892293879308981,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "8cac8318e6c503d2894c079ccf830b83fb9ff98361475f3286bba74261203950",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/library-found.aria.txt",
+      "versions": [
+        {
+          "sha256": "681e2304f2f8f68fbf7348d80ded04af9073bd1b41b66c716881da09f71be77c",
+          "bytes": 2529,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/68/681e2304f2f8f68fbf7348d80ded04af9073bd1b41b66c716881da09f71be77c.txt",
+            "gitBlob": "abd0a38eb3da4a43af63bb6099c3d10547e50367",
+            "sha256": "681e2304f2f8f68fbf7348d80ded04af9073bd1b41b66c716881da09f71be77c",
+            "bytes": 2529
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.716082+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892219408463905,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "681e2304f2f8f68fbf7348d80ded04af9073bd1b41b66c716881da09f71be77c",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/owned-copy-error-observer.json",
+      "versions": [
+        {
+          "sha256": "ffafbdfe4a5b64afe191e12182e3aa429806f9ed91394a718a49d40dc8871c57",
+          "bytes": 485,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ff/ffafbdfe4a5b64afe191e12182e3aa429806f9ed91394a718a49d40dc8871c57.txt",
+            "gitBlob": "2595a8abf62deceb2e204672a37b590f3ca8baa5",
+            "sha256": "ffafbdfe4a5b64afe191e12182e3aa429806f9ed91394a718a49d40dc8871c57",
+            "bytes": 485
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.719405+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892151200614978,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "ffafbdfe4a5b64afe191e12182e3aa429806f9ed91394a718a49d40dc8871c57",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/bootstrap-selected.json",
+      "versions": [
+        {
+          "sha256": "39c4fd9655d77ca21b76ac31fbd5a33d61ebafbab0225b7cb9098287122f04d5",
+          "bytes": 374,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/39/39c4fd9655d77ca21b76ac31fbd5a33d61ebafbab0225b7cb9098287122f04d5.txt",
+            "gitBlob": "2cb8907e7bd7527d10d0e2dc35958935190a89a5",
+            "sha256": "39c4fd9655d77ca21b76ac31fbd5a33d61ebafbab0225b7cb9098287122f04d5",
+            "bytes": 374
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.722168+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892181936184230,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "39c4fd9655d77ca21b76ac31fbd5a33d61ebafbab0225b7cb9098287122f04d5",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/planning-connected-account-selected.png",
+      "versions": [
+        {
+          "sha256": "14db1a88c5ed7f475434f12e6ce4be72eb1595f33cd2ecf43ee0fcf2874e3218",
+          "bytes": 158261,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/14/14db1a88c5ed7f475434f12e6ce4be72eb1595f33cd2ecf43ee0fcf2874e3218.bin",
+            "gitBlob": "feac89a343129701a839f553a8d8f3d5c0db084d",
+            "sha256": "14db1a88c5ed7f475434f12e6ce4be72eb1595f33cd2ecf43ee0fcf2874e3218",
+            "bytes": 158261
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.729456+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892254360740472,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "14db1a88c5ed7f475434f12e6ce4be72eb1595f33cd2ecf43ee0fcf2874e3218",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/runtime-source-after.json",
+      "versions": [
+        {
+          "sha256": "41bcbe0406d66ed39fe49e4ba72cef492b7486a7938b2de9d6b5035bf61df366",
+          "bytes": 339319,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/41/41bcbe0406d66ed39fe49e4ba72cef492b7486a7938b2de9d6b5035bf61df366.txt",
+            "gitBlob": "e3f233a7a6115e5f20a7ba907db8465caeda752d",
+            "sha256": "41bcbe0406d66ed39fe49e4ba72cef492b7486a7938b2de9d6b5035bf61df366",
+            "bytes": 339319
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.742811+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892304463264930,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "41bcbe0406d66ed39fe49e4ba72cef492b7486a7938b2de9d6b5035bf61df366",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/draft-reopened.png",
+      "versions": [
+        {
+          "sha256": "56e7ba9b932c4909b7fed08071ad51af9f47d2d255b690098aee5e2bc347e4e3",
+          "bytes": 190217,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/56/56e7ba9b932c4909b7fed08071ad51af9f47d2d255b690098aee5e2bc347e4e3.bin",
+            "gitBlob": "535947b32006af4f69cb9cf1edf03121fa76f4f8",
+            "sha256": "56e7ba9b932c4909b7fed08071ad51af9f47d2d255b690098aee5e2bc347e4e3",
+            "bytes": 190217
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.751190+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892221251217613,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "56e7ba9b932c4909b7fed08071ad51af9f47d2d255b690098aee5e2bc347e4e3",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/workspace-create-before.png",
+      "versions": [
+        {
+          "sha256": "d176834105ba382a1cef0d314837bb017d0ae4e25e9065cd938d4aa5a3815405",
+          "bytes": 155900,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/d1/d176834105ba382a1cef0d314837bb017d0ae4e25e9065cd938d4aa5a3815405.bin",
+            "gitBlob": "eab3a9c32754a20bd3a791d4873a040a7878c758",
+            "sha256": "d176834105ba382a1cef0d314837bb017d0ae4e25e9065cd938d4aa5a3815405",
+            "bytes": 155900
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.759255+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892173169897389,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "d176834105ba382a1cef0d314837bb017d0ae4e25e9065cd938d4aa5a3815405",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/library-found.png",
+      "versions": [
+        {
+          "sha256": "82f19efeec868f688ee8bf5a9bd192eedd239dbdd0e3ec19b7444d61a5641573",
+          "bytes": 174291,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/82/82f19efeec868f688ee8bf5a9bd192eedd239dbdd0e3ec19b7444d61a5641573.bin",
+            "gitBlob": "35f07d36f3dcaa0c9a40f65818d3fe216b4b2443",
+            "sha256": "82f19efeec868f688ee8bf5a9bd192eedd239dbdd0e3ec19b7444d61a5641573",
+            "bytes": 174291
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.767481+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892219396151085,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "82f19efeec868f688ee8bf5a9bd192eedd239dbdd0e3ec19b7444d61a5641573",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/planning-connected-account-selected.aria.txt",
+      "versions": [
+        {
+          "sha256": "85c0c06aa2593bee8804be768a975504b722493cc2eb3697e5017d4b5ca169c8",
+          "bytes": 1793,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/85/85c0c06aa2593bee8804be768a975504b722493cc2eb3697e5017d4b5ca169c8.txt",
+            "gitBlob": "eff0a2c81369e8f2cfac2f7e650d73e63e9a289e",
+            "sha256": "85c0c06aa2593bee8804be768a975504b722493cc2eb3697e5017d4b5ca169c8",
+            "bytes": 1793
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.770518+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892254373050474,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "85c0c06aa2593bee8804be768a975504b722493cc2eb3697e5017d4b5ca169c8",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/incomplete-draft-reloaded.aria.txt",
+      "versions": [
+        {
+          "sha256": "f9a537cb06af298087ecabf3f40d5e0d77c06b880cd32304469204ace0413a96",
+          "bytes": 3122,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f9/f9a537cb06af298087ecabf3f40d5e0d77c06b880cd32304469204ace0413a96.txt",
+            "gitBlob": "3aeebaaa1dd04666565939147c85b91c1b0183b9",
+            "sha256": "f9a537cb06af298087ecabf3f40d5e0d77c06b880cd32304469204ace0413a96",
+            "bytes": 3122
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.773279+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892268326739017,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "f9a537cb06af298087ecabf3f40d5e0d77c06b880cd32304469204ace0413a96",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/runtime-source-copy.json",
+      "versions": [
+        {
+          "sha256": "41bcbe0406d66ed39fe49e4ba72cef492b7486a7938b2de9d6b5035bf61df366",
+          "bytes": 339319,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/41/41bcbe0406d66ed39fe49e4ba72cef492b7486a7938b2de9d6b5035bf61df366.txt",
+            "gitBlob": "e3f233a7a6115e5f20a7ba907db8465caeda752d",
+            "sha256": "41bcbe0406d66ed39fe49e4ba72cef492b7486a7938b2de9d6b5035bf61df366",
+            "bytes": 339319
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.779555+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892151318146780,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "41bcbe0406d66ed39fe49e4ba72cef492b7486a7938b2de9d6b5035bf61df366",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-copy-approval-response.json",
+      "versions": [
+        {
+          "sha256": "eb6e3704149458692a6be675383edc27e47a5c10492e4b7b704bfb9758a0ab94",
+          "bytes": 557,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/eb/eb6e3704149458692a6be675383edc27e47a5c10492e4b7b704bfb9758a0ab94.txt",
+            "gitBlob": "9554d1b19ce5c12f66b07e83395269585a38cb53",
+            "sha256": "eb6e3704149458692a6be675383edc27e47a5c10492e4b7b704bfb9758a0ab94",
+            "bytes": 557
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.783325+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892293197222071,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "eb6e3704149458692a6be675383edc27e47a5c10492e4b7b704bfb9758a0ab94",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/incomplete-draft-reloaded.png",
+      "versions": [
+        {
+          "sha256": "438fafaec26f6577182e7672ac48250a3eba67ce70e9daa37ef1faa6eb9647c8",
+          "bytes": 220185,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/43/438fafaec26f6577182e7672ac48250a3eba67ce70e9daa37ef1faa6eb9647c8.bin",
+            "gitBlob": "fc75cb4b2b2ec61cb185861d655fbe217cb22695",
+            "sha256": "438fafaec26f6577182e7672ac48250a3eba67ce70e9daa37ef1faa6eb9647c8",
+            "bytes": 220185
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.791578+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892268318529141,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "438fafaec26f6577182e7672ac48250a3eba67ce70e9daa37ef1faa6eb9647c8",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-owner-ui-connection.json",
+      "versions": [
+        {
+          "sha256": "f9bb3754212b655ccce4730f74432b55c8097d1b04c9d5de96ca509dedbe70f3",
+          "bytes": 315,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f9/f9bb3754212b655ccce4730f74432b55c8097d1b04c9d5de96ca509dedbe70f3.txt",
+            "gitBlob": "da46a0f94cdf80427569d27610850e6d7f27dc0a",
+            "sha256": "f9bb3754212b655ccce4730f74432b55c8097d1b04c9d5de96ca509dedbe70f3",
+            "bytes": 315
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.795312+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892201352880014,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "f9bb3754212b655ccce4730f74432b55c8097d1b04c9d5de96ca509dedbe70f3",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-owner-candidates-result.json",
+      "versions": [
+        {
+          "sha256": "e7f267efe6e3b8ea31debdf9e0ec6c50c6000ec3e1325b5538454a62075a3027",
+          "bytes": 190,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/e7/e7f267efe6e3b8ea31debdf9e0ec6c50c6000ec3e1325b5538454a62075a3027.txt",
+            "gitBlob": "56df29d39eed794ddbcff78f3c506e38b8dde208",
+            "sha256": "e7f267efe6e3b8ea31debdf9e0ec6c50c6000ec3e1325b5538454a62075a3027",
+            "bytes": 190
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.798902+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892197556483678,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e7f267efe6e3b8ea31debdf9e0ec6c50c6000ec3e1325b5538454a62075a3027",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-placement-reviewed.json",
+      "versions": [
+        {
+          "sha256": "caf7db99a27b41e6e9acdcfe2faf7fbcdc6a78534fce59d379c519be3caa9deb",
+          "bytes": 906,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ca/caf7db99a27b41e6e9acdcfe2faf7fbcdc6a78534fce59d379c519be3caa9deb.txt",
+            "gitBlob": "7a7b93590a3ad51171a71769dd98f95d0acd6935",
+            "sha256": "caf7db99a27b41e6e9acdcfe2faf7fbcdc6a78534fce59d379c519be3caa9deb",
+            "bytes": 906
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.802926+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892296578893917,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "caf7db99a27b41e6e9acdcfe2faf7fbcdc6a78534fce59d379c519be3caa9deb",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-owner-start-result.json",
+      "versions": [
+        {
+          "sha256": "97fa47bce911b18406caf6d6a1c946fc751353cca043a2c97f63e61e6821072e",
+          "bytes": 19,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/97/97fa47bce911b18406caf6d6a1c946fc751353cca043a2c97f63e61e6821072e.txt",
+            "gitBlob": "bbbc77aafb9593b6bcf0abfbfaf2e93fb7888d91",
+            "sha256": "97fa47bce911b18406caf6d6a1c946fc751353cca043a2c97f63e61e6821072e",
+            "bytes": 19
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.803127+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892192463215638,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "97fa47bce911b18406caf6d6a1c946fc751353cca043a2c97f63e61e6821072e",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/planning-create-audience-campaign.png",
+      "versions": [
+        {
+          "sha256": "cfc51fbc1f9e254b73f6f98cd084de85745e34109ae0354829a6018ca9b22fb9",
+          "bytes": 193325,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/cf/cfc51fbc1f9e254b73f6f98cd084de85745e34109ae0354829a6018ca9b22fb9.bin",
+            "gitBlob": "eac2b3dced94e51ea8694ebc7c4147e0eb8b1f9f",
+            "sha256": "cfc51fbc1f9e254b73f6f98cd084de85745e34109ae0354829a6018ca9b22fb9",
+            "bytes": 193325
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.811715+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892245019811547,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "cfc51fbc1f9e254b73f6f98cd084de85745e34109ae0354829a6018ca9b22fb9",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/campaign-final-list.json",
+      "versions": [
+        {
+          "sha256": "dcaef06ed013009393f2ae22af9d64cb9de45c74b2ad01c123fc0fbada78c4c4",
+          "bytes": 1134,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/dc/dcaef06ed013009393f2ae22af9d64cb9de45c74b2ad01c123fc0fbada78c4c4.txt",
+            "gitBlob": "46a62d0f1602c5fcc3d954a2ccc82c3ad8a113d8",
+            "sha256": "dcaef06ed013009393f2ae22af9d64cb9de45c74b2ad01c123fc0fbada78c4c4",
+            "bytes": 1134
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.816002+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892276315227044,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "dcaef06ed013009393f2ae22af9d64cb9de45c74b2ad01c123fc0fbada78c4c4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/planning-five-angles-persist.png",
+      "versions": [
+        {
+          "sha256": "9cbe4df481d5b5d7fab3df4737a7783fa58f086af256e8d13e1ef8a3fd3788aa",
+          "bytes": 156971,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/9c/9cbe4df481d5b5d7fab3df4737a7783fa58f086af256e8d13e1ef8a3fd3788aa.bin",
+            "gitBlob": "34bc8c54441190909a0c642dc37a4d6cd1a896cf",
+            "sha256": "9cbe4df481d5b5d7fab3df4737a7783fa58f086af256e8d13e1ef8a3fd3788aa",
+            "bytes": 156971
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.824380+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892251775578828,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9cbe4df481d5b5d7fab3df4737a7783fa58f086af256e8d13e1ef8a3fd3788aa",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/private-video-playing.aria.txt",
+      "versions": [
+        {
+          "sha256": "c1becdd8d886bc63d6e8663e23278e5de766cb06bddc61e6a1bb800508eb777a",
+          "bytes": 2598,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/c1/c1becdd8d886bc63d6e8663e23278e5de766cb06bddc61e6a1bb800508eb777a.txt",
+            "gitBlob": "32903b09d17b5f769b0c85ff209e9fd7e809a7c9",
+            "sha256": "c1becdd8d886bc63d6e8663e23278e5de766cb06bddc61e6a1bb800508eb777a",
+            "bytes": 2598
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.827781+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892233301181365,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "c1becdd8d886bc63d6e8663e23278e5de766cb06bddc61e6a1bb800508eb777a",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/auth-bootstrap.aria.txt",
+      "versions": [
+        {
+          "sha256": "aff452dfe2235c889607562ab951d24ea9f424b1f6ac98aad44bb0ab53c5bc9d",
+          "bytes": 1476,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/af/aff452dfe2235c889607562ab951d24ea9f424b1f6ac98aad44bb0ab53c5bc9d.txt",
+            "gitBlob": "1ce36ae453ef7656f3b017dba7dab8615e865195",
+            "sha256": "aff452dfe2235c889607562ab951d24ea9f424b1f6ac98aad44bb0ab53c5bc9d",
+            "bytes": 1476
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.831443+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892172862105331,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "aff452dfe2235c889607562ab951d24ea9f424b1f6ac98aad44bb0ab53c5bc9d",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/planning-review-response.json",
+      "versions": [
+        {
+          "sha256": "99b821e2bbb2d5937686bf2b3846442158bd7f41796eb536475ad89817da4ae5",
+          "bytes": 944,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/99/99b821e2bbb2d5937686bf2b3846442158bd7f41796eb536475ad89817da4ae5.txt",
+            "gitBlob": "0aa39bb763336e22e8cde5248cbb52a70e298468",
+            "sha256": "99b821e2bbb2d5937686bf2b3846442158bd7f41796eb536475ad89817da4ae5",
+            "bytes": 944
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.834763+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892259498114652,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "99b821e2bbb2d5937686bf2b3846442158bd7f41796eb536475ad89817da4ae5",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/controlled-r2-attempts.jsonl",
+      "versions": [
+        {
+          "sha256": "81ede282db0dd1785ab0efebc06cdb1f10c972f7badc684bae625011c32496a0",
+          "bytes": 2363,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/81/81ede282db0dd1785ab0efebc06cdb1f10c972f7badc684bae625011c32496a0.txt",
+            "gitBlob": "1bb926a1f7a1bf0e6d83f75c6ed4d6816d557ea3",
+            "sha256": "81ede282db0dd1785ab0efebc06cdb1f10c972f7badc684bae625011c32496a0",
+            "bytes": 2363
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.837600+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892304465136102,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "81ede282db0dd1785ab0efebc06cdb1f10c972f7badc684bae625011c32496a0",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/runner-result.json",
+      "versions": [
+        {
+          "sha256": "f2e19a97646a135cc6489970d815ec9d6c9fd85fc1730f8a8da6fc5cd48fecb3",
+          "bytes": 736,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f2/f2e19a97646a135cc6489970d815ec9d6c9fd85fc1730f8a8da6fc5cd48fecb3.txt",
+            "gitBlob": "2ebddef2120cbd50d0c53fdfc6f6f07f37d4a377",
+            "sha256": "f2e19a97646a135cc6489970d815ec9d6c9fd85fc1730f8a8da6fc5cd48fecb3",
+            "bytes": 736
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.840245+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892305687718435,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "f2e19a97646a135cc6489970d815ec9d6c9fd85fc1730f8a8da6fc5cd48fecb3",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-owner-connection-reloaded.aria.txt",
+      "versions": [
+        {
+          "sha256": "c799bdc7d65b683502def2b12586e9f509b793c9242dced5a4fb10d6332c5693",
+          "bytes": 2872,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/c7/c799bdc7d65b683502def2b12586e9f509b793c9242dced5a4fb10d6332c5693.txt",
+            "gitBlob": "bf5076954b93a39503cc27c00607dd10bd9088b8",
+            "sha256": "c799bdc7d65b683502def2b12586e9f509b793c9242dced5a4fb10d6332c5693",
+            "bytes": 2872
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.843848+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892201348775803,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "c799bdc7d65b683502def2b12586e9f509b793c9242dced5a4fb10d6332c5693",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/private-video-other-workspace-response.json",
+      "versions": [
+        {
+          "sha256": "9064bea9717313ac249ac6b55b9dcc33d664bab78f431c82d14eb3272d005be5",
+          "bytes": 64,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261115/verification/browser-redirect-boundary/passing-private-preview/private-video-other-workspace-response.json",
+            "gitBlob": "02f29810fdd2743d044c0ef542a1168b35641c4b",
+            "sha256": "9064bea9717313ac249ac6b55b9dcc33d664bab78f431c82d14eb3272d005be5",
+            "bytes": 64
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.844019+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892233485878964,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9064bea9717313ac249ac6b55b9dcc33d664bab78f431c82d14eb3272d005be5",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/private-video-secondary-isolated.png",
+      "versions": [
+        {
+          "sha256": "518669e8ee0bc8abc50e8ee3465a430bfaf699674ad92ef067f0d20f83a0c90a",
+          "bytes": 176449,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/51/518669e8ee0bc8abc50e8ee3465a430bfaf699674ad92ef067f0d20f83a0c90a.bin",
+            "gitBlob": "712502372895ee60a57ac7e75fc6174fb3e8b016",
+            "sha256": "518669e8ee0bc8abc50e8ee3465a430bfaf699674ad92ef067f0d20f83a0c90a",
+            "bytes": 176449
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.851608+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892237516418803,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "518669e8ee0bc8abc50e8ee3465a430bfaf699674ad92ef067f0d20f83a0c90a",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-scheduled-database-proof.json",
+      "versions": [
+        {
+          "sha256": "a09f6e1f8ef013feeacc2e42098eddccf01e9aa8514be49fc64a8906d8012051",
+          "bytes": 1167,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a0/a09f6e1f8ef013feeacc2e42098eddccf01e9aa8514be49fc64a8906d8012051.txt",
+            "gitBlob": "22f3f7850446dea9f10863e2076a1f16998f7b4f",
+            "sha256": "a09f6e1f8ef013feeacc2e42098eddccf01e9aa8514be49fc64a8906d8012051",
+            "bytes": 1167
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.854856+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892303605303967,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a09f6e1f8ef013feeacc2e42098eddccf01e9aa8514be49fc64a8906d8012051",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/studio-catalog.aria.txt",
+      "versions": [
+        {
+          "sha256": "b760b146b3ee9c51572a100a95868f5c3b021f136c576e7ba558f45a09fba48b",
+          "bytes": 15948,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/b7/b760b146b3ee9c51572a100a95868f5c3b021f136c576e7ba558f45a09fba48b.txt",
+            "gitBlob": "041f616b080ff56b2680c75b7e3b43ffe4df894b",
+            "sha256": "b760b146b3ee9c51572a100a95868f5c3b021f136c576e7ba558f45a09fba48b",
+            "bytes": 15948
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.858347+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892207189120832,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "b760b146b3ee9c51572a100a95868f5c3b021f136c576e7ba558f45a09fba48b",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/studio-private-video-preview.png",
+      "versions": [
+        {
+          "sha256": "4f797d452dc34be69acb9db4eddfde9b6d169319507b85f3cff88dfaee8b5e48",
+          "bytes": 188945,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/4f/4f797d452dc34be69acb9db4eddfde9b6d169319507b85f3cff88dfaee8b5e48.bin",
+            "gitBlob": "29eff41c4b63c153c2a84debdcab2d64dc836024",
+            "sha256": "4f797d452dc34be69acb9db4eddfde9b6d169319507b85f3cff88dfaee8b5e48",
+            "bytes": 188945
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.866462+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892238025372534,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "4f797d452dc34be69acb9db4eddfde9b6d169319507b85f3cff88dfaee8b5e48",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/planning-review-completion.aria.txt",
+      "versions": [
+        {
+          "sha256": "6395ca8c8e1cd2eff5c532342269a11d88e38a67d7cc0a30df9ce19ab94e7153",
+          "bytes": 3101,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/63/6395ca8c8e1cd2eff5c532342269a11d88e38a67d7cc0a30df9ce19ab94e7153.txt",
+            "gitBlob": "f7aa3185666270d2dc72d99bb0c8fe3c91199c9b",
+            "sha256": "6395ca8c8e1cd2eff5c532342269a11d88e38a67d7cc0a30df9ce19ab94e7153",
+            "bytes": 3101
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.870239+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892259703281353,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "6395ca8c8e1cd2eff5c532342269a11d88e38a67d7cc0a30df9ce19ab94e7153",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/draft-reopened.aria.txt",
+      "versions": [
+        {
+          "sha256": "beab7d580b498c01954abd7358965f51135228a3f238848494c924aa0e13dea6",
+          "bytes": 2719,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/be/beab7d580b498c01954abd7358965f51135228a3f238848494c924aa0e13dea6.txt",
+            "gitBlob": "2805747e8396a3498fc8df2ad69f37f98e89c7f7",
+            "sha256": "beab7d580b498c01954abd7358965f51135228a3f238848494c924aa0e13dea6",
+            "bytes": 2719
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.873138+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892221259425750,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "beab7d580b498c01954abd7358965f51135228a3f238848494c924aa0e13dea6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-new-copy-prepared.json",
+      "versions": [
+        {
+          "sha256": "30125d6fb5f5aab60e27b5e0d5816a94d39696f19a10a0dabf0cbdcefa592b28",
+          "bytes": 564,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/30/30125d6fb5f5aab60e27b5e0d5816a94d39696f19a10a0dabf0cbdcefa592b28.txt",
+            "gitBlob": "d3895b0fb96552bbe64781ab8ee18ff03abfd9dd",
+            "sha256": "30125d6fb5f5aab60e27b5e0d5816a94d39696f19a10a0dabf0cbdcefa592b28",
+            "bytes": 564
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.875834+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892290163975664,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "30125d6fb5f5aab60e27b5e0d5816a94d39696f19a10a0dabf0cbdcefa592b28",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/creative-variants.json",
+      "versions": [
+        {
+          "sha256": "6ce67c329c9df1669bca29ea0219f5fafa11cb8688eb4fe8e8b424759d285527",
+          "bytes": 897,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/6c/6ce67c329c9df1669bca29ea0219f5fafa11cb8688eb4fe8e8b424759d285527.txt",
+            "gitBlob": "f5c77a307fc39a4db33f6a3dea67d988ef5e4fde",
+            "sha256": "6ce67c329c9df1669bca29ea0219f5fafa11cb8688eb4fe8e8b424759d285527",
+            "bytes": 897
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.878726+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892228137857300,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "6ce67c329c9df1669bca29ea0219f5fafa11cb8688eb4fe8e8b424759d285527",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/brand-profile-before-review.json",
+      "versions": [
+        {
+          "sha256": "3fb37e64c5f5feaef0d9a1197be3eecb108291a32653656b0c51350b772900d5",
+          "bytes": 391,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/3f/3fb37e64c5f5feaef0d9a1197be3eecb108291a32653656b0c51350b772900d5.txt",
+            "gitBlob": "e60408863670029493029282ae5ddfa3902f19d2",
+            "sha256": "3fb37e64c5f5feaef0d9a1197be3eecb108291a32653656b0c51350b772900d5",
+            "bytes": 391
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.882009+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892259145227928,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "3fb37e64c5f5feaef0d9a1197be3eecb108291a32653656b0c51350b772900d5",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/postgres.log",
+      "versions": [
+        {
+          "sha256": "82ddb419a95fb0658c99ba29259ded7e2f2cc730804dfea83ba3a4ad4611e726",
+          "bytes": 1391,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/82/82ddb419a95fb0658c99ba29259ded7e2f2cc730804dfea83ba3a4ad4611e726.txt",
+            "gitBlob": "44154ecae284e357fdc5a7947c9bda2a9c2c7d5d",
+            "sha256": "82ddb419a95fb0658c99ba29259ded7e2f2cc730804dfea83ba3a4ad4611e726",
+            "bytes": 1391
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.885097+00:00",
+          "redactions": [],
+          "mode": 384,
+          "kind": "file",
+          "mtimeNs": 1794892305223081248,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "82ddb419a95fb0658c99ba29259ded7e2f2cc730804dfea83ba3a4ad4611e726",
+      "currentMode": 384,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/workspace-rename-before.png",
+      "versions": [
+        {
+          "sha256": "de04fe457f29e5402afa9a98b84409fa43588e1b94d870e939cda89b054199b9",
+          "bytes": 177762,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/de/de04fe457f29e5402afa9a98b84409fa43588e1b94d870e939cda89b054199b9.bin",
+            "gitBlob": "5925f93a96d40ae78aa69569a3b86c408a6cefa1",
+            "sha256": "de04fe457f29e5402afa9a98b84409fa43588e1b94d870e939cda89b054199b9",
+            "bytes": 177762
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.892170+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892175894883072,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "de04fe457f29e5402afa9a98b84409fa43588e1b94d870e939cda89b054199b9",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/private-video-playing.png",
+      "versions": [
+        {
+          "sha256": "bc5abf60d9e8f8704c1ebcaca934b618903b30dce03842d7d51fa57e573afb73",
+          "bytes": 162852,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/bc/bc5abf60d9e8f8704c1ebcaca934b618903b30dce03842d7d51fa57e573afb73.bin",
+            "gitBlob": "2c337da45db39b7aa5b0a2dcb71aa2db034e0d8e",
+            "sha256": "bc5abf60d9e8f8704c1ebcaca934b618903b30dce03842d7d51fa57e573afb73",
+            "bytes": 162852
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.900802+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892233288868190,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "bc5abf60d9e8f8704c1ebcaca934b618903b30dce03842d7d51fa57e573afb73",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/planning-approval-availability.aria.txt",
+      "versions": [
+        {
+          "sha256": "613c782320c0098537dc760dd0371f89a9811b192655ab9345f0502b6168dab6",
+          "bytes": 1111,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/61/613c782320c0098537dc760dd0371f89a9811b192655ab9345f0502b6168dab6.txt",
+            "gitBlob": "9d019cd749c711cc3b882031c1d64db0e3238cf2",
+            "sha256": "613c782320c0098537dc760dd0371f89a9811b192655ab9345f0502b6168dab6",
+            "bytes": 1111
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.901129+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892263462894918,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "613c782320c0098537dc760dd0371f89a9811b192655ab9345f0502b6168dab6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-compatible-copy-selected.png",
+      "versions": [
+        {
+          "sha256": "7c0972877b5fc488f1c59ae63e684a91c62162039e3d06267404b909a37b1de4",
+          "bytes": 164279,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/7c/7c0972877b5fc488f1c59ae63e684a91c62162039e3d06267404b909a37b1de4.bin",
+            "gitBlob": "fdde750d3f378587d51b72def156f48c4cfd4714",
+            "sha256": "7c0972877b5fc488f1c59ae63e684a91c62162039e3d06267404b909a37b1de4",
+            "bytes": 164279
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.909361+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892293871091066,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "7c0972877b5fc488f1c59ae63e684a91c62162039e3d06267404b909a37b1de4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/workspace-create-rename.aria.txt",
+      "versions": [
+        {
+          "sha256": "be131ebb0fbd9f331b75a349751c8e46e33b0df35399ba01163a973e96a67f95",
+          "bytes": 1673,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/be/be131ebb0fbd9f331b75a349751c8e46e33b0df35399ba01163a973e96a67f95.txt",
+            "gitBlob": "9b8a33b3f5dbab2234b164ddc85a171ce7fb674d",
+            "sha256": "be131ebb0fbd9f331b75a349751c8e46e33b0df35399ba01163a973e96a67f95",
+            "bytes": 1673
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.912434+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892177750117737,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "be131ebb0fbd9f331b75a349751c8e46e33b0df35399ba01163a973e96a67f95",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/workspace-create-rename.png",
+      "versions": [
+        {
+          "sha256": "e2e5d15883fecdc3ffd250645280fd45ab33807291d3943ab469f0fb6419ec5c",
+          "bytes": 158416,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/e2/e2e5d15883fecdc3ffd250645280fd45ab33807291d3943ab469f0fb6419ec5c.bin",
+            "gitBlob": "8b82f85773682499c883d55cd342ee3f084d339a",
+            "sha256": "e2e5d15883fecdc3ffd250645280fd45ab33807291d3943ab469f0fb6419ec5c",
+            "bytes": 158416
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.920648+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892177741909949,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e2e5d15883fecdc3ffd250645280fd45ab33807291d3943ab469f0fb6419ec5c",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/database.log",
+      "versions": [
+        {
+          "sha256": "fecfb8f41f175da910940b2fbf1855a73ee7c40948ecedb40630b7764d436dd3",
+          "bytes": 918,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/fe/fecfb8f41f175da910940b2fbf1855a73ee7c40948ecedb40630b7764d436dd3.txt",
+            "gitBlob": "f103835126b4925826f636f9b241d88a9178ad55",
+            "sha256": "fecfb8f41f175da910940b2fbf1855a73ee7c40948ecedb40630b7764d436dd3",
+            "bytes": 918
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.924065+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892142302299593,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "fecfb8f41f175da910940b2fbf1855a73ee7c40948ecedb40630b7764d436dd3",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/workspace-selection-both-entries.png",
+      "versions": [
+        {
+          "sha256": "e7cbacc7c27ee3e576b883076331cd85e7f534f2c4ff0c0d5ea13787ffcd8ad0",
+          "bytes": 168310,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/e7/e7cbacc7c27ee3e576b883076331cd85e7f534f2c4ff0c0d5ea13787ffcd8ad0.bin",
+            "gitBlob": "f30a405aa6fb4ef5438682feb0b5f5b467fe62a0",
+            "sha256": "e7cbacc7c27ee3e576b883076331cd85e7f534f2c4ff0c0d5ea13787ffcd8ad0",
+            "bytes": 168310
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.931251+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892181997745403,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e7cbacc7c27ee3e576b883076331cd85e7f534f2c4ff0c0d5ea13787ffcd8ad0",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/producer-boundary-disclosure.json",
+      "versions": [
+        {
+          "sha256": "fa6e2d45d96c0db0efd1e9d83adc97ddc0833da2adf266a046bc1505528ed23b",
+          "bytes": 1192,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/fa/fa6e2d45d96c0db0efd1e9d83adc97ddc0833da2adf266a046bc1505528ed23b.txt",
+            "gitBlob": "d1d532e0f17a4d39ed7e383b0d72b476908391d3",
+            "sha256": "fa6e2d45d96c0db0efd1e9d83adc97ddc0833da2adf266a046bc1505528ed23b",
+            "bytes": 1192
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.931538+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892185248175446,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "fa6e2d45d96c0db0efd1e9d83adc97ddc0833da2adf266a046bc1505528ed23b",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/workspace-rename-before.aria.txt",
+      "versions": [
+        {
+          "sha256": "cbb523d86197c5fd0cc40dba56739f328cbc0d2ee217d368fe35b332a704937f",
+          "bytes": 1860,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/cb/cbb523d86197c5fd0cc40dba56739f328cbc0d2ee217d368fe35b332a704937f.txt",
+            "gitBlob": "63a157f6368d1b9ce19e6f788566e2b3da97e03f",
+            "sha256": "cbb523d86197c5fd0cc40dba56739f328cbc0d2ee217d368fe35b332a704937f",
+            "bytes": 1860
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.934854+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892175903090860,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "cbb523d86197c5fd0cc40dba56739f328cbc0d2ee217d368fe35b332a704937f",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/next.log",
+      "versions": [
+        {
+          "sha256": "f93465e129417216aca15e99601b8822252c937a1cb12d602b374c3ceb9dc4b2",
+          "bytes": 114821,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f9/f93465e129417216aca15e99601b8822252c937a1cb12d602b374c3ceb9dc4b2.txt",
+            "gitBlob": "ed311d72c91b6a4c28f27599219ef8f6fcac4b1e",
+            "sha256": "f93465e129417216aca15e99601b8822252c937a1cb12d602b374c3ceb9dc4b2",
+            "bytes": 114821
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.940817+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892304841220112,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "f93465e129417216aca15e99601b8822252c937a1cb12d602b374c3ceb9dc4b2",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-owner-connection-reloaded.png",
+      "versions": [
+        {
+          "sha256": "12a8c8befadd36a4aa8ef2aca4f121d474b17a4271acbb712910afd01b3b96fa",
+          "bytes": 208649,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/12/12a8c8befadd36a4aa8ef2aca4f121d474b17a4271acbb712910afd01b3b96fa.bin",
+            "gitBlob": "61e9d11772d55891346843ceda9c4663baa111d0",
+            "sha256": "12a8c8befadd36a4aa8ef2aca4f121d474b17a4271acbb712910afd01b3b96fa",
+            "bytes": 208649
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.948900+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892201340567378,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "12a8c8befadd36a4aa8ef2aca4f121d474b17a4271acbb712910afd01b3b96fa",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/private-video-secondary-isolated.aria.txt",
+      "versions": [
+        {
+          "sha256": "0c578d76b37edb9c2f1eaf03db1966a9ebb2b80d64e48c2b0605a6382ad7ca33",
+          "bytes": 2543,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/0c/0c578d76b37edb9c2f1eaf03db1966a9ebb2b80d64e48c2b0605a6382ad7ca33.txt",
+            "gitBlob": "2da2fdddca55f761c924458ed323aea701490b94",
+            "sha256": "0c578d76b37edb9c2f1eaf03db1966a9ebb2b80d64e48c2b0605a6382ad7ca33",
+            "bytes": 2543
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.952699+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892237536941132,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "0c578d76b37edb9c2f1eaf03db1966a9ebb2b80d64e48c2b0605a6382ad7ca33",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/authenticated-result.json",
+      "versions": [
+        {
+          "sha256": "ad123186353ab50ea1bc4a94c0d27ffe3533f228a011bbafb1c8fc12db606e3c",
+          "bytes": 8823,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ad/ad123186353ab50ea1bc4a94c0d27ffe3533f228a011bbafb1c8fc12db606e3c.txt",
+            "gitBlob": "38714c34835c0944e4895f215b2e8d050503a6d4",
+            "sha256": "ad123186353ab50ea1bc4a94c0d27ffe3533f228a011bbafb1c8fc12db606e3c",
+            "bytes": 8823
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.956032+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892304236831374,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "ad123186353ab50ea1bc4a94c0d27ffe3533f228a011bbafb1c8fc12db606e3c",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/planning-review-completion.png",
+      "versions": [
+        {
+          "sha256": "7a927c0c6c828f2d788470b480941e0e4e05f27e669bd037c0cbdab6eb8500ab",
+          "bytes": 261547,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/7a/7a927c0c6c828f2d788470b480941e0e4e05f27e669bd037c0cbdab6eb8500ab.bin",
+            "gitBlob": "317d5d7e873526cd65c656bccd1f612f692bbfb5",
+            "sha256": "7a927c0c6c828f2d788470b480941e0e4e05f27e669bd037c0cbdab6eb8500ab",
+            "bytes": 261547
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.965262+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892259695074687,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "7a927c0c6c828f2d788470b480941e0e4e05f27e669bd037c0cbdab6eb8500ab",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/runtime-source-before.json",
+      "versions": [
+        {
+          "sha256": "abc214e24bda0bf0246d4fe2e79e874b64abdd9eb80ca44ae9a34478112a467a",
+          "bytes": 197619,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ab/abc214e24bda0bf0246d4fe2e79e874b64abdd9eb80ca44ae9a34478112a467a.txt",
+            "gitBlob": "7e41b525c15a494db0af7611e2cfaa34bf038957",
+            "sha256": "abc214e24bda0bf0246d4fe2e79e874b64abdd9eb80ca44ae9a34478112a467a",
+            "bytes": 197619
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.975991+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892140432786360,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "abc214e24bda0bf0246d4fe2e79e874b64abdd9eb80ca44ae9a34478112a467a",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/workspace-producer-baseline.aria.txt",
+      "versions": [
+        {
+          "sha256": "86c5587061935b2dd01f17e0c60d0c59e12c65c3ed974843a1dcbac45036cddc",
+          "bytes": 1763,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/86/86c5587061935b2dd01f17e0c60d0c59e12c65c3ed974843a1dcbac45036cddc.txt",
+            "gitBlob": "6e102f2778daca7ec01fff13852b452102e9f782",
+            "sha256": "86c5587061935b2dd01f17e0c60d0c59e12c65c3ed974843a1dcbac45036cddc",
+            "bytes": 1763
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.976317+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892185305632542,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "86c5587061935b2dd01f17e0c60d0c59e12c65c3ed974843a1dcbac45036cddc",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/studio-draft-before.png",
+      "versions": [
+        {
+          "sha256": "3213b94a6304823db92d8152a429ecd936e11d743dee19cc05a3d2ab9861e881",
+          "bytes": 174741,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/32/3213b94a6304823db92d8152a429ecd936e11d743dee19cc05a3d2ab9861e881.bin",
+            "gitBlob": "c5773ded90f9956160f93f359d93f8e313631547",
+            "sha256": "3213b94a6304823db92d8152a429ecd936e11d743dee19cc05a3d2ab9861e881",
+            "bytes": 174741
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.984135+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892214409459581,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "3213b94a6304823db92d8152a429ecd936e11d743dee19cc05a3d2ab9861e881",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-scheduled-calendar-reloaded.aria.txt",
+      "versions": [
+        {
+          "sha256": "5df766508295728a1a6dba607a5ad25ee9f45f920923ab618246769fa79890a4",
+          "bytes": 3127,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/5d/5df766508295728a1a6dba607a5ad25ee9f45f920923ab618246769fa79890a4.txt",
+            "gitBlob": "5560532566afd012ff9e2541edb4a66b8882e883",
+            "sha256": "5df766508295728a1a6dba607a5ad25ee9f45f920923ab618246769fa79890a4",
+            "bytes": 3127
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.987882+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892303560137596,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "5df766508295728a1a6dba607a5ad25ee9f45f920923ab618246769fa79890a4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/migrate.log",
+      "versions": [
+        {
+          "sha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546",
+          "bytes": 6113,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261115/verification/browser-redirect-boundary/failed-browser-redirect/migrate.log",
+            "gitBlob": "d251114b2d0d2640af13d32731416e8ba22517d8",
+            "sha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546",
+            "bytes": 6113
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.988251+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892143262842128,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/planning-create-audience-campaign.aria.txt",
+      "versions": [
+        {
+          "sha256": "a8405af262e458394f3bb1f675c8e8b1c684412cbbc15d83c0d44f75f33e3fb9",
+          "bytes": 2246,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a8/a8405af262e458394f3bb1f675c8e8b1c684412cbbc15d83c0d44f75f33e3fb9.txt",
+            "gitBlob": "ad9f6e4d20549609919374c01cf2f630bfced513",
+            "sha256": "a8405af262e458394f3bb1f675c8e8b1c684412cbbc15d83c0d44f75f33e3fb9",
+            "bytes": 2246
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.991801+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892245032124610,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a8405af262e458394f3bb1f675c8e8b1c684412cbbc15d83c0d44f75f33e3fb9",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/campaign-five-angles.json",
+      "versions": [
+        {
+          "sha256": "5d40e092eff115045f364a46913230a4124b5e78a4966203207626fb9d6858f5",
+          "bytes": 707,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/5d/5d40e092eff115045f364a46913230a4124b5e78a4966203207626fb9d6858f5.txt",
+            "gitBlob": "25f8e1e51773af8c3ef5fb0c0d7a082dfd1187ac",
+            "sha256": "5d40e092eff115045f364a46913230a4124b5e78a4966203207626fb9d6858f5",
+            "bytes": 707
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.995174+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892251709909159,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "5d40e092eff115045f364a46913230a4124b5e78a4966203207626fb9d6858f5",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/controlled-r2-clients.jsonl",
+      "versions": [
+        {
+          "sha256": "38130fa348bc67ecccd531d751a2a5a2cb81069f3e3294bcb55b2e1e82e30a6a",
+          "bytes": 1620,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/38/38130fa348bc67ecccd531d751a2a5a2cb81069f3e3294bcb55b2e1e82e30a6a.txt",
+            "gitBlob": "a0bb585a6ad1ade629d031aeab20be8a197f57d6",
+            "sha256": "38130fa348bc67ecccd531d751a2a5a2cb81069f3e3294bcb55b2e1e82e30a6a",
+            "bytes": 1620
+          },
+          "capturedAtUtc": "2026-11-17T05:12:03.998911+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892304464974732,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "38130fa348bc67ecccd531d751a2a5a2cb81069f3e3294bcb55b2e1e82e30a6a",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/approved-campaign.json",
+      "versions": [
+        {
+          "sha256": "d8c37356f56789080664930aa59893d7185f2dda3d094f6bd98adc230c3d16d8",
+          "bytes": 942,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/d8/d8c37356f56789080664930aa59893d7185f2dda3d094f6bd98adc230c3d16d8.txt",
+            "gitBlob": "1311e06934f0406b9740a2e49459a185224a9c23",
+            "sha256": "d8c37356f56789080664930aa59893d7185f2dda3d094f6bd98adc230c3d16d8",
+            "bytes": 942
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.003522+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892263368491766,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "d8c37356f56789080664930aa59893d7185f2dda3d094f6bd98adc230c3d16d8",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-placement-confirmed.json",
+      "versions": [
+        {
+          "sha256": "f9f2c3c337dcb49ae72bf8ef0d65024131ebcdfda9a58a35962aac4b958ab59b",
+          "bytes": 196,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f9/f9f2c3c337dcb49ae72bf8ef0d65024131ebcdfda9a58a35962aac4b958ab59b.txt",
+            "gitBlob": "e24d60fd11f7eb164051aeeb60e1c014518a8201",
+            "sha256": "f9f2c3c337dcb49ae72bf8ef0d65024131ebcdfda9a58a35962aac4b958ab59b",
+            "bytes": 196
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.006958+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892299052486203,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "f9f2c3c337dcb49ae72bf8ef0d65024131ebcdfda9a58a35962aac4b958ab59b",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/approval-precondition.json",
+      "versions": [
+        {
+          "sha256": "e13e1121476738705c7beba31843b48b4cd90eee3bcf568eaf1e0e2e80f60c00",
+          "bytes": 940,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/e1/e13e1121476738705c7beba31843b48b4cd90eee3bcf568eaf1e0e2e80f60c00.txt",
+            "gitBlob": "c77cf1c49c779661a689e226f245f69a872c5b1f",
+            "sha256": "e13e1121476738705c7beba31843b48b4cd90eee3bcf568eaf1e0e2e80f60c00",
+            "bytes": 940
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.009834+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892260963263625,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e13e1121476738705c7beba31843b48b4cd90eee3bcf568eaf1e0e2e80f60c00",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/studio-draft-library.png",
+      "versions": [
+        {
+          "sha256": "217407c831fc92e8f1cbe8cc59edad3fad55aa7b710838382afe974e8ce7f027",
+          "bytes": 181381,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/21/217407c831fc92e8f1cbe8cc59edad3fad55aa7b710838382afe974e8ce7f027.bin",
+            "gitBlob": "7bb6309c4b322d50cb030b50962e8ca82f1ab97c",
+            "sha256": "217407c831fc92e8f1cbe8cc59edad3fad55aa7b710838382afe974e8ce7f027",
+            "bytes": 181381
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.016972+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892228219945128,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "217407c831fc92e8f1cbe8cc59edad3fad55aa7b710838382afe974e8ce7f027",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/auth-cleanup.json",
+      "versions": [
+        {
+          "sha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0",
+          "bytes": 96,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261115/verification/browser-redirect-boundary/failed-browser-redirect/auth-cleanup.json",
+            "gitBlob": "eb02ef1ff4aacc7620ed29deb10bb665f2973a3f",
+            "sha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0",
+            "bytes": 96
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.017220+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892304236831374,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/controlled-r2-client.mjs.txt",
+      "versions": [
+        {
+          "sha256": "b6aeed351e444220a157cf13f89a9f0ffd90a57d449df31834c93e6c1faa95e2",
+          "bytes": 647,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/b6/b6aeed351e444220a157cf13f89a9f0ffd90a57d449df31834c93e6c1faa95e2.txt",
+            "gitBlob": "4b87d8210927fca065c26ea2df579e4b6510a667",
+            "sha256": "b6aeed351e444220a157cf13f89a9f0ffd90a57d449df31834c93e6c1faa95e2",
+            "bytes": 647
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.021222+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892304464515114,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "b6aeed351e444220a157cf13f89a9f0ffd90a57d449df31834c93e6c1faa95e2",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-scheduled-calendar-reloaded.png",
+      "versions": [
+        {
+          "sha256": "b8c892efa90e51be9f15912e8800c750fddfc123ce7c53641471665f19b6c9eb",
+          "bytes": 141899,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/b8/b8c892efa90e51be9f15912e8800c750fddfc123ce7c53641471665f19b6c9eb.bin",
+            "gitBlob": "23e43e76b0328c0dd73b2b43b16c714e8d205dce",
+            "sha256": "b8c892efa90e51be9f15912e8800c750fddfc123ce7c53641471665f19b6c9eb",
+            "bytes": 141899
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.027787+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892303543713460,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "b8c892efa90e51be9f15912e8800c750fddfc123ce7c53641471665f19b6c9eb",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/campaign-created.json",
+      "versions": [
+        {
+          "sha256": "9cf0833ec8fd724484b6894e9e458d81480b6589cc30074a3dd8c644ee17895f",
+          "bytes": 514,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/9c/9cf0833ec8fd724484b6894e9e458d81480b6589cc30074a3dd8c644ee17895f.txt",
+            "gitBlob": "2ec121a34fafd2e303bd2fba14740ef71e40ab3c",
+            "sha256": "9cf0833ec8fd724484b6894e9e458d81480b6589cc30074a3dd8c644ee17895f",
+            "bytes": 514
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.031007+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892244900785270,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9cf0833ec8fd724484b6894e9e458d81480b6589cc30074a3dd8c644ee17895f",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/private-video-preview-proof.json",
+      "versions": [
+        {
+          "sha256": "4b4a61e0b65dcf63cca53b9f6f4965026952c8d754bb428d7c4001e47731376a",
+          "bytes": 387,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/4b/4b4a61e0b65dcf63cca53b9f6f4965026952c8d754bb428d7c4001e47731376a.txt",
+            "gitBlob": "f3466117a5ca220ed8c823dfb461d28d8ef94dce",
+            "sha256": "4b4a61e0b65dcf63cca53b9f6f4965026952c8d754bb428d7c4001e47731376a",
+            "bytes": 387
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.034148+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892237943283223,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "4b4a61e0b65dcf63cca53b9f6f4965026952c8d754bb428d7c4001e47731376a",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-copy-prepare-response.json",
+      "versions": [
+        {
+          "sha256": "72a652b2fa7cb2145a41e2188909c2c244695e8529f9a797e2b7574d183851eb",
+          "bytes": 697,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/72/72a652b2fa7cb2145a41e2188909c2c244695e8529f9a797e2b7574d183851eb.txt",
+            "gitBlob": "ca6362354bcac6ab7e2d981763150d9db595f61d",
+            "sha256": "72a652b2fa7cb2145a41e2188909c2c244695e8529f9a797e2b7574d183851eb",
+            "bytes": 697
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.038565+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892290163975664,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "72a652b2fa7cb2145a41e2188909c2c244695e8529f9a797e2b7574d183851eb",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-new-copy-playback.json",
+      "versions": [
+        {
+          "sha256": "1f4c47e0ea958609c83064160ca8e2ff428f113dd0ba9602f251a74bb7b9d9d6",
+          "bytes": 125,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/1f/1f4c47e0ea958609c83064160ca8e2ff428f113dd0ba9602f251a74bb7b9d9d6.txt",
+            "gitBlob": "90e9e799ff873c57c5b6c003fe8afdf24582831b",
+            "sha256": "1f4c47e0ea958609c83064160ca8e2ff428f113dd0ba9602f251a74bb7b9d9d6",
+            "bytes": 125
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.046962+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892292671275539,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "1f4c47e0ea958609c83064160ca8e2ff428f113dd0ba9602f251a74bb7b9d9d6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/launch.log",
+      "versions": [
+        {
+          "sha256": "adad4ed997b2a1e05d9bdfc17dbdb8913450ecf549911d9f8b4a92d3b4e08d75",
+          "bytes": 275,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ad/adad4ed997b2a1e05d9bdfc17dbdb8913450ecf549911d9f8b4a92d3b4e08d75.txt",
+            "gitBlob": "9fbc9ee6ebf3f75be2ce47eae8da264e74d8b280",
+            "sha256": "adad4ed997b2a1e05d9bdfc17dbdb8913450ecf549911d9f8b4a92d3b4e08d75",
+            "bytes": 275
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.050694+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892151190458276,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "adad4ed997b2a1e05d9bdfc17dbdb8913450ecf549911d9f8b4a92d3b4e08d75",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/planning-review-state.json",
+      "versions": [
+        {
+          "sha256": "e13e1121476738705c7beba31843b48b4cd90eee3bcf568eaf1e0e2e80f60c00",
+          "bytes": 940,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/e1/e13e1121476738705c7beba31843b48b4cd90eee3bcf568eaf1e0e2e80f60c00.txt",
+            "gitBlob": "c77cf1c49c779661a689e226f245f69a872c5b1f",
+            "sha256": "e13e1121476738705c7beba31843b48b4cd90eee3bcf568eaf1e0e2e80f60c00",
+            "bytes": 940
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.050980+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892259576077998,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e13e1121476738705c7beba31843b48b4cd90eee3bcf568eaf1e0e2e80f60c00",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-placement-review-response.json",
+      "versions": [
+        {
+          "sha256": "e70139c4c47f2fd87d98c62dd106c004db90c76f0b423b3c940b2063523f84e4",
+          "bytes": 1134,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/e7/e70139c4c47f2fd87d98c62dd106c004db90c76f0b423b3c940b2063523f84e4.txt",
+            "gitBlob": "b4c3ed1428c69fe5c845801b86e41b3d52ad4f13",
+            "sha256": "e70139c4c47f2fd87d98c62dd106c004db90c76f0b423b3c940b2063523f84e4",
+            "bytes": 1134
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.054327+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892296578893917,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e70139c4c47f2fd87d98c62dd106c004db90c76f0b423b3c940b2063523f84e4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/doctor.json",
+      "versions": [
+        {
+          "sha256": "6cae51a907bdabcaafe792611fad1ef99ba2a9fbf632a0a632ed3684b35306a4",
+          "bytes": 307,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/6c/6cae51a907bdabcaafe792611fad1ef99ba2a9fbf632a0a632ed3684b35306a4.txt",
+            "gitBlob": "4fe9be589c5dcf132d445d07874bcbcc4abc29f7",
+            "sha256": "6cae51a907bdabcaafe792611fad1ef99ba2a9fbf632a0a632ed3684b35306a4",
+            "bytes": 307
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.057306+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892183467417818,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "6cae51a907bdabcaafe792611fad1ef99ba2a9fbf632a0a632ed3684b35306a4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/planning-five-angles-persist.aria.txt",
+      "versions": [
+        {
+          "sha256": "4ab884064618abdd79dded2da5893a40035a2ab7579e0b81b8c080a80d7b46c2",
+          "bytes": 1706,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/4a/4ab884064618abdd79dded2da5893a40035a2ab7579e0b81b8c080a80d7b46c2.txt",
+            "gitBlob": "2d4d58c66f01812c79c02633264a7bbb84295d2b",
+            "sha256": "4ab884064618abdd79dded2da5893a40035a2ab7579e0b81b8c080a80d7b46c2",
+            "bytes": 1706
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.060308+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892251783787537,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "4ab884064618abdd79dded2da5893a40035a2ab7579e0b81b8c080a80d7b46c2",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-compatible-copy-schedule.png",
+      "versions": [
+        {
+          "sha256": "421ebe3b64138db95c750488a1216796abd0ae348899d9bd763dc063ad1ee56d",
+          "bytes": 141896,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/42/421ebe3b64138db95c750488a1216796abd0ae348899d9bd763dc063ad1ee56d.bin",
+            "gitBlob": "5ad3ddfb177b02980a09abd325b5943d75860128",
+            "sha256": "421ebe3b64138db95c750488a1216796abd0ae348899d9bd763dc063ad1ee56d",
+            "bytes": 141896
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.066926+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892303683318608,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "421ebe3b64138db95c750488a1216796abd0ae348899d9bd763dc063ad1ee56d",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/workspaces-empty.json",
+      "versions": [
+        {
+          "sha256": "410a81a59b930895fdb6b1d31b2ac0bca6e6b52d0cb233f8f7a76bed76b7575e",
+          "bytes": 39,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261115/verification/browser-redirect-boundary/failed-browser-redirect/workspaces-empty.json",
+            "gitBlob": "bb079aff116307258bc0106b15df777010b8c024",
+            "sha256": "410a81a59b930895fdb6b1d31b2ac0bca6e6b52d0cb233f8f7a76bed76b7575e",
+            "bytes": 39
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.067152+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892172804650814,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "410a81a59b930895fdb6b1d31b2ac0bca6e6b52d0cb233f8f7a76bed76b7575e",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/five-angles-before-save.png",
+      "versions": [
+        {
+          "sha256": "44478bd5c7ba7030078ca79e7cee0b2321b96feac53d4af68cc33fbe832a5b11",
+          "bytes": 222966,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/44/44478bd5c7ba7030078ca79e7cee0b2321b96feac53d4af68cc33fbe832a5b11.bin",
+            "gitBlob": "8dfd93de2eefe663308496b3a4f1ec457f562cf3",
+            "sha256": "44478bd5c7ba7030078ca79e7cee0b2321b96feac53d4af68cc33fbe832a5b11",
+            "bytes": 222966
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.076945+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892249284235729,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "44478bd5c7ba7030078ca79e7cee0b2321b96feac53d4af68cc33fbe832a5b11",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/studio-draft-before.aria.txt",
+      "versions": [
+        {
+          "sha256": "35ebf4f408d5ad832351c23d3659dcb227da6275c3daf21505e21243ea11fe44",
+          "bytes": 2656,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/35/35ebf4f408d5ad832351c23d3659dcb227da6275c3daf21505e21243ea11fe44.txt",
+            "gitBlob": "5ad9f2a65c356ccdaa2988e20d399b809e0014c7",
+            "sha256": "35ebf4f408d5ad832351c23d3659dcb227da6275c3daf21505e21243ea11fe44",
+            "bytes": 2656
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.080672+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892214421772402,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "35ebf4f408d5ad832351c23d3659dcb227da6275c3daf21505e21243ea11fe44",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/studio-discovery.aria.txt",
+      "versions": [
+        {
+          "sha256": "64fe0dd3e1ade9d017f263f00ba1dd09c3569f0e62fe2e4c05c7a71ca20204e6",
+          "bytes": 2484,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/64/64fe0dd3e1ade9d017f263f00ba1dd09c3569f0e62fe2e4c05c7a71ca20204e6.txt",
+            "gitBlob": "38fb90906ea4578ab9a1aaab3599cb8b9e2462ae",
+            "sha256": "64fe0dd3e1ade9d017f263f00ba1dd09c3569f0e62fe2e4c05c7a71ca20204e6",
+            "bytes": 2484
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.084079+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892209935800575,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "64fe0dd3e1ade9d017f263f00ba1dd09c3569f0e62fe2e4c05c7a71ca20204e6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/studio-catalog.png",
+      "versions": [
+        {
+          "sha256": "3a12c361e727237a9be408695c2abc196b9ee1313f5e316080852af769af2e20",
+          "bytes": 926229,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/3a/3a12c361e727237a9be408695c2abc196b9ee1313f5e316080852af769af2e20.bin",
+            "gitBlob": "ec7fffe12893c91bef0cb19b595a90fee142a2c2",
+            "sha256": "3a12c361e727237a9be408695c2abc196b9ee1313f5e316080852af769af2e20",
+            "bytes": 926229
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.112613+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892207164495174,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "3a12c361e727237a9be408695c2abc196b9ee1313f5e316080852af769af2e20",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/run.json",
+      "versions": [
+        {
+          "sha256": "d5fc2462983f57d12013c68c2607eb7386679312224a29a776c7a1f27cb81ace",
+          "bytes": 6913,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/d5/d5fc2462983f57d12013c68c2607eb7386679312224a29a776c7a1f27cb81ace.txt",
+            "gitBlob": "6e7b81dee05b270b8e14db4343a9ea826de45490",
+            "sha256": "d5fc2462983f57d12013c68c2607eb7386679312224a29a776c7a1f27cb81ace",
+            "bytes": 6913
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.116514+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892305672103922,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "d5fc2462983f57d12013c68c2607eb7386679312224a29a776c7a1f27cb81ace",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-producer-and-no-dispatch-proof.json",
+      "versions": [
+        {
+          "sha256": "665c8b89c17abd8402ccbb3e48f9e108a3d4321f875ad36220bb41305c97e00b",
+          "bytes": 112,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/66/665c8b89c17abd8402ccbb3e48f9e108a3d4321f875ad36220bb41305c97e00b.txt",
+            "gitBlob": "d315c34b62f750c85714c2cb631fde449b913067",
+            "sha256": "665c8b89c17abd8402ccbb3e48f9e108a3d4321f875ad36220bb41305c97e00b",
+            "bytes": 112
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.119678+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892303609410001,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "665c8b89c17abd8402ccbb3e48f9e108a3d4321f875ad36220bb41305c97e00b",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-owner-select-result.json",
+      "versions": [
+        {
+          "sha256": "55b4ce3e7ea0fce833f7cfc878419ce94b4e76a25818de9fc527b846ca65a234",
+          "bytes": 91,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/55/55b4ce3e7ea0fce833f7cfc878419ce94b4e76a25818de9fc527b846ca65a234.txt",
+            "gitBlob": "013a7767e46a6408683e34057be6d3c5df455c67",
+            "sha256": "55b4ce3e7ea0fce833f7cfc878419ce94b4e76a25818de9fc527b846ca65a234",
+            "bytes": 91
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.123166+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892199083250637,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "55b4ce3e7ea0fce833f7cfc878419ce94b4e76a25818de9fc527b846ca65a234",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/creative-list.json",
+      "versions": [
+        {
+          "sha256": "5cb1558d70b5a4c3ad1fc7b8aacb074ae6d297389bee8cd4f5f80e39fb6da81d",
+          "bytes": 1081,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/5c/5cb1558d70b5a4c3ad1fc7b8aacb074ae6d297389bee8cd4f5f80e39fb6da81d.txt",
+            "gitBlob": "a9b4e223a3b4acfd1da59c313b37bd89dd36d086",
+            "sha256": "5cb1558d70b5a4c3ad1fc7b8aacb074ae6d297389bee8cd4f5f80e39fb6da81d",
+            "bytes": 1081
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.126443+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892228068082647,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "5cb1558d70b5a4c3ad1fc7b8aacb074ae6d297389bee8cd4f5f80e39fb6da81d",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/authenticated-browser-errors.json",
+      "versions": [
+        {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "bytes": 2,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261115/verification/browser-redirect-boundary/failed-browser-redirect/authenticated-browser-errors.json",
+            "gitBlob": "0637a088a01e8ddab3bf3fa98dbe804cbde1a0dc",
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "bytes": 2
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.126611+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892304236831374,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-placement-confirm-response.json",
+      "versions": [
+        {
+          "sha256": "7edd3ff3930ba7885f1ba1acec06d0f35f196766dd18a2a0e16bb9803000fa97",
+          "bytes": 348,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/7e/7edd3ff3930ba7885f1ba1acec06d0f35f196766dd18a2a0e16bb9803000fa97.txt",
+            "gitBlob": "a7abda94db5448eb35e764aa4ffd89dfb14c2e18",
+            "sha256": "7edd3ff3930ba7885f1ba1acec06d0f35f196766dd18a2a0e16bb9803000fa97",
+            "bytes": 348
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.129267+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892299052486203,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "7edd3ff3930ba7885f1ba1acec06d0f35f196766dd18a2a0e16bb9803000fa97",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/cleanup.log",
+      "versions": [
+        {
+          "sha256": "0776117695169ce970b0121baf89c50fa2dca0c89c4ef26f1d049af66c30f680",
+          "bytes": 145,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/07/0776117695169ce970b0121baf89c50fa2dca0c89c4ef26f1d049af66c30f680.txt",
+            "gitBlob": "8b05ac95a62a2016b5140ff507e8092f5ef2b2b2",
+            "sha256": "0776117695169ce970b0121baf89c50fa2dca0c89c4ef26f1d049af66c30f680",
+            "bytes": 145
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.132006+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892305672103922,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "0776117695169ce970b0121baf89c50fa2dca0c89c4ef26f1d049af66c30f680",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/drive.log",
+      "versions": [
+        {
+          "sha256": "80e8b75fbf4c8301dcfeb9eafb87bc6380d5f84281b940eae768d086e678bf64",
+          "bytes": 583,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/80/80e8b75fbf4c8301dcfeb9eafb87bc6380d5f84281b940eae768d086e678bf64.txt",
+            "gitBlob": "76ea4a675fc489977ac30057dd6e4404553394a3",
+            "sha256": "80e8b75fbf4c8301dcfeb9eafb87bc6380d5f84281b940eae768d086e678bf64",
+            "bytes": 583
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.135281+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892303695636710,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "80e8b75fbf4c8301dcfeb9eafb87bc6380d5f84281b940eae768d086e678bf64",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/five-angles-before-save.aria.txt",
+      "versions": [
+        {
+          "sha256": "885db3f103aced8937a98a8150f667fa4bf6a969bf3aa2e57ec7295534087317",
+          "bytes": 3588,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/88/885db3f103aced8937a98a8150f667fa4bf6a969bf3aa2e57ec7295534087317.txt",
+            "gitBlob": "8b9ff6f278e258f8c547cb7596726187f6ebfa0e",
+            "sha256": "885db3f103aced8937a98a8150f667fa4bf6a969bf3aa2e57ec7295534087317",
+            "bytes": 3588
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.138682+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892249296548792,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "885db3f103aced8937a98a8150f667fa4bf6a969bf3aa2e57ec7295534087317",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/controlled-r2-reads.jsonl",
+      "versions": [
+        {
+          "sha256": "891b5d7ccfbf71f563708ddb49036514c3bad69cbfa7a282c842177ccfabaf01",
+          "bytes": 1153,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/89/891b5d7ccfbf71f563708ddb49036514c3bad69cbfa7a282c842177ccfabaf01.txt",
+            "gitBlob": "53e1c6ca4f0734b023bdbc6e083b696ad862f0b5",
+            "sha256": "891b5d7ccfbf71f563708ddb49036514c3bad69cbfa7a282c842177ccfabaf01",
+            "bytes": 1153
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.141715+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892304464844886,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "891b5d7ccfbf71f563708ddb49036514c3bad69cbfa7a282c842177ccfabaf01",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/studio-private-video-preview.aria.txt",
+      "versions": [
+        {
+          "sha256": "2b855173f6179fcfa9489aee552af18201ca0bf4980c8c6e9c9eba75225a1518",
+          "bytes": 2652,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/2b/2b855173f6179fcfa9489aee552af18201ca0bf4980c8c6e9c9eba75225a1518.txt",
+            "gitBlob": "82dbbbc3f4d3bba201e19388484bd5df529b22cb",
+            "sha256": "2b855173f6179fcfa9489aee552af18201ca0bf4980c8c6e9c9eba75225a1518",
+            "bytes": 2652
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.144959+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892238033581465,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "2b855173f6179fcfa9489aee552af18201ca0bf4980c8c6e9c9eba75225a1518",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/planning-audience-entry-incomplete-calendar.png",
+      "versions": [
+        {
+          "sha256": "30c9de80b2170447f2548235efdbe4b62d6c8a38130c55eaba0d181e688c6995",
+          "bytes": 145170,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/30/30c9de80b2170447f2548235efdbe4b62d6c8a38130c55eaba0d181e688c6995.bin",
+            "gitBlob": "580834da2f420f9507722370e8a21663968cb7e3",
+            "sha256": "30c9de80b2170447f2548235efdbe4b62d6c8a38130c55eaba0d181e688c6995",
+            "bytes": 145170
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.151088+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892276389108058,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "30c9de80b2170447f2548235efdbe4b62d6c8a38130c55eaba0d181e688c6995",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/workspace-create-before.aria.txt",
+      "versions": [
+        {
+          "sha256": "a092870ee93623360e6f7f917b17ecb265ffdbfa0081ba199a1ee2f7530b717a",
+          "bytes": 1653,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a0/a092870ee93623360e6f7f917b17ecb265ffdbfa0081ba199a1ee2f7530b717a.txt",
+            "gitBlob": "bd589337d5d016ee80357b0fecc56484a2b236db",
+            "sha256": "a092870ee93623360e6f7f917b17ecb265ffdbfa0081ba199a1ee2f7530b717a",
+            "bytes": 1653
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.154565+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892173178105177,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a092870ee93623360e6f7f917b17ecb265ffdbfa0081ba199a1ee2f7530b717a",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-compatible-copy-schedule.aria.txt",
+      "versions": [
+        {
+          "sha256": "1ea700135d0b3631ccdb182234d4fc15206176d8f42df4dde377c56874e3026e",
+          "bytes": 3445,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/1e/1ea700135d0b3631ccdb182234d4fc15206176d8f42df4dde377c56874e3026e.txt",
+            "gitBlob": "a27b23233f6ed148678db37531564a4a8c87f84e",
+            "sha256": "1ea700135d0b3631ccdb182234d4fc15206176d8f42df4dde377c56874e3026e",
+            "bytes": 3445
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.157836+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892303695636710,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "1ea700135d0b3631ccdb182234d4fc15206176d8f42df4dde377c56874e3026e",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-copy-approved.json",
+      "versions": [
+        {
+          "sha256": "810108c5251ad5448e9ffc77b2897b8ce0405474407aaa6c9c14a930f9e31afe",
+          "bytes": 464,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/81/810108c5251ad5448e9ffc77b2897b8ce0405474407aaa6c9c14a930f9e31afe.txt",
+            "gitBlob": "c85b4fbf0374afd06127ef7add165bf5f1ba33c4",
+            "sha256": "810108c5251ad5448e9ffc77b2897b8ce0405474407aaa6c9c14a930f9e31afe",
+            "bytes": 464
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.160839+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892293201331028,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "810108c5251ad5448e9ffc77b2897b8ce0405474407aaa6c9c14a930f9e31afe",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/authenticated-empty-home.png",
+      "versions": [
+        {
+          "sha256": "126ff15a7ba961dd4f501fdc872a874e5d738c130fc9daaafac2f1d88980fb25",
+          "bytes": 131316,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/12/126ff15a7ba961dd4f501fdc872a874e5d738c130fc9daaafac2f1d88980fb25.bin",
+            "gitBlob": "5f60284afa0720f839ac396d4fc5dc95f6b92361",
+            "sha256": "126ff15a7ba961dd4f501fdc872a874e5d738c130fc9daaafac2f1d88980fb25",
+            "bytes": 131316
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.161243+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892169131784989,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "126ff15a7ba961dd4f501fdc872a874e5d738c130fc9daaafac2f1d88980fb25",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/planning-audience-entry-incomplete-calendar.aria.txt",
+      "versions": [
+        {
+          "sha256": "88ed4d5c2a1ddbe9812cf184f53333e157dd8c6541bdfc53e20a01a45673e4e7",
+          "bytes": 2874,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/88/88ed4d5c2a1ddbe9812cf184f53333e157dd8c6541bdfc53e20a01a45673e4e7.txt",
+            "gitBlob": "18882c0cb8dd9f81ac041b71986d80669e9deceb",
+            "sha256": "88ed4d5c2a1ddbe9812cf184f53333e157dd8c6541bdfc53e20a01a45673e4e7",
+            "bytes": 2874
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.164138+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892276405526061,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "88ed4d5c2a1ddbe9812cf184f53333e157dd8c6541bdfc53e20a01a45673e4e7",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/studio-discovery.png",
+      "versions": [
+        {
+          "sha256": "4e99f361a33c94f2afcc9fbcc51b8dd9b20f1de962059208840442ca6727ac6a",
+          "bytes": 175509,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/4e/4e99f361a33c94f2afcc9fbcc51b8dd9b20f1de962059208840442ca6727ac6a.bin",
+            "gitBlob": "d2b0724d034e444e8136029902f0af2279b551f3",
+            "sha256": "4e99f361a33c94f2afcc9fbcc51b8dd9b20f1de962059208840442ca6727ac6a",
+            "bytes": 175509
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.172661+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892209919383470,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "4e99f361a33c94f2afcc9fbcc51b8dd9b20f1de962059208840442ca6727ac6a",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-owner-connection.aria.txt",
+      "versions": [
+        {
+          "sha256": "c799bdc7d65b683502def2b12586e9f509b793c9242dced5a4fb10d6332c5693",
+          "bytes": 2872,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/c7/c799bdc7d65b683502def2b12586e9f509b793c9242dced5a4fb10d6332c5693.txt",
+            "gitBlob": "bf5076954b93a39503cc27c00607dd10bd9088b8",
+            "sha256": "c799bdc7d65b683502def2b12586e9f509b793c9242dced5a4fb10d6332c5693",
+            "bytes": 2872
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.173043+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892201414443196,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "c799bdc7d65b683502def2b12586e9f509b793c9242dced5a4fb10d6332c5693",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/producer-fixtures.json",
+      "versions": [
+        {
+          "sha256": "4848473d22cebe3f89f49ddd84067daa24f75adbbb8676a2abf1af4aace364b8",
+          "bytes": 7463,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/48/4848473d22cebe3f89f49ddd84067daa24f75adbbb8676a2abf1af4aace364b8.txt",
+            "gitBlob": "363bedc2a9bcc1014869267d6a9d8dc3828a237f",
+            "sha256": "4848473d22cebe3f89f49ddd84067daa24f75adbbb8676a2abf1af4aace364b8",
+            "bytes": 7463
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.177309+00:00",
+          "redactions": [],
+          "mode": 384,
+          "kind": "file",
+          "mtimeNs": 1794892185204978373,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "4848473d22cebe3f89f49ddd84067daa24f75adbbb8676a2abf1af4aace364b8",
+      "currentMode": 384,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/authenticated-empty-home.aria.txt",
+      "versions": [
+        {
+          "sha256": "aff452dfe2235c889607562ab951d24ea9f424b1f6ac98aad44bb0ab53c5bc9d",
+          "bytes": 1476,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/af/aff452dfe2235c889607562ab951d24ea9f424b1f6ac98aad44bb0ab53c5bc9d.txt",
+            "gitBlob": "1ce36ae453ef7656f3b017dba7dab8615e865195",
+            "sha256": "aff452dfe2235c889607562ab951d24ea9f424b1f6ac98aad44bb0ab53c5bc9d",
+            "bytes": 1476
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.177582+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892169139992410,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "aff452dfe2235c889607562ab951d24ea9f424b1f6ac98aad44bb0ab53c5bc9d",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/studio-draft-library.aria.txt",
+      "versions": [
+        {
+          "sha256": "58a111327cd4dd5e3d5c183e5d66d54817aacc9c0c75ffca886f680c71943ccc",
+          "bytes": 2633,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/58/58a111327cd4dd5e3d5c183e5d66d54817aacc9c0c75ffca886f680c71943ccc.txt",
+            "gitBlob": "1d53b65850257e29567de5c2e3a6c0b1465663b0",
+            "sha256": "58a111327cd4dd5e3d5c183e5d66d54817aacc9c0c75ffca886f680c71943ccc",
+            "bytes": 2633
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.181150+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892228232258302,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "58a111327cd4dd5e3d5c183e5d66d54817aacc9c0c75ffca886f680c71943ccc",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/workspace-producer-baseline.png",
+      "versions": [
+        {
+          "sha256": "e7cbacc7c27ee3e576b883076331cd85e7f534f2c4ff0c0d5ea13787ffcd8ad0",
+          "bytes": 168310,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/e7/e7cbacc7c27ee3e576b883076331cd85e7f534f2c4ff0c0d5ea13787ffcd8ad0.bin",
+            "gitBlob": "f30a405aa6fb4ef5438682feb0b5f5b467fe62a0",
+            "sha256": "e7cbacc7c27ee3e576b883076331cd85e7f534f2c4ff0c0d5ea13787ffcd8ad0",
+            "bytes": 168310
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.181604+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892185297424388,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e7cbacc7c27ee3e576b883076331cd85e7f534f2c4ff0c0d5ea13787ffcd8ad0",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/instagram-browser-main-14-diagnostic/instagram-owner-connection.png",
+      "versions": [
+        {
+          "sha256": "12a8c8befadd36a4aa8ef2aca4f121d474b17a4271acbb712910afd01b3b96fa",
+          "bytes": 208649,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/12/12a8c8befadd36a4aa8ef2aca4f121d474b17a4271acbb712910afd01b3b96fa.bin",
+            "gitBlob": "61e9d11772d55891346843ceda9c4663baa111d0",
+            "sha256": "12a8c8befadd36a4aa8ef2aca4f121d474b17a4271acbb712910afd01b3b96fa",
+            "bytes": 208649
+          },
+          "capturedAtUtc": "2026-11-17T05:12:04.182070+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892201406234775,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "12a8c8befadd36a4aa8ef2aca4f121d474b17a4271acbb712910afd01b3b96fa",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/contracts/sql/04-original-progress.sql",
+      "versions": [
+        {
+          "sha256": "78ada48851368ba0d6f9b8c3ade45736d658ee31bd3b03ae1c06a439b84b2daa",
+          "bytes": 11012,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/78/78ada48851368ba0d6f9b8c3ade45736d658ee31bd3b03ae1c06a439b84b2daa.txt",
+            "gitBlob": "ac60c5214a6cf5d06dbc4f1c583e2d18cace2972",
+            "sha256": "78ada48851368ba0d6f9b8c3ade45736d658ee31bd3b03ae1c06a439b84b2daa",
+            "bytes": 11012
+          },
+          "capturedAtUtc": "2026-11-17T05:12:08.227597+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892261336771749,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "78ada48851368ba0d6f9b8c3ade45736d658ee31bd3b03ae1c06a439b84b2daa",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/diagnostics/boundary-stage/boundary.before.ts",
+      "versions": [
+        {
+          "sha256": "c98ab5e375e469a3aba05264a21ac15762792be5b872db0f2428db45d6a25a2d",
+          "bytes": 14632,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/c9/c98ab5e375e469a3aba05264a21ac15762792be5b872db0f2428db45d6a25a2d.txt",
+            "gitBlob": "09685c29ed46c6a130a624f92cd2d4fe7a9094d3",
+            "sha256": "c98ab5e375e469a3aba05264a21ac15762792be5b872db0f2428db45d6a25a2d",
+            "bytes": 14632
+          },
+          "capturedAtUtc": "2026-11-17T05:12:11.795377+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794891806936358750,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "c98ab5e375e469a3aba05264a21ac15762792be5b872db0f2428db45d6a25a2d",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/diagnostics/boundary-stage/callback-equivalence.json",
+      "versions": [
+        {
+          "sha256": "b1f62e0cc8c081dcc9e39c8930a7b5b6208b92da67fe3ffed896ed34208ff5db",
+          "bytes": 393,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/b1/b1f62e0cc8c081dcc9e39c8930a7b5b6208b92da67fe3ffed896ed34208ff5db.txt",
+            "gitBlob": "d5f4f68e78d868d1136389cb66664f8645c07f44",
+            "sha256": "b1f62e0cc8c081dcc9e39c8930a7b5b6208b92da67fe3ffed896ed34208ff5db",
+            "bytes": 393
+          },
+          "capturedAtUtc": "2026-11-17T05:12:11.799846+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892273831765415,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "b1f62e0cc8c081dcc9e39c8930a7b5b6208b92da67fe3ffed896ed34208ff5db",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/diagnostics/boundary-stage/biome.log",
+      "versions": [
+        {
+          "sha256": "56b0cb89c896d2f846381231f9013031afc2e8839fc364099f0ecedd26f5c5f6",
+          "bytes": 18358,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/56/56b0cb89c896d2f846381231f9013031afc2e8839fc364099f0ecedd26f5c5f6.txt",
+            "gitBlob": "c152b0e960dc1afbbecfca09f0b10ebc0c533a7e",
+            "sha256": "56b0cb89c896d2f846381231f9013031afc2e8839fc364099f0ecedd26f5c5f6",
+            "bytes": 18358
+          },
+          "capturedAtUtc": "2026-11-17T05:12:11.804498+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892236428735430,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "56b0cb89c896d2f846381231f9013031afc2e8839fc364099f0ecedd26f5c5f6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/diagnostics/boundary-stage/typecheck.log",
+      "versions": [
+        {
+          "sha256": "359e96447a994596bd24617d56f91319818f002b718d2fbeb4e81202cffaf4d3",
+          "bytes": 108,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/35/359e96447a994596bd24617d56f91319818f002b718d2fbeb4e81202cffaf4d3.txt",
+            "gitBlob": "11f3061c0dec1d22f25d81cf430a38036a207b3c",
+            "sha256": "359e96447a994596bd24617d56f91319818f002b718d2fbeb4e81202cffaf4d3",
+            "bytes": 108
+          },
+          "capturedAtUtc": "2026-11-17T05:12:11.804731+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892281211896451,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "359e96447a994596bd24617d56f91319818f002b718d2fbeb4e81202cffaf4d3",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/diagnostics/boundary-denial-repair/pilot-creative-action-runtime.before.ts",
+      "versions": [
+        {
+          "sha256": "fff3d0817f8f91329b74f96d676b51199903a91a8cefa47751ac6737a893058b",
+          "bytes": 8304,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ff/fff3d0817f8f91329b74f96d676b51199903a91a8cefa47751ac6737a893058b.txt",
+            "gitBlob": "5fc90895e886bfe7e9e395906baba850a9539a1a",
+            "sha256": "fff3d0817f8f91329b74f96d676b51199903a91a8cefa47751ac6737a893058b",
+            "bytes": 8304
+          },
+          "capturedAtUtc": "2026-11-17T05:12:11.805099+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794885801640468711,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "fff3d0817f8f91329b74f96d676b51199903a91a8cefa47751ac6737a893058b",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/diagnostics/boundary-denial-repair/typecheck-final.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:12:11.805294+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892321646132551,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/diagnostics/boundary-denial-repair/biome.log",
+      "versions": [
+        {
+          "sha256": "fb3431e08bd41092332ef4c9dba8c88063f7d0bf9484b844abb5b528683c8ae3",
+          "bytes": 1731,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/fb/fb3431e08bd41092332ef4c9dba8c88063f7d0bf9484b844abb5b528683c8ae3.txt",
+            "gitBlob": "dd2e992a670187589518230c3eb02aac08105bb0",
+            "sha256": "fb3431e08bd41092332ef4c9dba8c88063f7d0bf9484b844abb5b528683c8ae3",
+            "bytes": 1731
+          },
+          "capturedAtUtc": "2026-11-17T05:12:11.809475+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892256794017539,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "fb3431e08bd41092332ef4c9dba8c88063f7d0bf9484b844abb5b528683c8ae3",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/runs/boundary-f0f21acb-1417-4da1-86e5-d7e7b7a7bb82/public-state.json",
+      "versions": [
+        {
+          "sha256": "2fed93b25103aea98c5b747ae20fc3e1381a653bf82fefd66e0d0907ca51fe54",
+          "bytes": 11486,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/2f/2fed93b25103aea98c5b747ae20fc3e1381a653bf82fefd66e0d0907ca51fe54.txt",
+            "gitBlob": "56603c2d698a3933d2634ae5e0dc0c7dc9c69a10",
+            "sha256": "2fed93b25103aea98c5b747ae20fc3e1381a653bf82fefd66e0d0907ca51fe54",
+            "bytes": 11486
+          },
+          "capturedAtUtc": "2026-11-17T05:12:13.358449+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892040053478630,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "2fed93b25103aea98c5b747ae20fc3e1381a653bf82fefd66e0d0907ca51fe54",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/runs/boundary-first/result.json",
+      "versions": [
+        {
+          "sha256": "6bea2517dce59e9bac476c4beec33863ea01a848e159a97c723757bfee61ee35",
+          "bytes": 286,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/6b/6bea2517dce59e9bac476c4beec33863ea01a848e159a97c723757bfee61ee35.txt",
+            "gitBlob": "5617ed2fe5793fbe7687f354adf39ed41d904bab",
+            "sha256": "6bea2517dce59e9bac476c4beec33863ea01a848e159a97c723757bfee61ee35",
+            "bytes": 286
+          },
+          "capturedAtUtc": "2026-11-17T05:12:13.362236+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892069269653764,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "6bea2517dce59e9bac476c4beec33863ea01a848e159a97c723757bfee61ee35",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/runs/boundary-first/all-source-before.json",
+      "versions": [
+        {
+          "sha256": "0c4abfee6582d2772fe81dd684d5a807f6c7eac0f420672a39fb92541c2889d1",
+          "bytes": 24931,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/0c/0c4abfee6582d2772fe81dd684d5a807f6c7eac0f420672a39fb92541c2889d1.txt",
+            "gitBlob": "dc8c7935643a11c61d6cad73e683f4f6f60eff84",
+            "sha256": "0c4abfee6582d2772fe81dd684d5a807f6c7eac0f420672a39fb92541c2889d1",
+            "bytes": 24931
+          },
+          "capturedAtUtc": "2026-11-17T05:12:13.370585+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892069269354014,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "0c4abfee6582d2772fe81dd684d5a807f6c7eac0f420672a39fb92541c2889d1",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/runs/boundary-first/all-source-after.json",
+      "versions": [
+        {
+          "sha256": "0c4abfee6582d2772fe81dd684d5a807f6c7eac0f420672a39fb92541c2889d1",
+          "bytes": 24931,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/0c/0c4abfee6582d2772fe81dd684d5a807f6c7eac0f420672a39fb92541c2889d1.txt",
+            "gitBlob": "dc8c7935643a11c61d6cad73e683f4f6f60eff84",
+            "sha256": "0c4abfee6582d2772fe81dd684d5a807f6c7eac0f420672a39fb92541c2889d1",
+            "bytes": 24931
+          },
+          "capturedAtUtc": "2026-11-17T05:12:13.371145+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892069269509932,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "0c4abfee6582d2772fe81dd684d5a807f6c7eac0f420672a39fb92541c2889d1",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/runs/boundary-first/readonly-progress.json",
+      "versions": [
+        {
+          "sha256": "2375b49352f230eb0e9492491c156c9f22a9ab57105f1a9c768bbdbee4ef4c8a",
+          "bytes": 671,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/23/2375b49352f230eb0e9492491c156c9f22a9ab57105f1a9c768bbdbee4ef4c8a.txt",
+            "gitBlob": "96bc9c55cadae46869f09cae9416939b9a8e3281",
+            "sha256": "2375b49352f230eb0e9492491c156c9f22a9ab57105f1a9c768bbdbee4ef4c8a",
+            "bytes": 671
+          },
+          "capturedAtUtc": "2026-11-17T05:12:13.374003+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892072029383362,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "2375b49352f230eb0e9492491c156c9f22a9ab57105f1a9c768bbdbee4ef4c8a",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/runs/boundary-3f1d1bee-5e18-4dd5-8e33-35f103665aca/boundary-before-replay.json",
+      "versions": [
+        {
+          "sha256": "cc140d818a526619b00a69f1aaeb4116ff310a4c997029a853fb072b808b11c7",
+          "bytes": 290,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/cc/cc140d818a526619b00a69f1aaeb4116ff310a4c997029a853fb072b808b11c7.txt",
+            "gitBlob": "96e8228cc9a2c486017359ce8167fe7254bb4efa",
+            "sha256": "cc140d818a526619b00a69f1aaeb4116ff310a4c997029a853fb072b808b11c7",
+            "bytes": 290
+          },
+          "capturedAtUtc": "2026-11-17T05:12:13.469954+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892068916657516,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "cc140d818a526619b00a69f1aaeb4116ff310a4c997029a853fb072b808b11c7",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/runs/boundary-3f1d1bee-5e18-4dd5-8e33-35f103665aca/public-state.json",
+      "versions": [
+        {
+          "sha256": "2fed93b25103aea98c5b747ae20fc3e1381a653bf82fefd66e0d0907ca51fe54",
+          "bytes": 11486,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/2f/2fed93b25103aea98c5b747ae20fc3e1381a653bf82fefd66e0d0907ca51fe54.txt",
+            "gitBlob": "56603c2d698a3933d2634ae5e0dc0c7dc9c69a10",
+            "sha256": "2fed93b25103aea98c5b747ae20fc3e1381a653bf82fefd66e0d0907ca51fe54",
+            "bytes": 11486
+          },
+          "capturedAtUtc": "2026-11-17T05:12:13.470263+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892068982535312,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "2fed93b25103aea98c5b747ae20fc3e1381a653bf82fefd66e0d0907ca51fe54",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/runs/boundary-3f1d1bee-5e18-4dd5-8e33-35f103665aca/boundary-wire.json",
+      "versions": [
+        {
+          "sha256": "5d065f2639425d9f5fee8e33794123992122b4f7a9f1bab236802189c900f251",
+          "bytes": 606,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/5d/5d065f2639425d9f5fee8e33794123992122b4f7a9f1bab236802189c900f251.txt",
+            "gitBlob": "1499ffb71adbbefbd077586acd82185245f89306",
+            "sha256": "5d065f2639425d9f5fee8e33794123992122b4f7a9f1bab236802189c900f251",
+            "bytes": 606
+          },
+          "capturedAtUtc": "2026-11-17T05:12:13.473247+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892068912540154,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "5d065f2639425d9f5fee8e33794123992122b4f7a9f1bab236802189c900f251",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/CREATIVE-FAMILY-GAPS.md",
+      "versions": [
+        {
+          "sha256": "0475ccb922bb194402c5a115194f3de1053f04bb55be861ab4d72bf8506193db",
+          "bytes": 3441,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/04/0475ccb922bb194402c5a115194f3de1053f04bb55be861ab4d72bf8506193db.txt",
+            "gitBlob": "8f8faa2f58e6c20aa9922798165ed91977934f97",
+            "sha256": "0475ccb922bb194402c5a115194f3de1053f04bb55be861ab4d72bf8506193db",
+            "bytes": 3441
+          },
+          "capturedAtUtc": "2026-11-17T05:12:15.708881+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892331702602856,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "0475ccb922bb194402c5a115194f3de1053f04bb55be861ab4d72bf8506193db",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/creative-families.json",
+      "versions": [
+        {
+          "sha256": "7e4a64cf001847f85a12b2c3cc3c0fc64012f5bb8866be8fc57bb5901f6ceb22",
+          "bytes": 10092,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/7e/7e4a64cf001847f85a12b2c3cc3c0fc64012f5bb8866be8fc57bb5901f6ceb22.txt",
+            "gitBlob": "f8be7f657c999850c7fb0f4835f4b64745048c0b",
+            "sha256": "7e4a64cf001847f85a12b2c3cc3c0fc64012f5bb8866be8fc57bb5901f6ceb22",
+            "bytes": 10092
+          },
+          "capturedAtUtc": "2026-11-17T05:12:15.716683+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892331702845670,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "7e4a64cf001847f85a12b2c3cc3c0fc64012f5bb8866be8fc57bb5901f6ceb22",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/creative-terminal-negatives01-manifest.json",
+      "versions": [
+        {
+          "sha256": "b8fd7775c5824b2d9891e75da79b334ba2c005e4e7bb18f7f7616256a28250c0",
+          "bytes": 75085,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/b8/b8fd7775c5824b2d9891e75da79b334ba2c005e4e7bb18f7f7616256a28250c0.txt",
+            "gitBlob": "45a76f6523d27aeafc62a07d785b42d4f8e931e8",
+            "sha256": "b8fd7775c5824b2d9891e75da79b334ba2c005e4e7bb18f7f7616256a28250c0",
+            "bytes": 75085
+          },
+          "capturedAtUtc": "2026-11-17T05:12:15.718555+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892319507755821,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "b8fd7775c5824b2d9891e75da79b334ba2c005e4e7bb18f7f7616256a28250c0",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/creative-terminal-negatives01.tar.gz",
+      "versions": [
+        {
+          "sha256": "48eb59e1c5537afbde2aeaceb5a475c2c83b143abdbdbbd1923c5652d624966e",
+          "bytes": 942000,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/48/48eb59e1c5537afbde2aeaceb5a475c2c83b143abdbdbbd1923c5652d624966e.bin",
+            "gitBlob": "99f6e3fff8cfa1058c48cc641cf222843aae7f7d",
+            "sha256": "48eb59e1c5537afbde2aeaceb5a475c2c83b143abdbdbbd1923c5652d624966e",
+            "bytes": 942000
+          },
+          "capturedAtUtc": "2026-11-17T05:12:15.745507+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892319476714386,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "48eb59e1c5537afbde2aeaceb5a475c2c83b143abdbdbbd1923c5652d624966e",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/creative-terminal-proof01-manifest.json",
+      "versions": [
+        {
+          "sha256": "ff18442a5c0b55a4bd0ef5db701d474c0aa21bcf6637a3b8fcfe5a1fa7a508b5",
+          "bytes": 69973,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ff/ff18442a5c0b55a4bd0ef5db701d474c0aa21bcf6637a3b8fcfe5a1fa7a508b5.txt",
+            "gitBlob": "e163b117eef1ed5ee12019c48a41cd5034af259c",
+            "sha256": "ff18442a5c0b55a4bd0ef5db701d474c0aa21bcf6637a3b8fcfe5a1fa7a508b5",
+            "bytes": 69973
+          },
+          "capturedAtUtc": "2026-11-17T05:12:15.746930+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892319878324078,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "ff18442a5c0b55a4bd0ef5db701d474c0aa21bcf6637a3b8fcfe5a1fa7a508b5",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/creative-terminal-proof01.tar.gz",
+      "versions": [
+        {
+          "sha256": "b8fc9e030669364c44e0661d661564f3f9115a3387e87ebe5098554a058b0884",
+          "bytes": 929601,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/b8/b8fc9e030669364c44e0661d661564f3f9115a3387e87ebe5098554a058b0884.bin",
+            "gitBlob": "1953a2a30bcf36d02a3a36fb6be11355f740a28a",
+            "sha256": "b8fc9e030669364c44e0661d661564f3f9115a3387e87ebe5098554a058b0884",
+            "bytes": 929601
+          },
+          "capturedAtUtc": "2026-11-17T05:12:15.773226+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892319851626018,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "b8fc9e030669364c44e0661d661564f3f9115a3387e87ebe5098554a058b0884",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/planning-permanent-rejection-v1-manifest.json",
+      "versions": [
+        {
+          "sha256": "70b91ffe55ee93100aa8bf9e3ae81261e74e564ebd62ae97db47bca201bedac4",
+          "bytes": 4635,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/70/70b91ffe55ee93100aa8bf9e3ae81261e74e564ebd62ae97db47bca201bedac4.txt",
+            "gitBlob": "683ef1307f4276d142b4e1334344355f2737e0dc",
+            "sha256": "70b91ffe55ee93100aa8bf9e3ae81261e74e564ebd62ae97db47bca201bedac4",
+            "bytes": 4635
+          },
+          "capturedAtUtc": "2026-11-17T05:12:15.784647+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892319926743582,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "70b91ffe55ee93100aa8bf9e3ae81261e74e564ebd62ae97db47bca201bedac4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/planning-permanent-rejection-v1.tar.gz",
+      "versions": [
+        {
+          "sha256": "4c5d7857e335e01e89ee829e5ebb8939b54b445e8a0129ac915e98e34d9d7db4",
+          "bytes": 66428,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/4c/4c5d7857e335e01e89ee829e5ebb8939b54b445e8a0129ac915e98e34d9d7db4.bin",
+            "gitBlob": "a84163e091484ec2d5048a5531747494c899d8fd",
+            "sha256": "4c5d7857e335e01e89ee829e5ebb8939b54b445e8a0129ac915e98e34d9d7db4",
+            "bytes": 66428
+          },
+          "capturedAtUtc": "2026-11-17T05:12:15.790022+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892319925409821,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "4c5d7857e335e01e89ee829e5ebb8939b54b445e8a0129ac915e98e34d9d7db4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/planning-prepared-execution-v1-manifest.json",
+      "versions": [
+        {
+          "sha256": "6ccc167cfd3d836c6cdbb074867b414688476280422d96fe597201e820f61cd8",
+          "bytes": 4605,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/6c/6ccc167cfd3d836c6cdbb074867b414688476280422d96fe597201e820f61cd8.txt",
+            "gitBlob": "b82e60cf678ea4a243db5442c3d1f1ca176b539f",
+            "sha256": "6ccc167cfd3d836c6cdbb074867b414688476280422d96fe597201e820f61cd8",
+            "bytes": 4605
+          },
+          "capturedAtUtc": "2026-11-17T05:12:15.790297+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892319902563647,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "6ccc167cfd3d836c6cdbb074867b414688476280422d96fe597201e820f61cd8",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/planning-prepared-execution-v1.tar.gz",
+      "versions": [
+        {
+          "sha256": "39ac2e575a016c0b1a816ebfe39f114c6bdb89eb552cda8f5bbb85bd18bf69f3",
+          "bytes": 60399,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/39/39ac2e575a016c0b1a816ebfe39f114c6bdb89eb552cda8f5bbb85bd18bf69f3.bin",
+            "gitBlob": "6bd0b6e213038b757e56754076c2765ed9553508",
+            "sha256": "39ac2e575a016c0b1a816ebfe39f114c6bdb89eb552cda8f5bbb85bd18bf69f3",
+            "bytes": 60399
+          },
+          "capturedAtUtc": "2026-11-17T05:12:15.794625+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892319901038856,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "39ac2e575a016c0b1a816ebfe39f114c6bdb89eb552cda8f5bbb85bd18bf69f3",
       "currentMode": 420,
       "presentInLatestCapture": true
     }
@@ -399271,6 +403112,50 @@
         {
           "status": "A ",
           "path": ".cursor/skills/verify-slowlane/scripts/test_controlled_instagram.py"
+        },
+        {
+          "status": " M",
+          "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/CREATIVE-FAMILY-GAPS.md"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/creative-families.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/creative-terminal-negatives01-manifest.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/creative-terminal-negatives01.tar.gz"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/creative-terminal-proof01-manifest.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/creative-terminal-proof01.tar.gz"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/planning-permanent-rejection-v1-manifest.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/planning-permanent-rejection-v1.tar.gz"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/planning-prepared-execution-v1-manifest.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/planning-prepared-execution-v1.tar.gz"
         }
       ],
       "deletedPaths": [],

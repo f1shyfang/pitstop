@@ -1,0 +1,20 @@
+[
+  {
+    "method": "GET",
+    "hostname": "00000000000000000000000000000000.r2.cloudflarestorage.com",
+    "path": "/slowlane-verify-fixture/creative/private/822aa9c8-9bc8-463a-98f3-84078502ab03/generated-output/74889bea4a873e7236f5609f9919e32f27db787caac1e65506d2780eefd28fff",
+    "redirected": true,
+    "disposition": "fulfilled_owned_bytes",
+    "responseCode": 206,
+    "bytes": 4070
+  },
+  {
+    "method": "GET",
+    "hostname": "00000000000000000000000000000000.r2.cloudflarestorage.com",
+    "path": "/slowlane-verify-fixture/creative/private/822aa9c8-9bc8-463a-98f3-84078502ab03/uploads/c336f93b-54d4-81cc-a7eb-603a275ac0ef",
+    "redirected": true,
+    "disposition": "fulfilled_owned_bytes",
+    "responseCode": 206,
+    "bytes": 10425
+  }
+]

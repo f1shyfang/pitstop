@@ -1,0 +1,11 @@
+{
+  "items": [
+    {
+      "id": "822aa9c8-9bc8-463a-98f3-84078502ab03",
+      "name": "Renamed 5d639457",
+      "role": "owner",
+      "joinedAt": "2026-11-17T05:09:33.233Z"
+    }
+  ],
+  "nextCursor": null
+}

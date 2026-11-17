@@ -1,0 +1,168 @@
+-- EXTERNAL IN-PROGRESS, requires01+02. No native/source acceptance yet.
+-- Canonical text is exact producer-owned UTF8; only its structural JSONB match
+-- and native byte hash are asserted. No JS/PG serializer equivalence is assumed.
+CREATE FUNCTION planning_pilot_relay_preparation_facts_ok(p jsonb,body text,o planning_pilot_relay_operations,e planning_pilot_relay_effects)
+RETURNS boolean LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+DECLARE cap jsonb:=e.capability_body_canonical::jsonb; n numeric;
+BEGIN
+  IF planning_pilot_relay_exact_keys(p,ARRAY['protocol','preparationId','original','capabilityVersion','model','modelVersion','tokenizer',
+      'promptFormat','promptSha256','inputTokens','maximumOutputTokens','maximumCompletions','createdAt','expiresAt','preparationHash']) IS DISTINCT FROM true
+    OR p-'preparationHash' IS DISTINCT FROM body::jsonb
+    OR p->>'preparationHash' IS DISTINCT FROM encode(digest(convert_to(body,'UTF8'),'sha256'),'hex')
+    OR p->>'protocol' IS DISTINCT FROM 'planning_relay_preparation_v1'
+    OR p->>'preparationId' IS DISTINCT FROM o.preparation_id::text
+    OR p->'original' IS DISTINCT FROM planning_pilot_relay_original_json(o)
+    OR p->>'capabilityVersion' IS DISTINCT FROM e.capability_version
+    OR p->>'model' IS DISTINCT FROM o.configured_model
+    OR p->'modelVersion' IS DISTINCT FROM cap->'modelVersion' OR p->'tokenizer' IS DISTINCT FROM cap->'tokenizer'
+    OR p->'promptFormat' IS DISTINCT FROM cap->'promptFormat'
+    OR p->>'promptSha256' IS DISTINCT FROM o.prompt_sha256 OR p->'maximumOutputTokens' IS DISTINCT FROM '2048'::jsonb
+    OR p->'maximumCompletions' IS DISTINCT FROM '1'::jsonb
+    OR jsonb_typeof(p->'createdAt') IS DISTINCT FROM 'string' OR jsonb_typeof(p->'expiresAt') IS DISTINCT FROM 'string' THEN RETURN false; END IF;
+  IF p->>'createdAt'!~'^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'
+    OR p->>'expiresAt'!~'^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'
+    OR (p->>'expiresAt')::timestamptz>e.original_deadline_at THEN RETURN false; END IF;
+  IF p->'inputTokens'<>'null'::jsonb THEN
+    IF jsonb_typeof(p->'inputTokens') IS DISTINCT FROM 'number' THEN RETURN false; END IF;
+    n:=(p->>'inputTokens')::numeric;
+    IF n<1 OR n>262144 OR floor(n)<>n THEN RETURN false; END IF;
+  END IF;
+  RETURN true;
+END $$;
+--> statement-breakpoint
+CREATE FUNCTION planning_pilot_relay_status_facts_ok(s jsonb,body text,p jsonb)
+RETURNS boolean LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+DECLARE expected text[]; state text:=s->>'state'; n numeric;
+BEGIN
+  expected:=ARRAY['protocol','original','preparationHash','capabilityVersion','promptSha256','model','modelVersion','inputTokens',
+    'maximumOutputTokens','recordedAt','statusVersion','statusHash','state','providerInvocations','completionCount','permanentlyDisabled'];
+  IF state='sealed_no_execution' THEN expected:=expected||ARRAY['sealId','reason'];
+  ELSIF state='completed' THEN expected:=expected||ARRAY['completionId','startedAt','outputTokens','outputStatus','output'];
+  ELSIF state='unknown' THEN expected:=expected||ARRAY['reason'];
+  ELSIF state NOT IN ('prepared','running') OR state IS NULL THEN RETURN false; END IF;
+  IF planning_pilot_relay_exact_keys(s,expected) IS DISTINCT FROM true
+    OR s-'statusHash' IS DISTINCT FROM body::jsonb
+    OR s->>'statusHash' IS DISTINCT FROM encode(digest(convert_to(body,'UTF8'),'sha256'),'hex')
+    OR s->>'protocol' IS DISTINCT FROM 'planning_relay_original_status_v1'
+    OR s->'original' IS DISTINCT FROM p->'original' OR s->'preparationHash' IS DISTINCT FROM p->'preparationHash'
+    OR s->'capabilityVersion' IS DISTINCT FROM p->'capabilityVersion' OR s->'promptSha256' IS DISTINCT FROM p->'promptSha256'
+    OR s->'model' IS DISTINCT FROM p->'model' OR s->'modelVersion' IS DISTINCT FROM p->'modelVersion'
+    OR s->'inputTokens' IS DISTINCT FROM p->'inputTokens' OR s->'maximumOutputTokens' IS DISTINCT FROM '2048'::jsonb
+    OR jsonb_typeof(s->'recordedAt') IS DISTINCT FROM 'string' OR jsonb_typeof(s->'statusVersion') IS DISTINCT FROM 'number' THEN RETURN false; END IF;
+  PERFORM (s->>'recordedAt')::timestamptz;
+  n:=(s->>'statusVersion')::numeric; IF n<1 OR n>9007199254740991 OR floor(n)<>n THEN RETURN false; END IF;
+  IF state='sealed_no_execution' THEN
+    IF s->'providerInvocations' IS DISTINCT FROM '0'::jsonb OR s->'completionCount' IS DISTINCT FROM '0'::jsonb
+      OR s->'permanentlyDisabled' IS DISTINCT FROM 'true'::jsonb OR jsonb_typeof(s->'sealId') IS DISTINCT FROM 'string'
+      OR jsonb_typeof(s->'reason') IS DISTINCT FROM 'string'
+      OR s->>'reason' NOT IN ('expired_before_execution','cancelled_before_execution','input_token_limit') THEN RETURN false; END IF;
+    PERFORM (s->>'sealId')::uuid;
+    IF s->>'reason'='input_token_limit' AND (s->'inputTokens'='null'::jsonb OR (s->>'inputTokens')::numeric<=8192) THEN RETURN false; END IF;
+    RETURN true;
+  END IF;
+  IF jsonb_typeof(s->'inputTokens') IS DISTINCT FROM 'number' OR (s->>'inputTokens')::numeric>8192 THEN RETURN false; END IF;
+  IF state='prepared' THEN RETURN (s->'providerInvocations'='0'::jsonb AND s->'completionCount'='0'::jsonb AND s->'permanentlyDisabled'='false'::jsonb) IS TRUE;
+  ELSIF state='running' THEN RETURN (s->'providerInvocations'='1'::jsonb AND s->'completionCount'='null'::jsonb AND s->'permanentlyDisabled'='false'::jsonb) IS TRUE;
+  ELSIF state='unknown' THEN RETURN (s->'providerInvocations' IN ('0'::jsonb,'1'::jsonb,'null'::jsonb)
+    AND s->'completionCount'='null'::jsonb AND s->'permanentlyDisabled'='false'::jsonb
+    AND s->>'reason' IN ('provider_outcome_unknown','response_incomplete')) IS TRUE;
+  END IF;
+  IF s->'providerInvocations' IS DISTINCT FROM '1'::jsonb OR s->'completionCount' IS DISTINCT FROM '1'::jsonb
+    OR s->'permanentlyDisabled' IS DISTINCT FROM 'true'::jsonb OR jsonb_typeof(s->'completionId') IS DISTINCT FROM 'string'
+    OR jsonb_typeof(s->'startedAt') IS DISTINCT FROM 'string' OR jsonb_typeof(s->'outputTokens') IS DISTINCT FROM 'number' THEN RETURN false; END IF;
+  PERFORM (s->>'completionId')::uuid; PERFORM (s->>'startedAt')::timestamptz;
+  n:=(s->>'outputTokens')::numeric; IF n<0 OR n>2048 OR floor(n)<>n THEN RETURN false; END IF;
+  IF s->>'outputStatus'='invalid' THEN RETURN s->'output'='null'::jsonb;
+  ELSIF s->>'outputStatus'='valid' THEN RETURN (planning_pilot_relay_exact_keys(s->'output',ARRAY['text'])
+    AND jsonb_typeof(s->'output'->'text')='string' AND length(s->'output'->>'text') BETWEEN 1 AND 16000) IS TRUE; END IF;
+  RETURN false;
+END $$;
+--> statement-breakpoint
+CREATE FUNCTION planning_pilot_relay_guard_observation() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE o planning_pilot_relay_operations; e planning_pilot_relay_effects; q planning_requests; p jsonb; s jsonb; at_now timestamptz;
+BEGIN
+  IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'planning_pilot_observation_immutable' USING ERRCODE='55000'; END IF;
+  PERFORM id FROM identity_workspaces WHERE id=NEW.workspace_id FOR UPDATE;
+  SELECT r.* INTO q FROM planning_requests r JOIN planning_pilot_relay_operations original ON original.workspace_id=r.workspace_id AND original.request_id=r.id
+    WHERE original.workspace_id=NEW.workspace_id AND original.id=NEW.operation_id FOR UPDATE OF r;
+  SELECT * INTO o FROM planning_pilot_relay_operations WHERE workspace_id=NEW.workspace_id AND id=NEW.operation_id FOR UPDATE;
+  at_now:=clock_timestamp();
+  -- Original response facts deliberately survive current lease/member/grant or
+  -- configuration loss. This is append-only evidence, never new HTTP authority.
+  IF o.id IS NULL OR q.id IS NULL OR o.original_hash IS DISTINCT FROM planning_pilot_relay_original_hash(o)
+    OR NOT EXISTS(SELECT 1 FROM identity_audit_events WHERE workspace_id=o.workspace_id AND id=NEW.audit_event_id
+      AND actor_kind='system' AND actor_user_id IS NULL AND action='planning.relay.pilot_observed'
+      AND target_type='request' AND target_id=o.request_id::text AND metadata=jsonb_build_object('kind',NEW.kind)) THEN
+    RAISE EXCEPTION 'planning_pilot_observation_original_required' USING ERRCODE='23514';
+  END IF;
+  IF NEW.source_effect_id IS NOT NULL THEN
+    SELECT * INTO e FROM planning_pilot_relay_effects WHERE workspace_id=o.workspace_id AND operation_id=o.id AND id=NEW.source_effect_id;
+    IF e.id IS NULL OR NEW.source_effect_hash IS DISTINCT FROM e.effect_hash OR e.effect_hash<>planning_pilot_relay_effect_hash(e) THEN
+      RAISE EXCEPTION 'planning_pilot_observation_source_required' USING ERRCODE='23514';
+    END IF;
+  END IF;
+  IF NEW.kind='local_no_execution' THEN
+    IF NEW.http_invoked OR (NEW.source_effect_id IS NULL AND EXISTS(SELECT 1 FROM planning_pilot_relay_effects
+      WHERE workspace_id=o.workspace_id AND operation_id=o.id))
+      OR (NEW.source_effect_id IS NOT NULL AND (e.kind NOT IN ('prepare','execute')
+        OR EXISTS(SELECT 1 FROM planning_pilot_relay_observations WHERE workspace_id=o.workspace_id AND source_effect_id=e.id AND http_invoked)
+        OR EXISTS(SELECT 1 FROM planning_pilot_relay_effects WHERE workspace_id=o.workspace_id AND operation_id=o.id AND kind='execute' AND id<>e.id))) THEN
+      RAISE EXCEPTION 'planning_pilot_local_zero_prefix_required' USING ERRCODE='23514';
+    END IF;
+  ELSIF NEW.kind IN ('prepared','status') THEN
+    p:=NEW.facts->'preparation'; s:=NEW.facts->'status';
+    IF planning_pilot_relay_exact_keys(NEW.facts,CASE NEW.kind WHEN 'prepared' THEN ARRAY['preparation'] ELSE ARRAY['preparation','status'] END) IS DISTINCT FROM true
+      OR planning_pilot_relay_preparation_facts_ok(p,NEW.preparation_body_canonical,o,e) IS DISTINCT FROM true THEN
+      RAISE EXCEPTION 'planning_pilot_preparation_facts_required' USING ERRCODE='23514';
+    END IF;
+    IF NEW.kind='prepared' THEN
+      IF e.kind IS DISTINCT FROM 'prepare' OR jsonb_typeof(p->'inputTokens') IS DISTINCT FROM 'number'
+        OR (p->>'inputTokens')::numeric>8192 THEN
+        RAISE EXCEPTION 'planning_pilot_prepared_response_required' USING ERRCODE='23514'; END IF;
+    ELSIF planning_pilot_relay_status_facts_ok(s,NEW.status_body_canonical,p) IS DISTINCT FROM true
+      OR (e.kind='prepare' AND s->>'state' IS DISTINCT FROM 'sealed_no_execution')
+      OR (s->>'state'='completed' AND NOT EXISTS(SELECT 1 FROM planning_pilot_relay_effects
+        WHERE workspace_id=o.workspace_id AND operation_id=o.id AND kind='execute')) THEN
+      RAISE EXCEPTION 'planning_pilot_original_status_required' USING ERRCODE='23514';
+    END IF;
+    NEW.facts_hash:=encode(digest(convert_to(NEW.facts::text,'UTF8'),'sha256'),'hex');
+  ELSIF NEW.kind IS DISTINCT FROM 'transport_unknown' THEN
+    RAISE EXCEPTION 'planning_pilot_observation_kind_required' USING ERRCODE='23514';
+  END IF;
+  SELECT coalesce(max(producer_version),0)+1 INTO NEW.producer_version FROM planning_pilot_relay_observations
+    WHERE workspace_id=o.workspace_id AND operation_id=o.id;
+  NEW.creation_transaction_id:=txid_current(); NEW.created_at:=at_now;
+  NEW.observation_hash:=planning_pilot_relay_observation_hash(NEW); RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER planning_pilot_relay_observations_insert_guard BEFORE INSERT ON planning_pilot_relay_observations
+  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_observation();
+--> statement-breakpoint
+CREATE TRIGGER planning_pilot_relay_observations_immutable BEFORE UPDATE OR DELETE ON planning_pilot_relay_observations
+  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_observation();
+--> statement-breakpoint
+CREATE TRIGGER planning_pilot_relay_observations_no_truncate BEFORE TRUNCATE ON planning_pilot_relay_observations
+  FOR EACH STATEMENT EXECUTE FUNCTION planning_pilot_relay_guard_observation();
+--> statement-breakpoint
+CREATE FUNCTION planning_pilot_relay_assert_terminal(w uuid,operation uuid,observation uuid)
+RETURNS text LANGUAGE plpgsql STABLE STRICT AS $$
+DECLARE o planning_pilot_relay_operations; r planning_pilot_relay_observations; decision text; n integer;
+BEGIN
+  SELECT * INTO o FROM planning_pilot_relay_operations WHERE workspace_id=w AND id=operation;
+  SELECT * INTO r FROM planning_pilot_relay_observations WHERE workspace_id=w AND operation_id=operation AND id=observation;
+  IF o.id IS NULL OR r.id IS NULL OR o.original_hash<>planning_pilot_relay_original_hash(o)
+    OR r.observation_hash<>planning_pilot_relay_observation_hash(r) THEN
+    RAISE EXCEPTION 'planning_pilot_terminal_original_required' USING ERRCODE='23514'; END IF;
+  decision:=CASE WHEN r.kind='local_no_execution' THEN 'release'
+    WHEN r.kind='status' AND r.facts->'status'->>'state'='sealed_no_execution' THEN 'release'
+    WHEN r.kind='status' AND r.facts->'status'->>'state'='completed' THEN 'capture' ELSE 'held' END;
+  -- Detect inconsistent authenticated gateway facts rather than letting a later
+  -- stale response select an attractive financial decision from caller data.
+  SELECT count(DISTINCT facts->'status'->>'completionId') INTO n FROM planning_pilot_relay_observations
+    WHERE workspace_id=w AND operation_id=operation AND kind='status' AND facts->'status'->>'state'='completed';
+  IF n>1 OR (n>0 AND EXISTS(SELECT 1 FROM planning_pilot_relay_observations WHERE workspace_id=w AND operation_id=operation
+    AND (kind='local_no_execution' OR (kind='status' AND facts->'status'->>'state'='sealed_no_execution')))) THEN RETURN 'held'; END IF;
+  RETURN decision;
+END $$;
+-- INCOMPLETE:04 must close actual attempt/request transitions and the private
+-- executor/writer before any native authority/default-runtime acceptance.

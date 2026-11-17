@@ -1,0 +1,7 @@
+{
+  "placementId": "d7688f81-386a-4227-b945-bf971671ca67",
+  "revision": 1,
+  "state": "scheduled",
+  "scheduledAt": "2026-11-17T06:11:00.000Z",
+  "jobId": "afcd4bff-cbac-4632-9976-448d5949e7b4"
+}

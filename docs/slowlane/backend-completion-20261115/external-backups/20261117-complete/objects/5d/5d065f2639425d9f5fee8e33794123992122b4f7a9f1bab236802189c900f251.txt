@@ -1,0 +1,29 @@
+{
+  "operation": "video",
+  "limit": 10,
+  "outcomes": [
+    {
+      "status": 202,
+      "body": {
+        "data": {
+          "jobId": "c4777cde-a255-4521-a44f-10ad12664104",
+          "state": "queued",
+          "reused": false
+        },
+        "meta": {
+          "requestId": "b3633009-4d51-4a34-b593-53ed9993eae7"
+        }
+      }
+    },
+    {
+      "status": 500,
+      "body": {
+        "error": {
+          "code": "INTERNAL_ERROR",
+          "message": "Creative generation could not be processed.",
+          "requestId": "8b9d97fa-46f9-48dc-a960-b335d5e1b172"
+        }
+      }
+    }
+  ]
+}

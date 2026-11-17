@@ -1,0 +1,20 @@
+{
+  "usage": [
+    {
+      "meter": "creative.video",
+      "used": "0",
+      "held": "10"
+    },
+    {
+      "meter": "storage.bytes",
+      "used": "0",
+      "held": "524288000"
+    }
+  ],
+  "counts": {
+    "jobs": 10,
+    "operations": 10,
+    "byte_holds": 10
+  },
+  "httpCalls": 0
+}
