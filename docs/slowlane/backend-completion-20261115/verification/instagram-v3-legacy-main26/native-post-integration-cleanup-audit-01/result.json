@@ -1,0 +1,38 @@
+{
+  "scope": "Read-only independently attested native allocation cleanup after actual-main Instagram15 and canonical26 legacy replay, plus external admission runs. Browser06 owns a different cluster. No namespace/drop/session mutations.",
+  "databases": [
+    {
+      "database": "test_backend_publishing25_20261116",
+      "oid": "561039",
+      "role": "micha",
+      "address": "127.0.0.1",
+      "port": 55493,
+      "version": "170012",
+      "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data",
+      "ownedResearchNamespaceCount": 0,
+      "publicTableCount": 232
+    },
+    {
+      "database": "test_backend_model_20261116",
+      "oid": "102102",
+      "role": "micha",
+      "address": "127.0.0.1",
+      "port": 55493,
+      "version": "170012",
+      "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data",
+      "ownedResearchNamespaceCount": 0,
+      "publicTableCount": 0
+    },
+    {
+      "database": "test_backend_schema26_20261117",
+      "oid": "1746139",
+      "role": "micha",
+      "address": "127.0.0.1",
+      "port": 55493,
+      "version": "170012",
+      "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data",
+      "ownedResearchNamespaceCount": 0,
+      "publicTableCount": 232
+    }
+  ]
+}
