@@ -1,0 +1,44 @@
+{
+  "results": [
+    {
+      "id": "auth-bootstrap",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-create-rename",
+      "status": "passed"
+    }
+  ],
+  "actions": [
+    {
+      "label": "empty Home Create a workspace",
+      "phase": "before",
+      "path": "/home"
+    },
+    {
+      "label": "empty Home Create a workspace",
+      "phase": "after",
+      "path": "/home"
+    },
+    {
+      "label": "Create workspace",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Create workspace",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save name",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save name",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    }
+  ]
+}

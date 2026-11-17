@@ -1,0 +1,99 @@
+{
+  "head": "1d90b7240ba3d7cae454956fcc12b9d30a212247",
+  "status": [
+    {
+      "status": "M ",
+      "path": ".cursor/skills/verify-slowlane/scripts/authenticated.mjs"
+    },
+    {
+      "status": "M ",
+      "path": ".cursor/skills/verify-slowlane/scripts/control.py"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/controlled_instagram.py"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/connect-through-ui.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/control-default-before.py.txt"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-attestation.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-browser-args.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-network.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-preload.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-browser.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-network-guard.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-presigner.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-state.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-transport.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/launcher.test.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/scheduling.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/storage.test.mjs"
+    },
+    {
+      "status": "M ",
+      "path": ".cursor/skills/verify-slowlane/scripts/produce-ready-video.mjs"
+    },
+    {
+      "status": "M ",
+      "path": ".cursor/skills/verify-slowlane/scripts/producer-clerk-session.mjs"
+    },
+    {
+      "status": "M ",
+      "path": ".cursor/skills/verify-slowlane/scripts/seed-producer-fixtures.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/test_controlled_instagram.py"
+    }
+  ],
+  "deletedPaths": [],
+  "committedHistoryBundle": "git-state/backend-worktree/committed-history.bundle"
+}

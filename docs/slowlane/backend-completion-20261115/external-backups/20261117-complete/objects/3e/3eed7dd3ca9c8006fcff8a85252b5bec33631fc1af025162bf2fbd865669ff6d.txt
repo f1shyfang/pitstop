@@ -1,0 +1,204 @@
+{
+  "status": "SCOPED_EXTERNAL_ORIGINAL_TERMINAL_NEGATIVES_GREEN_NOT_MAIN_ADOPTION",
+  "sourceFiles": [
+    {
+      "path": "overlay/apps/web/src/modules/billing/application/generated-output-terminal.ts",
+      "sha256": "8881dbd1c90aeeaf763cee7780135a358023227bbc2e07a6b5a78ac5885acf37",
+      "nativeLoaded": false
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/application/pilot-creative-action-contract.ts",
+      "sha256": "c246b04cd61c8a69081a22842789604a4e8d057d8e0cb55dc5b54e040bedc7be",
+      "nativeLoaded": false
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-repository.ts",
+      "sha256": "dfcfa08d9437ad07b8ee9293c909454f4a950bb8142eeed487274346f978d06b",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-runtime.ts",
+      "sha256": "fff3d0817f8f91329b74f96d676b51199903a91a8cefa47751ac6737a893058b",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-terminal.ts",
+      "sha256": "af5b2fe5b3e550a2739546258c5632ac51376be0fcdbf027378395d019ed159e",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-funding-selection.ts",
+      "sha256": "02879a07a08c06351a9c3e1061e779627b2d6f3c14fbace2413f26fd3e57332e",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-generated-output-quota.ts",
+      "sha256": "684001c6b35e94968455d1614f20e1d076fe265a86d817935da00e066c12361b",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/application/existing-effect-policy.ts",
+      "sha256": "d9cbdee2b92613b5ebc76020ebedaf67b23edcedc876e1dbaca2e0a4f153ff7e",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/application/generation-jobs.ts",
+      "sha256": "adb2febcfca9af855d4b57afa990e7898cf3ac0067d6184278b0474e57f28b09",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/application/pilot-existing-effect-policy.ts",
+      "sha256": "a9907c727fbc09846a6ee07944d9eef58ac9625eab46c83f78ac6ee79e1a1485",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/app-creative-sql.ts",
+      "sha256": "5022a539727039e2d0fa66ccd6efae924e72dffedeb37e380fe1619084e994e2",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/generated-output-terminal-evidence.ts",
+      "sha256": "787d698f7f171f97c8c367d2bad950ff92252b8eee1f6721cf01b6e288a2cdb4",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/generation-funding-quote.ts",
+      "sha256": "948a3ff38fddd6303e790e364742375936e2d2fc8f73c14b27a68de3ccf588e8",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/generation-terminal-runtime.ts",
+      "sha256": "604ed0d437f4975b0608f75893f3b51072bb9180cc9a15d40ad50e290662c81a",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/media/app-media-recovery-sql.ts",
+      "sha256": "a7f5e0bcd3a1f080c1e4d2b2fc49b7393b2f163764829a3dcf29018e8dfcef04",
+      "nativeLoaded": false
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/postgres-generation-repository.ts",
+      "sha256": "d270282d705e76891d778824424a33f8521e1262c24895689da2486a1b851392",
+      "nativeLoaded": true
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/runtime.ts",
+      "sha256": "f664be041bf65dd0915db8231bd7e4326ae58b1fa4d8bce5c318c50ee82bf209",
+      "nativeLoaded": false
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/presentation/generation-quote-price.ts",
+      "sha256": "0a251f0847eef7fa788d81b45f6803cff8dde504a40aef598c7bb79c11ea547d",
+      "nativeLoaded": false
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/presentation/studio-builder.tsx",
+      "sha256": "1f02038cd01b5b2e12dcbb9d476b0b5ba44524e5501d2316c1af75782f1fad29",
+      "nativeLoaded": false
+    }
+  ],
+  "callbackFileSHA256": "3133a2cb7d88e65c74f5592eedbbbee9529b5b1326aef81646e984c1ccd12b44",
+  "sourceRepair": "Only worker_read joins same existing-original queued/provider/settlement/cleanup/terminalCompletion predicate under genuine locked original binding/service-purpose/lease. No new content or Actor/eligibility grant.",
+  "red": {
+    "run": "runs/terminal-negatives-first",
+    "threeCases": "Actual claimed originals after real member/grant/config loss completed0 before terminal because worker_read was missing.",
+    "fourthCase": "Unknown scenario failed before business path during genuine approval40001 usage_projection guard; no unknown business RED claim. Actual old timestamp at that failure was not recorded; no clock-origin claim."
+  },
+  "green": {
+    "run": "runs/terminal-negatives-worker-read-fixed",
+    "tests": 4,
+    "passed": 4,
+    "skipped": 0,
+    "seconds": 38.49,
+    "loadedAndSQLSourceCount": 136,
+    "changed": [],
+    "caseResults": [
+      "Actually invoked unknown retains original action+bytes; no output/terminal proof or blind redispatch.",
+      "Genuine unsubmitted original after Identity transfer/removal, administrative existing-grant revocation, optional config loss records never_dispatched and releases exact action+bytes without HTTP.",
+      "Already verified real output after same authority loss captures action+exact bytes and publishes one ready media atomically; no new HTTP/storage and replay claims0.",
+      "Actual authenticated failed/no-output response after same authority loss releases original action+bytes without new provider/storage calls."
+    ],
+    "namespacesVerifiedAbsent": [
+      "research_foundation_ec87c8964684419d9a158c4d35c74dc6",
+      "research_foundation_2914957e8c2f4639b66931128cb17b6c",
+      "research_foundation_bba7c4ea538c49d4a6af160282239a1f",
+      "research_foundation_2a5698e0d456492e8c23e2059e32ab44"
+    ]
+  },
+  "databaseProtection": {
+    "scope": "Full public relation/column/constraint/routine/trigger/index catalog plus actual ledger and7field/OID before/after EVERY fresh case. This is broader than prior original3 receipt, not retroactively applied to it.",
+    "publicStateReceipts": [
+      {
+        "path": "runs/terminal-negative-153a05ee-9e0e-42fe-8191-d31bb2a213fd/public-state.json",
+        "sha256": "2fed93b25103aea98c5b747ae20fc3e1381a653bf82fefd66e0d0907ca51fe54",
+        "sameBeforeAfter": true,
+        "catalogCount": 9851,
+        "catalogSHA": "c3de88c62458fa5476cfe6a5c23fd3346dee782c8444ae2cc954e71bc62d878a"
+      },
+      {
+        "path": "runs/terminal-negative-2660fb58-428e-4ceb-838b-b0d4da20188d/public-state.json",
+        "sha256": "2fed93b25103aea98c5b747ae20fc3e1381a653bf82fefd66e0d0907ca51fe54",
+        "sameBeforeAfter": true,
+        "catalogCount": 9851,
+        "catalogSHA": "c3de88c62458fa5476cfe6a5c23fd3346dee782c8444ae2cc954e71bc62d878a"
+      },
+      {
+        "path": "runs/terminal-negative-2ed72bdf-06a1-4d79-ba7f-d4c3078b539d/public-state.json",
+        "sha256": "2fed93b25103aea98c5b747ae20fc3e1381a653bf82fefd66e0d0907ca51fe54",
+        "sameBeforeAfter": true,
+        "catalogCount": 9851,
+        "catalogSHA": "c3de88c62458fa5476cfe6a5c23fd3346dee782c8444ae2cc954e71bc62d878a"
+      },
+      {
+        "path": "runs/terminal-negative-41dfd185-0690-4673-8bd4-c126da61acf9/public-state.json",
+        "sha256": "2fed93b25103aea98c5b747ae20fc3e1381a653bf82fefd66e0d0907ca51fe54",
+        "sameBeforeAfter": true,
+        "catalogCount": 9851,
+        "catalogSHA": "c3de88c62458fa5476cfe6a5c23fd3346dee782c8444ae2cc954e71bc62d878a"
+      },
+      {
+        "path": "runs/terminal-negative-64f99f47-4056-4b35-b3a5-474cf02efcd9/public-state.json",
+        "sha256": "2fed93b25103aea98c5b747ae20fc3e1381a653bf82fefd66e0d0907ca51fe54",
+        "sameBeforeAfter": true,
+        "catalogCount": 9851,
+        "catalogSHA": "c3de88c62458fa5476cfe6a5c23fd3346dee782c8444ae2cc954e71bc62d878a"
+      },
+      {
+        "path": "runs/terminal-negative-771a1fb0-0cd0-443c-acc3-f15cf4474b28/public-state.json",
+        "sha256": "2fed93b25103aea98c5b747ae20fc3e1381a653bf82fefd66e0d0907ca51fe54",
+        "sameBeforeAfter": true,
+        "catalogCount": 9851,
+        "catalogSHA": "c3de88c62458fa5476cfe6a5c23fd3346dee782c8444ae2cc954e71bc62d878a"
+      },
+      {
+        "path": "runs/terminal-negative-99f231ca-1f8d-4262-9740-f7b5f7396da1/public-state.json",
+        "sha256": "2fed93b25103aea98c5b747ae20fc3e1381a653bf82fefd66e0d0907ca51fe54",
+        "sameBeforeAfter": true,
+        "catalogCount": 9851,
+        "catalogSHA": "c3de88c62458fa5476cfe6a5c23fd3346dee782c8444ae2cc954e71bc62d878a"
+      },
+      {
+        "path": "runs/terminal-negative-fafb760c-9ec6-48dc-ab7f-d5f06bb0e8ff/public-state.json",
+        "sha256": "2fed93b25103aea98c5b747ae20fc3e1381a653bf82fefd66e0d0907ca51fe54",
+        "sameBeforeAfter": true,
+        "catalogCount": 9851,
+        "catalogSHA": "c3de88c62458fa5476cfe6a5c23fd3346dee782c8444ae2cc954e71bc62d878a"
+      }
+    ]
+  },
+  "testOnlyDiagnostic": "Post-rollback exact40001 allowlisted observer introduced, no pre-gate I/O or retry/time mutation. Did not trigger on green run; no new clock characterization claim.",
+  "checks": {
+    "typecheck": "0 diagnostics;99 external files",
+    "readonlyBiome": "Formatting/lint PASS with assist disabled; ordinary check reports one import-organization error in intentionally unchanged frozen callback file,2warnings/10infos retained. No assertions/imports rewritten."
+  },
+  "authorityQualification": "Actual production requireActor through controlled Clerk/nativeDB and genuine Identity commands. Enrollment prerequisites and additional member fixture row controlled. Grant revoke is administrative lifecycle fixture input under intact native guards, not exported owner API proof. Provider/storage transport controlled; no live services, forged Actor/lease/observation/producer rows or credits.",
+  "open": [
+    "Default runtime/routes/UI image and video proof",
+    "50static/10video concurrency and replay boundary",
+    "Forged/crossjob/crossTx private proof denials",
+    "Storage deletion leaves lifetime action consumed",
+    "Legacy paid quote/job preservation after enrollment",
+    "Original invocation deadline/COMMIT boundaries",
+    "All9Creative families/46slugs map; training gated by explicit user decision pending accounting rule"
+  ]
+}

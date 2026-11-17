@@ -1,0 +1,5 @@
+2026-11-17 15:46:45.786 AEDT [96094] LOG:  starting PostgreSQL 17.12 (Ubuntu 17.12-1.pgdg24.04+1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+2026-11-17 15:46:45.786 AEDT [96094] LOG:  listening on IPv4 address "127.0.0.1", port 33289
+2026-11-17 15:46:45.788 AEDT [96094] LOG:  listening on Unix socket "/tmp/slowlane-verify-povtlfc3/.s.PGSQL.33289"
+2026-11-17 15:46:45.792 AEDT [96097] LOG:  database system was shut down at 2026-11-17 15:46:45 AEDT
+2026-11-17 15:46:45.796 AEDT [96094] LOG:  database system is ready to accept connections

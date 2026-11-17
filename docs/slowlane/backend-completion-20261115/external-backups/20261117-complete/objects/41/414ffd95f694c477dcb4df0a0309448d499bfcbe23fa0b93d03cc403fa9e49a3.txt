@@ -1,0 +1,73 @@
+/** TEST-ONLY real loopback service. Actual tokenizer; synthetic single upstream
+ * answer; no LLM/provider or DB. Private maps never escape for row fabrication. */
+import {spawn} from "node:child_process";
+import {randomUUID} from "node:crypto";
+import {createServer,type IncomingMessage,type ServerResponse} from "node:http";
+import {performance} from "node:perf_hooks";
+import {canonicalJson} from "@/modules/billing/domain/pilot-policy";
+import {fundedPilotRelayOriginalSchema,fundedPilotRelayPreparationHash,pilotRelayExecutionCapabilityHash,pilotRelayOriginalStatusHash,pilotRelayOriginalStatusSchema,type FundedPilotRelayPreparation,type PilotRelayOriginalStatus} from "../overlay/apps/web/src/modules/planning/application/pilot-relay-execution-contract";
+const base="/home/micha/.cache/slowlane-backend-acceptance-20261116";
+async function tokens(prompt:string){return new Promise<number>((resolve,reject)=>{
+ const child=spawn(`${base}/planning-tokenizer-tools/bin/python`,[`${base}/proposals/planning-pilot-implementation/test-support/tokenize-full-prompt.py`],{shell:false,stdio:["pipe","pipe","pipe"],env:{NODE_ENV:"test",PYTHONUTF8:"1",PYTHONNOUSERSITE:"1",TIKTOKEN_CACHE_DIR:`${base}/planning-tokenizer-cache`}});
+ let data="",size=0;child.stdout.on("data",chunk=>{size+=chunk.length;if(size>8192){child.kill();reject(new Error("controlled_tokenizer_output_limit"));}else data+=String(chunk)});child.stderr.resume();child.once("error",reject);child.once("exit",code=>{if(code!==0)return reject(new Error("controlled_tokenizer_failed"));try{resolve(JSON.parse(data).inputTokens)}catch{reject(new Error("controlled_tokenizer_json_invalid"))}});child.stdin.end(JSON.stringify({encoding:"o200k_base",renderedPrompt:prompt}));
+});}
+async function readBody(request:IncomingMessage){let bytes=0,value="";for await(const part of request){bytes+=part.length;if(bytes>300000)throw new Error("controlled_body_limit");value+=part.toString()}return JSON.parse(value);}
+export async function openControlledPreparedGateway(options:{completeDelayMs?:number;losePrepareAck?:boolean;loseExecuteAck?:boolean}={}){
+ const credential="controlled-prepared-gateway-credential-0123456789abcdef",model="explicit-controlled-profile-model";
+ const cp={protocol:"planning_relay_prepared_v1" as const,model,modelVersion:"controlled-fixture-v1",tokenizer:{implementation:"tiktoken" as const,version:"0.12.0" as const,encoding:"o200k_base" as const},promptFormat:"slowlane-guido-full-prompt-v1" as const,maximumInputTokens:8192 as const,maximumOutputTokens:2048 as const,maximumCompletions:1 as const,preparationExecutesCompletion:false as const,singleUsePreparation:true as const,preparedExecutionProtocol:"slowlane-relay-single-use-v1" as const,callerPreallocatedPreparation:true as const,originalKeyCoalescing:true as const,permanentNoExecutionSeal:true as const,originalStatus:true as const,maximumProviderInvocations:1 as const,fullModelRenderingCounted:true as const};
+ const capability={...cp,capabilityVersion:pilotRelayExecutionCapabilityHash(cp)};
+ type OriginalRecord={preparation:FundedPilotRelayPreparation;fingerprint:string;wallCutoff:number;physicalCutoff:number;status:PilotRelayOriginalStatus;executeId:string|null};
+ const originals=new Map<string,OriginalRecord>(),identities=new Map<string,string>();
+ const counts={capabilities:0,preparations:0,status:0,seals:0,executeRequests:0,providerInvocations:0,completions:0};
+ const hashStatus=(body:unknown)=>pilotRelayOriginalStatusSchema.parse({...body as object,statusHash:pilotRelayOriginalStatusHash(body as never)});
+ const common=(p:FundedPilotRelayPreparation,version:number)=>({protocol:"planning_relay_original_status_v1" as const,original:p.original,preparationHash:p.preparationHash,capabilityVersion:p.capabilityVersion,promptSha256:p.promptSha256,model:p.model,modelVersion:p.modelVersion,inputTokens:p.inputTokens,maximumOutputTokens:2048 as const,recordedAt:new Date().toISOString(),statusVersion:version});
+ function seal(r:OriginalRecord,reason:"expired_before_execution"|"cancelled_before_execution"){
+  if(r.status.state!=="prepared")return;
+  r.status=hashStatus({...common(r.preparation,r.status.statusVersion+1),state:"sealed_no_execution",providerInvocations:0,completionCount:0,permanentlyDisabled:true,sealId:randomUUID(),reason});
+ }
+ function expire(r:OriginalRecord){if(r.status.state==="prepared"&&(Date.now()>=r.wallCutoff||performance.now()>=r.physicalCutoff))seal(r,"expired_before_execution");}
+ async function handle(request:IncomingMessage,response:ServerResponse){
+  const send=(status:number,data:unknown)=>{if(response.destroyed)return;response.writeHead(status,{"content-type":"application/json","cache-control":"no-store"});response.end(JSON.stringify(data));};
+  try{
+   if(request.headers.authorization!==`Bearer ${credential}`)return send(401,{error:"controlled_auth_required"});
+   if(request.method==="GET"&&request.url==="/v1/relay/capabilities"){counts.capabilities++;return send(200,capability)}
+   if(request.method==="POST"&&request.url==="/v1/relay/preparations"){
+    counts.preparations++;const input=await readBody(request),original=fundedPilotRelayOriginalSchema.parse(input.original),preparationId=original.preparationId;
+    const now=Date.now(),physical=performance.now(),deadline=Date.parse(input.deadlineAt);
+    if(input.preparationId!==preparationId||input.capabilityVersion!==capability.capabilityVersion||input.model!==model||input.maximumInputTokens!==8192||input.maximumOutputTokens!==2048||input.maximumCompletions!==1||typeof input.prompt!=="string"||!Number.isFinite(deadline)||deadline<=now||deadline-now>60000)return send(422,{error:"controlled_prepare_binding"});
+    const identity=canonicalJson([original.workspaceId,original.requestId,original.attemptId,original.attemptOrdinal]),fingerprint=canonicalJson(input),existingId=identities.get(identity),existing=originals.get(preparationId);
+    if(existingId&&existingId!==preparationId)return send(409,{error:"controlled_original_already_prepared"});
+    if(existing){if(existing.fingerprint!==fingerprint)return send(409,{error:"controlled_original_changed"});expire(existing);return send(200,existing.preparation)}
+    const inputTokens=await tokens(input.prompt);if(inputTokens>8192)return send(422,{error:"controlled_input_token_limit"});
+    // The actual application serializes one prepare intent per original. This
+    // remote second check also coalesces concurrent HTTP tokenization awaits.
+    const after=originals.get(preparationId);if(after){if(after.fingerprint!==fingerprint)return send(409,{error:"controlled_original_changed"});return send(200,after.preparation)}
+    if(identities.has(identity))return send(409,{error:"controlled_original_already_prepared"});
+    const pp={protocol:"planning_relay_preparation_v1" as const,preparationId,original,capabilityVersion:capability.capabilityVersion,model,modelVersion:cp.modelVersion,tokenizer:cp.tokenizer,promptFormat:cp.promptFormat,promptSha256:input.promptSha256,inputTokens,maximumOutputTokens:2048 as const,maximumCompletions:1 as const,createdAt:new Date(now).toISOString(),expiresAt:new Date(deadline).toISOString()};
+    const preparation={...pp,preparationHash:fundedPilotRelayPreparationHash(pp)},record:OriginalRecord={preparation,fingerprint,wallCutoff:deadline,physicalCutoff:physical+(deadline-now),executeId:null,status:hashStatus({...common(preparation,1),state:"prepared",providerInvocations:0,completionCount:0,permanentlyDisabled:false})};
+    originals.set(preparationId,record);identities.set(identity,preparationId);expire(record);
+    if(options.losePrepareAck){request.socket.destroy();return}return send(200,preparation);
+   }
+   const match=/^\/v1\/relay\/preparations\/([0-9a-f-]{36})(\/seal)?$/u.exec(request.url??"");
+   if(match){const record=originals.get(match[1]);if(!record)return send(404,{error:"controlled_original_unknown"});
+    if(request.method==="GET"&&!match[2]){counts.status++;expire(record);return send(200,{preparation:record.preparation,status:record.status})}
+    if(request.method==="POST"&&match[2]){counts.seals++;const input=await readBody(request);if(input.preparationHash!==record.preparation.preparationHash||canonicalJson(input.original)!==canonicalJson(record.preparation.original))return send(409,{error:"controlled_seal_binding"});expire(record);seal(record,"cancelled_before_execution");return send(200,{preparation:record.preparation,status:record.status})}
+   }
+   if(request.method==="POST"&&request.url==="/v1/relay/requests"){
+    counts.executeRequests++;const input=await readBody(request),record=originals.get(input.preparationId);
+    if(!record||input.protocol!=="planning_relay_prepared_execute_v1"||input.preparationHash!==record.preparation.preparationHash||canonicalJson(input.original)!==canonicalJson(record.preparation.original)||!/^[-0-9a-f]{36}$/u.test(input.executeId??""))return send(409,{error:"controlled_execute_binding"});
+    expire(record);if(record.status.state==="sealed_no_execution")return send(410,{preparation:record.preparation,status:record.status});
+    if(record.executeId){if(record.executeId!==input.executeId)return send(409,{error:"controlled_execute_identity_changed"});return send(200,{preparation:record.preparation,status:record.status})}
+    record.executeId=input.executeId;const startedAt=new Date().toISOString();record.status=hashStatus({...common(record.preparation,record.status.statusVersion+1),state:"running",providerInvocations:1,completionCount:null,permanentlyDisabled:false});counts.providerInvocations++;
+    if(options.completeDelayMs)await new Promise(resolve=>setTimeout(resolve,options.completeDelayMs));
+    const text="One controlled Guido answer.",outputTokens=await tokens(text);counts.completions++;
+    record.status=hashStatus({...common(record.preparation,record.status.statusVersion+1),state:"completed",providerInvocations:1,completionCount:1,permanentlyDisabled:true,completionId:randomUUID(),startedAt,outputTokens,outputStatus:"valid",output:{text}});
+    if(options.loseExecuteAck){request.socket.destroy();return}return send(200,{preparation:record.preparation,status:record.status});
+   }
+   return send(404,{error:"controlled_path_unavailable"});
+  }catch{return send(422,{error:"controlled_closed_request_rejected"})}
+ }
+ const pending=new Set<Promise<void>>(),server=createServer((request,response)=>{const task=handle(request,response).finally(()=>pending.delete(task));pending.add(task)});
+ await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));const address=server.address();if(!address||typeof address==="string")throw new Error("owned_gateway_listener_required");
+ return Object.freeze({endpoint:`http://127.0.0.1:${address.port}`,credential,model,counts,async close(){server.closeAllConnections();await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));await Promise.allSettled([...pending]);}});
+}

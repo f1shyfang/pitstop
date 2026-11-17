@@ -1,0 +1,18 @@
+▲ Next.js 16.4.2 (webpack)
+- Local:         http://127.0.0.1:33461
+- Network:       http://127.0.0.1:33461
+✓ Ready in 250ms
+✓ Running next.config.ts took 138ms
+
+Clerk - DEPRECATION WARNING: "createRouteMatcher" is deprecated and will be removed in the next major release.
+Use resource-based auth checks instead. Move auth checks into each page, layout, API route, or Server Function that accesses protected data. Middleware-based auth checks rely on path matching, which can diverge from how Next.js routes requests and leave protected resources reachable. For a migration guide, see: https://clerk.com/docs/guides/development/upgrading/upgrade-guides/migrate-from-create-route-matcher
+Attention: Clerk collects telemetry data from its SDKs when connected to development instances.
+The data collected is used to inform Clerk's product roadmap.
+To learn more, including how to opt-out from the telemetry program, visit: https://clerk.com/docs/telemetry.
+
+○ Compiling /page ...
+Clerk - DEPRECATION WARNING: "createRouteMatcher" is deprecated and will be removed in the next major release.
+Use resource-based auth checks instead. Move auth checks into each page, layout, API route, or Server Function that accesses protected data. Middleware-based auth checks rely on path matching, which can diverge from how Next.js routes requests and leave protected resources reachable. For a migration guide, see: https://clerk.com/docs/guides/development/upgrading/upgrade-guides/migrate-from-create-route-matcher
+ GET / 200 in 352ms (next.js: 49ms, proxy.ts: 142ms, application-code: 161ms)
+ GET / 200 in 31ms (next.js: 1.6ms, proxy.ts: 5ms, application-code: 24ms)
+ GET / 200 in 30ms (next.js: 1.4ms, proxy.ts: 6ms, application-code: 23ms)
