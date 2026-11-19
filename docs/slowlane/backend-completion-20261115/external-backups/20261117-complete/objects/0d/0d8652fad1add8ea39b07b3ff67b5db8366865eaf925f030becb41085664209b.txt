@@ -1,0 +1,1 @@
+External Intelligence overlay TypeScript: 0 diagnostics; 6 external files; main unmodified.

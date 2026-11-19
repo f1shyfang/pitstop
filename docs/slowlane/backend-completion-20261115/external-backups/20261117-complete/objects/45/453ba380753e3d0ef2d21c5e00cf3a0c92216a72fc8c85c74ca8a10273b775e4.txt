@@ -1,0 +1,28 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/infrastructure/planning-account-observation.ts:332:7 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    330 │     });
+    331 │     if (
+  > 332 │       !credential ||
+        │       ^^^^^^^^^^^^^^
+  > 333 │       !credential.scopes.includes("ads_read") ||
+        │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    334 │       !credential.scopes.includes("ads_management") ||
+    335 │       credential.revision !== frame.credential_revision
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    330 330 │       });
+    331 331 │       if (
+    332     │ - ······!credential·||
+    333     │ - ······!credential.scopes.includes("ads_read")·||
+        332 │ + ······!credential?.scopes.includes("ads_read")·||
+    334 333 │         !credential.scopes.includes("ads_management") ||
+    335 334 │         credential.revision !== frame.credential_revision
+  
+
+Checked 5 files in 18ms. No fixes applied.
+Found 1 warning.

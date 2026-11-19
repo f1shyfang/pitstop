@@ -1,0 +1,59 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { requireActor } from "@/lib/auth/actor";
+import type { AppDb } from "@/lib/db";
+import { enrollWorkspaceOwnerInFreePilot } from "@/modules/identity/infrastructure/pilot-enrollment";
+import { openResearchFixture, type ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+import { POST as createCompetitor } from "@/app/api/intelligence/workspaces/[workspaceId]/competitors/route";
+import { POST as createResearch } from "@/app/api/intelligence/workspaces/[workspaceId]/research-jobs/route";
+const bound = vi.hoisted(() => ({db:undefined as AppDb|undefined,clerkUserId:"",sessionId:""}));
+vi.mock("@/lib/db",async (actual)=>({...await actual<typeof import("@/lib/db")>(),getDb(){if(!bound.db)throw Error("owned_intelligence_fixture_not_open");return bound.db;}}));
+// Only the external Clerk session transport is controlled; Actor is genuinely minted.
+vi.mock("@clerk/nextjs/server",()=>({auth:async()=>({userId:bound.clerkUserId,sessionId:bound.sessionId}),currentUser:async()=>{throw Error("unexpected_profile_provisioning");}}));
+const url=process.env.INTELLIGENCE_DEFAULT_TEST_DATABASE_URL;
+if(process.env.INTELLIGENCE_DEFAULT_NATIVE_OPT_IN!=="1"||!url)throw Error("explicit_owned_Intelligence_native_opt_in_required");
+const origin="https://intelligence-native.invalid";
+let h:ResearchFixture,workspaceId:string;
+const provider=vi.fn(async()=>{throw Error("Intelligence_admission_has_no_provider_transport");});
+function request(body:unknown,key=randomUUID()) {return new Request(origin+"/api/intelligence/workspaces/"+workspaceId+"/research-jobs",{method:"POST",headers:{"content-type":"application/json",origin,"sec-fetch-site":"same-origin","idempotency-key":key},body:JSON.stringify(body)});}
+async function post(body:unknown,key=randomUUID()){const response=await createResearch(request(body,key),{params:Promise.resolve({workspaceId})});return{response,body:await response.json()};}
+async function snapshot(){return await h.client`SELECT (SELECT count(*)::int FROM intelligence_research_jobs WHERE workspace_id=${workspaceId}) AS jobs,(SELECT count(*)::int FROM intelligence_research_children WHERE workspace_id=${workspaceId}) AS children,(SELECT count(*)::int FROM intelligence_research_authorizations WHERE workspace_id=${workspaceId}) AS authorizations,(SELECT count(*)::int FROM intelligence_research_finalities WHERE workspace_id=${workspaceId}) AS finalities,u.used::text,u.held::text,u.meter_limit::text FROM billing_pilot_usage u WHERE u.workspace_id=${workspaceId} AND u.meter='intelligence.research'`;}
+async function record(label:string,value:unknown){const dir=process.env.INTELLIGENCE_DEFAULT_CASE_EVIDENCE_DIR;if(!dir)throw Error("case_evidence_required");await mkdir(dir,{recursive:true});await writeFile(path.join(dir,label+".json"),JSON.stringify(value,null,2)+"\n");}
+beforeEach(async()=>{
+ h=await openResearchFixture(url,26);bound.db=h.db;
+ const ownerId=randomUUID();workspaceId=randomUUID();bound.clerkUserId="intelligence-native-"+randomUUID();bound.sessionId="intelligence-session-"+randomUUID();
+ await h.client`INSERT INTO users(id,clerk_user_id) VALUES(${ownerId},${bound.clerkUserId})`;
+ await h.client.begin(async(tx)=>{await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${workspaceId},'Genuine Intelligence owner fixture',${ownerId})`;await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${ownerId})`;});
+ vi.stubEnv("APP_ORIGIN",origin);vi.stubEnv("INTELLIGENCE_IDEMPOTENCY_HMAC_KEY","controlled-intelligence-native-content-key-000000");vi.stubEnv("INTELLIGENCE_RESEARCH_HMAC_KEYRING",JSON.stringify({active:Buffer.alloc(32,29).toString("base64url"),retained:[]}));
+ vi.stubEnv("INTELLIGENCE_RUNNER_ENABLED","true");vi.stubEnv("INTERNAL_JOB_TOKEN","controlled-intelligence-native-service-key-000000");vi.stubEnv("INTERNAL_JOB_SCOPES","intelligence.jobs.run");vi.stubEnv("META_AD_LIBRARY_ACCESS_TOKEN","controlled-native-ad-library-key");vi.stubEnv("META_AD_LIBRARY_API_VERSION","v26.0");vi.stubEnv("META_AD_LIBRARY_COUNTRIES","AU,US");vi.stubEnv("META_AD_LIBRARY_RIGHTS_CONFIRMED","true");
+ // Deliberately controlled setup, not an operator licensing/retention approval.
+ vi.stubEnv("INTELLIGENCE_PUBLIC_SOURCE_POLICY_SHA256","a".repeat(64));vi.stubGlobal("fetch",provider);provider.mockClear();
+ const actor=await requireActor();expect(actor.userId).toBe(ownerId);const enrolled=await enrollWorkspaceOwnerInFreePilot(actor,workspaceId,randomUUID());expect(enrolled.meters["intelligence.research"].totals).toMatchObject({state:"verified",used:"0",held:"0"});
+},60000);
+afterEach(async()=>{bound.db=undefined;if(h)await h.close();vi.unstubAllGlobals();vi.unstubAllEnvs();});
+describe("genuine mounted bounded competitor research admission",()=>{
+ it("owns one20-research unit for distinct native targets and preserves original replay without provider/config or regrouped-resend authority",async()=>{
+  const ids:string[]=[];
+  for(let ordinal=0;ordinal<3;ordinal++){
+   const body={name:"Actual competitor "+ordinal,metaPageId:String(810000+ordinal)};
+   const req=new Request(origin+"/api/intelligence/workspaces/"+workspaceId+"/competitors",{method:"POST",headers:{"content-type":"application/json",origin,"sec-fetch-site":"same-origin","idempotency-key":randomUUID()},body:JSON.stringify(body)});
+   const response=await createCompetitor(req,{params:Promise.resolve({workspaceId})});const result=await response.json();await record("competitor-"+ordinal,{status:response.status,result});expect(response.status).toBe(201);expect(result.data.id).toEqual(expect.any(String));ids.push(result.data.id);
+  }
+  const command={type:"competitor_ads",competitorIds:[ids[1],ids[0]]};const key=randomUUID();
+  const first=await post(command,key);await record("original-admission",{status:first.response.status,body:first.body,state:await snapshot()});expect(first.response.status).toBe(202);const id=first.body.data.id;
+  expect((await snapshot())[0]).toMatchObject({jobs:1,children:2,authorizations:0,finalities:0,used:"0",held:"1",meter_limit:"20"});
+  const [operation]=await h.client`SELECT planned_count FROM intelligence_pilot_research_operations WHERE workspace_id=${workspaceId} AND job_id=${id}`;expect(operation.planned_count).toBe(2);
+  const children=await h.client`SELECT competitor_id,target_version,child_ordinal FROM intelligence_research_children WHERE workspace_id=${workspaceId} AND job_id=${id} ORDER BY child_ordinal`;
+  expect(children.map((c)=>c.competitor_id)).toEqual([ids[0],ids[1]].sort());expect(children.map((c)=>c.child_ordinal)).toEqual([0,1]);expect(children.every((c)=>c.target_version===1)).toBe(true);
+  vi.stubEnv("META_AD_LIBRARY_ACCESS_TOKEN","");vi.stubEnv("META_AD_LIBRARY_API_VERSION","");vi.stubEnv("META_AD_LIBRARY_COUNTRIES","");
+  const replay=await post({...command,competitorIds:[ids[0],ids[1]]},key);expect(replay.response.status).toBe(202);expect(replay.body.data.id).toBe(id);
+  const changed=await post({type:"competitor_ads",competitorIds:[ids[2]]},key);expect(changed.response.status).toBe(409);
+  vi.stubEnv("META_AD_LIBRARY_ACCESS_TOKEN","controlled-native-ad-library-key");vi.stubEnv("META_AD_LIBRARY_API_VERSION","v26.0");vi.stubEnv("META_AD_LIBRARY_COUNTRIES","AU,US");
+  const overlap=await post({type:"competitor_ads",competitorIds:[ids[0],ids[2]]});await record("unresolved-overlap",{status:overlap.response.status,body:overlap.body});expect(overlap.response.status).toBe(409);
+  const tooMany=await post({type:"competitor_ads",competitorIds:Array.from({length:11},()=>randomUUID())});expect(tooMany.response.status).toBe(400);
+  const duplicate=await post({type:"competitor_ads",competitorIds:[ids[2],ids[2]]});expect(duplicate.response.status).toBe(400);
+  expect((await snapshot())[0]).toMatchObject({jobs:1,children:2,authorizations:0,finalities:0,used:"0",held:"1"});expect(provider).not.toHaveBeenCalled();await record("final-admission-proof",{state:await snapshot(),children,replayStatus:replay.response.status,replayId:replay.body.data.id,changedBodyStatus:changed.response.status,overlapStatus:overlap.response.status,tooManyStatus:tooMany.response.status,duplicateStatus:duplicate.response.status,providerCalls:provider.mock.calls.length});
+ },60000);
+});

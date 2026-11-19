@@ -1,0 +1,48 @@
+{
+  "status": "SCOPED_EXTERNAL_DEFAULT_IMAGE_VIDEO_ORIGINAL_OUTPUT_GREEN",
+  "prefix": 26,
+  "native": {
+    "passed": 1,
+    "skipped": 0,
+    "seconds": 28.74,
+    "caseSeconds": 25.358,
+    "sourceSqlDecoderToolsInputs": 524,
+    "changed": [],
+    "namespaceAbsent": "research_foundation_3afdbeacb36b4c209a5dd03135cd314e"
+  },
+  "scope": [
+    "Actual requireActor from controlled Clerk/native Identity; real enrollment prerequisites",
+    "Genuine input Media multipart/finalize/quota/SDK and actual mounted Brand profile/media association; no Ready/reference rows seeded",
+    "Actual lazy default Creative builder/routes and configured OpenAI/Replicate adapters; one approved original/image and one/video",
+    "Mounted original internal runner with actual service capability, repository claims, AppTx/private terminal evidence and original Pilot action+storage",
+    "Real decoded-media policy executes actual ImageMagick/ffprobe/fullffmpeg against owned bytes through controlled Sandbox SDK",
+    "Actual S3 SDK serializes output PUT/HEAD/IfMatchGET; exact original job/workspace/attempt HMAC object path, metadata/SHA/length/bytes checked",
+    "Each actual output Verified/capture_pending then original capture work reaches ready/captured/output_quota committed",
+    "Lifetime static used1held0/video used1held0; storage exact actual outputs+input99bytes used/held0; three paid Billing table counts0; no credit quote/reservation authority"
+  ],
+  "transportQualification": [
+    "Hoisted deny-by-default exact controlled provider HTTP and SDK/Sandbox boundaries; zero live provider/R2/paidVM requests",
+    "Controlled Sandbox attestation response checks actual artifact policy hash only; it is NOT realVM/isolation/rootUID/security-attestation readiness",
+    "Local default bwrap process namespace availability fails resource condition and is preserved honestly; no production fallback or availability guard changed",
+    "Seven official Ubuntu apt packages matched actual signed metadata identity/version/size/SHA256 by existing source staging helper and extracted owned cache; no system install; actual used tool binaries/config pinned",
+    "Actual Replicate64hex model version is explicitly synthetic controlled operator config; no live supplier model validity/pricing claim"
+  ],
+  "predecessors": [
+    "First actual default reference decoder found missing /usr/bin/identify; genuine job definitively released before provider dispatch, not a funding defect",
+    "Safe stage/cause diagnostic isolated ENOENT; fixed only test transport executable mapping to verified owned binaries, no production or business assertion changes"
+  ],
+  "limitations": [
+    "ai:image and conditional ai:video only, not all9families46slugs",
+    "No actual Studio/browser default generation journey yet",
+    "No real paidVM/supplier readiness or live acceptance",
+    "Captured-output deletion and original30s COMMIT-ACK deadline controls still open",
+    "No persona training activation; explicit user gate remains"
+  ],
+  "checks": {
+    "typecheck": "0 diagnostics/110 composite files, exact actual production type declarations",
+    "biome": "Readonly assist-disabled scoped check, see checks/default-output-biome-final.log"
+  },
+  "noMainChanges": true,
+  "candidateSQL": "Actual26 followed by only own2 additive candidateSQL in owned namespace; no0033manual double application; main public catalogue/26ledger/allocation7fields/OID unchanged",
+  "dependencyRetention": "Primary apt metadata/URLs/hashes and staging source retained; extracted tool/package binaries remain in persistent owned decoder-tools cache, not vendored into Git proposal"
+}

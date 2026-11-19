@@ -1,0 +1,3 @@
+import base from '../vitest.config.mjs';
+import {fileURLToPath} from 'node:url';
+export default {...base,test:{...base.test,include:[fileURLToPath(new URL('./competitor-admission.native.ts',import.meta.url))],testTimeout:60000,hookTimeout:60000,passWithNoTests:false}};

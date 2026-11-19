@@ -1,0 +1,6 @@
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/owner-recovery.native.test.ts[0m:[93m276[0m:[93m92[0m - [91merror[0m[90m TS18047: [0m'created.invitation' is possibly 'null'.
+
+[7m276[0m  const [invite]=await h.client`SELECT id,key_id,nonce FROM identity_invitations WHERE id=${created.invitation.id}`;
+[7m   [0m [91m                                                                                           ~~~~~~~~~~~~~~~~~~[0m
+
+Planning Pilot overlay TypeScript: 1 diagnostics; 17 external files; main unmodified.

@@ -1,0 +1,465 @@
+test-support/controlled-decoder-sandbox.ts:35:17 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    33 │ 			const signal = options.signal as AbortSignal;
+    34 │ 			signal.throwIfAborted();
+  > 35 │ 			const root = directory + "/decoder-" + randomUUID();
+       │ 			             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    36 │ 			await mkdir(root, { recursive: true });
+    37 │ 			let bytes: Uint8Array | undefined,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     33  33 │         const signal = options.signal as AbortSignal;
+     34  34 │         signal.throwIfAborted();
+     35     │ - → → → const·root·=·directory·+·"/decoder-"·+·randomUUID();
+         35 │ + → → → const·root·=·`${directory}/decoder-${randomUUID()}`;
+     36  36 │         await mkdir(root, { recursive: true });
+     37  37 │         let bytes: Uint8Array | undefined,
+  
+
+test-support/controlled-decoder-sandbox.ts:73:22 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    71 │ 					assert(files[0].content instanceof Uint8Array);
+    72 │ 					bytes = Uint8Array.from(files[0].content);
+  > 73 │ 					await writeFile(root + "/media", bytes, { mode: 0o600, flag: "wx" });
+       │ 					                ^^^^^^^^^^^^^^^
+    74 │ 					calls.push({ operation: "write" });
+    75 │ 				},
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     71  71 │             assert(files[0].content instanceof Uint8Array);
+     72  72 │             bytes = Uint8Array.from(files[0].content);
+     73     │ - → → → → → await·writeFile(root·+·"/media",·bytes,·{·mode:·0o600,·flag:·"wx"·});
+         73 │ + → → → → → await·writeFile(`${root}/media`,·bytes,·{·mode:·0o600,·flag:·"wx"·});
+     74  74 │             calls.push({ operation: "write" });
+     75  75 │           },
+  
+
+test-support/controlled-decoder-sandbox.ts:98:24 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+     96 │ 						for (const name of ["worker.cjs", "launcher.c"])
+     97 │ 							hash.update(
+   > 98 │ 								await readFile(main + "/scripts/creative-decoder/" + name),
+        │ 								               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     99 │ 							);
+    100 │ 						assert.equal(hash.digest("hex"), policyId);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     96  96 │               for (const name of ["worker.cjs", "launcher.c"])
+     97  97 │                 hash.update(
+     98     │ - → → → → → → → → await·readFile(main·+·"/scripts/creative-decoder/"·+·name),
+         98 │ + → → → → → → → → await·readFile(`${main}/scripts/creative-decoder/${name}`),
+     99  99 │                 );
+    100 100 │               assert.equal(hash.digest("hex"), policyId);
+  
+
+test-support/controlled-decoder-sandbox.ts:118:41 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    116 │ 							// Same actual policy arguments and owned immutable input; controlled local process transport, not paid VM isolation readiness.
+    117 │ 							const actual = args.map((part) =>
+  > 118 │ 								part.replaceAll("/input/media", root + "/media"),
+        │ 								                                ^^^^^^^^^^^^^^^
+    119 │ 							);
+    120 │ 							calls.push({ operation: "program_" + program });
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    116 116 │                 // Same actual policy arguments and owned immutable input; controlled local process transport, not paid VM isolation readiness.
+    117 117 │                 const actual = args.map((part) =>
+    118     │ - → → → → → → → → part.replaceAll("/input/media",·root·+·"/media"),
+        118 │ + → → → → → → → → part.replaceAll("/input/media",·`${root}/media`),
+    119 119 │                 );
+    120 120 │                 calls.push({ operation: "program_" + program });
+  
+
+test-support/controlled-decoder-sandbox.ts:120:32 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    118 │ 								part.replaceAll("/input/media", root + "/media"),
+    119 │ 							);
+  > 120 │ 							calls.push({ operation: "program_" + program });
+        │ 							                        ^^^^^^^^^^^^^^^^^^^^
+    121 │ 							return execute(
+    122 │ 								["identify", "convert"].includes(program)
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    118 118 │                   part.replaceAll("/input/media", root + "/media"),
+    119 119 │                 );
+    120     │ - → → → → → → → calls.push({·operation:·"program_"·+·program·});
+        120 │ + → → → → → → → calls.push({·operation:·`program_${program}`·});
+    121 121 │                 return execute(
+    122 122 │                   ["identify", "convert"].includes(program)
+  
+
+test-support/controlled-decoder-sandbox.ts:123:12 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    121 │ 							return execute(
+    122 │ 								["identify", "convert"].includes(program)
+  > 123 │ 									? tools + "/usr/bin/" + program + "-im6.q16"
+        │ 									  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    124 │ 									: "/usr/bin/" + program,
+    125 │ 								actual,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    121 121 │                 return execute(
+    122 122 │                   ["identify", "convert"].includes(program)
+    123     │ - → → → → → → → → → ?·tools·+·"/usr/bin/"·+·program·+·"-im6.q16"
+        123 │ + → → → → → → → → → ?·`${tools}/usr/bin/${program}-im6.q16`
+    124 124 │                     : "/usr/bin/" + program,
+    125 125 │                   actual,
+  
+
+test-support/controlled-decoder-sandbox.ts:124:12 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    122 │ 								["identify", "convert"].includes(program)
+    123 │ 									? tools + "/usr/bin/" + program + "-im6.q16"
+  > 124 │ 									: "/usr/bin/" + program,
+        │ 									  ^^^^^^^^^^^^^^^^^^^^^
+    125 │ 								actual,
+    126 │ 								{
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    122 122 │                   ["identify", "convert"].includes(program)
+    123 123 │                     ? tools + "/usr/bin/" + program + "-im6.q16"
+    124     │ - → → → → → → → → → :·"/usr/bin/"·+·program,
+        124 │ + → → → → → → → → → :·`/usr/bin/${program}`,
+    125 125 │                   actual,
+    126 126 │                   {
+  
+
+test-support/controlled-decoder-sandbox.ts:137:28 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    135 │ 										LC_ALL: "C",
+    136 │ 										MAGICK_THREAD_LIMIT: "1",
+  > 137 │ 										LD_LIBRARY_PATH: tools + "/usr/lib/x86_64-linux-gnu",
+        │ 										                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    138 │ 										MAGICK_CONFIGURE_PATH: tools + "/etc/ImageMagick-6",
+    139 │ 										MAGICK_CODER_MODULE_PATH:
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    135 135 │                       LC_ALL: "C",
+    136 136 │                       MAGICK_THREAD_LIMIT: "1",
+    137     │ - → → → → → → → → → → LD_LIBRARY_PATH:·tools·+·"/usr/lib/x86_64-linux-gnu",
+        137 │ + → → → → → → → → → → LD_LIBRARY_PATH:·`${tools}/usr/lib/x86_64-linux-gnu`,
+    138 138 │                       MAGICK_CONFIGURE_PATH: tools + "/etc/ImageMagick-6",
+    139 139 │                       MAGICK_CODER_MODULE_PATH:
+  
+
+test-support/controlled-decoder-sandbox.ts:138:34 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    136 │ 										MAGICK_THREAD_LIMIT: "1",
+    137 │ 										LD_LIBRARY_PATH: tools + "/usr/lib/x86_64-linux-gnu",
+  > 138 │ 										MAGICK_CONFIGURE_PATH: tools + "/etc/ImageMagick-6",
+        │ 										                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    139 │ 										MAGICK_CODER_MODULE_PATH:
+    140 │ 											tools +
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    136 136 │                       MAGICK_THREAD_LIMIT: "1",
+    137 137 │                       LD_LIBRARY_PATH: tools + "/usr/lib/x86_64-linux-gnu",
+    138     │ - → → → → → → → → → → MAGICK_CONFIGURE_PATH:·tools·+·"/etc/ImageMagick-6",
+        138 │ + → → → → → → → → → → MAGICK_CONFIGURE_PATH:·`${tools}/etc/ImageMagick-6`,
+    139 139 │                       MAGICK_CODER_MODULE_PATH:
+    140 140 │                         tools +
+  
+
+test-support/controlled-generation-r2.ts:139:10 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    137 │ 							...Object.fromEntries(
+    138 │ 								Object.entries(object.meta).map(([key, value]) => [
+  > 139 │ 									"x-amz-meta-" + key,
+        │ 									^^^^^^^^^^^^^^^^^^^
+    140 │ 									value,
+    141 │ 								]),
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    137 137 │                 ...Object.fromEntries(
+    138 138 │                   Object.entries(object.meta).map(([key, value]) => [
+    139     │ - → → → → → → → → → "x-amz-meta-"·+·key,
+        139 │ + → → → → → → → → → `x-amz-meta-${key}`,
+    140 140 │                     value,
+    141 141 │                   ]),
+  
+
+test-support/genuine-brand-image.ts:45:19 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    43 │ 	});
+    44 │ 	input.observeSignedPart(backend.observeActualSignedPart);
+  > 45 │ 	const filepath = input.directory + "/actual-brand-source.png";
+       │ 	                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    46 │ 	await execute(
+    47 │ 		"/usr/bin/ffmpeg",
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     43  43 │     });
+     44  44 │     input.observeSignedPart(backend.observeActualSignedPart);
+     45     │ - → const·filepath·=·input.directory·+·"/actual-brand-source.png";
+         45 │ + → const·filepath·=·`${input.directory}/actual-brand-source.png`;
+     46  46 │     await execute(
+     47  47 │       "/usr/bin/ffmpeg",
+  
+
+test-support/genuine-brand-image.ts:88:14 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    86 │ 					assert.equal(mime, "image/png");
+    87 │ 					const owned = Uint8Array.from(actual),
+  > 88 │ 						file = input.directory + "/probe-" + randomUUID() + ".png";
+       │ 						       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    89 │ 					await writeFile(file, owned);
+    90 │ 					const result = await execute(
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     86  86 │             assert.equal(mime, "image/png");
+     87  87 │             const owned = Uint8Array.from(actual),
+     88     │ - → → → → → → file·=·input.directory·+·"/probe-"·+·randomUUID()·+·".png";
+         88 │ + → → → → → → file·=·`${input.directory}/probe-${randomUUID()}.png`;
+     89  89 │             await writeFile(file, owned);
+     90  90 │             const result = await execute(
+  
+
+test-support/genuine-brand-image.ts:161:12 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    159 │ 	const session = await data(
+    160 │ 		await media.uploads.POST(
+  > 161 │ 			request(base + "/uploads", {
+        │ 			        ^^^^^^^^^^^^^^^^^
+    162 │ 				context: "library",
+    163 │ 				declaredBytes: bytes.byteLength,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    159 159 │     const session = await data(
+    160 160 │       await media.uploads.POST(
+    161     │ - → → → request(base·+·"/uploads",·{
+        161 │ + → → → request(`${base}/uploads`,·{
+    162 162 │           context: "library",
+    163 163 │           declaredBytes: bytes.byteLength,
+  
+
+test-support/genuine-brand-image.ts:180:12 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    178 │ 	await data(
+    179 │ 		await media.finalize.POST(
+  > 180 │ 			request(base + `/media/${session.uploadId}/finalize`, {
+        │ 			        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    181 │ 				uploadToken: session.uploadToken,
+    182 │ 				parts: [{ partNumber: part.partNumber, etag }],
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    178 178 │     await data(
+    179 179 │       await media.finalize.POST(
+    180     │ - → → → request(base·+·`/media/${session.uploadId}/finalize`,·{
+        180 │ + → → → request(`${base}/media/${session.uploadId}/finalize`,·{
+    181 181 │           uploadToken: session.uploadToken,
+    182 182 │           parts: [{ partNumber: part.partNumber, etag }],
+  
+
+test-support/genuine-brand-image.ts:191:12 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    189 │ 	const listed = await data(
+    190 │ 		await media.mediaCollection.GET(
+  > 191 │ 			request(base + "/media?context=library&limit=100"),
+        │ 			        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    192 │ 		),
+    193 │ 		200,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    189 189 │     const listed = await data(
+    190 190 │       await media.mediaCollection.GET(
+    191     │ - → → → request(base·+·"/media?context=library&limit=100"),
+        191 │ + → → → request(`${base}/media?context=library&limit=100`),
+    192 192 │       ),
+    193 193 │       200,
+  
+
+test-support/genuine-brand-image.ts:210:28 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    208 │ 		brandPath = `/api/brand/${input.workspaceId}`;
+    209 │ 	const before = await data(
+  > 210 │ 		await profileGet(request(brandPath + "/profile"), params),
+        │ 		                         ^^^^^^^^^^^^^^^^^^^^^^
+    211 │ 		200,
+    212 │ 		"actual initial Brand profile",
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    208 208 │       brandPath = `/api/brand/${input.workspaceId}`;
+    209 209 │     const before = await data(
+    210     │ - → → await·profileGet(request(brandPath·+·"/profile"),·params),
+        210 │ + → → await·profileGet(request(`${brandPath}/profile`),·params),
+    211 211 │       200,
+    212 212 │       "actual initial Brand profile",
+  
+
+test-support/genuine-brand-image.ts:217:5 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    215 │ 		await profilePatch(
+    216 │ 			request(
+  > 217 │ 				brandPath + "/profile",
+        │ 				^^^^^^^^^^^^^^^^^^^^^^
+    218 │ 				{
+    219 │ 					expectedRevision: before.revision,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    215 215 │       await profilePatch(
+    216 216 │         request(
+    217     │ - → → → → brandPath·+·"/profile",
+        217 │ + → → → → `${brandPath}/profile`,
+    218 218 │           {
+    219 219 │             expectedRevision: before.revision,
+  
+
+test-support/genuine-brand-image.ts:230:28 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    228 │ 	);
+    229 │ 	const current = await data(
+  > 230 │ 		await profileGet(request(brandPath + "/profile"), params),
+        │ 		                         ^^^^^^^^^^^^^^^^^^^^^^
+    231 │ 		200,
+    232 │ 		"actual current Brand profile",
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    228 228 │     );
+    229 229 │     const current = await data(
+    230     │ - → → await·profileGet(request(brandPath·+·"/profile"),·params),
+        230 │ + → → await·profileGet(request(`${brandPath}/profile`),·params),
+    231 231 │       200,
+    232 232 │       "actual current Brand profile",
+  
+
+test-support/genuine-brand-image.ts:236:12 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    234 │ 	const attached = await data(
+    235 │ 		await attachMedia(
+  > 236 │ 			request(brandPath + "/media", {
+        │ 			        ^^^^^^^^^^^^^^^^^^^^
+    237 │ 				expectedRevision: current.revision,
+    238 │ 				usage: "general_photo",
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    234 234 │     const attached = await data(
+    235 235 │       await attachMedia(
+    236     │ - → → → request(brandPath·+·"/media",·{
+        236 │ + → → → request(`${brandPath}/media`,·{
+    237 237 │           expectedRevision: current.revision,
+    238 238 │           usage: "general_photo",
+  
+
+test-support/genuine-brand-image.ts:250:3 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    248 │ 	assert(Number.isSafeInteger(attached.revision));
+    249 │ 	await writeFile(
+  > 250 │ 		input.directory + "/brand-prerequisite.json",
+        │ 		^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    251 │ 		JSON.stringify(
+    252 │ 			{
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    248 248 │     assert(Number.isSafeInteger(attached.revision));
+    249 249 │     await writeFile(
+    250     │ - → → input.directory·+·"/brand-prerequisite.json",
+        250 │ + → → `${input.directory}/brand-prerequisite.json`,
+    251 251 │       JSON.stringify(
+    252 252 │         {
+  
+
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 26.
+Checked 5 files in 10ms. No fixes applied.
+Found 9 warnings.
+Found 37 infos.

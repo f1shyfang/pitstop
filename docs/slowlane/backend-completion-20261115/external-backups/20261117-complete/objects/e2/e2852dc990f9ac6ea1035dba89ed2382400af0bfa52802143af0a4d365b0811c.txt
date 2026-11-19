@@ -1,0 +1,1 @@
+External Advertising overlay TypeScript: 0 diagnostics; 33 external files; main unmodified.

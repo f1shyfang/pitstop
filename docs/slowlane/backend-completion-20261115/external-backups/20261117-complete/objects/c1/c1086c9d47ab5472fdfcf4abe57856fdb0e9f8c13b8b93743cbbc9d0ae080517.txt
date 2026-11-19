@@ -1,0 +1,51 @@
+owner-recovery.native.test.ts:254:16 lint/correctness/noUnusedVariables  FIXABLE  ━━━━━━━━━━━━━━━━━━
+
+  ! This function cannotRetryUnknown is unused.
+  
+    252 │ 	};
+    253 │ }
+  > 254 │ async function cannotRetryUnknown(
+        │                ^^^^^^^^^^^^^^^^^^
+    255 │ 	f: Awaited<ReturnType<typeof originalRequest>>,
+    256 │ ) {
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+  i Unsafe fix: If this is intentional, prepend cannotRetryUnknown with an underscore.
+  
+    252 252 │   	};
+    253 253 │   }
+    254     │ - async·function·cannotRetryUnknown(
+        254 │ + async·function·_cannotRetryUnknown(
+    255 255 │   	f: Awaited<ReturnType<typeof originalRequest>>,
+    256 256 │   ) {
+  
+
+owner-recovery.native.test.ts:482:8 lint/correctness/noUnusedVariables  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! This variable foreign is unused.
+  
+    480 │ 		seals: 0,
+    481 │ 	});
+  > 482 │ 	const foreign = await owner();
+        │ 	      ^^^^^^^
+    483 │ 	await expect(
+    484 │ 		f.executor.reconcileOriginalAsCurrentOwner(
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+  i Unsafe fix: If this is intentional, prepend foreign with an underscore.
+  
+    480 480 │       seals: 0,
+    481 481 │     });
+    482     │ - → const·foreign·=·await·owner();
+        482 │ + → const·_foreign·=·await·owner();
+    483 483 │     await expect(
+    484 484 │       f.executor.reconcileOriginalAsCurrentOwner(
+  
+
+Skipped 4 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 2 files in 26ms. Fixed 2 files.
+Found 2 warnings.
