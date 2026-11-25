@@ -25,13 +25,32 @@ The presentation unit has22targeted component/shell passes, independent scoped s
 
 ## Further default producer bindings confirmed by source audit
 
-The new usage page is a read model and must not be treated as proof of every consumer binding. `pilot-repository.ts` currently marks every lifetime meter mutation-ready through `!isCapacity`; this includes Creative even though its default quote path still requires paid credits. That server flag needs reconciliation with actual producer bindings in the corresponding implementation unit, rather than a hardcoded UI allowance or a policy change.
+The usage summary now reports free Creative static/video and Guido requests as
+unavailable while admission and settlement wiring are pending. Their verified
+totals and policy limits remain readable. The regression covers an actual
+enrolled workspace and confirms that reading the summary leaves the ledger
+unchanged. Update the readiness flags when the corresponding producer bindings
+are adopted.
 
 `planning/infrastructure/relay-runtime.ts` explicitly returns `billing: unavailableBilling`; its reserve returns unavailable and capture/release/reconciliation throw. The actual `/api/planning/internal/run` route loads that runtime. This confirms the default worker Billing binding is unfinished; the100 lifetime Guido-request policy remains unchanged. The shared Pilot ports support Planning/Advertising owner capacity, but the current default storage/summary composition has no Planning or Advertising owner-capacity registry and those resources remain unknown/unavailable in the actual mounted summary. Concrete10-campaign producer bindings and lifecycle evidence still require completion. Preserve the separate unfinished Planning/Brand PR113 recovery manifest and original submitted effects; do not invent proof for unrecovered bytes.
 
 `advertising/application/server-composition.ts` creates its production composition with `unavailableCredentials`, `planning: unavailablePolicy` and `billing: unavailablePolicy`. New activation therefore lacks its concrete default dependencies. The separately verified original cancellation/configured-pause units do not certify this new-activation path. Existing Meta scope/app-review prerequisites remain real boundaries; no extra grant, OAuth scope, financial funding, provider capability or submission proof may be fabricated to satisfy it.
 
 These are included integration work, not new deferrals. Actual bounded consumer/native/browser proof must close each unit before overall acceptance.
+
+### Creative candidate replay on 26 November
+
+The saved free Creative changes typechecked against the current integration
+branch without the older Creative and Publishing overlays. The candidate's
+default-runner case also passed on PostgreSQL 17.12 with all 26 registered
+migrations and the two candidate SQL files applied in an owned test namespace.
+One image and one video settled their original Pilot actions and exact storage
+bytes with zero paid Billing rows. Clerk, provider, storage and Sandbox
+transports were controlled. All 188 loaded source files matched their recorded
+hashes after the run, the fixture namespace was removed, and the database
+server was stopped. The candidate remains external pending migration
+registration, Drizzle parity, source review and the remaining lifecycle and
+browser checks.
 
 ## Remaining Intelligence default research and invalidation
 

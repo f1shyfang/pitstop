@@ -538,6 +538,23 @@ describe("pilot capacity backing SQL", () => {
           (meter) => meter.kind === "capacity",
         ),
       ).not.toHaveLength(0);
+      expect(readMeters).toMatchObject({
+        "creative.static": {
+          mutationBindingReady: false,
+          remaining: "50",
+          totals: { state: "verified", used: "0", held: "0" },
+        },
+        "creative.video": {
+          mutationBindingReady: false,
+          remaining: "10",
+        },
+        "planning.relay": {
+          mutationBindingReady: false,
+          remaining: "100",
+        },
+        "intelligence.research": { mutationBindingReady: true },
+        "publishing.posts": { mutationBindingReady: true },
+      });
       expect(await pilotPersistenceSnapshot(client)).toEqual(afterInitialGrant);
 
       await orm.transaction(async (tx) => {

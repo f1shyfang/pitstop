@@ -5442,16 +5442,17 @@ async function readDecisionForGrant(
         "PILOT_POLICY_MISMATCH",
         `Pilot totals state for ${meter} is invalid.`,
       );
+    // Verified totals can precede a producer's admission and settlement wiring.
     const mutationBindingReady =
-      !isCapacity ||
-      (meter === "storage.bytes" &&
-        storageQuota !== undefined &&
-        row.totalsState === "verified") ||
-      (meter === "intelligence.competitors" &&
-        typeof readIntelligencePilotCapacityEvidenceInTransaction ===
-          "function" &&
-        typeof readIntelligencePilotOwnerReceiptInTransaction === "function" &&
-        row.totalsState === "verified");
+      row.totalsState === "verified" &&
+      (meter === "intelligence.research" ||
+        meter === "publishing.posts" ||
+        (meter === "storage.bytes" && storageQuota !== undefined) ||
+        (meter === "intelligence.competitors" &&
+          typeof readIntelligencePilotCapacityEvidenceInTransaction ===
+            "function" &&
+          typeof readIntelligencePilotOwnerReceiptInTransaction ===
+            "function"));
     const total =
       row.used === null || row.held === null ? null : row.used + row.held;
     const available = total === null ? null : row.limit - total;
