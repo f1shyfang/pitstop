@@ -1,5 +1,12 @@
 import { z } from "zod";
 import { formats as studioFormats } from "@/components/fastlane/data";
+import type {
+  GenerationFundingQuote,
+  GenerationFundingSelection,
+  PilotCreativeActionFactory,
+  PilotCreativeActionScope,
+  PreparedPilotCreativeAction,
+} from "@/modules/billing/application/pilot-creative-action-contract";
 import type { CreativeTransaction } from "../domain/contracts";
 import { validateGenerationFormatInput } from "../domain/format-input";
 import {
@@ -187,6 +194,17 @@ export interface GenerationCapabilityPort {
   >;
 }
 
+type PilotFunding = Extract<
+  GenerationFundingSelection,
+  { protocol: "pilot_creative_v1" }
+>;
+type IssuedGenerationQuote = {
+  quoteId: string | null;
+  price: Record<string, unknown>;
+  expiresAt: Date;
+  pilotFunding?: PilotFunding;
+};
+
 export interface GenerationBillingPort {
   quote(input: {
     tx: CreativeTransaction;
@@ -276,6 +294,12 @@ export interface GenerationTerminalSettlementPort {
 }
 
 export interface GenerationRepository {
+  findPilotApprovalAuditId?(input: {
+    tx: CreativeTransaction;
+    workspaceId: string;
+    actorId: string;
+    jobId: string;
+  }): Promise<string | null>;
   recordEvidence?(
     input: import("../infrastructure/generated-output-terminal-evidence").GenerationReceiptInsert & {
       leaseToken: string;
@@ -350,7 +374,8 @@ export interface GenerationRepository {
     preparationId: string;
     requestHash: string;
     operation: string;
-    billingQuoteId: string;
+    billingQuoteId: string | null;
+    pilotFunding?: PilotFunding;
     price: Record<string, unknown>;
     expiresAt: Date;
   }): Promise<
@@ -379,7 +404,8 @@ export interface GenerationRepository {
     snapshot: Record<string, unknown>;
     inputHash: string;
     capabilityVersion: string;
-    billingQuoteId: string;
+    billingQuoteId: string | null;
+    pilotFunding?: PilotFunding;
     price: Record<string, unknown>;
     expiresAt: Date;
   }): Promise<{ id: string }>;
@@ -396,6 +422,7 @@ export interface GenerationRepository {
     inputHash: string;
     capabilityVersion: string;
     billingQuoteId: string | null;
+    pilotFunding?: PilotFunding;
     expiresAt: Date | string;
     preparation?: {
       status: string;
@@ -414,7 +441,7 @@ export interface GenerationRepository {
     workspaceId: string;
     actorId: string;
     quoteId: string;
-    billingReservationId: string;
+    billingReservationId: string | null;
     idempotencyKey: string;
     requestHash: string;
     approvedAt: Date;
@@ -527,7 +554,8 @@ export type GenerationJob = {
   workspaceId: string;
   actorId: string;
   quoteId: string;
-  billingQuoteId: string;
+  billingQuoteId: string | null;
+  pilotActionOperationId?: string | null;
   operation: string;
   inputSnapshot: Record<string, unknown>;
   inputHash: string;
@@ -669,6 +697,12 @@ export class OutputVerificationError extends Error {
 }
 
 export function createGenerationService(dependencies: {
+  fundingQuotes?: {
+    quote(
+      input: Parameters<GenerationBillingPort["quote"]>[0],
+    ): Promise<GenerationFundingQuote>;
+  };
+  pilotActions?: Pick<PilotCreativeActionFactory, "withAdmissionInTransaction">;
   repository: GenerationRepository;
   access: GenerationAccessPort;
   capabilities: GenerationCapabilityPort;
@@ -1058,7 +1092,7 @@ export function createGenerationService(dependencies: {
             "Brand references changed before Billing quote issuance.",
           );
       }
-      const billingQuote = await dependencies.billing.quote({
+      const quoteInput = {
         tx: transaction,
         workspaceId: prepared.workspaceId,
         actorId: prepared.actorId,
@@ -1071,7 +1105,23 @@ export function createGenerationService(dependencies: {
               idempotencyKey: `creative-brand-preparation:${prepared.preparationId}`,
             }
           : {}),
-      });
+      };
+      const selectedFunding =
+        await dependencies.fundingQuotes?.quote(quoteInput);
+      const billingQuote: IssuedGenerationQuote = selectedFunding
+        ? selectedFunding.protocol === "credit_v1"
+          ? {
+              quoteId: selectedFunding.billingQuoteId,
+              price: selectedFunding.price,
+              expiresAt: selectedFunding.expiresAt,
+            }
+          : {
+              quoteId: null,
+              price: selectedFunding.price,
+              expiresAt: selectedFunding.expiresAt,
+              pilotFunding: selectedFunding.funding,
+            }
+        : await dependencies.billing.quote(quoteInput);
       return { prepared, billingQuote };
     },
 
@@ -1088,11 +1138,7 @@ export function createGenerationService(dependencies: {
           preparationId?: string;
           requestHash?: string;
         };
-        billingQuote: {
-          quoteId: string;
-          price: Record<string, unknown>;
-          expiresAt: Date;
-        };
+        billingQuote: IssuedGenerationQuote;
         existingQuote?: {
           id: string;
           price: Record<string, unknown> | null;
@@ -1155,6 +1201,9 @@ export function createGenerationService(dependencies: {
           requestHash: prepared.requestHash ?? "",
           operation: prepared.request.operation,
           billingQuoteId: billingQuote.quoteId,
+          ...(billingQuote.pilotFunding
+            ? { pilotFunding: billingQuote.pilotFunding }
+            : {}),
           price: billingQuote.price,
           expiresAt: billingQuote.expiresAt,
         });
@@ -1175,6 +1224,9 @@ export function createGenerationService(dependencies: {
         inputHash: prepared.inputHash,
         capabilityVersion: prepared.capabilityVersion,
         billingQuoteId: billingQuote.quoteId,
+        ...(billingQuote.pilotFunding
+          ? { pilotFunding: billingQuote.pilotFunding }
+          : {}),
         price: billingQuote.price,
         expiresAt: billingQuote.expiresAt,
       });
@@ -1232,117 +1284,172 @@ export function createGenerationService(dependencies: {
         throw new GenerationUnavailableError(
           "Approval requires the current Identity workspace transaction.",
         );
-      await dependencies.outputAdmission?.prepareInTransaction({
-        tx: input.tx,
-        workspaceId: input.workspaceId,
-        actorId: input.actorId,
-      });
-      const requestHash = hashCreativeInput({
-        quoteId: input.quoteId,
-        approved: true,
-      });
-      const quote = await dependencies.repository.getQuoteForApproval({
-        tx: input.tx,
-        workspaceId: input.workspaceId,
-        actorId: input.actorId,
-        quoteId: input.quoteId,
-        idempotencyKey: input.idempotencyKey,
-        requestHash,
-      });
-      if (!quote) throw new GenerationConflictError("Quote not found.");
-      if (quote.existingJob) {
-        if (quote.existingJob.requestHash !== requestHash)
-          throw new GenerationConflictError(
-            "Idempotency key was already used for different input.",
+      const runApproval = async (pilotScope?: PilotCreativeActionScope) => {
+        if (pilotScope) {
+          const original = await pilotScope.lookupExistingReplayInTransaction(
+            input.tx.appTx!,
+            context,
+            { quoteId: input.quoteId, idempotencyKey: input.idempotencyKey },
           );
-        return {
-          jobId: quote.existingJob.id,
-          state: quote.existingJob.executionState,
-          reused: true,
-        };
-      }
-      if (new Date(quote.expiresAt) <= now())
-        throw new GenerationConflictError("Quote has expired.");
-      if (!quote.billingQuoteId)
-        throw new GenerationUnavailableError(
-          "The persisted quote has no Billing quote binding.",
-        );
-      const references = quote.snapshot.references;
-      const hasBrandReference = Boolean(
-        references &&
-          typeof references === "object" &&
-          !Array.isArray(references) &&
-          Object.hasOwn(references, "brand"),
-      );
-      if (hasBrandReference && !quote.preparation)
-        throw new GenerationConflictError(
-          "The persisted Brand quote preparation is unavailable.",
-        );
-      if (quote.preparation) {
-        if (
-          quote.preparation.status !== "quoted" ||
-          quote.preparation.inputHash !== quote.inputHash ||
-          quote.preparation.capabilityVersion !== quote.capabilityVersion ||
-          hashCreativeInput(quote.preparation.snapshot) !==
-            hashCreativeInput(quote.snapshot)
-        )
-          throw new GenerationConflictError(
-            "The persisted Brand quote preparation changed.",
-          );
-        if (
-          !dependencies.access.revalidateInTransaction ||
-          !(await dependencies.access.revalidateInTransaction({
-            tx: input.tx,
-            workspaceId: input.workspaceId,
-            snapshot: quote.snapshot,
-          }))
-        )
-          throw new GenerationConflictError(
-            "Brand references changed after the quote was created.",
-          );
-      }
-      if (!dependencies.billing.reserveForApproval)
-        throw new GenerationUnavailableError(
-          "Member-scoped Billing reservation is not configured.",
-        );
-      const reservationKey = `creative:approval:${hashCreativeInput({
-        workspaceId: input.workspaceId,
-        actorId: input.actorId,
-        quoteId: input.quoteId,
-        idempotencyKey: input.idempotencyKey,
-      })}`;
-      const reservation = await dependencies.billing.reserveForApproval({
-        tx: input.tx,
-        workspaceId: input.workspaceId,
-        actorId: input.actorId,
-        operation: quote.operation,
-        inputHash: quote.inputHash,
-        capabilityVersion: quote.capabilityVersion,
-        billingQuoteId: quote.billingQuoteId,
-        idempotencyKey: reservationKey,
-      });
-      if (reservation.status !== "reserved" || !reservation.reservationId)
-        throw new GenerationUnavailableError(
-          "Billing reservation could not be confirmed.",
-        );
-      const queued = await dependencies.repository.consumeQuoteAndEnqueue({
-        tx: input.tx,
-        workspaceId: input.workspaceId,
-        actorId: input.actorId,
-        quoteId: input.quoteId,
-        billingReservationId: reservation.reservationId,
-        idempotencyKey: input.idempotencyKey,
-        requestHash,
-        approvedAt: now(),
-      });
-      if (dependencies.outputAdmission)
-        await dependencies.outputAdmission.holdInTransaction({
+          if (original) return original;
+        }
+        await dependencies.outputAdmission?.prepareInTransaction({
           tx: input.tx,
           workspaceId: input.workspaceId,
           actorId: input.actorId,
-          jobId: queued.jobId,
         });
-      return queued;
+        const requestHash = hashCreativeInput({
+          quoteId: input.quoteId,
+          approved: true,
+        });
+        const quote = await dependencies.repository.getQuoteForApproval({
+          tx: input.tx,
+          workspaceId: input.workspaceId,
+          actorId: input.actorId,
+          quoteId: input.quoteId,
+          idempotencyKey: input.idempotencyKey,
+          requestHash,
+        });
+        if (!quote) throw new GenerationConflictError("Quote not found.");
+        if (quote.existingJob) {
+          if (quote.pilotFunding)
+            throw new GenerationUnavailableError(
+              "Original Pilot replay requires its verified immutable producer binding.",
+            );
+          if (quote.existingJob.requestHash !== requestHash)
+            throw new GenerationConflictError(
+              "Idempotency key was already used for different input.",
+            );
+          return {
+            jobId: quote.existingJob.id,
+            state: quote.existingJob.executionState,
+            reused: true,
+          };
+        }
+        if (new Date(quote.expiresAt) <= now())
+          throw new GenerationConflictError("Quote has expired.");
+        if (!quote.billingQuoteId && !quote.pilotFunding)
+          throw new GenerationUnavailableError(
+            "The persisted quote has no Billing quote binding.",
+          );
+        const references = quote.snapshot.references;
+        const hasBrandReference = Boolean(
+          references &&
+            typeof references === "object" &&
+            !Array.isArray(references) &&
+            Object.hasOwn(references, "brand"),
+        );
+        if (hasBrandReference && !quote.preparation)
+          throw new GenerationConflictError(
+            "The persisted Brand quote preparation is unavailable.",
+          );
+        if (quote.preparation) {
+          if (
+            quote.preparation.status !== "quoted" ||
+            quote.preparation.inputHash !== quote.inputHash ||
+            quote.preparation.capabilityVersion !== quote.capabilityVersion ||
+            hashCreativeInput(quote.preparation.snapshot) !==
+              hashCreativeInput(quote.snapshot)
+          )
+            throw new GenerationConflictError(
+              "The persisted Brand quote preparation changed.",
+            );
+          if (
+            !dependencies.access.revalidateInTransaction ||
+            !(await dependencies.access.revalidateInTransaction({
+              tx: input.tx,
+              workspaceId: input.workspaceId,
+              snapshot: quote.snapshot,
+            }))
+          )
+            throw new GenerationConflictError(
+              "Brand references changed after the quote was created.",
+            );
+        }
+        if (!quote.pilotFunding && !dependencies.billing.reserveForApproval)
+          throw new GenerationUnavailableError(
+            "Member-scoped Billing reservation is not configured.",
+          );
+        const reservationKey = `creative:approval:${hashCreativeInput({
+          workspaceId: input.workspaceId,
+          actorId: input.actorId,
+          quoteId: input.quoteId,
+          idempotencyKey: input.idempotencyKey,
+        })}`;
+        if (quote.pilotFunding && !pilotScope)
+          throw new GenerationUnavailableError(
+            "Pilot action admission is not configured.",
+          );
+        const reservation = quote.pilotFunding
+          ? null
+          : await dependencies.billing.reserveForApproval!({
+              tx: input.tx,
+              workspaceId: input.workspaceId,
+              actorId: input.actorId,
+              operation: quote.operation,
+              inputHash: quote.inputHash,
+              capabilityVersion: quote.capabilityVersion,
+              billingQuoteId: quote.billingQuoteId!,
+              idempotencyKey: reservationKey,
+            });
+        if (
+          !quote.pilotFunding &&
+          (reservation?.status !== "reserved" || !reservation.reservationId)
+        )
+          throw new GenerationUnavailableError(
+            "Billing reservation could not be confirmed.",
+          );
+        const queued = await dependencies.repository.consumeQuoteAndEnqueue({
+          tx: input.tx,
+          workspaceId: input.workspaceId,
+          actorId: input.actorId,
+          quoteId: input.quoteId,
+          billingReservationId: reservation?.reservationId ?? null,
+          idempotencyKey: input.idempotencyKey,
+          requestHash,
+          approvedAt: now(),
+        });
+        let action: PreparedPilotCreativeAction | undefined;
+        if (quote.pilotFunding) {
+          const auditId =
+            await dependencies.repository.findPilotApprovalAuditId?.({
+              tx: input.tx,
+              workspaceId: input.workspaceId,
+              actorId: input.actorId,
+              jobId: queued.jobId,
+            });
+          if (!auditId || !pilotScope)
+            throw new GenerationUnavailableError(
+              "Actual Pilot approval audit is unavailable.",
+            );
+          action = await pilotScope.prepareInTransaction(
+            input.tx.appTx!,
+            context,
+            { quoteId: input.quoteId, jobId: queued.jobId, auditId },
+          );
+        }
+        if (dependencies.outputAdmission)
+          await dependencies.outputAdmission.holdInTransaction({
+            tx: input.tx,
+            workspaceId: input.workspaceId,
+            actorId: input.actorId,
+            jobId: queued.jobId,
+          });
+        if (action && pilotScope)
+          await pilotScope.commitInTransaction(
+            input.tx.appTx!,
+            context,
+            action,
+          );
+        return queued;
+      };
+      return dependencies.pilotActions
+        ? dependencies.pilotActions.withAdmissionInTransaction(
+            input.tx.appTx,
+            context,
+            runApproval,
+          )
+        : runApproval();
     },
 
     async getJob(input: {
@@ -1520,6 +1627,10 @@ function assertBrandProviderInputFits(
     throw new GenerationUnavailableError(
       "The captured Brand context and prompt exceed the configured provider's input limit. Reduce the prompt or Brand context and try again.",
     );
+}
+
+function hasOriginalGenerationFunding(job: GenerationJob) {
+  return Boolean(job.reservationId || job.pilotActionOperationId);
 }
 
 export function createGenerationRunner(dependencies: {
@@ -1787,7 +1898,7 @@ export function createGenerationRunner(dependencies: {
       job.executionState === "cancelled_confirmed"
     ) {
       if (
-        job.reservationId &&
+        hasOriginalGenerationFunding(job) &&
         job.settlementState !== "released" &&
         job.settlementState !== "none"
       ) {
@@ -1797,7 +1908,7 @@ export function createGenerationRunner(dependencies: {
     }
     if (
       work.kind === "reserve" &&
-      job.reservationId &&
+      hasOriginalGenerationFunding(job) &&
       job.settlementState === "reserved"
     )
       return;
@@ -1844,7 +1955,13 @@ export function createGenerationRunner(dependencies: {
       const result = await dependencies.billing.reserve({
         workspaceId: job.workspaceId,
         actorId: job.actorId,
-        quoteId: job.billingQuoteId,
+        quoteId:
+          job.billingQuoteId ??
+          (() => {
+            throw new GenerationUnavailableError(
+              "Pilot action runner settlement is not connected yet.",
+            );
+          })(),
         idempotencyKey: `creative:${job.id}:reserve`,
       });
       if (result.status === "unknown") {
@@ -1888,7 +2005,7 @@ export function createGenerationRunner(dependencies: {
     }
     if (
       work.kind === "reconcile" &&
-      !job.reservationId &&
+      !hasOriginalGenerationFunding(job) &&
       job.executionState === "reservation_pending"
     ) {
       const key = `creative:${job.id}:reserve`;
@@ -1936,7 +2053,13 @@ export function createGenerationRunner(dependencies: {
       const reserve = await dependencies.billing.reserve({
         workspaceId: job.workspaceId,
         actorId: job.actorId,
-        quoteId: job.billingQuoteId,
+        quoteId:
+          job.billingQuoteId ??
+          (() => {
+            throw new GenerationUnavailableError(
+              "Pilot action runner settlement is not connected yet.",
+            );
+          })(),
         idempotencyKey: key,
       });
       if (reserve.status === "reserved" && reserve.reservationId) {
@@ -2395,8 +2518,10 @@ export function createGenerationRunner(dependencies: {
   }
 
   async function settleCapture(job: GenerationJob, token: string) {
-    if (!job.reservationId)
-      throw new GenerationUnavailableError("Reserved credit is missing.");
+    if (!hasOriginalGenerationFunding(job))
+      throw new GenerationUnavailableError(
+        "Original generation funding is missing.",
+      );
     if (dependencies.terminalSettlement) {
       await dependencies.terminalSettlement.capture({
         job,
@@ -2405,6 +2530,10 @@ export function createGenerationRunner(dependencies: {
       });
       return;
     }
+    if (!job.reservationId)
+      throw new GenerationUnavailableError(
+        "Pilot original terminal coordination is required.",
+      );
     const key = `creative:${job.id}:capture`;
     if (job.settlementState === "reconciling") {
       const outcome = await dependencies.billing.lookup({
@@ -2446,7 +2575,7 @@ export function createGenerationRunner(dependencies: {
   }
 
   async function settleRelease(job: GenerationJob, token: string) {
-    if (!job.reservationId) return;
+    if (!hasOriginalGenerationFunding(job)) return;
     if (dependencies.terminalSettlement) {
       await dependencies.terminalSettlement.release({
         job,
@@ -2455,6 +2584,10 @@ export function createGenerationRunner(dependencies: {
       });
       return;
     }
+    if (!job.reservationId)
+      throw new GenerationUnavailableError(
+        "Pilot original terminal coordination is required.",
+      );
     const key = `creative:${job.id}:release`;
     if (job.settlementState === "reconciling") {
       const outcome = await dependencies.billing.lookup({

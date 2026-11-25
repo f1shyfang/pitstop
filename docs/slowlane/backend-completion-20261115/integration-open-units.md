@@ -4,9 +4,13 @@ These are source-audit findings, not completed acceptance. They remain in the or
 
 ## Free Pilot Creative action admission and settlement
 
-The default Creative runtime composes `createGenerationTerminalRuntime`, whose Billing consumer is bridged by `generation-billing-adapter.ts`. `consumer-runtime.ts` routes generation quotes through `issueConfiguredActionQuoteInTransaction`; `application/consumer-contracts.ts` requires a current approved paid subscription. Generation reservation then uses the credit ledger. The generated-output Pilot quota binding separately holds/captures `storage.bytes`; it does not bind the existing lifetime action meters.
-
-The immutable existing policy already provides50 `creative.static` units and10 `creative.video` units. The populated browser producer intentionally supplies a synthetic paid catalog and credit lot. Its passing generation/storage/scheduling flow therefore does not certify free Pilot action admission or action settlement. A complete unit must use genuine Actor/AppTx authorization, original Pilot grant/meter reservations and verified original terminal output; preserve previously submitted legacy credit/storage obligations; and fail closed at exhaustion without another allowance or paid fallback. Do not fabricate quote/job/grant identifiers or relabel credit operations as Pilot operations. No production change for this unit has yet been adopted.
+The integration branch now wires configured image and video generation to
+the original lifetime allowances of 50 `creative.static` and 10
+`creative.video` units. Migration `0034_pilot_creative_actions` installs
+admission, terminal settlement and output visibility together. The default
+runner settles the original action and exact output bytes. Existing paid
+quotes retain their original funding path. The populated scheduling browser
+fixture remains a paid-path test and does not verify free Studio generation.
 
 On17November the user explicitly chose to keep persona training gated until its
 accounting rule is defined. Training produces a reusable model and has separate
@@ -25,12 +29,11 @@ The presentation unit has22targeted component/shell passes, independent scoped s
 
 ## Further default producer bindings confirmed by source audit
 
-The usage summary now reports free Creative static/video and Guido requests as
-unavailable while admission and settlement wiring are pending. Their verified
-totals and policy limits remain readable. The regression covers an actual
-enrolled workspace and confirms that reading the summary leaves the ledger
-unchanged. Update the readiness flags when the corresponding producer bindings
-are adopted.
+The usage summary recognizes the adopted Creative action bindings. Individual
+Creative formats still require their configured provider and storage runtime.
+Guido requests remain unavailable while admission and settlement wiring is
+pending. The summary regression verifies the policy limits and confirms that
+reading the summary leaves the ledger unchanged.
 
 `planning/infrastructure/relay-runtime.ts` explicitly returns `billing: unavailableBilling`; its reserve returns unavailable and capture/release/reconciliation throw. The actual `/api/planning/internal/run` route loads that runtime. This confirms the default worker Billing binding is unfinished; the100 lifetime Guido-request policy remains unchanged. The shared Pilot ports support Planning/Advertising owner capacity, but the current default storage/summary composition has no Planning or Advertising owner-capacity registry and those resources remain unknown/unavailable in the actual mounted summary. Concrete10-campaign producer bindings and lifecycle evidence still require completion. Preserve the separate unfinished Planning/Brand PR113 recovery manifest and original submitted effects; do not invent proof for unrecovered bytes.
 
@@ -38,19 +41,23 @@ are adopted.
 
 These are included integration work, not new deferrals. Actual bounded consumer/native/browser proof must close each unit before overall acceptance.
 
-### Creative candidate replay on 26 November
+### Creative integration verification on 26 November
 
-The saved free Creative changes typechecked against the current integration
-branch without the older Creative and Publishing overlays. The candidate's
-default-runner case also passed on PostgreSQL 17.12 with all 26 registered
-migrations and the two candidate SQL files applied in an owned test namespace.
-One image and one video settled their original Pilot actions and exact storage
-bytes with zero paid Billing rows. Clerk, provider, storage and Sandbox
-transports were controlled. All 188 loaded source files matched their recorded
-hashes after the run, the fixture namespace was removed, and the database
-server was stopped. The candidate remains external pending migration
-registration, Drizzle parity, source review and the remaining lifecycle and
-browser checks.
+On PostgreSQL 17.12, the guarded CLI passed a fresh application and repeat,
+and an upgrade from 26 to 27 entries preserved a seeded legacy paid quote and
+all 26 preceding ledger hashes. The complete 233-table schema and all 27
+historical snapshots passed native representable parity with zero failed
+model statements or semantic differences. Guarded generation reported no
+changes. The two cyclic job/action foreign keys remain initially deferred in
+the registered SQL, with timing inventoried separately by native parity.
+
+The default-runner case passed against the registered migration chain and
+the integration source. One image and one video settled their original Pilot
+actions and exact storage bytes with zero paid Billing rows. Clerk, provider,
+storage and Sandbox transports were controlled. The fixture namespace was
+removed and the database server stopped. Studio browser verification,
+captured-output deletion, the original dispatch deadline, and broader family
+and legacy runtime acceptance remain open.
 
 ## Remaining Intelligence default research and invalidation
 

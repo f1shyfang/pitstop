@@ -1,5 +1,7 @@
-import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+import { vector } from "@electric-sql/pglite-pgvector";
 import { sql as drizzleSql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -23,6 +25,7 @@ import {
   installBrandCompositionForTests,
   resetBrandCompositionForTests,
 } from "@/modules/brand/presentation/runtime";
+import { migratePGliteCanonical } from "@/test/pglite-canonical-migrations";
 import {
   createGenerationService,
   GenerationConflictError,
@@ -35,30 +38,8 @@ import { providerBrandContext } from "./providers/brand-context";
 
 const workspaceId = "70000000-0000-4000-8000-000000000001";
 const actorId = "70000000-0000-4000-8000-000000000002";
-const migrationNames = [
-  "0000_create_users.sql",
-  "0001_sudden_salo.sql",
-  "0002_identity_foundation.sql",
-  "0003_brand.sql",
-  "0005_planning.sql",
-  "0006_creative.sql",
-  "0013_brand_demo_refresh_admission.sql",
-];
-const claimFenceFixturePath = new URL(
-  "./creative-claim-fence-test.sql",
-  import.meta.url,
-);
-const database = new PGlite();
+const database = new PGlite({ extensions: { pgcrypto, vector } });
 let appDb: AppDb;
-
-async function migrate(name: string) {
-  await database.exec(
-    await readFile(
-      new URL(`../../../../drizzle/${name}`, import.meta.url),
-      "utf8",
-    ),
-  );
-}
 
 function queryFor(
   tx: AppTx,
@@ -135,8 +116,11 @@ async function runInSnapshot<T>(
 
 describe("Creative durable preparation with real Brand capture (PGlite)", () => {
   beforeAll(async () => {
-    for (const migration of migrationNames) await migrate(migration);
-    await database.exec(await readFile(claimFenceFixturePath, "utf8"));
+    await migratePGliteCanonical(database, {
+      migrationsFolder: fileURLToPath(
+        new URL("../../../../drizzle/", import.meta.url),
+      ),
+    });
     appDb = drizzle(database, { schema: identitySchema }) as unknown as AppDb;
     const brandDb = drizzle(database, {
       schema: {

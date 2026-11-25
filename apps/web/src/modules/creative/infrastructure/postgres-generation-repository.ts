@@ -20,7 +20,8 @@ type JobRow = {
   workspace_id: string;
   actor_id: string;
   quote_id: string;
-  billing_quote_id: string;
+  billing_quote_id: string | null;
+  pilot_action_operation_id?: string | null;
   operation: string;
   capability_version: string;
   input_snapshot: Record<string, unknown>;
@@ -49,6 +50,7 @@ function toJob(row: JobRow): GenerationJob {
     actorId: row.actor_id,
     quoteId: row.quote_id,
     billingQuoteId: row.billing_quote_id,
+    pilotActionOperationId: row.pilot_action_operation_id ?? null,
     operation: row.operation,
     capabilityVersion: row.capability_version,
     inputSnapshot: row.input_snapshot,
@@ -230,6 +232,7 @@ export function createPostgresGenerationRepository(
           const [job] = await tx.unsafe<{
             workspace_id: string;
             reservation_id: string | null;
+            pilot_action_operation_id: string | null;
             output_quota_key: string | null;
             materialization_intents: Record<string, Record<string, unknown>>;
             input_snapshot: Record<string, unknown>;
@@ -237,7 +240,7 @@ export function createPostgresGenerationRepository(
             `UPDATE creative_jobs SET execution_state='failed_definitive',
               provider_key=COALESCE(provider_key,$5),
               provider_external_id=COALESCE(provider_external_id,$6),
-              settlement_state=CASE WHEN reservation_id IS NULL THEN 'none' ELSE 'release_pending' END,
+              settlement_state=CASE WHEN (reservation_id IS NULL AND to_jsonb(creative_jobs)->>'pilot_action_operation_id' IS NULL) THEN 'none' ELSE 'release_pending' END,
               output_quota_state=CASE WHEN output_quota_key IS NOT NULL
                 AND output_quota_key NOT LIKE 'creative:pilot-output:%' THEN 'release_pending' ELSE output_quota_state END,
               error_code=$3,error_detail='Provider output was rejected or dispatch was excluded.',
@@ -247,7 +250,7 @@ export function createPostgresGenerationRepository(
               ),'{}'::jsonb),version=version+1,updated_at=now()
             WHERE workspace_id=$1 AND id=$2 AND lease_token=$4 AND lease_until>now()
               AND execution_state IN ('queued','submitting','running','materializing','reconciling')
-            RETURNING workspace_id,reservation_id,output_quota_key,materialization_intents,input_snapshot`,
+            RETURNING workspace_id,reservation_id,to_jsonb(creative_jobs)->>'pilot_action_operation_id' AS pilot_action_operation_id,output_quota_key,materialization_intents,input_snapshot`,
             [
               input.evidence.workspaceId,
               input.evidence.jobId,
@@ -272,7 +275,7 @@ export function createPostgresGenerationRepository(
             targetType: "job",
             targetId: input.evidence.jobId,
           });
-          if (job.reservation_id)
+          if (job.reservation_id || job.pilot_action_operation_id)
             await tx.unsafe(
               `INSERT INTO creative_outbox(workspace_id,job_id,kind,operation_key)
                VALUES ($1,$2,'release',$3) ON CONFLICT (operation_key) DO NOTHING`,
@@ -441,8 +444,8 @@ export function createPostgresGenerationRepository(
       }
       const [quote] = await input.tx.unsafe<{ id: string }>(
         `INSERT INTO creative_quotes
-          (workspace_id,actor_id,brand_preparation_id,operation,input_snapshot,input_hash,capability_version,billing_quote_id,price,expires_at)
-         SELECT $1,$2,$3,$4,input_snapshot,input_hash,capability_version,$5,$6::jsonb,$7
+          (workspace_id,actor_id,brand_preparation_id,operation,input_snapshot,input_hash,capability_version,billing_quote_id,price,expires_at,generation_funding_protocol,pilot_grant_id,pilot_policy_version,pilot_policy_hash)
+         SELECT $1,$2,$3,$4,input_snapshot,input_hash,capability_version,$5,$6::jsonb,$7,$8,$9::uuid,$10,$11
            FROM creative_brand_preparations WHERE workspace_id=$1 AND id=$3 RETURNING id`,
         [
           input.workspaceId,
@@ -452,6 +455,10 @@ export function createPostgresGenerationRepository(
           input.billingQuoteId,
           JSON.stringify(input.price),
           input.expiresAt,
+          input.pilotFunding?.protocol ?? null,
+          input.pilotFunding?.grantId ?? null,
+          input.pilotFunding?.policyVersion ?? null,
+          input.pilotFunding?.policyHash ?? null,
         ],
       );
       await input.tx.unsafe(
@@ -493,8 +500,8 @@ export function createPostgresGenerationRepository(
     async saveQuote(input) {
       const [row] = await input.tx.unsafe<{ id: string }>(
         `INSERT INTO creative_quotes
-          (workspace_id, actor_id, operation, input_snapshot, input_hash, capability_version, billing_quote_id, price, expires_at)
-         VALUES ($1,$2,$3,$4::jsonb,$5,$6,$7,$8::jsonb,$9)
+          (workspace_id, actor_id, operation, input_snapshot, input_hash, capability_version, billing_quote_id, price, expires_at,generation_funding_protocol,pilot_grant_id,pilot_policy_version,pilot_policy_hash)
+         VALUES ($1,$2,$3,$4::jsonb,$5,$6,$7,$8::jsonb,$9,$10,$11::uuid,$12,$13)
          RETURNING id`,
         [
           input.workspaceId,
@@ -506,6 +513,10 @@ export function createPostgresGenerationRepository(
           input.billingQuoteId,
           JSON.stringify(input.price),
           input.expiresAt,
+          input.pilotFunding?.protocol ?? null,
+          input.pilotFunding?.grantId ?? null,
+          input.pilotFunding?.policyVersion ?? null,
+          input.pilotFunding?.policyHash ?? null,
         ],
       );
       await input.tx.audit?.({
@@ -523,17 +534,35 @@ export function createPostgresGenerationRepository(
         input_hash: string;
         capability_version: string;
         billing_quote_id: string | null;
+        generation_funding_protocol: string | null;
+        pilot_grant_id: string | null;
+        pilot_policy_version: string | null;
+        pilot_policy_hash: string | null;
         expires_at: Date | string;
         brand_preparation_id: string | null;
       }>(
         `SELECT operation,input_snapshot,input_hash,capability_version,billing_quote_id,
-                expires_at,brand_preparation_id
+                generation_funding_protocol,pilot_grant_id,pilot_policy_version,pilot_policy_hash,expires_at,brand_preparation_id
            FROM creative_quotes
           WHERE workspace_id=$1 AND actor_id=$2 AND id=$3
           FOR UPDATE`,
         [input.workspaceId, input.actorId, input.quoteId],
       );
       if (!quote) return null;
+      const pilotFunding =
+        quote.generation_funding_protocol === "pilot_creative_v1"
+          ? {
+              protocol: "pilot_creative_v1" as const,
+              grantId: quote.pilot_grant_id!,
+              policyVersion: quote.pilot_policy_version as "mvp-free-pilot-v1",
+              policyHash: quote.pilot_policy_hash!,
+              action:
+                quote.operation === "video"
+                  ? ("creative.video" as const)
+                  : ("creative.static" as const),
+              units: "1" as const,
+            }
+          : undefined;
 
       const [existingJob] = await input.tx.unsafe<{
         id: string;
@@ -552,6 +581,7 @@ export function createPostgresGenerationRepository(
           inputHash: quote.input_hash,
           capabilityVersion: quote.capability_version,
           billingQuoteId: quote.billing_quote_id,
+          ...(pilotFunding ? { pilotFunding } : {}),
           expiresAt: quote.expires_at,
           existingJob: {
             id: existingJob.id,
@@ -597,6 +627,7 @@ export function createPostgresGenerationRepository(
         inputHash: quote.input_hash,
         capabilityVersion: quote.capability_version,
         billingQuoteId: quote.billing_quote_id,
+        ...(pilotFunding ? { pilotFunding } : {}),
         expiresAt: quote.expires_at,
         preparation,
       };
@@ -632,14 +663,23 @@ export function createPostgresGenerationRepository(
         expires_at: Date | string;
         consumed_by_job_id: string | null;
         approved_at: Date | string | null;
+        generation_funding_protocol: string | null;
       }>(
-        `SELECT operation,input_snapshot,input_hash,expires_at,consumed_by_job_id,approved_at
+        `SELECT operation,input_snapshot,input_hash,expires_at,consumed_by_job_id,approved_at,generation_funding_protocol
              FROM creative_quotes
             WHERE workspace_id=$1 AND actor_id=$2 AND id=$3
             FOR UPDATE`,
         [input.workspaceId, input.actorId, input.quoteId],
       );
       if (!quote) throw new GenerationConflictError("Quote not found.");
+      const pilot = quote.generation_funding_protocol === "pilot_creative_v1";
+      if (
+        (pilot && input.billingReservationId !== null) ||
+        (!pilot && !input.billingReservationId)
+      )
+        throw new GenerationConflictError(
+          "Original generation funding differs from the quote.",
+        );
       if (quote.consumed_by_job_id) {
         const [consumed] = await tx.unsafe<{
           id: string;
@@ -731,8 +771,8 @@ export function createPostgresGenerationRepository(
         [input.workspaceId, clientRef, job.id],
       );
       await tx.unsafe(
-        `UPDATE creative_quotes SET approved_at=$4, consumed_by_job_id=$3 WHERE workspace_id=$1 AND id=$2 AND consumed_by_job_id IS NULL`,
-        [input.workspaceId, input.quoteId, job.id, input.approvedAt],
+        `UPDATE creative_quotes SET approved_at=CASE WHEN $5::boolean THEN clock_timestamp() ELSE $4::timestamptz END, consumed_by_job_id=$3 WHERE workspace_id=$1 AND id=$2 AND consumed_by_job_id IS NULL`,
+        [input.workspaceId, input.quoteId, job.id, input.approvedAt, pilot],
       );
       await tx.unsafe(
         `INSERT INTO creative_outbox(workspace_id,job_id,kind,operation_key)
@@ -762,6 +802,16 @@ export function createPostgresGenerationRepository(
       return { jobId: job.id, state: "queued", reused: false };
     },
 
+    async findPilotApprovalAuditId(input) {
+      const rows = await input.tx.unsafe<{ id: string }>(
+        `SELECT id FROM identity_audit_events
+        WHERE workspace_id=$1 AND actor_user_id=$2 AND actor_kind='user' AND action='creative.job.approved'
+        AND target_type='job' AND target_id=$3 AND metadata='{}'::jsonb`,
+        [input.workspaceId, input.actorId, input.jobId],
+      );
+      return rows.length === 1 ? rows[0].id : null;
+    },
+
     async getJobForWorkspace(input) {
       const [row] = await input.tx.unsafe<JobRow>(
         `SELECT j.*,q.billing_quote_id,q.capability_version FROM creative_jobs j
@@ -776,21 +826,22 @@ export function createPostgresGenerationRepository(
       const [job] = await input.tx.unsafe<{
         id: string;
         reservation_id: string | null;
+        pilot_action_operation_id: string | null;
         settlement_state: string;
       }>(
         `UPDATE creative_jobs SET execution_state='cancelled_confirmed',
-           settlement_state=CASE WHEN reservation_id IS NULL THEN 'none' ELSE 'release_pending' END,
+           settlement_state=CASE WHEN (reservation_id IS NULL AND to_jsonb(creative_jobs)->>'pilot_action_operation_id' IS NULL) THEN 'none' ELSE 'release_pending' END,
            version=version+1,updated_at=now()
           WHERE workspace_id=$1 AND actor_id=$2 AND id=$3 AND execution_state='queued'
             AND provider_external_id IS NULL AND (lease_token IS NULL OR lease_until<=now())
-          RETURNING id,reservation_id,settlement_state`,
+          RETURNING id,reservation_id,to_jsonb(creative_jobs)->>'pilot_action_operation_id' AS pilot_action_operation_id,settlement_state`,
         [input.workspaceId, input.actorId, input.jobId],
       );
       if (!job)
         throw new GenerationConflictError(
           "Only an unclaimed queued job can be canceled.",
         );
-      if (job.reservation_id) {
+      if (job.reservation_id || job.pilot_action_operation_id) {
         await input.tx.unsafe(
           `INSERT INTO creative_outbox(workspace_id,job_id,kind,operation_key)
            VALUES ($1,$2,'release',$3) ON CONFLICT (operation_key) DO NOTHING`,
@@ -1067,7 +1118,7 @@ export function createPostgresGenerationRepository(
           }>(
             `UPDATE creative_jobs SET execution_state='failed_definitive',settlement_state='none',error_code='RESERVATION_DENIED',
               error_detail='Credit reservation was denied.',version=version+1,updated_at=now()
-            WHERE workspace_id=$1 AND id=$2 AND lease_token=$3 AND lease_until>now() AND reservation_id IS NULL
+            WHERE workspace_id=$1 AND id=$2 AND lease_token=$3 AND lease_until>now() AND (reservation_id IS NULL AND to_jsonb(creative_jobs)->>'pilot_action_operation_id' IS NULL)
               AND reserve_intent_at IS NOT NULL AND execution_state IN ('reservation_pending','reconciling')
             RETURNING id,input_snapshot`,
             [scope.workspace_id, input.jobId, input.leaseToken],
@@ -1162,6 +1213,7 @@ export function createPostgresGenerationRepository(
         const [job] = await tx.unsafe<{
           workspace_id: string;
           reservation_id: string | null;
+          pilot_action_operation_id: string | null;
           output_quota_key: string | null;
           input_snapshot: Record<string, unknown>;
         }>(
@@ -1170,15 +1222,15 @@ export function createPostgresGenerationRepository(
             provider_external_id=COALESCE($4,provider_external_id),
             error_code=CASE WHEN $3::text='failed_definitive' THEN 'PROVIDER_FAILED' ELSE error_code END,
             settlement_state=CASE
-              WHEN $3::text='failed_definitive' AND reservation_id IS NULL THEN 'none'
-              WHEN $3::text='failed_definitive' AND reservation_id IS NOT NULL THEN 'release_pending'
+              WHEN $3::text='failed_definitive' AND (reservation_id IS NULL AND to_jsonb(creative_jobs)->>'pilot_action_operation_id' IS NULL) THEN 'none'
+              WHEN $3::text='failed_definitive' AND (reservation_id IS NOT NULL OR to_jsonb(creative_jobs)->>'pilot_action_operation_id' IS NOT NULL) THEN 'release_pending'
               ELSE settlement_state END,
             output_quota_state=CASE WHEN $3::text='failed_definitive' AND output_quota_key IS NOT NULL
               AND output_quota_key NOT LIKE 'creative:pilot-output:%' THEN 'release_pending' ELSE output_quota_state END,
             version=version+1,updated_at=now()
             WHERE id=$1 AND lease_token=$2 AND lease_until>now()
               AND ($5::text IS NULL OR provider_key IS NULL OR provider_key=$5::text)
-            RETURNING workspace_id,reservation_id,output_quota_key,input_snapshot`,
+            RETURNING workspace_id,reservation_id,to_jsonb(creative_jobs)->>'pilot_action_operation_id' AS pilot_action_operation_id,output_quota_key,input_snapshot`,
           [
             input.jobId,
             input.leaseToken,
@@ -1221,7 +1273,10 @@ export function createPostgresGenerationRepository(
             targetType: "job",
             targetId: input.jobId,
           });
-        if (input.state === "failed_definitive" && job.reservation_id) {
+        if (
+          input.state === "failed_definitive" &&
+          (job.reservation_id || job.pilot_action_operation_id)
+        ) {
           await tx.unsafe(
             `INSERT INTO creative_outbox(workspace_id,job_id,kind,operation_key)
              VALUES ($1,$2,'release',$3) ON CONFLICT (operation_key) DO NOTHING`,
@@ -1574,12 +1629,13 @@ export function createPostgresGenerationRepository(
           const [job] = await tx.unsafe<{
             workspace_id: string;
             reservation_id: string | null;
+            pilot_action_operation_id: string | null;
             materialization_intents: Record<string, Record<string, unknown>>;
             output_quota_key: string | null;
             input_snapshot: Record<string, unknown>;
           }>(
             `UPDATE creative_jobs SET execution_state='failed_definitive',
-              settlement_state=CASE WHEN reservation_id IS NULL THEN 'none' ELSE 'release_pending' END,
+              settlement_state=CASE WHEN (reservation_id IS NULL AND to_jsonb(creative_jobs)->>'pilot_action_operation_id' IS NULL) THEN 'none' ELSE 'release_pending' END,
               output_quota_state=CASE WHEN output_quota_key IS NOT NULL
                 AND output_quota_key NOT LIKE 'creative:pilot-output:%' THEN 'release_pending' ELSE output_quota_state END,
               error_code=$3,error_detail='Verified provider output was rejected.',
@@ -1589,7 +1645,7 @@ export function createPostgresGenerationRepository(
               ),'{}'::jsonb),version=version+1,updated_at=now()
             WHERE id=$1 AND lease_token=$2 AND lease_until>now()
               AND execution_state IN ('submitting','running','materializing','reconciling')
-            RETURNING workspace_id,reservation_id,materialization_intents,output_quota_key,input_snapshot`,
+            RETURNING workspace_id,reservation_id,to_jsonb(creative_jobs)->>'pilot_action_operation_id' AS pilot_action_operation_id,materialization_intents,output_quota_key,input_snapshot`,
             [input.jobId, input.leaseToken, input.errorCode.slice(0, 80)],
           );
           if (!job)
@@ -1605,7 +1661,7 @@ export function createPostgresGenerationRepository(
             targetType: "job",
             targetId: input.jobId,
           });
-          if (job.reservation_id)
+          if (job.reservation_id || job.pilot_action_operation_id)
             await tx.unsafe(
               `INSERT INTO creative_outbox(workspace_id,job_id,kind,operation_key)
            VALUES ($1,$2,'release',$3) ON CONFLICT (operation_key) DO NOTHING`,

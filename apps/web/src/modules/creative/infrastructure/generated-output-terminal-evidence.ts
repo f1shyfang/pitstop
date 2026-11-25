@@ -8,9 +8,11 @@ import {
 } from "@/lib/jobs/service";
 import type { GeneratedOutputIntent } from "@/modules/billing/application/generated-output-quota";
 import type {
+  GeneratedOutputAccountingProof,
   GeneratedOutputClaim,
   GeneratedOutputTerminalEvidenceBinding,
-  GeneratedOutputTerminalProof,
+  GeneratedOutputTerminalFunding,
+  PilotCreativeTerminalFunding,
 } from "@/modules/billing/application/generated-output-terminal";
 import type { CreativeSqlTransaction } from "./postgres-creative-repository";
 
@@ -577,9 +579,9 @@ function terminalProof(
   claim: GeneratedOutputClaim,
   rows: PersistedReceipt[],
   outcome: "capture" | "release",
-  billingOperationId: string,
+  funding: GeneratedOutputTerminalFunding,
   job: LockedJobBinding,
-): GeneratedOutputTerminalProof {
+): GeneratedOutputAccountingProof {
   const ordered = [...rows].sort(
     (a, b) => Number(a.receipt_sequence) - Number(b.receipt_sequence),
   );
@@ -856,11 +858,10 @@ function terminalProof(
   const base = {
     intent,
     claim,
-    billingOperationId,
+    ...funding,
     receiptId,
     receiptHash,
     receiptFence,
-    authority: "creative_generated_output_receipt_v1" as const,
   };
   if (outcome === "capture") {
     if (
@@ -964,7 +965,7 @@ function terminalProof(
 }
 
 function terminalAggregatePayload(
-  proof: GeneratedOutputTerminalProof,
+  proof: GeneratedOutputAccountingProof,
   outcome: "captured" | "released" | "storage_deleted",
   receipts: PersistedReceipt[],
 ): Record<string, unknown> {
@@ -982,7 +983,9 @@ function terminalAggregatePayload(
     actorId: proof.intent.actorId,
     inputHash: proof.intent.inputHash,
     operation: proof.intent.operation,
-    billingOperationId: proof.billingOperationId,
+    ...(proof.authority === "creative_generated_output_receipt_v1"
+      ? { billingOperationId: proof.billingOperationId }
+      : { authority: proof.authority, pilotFunding: proof.pilotFunding }),
     outputReservationId: proof.intent.reservationId,
     dispatchReceiptId: dispatch?.id ?? null,
     providerReceiptId: provider?.receiptId ?? null,
@@ -1055,10 +1058,123 @@ async function appendTerminalProof(
 }
 
 /** Billing calls this from its same-AppTx terminal coordinator after account locks. */
-export function createCreativeGeneratedOutputTerminalEvidenceBinding(): GeneratedOutputTerminalEvidenceBinding {
+type PilotProofScope = {
+  tx: AppTx;
+  capability: ServiceCapability;
+  claimKey: string;
+  transactionId: string;
+  active: boolean;
+  proofs: Set<object>;
+};
+const pilotProofScopes = new WeakMap<AppTx, PilotProofScope>();
+const issuedPilotProofs = new WeakMap<object, PilotProofScope>();
+const claimKey = (claim: GeneratedOutputClaim) =>
+  [claim.workspaceId, claim.jobId, claim.leaseToken, claim.fence].join("\n");
+function freezeOwnedProof<T>(value: T): T {
+  if (value !== null && typeof value === "object") {
+    for (const item of Object.values(value)) freezeOwnedProof(item);
+    Object.freeze(value);
+  }
+  return value;
+}
+function requirePilotProofScope(
+  tx: AppTx,
+  capability: ServiceCapability,
+  claim: GeneratedOutputClaim,
+) {
+  const scope = pilotProofScopes.get(tx);
+  if (
+    !scope?.active ||
+    scope.tx !== tx ||
+    scope.capability !== capability ||
+    scope.claimKey !== claimKey(claim)
+  )
+    throw new Error("Pilot terminal scope is expired or foreign.");
+  return scope;
+}
+async function assertPilotTransaction(scope: PilotProofScope) {
+  if (!scope.active || pilotProofScopes.get(scope.tx) !== scope)
+    throw new Error("Pilot terminal scope is expired.");
+  const [identity] = await scope.tx.execute(
+    sql`SELECT txid_current()::text AS transaction_id`,
+  );
+  if (!scope.active || identity?.transaction_id !== scope.transactionId)
+    throw new Error(
+      "Pilot terminal evidence requires the exact active transaction.",
+    );
+}
+function assertPilotProofOwner(
+  tx: AppTx,
+  proof: GeneratedOutputAccountingProof,
+) {
+  if (proof.authority !== "creative_generated_output_receipt_v2") return;
+  const scope = issuedPilotProofs.get(proof);
+  if (
+    !scope?.active ||
+    scope.tx !== tx ||
+    pilotProofScopes.get(tx) !== scope ||
+    scope.claimKey !== claimKey(proof.claim)
+  )
+    throw new Error(
+      "Pilot terminal evidence was not issued in this live transaction scope.",
+    );
+}
+export async function withCreativePilotTerminalProofScope<T>(
+  tx: AppTx,
+  capability: ServiceCapability,
+  claim: GeneratedOutputClaim,
+  run: () => Promise<T>,
+): Promise<T> {
+  assertServiceCapability(capability, "creative.jobs.run");
+  claim = Object.freeze({
+    workspaceId: claim.workspaceId,
+    jobId: claim.jobId,
+    leaseToken: claim.leaseToken,
+    fence: claim.fence,
+  });
+  const existing = pilotProofScopes.get(tx);
+  if (existing) {
+    requirePilotProofScope(tx, capability, claim);
+    return run();
+  }
+  const [identity] = await tx.execute(
+    sql`SELECT txid_current()::text AS transaction_id`,
+  );
+  if (typeof identity?.transaction_id !== "string")
+    throw new Error("Pilot terminal transaction identity is unavailable.");
+  const scope: PilotProofScope = {
+    tx,
+    capability,
+    claimKey: claimKey(claim),
+    transactionId: identity.transaction_id,
+    active: true,
+    proofs: new Set(),
+  };
+  pilotProofScopes.set(tx, scope);
+  try {
+    return await run();
+  } finally {
+    scope.active = false;
+    for (const proof of scope.proofs) issuedPilotProofs.delete(proof);
+    pilotProofScopes.delete(tx);
+  }
+}
+
+export function createCreativeGeneratedOutputTerminalEvidenceBinding(): GeneratedOutputTerminalEvidenceBinding<GeneratedOutputAccountingProof> {
   return {
     async lockTerminal(tx, capability: ServiceCapability, claim, outcome) {
       assertServiceCapability(capability, "creative.jobs.run");
+      claim = Object.freeze({
+        workspaceId: claim.workspaceId,
+        jobId: claim.jobId,
+        leaseToken: claim.leaseToken,
+        fence: claim.fence,
+      });
+      const initialScope = pilotProofScopes.get(tx);
+      if (initialScope)
+        await assertPilotTransaction(
+          requirePilotProofScope(tx, capability, claim),
+        );
       if (!Number.isSafeInteger(claim.fence) || claim.fence < 1)
         throw new Error("Creative terminal claim fence is invalid.");
       const [job] = rows<{
@@ -1071,6 +1187,9 @@ export function createCreativeGeneratedOutputTerminalEvidenceBinding(): Generate
         execution_state: string;
         settlement_state: string;
         reservation_id: string | null;
+        quote_id: string;
+        generation_funding_protocol: string | null;
+        pilot_action_operation_id: string | null;
         output_quota_reservation_id: string | null;
         output_quota_key: string | null;
         output_quota_bytes: string | null;
@@ -1085,7 +1204,8 @@ export function createCreativeGeneratedOutputTerminalEvidenceBinding(): Generate
         result_manifest: Record<string, unknown> | null;
       }>(
         await tx.execute(sql`SELECT j.id,j.workspace_id,j.actor_id,j.input_hash,j.operation,j.execution_state,j.settlement_state,
-            reservation_id,output_quota_reservation_id,output_quota_key,output_quota_bytes::text,output_quota_state,
+            reservation_id,q.id AS quote_id,to_jsonb(q)->>'generation_funding_protocol' AS generation_funding_protocol,
+            to_jsonb(j)->>'pilot_action_operation_id' AS pilot_action_operation_id,output_quota_reservation_id,output_quota_key,output_quota_bytes::text,output_quota_state,
             j.lease_token,j.lease_until,j.claim_fence,j.provider_key,j.provider_client_ref,j.provider_external_id,
             j.input_snapshot,j.result_manifest,q.capability_version
           FROM creative_jobs j JOIN creative_quotes q
@@ -1096,7 +1216,8 @@ export function createCreativeGeneratedOutputTerminalEvidenceBinding(): Generate
       );
       if (
         !job ||
-        !job.reservation_id ||
+        (!job.reservation_id &&
+          job.generation_funding_protocol !== "pilot_creative_v1") ||
         !job.output_quota_reservation_id ||
         !job.output_quota_key ||
         !job.output_quota_bytes ||
@@ -1145,8 +1266,59 @@ export function createCreativeGeneratedOutputTerminalEvidenceBinding(): Generate
         throw new Error(
           "Provider identity exists without persisted dispatch intent.",
         );
-      if (!job.reservation_id)
-        throw new Error("Original Creative credit reservation is unavailable.");
+      let funding: GeneratedOutputTerminalFunding;
+      if (job.generation_funding_protocol === "pilot_creative_v1") {
+        requirePilotProofScope(tx, capability, claim);
+        if (job.reservation_id !== null || !job.pilot_action_operation_id)
+          throw new Error("Pilot funding cannot carry a credit operation.");
+        const [operation] = rows<{
+          id: string;
+          reservation_id: string;
+          quote_id: string;
+          grant_id: string;
+          action: "creative.static" | "creative.video";
+          policy_version: "mvp-free-pilot-v1";
+          policy_hash: string;
+          valid: boolean;
+        }>(
+          await tx.execute(sql`SELECT id,reservation_id,quote_id,grant_id,action,policy_version,policy_hash,
+          billing_pilot_creative_assert_bound(workspace_id,id) AS valid FROM billing_pilot_creative_operations
+          WHERE workspace_id=${claim.workspaceId}::uuid AND job_id=${claim.jobId}::uuid AND id=${job.pilot_action_operation_id}::uuid`),
+        );
+        if (
+          !operation ||
+          operation.valid !== true ||
+          operation.quote_id !== job.quote_id
+        )
+          throw new Error("Original Pilot action binding changed.");
+        const pilotFunding: PilotCreativeTerminalFunding = Object.freeze({
+          protocol: "pilot_creative_v1",
+          operationId: operation.id,
+          reservationId: operation.reservation_id,
+          quoteId: operation.quote_id,
+          grantId: operation.grant_id,
+          action: operation.action,
+          policyVersion: operation.policy_version,
+          policyHash: operation.policy_hash,
+        });
+        funding = {
+          authority: "creative_generated_output_receipt_v2",
+          pilotFunding,
+        };
+      } else {
+        if (
+          !job.reservation_id ||
+          job.generation_funding_protocol !== null ||
+          job.pilot_action_operation_id !== null
+        )
+          throw new Error(
+            "Original Creative credit reservation is unavailable.",
+          );
+        funding = {
+          authority: "creative_generated_output_receipt_v1",
+          billingOperationId: job.reservation_id,
+        };
+      }
       const jobBinding: LockedJobBinding = {
         actorId: job.actor_id,
         inputHash: job.input_hash,
@@ -1164,7 +1336,7 @@ export function createCreativeGeneratedOutputTerminalEvidenceBinding(): Generate
         claim,
         sourceReceiptRows,
         outcome,
-        job.reservation_id,
+        funding,
         jobBinding,
       );
       const proofOutcome =
@@ -1178,14 +1350,27 @@ export function createCreativeGeneratedOutputTerminalEvidenceBinding(): Generate
         proofOutcome,
         sourceReceiptRows,
       );
+      if (classified.authority === "creative_generated_output_receipt_v2")
+        await assertPilotTransaction(
+          requirePilotProofScope(tx, capability, claim),
+        );
       const receipt = await appendTerminalProof(tx, claim, payload);
-      return {
+      const proof: GeneratedOutputAccountingProof = {
         ...classified,
         receiptId: receipt.id,
         receiptHash: receipt.receiptHash,
-      } as GeneratedOutputTerminalProof;
+      };
+      if (proof.authority === "creative_generated_output_receipt_v2") {
+        const scope = requirePilotProofScope(tx, capability, claim);
+        await assertPilotTransaction(scope);
+        freezeOwnedProof(proof);
+        issuedPilotProofs.set(proof, scope);
+        scope.proofs.add(proof);
+      }
+      return proof;
     },
     async projectTerminal(tx, proof, state) {
+      assertPilotProofOwner(tx, proof);
       const allocationState = state === "committed" ? "used" : "released";
       const effectKind =
         state === "committed"
@@ -1233,11 +1418,19 @@ function rows<T>(value: unknown): T[] {
 /** Final visibility/projection hook called inside Billing's same AppTx. */
 export async function finalizeCreativeGeneratedOutputTerminalInTransaction(
   tx: AppTx,
-  proof: GeneratedOutputTerminalProof,
+  proof: GeneratedOutputAccountingProof,
   result: "captured" | "released" | "storage_deleted",
 ): Promise<void> {
+  assertPilotProofOwner(tx, proof);
+  const execute: AppTx["execute"] = (query) => {
+    assertPilotProofOwner(tx, proof);
+    return tx.execute(query);
+  };
   if (
-    proof.authority !== "creative_generated_output_receipt_v1" ||
+    ![
+      "creative_generated_output_receipt_v1",
+      "creative_generated_output_receipt_v2",
+    ].includes(proof.authority) ||
     proof.intent.workspaceId !== proof.claim.workspaceId ||
     proof.intent.jobId !== proof.claim.jobId ||
     proof.receiptFence > proof.claim.fence
@@ -1247,7 +1440,7 @@ export async function finalizeCreativeGeneratedOutputTerminalInTransaction(
     receipt_hash: string;
     payload: Record<string, unknown>;
   }>(
-    await tx.execute(sql`SELECT receipt_hash,payload FROM creative_generation_receipts
+    await execute(sql`SELECT receipt_hash,payload FROM creative_generation_receipts
       WHERE workspace_id=${proof.claim.workspaceId} AND job_id=${proof.claim.jobId}
         AND id=${proof.receiptId} AND receipt_type='terminal_proof'`),
   );
@@ -1266,7 +1459,11 @@ export async function finalizeCreativeGeneratedOutputTerminalInTransaction(
       createHash("sha256").update(stable(terminal.payload)).digest("hex") ||
     terminal.payload.outcome !== expectedOutcome ||
     terminal.payload.kind !== proof.kind ||
-    terminal.payload.billingOperationId !== proof.billingOperationId ||
+    (proof.authority === "creative_generated_output_receipt_v1"
+      ? terminal.payload.billingOperationId !== proof.billingOperationId
+      : terminal.payload.authority !== proof.authority ||
+        stable(terminal.payload.pilotFunding) !== stable(proof.pilotFunding) ||
+        Object.hasOwn(terminal.payload, "billingOperationId")) ||
     terminal.payload.outputReservationId !== proof.intent.reservationId ||
     terminal.payload.workspaceId !== proof.intent.workspaceId ||
     terminal.payload.jobId !== proof.intent.jobId ||
@@ -1283,7 +1480,7 @@ export async function finalizeCreativeGeneratedOutputTerminalInTransaction(
     );
   for (let index = 0; index < sourceIds.length; index += 1) {
     const [source] = rows<{ receipt_hash: string }>(
-      await tx.execute(sql`SELECT receipt_hash FROM creative_generation_receipts
+      await execute(sql`SELECT receipt_hash FROM creative_generation_receipts
         WHERE workspace_id=${proof.claim.workspaceId} AND job_id=${
           proof.claim.jobId
         } AND id=${String(sourceIds[index])} AND receipt_type<>'terminal_proof'`),
@@ -1324,6 +1521,8 @@ export async function finalizeCreativeGeneratedOutputTerminalInTransaction(
     operation: string;
     capability_version: string | null;
     reservation_id: string | null;
+    pilot_action_operation_id: string | null;
+    generation_funding_protocol: string | null;
     execution_state: string;
     settlement_state: string;
     output_quota_reservation_id: string | null;
@@ -1331,7 +1530,8 @@ export async function finalizeCreativeGeneratedOutputTerminalInTransaction(
     result_manifest: Record<string, unknown> | null;
     input_snapshot: Record<string, unknown>;
   }>(
-    await tx.execute(sql`SELECT j.workspace_id,j.actor_id,j.input_hash,j.operation,j.reservation_id,j.execution_state,j.settlement_state,
+    await execute(sql`SELECT j.workspace_id,j.actor_id,j.input_hash,j.operation,j.reservation_id,
+        to_jsonb(j)->>'pilot_action_operation_id' AS pilot_action_operation_id,to_jsonb(q)->>'generation_funding_protocol' AS generation_funding_protocol,j.execution_state,j.settlement_state,
         j.output_quota_reservation_id,j.output_quota_state,j.result_manifest,j.input_snapshot,q.capability_version
       FROM creative_jobs j JOIN creative_quotes q
         ON q.workspace_id=j.workspace_id AND q.id=j.quote_id
@@ -1349,7 +1549,13 @@ export async function finalizeCreativeGeneratedOutputTerminalInTransaction(
       expectedProvider.modelVersion !== job.capability_version) ||
     terminal.payload.modelVersion !==
       (expectedProvider?.modelVersion ?? null) ||
-    job.reservation_id !== proof.billingOperationId ||
+    (proof.authority === "creative_generated_output_receipt_v1"
+      ? job.reservation_id !== proof.billingOperationId ||
+        job.generation_funding_protocol !== null ||
+        job.pilot_action_operation_id !== null
+      : job.reservation_id !== null ||
+        job.generation_funding_protocol !== "pilot_creative_v1" ||
+        job.pilot_action_operation_id !== proof.pilotFunding.operationId) ||
     job.output_quota_reservation_id !== proof.intent.reservationId
   )
     throw new Error("Creative terminal job changed before final projection.");
@@ -1394,7 +1600,7 @@ export async function finalizeCreativeGeneratedOutputTerminalInTransaction(
         "Creative output bytes exceed the Pilot one-object bound.",
       );
     const inserted = rows<{ id: string }>(
-      await tx.execute(sql`INSERT INTO creative_media
+      await execute(sql`INSERT INTO creative_media
           (workspace_id,created_by,id,object_key,storage_version,source_job_id,reservation_id,
            quota_ledger_family,context,declared_bytes,byte_size,mime,checksum_sha256,width,height,
            duration_ms,status,upload_state,quota_state,multipart_state,expires_at)
@@ -1412,7 +1618,7 @@ export async function finalizeCreativeGeneratedOutputTerminalInTransaction(
         source_job_id: string;
         quota_ledger_family: string;
       }>(
-        await tx.execute(sql`SELECT object_key,storage_version,checksum_sha256,source_job_id,quota_ledger_family
+        await execute(sql`SELECT object_key,storage_version,checksum_sha256,source_job_id,quota_ledger_family
           FROM creative_media WHERE workspace_id=${proof.claim.workspaceId} AND id=${item.assetId} FOR UPDATE`),
       );
       if (
@@ -1427,7 +1633,7 @@ export async function finalizeCreativeGeneratedOutputTerminalInTransaction(
         );
     }
     const changed = rows<{ id: string }>(
-      await tx.execute(sql`UPDATE creative_jobs SET settlement_state='captured',version=version+1,updated_at=clock_timestamp()
+      await execute(sql`UPDATE creative_jobs SET settlement_state='captured',version=version+1,updated_at=clock_timestamp()
         WHERE workspace_id=${proof.claim.workspaceId} AND id=${proof.claim.jobId}
           AND lease_token=${proof.claim.leaseToken} AND lease_until>clock_timestamp()
           AND claim_fence=${proof.claim.fence} AND execution_state='output_verified'
@@ -1437,7 +1643,7 @@ export async function finalizeCreativeGeneratedOutputTerminalInTransaction(
       throw new Error("Creative output capture projection was not applied.");
     if (typeof job.input_snapshot.variantId === "string") {
       const variant = rows<{ id: string }>(
-        await tx.execute(sql`UPDATE creative_variants SET lifecycle='ready',result_manifest=${JSON.stringify(job.result_manifest)}::jsonb,
+        await execute(sql`UPDATE creative_variants SET lifecycle='ready',result_manifest=${JSON.stringify(job.result_manifest)}::jsonb,
             version=version+1,updated_at=clock_timestamp()
           WHERE workspace_id=${proof.claim.workspaceId} AND id=${job.input_snapshot.variantId}
             AND created_by=${job.actor_id} AND input_hash=${job.input_hash}
@@ -1446,7 +1652,7 @@ export async function finalizeCreativeGeneratedOutputTerminalInTransaction(
       );
       if (!variant.length) {
         const [alreadyReady] = rows<{ id: string }>(
-          await tx.execute(sql`SELECT id FROM creative_variants
+          await execute(sql`SELECT id FROM creative_variants
             WHERE workspace_id=${proof.claim.workspaceId} AND id=${job.input_snapshot.variantId}
               AND created_by=${job.actor_id} AND input_hash=${job.input_hash}
               AND submitted_input=${JSON.stringify(job.input_snapshot)}::jsonb
@@ -1465,7 +1671,7 @@ export async function finalizeCreativeGeneratedOutputTerminalInTransaction(
         "Creative financial release lacks definitive no-output proof.",
       );
     const changed = rows<{ id: string }>(
-      await tx.execute(sql`UPDATE creative_jobs SET settlement_state='released',output_quota_state='released',
+      await execute(sql`UPDATE creative_jobs SET settlement_state='released',output_quota_state='released',
           version=version+1,updated_at=clock_timestamp()
         WHERE workspace_id=${proof.claim.workspaceId} AND id=${proof.claim.jobId}
           AND lease_token=${proof.claim.leaseToken} AND lease_until>clock_timestamp()
@@ -1479,7 +1685,7 @@ export async function finalizeCreativeGeneratedOutputTerminalInTransaction(
   if (proof.kind !== "deleted_output")
     throw new Error("Storage release requires exact deleted-output proof.");
   const [media] = rows<{ id: string }>(
-    await tx.execute(sql`UPDATE creative_media SET status='archived',quota_state='deleted',
+    await execute(sql`UPDATE creative_media SET status='archived',quota_state='deleted',
         version=version+1,updated_at=clock_timestamp()
       WHERE workspace_id=${proof.claim.workspaceId} AND id=${proof.object.assetId}
         AND source_job_id=${proof.claim.jobId} AND reservation_id=${proof.intent.reservationId}
@@ -1489,7 +1695,7 @@ export async function finalizeCreativeGeneratedOutputTerminalInTransaction(
   );
   if (!media) {
     const [alreadyDeleted] = rows<{ id: string }>(
-      await tx.execute(sql`SELECT id FROM creative_media
+      await execute(sql`SELECT id FROM creative_media
         WHERE workspace_id=${proof.claim.workspaceId} AND id=${proof.object.assetId}
           AND source_job_id=${proof.claim.jobId} AND reservation_id=${proof.intent.reservationId}
           AND quota_ledger_family='generated' AND object_key=${proof.object.objectKey}
@@ -1502,7 +1708,7 @@ export async function finalizeCreativeGeneratedOutputTerminalInTransaction(
       );
   }
   const changed = rows<{ id: string }>(
-    await tx.execute(sql`UPDATE creative_jobs SET output_quota_state='released',version=version+1,updated_at=clock_timestamp()
+    await execute(sql`UPDATE creative_jobs SET output_quota_state='released',version=version+1,updated_at=clock_timestamp()
       WHERE workspace_id=${proof.claim.workspaceId} AND id=${proof.claim.jobId}
         AND lease_token=${proof.claim.leaseToken} AND lease_until>clock_timestamp()
         AND claim_fence=${proof.claim.fence} AND settlement_state='captured' RETURNING id`),

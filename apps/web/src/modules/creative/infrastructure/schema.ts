@@ -17,6 +17,10 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+import {
+  billingPilotCreativeOperations,
+  billingPilotGrants,
+} from "@/modules/billing/infrastructure/pilot-schema";
 
 const time = (name: string) =>
   timestamp(name, { withTimezone: true }).defaultNow().notNull();
@@ -765,8 +769,35 @@ export const creativeQuotes = pgTable(
     approvedAt: timestamp("approved_at", { withTimezone: true }),
     consumedByJobId: uuid("consumed_by_job_id"),
     createdAt: time("created_at"),
+    generationFundingProtocol: text("generation_funding_protocol"),
+    pilotGrantId: uuid("pilot_grant_id"),
+    pilotPolicyVersion: varchar("pilot_policy_version", { length: 80 }),
+    pilotPolicyHash: varchar("pilot_policy_hash", { length: 64 }),
   },
   (t): ParityExtraConfig[] => [
+    parityCheck(
+      "creative_quotes_pilot_funding_ck",
+      paritySql.raw(
+        "((((generation_funding_protocol IS NULL) AND (pilot_grant_id IS NULL) AND (pilot_policy_version IS NULL) AND (pilot_policy_hash IS NULL)) OR ((generation_funding_protocol = 'pilot_creative_v1'::text) AND (billing_quote_id IS NULL) AND (pilot_grant_id IS NOT NULL) AND ((pilot_policy_version)::text = 'mvp-free-pilot-v1'::text) AND ((pilot_policy_hash)::text ~ '^[a-f0-9]{64}$'::text) AND ((operation)::text = ANY ((ARRAY['image'::character varying, 'persona_base'::character varying, 'video'::character varying])::text[])) AND (capability_version IS NOT NULL) AND (length(capability_version) > 0))) IS TRUE)",
+      ),
+    ),
+    parityForeignKey({
+      name: "creative_quotes_pilot_grant_fk",
+      columns: [
+        t.pilotGrantId,
+        t.workspaceId,
+        t.pilotPolicyVersion,
+        t.pilotPolicyHash,
+      ],
+      foreignColumns: [
+        billingPilotGrants.id,
+        billingPilotGrants.workspaceId,
+        billingPilotGrants.policyVersion,
+        billingPilotGrants.policyHash,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
     parityForeignKey({
       name: "creative_quotes_brand_preparation_fk",
       columns: [t.workspaceId, t.brandPreparationId],
@@ -853,8 +884,21 @@ export const creativeJobs = pgTable(
     version: version(),
     createdAt: time("created_at"),
     updatedAt: time("updated_at"),
+    pilotActionOperationId: uuid("pilot_action_operation_id"),
   },
   (t): ParityExtraConfig[] => [
+    // The registered SQL defers the cyclic job/action link until commit.
+    parityForeignKey({
+      name: "creative_jobs_pilot_action_fk",
+      columns: [t.workspaceId, t.id, t.pilotActionOperationId],
+      foreignColumns: [
+        billingPilotCreativeOperations.workspaceId,
+        billingPilotCreativeOperations.jobId,
+        billingPilotCreativeOperations.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
     parityCheck("creative_jobs_attempts_check", paritySql.raw("attempts >= 0")),
     parityCheck(
       "creative_jobs_check",

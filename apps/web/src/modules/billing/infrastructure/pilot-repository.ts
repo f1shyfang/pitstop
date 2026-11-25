@@ -5445,7 +5445,9 @@ async function readDecisionForGrant(
     // Verified totals can precede a producer's admission and settlement wiring.
     const mutationBindingReady =
       row.totalsState === "verified" &&
-      (meter === "intelligence.research" ||
+      (meter === "creative.static" ||
+        meter === "creative.video" ||
+        meter === "intelligence.research" ||
         meter === "publishing.posts" ||
         (meter === "storage.bytes" && storageQuota !== undefined) ||
         (meter === "intelligence.competitors" &&

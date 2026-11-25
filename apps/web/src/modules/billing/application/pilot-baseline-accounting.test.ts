@@ -540,12 +540,12 @@ describe("pilot capacity backing SQL", () => {
       ).not.toHaveLength(0);
       expect(readMeters).toMatchObject({
         "creative.static": {
-          mutationBindingReady: false,
+          mutationBindingReady: true,
           remaining: "50",
           totals: { state: "verified", used: "0", held: "0" },
         },
         "creative.video": {
-          mutationBindingReady: false,
+          mutationBindingReady: true,
           remaining: "10",
         },
         "planning.relay": {
