@@ -155,7 +155,7 @@ export function createPostgresGenerationRepository(
         output_quota_state=CASE WHEN $3::text='failed_definitive' AND output_quota_key IS NOT NULL
           AND output_quota_key NOT LIKE 'creative:pilot-output:%' THEN 'release_pending' ELSE output_quota_state END,
         version=version+1,updated_at=now()
-        WHERE id=$1 AND lease_token=$2 AND lease_until>now()
+        WHERE id=$1 AND lease_token=$2 AND lease_until>clock_timestamp()
           AND ($5::text IS NULL OR provider_key IS NULL OR provider_key=$5::text)
           AND ($6::text IS NULL OR execution_state=$6::text)
         RETURNING workspace_id,reservation_id,to_jsonb(creative_jobs)->>'pilot_action_operation_id' AS pilot_action_operation_id,output_quota_key,input_snapshot`,
