@@ -1,4 +1,5 @@
 import "server-only";
+import { getAdvertisingPilotCapacityBinding } from "@/modules/advertising/infrastructure/pilot-capacity-composition";
 import type { PilotPorts } from "@/modules/billing/application/pilot-ports";
 import type { BillingPilotStorageQuota } from "@/modules/billing/application/pilot-storage-quota";
 import { createPilotRuntime } from "@/modules/billing/infrastructure/pilot-runtime";
@@ -18,6 +19,7 @@ let composition:
   | undefined;
 export function getPilotStorageComposition() {
   if (!composition) {
+    const advertising = getAdvertisingPilotCapacityBinding();
     const storageQuota = createBillingPilotStorageQuota(
       createCreativePilotStorageEvidenceBinding(),
     );
@@ -26,6 +28,7 @@ export function getPilotStorageComposition() {
       pilot: createPilotRuntime(
         {},
         {
+          "advertising.campaigns": advertising.collector,
           "intelligence.competitors": createIntelligencePilotCapacityCollector(
             intelligenceCapacitySource.sha256,
           ),
@@ -38,6 +41,7 @@ export function getPilotStorageComposition() {
         {},
         storageQuota,
         createPilotCompetitorRecoverySource(recoverySource.sha256),
+        advertising.readDefaultProducerBindings().map(({ meter }) => meter),
       ),
     };
   }

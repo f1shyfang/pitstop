@@ -3257,6 +3257,7 @@ export async function readPilotDecisionInTransaction(
   context: WorkspaceContext,
   _ownerCapacity: PilotOwnerCapacityRegistry = {},
   storageQuota?: BillingPilotStorageQuota,
+  boundMutations: readonly PilotMeter[] = [],
 ): Promise<PilotDecision> {
   const current = await requireWorkspaceInTransaction(
     tx,
@@ -3273,7 +3274,13 @@ export async function readPilotDecisionInTransaction(
       "PILOT_UNCONFIGURED",
       "Pilot access is not configured for this workspace.",
     );
-  return readDecisionForGrant(tx, grant, _ownerCapacity, storageQuota);
+  return readDecisionForGrant(
+    tx,
+    grant,
+    _ownerCapacity,
+    storageQuota,
+    boundMutations,
+  );
 }
 
 export async function readPilotSummaryInTransaction(
@@ -3319,6 +3326,7 @@ export async function grantPilotWorkspaceInTransaction(
   collectors: Partial<PilotOpeningCollectorRegistry> = {},
   ownerCapacity: PilotOwnerCapacityRegistry = {},
   storageQuota?: BillingPilotStorageQuota,
+  boundMutations: readonly PilotMeter[] = [],
 ): Promise<PilotDecision> {
   assertPilotEnrollmentLock(enrollmentLock, tx, owner.actor);
   if (owner.role !== "owner")
@@ -3385,7 +3393,13 @@ export async function grantPilotWorkspaceInTransaction(
       existing.policy_hash === PILOT_POLICY_HASH &&
       existing.policy_version === PILOT_POLICY_VERSION
     )
-      return readDecisionForGrant(tx, existing, ownerCapacity, storageQuota);
+      return readDecisionForGrant(
+        tx,
+        existing,
+        ownerCapacity,
+        storageQuota,
+        boundMutations,
+      );
     throw conflict("A pilot grant already exists for this workspace.");
   }
 
@@ -3781,7 +3795,13 @@ export async function grantPilotWorkspaceInTransaction(
   });
   const grant = await findGrant(tx, current.workspaceId);
   if (!grant) throw new Error("Created pilot grant could not be reloaded");
-  return readDecisionForGrant(tx, grant, ownerCapacity, storageQuota);
+  return readDecisionForGrant(
+    tx,
+    grant,
+    ownerCapacity,
+    storageQuota,
+    boundMutations,
+  );
 }
 
 /**
@@ -5345,12 +5365,14 @@ export async function readPilotUsageInTransaction(
   context: WorkspaceContext,
   ownerCapacity: PilotOwnerCapacityRegistry = {},
   storageQuota?: BillingPilotStorageQuota,
+  boundMutations: readonly PilotMeter[] = [],
 ): Promise<PilotReadSummary> {
   const decision = await readPilotDecisionInTransaction(
     tx,
     context,
     ownerCapacity,
     storageQuota,
+    boundMutations,
   );
   return {
     policyVersion: decision.policyVersion,
@@ -5366,6 +5388,7 @@ async function readDecisionForGrant(
   grant: GrantRow,
   _ownerCapacity: PilotOwnerCapacityRegistry = {},
   storageQuota?: BillingPilotStorageQuota,
+  boundMutations: readonly PilotMeter[] = [],
 ): Promise<PilotDecision> {
   if (
     grant.policy_version !== PILOT_POLICY_VERSION ||
@@ -5445,7 +5468,8 @@ async function readDecisionForGrant(
     // Verified totals can precede a producer's admission and settlement wiring.
     const mutationBindingReady =
       row.totalsState === "verified" &&
-      (meter === "creative.static" ||
+      (boundMutations.includes(meter) ||
+        meter === "creative.static" ||
         meter === "creative.video" ||
         meter === "intelligence.research" ||
         meter === "publishing.posts" ||

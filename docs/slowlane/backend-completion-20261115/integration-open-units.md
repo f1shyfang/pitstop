@@ -25,7 +25,7 @@ The real Pilot summary API exists at `/api/billing/workspaces/:workspaceId/pilot
 
 These findings prevent a whole112-obligation acceptance claim even if the current Instagram and private-preview units pass. Commercial payments, supplier purchasing and advanced Identity remain deferred.
 
-The presentation unit has22targeted component/shell passes, independent scoped source review and10portable passes (7overlap author callbacks), plus a realClerk mounted browser5focused pass atff6e4507. All1,331copied inputs stayed unchanged and fixtures were cleaned. It corroborates actual producer storage versus a second workspace and refresh/switch/reload behavior. Whole-repository lint, typecheck, tests and build subsequently passed at3e5c0ba1 with2,687passes,687gated skips and7TODOs; see `verification/pilot-usage-ui` and `verification/pilot-status-whole-quality` for exact scope and retained failures. Remaining quota is a persisted read model; free Pilot Creative action admission/settlement and the full Pilot-G02 lifecycle matrix remain open.
+The presentation unit has22targeted component/shell passes, independent scoped source review and10portable passes (7overlap author callbacks), plus a realClerk mounted browser5focused pass atff6e4507. All1,331copied inputs stayed unchanged and fixtures were cleaned. It corroborates actual producer storage versus a second workspace and refresh/switch/reload behavior. Whole-repository lint, typecheck, tests and build subsequently passed at3e5c0ba1 with2,687passes,687gated skips and7TODOs; see `verification/pilot-usage-ui` and `verification/pilot-status-whole-quality` for exact scope and retained failures. Remaining quota is a persisted read model. The full Pilot-G02 lifecycle matrix remains open.
 
 ## Further default producer bindings confirmed by source audit
 
@@ -35,7 +35,7 @@ Guido requests remain unavailable while admission and settlement wiring is
 pending. The summary regression verifies the policy limits and confirms that
 reading the summary leaves the ledger unchanged.
 
-`planning/infrastructure/relay-runtime.ts` explicitly returns `billing: unavailableBilling`; its reserve returns unavailable and capture/release/reconciliation throw. The actual `/api/planning/internal/run` route loads that runtime. This confirms the default worker Billing binding is unfinished; the100 lifetime Guido-request policy remains unchanged. The shared Pilot ports support Planning/Advertising owner capacity, but the current default storage/summary composition has no Planning or Advertising owner-capacity registry and those resources remain unknown/unavailable in the actual mounted summary. Concrete10-campaign producer bindings and lifecycle evidence still require completion. Preserve the separate unfinished Planning/Brand PR113 recovery manifest and original submitted effects; do not invent proof for unrecovered bytes.
+`planning/infrastructure/relay-runtime.ts` explicitly returns `billing: unavailableBilling`; its reserve returns unavailable and capture/release/reconciliation throw. The actual `/api/planning/internal/run` route loads that runtime. This confirms the default worker Billing binding is unfinished; the100 lifetime Guido-request policy remains unchanged. Planning still needs its ten-campaign producer and lifecycle binding. Advertising now has a separate, mounted ten-campaign binding for local drafts and verified archive. Preserve the separate unfinished Planning/Brand PR113 recovery manifest and original submitted effects; do not invent proof for unrecovered bytes.
 
 `advertising/application/server-composition.ts` creates its production composition with `unavailableCredentials`, `planning: unavailablePolicy` and `billing: unavailablePolicy`. New activation therefore lacks its concrete default dependencies. The separately verified original cancellation/configured-pause units do not certify this new-activation path. Existing Meta scope/app-review prerequisites remain real boundaries; no extra grant, OAuth scope, financial funding, provider capability or submission proof may be fabricated to satisfy it.
 
@@ -78,6 +78,29 @@ and settlement code directly. The default cleanup worker rejected a captured
 job at its failed-output-only state check. Explicit retention-aware deletion
 admission and the captured-job cleanup worker path remain open, along with
 broader Creative family and legacy runtime acceptance.
+
+## Local Advertising campaign capacity
+
+Migration `0035_pilot_advertising_campaign_capacity` connects the mounted
+owner draft and archive commands to the existing ten-campaign allowance.
+A normal edit or local cancellation keeps the original occupied slot. An
+archive with a verified original lifecycle releases it. Replaying either
+command returns the stored outcome. The Billing summary reports the local
+mutation binding when the grant's inventory is verified. Established grants
+whose inventory was previously unavailable still need a verified recovery path.
+
+The registered PostgreSQL suite passed five cases, including concurrent
+admission at the tenth slot, durable replay, rollback, revocation and owner
+transfer. New schema application and rerun passed. An upgrade from 27 to 28
+preserved an existing draft and all preceding migration ledger rows. The full
+235-table schema and all 28 registered prefixes passed representable parity.
+
+The isolated Clerk browser created a local draft in Paid Advertising settings
+and archived it. The mounted Pilot API reported 10, then 9, then 10 remaining,
+and the campaign remained archived after reload. Provider configuration was
+omitted and the development Clerk and local fixtures were removed. Account
+authority, paid Planning references, and Meta activation remain separate
+unfinished dependencies.
 
 ## Remaining Intelligence default research and invalidation
 

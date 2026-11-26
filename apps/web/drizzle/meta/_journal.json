@@ -190,6 +190,13 @@
       "when": 1795650328421,
       "tag": "0034_pilot_creative_actions",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1795651650744,
+      "tag": "0035_pilot_advertising_campaign_capacity",
+      "breakpoints": true
     }
   ]
 }

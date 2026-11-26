@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 /** Historical embedded fixtures reuse actual registered column prefixes/checks.
- * This does not install or model cancellation/remote-stop records or triggers. */
-export async function applyAdvertisingCancellationColumns(client: {
+ * Lifecycle records and triggers are exercised in the native suites. */
+export async function applyAdvertisingFixtureColumns(client: {
   exec(query: string): Promise<unknown>;
 }) {
   const source = await readFile(
@@ -81,4 +81,17 @@ export async function applyAdvertisingCancellationColumns(client: {
       );
     await client.exec(part);
   }
+  const capacitySource = await readFile(
+    new URL(
+      "../../drizzle/0035_pilot_advertising_campaign_capacity.sql",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const capacityColumns =
+    /^ALTER TABLE advertising_campaigns ADD COLUMN capacity_create_request_id uuid, ADD COLUMN capacity_archive_request_id uuid;$/mu.exec(
+      capacitySource,
+    )?.[0];
+  assert(capacityColumns, "registered Advertising capacity columns missing");
+  await client.exec(capacityColumns);
 }

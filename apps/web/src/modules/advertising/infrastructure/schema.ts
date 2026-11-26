@@ -19,6 +19,11 @@ import {
 } from "drizzle-orm/pg-core";
 
 import {
+  billingPilotAllocationGenerations,
+  billingPilotGrants,
+  billingPilotResourceAllocations,
+} from "@/modules/billing/infrastructure/pilot-schema";
+import {
   identityAuditEvents,
   identityWorkspaces,
 } from "@/modules/identity/infrastructure/schema";
@@ -198,8 +203,36 @@ export const advertisingCampaigns = pgTable(
 
     stopState: varchar("stop_state", { length: 40 }).default("none").notNull(),
     currentStopId: uuid("current_stop_id"),
+    capacityCreateRequestId: uuid("capacity_create_request_id"),
+    capacityArchiveRequestId: uuid("capacity_archive_request_id"),
   },
   (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "advertising_capacity_create_request_fk",
+      columns: [t.workspaceId, t.capacityCreateRequestId],
+      foreignColumns: [
+        advertisingCampaignCapacityRequests.workspaceId,
+        advertisingCampaignCapacityRequests.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityIndex("advertising_capacity_campaign_create_request_idx")
+      .on(t.workspaceId, t.capacityCreateRequestId)
+      .where(paritySql.raw("capacity_create_request_id IS NOT NULL")),
+    parityForeignKey({
+      name: "advertising_capacity_archive_request_fk",
+      columns: [t.workspaceId, t.capacityArchiveRequestId],
+      foreignColumns: [
+        advertisingCampaignCapacityRequests.workspaceId,
+        advertisingCampaignCapacityRequests.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityIndex("advertising_capacity_campaign_archive_request_idx")
+      .on(t.workspaceId, t.capacityArchiveRequestId)
+      .where(paritySql.raw("capacity_archive_request_id IS NOT NULL")),
     parityForeignKey({
       name: "advertising_campaign_accepted_activation_operation_fk",
       columns: [t.workspaceId, t.id, t.acceptedActivationOperationId],
@@ -332,6 +365,252 @@ export const advertisingCampaigns = pgTable(
       paritySql.raw("lifecycle"),
       paritySql.raw("updated_at DESC"),
       paritySql.raw("id"),
+    ),
+  ],
+);
+
+export const advertisingCampaignCapacityRequests = pgTable(
+  "advertising_campaign_capacity_requests",
+  {
+    id: uuid("id").notNull().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    operation: varchar("operation", { length: 48 }).notNull(),
+    requestKey: varchar("request_key", { length: 128 }).notNull(),
+    canonicalCommand: text("canonical_command").notNull(),
+    canonicalIntent: text("canonical_intent").notNull(),
+    intentHash: varchar("intent_hash", { length: 64 }).notNull(),
+    requestDigest: varchar("request_digest", { length: 64 }).notNull(),
+    campaignId: uuid("campaign_id").notNull(),
+    grantId: uuid("grant_id").notNull(),
+    allocationId: uuid("allocation_id").notNull(),
+    generation: bigint("generation", { mode: "bigint" }).notNull(),
+    meter: varchar("meter", { length: 80 })
+      .notNull()
+      .default("advertising.campaigns"),
+    capacityOperationId: uuid("capacity_operation_id").notNull(),
+    reservationId: uuid("reservation_id"),
+    openingHeaderId: uuid("opening_header_id"),
+    openingEntryOrdinal: integer("opening_entry_ordinal"),
+    expectedRevision: bigint("expected_revision", { mode: "bigint" }),
+    expectedIntentGeneration: bigint("expected_intent_generation", {
+      mode: "bigint",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(paritySql.raw("clock_timestamp()")),
+    createdTransactionId: bigint("created_transaction_id", { mode: "bigint" })
+      .notNull()
+      .default(paritySql.raw("txid_current()")),
+  },
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "advertising_campaign_capacity_requests_actor_id_fkey",
+      columns: [t.actorId],
+      foreignColumns: [users.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityPrimaryKey({
+      name: "advertising_campaign_capacity_requests_pkey",
+      columns: [t.id],
+    }),
+    parityForeignKey({
+      name: "advertising_campaign_capacity_requests_workspace_id_fkey",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "advertising_capacity_request_allocation_fk",
+      columns: [t.allocationId, t.workspaceId, t.grantId, t.meter],
+      foreignColumns: [
+        billingPilotResourceAllocations.id,
+        billingPilotResourceAllocations.workspaceId,
+        billingPilotResourceAllocations.grantId,
+        billingPilotResourceAllocations.meter,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "advertising_capacity_request_backing_ck",
+      paritySql.raw(
+        "((((reservation_id IS NOT NULL) AND (opening_header_id IS NULL) AND (opening_entry_ordinal IS NULL)) OR ((reservation_id IS NULL) AND (opening_header_id IS NOT NULL) AND (opening_entry_ordinal >= 0))) IS TRUE)",
+      ),
+    ),
+    parityCheck(
+      "advertising_capacity_request_generation_ck",
+      paritySql.raw(
+        "(((generation >= 1) AND (generation <= '9000000000000000'::bigint)) IS TRUE)",
+      ),
+    ),
+    parityForeignKey({
+      name: "advertising_capacity_request_generation_fk",
+      columns: [
+        t.allocationId,
+        t.generation,
+        t.workspaceId,
+        t.grantId,
+        t.meter,
+      ],
+      foreignColumns: [
+        billingPilotAllocationGenerations.allocationId,
+        billingPilotAllocationGenerations.generation,
+        billingPilotAllocationGenerations.workspaceId,
+        billingPilotAllocationGenerations.grantId,
+        billingPilotAllocationGenerations.meter,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "advertising_capacity_request_grant_fk",
+      columns: [t.grantId, t.workspaceId],
+      foreignColumns: [billingPilotGrants.id, billingPilotGrants.workspaceId],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "advertising_capacity_request_hash_ck",
+      paritySql.raw(
+        "((((octet_length(canonical_command) >= 2) AND (octet_length(canonical_command) <= 32768)) AND ((octet_length(canonical_intent) >= 2) AND (octet_length(canonical_intent) <= 32768)) AND ((request_digest)::text = encode(digest(convert_to(canonical_command, 'UTF8'::name), 'sha256'::text), 'hex'::text)) AND ((intent_hash)::text = encode(digest(convert_to(canonical_intent, 'UTF8'::name), 'sha256'::text), 'hex'::text))) IS TRUE)",
+      ),
+    ),
+    parityUnique("advertising_capacity_request_identity_uq").on(
+      t.workspaceId,
+      t.actorId,
+      t.operation,
+      t.requestKey,
+    ),
+    parityCheck(
+      "advertising_capacity_request_key_ck",
+      paritySql.raw(
+        "(((request_key)::text ~ '^[!-~]{16,128}$'::text) IS TRUE)",
+      ),
+    ),
+    parityCheck(
+      "advertising_capacity_request_meter_ck",
+      paritySql.raw(
+        "(((meter)::text = 'advertising.campaigns'::text) IS TRUE)",
+      ),
+    ),
+    parityCheck(
+      "advertising_capacity_request_operation_ck",
+      paritySql.raw(
+        "(((((operation)::text = 'advertising.campaign.create'::text) AND (expected_revision IS NULL) AND (expected_intent_generation IS NULL)) OR (((operation)::text = 'advertising.campaign.archive'::text) AND ((expected_revision >= 1) AND (expected_revision <= '8999999999999999'::bigint)) AND ((expected_intent_generation >= 1) AND (expected_intent_generation <= '8999999999999999'::bigint)))) IS TRUE)",
+      ),
+    ),
+    parityForeignKey({
+      name: "advertising_capacity_request_resource_fk",
+      columns: [t.workspaceId, t.campaignId],
+      foreignColumns: [
+        advertisingCampaigns.workspaceId,
+        advertisingCampaigns.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("advertising_capacity_request_scope_uq").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityIndex("advertising_capacity_requests_campaign_idx").on(
+      t.workspaceId,
+      t.campaignId,
+      t.id,
+    ),
+  ],
+);
+
+export const advertisingCampaignCapacityReceipts = pgTable(
+  "advertising_campaign_capacity_receipts",
+  {
+    id: uuid("id").notNull().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    requestId: uuid("request_id").notNull(),
+    campaignId: uuid("campaign_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    previousRevision: bigint("previous_revision", { mode: "bigint" }),
+    currentRevision: bigint("current_revision", { mode: "bigint" }).notNull(),
+    effect: varchar("effect", { length: 16 }).notNull(),
+    archiveBasis: jsonb("archive_basis"),
+    result: jsonb("result").notNull(),
+    resultHash: varchar("result_hash", { length: 64 }).notNull(),
+    auditId: uuid("audit_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(paritySql.raw("clock_timestamp()")),
+    createdTransactionId: bigint("created_transaction_id", { mode: "bigint" })
+      .notNull()
+      .default(paritySql.raw("txid_current()")),
+  },
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "advertising_campaign_capacity_receipts_actor_id_fkey",
+      columns: [t.actorId],
+      foreignColumns: [users.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "advertising_campaign_capacity_receipts_audit_id_fkey",
+      columns: [t.auditId],
+      foreignColumns: [identityAuditEvents.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("advertising_campaign_capacity_receipts_audit_id_key").on(
+      t.auditId,
+    ),
+    parityPrimaryKey({
+      name: "advertising_campaign_capacity_receipts_pkey",
+      columns: [t.id],
+    }),
+    parityUnique("advertising_campaign_capacity_receipts_request_id_key").on(
+      t.requestId,
+    ),
+    parityForeignKey({
+      name: "advertising_capacity_receipt_campaign_fk",
+      columns: [t.workspaceId, t.campaignId],
+      foreignColumns: [
+        advertisingCampaigns.workspaceId,
+        advertisingCampaigns.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "advertising_capacity_receipt_matrix_ck",
+      paritySql.raw(
+        "(((((effect)::text = 'create'::text) AND (previous_revision IS NULL) AND (current_revision = 1) AND (archive_basis IS NULL)) OR (((effect)::text = 'archive'::text) AND ((previous_revision >= 1) AND (previous_revision <= '8999999999999999'::bigint)) AND (current_revision = (previous_revision + 1)) AND (jsonb_typeof(archive_basis) = 'object'::text))) IS TRUE)",
+      ),
+    ),
+    parityForeignKey({
+      name: "advertising_capacity_receipt_request_fk",
+      columns: [t.workspaceId, t.requestId],
+      foreignColumns: [
+        advertisingCampaignCapacityRequests.workspaceId,
+        advertisingCampaignCapacityRequests.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "advertising_capacity_receipt_result_ck",
+      paritySql.raw(
+        "(((jsonb_typeof(result) = 'object'::text) AND ((result ->> 'id'::text) = (campaign_id)::text) AND (((result ->> 'revision'::text))::bigint = current_revision) AND ((result_hash)::text ~ '^[a-f0-9]{64}$'::text)) IS TRUE)",
+      ),
+    ),
+    parityUnique("advertising_capacity_receipt_scope_uq").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityIndex("advertising_capacity_receipts_campaign_idx").on(
+      t.workspaceId,
+      t.campaignId,
+      t.id,
     ),
   ],
 );

@@ -9,7 +9,7 @@ import { withWorkspaceMutationInDb } from "@/lib/auth/workspace";
 import type { AppDb, AppTx } from "@/lib/db";
 import * as identitySchema from "@/lib/db/schema";
 import { userId } from "@/modules/identity/domain/ids";
-import { applyAdvertisingCancellationColumns } from "@/test/advertising-cancellation-columns";
+import { applyAdvertisingFixtureColumns } from "@/test/advertising-fixture-columns";
 import { setupPgliteTestPool } from "@/test/pglite-pool";
 import {
   reviewSnapshotHash,
@@ -84,7 +84,7 @@ async function fixture(budgetMode: "daily" | "lifetime" = "daily") {
     "0008_advertising.sql",
   ])
     await client.exec(await readMigration(file));
-  await applyAdvertisingCancellationColumns(client);
+  await applyAdvertisingFixtureColumns(client);
 
   const rawDb = drizzle(client, { schema: { ...identitySchema, ...schema } });
   const db = appDb(rawDb);

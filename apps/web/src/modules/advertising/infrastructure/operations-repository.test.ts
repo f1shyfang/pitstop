@@ -3,7 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { describe, expect, it } from "vitest";
 import type { AppTx } from "@/lib/db";
-import { applyAdvertisingCancellationColumns } from "@/test/advertising-cancellation-columns";
+import { applyAdvertisingFixtureColumns } from "@/test/advertising-fixture-columns";
 import { updateCampaign } from "./repository";
 import * as schema from "./schema";
 
@@ -22,7 +22,7 @@ async function seededDb() {
     "utf8",
   );
   await client.exec(migration);
-  await applyAdvertisingCancellationColumns(client);
+  await applyAdvertisingFixtureColumns(client);
   await client.exec(`
     INSERT INTO advertising_connections (id, workspace_id, provider, provider_connection_subject, state)
     VALUES ('${connection}', '${wid}', 'meta', 'operations-test', 'connected');
