@@ -1,0 +1,65 @@
+{
+  "validatedCodeHead": "c3bdf86ea4258231989f3b67c56c37c6127d4a8a",
+  "base": "5d5a981b923693b57f48b3e073cac2fea23429a1",
+  "runtime": {
+    "node": "24.22.1",
+    "pnpm": "12.14.0",
+    "postgres": "17.12",
+    "pgvector": "0.8.7"
+  },
+  "checks": {
+    "lint": {
+      "exit": 0,
+      "warnings": 853,
+      "infos": 36
+    },
+    "typecheck": {
+      "exit": 0
+    },
+    "fullWorkspaceTests": {
+      "exit": 0,
+      "web": {
+        "passed": 2292,
+        "skipped": 395,
+        "todo": 7
+      },
+      "durationSeconds": 401.6
+    },
+    "productionBuild": {
+      "exit": 0
+    },
+    "focusedNativeAndGuards": {
+      "files": 10,
+      "passed": 44,
+      "skipped": 0
+    }
+  },
+  "failureRetained": {
+    "firstFullRun": {
+      "passed": 2290,
+      "failed": 1
+    },
+    "cause": "Fixture rejected the genuine @pnpm/exe.linux-x64 package layout; corrected without changing hash/version/realpath checks, dependency scan scope or22second preflight limit."
+  },
+  "generatedTypeEntryPoint": {
+    "scope": "next typegen/build rewrote the tracked generated type import; this is a standard generated-output overlay, not an application change in this PR",
+    "duringChecksSha256": "1862ac4bbbc5192d4bf562161df66ea547ed3e67173100656ab606ae9797db2b",
+    "diff": "diff --git a/apps/web/next-env.d.ts b/apps/web/next-env.d.ts\nindex a419cbe4..ce4e94a6 100644\n--- a/apps/web/next-env.d.ts\n+++ b/apps/web/next-env.d.ts\n@@ -1,7 +1,7 @@\n /// <reference types=\"next\" />\n /// <reference types=\"next/image-types/global\" />\n-import \"./.next/dev/types/routes.d.ts\";\n-import \"./.next/dev/types/root-params.d.ts\";\n+import \"./.next/types/routes.d.ts\";\n+import \"./.next/types/root-params.d.ts\";\n \n // NOTE: This file should not be edited\n // see https://nextjs.org/docs/app/api-reference/config/typescript for more information.\n"
+  },
+  "logSha256": {
+    "migration-review-lint.log": "492f3873dc2787e6d6b05e5b7bad5499d93e6e49023d17ed1a55ef38bdd2b800",
+    "migration-review-typecheck.log": "af10f8c4e60ff1566ed19608e44d82e7c30dc6870536d23356c05dc909e2ca0e",
+    "migration-review-full-tests.log": "ab819e5c07f393b0048cbaa8c887f10155d7aa8ea10b5b548782194c7f24c51f",
+    "migration-review-full-tests-fixed.log": "4b4a5c581468da0100815086e63082ef2e23c16d4c7aca6df3dbbfe4b9c72088",
+    "migration-review-build.log": "d1fcb7338420053647125934aeaffd10a8a258bf155f59c970175ce06a60a77b",
+    "migration-review-focused-native.log": "245ab14cd4a53d2069273195c308e2cc7c9728dfb207e3ddc0426df97badec4d",
+    "actor-pin-layout-focused-green.log": "d9fb9977b4303398a2de3cfc2d1c3ceaa7ce359f8ff181e47dc995fef9284bd7"
+  },
+  "limits": [
+    "Draft: remaining unsupported SQL semantics require further explicit native behavior mapping/proofs; issue12 remains open.",
+    "All18canonicalSQL files, other SQL fixtures, journal tags/timestamps and original snapshots0\u20132 remain unchanged.",
+    "No Publishing0026registration or production feature activation is included in this isolated branch.",
+    "No production migration/deployment/live provider effect occurred.",
+    "Hosted CI availability remains blocked by the account-payment/spending-limit annotation previously observed on PR117."
+  ]
+}

@@ -1,13 +1,18 @@
+import { sql as paritySql } from "drizzle-orm";
 import {
   bigint,
-  boolean,
-  index,
   integer,
   jsonb,
+  type PgTableExtraConfigValue as ParityExtraConfig,
+  check as parityCheck,
+  foreignKey as parityForeignKey,
+  index as parityIndex,
+  primaryKey as parityPrimaryKey,
+  unique as parityUnique,
+  uniqueIndex as parityUniqueIndex,
   pgTable,
   text,
   timestamp,
-  unique,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -20,7 +25,7 @@ const updatedAt = () =>
 export const advertisingConnections = pgTable(
   "advertising_connections",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     provider: varchar("provider", { length: 32 }).notNull(),
     providerSubject: varchar("provider_connection_subject", {
@@ -37,23 +42,41 @@ export const advertisingConnections = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [
-    unique("advertising_connections_workspace_id_id_uq").on(
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "advertising_connections_connection_revision_check",
+      paritySql.raw("connection_revision > 0"),
+    ),
+    parityPrimaryKey({ name: "advertising_connections_pkey", columns: [t.id] }),
+    parityCheck(
+      "advertising_connections_provider_check",
+      paritySql.raw("provider::text = 'meta'::text"),
+    ),
+    parityUnique(
+      "advertising_connections_provider_provider_connection_subjec_key",
+    ).on(t.provider, t.providerSubject),
+    parityCheck(
+      "advertising_connections_state_check",
+      paritySql.raw(
+        "state::text = ANY (ARRAY['connecting'::character varying, 'connected'::character varying, 'expired'::character varying, 'error'::character varying, 'disconnected'::character varying]::text[])",
+      ),
+    ),
+    parityUnique("advertising_connections_workspace_id_id_key").on(
       t.workspaceId,
       t.id,
     ),
-    unique("advertising_connections_provider_subject_uq").on(
-      t.provider,
-      t.providerSubject,
+    parityIndex("advertising_connections_workspace_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("state"),
     ),
-    index("advertising_connections_workspace_idx").on(t.workspaceId, t.state),
   ],
 );
 
 export const advertisingAccounts = pgTable(
   "advertising_accounts",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     connectionId: uuid("connection_id").notNull(),
     provider: varchar("provider", { length: 32 }).notNull(),
@@ -76,25 +99,63 @@ export const advertisingAccounts = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [
-    unique("advertising_accounts_workspace_id_id_uq").on(t.workspaceId, t.id),
-    unique("advertising_accounts_provider_external_uq").on(
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "advertising_accounts_account_revision_check",
+      paritySql.raw("account_revision > 0"),
+    ),
+    parityCheck(
+      "advertising_accounts_currency_check",
+      paritySql.raw("currency::text ~ '^[A-Z]{3}$'::text"),
+    ),
+    parityCheck(
+      "advertising_accounts_minor_unit_exponent_check",
+      paritySql.raw("minor_unit_exponent >= 0 AND minor_unit_exponent <= 4"),
+    ),
+    parityPrimaryKey({ name: "advertising_accounts_pkey", columns: [t.id] }),
+    parityCheck(
+      "advertising_accounts_provider_check",
+      paritySql.raw("provider::text = 'meta'::text"),
+    ),
+    parityUnique("advertising_accounts_provider_external_account_id_key").on(
       t.provider,
       t.externalAccountId,
     ),
-    unique("advertising_accounts_workspace_connection_external_uq").on(
-      t.workspaceId,
-      t.connectionId,
-      t.externalAccountId,
+    parityCheck(
+      "advertising_accounts_state_check",
+      paritySql.raw(
+        "state::text = ANY (ARRAY['connected'::character varying, 'expired'::character varying, 'error'::character varying, 'disconnected'::character varying]::text[])",
+      ),
     ),
-    index("advertising_accounts_workspace_idx").on(t.workspaceId, t.state),
+    parityUnique(
+      "advertising_accounts_workspace_id_connection_id_external_ac_key",
+    ).on(t.workspaceId, t.connectionId, t.externalAccountId),
+    parityForeignKey({
+      name: "advertising_accounts_workspace_id_connection_id_fkey",
+      columns: [t.workspaceId, t.connectionId],
+      foreignColumns: [
+        advertisingConnections.workspaceId,
+        advertisingConnections.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("advertising_accounts_workspace_id_id_key").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityIndex("advertising_accounts_workspace_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("state"),
+    ),
   ],
 );
 
 export const advertisingCampaigns = pgTable(
   "advertising_campaigns",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     accountId: uuid("account_id"),
     planningReference: uuid("planning_reference"),
@@ -118,12 +179,110 @@ export const advertisingCampaigns = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [
-    unique("advertising_campaigns_workspace_id_id_uq").on(t.workspaceId, t.id),
-    index("advertising_campaigns_workspace_lifecycle_idx").on(
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "advertising_campaign_accepted_activation_operation_fk",
+      columns: [t.workspaceId, t.id, t.acceptedActivationOperationId],
+      foreignColumns: [
+        advertisingOperations.workspaceId,
+        advertisingOperations.campaignId,
+        advertisingOperations.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "advertising_campaign_accepted_operation_fk",
+      columns: [t.workspaceId, t.id, t.acceptedOperationId],
+      foreignColumns: [
+        advertisingOperations.workspaceId,
+        advertisingOperations.campaignId,
+        advertisingOperations.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "advertising_campaigns_activation_state_check",
+      paritySql.raw(
+        "activation_state::text = ANY (ARRAY['not_requested'::character varying, 'submitting'::character varying, 'reconciliation_required'::character varying, 'accepted'::character varying, 'failed_no_effect'::character varying]::text[])",
+      ),
+    ),
+    parityCheck(
+      "advertising_campaigns_amount_minor_check",
+      paritySql.raw(
+        "amount_minor >= 1 AND amount_minor <= '999999999999'::bigint",
+      ),
+    ),
+    parityCheck(
+      "advertising_campaigns_budget_mode_check",
+      paritySql.raw(
+        "budget_mode::text = ANY (ARRAY['daily'::character varying, 'lifetime'::character varying]::text[])",
+      ),
+    ),
+    parityCheck(
+      "advertising_campaigns_check",
+      paritySql.raw(
+        "(activation_state::text = ANY (ARRAY['not_requested'::character varying, 'failed_no_effect'::character varying]::text[])) AND accepted_activation_operation_id IS NULL OR (activation_state::text = ANY (ARRAY['submitting'::character varying, 'reconciliation_required'::character varying]::text[])) OR accepted_activation_operation_id IS NOT NULL",
+      ),
+    ),
+    parityCheck(
+      "advertising_campaigns_check1",
+      paritySql.raw(
+        "budget_mode IS NULL AND amount_minor IS NULL AND currency IS NULL OR budget_mode IS NOT NULL AND amount_minor IS NOT NULL AND currency IS NOT NULL",
+      ),
+    ),
+    parityCheck(
+      "advertising_campaigns_check2",
+      paritySql.raw(
+        "starts_at IS NULL OR ends_at IS NULL OR ends_at > starts_at",
+      ),
+    ),
+    parityCheck(
+      "advertising_campaigns_check3",
+      paritySql.raw(
+        "(lifecycle::text = ANY (ARRAY['draft'::character varying, 'archived'::character varying]::text[])) AND account_id IS NULL OR (lifecycle::text = ANY (ARRAY['draft'::character varying, 'archived'::character varying]::text[])) OR account_id IS NOT NULL",
+      ),
+    ),
+    parityCheck(
+      "advertising_campaigns_lifecycle_check",
+      paritySql.raw(
+        "lifecycle::text = ANY (ARRAY['draft'::character varying, 'submitting'::character varying, 'reconciliation_required'::character varying, 'accepted'::character varying, 'rejected'::character varying, 'archived'::character varying]::text[])",
+      ),
+    ),
+    parityCheck(
+      "advertising_campaigns_name_check",
+      paritySql.raw("length(name::text) >= 1 AND length(name::text) <= 120"),
+    ),
+    parityPrimaryKey({ name: "advertising_campaigns_pkey", columns: [t.id] }),
+    parityCheck(
+      "advertising_campaigns_revision_check",
+      paritySql.raw("revision > 0"),
+    ),
+    parityForeignKey({
+      name: "advertising_campaigns_workspace_id_account_id_fkey",
+      columns: [t.workspaceId, t.accountId],
+      foreignColumns: [advertisingAccounts.workspaceId, advertisingAccounts.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("advertising_campaigns_workspace_id_id_key").on(
       t.workspaceId,
-      t.lifecycle,
-      t.updatedAt,
+      t.id,
+    ),
+    parityUniqueIndex("advertising_campaigns_one_activation_operation_uq")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("accepted_activation_operation_id"),
+      )
+      .where(paritySql.raw("accepted_activation_operation_id IS NOT NULL")),
+    parityIndex("advertising_campaigns_workspace_lifecycle_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("lifecycle"),
+      paritySql.raw("updated_at DESC"),
+      paritySql.raw("id"),
     ),
   ],
 );
@@ -131,7 +290,7 @@ export const advertisingCampaigns = pgTable(
 export const advertisingAdSets = pgTable(
   "advertising_ad_sets",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     campaignId: uuid("campaign_id").notNull(),
     name: varchar("name", { length: 120 }).notNull(),
@@ -149,15 +308,44 @@ export const advertisingAdSets = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [
-    unique("advertising_ad_sets_workspace_campaign_id_id_uq").on(
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "advertising_ad_sets_check",
+      paritySql.raw(
+        "starts_at IS NULL OR ends_at IS NULL OR ends_at > starts_at",
+      ),
+    ),
+    parityCheck(
+      "advertising_ad_sets_check1",
+      paritySql.raw(
+        "octet_length(targeting::text) <= 32768 AND octet_length(placements::text) <= 32768",
+      ),
+    ),
+    parityCheck(
+      "advertising_ad_sets_name_check",
+      paritySql.raw("length(name::text) >= 1 AND length(name::text) <= 120"),
+    ),
+    parityPrimaryKey({ name: "advertising_ad_sets_pkey", columns: [t.id] }),
+    parityForeignKey({
+      name: "advertising_ad_sets_workspace_id_campaign_id_fkey",
+      columns: [t.workspaceId, t.campaignId],
+      foreignColumns: [
+        advertisingCampaigns.workspaceId,
+        advertisingCampaigns.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("advertising_ad_sets_workspace_id_campaign_id_id_key").on(
       t.workspaceId,
       t.campaignId,
       t.id,
     ),
-    index("advertising_ad_sets_workspace_campaign_idx").on(
-      t.workspaceId,
-      t.campaignId,
+    parityIndex("advertising_ad_sets_workspace_campaign_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("campaign_id"),
+      paritySql.raw("id"),
     ),
   ],
 );
@@ -165,7 +353,7 @@ export const advertisingAdSets = pgTable(
 export const advertisingAds = pgTable(
   "advertising_ads",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     campaignId: uuid("campaign_id").notNull(),
     adSetId: uuid("ad_set_id").notNull(),
@@ -180,17 +368,42 @@ export const advertisingAds = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [
-    unique("advertising_ads_workspace_campaign_set_id_uq").on(
-      t.workspaceId,
-      t.campaignId,
-      t.adSetId,
-      t.id,
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "advertising_ads_destination_url_check",
+      paritySql.raw(
+        "destination_url IS NULL OR destination_url::text ~ '^https://[^[:space:]]+$'::text",
+      ),
     ),
-    index("advertising_ads_workspace_campaign_set_idx").on(
-      t.workspaceId,
-      t.campaignId,
-      t.adSetId,
+    parityCheck(
+      "advertising_ads_message_check",
+      paritySql.raw("message IS NULL OR length(message) <= 10000"),
+    ),
+    parityCheck(
+      "advertising_ads_name_check",
+      paritySql.raw("length(name::text) >= 1 AND length(name::text) <= 120"),
+    ),
+    parityPrimaryKey({ name: "advertising_ads_pkey", columns: [t.id] }),
+    parityForeignKey({
+      name: "advertising_ads_workspace_id_campaign_id_ad_set_id_fkey",
+      columns: [t.workspaceId, t.campaignId, t.adSetId],
+      foreignColumns: [
+        advertisingAdSets.workspaceId,
+        advertisingAdSets.campaignId,
+        advertisingAdSets.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique(
+      "advertising_ads_workspace_id_campaign_id_ad_set_id_id_key",
+    ).on(t.workspaceId, t.campaignId, t.adSetId, t.id),
+    parityIndex("advertising_ads_workspace_campaign_set_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("campaign_id"),
+      paritySql.raw("ad_set_id"),
+      paritySql.raw("id"),
     ),
   ],
 );
@@ -198,7 +411,7 @@ export const advertisingAds = pgTable(
 export const advertisingReviews = pgTable(
   "advertising_reviews",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     campaignId: uuid("campaign_id").notNull(),
     kind: varchar("kind", { length: 24 }).notNull().default("create_paused"),
@@ -223,15 +436,59 @@ export const advertisingReviews = pgTable(
     invalidatedAt: timestamp("invalidated_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [
-    unique("advertising_reviews_workspace_campaign_id_uq").on(
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "advertising_reviews_campaign_revision_check",
+      paritySql.raw("campaign_revision > 0"),
+    ),
+    parityCheck(
+      "advertising_reviews_check",
+      paritySql.raw(
+        "kind::text = 'activate'::text AND creation_operation_id IS NOT NULL AND provider_inventory IS NOT NULL AND provider_fingerprint::text ~ '^[a-f0-9]{64}$'::text AND provider_observed_at IS NOT NULL OR kind::text = 'create_paused'::text",
+      ),
+    ),
+    parityForeignKey({
+      name: "advertising_reviews_creation_operation_fk",
+      columns: [t.workspaceId, t.campaignId, t.creationOperationId],
+      foreignColumns: [
+        advertisingOperations.workspaceId,
+        advertisingOperations.campaignId,
+        advertisingOperations.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "advertising_reviews_kind_check",
+      paritySql.raw(
+        "kind::text = ANY (ARRAY['create_paused'::character varying, 'activate'::character varying]::text[])",
+      ),
+    ),
+    parityPrimaryKey({ name: "advertising_reviews_pkey", columns: [t.id] }),
+    parityCheck(
+      "advertising_reviews_snapshot_hash_check",
+      paritySql.raw("snapshot_hash::text ~ '^[a-f0-9]{64}$'::text"),
+    ),
+    parityForeignKey({
+      name: "advertising_reviews_workspace_id_campaign_id_fkey",
+      columns: [t.workspaceId, t.campaignId],
+      foreignColumns: [
+        advertisingCampaigns.workspaceId,
+        advertisingCampaigns.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("advertising_reviews_workspace_id_campaign_id_id_key").on(
       t.workspaceId,
       t.campaignId,
       t.id,
     ),
-    index("advertising_reviews_workspace_campaign_idx").on(
-      t.workspaceId,
-      t.campaignId,
+    parityIndex("advertising_reviews_workspace_campaign_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("campaign_id"),
+      paritySql.raw("expires_at DESC"),
     ),
   ],
 );
@@ -239,7 +496,7 @@ export const advertisingReviews = pgTable(
 export const advertisingOperations = pgTable(
   "advertising_operations",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     campaignId: uuid("campaign_id").notNull(),
     reviewId: uuid("review_id").notNull(),
@@ -266,26 +523,112 @@ export const advertisingOperations = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [
-    unique("advertising_operations_workspace_id_id_uq").on(t.workspaceId, t.id),
-    unique("advertising_operations_workspace_actor_request_key_uq").on(
-      t.workspaceId,
-      t.actorId,
-      t.requestKey,
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "advertising_operations_account_revision_check",
+      paritySql.raw("account_revision > 0"),
     ),
-    unique("advertising_operations_workspace_review_uq").on(
-      t.workspaceId,
-      t.reviewId,
+    parityCheck(
+      "advertising_operations_activation_requires_parent_check",
+      paritySql.raw(
+        "kind::text <> 'activate'::text OR creation_operation_id IS NOT NULL",
+      ),
     ),
-    unique("advertising_operations_workspace_campaign_id_uq").on(
+    parityCheck(
+      "advertising_operations_connection_revision_check",
+      paritySql.raw("connection_revision > 0"),
+    ),
+    parityForeignKey({
+      name: "advertising_operations_creation_operation_fk",
+      columns: [t.workspaceId, t.campaignId, t.creationOperationId],
+      foreignColumns: [
+        advertisingOperations.workspaceId,
+        advertisingOperations.campaignId,
+        advertisingOperations.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "advertising_operations_fence_check",
+      paritySql.raw("fence >= 0"),
+    ),
+    parityCheck(
+      "advertising_operations_kind_check",
+      paritySql.raw(
+        "kind::text = ANY (ARRAY['create_paused'::character varying, 'activate'::character varying]::text[])",
+      ),
+    ),
+    parityPrimaryKey({ name: "advertising_operations_pkey", columns: [t.id] }),
+    parityCheck(
+      "advertising_operations_request_hash_check",
+      paritySql.raw("request_hash::text ~ '^[a-f0-9]{64}$'::text"),
+    ),
+    parityCheck(
+      "advertising_operations_snapshot_hash_check",
+      paritySql.raw("snapshot_hash::text ~ '^[a-f0-9]{64}$'::text"),
+    ),
+    parityCheck(
+      "advertising_operations_state_check",
+      paritySql.raw(
+        "state::text = ANY (ARRAY['queued'::character varying, 'running'::character varying, 'reconciliation_required'::character varying, 'accepted'::character varying, 'rejected'::character varying, 'manual_resolution_required'::character varying]::text[])",
+      ),
+    ),
+    parityUnique(
+      "advertising_operations_workspace_id_actor_id_request_key_key",
+    ).on(t.workspaceId, t.actorId, t.requestKey),
+    parityForeignKey({
+      name: "advertising_operations_workspace_id_campaign_id_fkey",
+      columns: [t.workspaceId, t.campaignId],
+      foreignColumns: [
+        advertisingCampaigns.workspaceId,
+        advertisingCampaigns.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("advertising_operations_workspace_id_campaign_id_id_key").on(
       t.workspaceId,
       t.campaignId,
       t.id,
     ),
-    index("advertising_operations_workspace_state_claim_idx").on(
+    parityForeignKey({
+      name: "advertising_operations_workspace_id_campaign_id_review_id_fkey",
+      columns: [t.workspaceId, t.campaignId, t.reviewId],
+      foreignColumns: [
+        advertisingReviews.workspaceId,
+        advertisingReviews.campaignId,
+        advertisingReviews.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("advertising_operations_workspace_id_id_key").on(
       t.workspaceId,
-      t.state,
-      t.nextReconcileAt,
+      t.id,
+    ),
+    parityUnique("advertising_operations_workspace_id_review_id_key").on(
+      t.workspaceId,
+      t.reviewId,
+    ),
+    parityUniqueIndex("advertising_operations_one_activation_per_campaign_uq")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("campaign_id"),
+      )
+      .where(
+        paritySql.raw(
+          "kind::text = 'activate'::text AND (state::text = ANY (ARRAY['queued'::character varying, 'running'::character varying, 'reconciliation_required'::character varying, 'manual_resolution_required'::character varying, 'accepted'::character varying]::text[]))",
+        ),
+      ),
+    parityIndex("advertising_operations_workspace_claim_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("state"),
+      paritySql.raw("next_reconcile_at"),
+      paritySql.raw("created_at"),
+      paritySql.raw("id"),
     ),
   ],
 );
@@ -293,7 +636,7 @@ export const advertisingOperations = pgTable(
 export const advertisingOperationSteps = pgTable(
   "advertising_operation_steps",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     operationId: uuid("operation_id").notNull(),
     ordinal: integer("ordinal").notNull(),
@@ -312,15 +655,47 @@ export const advertisingOperationSteps = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [
-    unique("advertising_operation_steps_workspace_operation_ordinal_uq").on(
-      t.workspaceId,
-      t.operationId,
-      t.ordinal,
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "advertising_operation_steps_fence_check",
+      paritySql.raw("fence > 0"),
     ),
-    index("advertising_operation_steps_workspace_operation_idx").on(
-      t.workspaceId,
-      t.operationId,
+    parityCheck(
+      "advertising_operation_steps_ordinal_check",
+      paritySql.raw("ordinal >= 0"),
+    ),
+    parityPrimaryKey({
+      name: "advertising_operation_steps_pkey",
+      columns: [t.id],
+    }),
+    parityCheck(
+      "advertising_operation_steps_request_hash_check",
+      paritySql.raw("request_hash::text ~ '^[a-f0-9]{64}$'::text"),
+    ),
+    parityCheck(
+      "advertising_operation_steps_state_check",
+      paritySql.raw(
+        "state::text = ANY (ARRAY['prepared'::character varying, 'dispatching'::character varying, 'confirmed'::character varying, 'rejected'::character varying, 'unknown'::character varying]::text[])",
+      ),
+    ),
+    parityForeignKey({
+      name: "advertising_operation_steps_workspace_id_operation_id_fkey",
+      columns: [t.workspaceId, t.operationId],
+      foreignColumns: [
+        advertisingOperations.workspaceId,
+        advertisingOperations.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique(
+      "advertising_operation_steps_workspace_id_operation_id_ordin_key",
+    ).on(t.workspaceId, t.operationId, t.ordinal),
+    parityIndex("advertising_operation_steps_workspace_operation_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("operation_id"),
+      paritySql.raw("ordinal"),
     ),
   ],
 );
@@ -328,7 +703,7 @@ export const advertisingOperationSteps = pgTable(
 export const advertisingRemoteObjects = pgTable(
   "advertising_remote_objects",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     accountId: uuid("account_id").notNull(),
     operationId: uuid("operation_id").notNull(),
@@ -341,15 +716,47 @@ export const advertisingRemoteObjects = pgTable(
     statusObservedAt: timestamp("status_observed_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [
-    unique("advertising_remote_objects_provider_account_external_uq").on(
-      t.provider,
-      t.accountId,
-      t.externalId,
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "advertising_remote_objects_local_kind_check",
+      paritySql.raw(
+        "local_kind::text = ANY (ARRAY['campaign'::character varying, 'ad_set'::character varying, 'ad_creative'::character varying, 'ad'::character varying]::text[])",
+      ),
     ),
-    index("advertising_remote_objects_workspace_account_idx").on(
-      t.workspaceId,
-      t.accountId,
+    parityPrimaryKey({
+      name: "advertising_remote_objects_pkey",
+      columns: [t.id],
+    }),
+    parityUnique(
+      "advertising_remote_objects_provider_account_id_external_id_key",
+    ).on(t.provider, t.accountId, t.externalId),
+    parityCheck(
+      "advertising_remote_objects_provider_check",
+      paritySql.raw("provider::text = 'meta'::text"),
+    ),
+    parityForeignKey({
+      name: "advertising_remote_objects_workspace_id_account_id_fkey",
+      columns: [t.workspaceId, t.accountId],
+      foreignColumns: [advertisingAccounts.workspaceId, advertisingAccounts.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "advertising_remote_objects_workspace_id_operation_id_fkey",
+      columns: [t.workspaceId, t.operationId],
+      foreignColumns: [
+        advertisingOperations.workspaceId,
+        advertisingOperations.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityIndex("advertising_remote_objects_workspace_account_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("account_id"),
+      paritySql.raw("local_kind"),
+      paritySql.raw("local_id"),
     ),
   ],
 );
@@ -357,13 +764,13 @@ export const advertisingRemoteObjects = pgTable(
 export const advertisingOauthStates = pgTable(
   "advertising_oauth_states",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     actorId: uuid("actor_id").notNull(),
     initiatingSessionHash: varchar("initiating_session_hash", {
       length: 64,
     }).notNull(),
-    stateHash: varchar("state_hash", { length: 64 }).notNull().unique(),
+    stateHash: varchar("state_hash", { length: 64 }).notNull(),
     flowMode: varchar("flow_mode", { length: 32 }).notNull(),
     provider: varchar("provider", { length: 32 }).notNull(),
     redirectKey: varchar("redirect_key", { length: 64 }).notNull(),
@@ -373,10 +780,32 @@ export const advertisingOauthStates = pgTable(
     consumedStatus: varchar("consumed_status", { length: 32 }),
     createdAt: createdAt(),
   },
-  (t) => [
-    index("advertising_oauth_states_workspace_expires_idx").on(
-      t.workspaceId,
-      t.expiresAt,
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "advertising_oauth_states_flow_mode_check",
+      paritySql.raw("flow_mode::text = 'confidential_code'::text"),
+    ),
+    parityCheck(
+      "advertising_oauth_states_initiating_session_hash_check",
+      paritySql.raw("initiating_session_hash::text ~ '^[a-f0-9]{64}$'::text"),
+    ),
+    parityPrimaryKey({
+      name: "advertising_oauth_states_pkey",
+      columns: [t.id],
+    }),
+    parityCheck(
+      "advertising_oauth_states_provider_check",
+      paritySql.raw("provider::text = 'meta'::text"),
+    ),
+    parityCheck(
+      "advertising_oauth_states_state_hash_check",
+      paritySql.raw("state_hash::text ~ '^[a-f0-9]{64}$'::text"),
+    ),
+    parityUnique("advertising_oauth_states_state_hash_key").on(t.stateHash),
+    parityIndex("advertising_oauth_states_workspace_expires_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("expires_at"),
     ),
   ],
 );
@@ -384,14 +813,14 @@ export const advertisingOauthStates = pgTable(
 export const advertisingAccountSelections = pgTable(
   "advertising_account_selections",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     connectionId: uuid("connection_id").notNull(),
     actorId: uuid("actor_id").notNull(),
     initiatingSessionHash: varchar("initiating_session_hash", {
       length: 64,
     }).notNull(),
-    selectionHash: varchar("selection_hash", { length: 64 }).notNull().unique(),
+    selectionHash: varchar("selection_hash", { length: 64 }).notNull(),
     provider: varchar("provider", { length: 32 }).notNull(),
     externalAccountId: varchar("external_account_id", {
       length: 128,
@@ -405,10 +834,48 @@ export const advertisingAccountSelections = pgTable(
     consumedAt: timestamp("consumed_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [
-    index("advertising_account_selections_workspace_expiry_idx").on(
-      t.workspaceId,
-      t.expiresAt,
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "advertising_account_selections_currency_check",
+      paritySql.raw("currency::text ~ '^[A-Z]{3}$'::text"),
+    ),
+    parityCheck(
+      "advertising_account_selections_initiating_session_hash_check",
+      paritySql.raw("initiating_session_hash::text ~ '^[a-f0-9]{64}$'::text"),
+    ),
+    parityCheck(
+      "advertising_account_selections_minor_unit_exponent_check",
+      paritySql.raw("minor_unit_exponent >= 0 AND minor_unit_exponent <= 4"),
+    ),
+    parityPrimaryKey({
+      name: "advertising_account_selections_pkey",
+      columns: [t.id],
+    }),
+    parityCheck(
+      "advertising_account_selections_provider_check",
+      paritySql.raw("provider::text = 'meta'::text"),
+    ),
+    parityCheck(
+      "advertising_account_selections_selection_hash_check",
+      paritySql.raw("selection_hash::text ~ '^[a-f0-9]{64}$'::text"),
+    ),
+    parityUnique("advertising_account_selections_selection_hash_key").on(
+      t.selectionHash,
+    ),
+    parityForeignKey({
+      name: "advertising_account_selections_workspace_id_connection_id_fkey",
+      columns: [t.workspaceId, t.connectionId],
+      foreignColumns: [
+        advertisingConnections.workspaceId,
+        advertisingConnections.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityIndex("advertising_account_selections_workspace_expiry_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("expires_at"),
     ),
   ],
 );
@@ -416,7 +883,7 @@ export const advertisingAccountSelections = pgTable(
 export const advertisingAuditEvents = pgTable(
   "advertising_audit_events",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     actorId: uuid("actor_id"),
     operationId: uuid("operation_id"),
@@ -430,10 +897,36 @@ export const advertisingAuditEvents = pgTable(
       .default({}),
     createdAt: createdAt(),
   },
-  (t) => [
-    index("advertising_audit_events_workspace_created_idx").on(
-      t.workspaceId,
-      t.createdAt,
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "advertising_audit_events_pkey",
+      columns: [t.id],
+    }),
+    parityForeignKey({
+      name: "advertising_audit_events_workspace_id_campaign_id_fkey",
+      columns: [t.workspaceId, t.campaignId],
+      foreignColumns: [
+        advertisingCampaigns.workspaceId,
+        advertisingCampaigns.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "advertising_audit_events_workspace_id_operation_id_fkey",
+      columns: [t.workspaceId, t.operationId],
+      foreignColumns: [
+        advertisingOperations.workspaceId,
+        advertisingOperations.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityIndex("advertising_audit_events_workspace_created_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("created_at DESC"),
+      paritySql.raw("id"),
     ),
   ],
 );

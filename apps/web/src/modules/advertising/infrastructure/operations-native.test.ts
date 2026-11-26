@@ -1,11 +1,13 @@
-import { randomBytes } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AppTx } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
+import {
+  openResearchFixture,
+  type ResearchFixture,
+} from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
 import {
   claimAdvertisingOperation,
   recordAdvertisingStepResult,
@@ -18,8 +20,8 @@ const nativeUrl = process.env.TEST_DATABASE_URL;
 const expectedDatabase = process.env.TEST_DATABASE_NAME;
 const enabled = Boolean(nativeUrl && expectedDatabase);
 
-const wid = "00000000-0000-4000-8000-000000000101";
-const actor = "00000000-0000-4000-8000-000000000102";
+let wid: string;
+let actor: string;
 const connection = "00000000-0000-4000-8000-000000000103";
 const account = "00000000-0000-4000-8000-000000000104";
 const campaign = "00000000-0000-4000-8000-000000000105";
@@ -35,6 +37,7 @@ describe.skipIf(!enabled)(
     let dbA: ReturnType<typeof drizzle<typeof schema>>;
     let dbB: ReturnType<typeof drizzle<typeof schema>>;
     let schemaName: string;
+    let fixture: ResearchFixture;
 
     const transaction = async <T>(
       db: typeof dbA,
@@ -63,44 +66,17 @@ describe.skipIf(!enabled)(
         throw new Error(
           "TEST_DATABASE_NAME must identify an isolated test database.",
         );
-      const testHost = new URL(nativeUrl).hostname;
-      if (!new Set(["localhost", "127.0.0.1", "::1"]).has(testHost))
-        throw new Error(
-          "Native advertising tests accept only an explicitly named local test database.",
-        );
-      admin = postgres(nativeUrl, {
-        max: 1,
-        prepare: false,
-        connect_timeout: 5,
-        idle_timeout: 5,
-      });
-      const identity = await admin`select current_database() as name`;
-      if (identity[0]?.name !== expectedDatabase)
-        throw new Error(
-          `TEST_DATABASE_URL resolved to ${identity[0]?.name ?? "unknown"}, not TEST_DATABASE_NAME.`,
-        );
-      schemaName = `advertising_ops_test_${randomBytes(8).toString("hex")}`;
-      await admin.unsafe(`CREATE SCHEMA ${schemaName}`);
-      const migration = await readFile(
-        new URL("../../../../drizzle/0008_advertising.sql", import.meta.url),
-        "utf8",
-      );
-      await admin.begin(async (tx) => {
-        await tx.unsafe(`SET LOCAL search_path TO ${schemaName}, public`);
-        await tx.unsafe(migration);
-        await tx.unsafe(
-          "CREATE TABLE identity_workspaces (id uuid PRIMARY KEY, owner_user_id uuid NOT NULL)",
-        );
-        await tx.unsafe(
-          "CREATE TABLE identity_memberships (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL, user_id uuid NOT NULL)",
-        );
-        await tx.unsafe(
-          `INSERT INTO identity_workspaces VALUES ('${wid}', '${actor}')`,
-        );
-        await tx.unsafe(
-          `INSERT INTO identity_memberships (workspace_id, user_id) VALUES ('${wid}', '${actor}')`,
-        );
-      });
+      if (new URL(nativeUrl).pathname.slice(1) !== expectedDatabase)
+        throw new Error("TEST_DATABASE_NAME must match the allocated URL");
+      fixture = await openResearchFixture(nativeUrl);
+      admin = fixture.client;
+      schemaName = fixture.namespace;
+      const owner = await fixture.ownerFixture();
+      wid = owner.workspaceId;
+      actor = owner.actor.userId;
+      const [identity] = await admin`SELECT current_database() AS name`;
+      if (identity.name !== expectedDatabase)
+        throw new Error("Native fixture database identity mismatch");
       clientA = postgres(nativeUrl, {
         max: 1,
         prepare: false,
@@ -126,7 +102,7 @@ describe.skipIf(!enabled)(
         INSERT INTO advertising_campaigns (id, workspace_id, account_id, name, lifecycle)
         VALUES ('${campaign}', '${wid}', '${account}', 'Native test', 'submitting');
         INSERT INTO advertising_reviews (id, workspace_id, campaign_id, actor_id, campaign_revision, canonical_snapshot, snapshot_hash, dependency_versions, expires_at, consumed_at)
-        VALUES ('${review}', '${wid}', '${campaign}', '${actor}', 1, '{}'::jsonb, repeat('a', 64), '{}'::jsonb, now() + interval '10 minutes', now());
+        VALUES ('${review}', '${wid}', '${campaign}', '${actor}', 1, '{}'::jsonb, repeat('a', 64), '{"advertisingExecution":{"accountRevision":1,"connectionRevision":1}}'::jsonb, now() + interval '10 minutes', now());
         INSERT INTO advertising_operations (id, workspace_id, campaign_id, review_id, actor_id, request_key, request_hash, snapshot, snapshot_hash, account_revision, connection_revision, state)
         VALUES ('${operation}', '${wid}', '${campaign}', '${review}', '${actor}', 'native-request-0001', repeat('b', 64), '{}'::jsonb, repeat('a', 64), 1, 1, 'queued');
         INSERT INTO advertising_operation_steps (workspace_id, operation_id, ordinal, kind, stable_provider_key, request_hash, request, state, fence)
@@ -139,11 +115,7 @@ describe.skipIf(!enabled)(
     afterAll(async () => {
       if (clientA) await clientA.end();
       if (clientB) await clientB.end();
-      if (admin) {
-        if (schemaName)
-          await admin.unsafe(`DROP SCHEMA IF EXISTS ${schemaName} CASCADE`);
-        await admin.end();
-      }
+      if (fixture) await fixture.close();
     });
 
     it("serializes claims across two postgres.js clients and fences late provider results", async () => {
@@ -215,9 +187,11 @@ describe.skipIf(!enabled)(
         state: "dispatching",
         provider_id: null,
       });
-      await admin.unsafe(
-        `UPDATE ${schemaName}.identity_workspaces SET owner_user_id = '00000000-0000-4000-8000-000000000199' WHERE id = '${wid}'`,
-      );
+      const successor = await fixture.ownerFixture();
+      await admin.begin(async (tx) => {
+        await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${wid},${successor.actor.userId})`;
+        await tx`UPDATE identity_workspaces SET owner_user_id=${successor.actor.userId} WHERE id=${wid}`;
+      });
       await expect(
         transaction(owner === "worker-a" ? dbA : dbB, (tx) =>
           reserveAdvertisingStep(tx, {

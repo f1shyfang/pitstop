@@ -1,0 +1,29 @@
+Reading config file '/tmp/slowlane-parity-history-reconstruction-r1/prefix-0005/config.ts'
+25 tables
+chat_conversations 10 columns 1 indexes 0 fks
+dataset_budget 3 columns 0 indexes 1 fks
+dataset_decisions 8 columns 0 indexes 1 fks
+dataset_duplicates 7 columns 0 indexes 2 fks
+dataset_embeddings 6 columns 0 indexes 1 fks
+dataset_evidence 10 columns 1 indexes 2 fks
+dataset_exports 11 columns 1 indexes 1 fks
+dataset_idempotency 7 columns 0 indexes 1 fks
+dataset_jobs 16 columns 1 indexes 2 fks
+dataset_memberships 5 columns 0 indexes 1 fks
+dataset_posts 7 columns 1 indexes 2 fks
+dataset_recordings 19 columns 1 indexes 1 fks
+dataset_revisions 9 columns 0 indexes 1 fks
+dataset_workspaces 5 columns 0 indexes 0 fks
+identity_audit_events 9 columns 1 indexes 2 fks
+identity_dataset_bindings 7 columns 1 indexes 3 fks
+identity_invitation_attempts 12 columns 2 indexes 2 fks
+identity_invitations 15 columns 2 indexes 3 fks
+identity_member_preferences 11 columns 1 indexes 3 fks
+identity_memberships 4 columns 1 indexes 2 fks
+identity_operations 6 columns 0 indexes 2 fks
+identity_preferences 7 columns 0 indexes 2 fks
+identity_workspace_preferences 7 columns 0 indexes 1 fks
+identity_workspaces 6 columns 0 indexes 2 fks
+users 8 columns 0 indexes 0 fks
+
+[✓] Your SQL migration file ➜ ../../../../../../tmp/slowlane-parity-history-reconstruction-r1/generated-history/0005_mixed_vanisher.sql 🚀
