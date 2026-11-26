@@ -16,11 +16,12 @@ import {
   PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
   recordPilotOwnerEnrollmentIntentInTransaction,
 } from "@/modules/identity/application/pilot-enrollment";
+import { enrollWorkspaceOwnerInFreePilot } from "@/modules/identity/infrastructure/pilot-enrollment";
 import {
   openResearchFixture,
   type ResearchFixture,
 } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
-import { acceptRecommendation } from "../application/accept-recommendation";
+import { performancePlanningHandoff } from "@/modules/performance/infrastructure/planning-adapter";
 import { createPlanningPilotCampaignOpeningCollector } from "./pilot-campaign-opening";
 import openingSource from "./pilot-campaign-opening-source.json";
 
@@ -100,7 +101,7 @@ describe.skipIf(!databaseUrl)(
     `;
     }
 
-    async function enrollWithPlanningOpening() {
+    async function enrollWithPlanningOpening(includePlanning = true) {
       if (!fixture) throw new Error("Missing Planning fixture");
       const sourceBytes = readFileSync(
         new URL(`../../../../${openingSource.path}`, import.meta.url),
@@ -135,14 +136,38 @@ describe.skipIf(!databaseUrl)(
           { source: "owner_enrollment", operationId },
           lock,
           {
-            "planning.campaigns": createPlanningPilotCampaignOpeningCollector(
-              openingSource.sha256,
-            ),
+            ...(includePlanning
+              ? {
+                  "planning.campaigns":
+                    createPlanningPilotCampaignOpeningCollector(
+                      openingSource.sha256,
+                    ),
+                }
+              : {}),
             "storage.bytes": createCreativePilotStorageOpeningCollector(),
           },
         );
         return decision.meters["planning.campaigns"];
       });
+    }
+
+    async function enrollDefault() {
+      const actor = await requireActor();
+      const decision = await enrollWorkspaceOwnerInFreePilot(
+        actor,
+        workspaceId,
+        randomUUID(),
+      );
+      return decision.meters["planning.campaigns"];
+    }
+
+    async function planningUsage() {
+      if (!fixture) throw new Error("Missing Planning fixture");
+      const [usage] = await fixture.client`
+        SELECT used::text,held::text FROM billing_pilot_usage
+        WHERE workspace_id=${workspaceId} AND meter='planning.campaigns'
+      `;
+      return usage;
     }
 
     it("records one creation and one archive for repeated requests", async () => {
@@ -186,6 +211,14 @@ describe.skipIf(!databaseUrl)(
         label: "Returning customers",
       });
       expect(audience.status).toBe(200);
+      await fixture.client`
+        INSERT INTO planning_campaigns(workspace_id,created_by)
+        SELECT ${workspaceId}::uuid,${actorId}::uuid FROM generate_series(1,8)
+      `;
+      expect(await enrollDefault()).toMatchObject({
+        remaining: "2",
+        mutationBindingReady: true,
+      });
       const memberId = randomUUID();
       bound.clerkUserId = `planning-member-${randomUUID()}`;
       await fixture.client.begin(async (tx) => {
@@ -212,19 +245,19 @@ describe.skipIf(!databaseUrl)(
         evidenceHash: "a".repeat(64),
         authorizationVersion: 1,
       };
-      const handoff = () => {
+      const handoff = (inputCommand = command) => {
         if (!fixture) throw new Error("Missing Planning fixture");
         return fixture.db.transaction(async (tx) =>
-          acceptRecommendation(
-            tx,
-            await requireWorkspaceInTransaction(
+          performancePlanningHandoff.acceptRecommendation({
+            transaction: tx,
+            context: await requireWorkspaceInTransaction(
               tx,
               actor,
               workspaceId,
               "member",
             ),
-            command,
-          ),
+            command: inputCommand,
+          }),
         );
       };
       const accepted = await handoff();
@@ -237,6 +270,13 @@ describe.skipIf(!databaseUrl)(
       SELECT campaign_id FROM planning_recommendation_receipts
       WHERE workspace_id=${workspaceId} AND id=${accepted.acknowledgmentId}
     `;
+      await expect(
+        handoff({ ...command, requestKey: randomUUID() }),
+      ).rejects.toMatchObject({
+        code: "RATE_LIMITED",
+        status: 429,
+      });
+      expect(await planningUsage()).toEqual({ used: "10", held: "0" });
       const audits = await auditRows();
       expect(audits).toHaveLength(2);
       expect(audits).toEqual(
@@ -270,6 +310,98 @@ describe.skipIf(!databaseUrl)(
       `;
       expect((await post("campaigns", {}, key)).status).toBe(200);
       expect(await auditRows()).toHaveLength(1);
+    });
+
+    it("admits one last-slot request, releases an opening slot, and prevents unmetered writes", async () => {
+      if (!fixture) throw new Error("Missing Planning fixture");
+      const opening = await fixture.client`
+        INSERT INTO planning_campaigns(workspace_id,created_by)
+        SELECT ${workspaceId}::uuid,${actorId}::uuid FROM generate_series(1,9)
+        RETURNING id
+      `;
+      expect(await enrollDefault()).toMatchObject({
+        remaining: "1",
+        mutationBindingReady: true,
+      });
+      const keys = [randomUUID(), randomUUID()];
+      const requests = await Promise.all(
+        keys.map((key) => post("campaigns", {}, key)),
+      );
+      expect(requests.map(({ status }) => status).sort()).toEqual([200, 429]);
+      const winner = requests.findIndex(({ status }) => status === 200);
+      const blocked = requests.find(({ status }) => status === 429);
+      expect(blocked?.body.error.code).toBe("RATE_LIMITED");
+      expect(await planningUsage()).toEqual({ used: "10", held: "0" });
+      await expect(
+        fixture.client`
+          INSERT INTO planning_campaigns(workspace_id,created_by) VALUES(${workspaceId},${actorId})
+        `,
+      ).rejects.toThrow(/lacks its original capacity effect/u);
+
+      expect((await post("campaigns", {}, keys[winner])).body.data).toEqual(
+        requests[winner].body.data,
+      );
+      const path = `campaigns/${opening[0].id}/archive`;
+      const archiveKey = randomUUID();
+      const first = await post(path, { expectedVersion: 1 }, archiveKey);
+      expect(first.status).toBe(200);
+      expect(await planningUsage()).toEqual({ used: "9", held: "0" });
+      expect(
+        (await post(path, { expectedVersion: 1 }, archiveKey)).body.data,
+      ).toEqual(first.body.data);
+      expect(await planningUsage()).toEqual({ used: "9", held: "0" });
+      const archived = await post(
+        `campaigns/${requests[winner].body.data.id}/archive`,
+        { expectedVersion: 1 },
+      );
+      expect(archived.status).toBe(200);
+      expect(await planningUsage()).toEqual({ used: "8", held: "0" });
+      expect((await post("campaigns", {}, keys[1 - winner])).status).toBe(200);
+      expect(await planningUsage()).toEqual({ used: "9", held: "0" });
+    });
+
+    it("preserves the original archive after grant revocation", async () => {
+      if (!fixture) throw new Error("Missing Planning fixture");
+      await enrollDefault();
+      const key = randomUUID();
+      const original = await post("campaigns", {}, key);
+      expect(original.status).toBe(200);
+      await fixture.client`
+        UPDATE billing_pilot_grants SET state='revoked',revoked_at=clock_timestamp()
+        WHERE workspace_id=${workspaceId} AND state='active'
+      `;
+      expect((await post("campaigns", {})).status).toBe(503);
+      expect((await post("campaigns", {}, key)).body.data).toEqual(
+        original.body.data,
+      );
+      expect(
+        (
+          await post(`campaigns/${original.body.data.id}/archive`, {
+            expectedVersion: 1,
+          })
+        ).status,
+      ).toBe(200);
+      expect(await planningUsage()).toEqual({ used: "0", held: "0" });
+    });
+
+    it("preserves legacy archive with no falsely credited slot when baseline recovery is required", async () => {
+      if (!fixture) throw new Error("Missing Planning fixture");
+      const draft = await post("campaigns", {});
+      expect(draft.status).toBe(200);
+      expect(await enrollWithPlanningOpening(false)).toMatchObject({
+        mutationBindingReady: false,
+        totals: { state: "unavailable", reason: "missing_source_binding" },
+      });
+      expect((await post("campaigns", {})).status).toBe(503);
+      expect(
+        (
+          await post(`campaigns/${draft.body.data.id}/archive`, {
+            expectedVersion: 1,
+          })
+        ).status,
+      ).toBe(200);
+      expect(await planningUsage()).toEqual({ used: null, held: null });
+      expect(await auditRows()).toHaveLength(2);
     });
 
     it("preserves an over-limit opening inventory across pages without counting archived or other workspace campaigns", async () => {

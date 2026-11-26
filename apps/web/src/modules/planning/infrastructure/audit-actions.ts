@@ -1,11 +1,24 @@
 import "server-only";
-import { appendAudit, registerAuditActions } from "@/lib/audit";
+import { sql } from "drizzle-orm";
+import { appendAuditReturningId, registerAuditActions } from "@/lib/audit";
 import type { WorkspaceContext } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
+import { PlanningError } from "../domain/contracts";
+
+export type PlanningCampaignCapacityCommand = Readonly<{
+  source: "http" | "performance";
+  key: string;
+  digest: string;
+}>;
 
 export type PlanningCampaignAuditRecorder = (
-  transition: "created" | "archived" | "revised",
-  campaignId: string,
+  ...event:
+    | [
+        transition: "created" | "archived",
+        campaignId: string,
+        command: PlanningCampaignCapacityCommand,
+      ]
+    | [transition: "revised", campaignId: string]
 ) => Promise<void>;
 
 export function createPlanningCampaignAuditRecorder(
@@ -13,8 +26,8 @@ export function createPlanningCampaignAuditRecorder(
   context: WorkspaceContext,
 ): PlanningCampaignAuditRecorder {
   ensurePlanningAuditActionsRegistered();
-  return (transition, campaignId) =>
-    appendAudit(tx, {
+  return async (...[transition, campaignId, command]) => {
+    const auditId = await appendAuditReturningId(tx, {
       workspaceId: context.workspaceId,
       actorUserId: context.actor.userId,
       actorKind: "user",
@@ -23,6 +36,36 @@ export function createPlanningCampaignAuditRecorder(
       targetId: campaignId,
       metadata: {},
     });
+    if (transition === "revised") return;
+    try {
+      await tx.execute(sql`
+        SELECT planning_pilot_settle_campaign(
+          ${context.workspaceId}::uuid,${context.actor.userId}::uuid,${campaignId}::uuid,
+          ${transition === "created" ? "create" : "archive"}::text,${command.source}::text,
+          ${command.key}::uuid,${command.digest}::text,${auditId}::uuid
+        )
+      `);
+    } catch (error) {
+      const cause = error instanceof Error && error.cause ? error.cause : error;
+      const code =
+        cause && typeof cause === "object" && "code" in cause
+          ? cause.code
+          : undefined;
+      if (code === "PL429")
+        throw new PlanningError(
+          "RATE_LIMITED",
+          "This workspace has reached its ten-campaign limit.",
+          429,
+        );
+      if (code === "PL503")
+        throw new PlanningError(
+          "DEPENDENCY_UNAVAILABLE",
+          "The workspace Planning campaign allowance is unavailable.",
+          503,
+        );
+      throw error;
+    }
+  };
 }
 
 let registered = false;

@@ -35,7 +35,7 @@ Guido requests remain unavailable while admission and settlement wiring is
 pending. The summary regression verifies the policy limits and confirms that
 reading the summary leaves the ledger unchanged.
 
-`planning/infrastructure/relay-runtime.ts` explicitly returns `billing: unavailableBilling`; its reserve returns unavailable and capture/release/reconciliation throw. The actual `/api/planning/internal/run` route loads that runtime. This confirms the default worker Billing binding is unfinished; the100 lifetime Guido-request policy remains unchanged. Planning still needs its ten-campaign producer and lifecycle binding. Advertising now has a separate, mounted ten-campaign binding for local drafts and verified archive. Preserve the separate unfinished Planning/Brand PR113 recovery manifest and original submitted effects; do not invent proof for unrecovered bytes.
+`planning/infrastructure/relay-runtime.ts` explicitly returns `billing: unavailableBilling`; its reserve returns unavailable and capture/release/reconciliation throw. The actual `/api/planning/internal/run` route loads that runtime. This confirms the default worker Billing binding is unfinished; the100 lifetime Guido-request policy remains unchanged. Planning and Advertising now have separate ten-campaign bindings for verified inventory and local campaign mutations. Preserve the separate unfinished Planning/Brand PR113 recovery manifest and original submitted effects; do not invent proof for unrecovered bytes.
 
 `advertising/application/server-composition.ts` creates its production composition with `unavailableCredentials`, `planning: unavailablePolicy` and `billing: unavailablePolicy`. New activation therefore lacks its concrete default dependencies. The separately verified original cancellation/configured-pause units do not certify this new-activation path. Existing Meta scope/app-review prerequisites remain real boundaries; no extra grant, OAuth scope, financial funding, provider capability or submission proof may be fabricated to satisfy it.
 
@@ -50,23 +50,26 @@ member. The rerun expects the actual Identity `NOT_FOUND` result and retains
 the subsequent successor-owner and provider-count assertions. Default worker
 composition, mounted Guido context and a configured gateway remain open.
 
-### Planning campaign capacity preparation
+### Planning campaign capacity
 
-Planning records one audit event for each committed create, revise or archive.
-The campaign routes and Performance handoff record that event in the same
-transaction as the campaign and its receipt. A retry returns the saved result
-without writing another audit event.
+Migration `0036_pilot_planning_campaign_capacity` connects blank drafts,
+selected-audience drafts and the Performance handoff to the ten-campaign
+Planning allowance. Current workspace members retain their ability to create
+and archive. Each successful transition commits its original request, audit and
+capacity change together. Edits keep the occupied slot and archive releases it.
+An exact retry replays the original result even at capacity. Revocation denies
+new drafts and still allows the exact original archive.
 
-The Planning opening collector scans actual campaigns within the workspace,
-counts every nonarchived campaign and leaves inconsistent archive records
-unresolved. A controlled PostgreSQL enrollment scanned 205 records across two
-pages. It preserved all 11 occupied slots, excluded 194 archived campaigns from
-occupancy and excluded the other workspace entirely. The default enrollment
-still leaves the Planning collector unbound. Binding it requires the native
-create and archive verification and allocation changes together, plus recovery
-for existing grants. Current workspace members can create campaigns and accept
-Performance recommendations. The current Billing effect verifier requires an
-owner, so the Planning verifier must preserve member authorization.
+Default enrollment now scans the workspace's actual Planning campaigns. A
+205-row test crossed two pages, counted 11 occupied slots and excluded 194
+archived campaigns. An inconsistent archive made the baseline unavailable.
+Existing grants that recorded no Planning baseline still require recovery.
+Those grants deny new drafts while allowing an uncounted legacy campaign to be
+archived without crediting a slot. Guido execution remains a separate binding.
+
+The mounted PostgreSQL tests exercised the last-slot race, both original and
+opening-inventory archives, member and Performance admission, audit rollback,
+and replay. Native schema parity passed for all 29 registered prefixes.
 
 ### Creative integration verification on 26 November
 

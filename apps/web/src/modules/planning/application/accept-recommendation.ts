@@ -197,6 +197,11 @@ export async function acceptRecommendation(
       ? { label: audience.name, version: audience.version }
       : null,
     angleIds: normalized.draft.angleIds,
+    capacityCommand: {
+      source: "performance",
+      key: requestKey,
+      digest: inputHash,
+    },
   });
   const receipt = await connection.query<{ id: string }>(
     `INSERT INTO planning_recommendation_receipts

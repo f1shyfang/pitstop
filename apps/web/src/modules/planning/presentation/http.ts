@@ -214,10 +214,13 @@ function canonicalErrorCode(
   | "FORBIDDEN"
   | "VALIDATION_ERROR"
   | "CONFLICT"
+  | "RATE_LIMITED"
   | "PROVIDER_UNAVAILABLE" {
   switch (code) {
     case "NOT_FOUND":
       return "NOT_FOUND";
+    case "RATE_LIMITED":
+      return "RATE_LIMITED";
     case "FORBIDDEN":
       return "FORBIDDEN";
     case "INVALID_INPUT":

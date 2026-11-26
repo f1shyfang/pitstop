@@ -14,7 +14,10 @@ import type {
   CampaignFormat,
   CampaignPace,
 } from "../domain/model";
-import type { PlanningCampaignAuditRecorder } from "./audit-actions";
+import type {
+  PlanningCampaignAuditRecorder,
+  PlanningCampaignCapacityCommand,
+} from "./audit-actions";
 
 /** Thin adapter target for the shared Identity AppTx. The caller owns BEGIN/COMMIT. */
 export interface PlanningSqlConnection {
@@ -212,7 +215,11 @@ export class PlanningPostgresRepository {
     );
     const row = inserted.rows[0];
     if (!row) throw new Error("CAMPAIGN_INSERT_FAILED");
-    await this.recordCampaignAudit?.("created", row.id);
+    await this.recordCampaignAudit?.("created", row.id, {
+      source: "http",
+      key: input.idempotencyKey,
+      digest,
+    });
     await this.setIdempotencyResult(
       input.workspaceId,
       input.actorId,
@@ -232,6 +239,7 @@ export class PlanningPostgresRepository {
     audienceId: string | null;
     audienceSnapshot: { label: string; version: number } | null;
     angleIds: string[];
+    capacityCommand: PlanningCampaignCapacityCommand;
   }): Promise<{ id: string }> {
     const inserted = await this.connection.query<{ id: string }>(
       `INSERT INTO planning_campaigns
@@ -255,7 +263,7 @@ export class PlanningPostgresRepository {
         [input.workspaceId, id, angleId, position],
       );
     }
-    await this.recordCampaignAudit?.("created", id);
+    await this.recordCampaignAudit?.("created", id, input.capacityCommand);
     return { id };
   }
 
@@ -1056,7 +1064,11 @@ export class PlanningPostgresRepository {
           "Campaign changed. Reload before continuing.",
           409,
         );
-      await this.recordCampaignAudit?.("archived", result.id);
+      await this.recordCampaignAudit?.("archived", result.id, {
+        source: "http",
+        key: input.idempotencyKey,
+        digest,
+      });
       await this.setIdempotencyResult(
         input.workspaceId,
         input.actorId,

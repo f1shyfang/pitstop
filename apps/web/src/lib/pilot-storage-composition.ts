@@ -11,6 +11,8 @@ import intelligenceCapacitySource from "@/modules/intelligence/infrastructure/pi
 import { createPilotCompetitorRecoverySource } from "@/modules/intelligence/infrastructure/pilot-competitor-recovery-source";
 import recoverySource from "@/modules/intelligence/infrastructure/pilot-competitor-recovery-source.json";
 
+import { createPlanningPilotCampaignOpeningCollector } from "@/modules/planning/infrastructure/pilot-campaign-opening";
+import planningOpeningSource from "@/modules/planning/infrastructure/pilot-campaign-opening-source.json";
 import { createPilotPublishingConnectionOpeningCollector } from "@/modules/publishing/infrastructure/pilot-connection-opening";
 import publishingOpeningSource from "@/modules/publishing/infrastructure/pilot-connection-opening-source.json";
 
@@ -32,6 +34,9 @@ export function getPilotStorageComposition() {
           "intelligence.competitors": createIntelligencePilotCapacityCollector(
             intelligenceCapacitySource.sha256,
           ),
+          "planning.campaigns": createPlanningPilotCampaignOpeningCollector(
+            planningOpeningSource.sha256,
+          ),
           "storage.bytes": createCreativePilotStorageOpeningCollector(),
           "publishing.connections":
             createPilotPublishingConnectionOpeningCollector(
@@ -41,7 +46,12 @@ export function getPilotStorageComposition() {
         {},
         storageQuota,
         createPilotCompetitorRecoverySource(recoverySource.sha256),
-        advertising.readDefaultProducerBindings().map(({ meter }) => meter),
+        [
+          ...advertising
+            .readDefaultProducerBindings()
+            .map(({ meter }) => meter),
+          "planning.campaigns",
+        ],
       ),
     };
   }

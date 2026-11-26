@@ -117,6 +117,7 @@ export class PerformanceError extends Error {
       | "NOT_FOUND"
       | "FORBIDDEN"
       | "PLAN_REQUIRED"
+      | "RATE_LIMITED"
       | "PROVIDER_UNAVAILABLE"
       | "UPSTREAM_FAILED"
       | "IDENTITY_UNAVAILABLE",

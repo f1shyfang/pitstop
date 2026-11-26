@@ -807,6 +807,7 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
                 version: selectedAudience.version,
               },
               angleIds: [],
+              capacityCommand: { source: "http", key, digest: inputHash },
             });
             const result = await repo.getCampaign(workspaceId, started.id);
             if (!result)

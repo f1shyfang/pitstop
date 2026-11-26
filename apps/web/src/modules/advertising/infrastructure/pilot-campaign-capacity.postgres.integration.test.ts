@@ -122,7 +122,7 @@ describe.skipIf(!databaseUrl)(
     beforeEach(async () => {
       if (!databaseUrl)
         throw new Error("Explicit owned Advertising test database required");
-      h = await openResearchFixture(databaseUrl, 28);
+      h = await openResearchFixture(databaseUrl);
       cleanup = h;
       bound.db = h.db;
       ownerId = randomUUID();
