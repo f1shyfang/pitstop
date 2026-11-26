@@ -37,6 +37,7 @@ import {
   readPilotRelayConfiguration,
 } from "./pilot-relay-configuration";
 import { withPilotRelayTransaction } from "./pilot-relay-transaction";
+import { assertPilotRelayWritingLanguageCurrent } from "./pilot-relay-writing-language";
 
 registerAuditActions("planning", {
   "relay.pilot_effect": {
@@ -317,6 +318,11 @@ export function createPilotPlanningRelayExecutor(
         { workspaceId: o.workspace_id, initiatorUserId: o.actor_user_id },
         "member",
       );
+      await assertPilotRelayWritingLanguageCurrent(
+        tx,
+        workspaceId(o.workspace_id),
+        o.prompt_text,
+      );
       unchanged(capability, claim, budget);
       const audit = await appendAuditReturningId(tx, {
         workspaceId: workspaceId(o.workspace_id),
@@ -356,6 +362,11 @@ export function createPilotPlanningRelayExecutor(
         capability,
         { workspaceId: o.workspace_id, initiatorUserId: o.actor_user_id },
         "member",
+      );
+      await assertPilotRelayWritingLanguageCurrent(
+        tx,
+        workspaceId(o.workspace_id),
+        o.prompt_text,
       );
       unchanged(capability, claim, budget);
       const audit = await appendAuditReturningId(tx, {

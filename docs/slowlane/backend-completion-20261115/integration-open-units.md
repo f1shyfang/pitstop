@@ -106,7 +106,19 @@ transports, the saved admission fixture, and real ownership transfer and
 membership removal. They verified original-only release and capture, including
 a completed receipt replay after gateway configuration was removed.
 
-Public admission, mounted context and per-result authorization, and live
+Migration `0040_pilot_planning_relay_writing_language` binds the workspace's
+writing language and preference version to the hashed prompt. A missing row
+and a stored English preference have distinct receipts. New originals require
+the current receipt. If it changes before prepare, the worker releases the
+hold once it proves that prepare never started. A change between prepare and
+execute blocks execution and leaves the hold for original reconciliation.
+Originals admitted before the migration keep their recorded prompts.
+Four PostgreSQL cases used the mounted Identity preference command, saved
+Guido admission hooks, and the controlled gateway. They covered the outgoing
+French prompt, stale admission and phase checks, and a pre-migration
+original that retained its prompt through the upgrade.
+
+Public admission, source receipts and per-result authorization, and live
 gateway configuration remain open.
 
 ### Planning campaign capacity

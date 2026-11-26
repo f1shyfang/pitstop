@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { LANGUAGES } from "@/modules/identity/domain/prefs";
 
 export const GUIDO_INPUT_TOKEN_LIMIT = 8192;
 export const GUIDO_OUTPUT_TOKEN_LIMIT = 2048;
@@ -47,8 +48,21 @@ const context = z.strictObject({
   sourceVersion: z.string().min(1).max(200),
   text: z.string().max(32000),
 });
+export const pilotRelayWritingLanguageSchema = z.discriminatedUnion("source", [
+  z.strictObject({
+    source: z.literal("default"),
+    language: z.literal("English"),
+    version: z.literal(1),
+  }),
+  z.strictObject({
+    source: z.literal("workspace"),
+    language: z.enum(LANGUAGES),
+    version: z.number().int().positive(),
+  }),
+]);
 const materialSchema = z.strictObject({
   system: z.string().min(1).max(16000),
+  writingLanguage: pilotRelayWritingLanguageSchema,
   history: z.array(turn).max(20),
   context: z.array(context).max(20),
   user: z.string().min(1).max(16000),
@@ -60,9 +74,13 @@ export type PilotRelayPromptMaterial = z.infer<typeof materialSchema>;
  * No per-part token accounting or character-based token estimate is used. */
 export function renderPilotRelayPrompt(material: PilotRelayPromptMaterial) {
   const owned = materialSchema.parse(material);
+  const system = `${owned.system}\nWrite your response in ${owned.writingLanguage.language}.`;
+  if (system.length > 16000)
+    throw new Error("planning_prompt_system_bound_exceeded");
   const text = JSON.stringify({
     protocol: "slowlane-guido-full-prompt-v1",
-    system: owned.system,
+    system,
+    writingLanguage: owned.writingLanguage,
     history: owned.history,
     context: owned.context,
     user: owned.user,
