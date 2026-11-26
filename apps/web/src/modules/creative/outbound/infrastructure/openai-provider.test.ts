@@ -197,13 +197,16 @@ describe("outbound strict provider boundary", () => {
     );
     expect(dispatched.system).toContain("Remove filler.");
     expect(dispatched.system).toContain(
+      "check that any employer reference modifies the title unless the source ties that employer to the work",
+    );
+    expect(dispatched.system).toContain(
       "Keep the call-to-action outcome intact",
     );
     expect(dispatched.system.endsWith("above.")).toBe(true);
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-grounded-en-v18:c80650578fc39af0d36aedbe5a6ebb16",
+      "outbound-grounded-en-v19:f8bcffcf7215462196152be09c042ae6",
     );
-    expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v18");
+    expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v19");
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
       "outbound-semantic-en-v9:1efb1c6e9e32a28689b296b59e4e0d38",
     );
@@ -290,7 +293,7 @@ describe("outbound strict provider boundary", () => {
       "Keep non-example calls to action intact",
     );
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toMatch(
-      /^outbound-grounded-en-v18:[a-f0-9]{32}$/,
+      /^outbound-grounded-en-v19:[a-f0-9]{32}$/,
     );
   });
   it.each(["initial", "follow_up_1", "follow_up_2"] as const)(
