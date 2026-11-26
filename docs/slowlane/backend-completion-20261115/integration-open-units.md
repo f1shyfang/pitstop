@@ -1,6 +1,6 @@
-# Remaining integration units identified on 16 November
+# Remaining integration units after PR #119 (26 November 2026)
 
-These are source-audit findings, not completed acceptance. They remain in the original112-obligation scope. Instagram V3's registered26 schema and conditional runtime are now integrated, with15 actual-main native passes; the controlled realClerk browser now passes14 driven cases plus one nested assertion, and current26 legacy proof is separately qualified. See [browser bounds](verification/instagram-browser-main26/README.md) and [legacy qualifications](verification/instagram-v3-legacy-main26/README.md). See [the qualified runtime record](verification/instagram-runtime-main/README.md). Inbox remains gated under the explicit user decision; that decision does not defer Instagram.
+This report began as a source audit on 16 November and was updated for the merged PR #119. Its open units are source-audit findings, not completed acceptance. They remain in the original112-obligation scope except where the merge-scope section records a deferral. Instagram V3's registered26 schema and conditional runtime are now integrated, with15 actual-main native passes; the controlled realClerk browser now passes14 driven cases plus one nested assertion, and current26 legacy proof is separately qualified. See [browser bounds](verification/instagram-browser-main26/README.md) and [legacy qualifications](verification/instagram-v3-legacy-main26/README.md). See [the qualified runtime record](verification/instagram-runtime-main/README.md). Inbox remains gated under the explicit user decision; that decision does not defer Instagram.
 
 ## Merge scope for PR #119
 
@@ -47,12 +47,12 @@ The presentation unit has22targeted component/shell passes, independent scoped s
 
 The usage summary recognizes the adopted Creative action bindings. Individual
 Creative formats still require their configured provider and storage runtime.
-New Guido requests remain unavailable in PR #119. The summary
-regression verifies the 100-request lifetime allowance and confirms that
-reading the summary leaves the ledger unchanged. Planning and Advertising
-have separate ten-campaign bindings for verified inventory and local
-campaign mutations. Preserve the Planning/Brand PR113 recovery manifest and
-original submitted effects.
+PR #119 deferred new Guido requests. The follow-up below adds opt-in
+admission and worker settlement. The usage summary regression verifies the
+100-request lifetime allowance and confirms that reading the summary leaves
+the ledger unchanged. Planning and Advertising have separate ten-campaign
+bindings for verified inventory and local campaign mutations. Preserve the
+Planning/Brand PR #113 recovery manifest and original submitted effects.
 
 `advertising/application/server-composition.ts` creates its production composition with `unavailableCredentials`, `planning: unavailablePolicy` and `billing: unavailablePolicy`. New activation therefore lacks its concrete default dependencies. The separately verified original cancellation/configured-pause units do not certify this new-activation path. Existing Meta scope/app-review prerequisites remain real boundaries; no extra grant, OAuth scope, financial funding, provider capability or submission proof may be fabricated to satisfy it.
 

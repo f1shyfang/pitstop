@@ -1,6 +1,6 @@
 # Documentation
 
-Current developer references were checked against repository source on **5 November 2026**. They describe configuration and implementation, not a fresh audit of deployed services.
+This documentation index was reconciled with `main` on **26 November 2026**. Individual developer references retain their own audit dates and describe repository configuration or implementation, not a fresh audit of deployed services.
 
 ## Start here
 
@@ -23,4 +23,4 @@ Current developer references were checked against repository source on **5 Novem
 
 `slowlane/`, `superpowers/`, `plans/`, `reviews/` and `verification/` contain planning artifacts, implementation checkpoints and dated evidence. Their test counts, branch names, worker handles, environment observations and acceptance statements describe the recorded revision. Treat them as historical evidence unless verified against the current source and environment.
 
-In particular, [the Slowlane handoff](slowlane/handoff.md) contains successive recovery notes; it is not a current list of running workers or production state. [Feature planning](slowlane/feature-planning/README.md) describes domain plans rather than proving deployed functionality. Preserve these records when updating current developer guidance.
+For the current Slowlane continuation, start with the [resume pointer](slowlane/handoff.md) and the [merged PR #119 open-units report](slowlane/backend-completion-20261115/integration-open-units.md). The [backend acceptance checkpoint](slowlane/backend-completion-20261115/checkpoint.md) retains dated evidence; its worker and environment snapshots are historical. [Feature planning](slowlane/feature-planning/README.md) describes domain plans rather than proving deployed functionality.
