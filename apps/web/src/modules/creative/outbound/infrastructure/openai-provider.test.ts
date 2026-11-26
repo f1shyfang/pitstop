@@ -204,9 +204,9 @@ describe("outbound strict provider boundary", () => {
     );
     expect(dispatched.system.endsWith("above.")).toBe(true);
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-grounded-en-v19:f8bcffcf7215462196152be09c042ae6",
+      "outbound-grounded-en-v20:87aa77d3e92243471ee284584106225f",
     );
-    expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v19");
+    expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v20");
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
       "outbound-semantic-en-v9:1efb1c6e9e32a28689b296b59e4e0d38",
     );
@@ -293,7 +293,7 @@ describe("outbound strict provider boundary", () => {
       "Keep non-example calls to action intact",
     );
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toMatch(
-      /^outbound-grounded-en-v19:[a-f0-9]{32}$/,
+      /^outbound-grounded-en-v20:[a-f0-9]{32}$/,
     );
   });
   it.each(["initial", "follow_up_1", "follow_up_2"] as const)(
@@ -345,6 +345,9 @@ describe("outbound strict provider boundary", () => {
       );
       expect(dispatched.system).toContain("For each requested slot only");
       expect(dispatched.system).toContain(
+        "state that concrete activity in every message, including each follow-up",
+      );
+      expect(dispatched.system).toContain(
         "omit sender titles from all messages",
       );
       expect(dispatched.system).toContain('Do not write "I mentioned"');
@@ -359,6 +362,33 @@ describe("outbound strict provider boundary", () => {
       );
     },
   );
+  it("keeps confirmed activity in every whole-sequence draft", async () => {
+    const slots = ["initial", "follow_up_1", "follow_up_2"] as const;
+    generate.mockResolvedValue({
+      output: {
+        candidates: slots.map((slot) => ({
+          slot,
+          text: "Your team maintains an OpenAPI catalogue. May I send an example?",
+          factIds: [],
+        })),
+        conflicts: [],
+      },
+      response: { id: "whole-sequence-request" },
+    });
+    const result = await adapter().generator.generate({
+      ...request(),
+      mode: "existing_connection",
+      slots: [...slots],
+    });
+    expect(result.ok).toBe(true);
+    const dispatched = generate.mock.calls[0][0];
+    expect(dispatched.system).toContain(
+      "state that concrete activity in every message, including each follow-up",
+    );
+    expect(dispatched.system).toContain(
+      "Repeating the same work fact across the sequence is expected.",
+    );
+  });
   it("preserves complete note examples in the requested headroom with a full CTA", async () => {
     const notes = [
       "Hi Sam, our offer is documentation tooling for engineers. I can send a brief overview that explains what it includes. Would you like me to share it?",

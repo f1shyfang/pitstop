@@ -3,9 +3,9 @@ export const OUTBOUND_RELEASE_IDENTITY = Object.freeze({
   releaseVersion: "linkedin-outbound-en-v1",
   generationModel: "gpt-5.4-2026-03-05",
   reviewerModel: "gpt-5.4-2026-03-05",
-  generatorVersion: "outbound-grounded-en-v18:c80650578fc39af0d36aedbe5a6ebb16",
+  generatorVersion: "outbound-grounded-en-v20:87aa77d3e92243471ee284584106225f",
   validatorVersion: "outbound-semantic-en-v9:1efb1c6e9e32a28689b296b59e4e0d38",
-  promptVersion: "outbound-grounded-en-v18",
+  promptVersion: "outbound-grounded-en-v20",
   schemaVersion: "outbound-json-v2-exact-slots",
   settingsVersion: "outbound-bounded-no-tools-v4",
 } as const);
