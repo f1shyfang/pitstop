@@ -1970,13 +1970,15 @@ export class PlanningPostgresRepository {
       attempt: number;
       version: number;
       error_code: string | null;
+      pilot_operation_id: string | null;
+      cancel_requested_at: Date | null;
       brand_snapshot: BrandConsumerSnapshotV2 | null;
       brand_snapshot_hash: string | null;
       brand_knowledge_revision: number | null;
       created_at: Date;
       updated_at: Date;
     }>(
-      "SELECT id,kind,state,attempt,version,error_code,brand_snapshot,brand_snapshot_hash,brand_knowledge_revision,created_at,updated_at FROM planning_requests WHERE workspace_id=$1 AND id=$2",
+      "SELECT id,kind,state,attempt,version,error_code,pilot_operation_id,cancel_requested_at,brand_snapshot,brand_snapshot_hash,brand_knowledge_revision,created_at,updated_at FROM planning_requests WHERE workspace_id=$1 AND id=$2",
       [workspaceId, requestId],
     );
     const row = request.rows[0];
@@ -1993,6 +1995,12 @@ export class PlanningPostgresRepository {
       "SELECT ordinal,phase,settlement_state,brand_snapshot_hash,brand_knowledge_revision,started_at,ended_at FROM planning_request_attempts WHERE workspace_id=$1 AND request_id=$2 ORDER BY ordinal DESC",
       [workspaceId, requestId],
     );
+    const pilot = row.pilot_operation_id !== null;
+    const active = row.state === "pending" || row.state === "running";
+    const cancellationPending =
+      row.cancel_requested_at !== null &&
+      (active ||
+        (row.state === "failed" && row.error_code === "OUTCOME_UNKNOWN"));
     return {
       id: row.id,
       kind: row.kind,
@@ -2006,7 +2014,12 @@ export class PlanningPostgresRepository {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       attempts: attempts.rows,
-      canCancel: row.state === "pending" || row.state === "running",
+      ...(pilot ? { cancellationPending } : {}),
+      canCancel: pilot
+        ? row.cancel_requested_at === null &&
+          (active ||
+            (row.state === "failed" && row.error_code === "OUTCOME_UNKNOWN"))
+        : active,
       canRetry:
         ["failed", "unavailable", "denied"].includes(row.state) &&
         row.attempt < 3 &&
@@ -2025,6 +2038,7 @@ export class PlanningPostgresRepository {
     requestId: string;
     actorId: string;
     idempotencyKey: string;
+    recordPilotCancellation?: (operationId: string) => Promise<void>;
   }): Promise<{ request: Record<string, unknown>; changed: boolean }> {
     const operation = `request.${input.requestId}.cancel`;
     const digest = hash({ requestId: input.requestId });
@@ -2060,13 +2074,70 @@ export class PlanningPostgresRepository {
         409,
       );
     }
-    const locked = await this.connection.query<{ state: string }>(
-      "SELECT state FROM planning_requests WHERE workspace_id=$1 AND id=$2 FOR UPDATE",
+    const locked = await this.connection.query<{
+      state: string;
+      error_code: string | null;
+      pilot_protocol: string | null;
+      pilot_operation_id: string | null;
+      cancel_requested_at: Date | null;
+    }>(
+      "SELECT state,error_code,pilot_protocol,pilot_operation_id,cancel_requested_at FROM planning_requests WHERE workspace_id=$1 AND id=$2 FOR UPDATE",
       [input.workspaceId, input.requestId],
     );
     const current = locked.rows[0];
     if (!current)
       throw new PlanningError("NOT_FOUND", "Request not found.", 404);
+    if (current.pilot_protocol === "pilot_planning_relay_v1") {
+      const operationId = current.pilot_operation_id;
+      let changed = false;
+      if (!current.cancel_requested_at) {
+        if (
+          !operationId ||
+          !(
+            current.state === "pending" ||
+            current.state === "running" ||
+            (current.state === "failed" &&
+              current.error_code === "OUTCOME_UNKNOWN")
+          )
+        )
+          throw new PlanningError(
+            "INVALID_TRANSITION",
+            "This Guido request cannot be cancelled.",
+            409,
+          );
+        if (!input.recordPilotCancellation)
+          throw new PlanningError(
+            "DEPENDENCY_UNAVAILABLE",
+            "Guido cancellation is unavailable.",
+            503,
+          );
+        await input.recordPilotCancellation(operationId);
+        await this.connection.query(
+          `UPDATE planning_requests
+             SET cancel_requested_at=clock_timestamp(),updated_at=GREATEST(updated_at,clock_timestamp()),
+                 version=version+1
+           WHERE workspace_id=$1 AND id=$2 AND pilot_operation_id=$3 AND cancel_requested_at IS NULL`,
+          [input.workspaceId, input.requestId, operationId],
+        );
+        changed = true;
+      }
+      const request = await this.getRequestStatus(
+        input.workspaceId,
+        input.requestId,
+      );
+      if (!request)
+        throw new PlanningError("NOT_FOUND", "Request not found.", 404);
+      await this.setIdempotencyResult(
+        input.workspaceId,
+        input.actorId,
+        operation,
+        input.idempotencyKey,
+        digest,
+        request,
+        true,
+      );
+      return { request, changed };
+    }
     if (current.state === "succeeded")
       throw new PlanningError(
         "INVALID_TRANSITION",
@@ -2282,9 +2353,11 @@ export class PlanningPostgresRepository {
     key: string,
     inputHash: string,
     result: unknown,
+    permanent = false,
   ): Promise<void> {
     await this.connection.query(
-      "UPDATE planning_idempotency SET result=$6::text::jsonb WHERE workspace_id=$1 AND actor_id=$2 AND operation=$3 AND key=$4 AND input_hash=$5",
+      `UPDATE planning_idempotency SET result=$6::text::jsonb${permanent ? ",expires_at='infinity'::timestamptz" : ""}
+       WHERE workspace_id=$1 AND actor_id=$2 AND operation=$3 AND key=$4 AND input_hash=$5`,
       [workspaceId, actorId, operation, key, inputHash, JSON.stringify(result)],
     );
   }

@@ -36,14 +36,17 @@ export async function runPilotRelayBatch(
           ON p.workspace_id=o.workspace_id AND p.operation_id=o.id AND p.kind='prepare'
         CROSS JOIN LATERAL (
           SELECT CASE
-            WHEN (q.state<>'running' OR q.lease_expires_at<=statement_timestamp()) AND EXISTS (
+            WHEN (q.state<>'running' OR q.lease_expires_at<=statement_timestamp()
+                OR q.cancel_requested_at IS NOT NULL) AND EXISTS (
               SELECT 1 FROM planning_pilot_relay_observations r
               WHERE r.workspace_id=o.workspace_id AND r.operation_id=o.id
                 AND (r.kind='local_no_execution' OR
                   (r.kind='status' AND r.facts->'status'->>'state' IN ('completed','sealed_no_execution')))
             ) THEN 'settle'
-            WHEN q.state='running' AND q.lease_expires_at<=statement_timestamp() AND p.id IS NULL
-              THEN 'unstarted'
+            WHEN p.id IS NULL AND (
+              (q.state='pending' AND q.cancel_requested_at IS NOT NULL)
+              OR (q.state='running' AND (q.cancel_requested_at IS NOT NULL OR q.lease_expires_at<=statement_timestamp()))
+            ) THEN 'unstarted'
             WHEN ${configured} AND p.id IS NOT NULL
               AND (q.state='failed' AND q.error_code='OUTCOME_UNKNOWN' OR
                 q.state='running' AND q.lease_expires_at<=statement_timestamp()) THEN
@@ -88,7 +91,7 @@ export async function runPilotRelayBatch(
           break;
         }
         case "unstarted": {
-          const result = await executor.recoverExpiredBeforePrepare(locator);
+          const result = await executor.settleBeforePrepare(locator);
           counts[
             result.kind === "known_terminal_applied" ? "settled" : "pending"
           ]++;

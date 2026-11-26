@@ -97,11 +97,12 @@ type Claim = Readonly<{
   ownerObserver?: Readonly<{ userId: string; sessionId: string }>;
 }>;
 type Effect = Readonly<{ id: string; effect_hash: string }>;
-type Observation = Readonly<{
-  id: string;
-  observation_hash: string;
-  producer_version: number;
-}>;
+const observationSchema = z.object({
+  id: uuid,
+  observation_hash: sha,
+  producer_version: z.number().int().positive(),
+});
+type Observation = Readonly<z.infer<typeof observationSchema>>;
 type Fact = Readonly<
   | { kind: "prepared"; plan: PilotRelayOriginalPlan }
   | {
@@ -396,6 +397,23 @@ export function createPilotPlanningRelayExecutor(
   ): Promise<Observation> {
     assertServiceCapability(capability, "planning.jobs.run");
     const kind = fact.kind;
+    if (kind === "local_no_execution" && effect === null) {
+      await lockPilotSettlementWorkspaceInTransaction(
+        tx,
+        capability,
+        "planning",
+        o.workspace_id,
+      );
+      const [prior] = rows(
+        await tx.execute(sql`
+        SELECT id,observation_hash,producer_version
+        FROM planning_pilot_relay_observations
+        WHERE workspace_id=${o.workspace_id}::uuid AND operation_id=${o.id}::uuid
+          AND kind='local_no_execution' AND source_effect_id IS NULL
+      `),
+      );
+      if (prior) return Object.freeze(observationSchema.parse(prior));
+    }
     const audit = await appendAuditReturningId(tx, {
       workspaceId: workspaceId(o.workspace_id),
       actorUserId: null,
@@ -427,13 +445,7 @@ export function createPilotPlanningRelayExecutor(
         VALUES(${randomUUID()}::uuid,${o.workspace_id}::uuid,${o.id}::uuid,${effect?.id ?? null}::uuid,${effect?.effect_hash ?? null},${kind},${kind !== "local_no_execution"},
           ${facts}::jsonb,${preparationBody},${statusBody},${audit}::uuid) RETURNING id,observation_hash,producer_version`),
     );
-    const observation = z
-      .object({
-        id: uuid,
-        observation_hash: sha,
-        producer_version: z.number().int().positive(),
-      })
-      .parse(raw);
+    const observation = observationSchema.parse(raw);
     if (
       kind === "transport_unknown" ||
       (fact.kind === "status" &&
@@ -672,10 +684,12 @@ export function createPilotPlanningRelayExecutor(
       // All financial decisions reload the immutable native original. These
       // private local objects cannot be supplied by a public caller.
       const [finished] = rows(
-        await tx.execute(sql`SELECT a.id FROM planning_request_attempts a JOIN planning_requests q
-        ON q.workspace_id=a.workspace_id AND q.id=a.request_id WHERE a.workspace_id=${o.workspace_id}::uuid AND a.id=${o.attempt_id}::uuid
-          AND a.delivery_reference=${observation.id} AND a.settlement_state IN ('captured','released')
-          AND q.state IN ('succeeded','failed','unavailable','denied','cancelled')`),
+        await tx.execute(sql`SELECT q.id FROM planning_requests q
+        LEFT JOIN planning_request_attempts a ON a.workspace_id=q.workspace_id AND a.request_id=q.id AND a.id=${o.attempt_id}::uuid
+        WHERE q.workspace_id=${o.workspace_id}::uuid AND q.id=${o.request_id}::uuid
+          AND q.state IN ('succeeded','failed','unavailable','denied','cancelled')
+          AND ((a.delivery_reference=${observation.id} AND a.settlement_state IN ('captured','released'))
+            OR (${Boolean(prior)} AND a.id IS NULL AND q.pilot_operation_id=${o.id}::uuid AND q.state='cancelled'))`),
       );
       if (finished) {
         await billing.settleOriginalInTransaction(tx, capability, {
@@ -696,8 +710,11 @@ export function createPilotPlanningRelayExecutor(
         });
         await tx.execute(sql`UPDATE planning_request_attempts SET phase='confirmed_no_execution',settlement_state='released',delivery_reference=${observation.id},
           billable_units=0,safe_evidence='CONFIRMED_NO_EXECUTION' WHERE workspace_id=${o.workspace_id}::uuid AND id=${o.attempt_id}::uuid`);
-        await tx.execute(sql`UPDATE planning_requests SET state='unavailable',error_code='PROVIDER_UNAVAILABLE',lease_token=NULL,lease_expires_at=NULL,
-          updated_at=clock_timestamp(),version=version+1 WHERE workspace_id=${o.workspace_id}::uuid AND id=${o.request_id}::uuid AND pilot_operation_id=${o.id}::uuid`);
+        await tx.execute(sql`UPDATE planning_requests SET
+          state=CASE WHEN cancel_requested_at IS NULL THEN 'unavailable' ELSE 'cancelled' END,
+          error_code=CASE WHEN cancel_requested_at IS NULL THEN 'PROVIDER_UNAVAILABLE' END,
+          lease_token=NULL,lease_expires_at=NULL,updated_at=GREATEST(updated_at,clock_timestamp()),version=version+1
+          WHERE workspace_id=${o.workspace_id}::uuid AND id=${o.request_id}::uuid AND pilot_operation_id=${o.id}::uuid`);
       }
       if (fact.kind === "status" && fact.status.state === "completed") {
         await billing.settleOriginalInTransaction(tx, capability, {
@@ -916,9 +933,9 @@ export function createPilotPlanningRelayExecutor(
   }
 
   return Object.freeze({
-    /** The expired lease fences the old worker before any prepare effect can be
-     * recorded. With no committed effect, the original cannot have reached the gateway. */
-    async recoverExpiredBeforePrepare(raw: z.input<typeof locator>) {
+    /** Cancellation or an expired lease fences new prepare effects. The workspace
+     * lock serializes the zero-execution proof with a worker committing prepare. */
+    async settleBeforePrepare(raw: z.input<typeof locator>) {
       assertServiceCapability(capability, "planning.jobs.run");
       const input = locator.parse(raw);
       const budget = createPilotRelayBudget(Date.now() + 2_000);
@@ -938,13 +955,16 @@ export function createPilotPlanningRelayExecutor(
 						SELECT o.* FROM planning_pilot_relay_operations o
 						JOIN planning_requests q
 							ON q.workspace_id=o.workspace_id AND q.id=o.request_id AND q.pilot_operation_id=o.id
-						JOIN planning_request_attempts a
+						LEFT JOIN planning_request_attempts a
 							ON a.workspace_id=o.workspace_id AND a.id=o.attempt_id AND a.request_id=q.id
 						JOIN billing_pilot_reservations b
 							ON b.workspace_id=o.workspace_id AND b.id=o.reservation_id AND b.grant_id=o.grant_id
 						WHERE o.workspace_id=${input.workspaceId}::uuid AND o.id=${input.operationId}::uuid
-							AND q.state='running' AND q.lease_expires_at<=clock_timestamp()
-							AND a.phase='prepared' AND a.settlement_state='reserved' AND b.state='held'
+							AND b.state='held' AND (
+								(q.state='pending' AND q.cancel_requested_at IS NOT NULL AND a.id IS NULL)
+								OR (q.state='running' AND (q.cancel_requested_at IS NOT NULL OR q.lease_expires_at<=clock_timestamp())
+									AND a.phase='prepared' AND a.settlement_state='reserved')
+							)
 							AND NOT EXISTS (SELECT 1 FROM planning_pilot_relay_effects e
 								WHERE e.workspace_id=o.workspace_id AND e.operation_id=o.id)
 							AND NOT EXISTS (SELECT 1 FROM planning_pilot_relay_observations r

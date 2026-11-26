@@ -1358,8 +1358,18 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               requestId,
               actorId: actor.userId,
               idempotencyKey: requireKey(command.idempotencyKey),
+              recordPilotCancellation: (operationId) =>
+                recordAudit(
+                  tx,
+                  context.workspaceId,
+                  actor.userId,
+                  "request.cancellation_requested",
+                  "request",
+                  requestId,
+                  { operation_id: operationId },
+                ),
             });
-            if (result.changed)
+            if (result.changed && result.request.state === "cancelled")
               await recordAudit(
                 tx,
                 context.workspaceId,
@@ -1369,7 +1379,10 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
                 requestId,
                 { state: "cancelled" },
               );
-            return { data: result.request };
+            return {
+              data: result.request,
+              status: result.request.cancellationPending === true ? 202 : 200,
+            };
           }
           if (action === "retry") {
             const result = await repo.retryRequest({

@@ -76,9 +76,26 @@ Nine native cases exercised the registered migration and the controlled
 prepared gateway, including mounted dispatch, settlement after database
 contention, recovery before prepare, lost acknowledgements, funded retry,
 and current-owner recovery. The cases used the saved message and retry
-admission hooks in the fixture. Public admission, mounted context and
-per-result authorization, cancellation, and live gateway configuration
-remain open.
+admission hooks in the fixture.
+
+Migration `0039_pilot_planning_relay_cancellation` connects cancellation to
+the existing Planning request endpoint. The command records a current
+workspace member's intent against the original operation, returns a pending
+receipt, and replays that receipt for the same key. The worker releases queued
+work without a gateway call once it has ruled out a committed prepare. After
+prepare, the original hold stays in place until the gateway confirms permanent
+non-execution or a completion. A completion still consumes one unit and the
+worker withholds its answer if cancellation preceded delivery. The
+worker's automatic gateway recovery still requires the initiating member.
+A removed initiator's prepared request needs the current-owner recovery path.
+
+Four additional native cases covered queued cancellation, an active
+pre-prepare claim, and lost acknowledgements for prepare and completion.
+They used the mounted cancellation endpoint, the internal runner and the same
+controlled gateway fixture.
+
+Public admission, mounted context and per-result authorization, and live
+gateway configuration remain open.
 
 ### Planning campaign capacity
 
