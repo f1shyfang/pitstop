@@ -173,6 +173,9 @@ describe("Planning public consumer adapter with real Brand capture (PGlite)", ()
       "planning-test-token-with-more-than-32-characters";
     process.env.INTERNAL_JOB_SCOPES = "planning.jobs.run";
     for (const migration of migrations) await migrate(migration);
+    await database.exec(
+      "ALTER TABLE planning_requests ADD COLUMN pilot_protocol text",
+    );
     const pgliteAppDb = drizzle(database, {
       schema: identitySchema,
     }) as unknown as AppDb;

@@ -47,24 +47,38 @@ The presentation unit has22targeted component/shell passes, independent scoped s
 
 The usage summary recognizes the adopted Creative action bindings. Individual
 Creative formats still require their configured provider and storage runtime.
-Guido requests remain unavailable while admission and settlement wiring is
-pending. The summary regression verifies the policy limits and confirms that
-reading the summary leaves the ledger unchanged.
-
-`planning/infrastructure/relay-runtime.ts` explicitly returns `billing: unavailableBilling`; its reserve returns unavailable and capture/release/reconciliation throw. The actual `/api/planning/internal/run` route loads that runtime. This confirms the default worker Billing binding is unfinished; the100 lifetime Guido-request policy remains unchanged. Planning and Advertising now have separate ten-campaign bindings for verified inventory and local campaign mutations. Preserve the separate unfinished Planning/Brand PR113 recovery manifest and original submitted effects; do not invent proof for unrecovered bytes.
+New Guido requests remain unavailable in the public API. The summary
+regression verifies the 100-request lifetime allowance and confirms that
+reading the summary leaves the ledger unchanged. Planning and Advertising
+have separate ten-campaign bindings for verified inventory and local
+campaign mutations. Preserve the Planning/Brand PR113 recovery manifest and
+original submitted effects.
 
 `advertising/application/server-composition.ts` creates its production composition with `unavailableCredentials`, `planning: unavailablePolicy` and `billing: unavailablePolicy`. New activation therefore lacks its concrete default dependencies. The separately verified original cancellation/configured-pause units do not certify this new-activation path. Existing Meta scope/app-review prerequisites remain real boundaries; no extra grant, OAuth scope, financial funding, provider capability or submission proof may be fabricated to satisfy it.
 
 The missing Guido and Meta launch integrations are deferred from PR #119. Their follow-up still needs native and browser evidence through the default entry points.
 
-The saved Guido executor was rehearsed against the registered 28-migration
-chain in an owned namespace with its six candidate SQL files and the controlled
-prepared gateway. Eight cases passed, covering original completion, durable
-facts, lost acknowledgements, bounded retry and current-owner recovery. The
-first transfer run exposed an outdated fixture expectation for a removed
-member. The rerun expects the actual Identity `NOT_FOUND` result and retains
-the subsequent successor-owner and provider-count assertions. Default worker
-composition, mounted Guido context and a configured gateway remain open.
+### Guido runner and settlement
+
+Migration `0038_pilot_planning_relay` adds immutable records for the original
+request, gateway effects and observations. The internal route
+`POST /api/planning/internal/run` uses its existing service capability to
+take eligible Pilot work. It commits the original prepare and execute
+effects before the corresponding gateway requests. Lost acknowledgements
+are recovered through status or a permanent seal for the same preparation.
+An unresolved operation continues to hold its original unit. A confirmed
+completion consumes one unit. An expired worker claim with no prepare effect
+can release the hold locally. The runner waits for a live worker's lease
+before settling a saved completion independently, because the active worker
+can still attach the answer.
+
+Nine native cases exercised the registered migration and the controlled
+prepared gateway, including mounted dispatch, settlement after database
+contention, recovery before prepare, lost acknowledgements, funded retry,
+and current-owner recovery. The cases used the saved message and retry
+admission hooks in the fixture. Public admission, mounted context and
+per-result authorization, cancellation, and live gateway configuration
+remain open.
 
 ### Planning campaign capacity
 

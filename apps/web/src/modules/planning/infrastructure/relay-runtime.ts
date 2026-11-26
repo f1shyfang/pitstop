@@ -98,7 +98,7 @@ export function createPlanningRelayRuntime(capability: ServiceCapability): {
                r.provider_operation_id AS "providerOperationId",
                r.updated_at::text AS "updatedAt"
           FROM planning_requests r
-         WHERE EXISTS (
+         WHERE r.pilot_protocol IS NULL AND EXISTS (
                  SELECT 1 FROM identity_workspaces w WHERE w.id=r.workspace_id
                )
       `;
@@ -150,7 +150,7 @@ export function createPlanningRelayRuntime(capability: ServiceCapability): {
                min(o.updated_at) AS "oldestDueAt",min(o.created_at) AS "oldestCreatedAt"
           FROM planning_billing_settlement_outbox o
           JOIN planning_requests r ON r.id=o.request_id AND r.workspace_id=o.workspace_id
-         WHERE EXISTS (
+         WHERE r.pilot_protocol IS NULL AND EXISTS (
                  SELECT 1 FROM identity_workspaces w WHERE w.id=o.workspace_id
                )
            AND ((o.state='pending' AND o.updated_at<=clock_timestamp()-interval '5 seconds')

@@ -211,6 +211,13 @@
       "when": 1795657173328,
       "tag": "0037_pilot_planning_campaign_recovery",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1795658745486,
+      "tag": "0038_pilot_planning_relay",
+      "breakpoints": true
     }
   ]
 }
