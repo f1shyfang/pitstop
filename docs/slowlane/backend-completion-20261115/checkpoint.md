@@ -1,5 +1,13 @@
 # Backend acceptance continuation, 15 November 2026
 
+> **Updated 26 November 2026:** PR [#119](https://github.com/f1shyfang/fastlane-proj/pull/119)
+> has merged to `main`. It delivers a partial Pilot backend integration through
+> migration `0037`; it does not complete the 112-obligation program. Use the
+> [merged open-units report](integration-open-units.md) for the current scope,
+> deferrals and remaining integration gaps. The dated continuation, worker
+> ownership and environment notes below preserve evidence from their recorded
+> revisions and are not live operational status.
+
 Base: `5d5a981b923693b57f48b3e073cac2fea23429a1`. Branch:
 `MichaelF/backend-acceptance-20261115`. The original checkout and its local Clerk
 state are preserved. No merge, deployment, production migration, purchase,
@@ -264,18 +272,12 @@ PR117 hosted quality/native jobs did not start. GitHub check annotations state
 recent account payments failed or a spending limit needs increasing. Local tests
 are separate evidence; hosted CI is not passing. No account changes were made.
 
-## Active ownership checkpoint
+## Historical ownership snapshot (15 November; superseded by PR #119)
 
-Root owns actual normal-CLI migration registration, historical snapshots,
-baseline adoption, integrated browser harness, HTTP proxy fixes and final checks.
-Publishing author owns0027 operational expiry progress SQL/model/runtime and
-fairness regressions; prior19 SQL/journal/metadata remain frozen. Independent
-reviewer prioritizes fairness review, then implements the deterministic
-Advertising local-cancellation/generation safety slice.0028 is reserved for that
-slice, but Advertising typed schema/SQL edits are held until root registers the
-205-table20th snapshot, to avoid importing future fields into the wrong metadata.
-Performance author completed the14+3+4 sequential deferred cases and is inspecting
-actual consent-job processing; production edits await a concrete narrow plan.
+The ownership and migration reservations in this snapshot describe work before
+the final PR #119 integration. They are retained as evidence, not instructions
+for current branch or worker ownership. See the [merged open-units report](integration-open-units.md)
+for the post-merge state.
 
 PR118 hosted CI likewise never started: direct check annotations repeat the
 account payment/spending-limit condition seen on117. Hosted failure is not a
