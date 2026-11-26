@@ -10,6 +10,7 @@ import {
   updateMembership,
 } from "@repo/datasets-infrastructure";
 import { expect, it, vi } from "vitest";
+import { PATCH as patchBrand } from "@/app/api/brand/[workspaceId]/profile/route";
 import { POST } from "@/app/api/planning/[...segments]/route";
 import { requireActor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
@@ -102,7 +103,7 @@ it.skipIf(!url)(
   "admits explicit Dataset selection through send and retry and rechecks current source access",
   async () => {
     if (!url) throw new Error("Explicit owned source database required.");
-    const owned = await openResearchFixture(url, 35);
+    const owned = await openResearchFixture(url, 36);
     session.db = owned.db;
     const scoped = new URL(url);
     scoped.searchParams.set(
@@ -353,9 +354,71 @@ it.skipIf(!url)(
       });
       expect(await usage()).toEqual([{ used: "0", held: "1" }]);
       session.clerkId = ownerClerk;
-      const accepted = await send(selection);
+      const brand = await patchBrand(
+        new Request(`${origin}/api/brand/${workspaceId}/profile`, {
+          method: "PATCH",
+          headers: {
+            origin,
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "Idempotency-Key": randomUUID(),
+          },
+          body: JSON.stringify({
+            expectedRevision: 0,
+            patch: {
+              name: "Owned Brand",
+              whatYouDo: "Publish writing examples",
+            },
+          }),
+        }),
+        { params: Promise.resolve({ workspaceId }) },
+      );
+      expect(brand.status).toBe(200);
+      const combined = {
+        ...selection,
+        brandRef: { kind: "current", expectedKnowledgeRevision: 1 },
+      };
+      const combinedKey = randomUUID();
+      const accepted = await send(combined, combinedKey);
       expect(accepted.status).toBe(202);
-      expect((await accepted.json()).data.request.state).toBe("pending");
+      const acceptedData = (await accepted.json()).data;
+      expect(acceptedData.request.state).toBe("pending");
+      const [combinedOriginal] = await owned.client`
+        SELECT prompt_text::jsonb->'context' AS context, intent_canonical::jsonb->'brandScope' AS brand
+        FROM planning_pilot_relay_operations WHERE workspace_id=${workspaceId} AND request_id=${acceptedData.request.id}`;
+      expect(combinedOriginal.brand).toEqual({
+        profileId: expect.any(String),
+        revision: 1,
+      });
+      expect(combinedOriginal.context).toEqual([
+        ...context,
+        {
+          kind: "brand",
+          sourceId: combinedOriginal.brand.profileId,
+          sourceVersion: "1",
+          text: expect.any(String),
+        },
+      ]);
+      expect(JSON.parse(combinedOriginal.context.at(-1).text).facts).toEqual({
+        name: "Owned Brand",
+        whatYouDo: "Publish writing examples",
+      });
+      vi.stubEnv("PLANNING_RELAY_PILOT_ADMISSION_ENABLED", "false");
+      const combinedReplay = await send(combined, combinedKey);
+      expect((await combinedReplay.json()).data).toEqual({
+        ...acceptedData,
+        changed: false,
+      });
+      vi.stubEnv("PLANNING_RELAY_PILOT_ADMISSION_ENABLED", "true");
+      const oldBrand = await send({
+        ...selection,
+        brandRef: { kind: "current", expectedKnowledgeRevision: 0 },
+      });
+      expect(oldBrand.status).toBe(202);
+      expect((await oldBrand.json()).data.request).toMatchObject({
+        state: "unavailable",
+        error_code: "PILOT_CONTEXT_UNAVAILABLE",
+      });
       expect(await usage()).toEqual([{ used: "0", held: "2" }]);
 
       const nativeAllows = (actorId: string, execution: boolean) =>

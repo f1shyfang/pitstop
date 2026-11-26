@@ -110,7 +110,6 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
         path.startsWith("threads/") &&
         path.endsWith("/messages") &&
         body.intent === "general" &&
-        body.brandRef === undefined &&
         (body.datasetQuery !== undefined || pilotRelayAdmissionEnabled());
       const mutationRole =
         path.endsWith("/approve") ||
@@ -1305,7 +1304,7 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             if (!pilotSend)
               throw new PlanningError(
                 "INVALID_INPUT",
-                "Dataset selection requires general chat without a Brand reference.",
+                "Dataset selection requires Guido Pilot general chat.",
                 422,
               );
             datasetQuery = requiredText(
@@ -1357,15 +1356,16 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
                 }
               : undefined,
             brandReference,
-            captureBrandSnapshot: brandReference
-              ? () =>
-                  capturePlanningCampaignBrandSnapshot(
-                    tx,
-                    { workspaceId, actorId: actor.userId },
-                    brandReference,
-                    context,
-                  )
-              : undefined,
+            captureBrandSnapshot:
+              !pilotSend && brandReference
+                ? () =>
+                    capturePlanningCampaignBrandSnapshot(
+                      tx,
+                      { workspaceId, actorId: actor.userId },
+                      brandReference,
+                      context,
+                    )
+                : undefined,
           });
           const messageId = String(result.message.id);
           if (result.changed)
@@ -1595,6 +1595,7 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
         throw new PlanningError("NOT_FOUND", "Planning route not found.", 404);
       };
       if (
+        !pilotSend &&
         command.method === "POST" &&
         ((path.startsWith("threads/") && path.endsWith("/messages")) ||
           (path.startsWith("campaigns/") && path.endsWith("/review"))) &&

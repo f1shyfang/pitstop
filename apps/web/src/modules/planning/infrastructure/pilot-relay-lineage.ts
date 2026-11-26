@@ -96,9 +96,14 @@ export async function filterPilotRelayMessagesForViewerInTransaction(
       `SELECT m.id FROM planning_messages m JOIN planning_pilot_relay_observations r
          ON r.workspace_id=m.workspace_id AND r.id=m.pilot_observation_id
        JOIN planning_pilot_relay_operations o ON o.workspace_id=r.workspace_id AND o.id=r.operation_id
-       WHERE m.workspace_id=$1 AND m.id=ANY($2::uuid[]) AND o.intent_canonical::jsonb ? 'datasetScope'
-       AND NOT CASE WHEN $4::boolean THEN planning_pilot_relay_dataset_scope_current(
-         m.workspace_id,$3::uuid,o.intent_canonical::jsonb->'datasetScope',false) ELSE false END`,
+       WHERE m.workspace_id=$1 AND m.id=ANY($2::uuid[])
+       AND NOT (
+         (CASE WHEN o.intent_canonical::jsonb ? 'datasetScope' THEN
+           $4::boolean AND planning_pilot_relay_dataset_scope_current(
+             m.workspace_id,$3::uuid,o.intent_canonical::jsonb->'datasetScope',false)
+           ELSE true END)
+         AND planning_pilot_relay_brand_scope_current(m.workspace_id,o.intent_canonical::jsonb->'brandScope')
+       )`,
       [workspaceId, assistantIds, actor.userId, pilotDatasetContextEnabled()],
     ),
   );
@@ -113,12 +118,14 @@ export async function assertPilotRelayRequestVisibleInTransaction(
   requestId: string,
 ) {
   const [result] = await tx.execute(sql`
-    SELECT CASE WHEN ${pilotDatasetContextEnabled()} THEN planning_pilot_relay_dataset_scope_current(
-      q.workspace_id,${actor.userId}::uuid,o.intent_canonical::jsonb->'datasetScope',false)
-      ELSE false END AS allowed
+    SELECT (CASE WHEN o.intent_canonical::jsonb ? 'datasetScope' THEN
+      ${pilotDatasetContextEnabled()} AND planning_pilot_relay_dataset_scope_current(
+        q.workspace_id,${actor.userId}::uuid,o.intent_canonical::jsonb->'datasetScope',false)
+      ELSE true END)
+      AND planning_pilot_relay_brand_scope_current(q.workspace_id,o.intent_canonical::jsonb->'brandScope') AS allowed
     FROM planning_requests q JOIN planning_pilot_relay_operations o
       ON o.workspace_id=q.workspace_id AND o.id=q.pilot_operation_id AND o.request_id=q.id
-    WHERE q.workspace_id=${workspaceId}::uuid AND q.id=${requestId}::uuid AND o.intent_canonical::jsonb ? 'datasetScope'
+    WHERE q.workspace_id=${workspaceId}::uuid AND q.id=${requestId}::uuid AND o.intent_canonical::jsonb ?| ARRAY['datasetScope','brandScope']
   `);
   if (result && result.allowed !== true) throw notFound();
 }

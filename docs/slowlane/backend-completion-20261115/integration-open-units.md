@@ -168,9 +168,18 @@ recorded as unavailable and places no hold. A funded selection requires a
 direct source receipt validated against the bound Dataset. The existing
 lineage checks govern later execution and answer reads.
 
-Brand context, live gateway acceptance and the future proposal, attachment
-and export paths remain open. The chat composer does not expose the Dataset
-query field yet.
+Migration `0043_pilot_planning_relay_brand_context` adds the existing
+`brandRef` to opt-in Guido general chat. The request binds the expected
+current Brand revision. Guido can use its text facts, rules, and active
+product or service descriptions, with optional Dataset excerpts on the same
+request. The prompt excludes media, provenance, and promotions. Later turns
+inherit the revision of any Brand-derived answer in their selected history.
+After a Brand edit, pending work is fenced and answers derived from the old
+revision are withheld from thread history and request polling. Recovery
+uses the original preparation hash or status without resending Brand text.
+
+Live gateway acceptance and the future proposal, attachment and export paths
+remain open. The chat composer does not expose the Dataset query field yet.
 
 ### Planning campaign capacity
 

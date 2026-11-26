@@ -85,16 +85,14 @@ export async function runPilotRelayBatch(
       switch (action) {
         case "settle": {
           const result = await executor.settleKnownOriginal(locator);
-          counts[
-            result.kind === "known_terminal_applied" ? "settled" : "pending"
-          ]++;
+          if (result.kind === "known_terminal_applied") counts.settled++;
+          if (result.kind === "no_known_terminal") counts.pending++;
           break;
         }
         case "unstarted": {
           const result = await executor.settleBeforePrepare(locator);
-          counts[
-            result.kind === "known_terminal_applied" ? "settled" : "pending"
-          ]++;
+          if (result.kind === "known_terminal_applied") counts.settled++;
+          if (result.kind === "no_known_terminal") counts.pending++;
           break;
         }
         case "dispatch": {

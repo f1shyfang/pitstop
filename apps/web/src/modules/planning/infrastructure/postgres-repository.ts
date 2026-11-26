@@ -1743,6 +1743,7 @@ export class PlanningPostgresRepository {
       prepare(input: {
         beforeSequence: string;
         datasetQuery: string | null;
+        brandRevision: number | null;
       }): Promise<PilotRelayAdmission>;
     };
     brandReference?: CurrentBrandKitReference;
@@ -1754,6 +1755,9 @@ export class PlanningPostgresRepository {
   }> {
     const operation = `thread.${input.threadId}.message.create`;
     const datasetQuery = input.pilot?.datasetQuery ?? null;
+    const brandRevision = input.pilot
+      ? (input.brandReference?.expectedKnowledgeRevision ?? null)
+      : null;
     const requestInput = {
       intent: input.intent,
       ...(datasetQuery === null ? {} : { datasetQuery }),
@@ -1882,6 +1886,7 @@ export class PlanningPostgresRepository {
         ? await input.pilot?.prepare({
             beforeSequence: String(current.next_sequence),
             datasetQuery,
+            brandRevision,
           })
         : undefined;
     const ready = pilot?.kind === "ready" ? pilot : undefined;
@@ -1918,7 +1923,10 @@ export class PlanningPostgresRepository {
         input.actorId,
         input.threadId,
         requestState,
-        JSON.stringify(requestInput),
+        JSON.stringify({
+          ...requestInput,
+          ...(brandRevision === null ? {} : { brandRevision }),
+        }),
         digest,
         requestError,
         ...(pilot
@@ -2289,6 +2297,7 @@ export class PlanningPostgresRepository {
       beforeSequence: string;
       text: string;
       datasetQuery: string | null;
+      brandRevision: number | null;
       previousOperationId: string | null;
     }) => Promise<PilotRelayAdmission>;
   }): Promise<{ request: Record<string, unknown>; changed: boolean }> {
@@ -2403,8 +2412,10 @@ export class PlanningPostgresRepository {
           sequence: string;
           text: string;
           dataset_query: string | null;
+          brand_revision: number | null;
         }>(
-          `SELECT m.thread_id,m.sequence::text,m.text,q.input->>'datasetQuery' AS dataset_query
+          `SELECT m.thread_id,m.sequence::text,m.text,q.input->>'datasetQuery' AS dataset_query,
+         (q.input->>'brandRevision')::double precision AS brand_revision
          FROM planning_messages m JOIN planning_requests q ON q.workspace_id=m.workspace_id AND q.id=m.request_id
          WHERE m.workspace_id=$1 AND m.request_id=$2 AND m.role='user' AND m.created_by=$3 AND m.intent='general'`,
           [input.workspaceId, input.requestId, input.actorId],
@@ -2421,6 +2432,7 @@ export class PlanningPostgresRepository {
         beforeSequence: message.sequence,
         text: message.text,
         datasetQuery: message.dataset_query,
+        brandRevision: message.brand_revision,
         previousOperationId,
       });
       if (choice.kind === "unavailable")

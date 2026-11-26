@@ -28,6 +28,7 @@ import {
   pilotRelayExecutionCapabilitySchema,
   pilotRelayOriginalPlanSchema,
 } from "../application/pilot-relay-execution-contract";
+import { isPilotRelayBrandScopeCurrent } from "./pilot-relay-brand-context";
 import {
   createPilotRelayBudget,
   type PilotRelayBudget,
@@ -164,10 +165,12 @@ function unchanged(
   )
     throw new Error("planning_pilot_original_configuration_changed");
 }
-const privateIntentSchema = z.object({ datasetScope: z.unknown().optional() });
-function getDatasetScope(original: Original) {
-  return privateIntentSchema.parse(JSON.parse(original.intent_canonical))
-    .datasetScope;
+const privateIntentSchema = z.object({
+  datasetScope: z.unknown().optional(),
+  brandScope: z.unknown().optional(),
+});
+function getPrivateScopes(original: Original) {
+  return privateIntentSchema.parse(JSON.parse(original.intent_canonical));
 }
 /** Only the claimed original executor can save gateway observations. */
 export function createPilotPlanningRelayExecutor(
@@ -328,7 +331,10 @@ export function createPilotPlanningRelayExecutor(
         { workspaceId: o.workspace_id, initiatorUserId: o.actor_user_id },
         "member",
       );
-      if (getDatasetScope(o) !== undefined && !pilotDatasetContextEnabled())
+      if (
+        getPrivateScopes(o).datasetScope !== undefined &&
+        !pilotDatasetContextEnabled()
+      )
         throw new Error("planning_pilot_dataset_context_disabled");
       await assertPilotRelayWritingLanguageCurrent(
         tx,
@@ -375,7 +381,10 @@ export function createPilotPlanningRelayExecutor(
         { workspaceId: o.workspace_id, initiatorUserId: o.actor_user_id },
         "member",
       );
-      if (getDatasetScope(o) !== undefined && !pilotDatasetContextEnabled())
+      if (
+        getPrivateScopes(o).datasetScope !== undefined &&
+        !pilotDatasetContextEnabled()
+      )
         throw new Error("planning_pilot_dataset_context_disabled");
       await assertPilotRelayWritingLanguageCurrent(
         tx,
@@ -752,7 +761,7 @@ export function createPilotPlanningRelayExecutor(
           operationId: o.id,
           observationId: observation.id,
         });
-        return;
+        return false;
       }
       if (
         kind === "local_no_execution" ||
@@ -810,15 +819,21 @@ export function createPilotPlanningRelayExecutor(
             unchanged(capability, claim, claim.budget);
             currentConfiguration = true;
           } catch {}
-          const scope = getDatasetScope(o);
+          const { datasetScope, brandScope } = getPrivateScopes(o);
           if (
             currentConfiguration &&
-            (scope === undefined ||
-              (scope !== null &&
+            (brandScope === undefined ||
+              (await isPilotRelayBrandScopeCurrent(
+                tx,
+                o.workspace_id,
+                brandScope,
+              ))) &&
+            (datasetScope === undefined ||
+              (datasetScope !== null &&
                 (await isPilotRelayDatasetScopeCurrent(tx, {
                   workspaceId: o.workspace_id,
                   actorId: o.actor_user_id,
-                  scope,
+                  scope: datasetScope,
                   execution: true,
                 }))))
           ) {
@@ -844,6 +859,7 @@ export function createPilotPlanningRelayExecutor(
         await tx.execute(sql`UPDATE planning_requests SET state=${state},error_code=${code},lease_token=NULL,lease_expires_at=NULL,
           updated_at=clock_timestamp(),version=version+1 WHERE workspace_id=${o.workspace_id}::uuid AND id=${o.request_id}::uuid AND pilot_operation_id=${o.id}::uuid`);
       }
+      return !prior;
     });
   }
 
@@ -912,7 +928,9 @@ export function createPilotPlanningRelayExecutor(
       const o = claim.original;
       // A source-bearing prompt may contain revoked text. Status can recover
       // the hash of an existing preparation without sending that text again.
-      const protectedPrompt = getDatasetScope(o) !== undefined;
+      const { brandScope, datasetScope } = getPrivateScopes(o);
+      const protectedPrompt =
+        datasetScope !== undefined || brandScope !== undefined;
       const seal =
         input.mode === "seal" && (!protectedPrompt || preparationHash !== null);
       effect = await originalReadEffect(
@@ -1061,8 +1079,15 @@ export function createPilotPlanningRelayExecutor(
           },
         );
         if (!proof) return { kind: "no_known_terminal" as const };
-        await applyTerminal(proof.original, proof.observationId, budget, null);
-        return { kind: "known_terminal_applied" as const };
+        const applied = await applyTerminal(
+          proof.original,
+          proof.observationId,
+          budget,
+          null,
+        );
+        return applied
+          ? { kind: "known_terminal_applied" as const }
+          : { kind: "already_settled" as const };
       } finally {
         budget.dispose();
       }
@@ -1105,13 +1130,15 @@ export function createPilotPlanningRelayExecutor(
           },
         );
         if (!selected) return { kind: "no_known_terminal" as const };
-        await applyTerminal(
+        const applied = await applyTerminal(
           selected.original,
           selected.observationId,
           budget,
           null,
         );
-        return { kind: "known_terminal_applied" as const };
+        return applied
+          ? { kind: "known_terminal_applied" as const }
+          : { kind: "already_settled" as const };
       } finally {
         budget.dispose();
       }

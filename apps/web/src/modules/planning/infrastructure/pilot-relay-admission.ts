@@ -13,6 +13,7 @@ import {
   reservePilotActionInTransaction,
 } from "@/modules/billing/infrastructure/pilot-repository";
 import { renderPilotRelayPrompt } from "../application/pilot-relay-contract";
+import { collectPilotRelayBrandMaterial } from "./pilot-relay-brand-context";
 import { readPilotRelayAdmissionConfiguration } from "./pilot-relay-configuration";
 import { collectPilotRelayDatasetContextInTransaction } from "./pilot-relay-dataset-context";
 import { collectPilotRelayDatasetLineageInTransaction } from "./pilot-relay-lineage";
@@ -46,6 +47,7 @@ type Candidate = {
   beforeSequence: string;
   text: string;
   datasetQuery: string | null;
+  brandRevision: number | null;
 } & ({ kind: "send" } | { kind: "retry"; previousOperationId: string | null });
 
 const system =
@@ -89,6 +91,9 @@ export async function preparePilotRelayAdmission(
   let datasetScope: Awaited<
     ReturnType<typeof collectPilotRelayDatasetLineageInTransaction>
   >;
+  let brandScope: Awaited<
+    ReturnType<typeof collectPilotRelayBrandMaterial>
+  >["scope"];
   let prompt: ReturnType<typeof renderPilotRelayPrompt>;
   try {
     const history = historySchema.parse(
@@ -124,11 +129,17 @@ export async function preparePilotRelayAdmission(
         direct: selected?.receipt ?? null,
       },
     );
+    const brand = await collectPilotRelayBrandMaterial(tx, {
+      workspaceId,
+      historyMessageIds,
+      expectedRevision: input.brandRevision,
+    });
+    brandScope = brand.scope;
     prompt = renderPilotRelayPrompt({
       writingLanguage,
       system,
       history: history.map(({ role, text }) => ({ role, text })),
-      context: selected?.context ?? [],
+      context: [...(selected?.context ?? []), ...brand.context],
       user: input.text,
     });
   } catch (error) {
@@ -182,6 +193,7 @@ export async function preparePilotRelayAdmission(
         commandDigest: original.command_digest,
         ...(previous ? { previousOperationId: previous } : {}),
         ...(datasetScope ? { datasetScope } : {}),
+        ...(brandScope ? { brandScope } : {}),
         attemptOrdinal: original.attempt,
         inputHash: original.input_hash,
         promptSha256: prompt.sha256,

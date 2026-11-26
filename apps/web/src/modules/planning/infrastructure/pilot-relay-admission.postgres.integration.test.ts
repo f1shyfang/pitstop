@@ -44,7 +44,7 @@ it.skipIf(!url)(
   "mounts general Guido admission, the final allowance race, and exact replay",
   async () => {
     if (!url) throw new Error("Explicit owned Planning database required.");
-    const fixture = await openResearchFixture(url, 35);
+    const fixture = await openResearchFixture(url, 36);
     runtime.db = fixture.db;
     try {
       vi.stubEnv("APP_ORIGIN", origin);
@@ -235,17 +235,25 @@ it.skipIf(!url)(
       expect((await route(`requests/${original.id}/cancel`, {})).status).toBe(
         202,
       );
-      const run = await runJobs(
-        new Request(`${origin}/api/planning/internal/run`, {
-          method: "POST",
-          headers: {
-            authorization: `Bearer ${token}`,
-            "content-type": "application/json",
-          },
-          body: JSON.stringify({ maxJobs: 1 }),
+      const run = () =>
+        runJobs(
+          new Request(`${origin}/api/planning/internal/run`, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${token}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ maxJobs: 1 }),
+          }),
+        );
+      const runs = await Promise.all([run(), run()]);
+      const counts = await Promise.all(
+        runs.map(async (response) => {
+          expect(response.status).toBe(200);
+          return (await response.json()).data.pilot?.settled ?? 0;
         }),
       );
-      expect(run.status).toBe(200);
+      expect(counts.reduce((total, count) => total + count, 0)).toBe(1);
       const status = await GET(
         new Request(
           `${origin}/api/planning/requests/${original.id}?workspaceId=${workspaceId}`,
