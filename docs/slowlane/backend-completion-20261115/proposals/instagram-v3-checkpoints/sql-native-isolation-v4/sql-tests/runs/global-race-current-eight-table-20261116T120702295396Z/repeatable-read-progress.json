@@ -1,0 +1,6 @@
+{
+  "stage": "requests-completed",
+  "isolation": "repeatable read",
+  "seconds": 15.18,
+  "wallTime": "2026-11-16T12:07:20.838Z"
+}

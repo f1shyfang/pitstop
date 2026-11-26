@@ -1,0 +1,12 @@
+{
+  "README.md": "6fdccc42fe30912591a16c90fc0ce45ce056f1814fba70441f3ef0905699f4bc",
+  "adapter-negative-final.log": "62c48e339d581ee2b4a022e22e67e3f89c725a2e38ba51a832f7ea9f65131dd2",
+  "adapter-negative-path-no-tests.log": "4b6ec667528e7485885e9d0d38c84eca05e71a57562e948170031f5465be238f",
+  "ads-one-red.log": "b0cdb5ec6c3ea27a41545e095eb3bd33c62ba5f1ad12904f263fa4ff84706e1d",
+  "affected-green-attempt.log": "e184a17cb9073be7a9731cf09db527656fd44c0c28848281545192e964cec274",
+  "canonical-sql-unchanged.json": "b20a2b02051e9e51a5bd57b6cde5662a23371311a6a5a60052b117e564d4c983",
+  "first-repairs.log": "0a587eee8bc3e4ba65b8e5b13e0c94972ceeec03321cdb2097fb150eab57cb78",
+  "migration-one-red.log": "5dfcabc17e375a813784c4286836b45164c0a463b314c7af5098608e2bcf1739",
+  "result.json": "9f98d2ba7447789b7c339bb46e88489e628c072a82de074f90b18d1cb2111c4a",
+  "source-freeze.json": "670cd01d81a66be7ed72c4353147b539d980d6401a004582e4aee042135ae618"
+}

@@ -1,0 +1,22 @@
+{
+  "actualSourceSha256": "e09fd9c717c493b700107811e2dcb68cea3ef379c4bf96e59e5bb727c3e6283b",
+  "actualASTStatementsExecuted": [
+    197,
+    201
+  ],
+  "cases": [
+    {
+      "brandRefresh": false,
+      "sameBrandToken": false,
+      "scopes": "publishing.jobs.run",
+      "passed": true
+    },
+    {
+      "brandRefresh": true,
+      "sameBrandToken": true,
+      "scopes": "publishing.jobs.run,brand.jobs.run",
+      "passed": true
+    }
+  ],
+  "bounds": "No secrets retained; source-assignment check only, not combined browser/worker execution"
+}

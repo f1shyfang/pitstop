@@ -1,0 +1,30 @@
+from pathlib import Path
+import hashlib,json
+root=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation')
+p=root/'sql/08-v3-protocol-guards.sql'
+s=p.read_text();before=hashlib.sha256(p.read_bytes()).hexdigest()
+old="OR NOT EXISTS(SELECT 1 FROM publishing_pilot_post_phases p JOIN publishing_pilot_post_outcomes r ON r.workspace_id=p.workspace_id AND r.phase_id=p.id AND r.result_hash=publishing_post_outcome_hash(r) WHERE p.workspace_id=o.workspace_id AND p.operation_id=o.id AND p.kind='probe' AND r.kind='container_status' AND r.provider_receipt->>'containerId'=o.provider_operation_id AND r.provider_receipt->>'status'='FINISHED' AND r.created_at>now_after_lock-interval '60 seconds')"
+new="""OR first_content IS NULL OR now_after_lock>=first_content+interval '5 minutes' OR (SELECT r.provider_receipt->>'status' FROM publishing_pilot_post_phases p JOIN publishing_pilot_post_outcomes r ON r.workspace_id=p.workspace_id AND r.operation_id=p.operation_id AND r.phase_id=p.id AND r.protocol=p.protocol AND r.result_hash=publishing_post_outcome_hash(r) WHERE p.workspace_id=o.workspace_id AND p.operation_id=o.id AND p.protocol=o.protocol AND p.kind='probe' AND p.created_at>=first_content AND r.kind='container_status' AND r.provider_receipt->>'containerId'=o.provider_operation_id ORDER BY p.ordinal DESC LIMIT 1) IS DISTINCT FROM 'FINISHED'"""
+assert s.count(old)==1;s=s.replace(old,new)
+old=""" -- Read-only status attempts keep canonical job/manual-recheck controls. The
+ -- lifetime window is anchored to first original dispatch, never renewed birth.
+ IF n.kind IN ('probe','verify') AND ((SELECT count(*) FROM publishing_pilot_post_phases WHERE workspace_id=o.workspace_id AND operation_id=o.id AND kind IN ('probe','verify'))>=12 OR now_after_lock>coalesce((SELECT min(created_at) FROM publishing_pilot_post_phases WHERE workspace_id=o.workspace_id AND operation_id=o.id),n.created_at)+interval '24 hours') THEN RAISE EXCEPTION 'Original Instagram lookup window exhausted' USING ERRCODE='23514'; END IF;"""
+new=""" -- Preserve the original 12-observation/first-dispatch 24h budget. Manual
+ -- rechecks grant at most THREE TOTAL extra observations, all inside the hour
+ -- anchored by the FIRST genuine recheck audit; neither counter is reset.
+ IF n.kind IN ('probe','verify') AND NOT (
+  (o.observer_user_id IS NULL AND coalesce(j.reason,'') NOT IN ('read_only_recheck','read_only_recheck_complete')
+   AND (SELECT count(*) FROM publishing_pilot_post_phases WHERE workspace_id=o.workspace_id AND operation_id=o.id AND kind IN ('probe','verify'))<12
+   AND now_after_lock<coalesce((SELECT min(created_at) FROM publishing_pilot_post_phases WHERE workspace_id=o.workspace_id AND operation_id=o.id),n.created_at)+interval '24 hours')
+  OR EXISTS(
+   SELECT 1 FROM (
+    SELECT count(*) AS total,min(created_at) AS first_at FROM identity_audit_events
+    WHERE workspace_id=o.workspace_id AND action='publishing.post.rechecked' AND target_type='publication_operation' AND target_id=o.id::text
+   ) manual WHERE manual.total BETWEEN 1 AND 3 AND manual.first_at>now_after_lock-interval '1 hour'
+    AND (SELECT count(*) FROM publishing_pilot_post_phases WHERE workspace_id=o.workspace_id AND operation_id=o.id AND kind IN ('probe','verify') AND created_at>=manual.first_at)<manual.total
+  )
+ ) THEN RAISE EXCEPTION 'Original Instagram lookup window exhausted' USING ERRCODE='23514'; END IF;"""
+assert s.count(old)==1;s=s.replace(old,new)
+p.write_text(s)
+(root/'sql-tests/cadence-and-manual-repair.json').write_text(json.dumps({'scope':'External unregistered SQL predicate repair; native proof pending','path':str(p),'beforeSha256':before,'afterSha256':hashlib.sha256(p.read_bytes()).hexdigest(),'preserved':['fresh prerequisites60sec','firstinitialize5min','probe5/cadence60sec','original12/firstdispatch24h','manual3TOTAL/FIRSTaudit1h','immutable old6cd208 checkpoint'],'changes':['latest exact known FINISHED no invented60sec status TTL','canonical original/manual observation budget disjunction']},indent=2)+'\n')
+print(hashlib.sha256(p.read_bytes()).hexdigest())

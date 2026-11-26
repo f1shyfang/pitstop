@@ -1,0 +1,13 @@
+{
+  "mainTestSha256AfterBiome": "cb190905cdd9611436f56b39522a0428289c68efc1d4e3d2c2b71710538e4cf3",
+  "concurrencyBlockByteExactAfterBiome": true,
+  "canonicalOrProductChanges": false,
+  "qualification": "Source-scoped setup retry; clock-regression branch was not re-exercised by passing diagnostics. Actual guard/rollback negative and independent clock sample have distinct scopes.",
+  "actualMainTargeted": {
+    "passed": 23,
+    "failed": 0,
+    "skipped": 0,
+    "scope": "14 unchanged storage callbacks,7Pilot UI,2mounted signout; counts overlap earlier runs",
+    "log": "actual-main-targeted.log"
+  }
+}

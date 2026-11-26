@@ -258,6 +258,9 @@ describe("Publishing calendar client", () => {
     fireEvent.click(screen.getByRole("button", { name: /2026-03-08/ }));
     expect(await screen.findByText("03:30:00 -04:00 · scheduled")).toBeTruthy();
     expect(screen.getByText("21:00:00 -04:00 · processing")).toBeTruthy();
+    expect(
+      screen.getAllByRole("button", { name: "Manage schedule" }),
+    ).toHaveLength(2);
     for (const [date, state] of [
       ["2026-03-10", "outcome unknown"],
       ["2026-03-11", "awaiting user action"],

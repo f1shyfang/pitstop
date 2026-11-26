@@ -1,0 +1,32 @@
+[dotenv@17.2.2] injecting env (0) from .env.local,.env -- tip: ⚙️  suppress all logs with { quiet: true }
+PASS auth-bootstrap
+PASS workspace-create-rename
+PASS workspace-selection-both-entries
+PASS workspace-producer-baseline
+FAIL instagram-owner-connection: The expression evaluated to a falsy value:
+
+  assert(uuid.test(started?.data?.flowId))
+
+PASS studio-discovery
+PASS studio-draft-library
+PASS studio-private-video-preview
+PASS planning-create-audience-campaign
+PASS planning-five-angles-persist
+FAIL planning-review-completion: locator.check: Timeout 45000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('checkbox', { name: /controlled_browser/ })[22m
+
+BLOCKED planning-approval-availability: Approval cannot be driven because this run did not create an immutable brief. Inspect the preceding review failure; do not inject a review state or brief ID.
+FAIL planning-audience-entry-incomplete-calendar: expect(locator).toBeVisible() failed
+
+Locator: getByRole('heading', { name: 'Brief approved', exact: true })
+Expected: visible
+Timeout: 5000ms
+Error: element(s) not found
+
+Call log:
+  - Expect "toBeVisible" getByRole('he
+FAIL instagram-compatible-copy-schedule: The expression evaluated to a falsy value:
+
+  assert(producer?.accountId && producer.mediaId && producer.generationJobId)
+

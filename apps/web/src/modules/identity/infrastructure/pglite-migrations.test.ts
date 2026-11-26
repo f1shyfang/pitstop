@@ -2,13 +2,13 @@ import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { vector } from "@electric-sql/pglite-pgvector";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appendAudit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
-import type { AppDb } from "@/lib/db";
+import type { AppDb, AppTx } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { identityWorkspaces } from "@/lib/db/schema";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
@@ -90,16 +90,56 @@ async function seedUsers() {
   );
 }
 
+function applicationPort(database: object): AppDb {
+  return new Proxy(database, {
+    get(target, key) {
+      const value = Reflect.get(target, key, target);
+      if (typeof value !== "function") return value;
+      if (key === "execute")
+        return async (...args: unknown[]) => {
+          const result = await Reflect.apply(value, target, args);
+          if (
+            !result ||
+            typeof result !== "object" ||
+            !("rows" in result) ||
+            !Array.isArray(result.rows)
+          )
+            throw new Error("PGlite execute must return a rows envelope.");
+          return result.rows;
+        };
+      if (key === "transaction")
+        return (
+          callback: (tx: AppTx) => Promise<unknown>,
+          ...args: unknown[]
+        ) =>
+          Reflect.apply(value, target, [
+            (tx: object) => callback(applicationPort(tx) as unknown as AppTx),
+            ...args,
+          ]);
+      return value.bind(target);
+    },
+  }) as AppDb;
+}
+
 describe("identity migrations on PGlite", () => {
   beforeAll(async () => {
     await migrateCanonicalPrefix();
     await seedUsers();
-    applicationDb = drizzle(database, { schema }) as unknown as AppDb;
+    applicationDb = applicationPort(drizzle(database, { schema }));
     await applicationDb.transaction((tx) =>
       installPilotPolicyInTransaction(tx),
     );
   });
   afterAll(async () => database.close());
+
+  it("exposes real raw execute rows through both application and transaction ports", async () => {
+    expect(await applicationDb.execute(sql`SELECT 1 AS value`)).toEqual([
+      { value: 1 },
+    ]);
+    await applicationDb.transaction(async (tx) => {
+      expect(await tx.execute(sql`SELECT 2 AS value`)).toEqual([{ value: 2 }]);
+    });
+  });
 
   it("preserves duplicate legacy emails without linking Clerk identities", async () => {
     const rows = await database.query<{

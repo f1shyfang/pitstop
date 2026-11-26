@@ -1,0 +1,84 @@
+{
+  "verdict": "Focused fixture-only repairs GREEN; no production edits",
+  "gitHead": "551085df48fbd87a6489c05686bc034415b3020f",
+  "changedPaths": {
+    "apps/web/src/modules/identity/infrastructure/pglite-migrations.test.ts": "b8dbfecb953bb792551ea8f8b4a9cc126857e641005e0540795e109c04161fda",
+    "apps/web/src/modules/provisioning/client/existing-account-setup.test.tsx": "64bbd9633d56af5bf9d1e5040ad035d5e8b2ab9b4dec82e0e5541752efa99578"
+  },
+  "unchangedCoreServerPins": {
+    "apps/web/src/modules/identity/application/core.ts": "21563f7ebc738e808bf3a7ef88e446bee16736e9bcb68d21cb370dc8e62d263e",
+    "apps/web/src/modules/provisioning/client/existing-account-setup.tsx": "ef5750914b574e68b34bd97b5dfb59e5261a1f2ce675b35f59b51500c4b71135",
+    "apps/web/src/modules/publishing/client/connections-client.tsx": "3918df152f60fb1a42f107b183411e0da4fec2991cbff3ba08e5708dae64f09e",
+    "apps/web/src/modules/publishing/client/connection-recovery-list.tsx": "af217b9913be8e402f018286d9adadbca345cdb6b8ef0179f1828e47eacb077b",
+    "apps/web/src/modules/publishing/infrastructure/pilot-connection-opening.ts": "e43ef6d0657e3cc2f85b17b08b690e981e5ef33ff6b1957c282fbe54eaf10aa8",
+    "apps/web/src/lib/auth/actor.ts": "23c29d382d9d44a436a8126ce0d95a8bf842f910ebf11960433d3df23a144f51",
+    "apps/web/src/lib/auth/workspace.ts": "6820bf0c6634e6f56f8c202a71a9114f2f490394f36a2c16e4a40b9d55863771",
+    "apps/web/src/modules/billing/infrastructure/pilot-repository.ts": "550f1fd33f0f4bb65594d2795fb6f60509e2d6bae541efb0f53c45d27f555932"
+  },
+  "beforeAfterCoreHashesEqual": true,
+  "causes": {
+    "identity": "The embedded drizzle/pglite port was cast directly to production AppDb. Its raw execute returns a results envelope whereas actual PostgreSQL execute returns rows array. Real default Publishing opening collector called rows.slice during actual Identity workspace enrollment and failed. Later selected-preference case cascaded from earlier rolled-back workspace creation.",
+    "provisioning": "UI fixture lacked actual selected-workspace owner role and current connection-capacity/recovery responses. Real ConnectionsClient correctly disabled owner-only connect/read actions, so expected requests never began. A stale-scope test then rejected its unconsumed deferred oldConnect promise and generated an unhandled rejection."
+  },
+  "repair": {
+    "identity": "Local test-only Proxy retains all actual Drizzle/PGlite calls and real transaction callbacks, normalizing only execute.rows on DB and transaction ports. Added raw DB/transaction result assertions; all original13 cases/SQL guards retained.",
+    "provisioning": "Current owner/member role, verified capacity/empty recovery DTOs, OAuth flow/account revisions, canonical capability mode and future expiry fixtures. Explicit request-start checks precede deferred completion; rejection awaited within act. Existing stale-scope assertions retained. Added member-only read/no-owner-command test and exact connect/disconnect/select request-body assertions."
+  },
+  "red": {
+    "identity": {
+      "failed": 5,
+      "passed": 8,
+      "tests": 13,
+      "log": "identity-red.log"
+    },
+    "provisioning": {
+      "failed": 7,
+      "passed": 10,
+      "tests": 17,
+      "unhandledErrors": 1,
+      "log": "provisioning-red.log"
+    }
+  },
+  "green": {
+    "files": 2,
+    "passed": 32,
+    "skipped": 0,
+    "failed": 0,
+    "unhandledErrors": 0,
+    "identity": 14,
+    "provisioning": 18,
+    "durationSeconds": 5.12,
+    "log": "final32-frozen.log"
+  },
+  "commands": {
+    "tests": "pnpm exec vitest run src/modules/identity/infrastructure/pglite-migrations.test.ts src/modules/provisioning/client/existing-account-setup.test.tsx --reporter=verbose",
+    "typecheck": "pnpm exec tsc --noEmit",
+    "biome": "pnpm exec biome check src/modules/identity/infrastructure/pglite-migrations.test.ts src/modules/provisioning/client/existing-account-setup.test.tsx",
+    "workingDirectory": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web",
+    "runtimePathPrefix": "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin:/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/.bin"
+  },
+  "checks": {
+    "typecheckExit": 0,
+    "readOnlyBiomeExit": 0,
+    "diffCheckExit": 0
+  },
+  "limits": [
+    "No native PostgreSQL/provider/browser calls required or performed",
+    "No Actor/capability mocks added, no production port/SQL/guards/migrations loosened",
+    "Focused32 proof only; root whole-suite rerun remains separate",
+    "Migration agent owns other full-suite Ads/full-journal fixtures; no shared helper edits here"
+  ],
+  "artifacts": {
+    "README.md": "25de0337a501abbd79fed1223a53be53bab69677f256ba3dab4d5c0cc859cf8c",
+    "biome-final.log": "f706d864e5d4e23b964531f6078ae790a9fae2b52f67b93a92906c1c75d564c5",
+    "final32-frozen.log": "2b53e4e49f19ebbad84066cef211336f3ca0cb504d934e166cd9c82e11323e71",
+    "fixture-only.diff": "ab456a857207a4a4c51ed0e7da711bf220acf65ccf0335bc7df05b6cc69d7303",
+    "identity-first-green.log": "20c73e7db5d8a81f59f9fcbd734c6f875e5bfac2b52c4311777262a9bda787cc",
+    "identity-red.log": "2a68002a83cb06a54cfca8848b11a14003a03840ab27b7c880d1cecc870692d4",
+    "provisioning-first-green.log": "be91da552cb842d75896d97d82bc9f76464ac3983f5d4acb1be4e2d7a3bf2804",
+    "provisioning-red.log": "8ff861be523792a536d17e5a787bd4d77398abc4f48a462ecc132177c11b54d2",
+    "source-after.json": "360c96990e8a70d255678bfc9310608c8f6f14cb0bf6186cd446b72800eca5ad",
+    "source-before.json": "44f4632685bab78d03794ffa3c925debec7ff789975c0616a792ff81cbf50686",
+    "typecheck-final.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}

@@ -1,0 +1,123 @@
+{
+  "commit": "3e5c0ba1b9a8a6ca604b985127dd17a549122589",
+  "runs": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Action completed."
+      }
+    ],
+    "structuredContent": {
+      "workflow_runs": [
+        {
+          "id": 43852426094,
+          "name": "CI",
+          "status": "completed",
+          "conclusion": "failure",
+          "run_number": 1241,
+          "jobs_url": "https://api.github.com/repos/f1shyfang/fastlane-proj/actions/runs/43852426094/jobs",
+          "logs_url": "https://api.github.com/repos/f1shyfang/fastlane-proj/actions/runs/43852426094/logs",
+          "workflow_id": 395044616
+        },
+        {
+          "id": 43852426126,
+          "name": "Brand Kit native PostgreSQL",
+          "status": "completed",
+          "conclusion": "failure",
+          "run_number": 255,
+          "jobs_url": "https://api.github.com/repos/f1shyfang/fastlane-proj/actions/runs/43852426126/jobs",
+          "logs_url": "https://api.github.com/repos/f1shyfang/fastlane-proj/actions/runs/43852426126/logs",
+          "workflow_id": 397027414
+        },
+        {
+          "id": 43852426049,
+          "name": "Dataset worker image",
+          "status": "completed",
+          "conclusion": "failure",
+          "run_number": 199,
+          "jobs_url": "https://api.github.com/repos/f1shyfang/fastlane-proj/actions/runs/43852426049/jobs",
+          "logs_url": "https://api.github.com/repos/f1shyfang/fastlane-proj/actions/runs/43852426049/logs",
+          "workflow_id": 401742333
+        }
+      ]
+    },
+    "isError": false
+  },
+  "jobs": [
+    {
+      "status": "fulfilled",
+      "value": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Action completed."
+          }
+        ],
+        "structuredContent": {
+          "jobs": [
+            {
+              "id": 133248089929,
+              "name": "quality",
+              "status": "completed",
+              "conclusion": "failure",
+              "run_id": 43852426094,
+              "logs_url": null,
+              "steps": null
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "status": "fulfilled",
+      "value": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Action completed."
+          }
+        ],
+        "structuredContent": {
+          "jobs": [
+            {
+              "id": 133248090524,
+              "name": "native-postgres",
+              "status": "completed",
+              "conclusion": "failure",
+              "run_id": 43852426126,
+              "logs_url": null,
+              "steps": null
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "status": "fulfilled",
+      "value": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Action completed."
+          }
+        ],
+        "structuredContent": {
+          "jobs": [
+            {
+              "id": 133248089711,
+              "name": "build",
+              "status": "completed",
+              "conclusion": "failure",
+              "run_id": 43852426049,
+              "logs_url": null,
+              "steps": null
+            }
+          ]
+        },
+        "isError": false
+      }
+    }
+  ]
+}

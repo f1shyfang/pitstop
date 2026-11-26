@@ -1,0 +1,15 @@
+{
+  "checks": {
+    "upgrade25to26": 0,
+    "upgrade26-rerun": 0
+  },
+  "originalTables": 220,
+  "originalColumns": 2583,
+  "preservedRowsByTable": {
+    "billing_pilot_policies": 1
+  },
+  "allOriginalProjectedValuesUnchanged": true,
+  "oldLedgerRowsUnchanged": true,
+  "ledger": 26,
+  "qualification": "Actual pre-existing seed rows only; not a populated user/pending-publication acceptance claim. Genuine pendingV1/V2 candidate SQL proof remains separate in adoption packet."
+}

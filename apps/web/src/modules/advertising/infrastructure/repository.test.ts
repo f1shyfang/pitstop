@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { describe, expect, it } from "vitest";
 import type { AppTx } from "@/lib/db";
+import { applyAdvertisingFixtureColumns } from "@/test/advertising-fixture-columns";
 import { AdvertisingValidationError } from "../domain/advertising";
 import {
   archiveCampaign,
@@ -30,6 +31,7 @@ describe("advertising repository on embedded PostgreSQL", () => {
         "utf8",
       );
       await client.exec(migration);
+      await applyAdvertisingFixtureColumns(client);
       const db = drizzle({ client, schema });
       const campaign = await db.transaction((tx) =>
         createCampaign(tx as unknown as AppTx, workspaceId, {
@@ -79,6 +81,7 @@ describe("advertising repository on embedded PostgreSQL", () => {
         "utf8",
       );
       await client.exec(migration);
+      await applyAdvertisingFixtureColumns(client);
       const db = drizzle({ client, schema });
       const campaign = await db.transaction((tx) =>
         createCampaign(tx as unknown as AppTx, workspaceId, {
@@ -132,6 +135,7 @@ describe("advertising repository on embedded PostgreSQL", () => {
         "utf8",
       );
       await client.exec(migration);
+      await applyAdvertisingFixtureColumns(client);
       const db = drizzle({ client, schema });
       const first = await db.transaction((tx) =>
         createCampaign(tx as unknown as AppTx, workspaceId, { name: "First" }),
@@ -171,6 +175,7 @@ describe("advertising repository on embedded PostgreSQL", () => {
         "utf8",
       );
       await client.exec(migration);
+      await applyAdvertisingFixtureColumns(client);
       const db = drizzle({ client, schema });
       const campaign = await db.transaction((tx) =>
         createCampaign(tx as unknown as AppTx, workspaceId, {
@@ -259,6 +264,7 @@ describe("advertising repository on embedded PostgreSQL", () => {
         "utf8",
       );
       await client.exec(migration);
+      await applyAdvertisingFixtureColumns(client);
       const db = drizzle({ client, schema });
       const connectionId = "00000000-0000-4000-8000-000000000010";
       const accountId = "00000000-0000-4000-8000-000000000011";

@@ -14,6 +14,7 @@ import {
   useWorkspaceApi,
   workspaceScopeKey,
 } from "@/modules/creative/client/workspace-client";
+import { generationQuotePriceLabel } from "./generation-quote-price";
 import {
   invalidateGenerationQuote,
   isQuoteResponseCurrent,
@@ -958,9 +959,9 @@ function StudioBuilderForm({
       if (!isQuoteResponseCurrent(requestRevision, inputRevision.current))
         return;
       setQuote(result);
-      setPriceLabel(quotePrice(result.price));
+      setPriceLabel(generationQuotePriceLabel(result.price));
       setJobIdempotencyKey(crypto.randomUUID());
-      if (!quotePrice(result.price))
+      if (!generationQuotePriceLabel(result.price))
         setQuoteError(
           "Billing returned no displayable authoritative price; approval is disabled.",
         );
@@ -1591,14 +1592,6 @@ function getModeKey(
   if (slug === "custom") return "custom";
   if (slug === "ai") return queryTab === "videos" ? "ai:video" : "ai:image";
   return "video";
-}
-
-function quotePrice(price: Record<string, unknown>) {
-  if (typeof price.credits === "number" && Number.isFinite(price.credits))
-    return `${price.credits} credits`;
-  if (typeof price.amount === "number" && typeof price.currency === "string")
-    return `${price.currency} ${price.amount}`;
-  return "";
 }
 
 function apiMessage(error: unknown) {

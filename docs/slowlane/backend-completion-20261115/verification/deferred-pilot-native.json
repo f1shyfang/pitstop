@@ -1,0 +1,196 @@
+{
+  "scope": "Seven prior uncovered deferred FK behaviors plus two registered Publishing FKs; not certification of all constraint triggers",
+  "canonicalEntries": 19,
+  "identity": {
+    "directory": "/tmp/slowlane-runtime-20261115/native-data",
+    "version": "170012",
+    "database": "test_backend_connections_registered_20261115",
+    "role": "micha",
+    "address": "127.0.0.1",
+    "port": 55491,
+    "oid": "1025853"
+  },
+  "catalog": [
+    {
+      "conname": "billing_pilot_allocation_generations_current_effect_fk",
+      "condeferrable": true,
+      "condeferred": true
+    },
+    {
+      "conname": "billing_pilot_allocation_generations_storage_effect_fk",
+      "condeferrable": true,
+      "condeferred": true
+    },
+    {
+      "conname": "billing_pilot_generated_output_current_effect_fk",
+      "condeferrable": true,
+      "condeferred": true
+    },
+    {
+      "conname": "billing_pilot_resource_allocations_current_generation_fk",
+      "condeferrable": true,
+      "condeferred": true
+    },
+    {
+      "conname": "billing_pilot_usage_opening_snapshot_fk",
+      "condeferrable": true,
+      "condeferred": true
+    },
+    {
+      "conname": "intelligence_pilot_research_final_revision_fk",
+      "condeferrable": true,
+      "condeferred": true
+    },
+    {
+      "conname": "intelligence_pilot_research_reservation_fk",
+      "condeferrable": true,
+      "condeferred": true
+    },
+    {
+      "conname": "publishing_pilot_flow_result_fk",
+      "condeferrable": true,
+      "condeferred": true
+    },
+    {
+      "conname": "publishing_pilot_result_effect_fk",
+      "condeferrable": true,
+      "condeferred": true
+    }
+  ],
+  "receipts": [
+    {
+      "constraint": "intelligence_pilot_research_reservation_fk",
+      "behavior": "operation inserted before reservation; named immediate23503 in savepoint; real admission repairs and commits",
+      "code": "23503",
+      "repaired": true
+    },
+    {
+      "constraint": "intelligence_pilot_research_reservation_fk",
+      "behavior": "operation insert accepted; named immediate23503 aborts unrepaired transaction; no job/usage/ledger persists",
+      "code": "23503",
+      "repaired": false
+    },
+    {
+      "constraint": "intelligence_pilot_research_final_revision_fk",
+      "behavior": "operation final pointer precedes aggregate; named immediate23503; real finality/aggregate/settlement repairs and commits",
+      "code": "23503",
+      "repaired": true
+    },
+    {
+      "constraint": "intelligence_pilot_research_final_revision_fk",
+      "behavior": "temporary final pointer accepted; named immediate23503 aborts and preserves original held family",
+      "code": "23503",
+      "repaired": false
+    },
+    {
+      "constraint": "billing_pilot_usage_opening_snapshot_fk",
+      "behavior": "real grant writes five usage references before snapshots; targeted immediate23503; real collector/header/snapshots repair and commit",
+      "code": "23503",
+      "repaired": true
+    },
+    {
+      "constraint": "billing_pilot_usage_opening_snapshot_fk",
+      "behavior": "named immediate23503 at real collector entry aborts enrollment, grant and Identity operation",
+      "code": "23503",
+      "repaired": false
+    },
+    {
+      "constraint": "billing_pilot_resource_allocations_current_generation_fk",
+      "behavior": "real storage allocation precedes generation; named immediate23503; actual held generation/effect/projection commits",
+      "code": "23503",
+      "repaired": true
+    },
+    {
+      "constraint": "billing_pilot_resource_allocations_current_generation_fk",
+      "behavior": "real allocation insert accepted; named immediate23503 aborts before missing generation can commit",
+      "code": "23503",
+      "repaired": false
+    },
+    {
+      "constraint": "publishing_pilot_result_effect_fk",
+      "behavior": "immutable owner result precedes its fixed effect; named immediate23503; actual verify/apply creates effect and commits",
+      "code": "23503",
+      "repaired": true
+    },
+    {
+      "constraint": "publishing_pilot_result_effect_fk",
+      "behavior": "actual result insert accepted before target; named immediate23503 aborts result/audit and preserves pending original flow/hold",
+      "code": "23503",
+      "repaired": false
+    },
+    {
+      "constraint": "billing_pilot_allocation_generations_current_effect_fk",
+      "behavior": "missing effect rejected before pointer can become dangling",
+      "code": "23514",
+      "barrier": "billing_pilot_publishing_generation_guard",
+      "unchanged": true
+    },
+    {
+      "constraint": "billing_pilot_allocation_generations_current_effect_fk",
+      "behavior": "foreign actual effect rejected before pointer can change",
+      "code": "23514",
+      "barrier": "billing_pilot_publishing_generation_guard",
+      "unchanged": true
+    },
+    {
+      "constraint": "billing_pilot_allocation_generations_current_effect_fk",
+      "behavior": "real owner result/effect/request binding advances held generation to released; named FK validates and commit succeeds",
+      "legitimateTransition": true
+    },
+    {
+      "constraint": "publishing_pilot_flow_result_fk",
+      "behavior": "missing result rejected before terminal pointer can become dangling",
+      "code": "23514",
+      "barrier": "publishing_pilot_flow_guard",
+      "unchanged": true
+    },
+    {
+      "constraint": "publishing_pilot_flow_result_fk",
+      "behavior": "actual foreign flow result rejected before terminal pointer mutation",
+      "code": "23514",
+      "barrier": "publishing_pilot_flow_guard",
+      "unchanged": true
+    },
+    {
+      "constraint": "publishing_pilot_flow_result_fk",
+      "behavior": "real immutable result is written before terminal CAS; named FK validates and commits genuine closure",
+      "legitimateTransition": true
+    },
+    {
+      "constraint": "billing_pilot_allocation_generations_storage_effect_fk",
+      "behavior": "missing byte effect rejected by BEFORE guard",
+      "code": "23514",
+      "unchanged": true
+    },
+    {
+      "constraint": "billing_pilot_allocation_generations_storage_effect_fk",
+      "behavior": "mismatched actual byte effect rejected by BEFORE guard",
+      "code": "23514",
+      "unchanged": true
+    },
+    {
+      "constraint": "billing_pilot_allocation_generations_storage_effect_fk",
+      "behavior": "real Creative measured row -> storage capture effect -> guarded held-to-used pointer; named FK validates and commits",
+      "legitimateTransition": true
+    },
+    {
+      "constraint": "billing_pilot_generated_output_current_effect_fk",
+      "behavior": "missing terminal effect rejected by BEFORE guard",
+      "code": "23514",
+      "unchanged": true
+    },
+    {
+      "constraint": "billing_pilot_generated_output_current_effect_fk",
+      "behavior": "mismatched actual allocation effect rejected by BEFORE guard",
+      "code": "23514",
+      "unchanged": true
+    },
+    {
+      "constraint": "billing_pilot_generated_output_current_effect_fk",
+      "behavior": "real persisted Creative job admission inserted NULL/version0 then hold effect and guarded fixed pointer/version1; named FK validates",
+      "legitimateTransition": true
+    }
+  ],
+  "namespace": "research_foundation_9e64ec1ba0b6493d8f074cb903a70e47",
+  "cleaned": true
+}

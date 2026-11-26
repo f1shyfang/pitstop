@@ -41,6 +41,7 @@ import { createAppCreativeSql } from "./app-creative-sql";
 import { createBrandReferenceImageMaterializer } from "./brand-reference-image-materializer";
 import { createPostgresGenerationAccess } from "./generation-access";
 import { createGenerationBillingAdapter } from "./generation-billing-adapter";
+import { createGenerationFundingQuotePort } from "./generation-funding-quote";
 import { createGenerationTerminalRuntime } from "./generation-terminal-runtime";
 import { createConfiguredMediaProbe } from "./media/configured-media-probe";
 import {
@@ -64,6 +65,7 @@ import {
   OPENAI_BRAND_IMAGE_MODEL_VERSION,
 } from "./providers/openai-brand-image-reference";
 import { createOpenAIProviderFromEnv } from "./providers/openai-provider";
+import { createReplicateProviderFromEnv } from "./providers/replicate-provider";
 import { sharedCreativeIdentity } from "./shared-identity";
 
 export type CreativeRuntime = {
@@ -85,6 +87,10 @@ export function createCreativeRuntime(input: {
   capabilities: GenerationCapabilityPort;
   referenceImages?: GenerationReferenceImagePort;
   billing: GenerationBillingPort;
+  fundingQuotes?: Parameters<
+    typeof createGenerationService
+  >[0]["fundingQuotes"];
+  pilotActions?: Parameters<typeof createGenerationService>[0]["pilotActions"];
   outputAdmission?: GenerationOutputAdmissionPort;
   terminalSettlement?: GenerationTerminalSettlementPort;
   providerFor: (input: {
@@ -111,6 +117,8 @@ export function createCreativeRuntime(input: {
     capabilities: input.capabilities,
     referenceImages: input.referenceImages,
     billing: input.billing,
+    fundingQuotes: input.fundingQuotes,
+    pilotActions: input.pilotActions,
     outputMaterializer: input.materializer,
     outputAdmission: input.outputAdmission,
   });
@@ -178,6 +186,14 @@ export function getCreativeRuntime() {
   try {
     const sql = createAppCreativeSql();
     const openAI = createOpenAIProviderFromEnv();
+    const replicate = createReplicateProviderFromEnv();
+    const videoCapability = replicate.preflight({
+      operation: "video",
+      model: "replicate-video",
+      clientReference: "creative:capability-metadata",
+      prompt: "Validate configured capability metadata",
+      options: {},
+    });
     const privateStorage = (() => {
       try {
         return createR2PrivateMediaStorageFromEnv();
@@ -270,7 +286,19 @@ export function getCreativeRuntime() {
               capability.model === input.model &&
               capability.operation === operation,
           );
-      return supported && terminalConfigured ? openAI : null;
+      if (supported && terminalConfigured) return openAI;
+      const configuredVideo =
+        operation === "video" &&
+        input.model === "replicate-video" &&
+        videoCapability.ok &&
+        replicate
+          .capabilities()
+          .some(
+            (capability) =>
+              capability.operation === "video" &&
+              capability.model === "replicate-video",
+          );
+      return configuredVideo && terminalConfigured ? replicate : null;
     };
     activeRuntime = createCreativeRuntime({
       identity: sharedCreativeIdentity,
@@ -293,19 +321,40 @@ export function getCreativeRuntime() {
                 capability.operation === "image" &&
                 capability.model === OPENAI_BRAND_IMAGE_MODEL_KEY,
             );
+          const boundedVideo =
+            operation === "video" &&
+            input.model === "replicate-video" &&
+            input.formatKey === "ai" &&
+            input.modeKey === "ai:video";
+          const videoAvailable =
+            boundedVideo &&
+            videoCapability.ok &&
+            typeof videoCapability.modelVersion === "string" &&
+            replicate
+              .capabilities()
+              .some(
+                (capability) =>
+                  capability.operation === "video" &&
+                  capability.model === input.model,
+              );
           const enabled =
-            boundedImage && providerAvailable && terminalConfigured;
+            terminalConfigured &&
+            ((boundedImage && providerAvailable) || videoAvailable);
           return {
             enabled,
             version: boundedImage
               ? OPENAI_BRAND_IMAGE_MODEL_VERSION
-              : "unavailable",
+              : videoAvailable
+                ? videoCapability.modelVersion!
+                : "unavailable",
             ...(enabled
               ? {}
               : {
                   reason: boundedImage
                     ? "Image generation is not configured for this workspace."
-                    : "This generation format is unavailable.",
+                    : boundedVideo
+                      ? "Video generation is not configured for this workspace."
+                      : "This generation format is unavailable.",
                 }),
           };
         },
@@ -322,6 +371,21 @@ export function getCreativeRuntime() {
               label: "Brand reference image",
               operation: capability.operation,
             }));
+          if (videoCapability.ok)
+            models.push(
+              ...replicate
+                .capabilities()
+                .filter(
+                  (capability) =>
+                    capability.operation === "video" &&
+                    capability.model === "replicate-video",
+                )
+                .map((capability) => ({
+                  id: capability.model,
+                  label: "Configured video",
+                  operation: capability.operation,
+                })),
+            );
           return studioFormats.flatMap((format) => {
             const formatKey = format.slug.split("?")[0];
             const modeKeys =
@@ -338,7 +402,7 @@ export function getCreativeRuntime() {
               const available =
                 terminalConfigured &&
                 formatKey === "ai" &&
-                modeKey === "ai:image" &&
+                (modeKey === "ai:image" || modeKey === "ai:video") &&
                 supportedModels.length > 0;
               return {
                 formatKey,
@@ -350,7 +414,9 @@ export function getCreativeRuntime() {
                       reason:
                         formatKey === "ai" && modeKey === "ai:image"
                           ? "Image generation is not configured for this workspace."
-                          : "This generation format is unavailable.",
+                          : formatKey === "ai" && modeKey === "ai:video"
+                            ? "Video generation is not configured for this workspace."
+                            : "This generation format is unavailable.",
                     }),
                 models: supportedModels,
                 options: [],
@@ -360,6 +426,10 @@ export function getCreativeRuntime() {
         },
       },
       billing: createGenerationBillingAdapter(mediaBilling),
+      fundingQuotes: createGenerationFundingQuotePort(
+        createGenerationBillingAdapter(mediaBilling),
+      ),
+      pilotActions: terminalRuntime.pilotActions,
       outputAdmission: terminalRuntime.admission,
       terminalSettlement: terminalRuntime.settlement,
       referenceImages,

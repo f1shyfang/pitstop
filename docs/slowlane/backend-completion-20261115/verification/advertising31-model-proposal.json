@@ -1,0 +1,41 @@
+{
+  "scope": "complete native-derived unadopted Advertising31 typed proposal",
+  "status": "DRAFT_READY",
+  "formattedProposalSha256": "52cb8df6c2a9e02858b0b5255833c08406a4728fce2966017a806a144467ad21",
+  "ledgerSha256": "be1db1b223cfe28202842daa0f45f77a5f403576890a6afcd31db417c99636be",
+  "candidate31Sha256": "f1511c02eae2b95a309b0e2a17b4f9250fb66e8780b0effbbd9535ae18f889f4",
+  "mainBeforeSha256": "74283354f2d30a0b0093afb68840dcb36ed6eac9793c0b7a75ad860dca5a97d0",
+  "mainRemainsUnchanged": true,
+  "nativeCapture": {
+    "registeredPrefix": 22,
+    "unregisteredStages": [
+      30,
+      31
+    ],
+    "passed": 1,
+    "namespace": "research_foundation_1f5fd5bb973b463d9bb8d052983e5d7f",
+    "cleanup": "verified absent",
+    "log": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/advertising31-model-proposal/native-proposal.log",
+    "logSha256": "05d4e68236896a62171ec2a21d9acc8ff708c5e907ae4a528c6744f05e122fe4"
+  },
+  "checks": {
+    "newColumns": 97,
+    "addedExistingFields": 3,
+    "nativeTargetConstraints": 92,
+    "standaloneIndexes": 4,
+    "exactNativeChecks": 40,
+    "typeScriptOverlayDiagnostics": 0,
+    "unchangedOtherAdsTables": 13,
+    "preservedOldTargetColumnProperties": 41
+  },
+  "generator": {
+    "file": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/advertising31-model-proposal/proposal.test.ts",
+    "sha256": "1aa637fe6c47b3a2dd86148af369f9a1ef47407dc988c42284fef41907f0fe8c",
+    "usesExisting": [
+      "readNativeCallbackMetadata(namespace)",
+      "nativeParityCallback",
+      "applyParitySourceEdits"
+    ]
+  },
+  "nativeDDLHeldAfterCapture": true
+}

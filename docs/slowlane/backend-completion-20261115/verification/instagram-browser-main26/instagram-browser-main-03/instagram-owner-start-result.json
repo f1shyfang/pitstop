@@ -1,0 +1,9 @@
+{
+  "status": 409,
+  "flowId": null,
+  "error": {
+    "code": "CONFLICT",
+    "message": "An uncommitted connection preparation cannot leave its transaction scope.",
+    "requestId": "13341c6c-b41b-4bfe-86c6-bdc4578c4566"
+  }
+}

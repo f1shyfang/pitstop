@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { describe, expect, it, vi } from "vitest";
 import type { AppTx } from "@/lib/db";
 import type { ServiceWorkspaceContext } from "@/lib/jobs/service";
+import { applyAdvertisingFixtureColumns } from "@/test/advertising-fixture-columns";
 import { createPerformanceConnectionLookup } from "../application/performance-lookup";
 import * as schema from "./schema";
 import { advertisingAccounts, advertisingConnections } from "./schema";
@@ -20,6 +21,7 @@ describe("Advertising Performance connection lookup", () => {
         "utf8",
       );
       await client.exec(migration);
+      await applyAdvertisingFixtureColumns(client);
       const db = drizzle({ client, schema });
       const [connection] = await db
         .insert(advertisingConnections)
@@ -96,6 +98,7 @@ describe("Advertising Performance connection lookup", () => {
         "utf8",
       );
       await client.exec(migration);
+      await applyAdvertisingFixtureColumns(client);
       const db = drizzle({ client, schema });
       const read = vi.fn();
       const lookup = createPerformanceConnectionLookup({ read });

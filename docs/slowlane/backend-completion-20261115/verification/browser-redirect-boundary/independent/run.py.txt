@@ -1,0 +1,14 @@
+from pathlib import Path
+import hashlib,json,subprocess,os,time
+base=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116');repo=Path('/home/micha/dev/fastlane-backend-acceptance-20261115');out=Path(__file__).parent;probe=base/'evidence/browser-producer-modernization/redirect-control-v2.mjs';shared=probe.with_name('redirect-control-v2-result.json');sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+paths=[repo/'.cursor/skills/verify-slowlane/scripts/fixture-r2-browser.mjs',repo/'.cursor/skills/verify-slowlane/scripts/authenticated.mjs',probe,base/'browser-tools/node_modules/@playwright/test/package.json',Path('/home/micha/.cache/ms-playwright/chromium-1254/chrome-linux64/chrome')];before={str(p):sha(p) for p in paths};(out/'source-before.json').write_text(json.dumps(before,indent=2)+'\n');old=shared.read_bytes() if shared.exists() else None;metadata=shared.stat() if shared.exists() else None
+if old is not None:(out/'prior-root-result-byte-exact.json').write_bytes(old)
+cmd=['flock','-w','60',str(base/'native.lock'),str(base/'node_modules/node/bin/node'),str(probe)];start=time.time();exitcode=None
+try:
+ with(out/'local-redirect.log').open('w') as f:r=subprocess.run(cmd,cwd=repo/'apps/web',stdout=f,stderr=subprocess.STDOUT)
+ exitcode=r.returncode
+ if shared.exists():(out/'independent-local-result.json').write_bytes(shared.read_bytes())
+finally:
+ if old is not None:
+  shared.write_bytes(old);os.chmod(shared,metadata.st_mode);os.utime(shared,ns=(metadata.st_atime_ns,metadata.st_mtime_ns))
+ after={str(p):sha(p) for p in paths};(out/'source-after.json').write_text(json.dumps(after,indent=2)+'\n');result={'exitCode':exitcode,'seconds':time.time()-start,'sourceBeforeAfterExact':before==after,'sourceCount':len(paths),'probeSourceSha256':sha(probe),'command':cmd,'priorRootResultPreservedByteExact':old is not None and shared.read_bytes()==old,'outputQualification':'Original v2 source executed unchanged. It has a fixed finally-output filename; prior root bytes were backed up, independent result copied separately, then original bytes/mode/mtime restored. No shared prior evidence discarded.','dbOrClerkCalls':False};(out/'run.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result))

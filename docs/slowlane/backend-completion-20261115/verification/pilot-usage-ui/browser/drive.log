@@ -1,0 +1,6 @@
+[dotenv@17.2.2] injecting env (0) from .env.local,.env -- tip: 🔐 prevent building .env in docker: https://dotenvx.com/prebuild
+PASS auth-bootstrap
+PASS workspace-create-rename
+PASS workspace-selection-both-entries
+PASS workspace-producer-baseline
+PASS pilot-usage

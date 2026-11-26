@@ -1,0 +1,55 @@
+{
+  "status": "PARTIAL_EXTERNAL_COMPONENT_CHECKPOINT_NOT_ADOPTION_OR_WHOLE_V3_APPROVAL",
+  "createdAt": "2026-11-16T14:06:54.477127+00:00",
+  "sourceFiles": 49,
+  "productionFiles": 23,
+  "candidateTables": 4,
+  "sourceManifestSha256": "05af6ea0b79232e32254fe3626f40332fcfc1fc737a8a75a1f6ae5672a49f336",
+  "mainEditsByAuthor": false,
+  "productionDeltaFromV3": [
+    "Private known capacity-denied result only after actual no-media/no-reservation insufficient-capacity admission proof; samekey permanentlyfails/newexplicitkey required",
+    "Safe capacity and stale-newkey approval fields distinguish definite fresh-action from unknown replay",
+    "Current original credential fingerprint and actual reviewed-use/app/version fence perchunk",
+    "Request-owned fullbuffer copied before hash/postbodyawait; oneactualSDKfullGET perrequest, copied demand-driven chunks, authority before/aftereachchunk"
+  ],
+  "results": {
+    "portable": {
+      "passed": 10,
+      "skipped": 0,
+      "log": "evidence/portable-cache-current.log"
+    },
+    "types": {
+      "diagnostics": 0,
+      "externalFiles": 79,
+      "log": "evidence/types-unknown-control-first.log"
+    },
+    "biome": {
+      "files": 23,
+      "errors": 0,
+      "warnings": 35,
+      "write": false,
+      "log": "evidence/biome-cache-current-readonly.log"
+    },
+    "genuineCapacityRecovery": {
+      "passed": 1,
+      "log": "evidence/generated-parent-known-denial-genuine-recovery.log",
+      "scope": "Real finite original storage admissions, noHTTP/quota/output on deniedcopy, immutable replay; actual malformed upload/SDKdelete+purpose MediaRecoveryRunner releasesoriginalheld; explicitnewkey createsNEWcopy+approval; no used reset."
+    },
+    "cacheLossNative": {
+      "passed": 3,
+      "seconds": 56.84,
+      "componentReceipt": "../../private-fetch-cache-probes/successful-v2/receipt.json",
+      "receiptSha256": "48177fce84d82d0f0071a440fba5572f781307c6ef611cb97e9d49f08d863c70",
+      "artifactManifestSha256": "49661fc06b4649b081abd3dd79b3ff7289206ae593e5dcd5b1c7a102a3c12e74",
+      "scope": "Actual default originalinitCOMMIT URL afterlaterprobe/fence; actualgrant/credential/approval loss beforesecondDBchunk; onefullGET perrequest and copiedbytes surviveclose. Exact266source/11SQL/23production before-after unchanged."
+    }
+  },
+  "qualification": [
+    "Native currentgenerated-parent test adds typechecked but NOT YET EXECUTED lost-multipart-begin-ACK control and latest capacity/approval field assertions; earlier genuine capacity log predates those test-only extensions/safe fields. Do not relabel as currentfullnativegreen.",
+    "Earlier failed1KiB-fullconsumption/sharednamespace driver remains immutable separately; production25s/8MiB unchanged. Actual selected competing job notlogged, no exactcause claim.",
+    "Original physicalcopy/budget native3 earliercomponentproof retained in priorcheckpoints; counts overlap, not additive newjourneys.",
+    "Canonical25+explicit unregistered Creative4/Publishing8 candidates only; no main/canonicaladoption/liveGraph/R2/paidSandbox.",
+    "Generated parent uses real GenerationService/Runner with controlled existinglegacycredit prerequisites; freePilot50/10 action binding remains separate queuedunit.",
+    "Current fullV3 worker/fairness/terminalretention/publicsettlement successors require author/integratedreview; own componentpass not whole SOURCE approval."
+  ]
+}

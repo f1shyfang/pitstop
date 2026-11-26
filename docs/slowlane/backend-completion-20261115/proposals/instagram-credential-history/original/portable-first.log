@@ -1,0 +1,418 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ × ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > retains the actual User exchange separately from the Page token and copies only actual grants/tasks/subjects 22ms
+   → expected { accessToken: 'page-token', …(3) } to match object { instagramFacebookLogin: { …(7) } }
+(4 matching properties omitted from actual)
+ × ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > rejects supplied Page credentials instead of relabelling them as a User exchange 3ms
+   → promise resolved "[ { …(5) } ]" instead of rejecting
+ × ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > rejects a cloned or changed exchange object before discovery HTTP 1ms
+   → promise resolved "[ { …(5) } ]" instead of rejecting
+ × ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > rejects META_APP_ID changes during actual discovery 1ms
+   → promise resolved "[ { …(5) } ]" instead of rejecting
+ × ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > rejects META_GRAPH_VERSION changes during actual discovery 1ms
+   → promise resolved "[ { …(5) } ]" instead of rejecting
+ × ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > does not invent missing/malformed Page evidence {} 1ms
+   → promise resolved "[ { …(5) } ]" instead of rejecting
+ × ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > does not invent missing/malformed Page evidence {} 1ms
+   → promise resolved "[ { …(5) } ]" instead of rejecting
+ × ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > does not invent missing/malformed Page evidence {"id":"wrong-page-id"} 1ms
+   → promise resolved "[ { …(5) } ]" instead of rejecting
+ × ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > does not invent missing/malformed Page evidence {"tasks":["CREATE_CONTENT","CREATE_CONTENT"]} 1ms
+   → promise resolved "[ { …(5) } ]" instead of rejecting
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > does not expand existing requested scopes or infer a declined content grant 1ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > opens and rotates the unversioned Page payload without fabricating a User variant 4ms
+ × ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > encrypts the new variant with the original AAD and leaves generic read accessToken as Page 1ms
+   → Credential payload is invalid or exceeds its bounds.
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > rejects unknown variants and invalid inner fields {"protocol":"instagram_facebook_login_v2"} 1ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > rejects unknown variants and invalid inner fields {"userAccessToken":"user\r\nheader"} 0ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > rejects unknown variants and invalid inner fields {"unexpected":"claim"} 0ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > rejects unknown variants and invalid inner fields {"pageTasks":["CREATE_CONTENT","CREATE_CONTENT"]} 0ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > retains BM uncertainty unless actual preexisting ads permission is present and never guesses tasks 1ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 10 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > retains the actual User exchange separately from the Page token and copies only actual grants/tasks/subjects
+AssertionError: expected { accessToken: 'page-token', …(3) } to match object { instagramFacebookLogin: { …(7) } }
+(4 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "instagramFacebookLogin": {
+-     "appId": "123456",
+-     "graphVersion": "v27.0",
+-     "pageId": "123456789",
+-     "pageTasks": [
+-       "ANALYZE",
+-       "CREATE_CONTENT",
++   "accessToken": "page-token",
++   "expiresAt": "2026-11-16T06:05:32.979Z",
++   "refreshToken": null,
++   "scopes": [
++     "instagram_basic",
++     "instagram_content_publish",
++     "pages_show_list",
++     "pages_read_engagement",
++     "ads_read",
+    ],
+-     "professionalAccountId": "17840000000000001",
+-     "protocol": "instagram_facebook_login_v1",
+-     "userAccessToken": "actual-user-token",
+-   },
+  }
+
+ ❯ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts:32:34
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/10]⎯
+
+ FAIL  ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > rejects supplied Page credentials instead of relabelling them as a User exchange
+AssertionError: promise resolved "[ { …(5) } ]" instead of rejecting
+
+- Expected:
+Error {
+  "message": "rejected promise",
+}
+
++ Received:
+[
+  {
+    "capabilities": {
+      "instagram_reels": true,
+    },
+    "credential": {
+      "accessToken": "page-token",
+      "expiresAt": "2026-11-16T06:05:32.988Z",
+      "refreshToken": null,
+      "scopes": [
+        "instagram_basic",
+        "instagram_content_publish",
+        "pages_show_list",
+        "pages_read_engagement",
+        "ads_read",
+      ],
+    },
+    "displayName": "Actual selected Page",
+    "handle": "owned",
+    "providerSubject": "17840000000000001",
+  },
+]
+
+ ❯ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts:40:47
+     38|   it("rejects supplied Page credentials instead of relabelling them as…
+     39|     const c=controlled(),p=createProviderOAuthProtocol("instagram",c.t…
+     40|     await expect(p.discoverAccounts(legacy())).rejects.toThrow(/origin…
+       |                                               ^
+     41|     expect(c.calls).toHaveLength(0);
+     42|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/10]⎯
+
+ FAIL  ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > rejects a cloned or changed exchange object before discovery HTTP
+AssertionError: promise resolved "[ { …(5) } ]" instead of rejecting
+
+- Expected:
+Error {
+  "message": "rejected promise",
+}
+
++ Received:
+[
+  {
+    "capabilities": {
+      "instagram_reels": true,
+    },
+    "credential": {
+      "accessToken": "page-token",
+      "expiresAt": "2026-11-16T06:05:32.991Z",
+      "refreshToken": null,
+      "scopes": [
+        "instagram_basic",
+        "instagram_content_publish",
+        "pages_show_list",
+        "pages_read_engagement",
+        "ads_read",
+      ],
+    },
+    "displayName": "Actual selected Page",
+    "handle": "owned",
+    "providerSubject": "17840000000000001",
+  },
+]
+
+ ❯ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts:45:45
+     43|   it("rejects a cloned or changed exchange object before discovery HTT…
+     44|     const c=controlled(),p=createProviderOAuthProtocol("instagram",c.t…
+     45|     await expect(p.discoverAccounts({...v})).rejects.toThrow(/original…
+       |                                             ^
+     46|     v.accessToken="replacement-page-token";
+     47|     await expect(p.discoverAccounts(v)).rejects.toThrow(/original Face…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/10]⎯
+
+ FAIL  ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > rejects META_APP_ID changes during actual discovery
+AssertionError: promise resolved "[ { …(5) } ]" instead of rejecting
+
+- Expected:
+Error {
+  "message": "rejected promise",
+}
+
++ Received:
+[
+  {
+    "capabilities": {
+      "instagram_reels": true,
+    },
+    "credential": {
+      "accessToken": "page-token",
+      "expiresAt": "2026-11-16T06:05:32.992Z",
+      "refreshToken": null,
+      "scopes": [
+        "instagram_basic",
+        "instagram_content_publish",
+        "pages_show_list",
+        "pages_read_engagement",
+        "ads_read",
+      ],
+    },
+    "displayName": "Actual selected Page",
+    "handle": "owned",
+    "providerSubject": "17840000000000001",
+  },
+]
+
+ ❯ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts:52:40
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/10]⎯
+
+ FAIL  ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > rejects META_GRAPH_VERSION changes during actual discovery
+AssertionError: promise resolved "[ { …(5) } ]" instead of rejecting
+
+- Expected:
+Error {
+  "message": "rejected promise",
+}
+
++ Received:
+[
+  {
+    "capabilities": {
+      "instagram_reels": true,
+    },
+    "credential": {
+      "accessToken": "page-token",
+      "expiresAt": "2026-11-16T06:05:32.993Z",
+      "refreshToken": null,
+      "scopes": [
+        "instagram_basic",
+        "instagram_content_publish",
+        "pages_show_list",
+        "pages_read_engagement",
+        "ads_read",
+      ],
+    },
+    "displayName": "Actual selected Page",
+    "handle": "owned",
+    "providerSubject": "17840000000000001",
+  },
+]
+
+ ❯ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts:52:40
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/10]⎯
+
+ FAIL  ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > does not invent missing/malformed Page evidence {}
+AssertionError: promise resolved "[ { …(5) } ]" instead of rejecting
+
+- Expected:
+Error {
+  "message": "rejected promise",
+}
+
++ Received:
+[
+  {
+    "capabilities": {
+      "instagram_reels": true,
+    },
+    "credential": {
+      "accessToken": "page-token",
+      "expiresAt": "2026-11-16T06:05:32.994Z",
+      "refreshToken": null,
+      "scopes": [
+        "instagram_basic",
+        "instagram_content_publish",
+        "pages_show_list",
+        "pages_read_engagement",
+        "ads_read",
+      ],
+    },
+    "displayName": "Actual selected Page",
+    "handle": "owned",
+    "providerSubject": "17840000000000001",
+  },
+]
+
+ ❯ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts:56:40
+     54|   it.each([{id:undefined},{tasks:undefined},{id:"wrong-page-id"},{task…
+     55|     const c=controlled({page}),p=createProviderOAuthProtocol("instagra…
+     56|     await expect(p.discoverAccounts(v)).rejects.toThrow();
+       |                                        ^
+     57|   });
+     58|   it("does not expand existing requested scopes or infer a declined co…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/10]⎯
+
+ FAIL  ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > does not invent missing/malformed Page evidence {}
+AssertionError: promise resolved "[ { …(5) } ]" instead of rejecting
+
+- Expected:
+Error {
+  "message": "rejected promise",
+}
+
++ Received:
+[
+  {
+    "capabilities": {
+      "instagram_reels": true,
+    },
+    "credential": {
+      "accessToken": "page-token",
+      "expiresAt": "2026-11-16T06:05:32.995Z",
+      "refreshToken": null,
+      "scopes": [
+        "instagram_basic",
+        "instagram_content_publish",
+        "pages_show_list",
+        "pages_read_engagement",
+        "ads_read",
+      ],
+    },
+    "displayName": "Actual selected Page",
+    "handle": "owned",
+    "providerSubject": "17840000000000001",
+  },
+]
+
+ ❯ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts:56:40
+     54|   it.each([{id:undefined},{tasks:undefined},{id:"wrong-page-id"},{task…
+     55|     const c=controlled({page}),p=createProviderOAuthProtocol("instagra…
+     56|     await expect(p.discoverAccounts(v)).rejects.toThrow();
+       |                                        ^
+     57|   });
+     58|   it("does not expand existing requested scopes or infer a declined co…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/10]⎯
+
+ FAIL  ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > does not invent missing/malformed Page evidence {"id":"wrong-page-id"}
+AssertionError: promise resolved "[ { …(5) } ]" instead of rejecting
+
+- Expected:
+Error {
+  "message": "rejected promise",
+}
+
++ Received:
+[
+  {
+    "capabilities": {
+      "instagram_reels": true,
+    },
+    "credential": {
+      "accessToken": "page-token",
+      "expiresAt": "2026-11-16T06:05:32.996Z",
+      "refreshToken": null,
+      "scopes": [
+        "instagram_basic",
+        "instagram_content_publish",
+        "pages_show_list",
+        "pages_read_engagement",
+        "ads_read",
+      ],
+    },
+    "displayName": "Actual selected Page",
+    "handle": "owned",
+    "providerSubject": "17840000000000001",
+  },
+]
+
+ ❯ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts:56:40
+     54|   it.each([{id:undefined},{tasks:undefined},{id:"wrong-page-id"},{task…
+     55|     const c=controlled({page}),p=createProviderOAuthProtocol("instagra…
+     56|     await expect(p.discoverAccounts(v)).rejects.toThrow();
+       |                                        ^
+     57|   });
+     58|   it("does not expand existing requested scopes or infer a declined co…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/10]⎯
+
+ FAIL  ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > does not invent missing/malformed Page evidence {"tasks":["CREATE_CONTENT","CREATE_CONTENT"]}
+AssertionError: promise resolved "[ { …(5) } ]" instead of rejecting
+
+- Expected:
+Error {
+  "message": "rejected promise",
+}
+
++ Received:
+[
+  {
+    "capabilities": {
+      "instagram_reels": true,
+    },
+    "credential": {
+      "accessToken": "page-token",
+      "expiresAt": "2026-11-16T06:05:32.997Z",
+      "refreshToken": null,
+      "scopes": [
+        "instagram_basic",
+        "instagram_content_publish",
+        "pages_show_list",
+        "pages_read_engagement",
+        "ads_read",
+      ],
+    },
+    "displayName": "Actual selected Page",
+    "handle": "owned",
+    "providerSubject": "17840000000000001",
+  },
+]
+
+ ❯ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts:56:40
+     54|   it.each([{id:undefined},{tasks:undefined},{id:"wrong-page-id"},{task…
+     55|     const c=controlled({page}),p=createProviderOAuthProtocol("instagra…
+     56|     await expect(p.discoverAccounts(v)).rejects.toThrow();
+       |                                        ^
+     57|   });
+     58|   it("does not expand existing requested scopes or infer a declined co…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/10]⎯
+
+ FAIL  ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > encrypts the new variant with the original AAD and leaves generic read accessToken as Page
+CredentialVaultError: Credential payload is invalid or exceeds its bounds.
+ ❯ validatePayload src/modules/publishing/infrastructure/secrets.ts:136:13
+    134|     const result = credentialPayloadSchema.safeParse(payload);
+    135|     if (!result.success)
+    136|       throw new CredentialVaultError(
+       |             ^
+    137|         "CREDENTIAL_INVALID",
+    138|         "Credential payload is invalid or exceeds its bounds.",
+ ❯ Object.seal src/modules/publishing/infrastructure/secrets.ts:170:28
+ ❯ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts:74:116
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { code: 'CREDENTIAL_INVALID' }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/10]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  10 failed | 7 passed (17)
+   Start at  16:05:32
+   Duration  940ms (transform 286ms, setup 0ms, import 777ms, tests 41ms, environment 0ms)
+

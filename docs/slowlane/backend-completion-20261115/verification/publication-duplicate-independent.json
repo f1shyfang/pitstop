@@ -1,0 +1,89 @@
+{
+  "scope": "Independent source review of scoped duplicate-risk acknowledgement and earlyYouTube payload validation; no wholeP07/allprovider claim.",
+  "sourceAfterMatchesFrozenManifest": true,
+  "sourceManifestSha256": "1e58ae7200cba352fb2c6ecd454fc1f1694fb4760857ecdda7e6839a078e0c8b",
+  "source": [
+    {
+      "path": "apps/web/src/modules/publishing/application/pilot-publication-risk-contract.ts",
+      "sha256": "47c07a70794583f56c8571500e6bea1c9150822ba644851f36030c49d68d9771"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/pilot-publication-duplicate-risk.ts",
+      "sha256": "67ba2a577dde516f23657cb015b062f6d04766efd2a1cdaa09f42126ecc386a1"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/domain/errors.ts",
+      "sha256": "3f5ca72fe9b18c39740f6c9c18e41757959b54891b2d0ffd35753b6b64b11b3f"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/presentation/errors.ts",
+      "sha256": "d284d66db62b631191a3a20264f1abfa1a0d13f80282d61e9498a001edc41a64"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/scheduling-contracts.ts",
+      "sha256": "d24e92c902d5ed8a1020d5d2a59e716b358985e318108de49babc52f728d70ec"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/presentation/scheduling-handlers.ts",
+      "sha256": "8e4e14427607573b2d41025139e8a8620c6c82b291aa13be577990703f0a2414"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/application/scheduling.ts",
+      "sha256": "a2923ccff72e94c7b53fffc0bbcac033d9f22eb8c326160d8063b7a36aaf7284"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/scheduling-composition.ts",
+      "sha256": "6cbc91f31a0f671ebbf29d32f50dcf3910bf88cfb208f5b15306604033710376"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/providers/youtube-publication.ts",
+      "sha256": "f3eafce4f65d2197fd70ccb8982d19be21de27ec32a70efb16f641cc43566fe2"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/providers/youtube-publication.test.ts",
+      "sha256": "77e2a9094ed3ff6983082b35eded8753c8bf4c8787b6cf8392b3fb6fb56cecbf"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/client/schedule-placement.tsx",
+      "sha256": "4d7f7a37f1dce5ea03d44c0aa8839eec90c7bdf06109bd9cbfc894c310ff9c23"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/client/schedule-placement.test.tsx",
+      "sha256": "7c1d2ddbdbd5eb8b7ddba154d9a4c0f39fa9afe4ed6e43f68413eabf990a4d2c"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/pilot-publication.postgres.integration.test.ts",
+      "sha256": "41e4a8cb08fd16e4aa03efaa6b380d65bbcbfd66ffed3430601b7e122b975989"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/component-publication-tables.test-fixture.ts",
+      "sha256": "d8c56935b7ebd8b31e57bc0cae7baceb189f3f94945b500da7674831130ac94d"
+    }
+  ],
+  "native": {
+    "canonicalRegisteredPrefix": 22,
+    "passed": 2,
+    "intentionallyFiltered": 15,
+    "logSha256": "6f9925a43f6256129fc449f58dc4213859c2f8e1d3adcb2974b3e055a56c7008"
+  },
+  "portable": {
+    "passed": 15,
+    "files": 2,
+    "logSha256": "b76dfa3349651cf930b63eaa1085ae74bcce98847b97f6eb8a61ed2ac05790dd"
+  },
+  "authorCorroboration": {
+    "nativePassed": 17,
+    "portablePassed": 277,
+    "qualification": "Separate fullauthorrun; not counted as rootindependent17."
+  },
+  "findings": [],
+  "review": "pass",
+  "preserved": [
+    "Server-owned reservedmetadata rejectedfromclient and neverforwardedtoprovider.",
+    "Actualsameworkspace/video/account uncertainoperationinventory hashedwithoriginalversions; workspace authority serialized.",
+    "Confirm rechecks exactriskset before newhold; changedfacts requirefreshreview/ack.",
+    "Explicit unchecked UIack boundtoworkspace/media/account/mode; no autoriskack.",
+    "Caption/title/description/disclosures/options verified beforepersistedreview orhold.",
+    "OriginalSQL29 and typedmodel unchanged bythisunit."
+  ]
+}

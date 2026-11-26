@@ -1,0 +1,28 @@
+-- External additive declarations only; prior canonical SQL bytes are untouched.
+ALTER TABLE publishing_placement_snapshots ADD COLUMN instagram_review_id uuid;
+--> statement-breakpoint
+ALTER TABLE publishing_placement_snapshots ADD CONSTRAINT publishing_snapshot_instagram_review_fk FOREIGN KEY(workspace_id,instagram_review_id) REFERENCES publishing_instagram_review_receipts(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_placement_snapshots ADD CONSTRAINT publishing_snapshot_instagram_kind_ck CHECK ((mode='instagram_reels' OR instagram_review_id IS NULL) IS TRUE);
+--> statement-breakpoint
+CREATE UNIQUE INDEX publishing_snapshot_instagram_review_uq ON publishing_placement_snapshots(workspace_id,instagram_review_id) WHERE instagram_review_id IS NOT NULL;
+--> statement-breakpoint
+ALTER TABLE publishing_pilot_post_operations ADD COLUMN instagram_review_id uuid, ADD COLUMN instagram_container_outcome_id uuid, ADD COLUMN instagram_media_outcome_id uuid;
+--> statement-breakpoint
+ALTER TABLE publishing_pilot_post_operations ADD CONSTRAINT publishing_post_instagram_review_fk FOREIGN KEY(workspace_id,instagram_review_id) REFERENCES publishing_instagram_review_receipts(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_pilot_post_operations ADD CONSTRAINT publishing_post_instagram_container_fk FOREIGN KEY(workspace_id,instagram_container_outcome_id) REFERENCES publishing_pilot_post_outcomes(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_pilot_post_operations ADD CONSTRAINT publishing_post_instagram_media_fk FOREIGN KEY(workspace_id,instagram_media_outcome_id) REFERENCES publishing_pilot_post_outcomes(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_pilot_post_operations ADD CONSTRAINT publishing_post_instagram_columns_ck CHECK (((protocol='pilot_publishing_post_v3' AND instagram_review_id IS NOT NULL) OR (protocol<>'pilot_publishing_post_v3' AND instagram_review_id IS NULL AND instagram_container_outcome_id IS NULL AND instagram_media_outcome_id IS NULL)) IS TRUE);
+--> statement-breakpoint
+ALTER TABLE publishing_pilot_post_phases ADD COLUMN observed_account_revision bigint, ADD COLUMN observed_account_source_version text, ADD COLUMN observed_credential_revision bigint, ADD COLUMN observed_credential_fingerprint text, ADD COLUMN instagram_intent_stage text;
+--> statement-breakpoint
+ALTER TABLE publishing_pilot_post_phases ADD CONSTRAINT publishing_post_instagram_observation_ck CHECK (((protocol<>'pilot_publishing_post_v3' AND observed_account_revision IS NULL AND observed_account_source_version IS NULL AND observed_credential_revision IS NULL AND observed_credential_fingerprint IS NULL AND instagram_intent_stage IS NULL) OR (protocol='pilot_publishing_post_v3' AND ((kind='recover' AND observed_account_revision IS NULL AND observed_account_source_version IS NULL AND observed_credential_revision IS NULL AND observed_credential_fingerprint IS NULL) OR (kind<>'recover' AND observed_account_revision BETWEEN 1 AND 9000000000000000 AND octet_length(observed_account_source_version) BETWEEN 1 AND 120 AND observed_credential_revision BETWEEN 1 AND 9000000000000000 AND observed_credential_fingerprint ~ '^[a-f0-9]{64}$')) AND ((kind='preflight' AND instagram_intent_stage IN ('before_initialize','before_publish')) OR (kind<>'preflight' AND instagram_intent_stage IS NULL)))) IS TRUE);
+--> statement-breakpoint
+ALTER TABLE publishing_pilot_post_outcomes ADD COLUMN instagram_public_receipt_id uuid;
+--> statement-breakpoint
+ALTER TABLE publishing_pilot_post_outcomes ADD CONSTRAINT publishing_post_instagram_public_fk FOREIGN KEY(workspace_id,instagram_public_receipt_id) REFERENCES publishing_instagram_public_receipts(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_pilot_post_outcomes ADD CONSTRAINT publishing_post_instagram_public_kind_ck CHECK ((((protocol='pilot_publishing_post_v3' AND kind='public' AND instagram_public_receipt_id IS NOT NULL) OR ((protocol<>'pilot_publishing_post_v3' OR kind<>'public') AND instagram_public_receipt_id IS NULL))) IS TRUE);

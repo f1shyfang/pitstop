@@ -1,0 +1,30 @@
+{
+  "scope": "Scoped UI follow-up v3: pending preparation and malformed response handling; rendered20 tests/2 files",
+  "files": {
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-copy-review.tsx": "650622af908cab157c910948270fc2894f41108d78a50ebd6599a3dab6062871",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-copy-review.test.tsx": "97b327d12e6e407efef8fb277a23a23883e971dc408549132d5fd338fe8e13e9",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/schedule-placement.tsx": "cbb9b9c2b442e999efb4aa94d85a1120631bfc90b093d665c611c6e9542bceeb",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-schedule.test.tsx": "76d23a717ef8101769ae073498ae7c932d80580f27e53dd82d2735d8c35442bd"
+  },
+  "rawLog": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-implementation/copy-pending-malformed-ui.log",
+  "rawLogSha256": "368db37b54079bc4caa020917f0debaf45328907199f3f692efd31bbe02183af",
+  "controls": [
+    "closed capacity response explicit fresh action only",
+    "ambiguous preparation original key",
+    "unknown/mismatched approval exact original body and key",
+    "definite stale annotation explicit fresh preview/key/consent",
+    "same-scope unmount+reopen old response quarantine and original request replay",
+    "actual SchedulePlacement modal close/reopen leaves selected source unchanged until current explicit approval",
+    "Instagram campaign label required",
+    "A-B-A scope/identity transition epoch invalidates pending callbacks",
+    "busy/consent scoped to transition epoch; explicit original-key retry remains usable",
+    "Exact pending preparation DTO yields plain retry-original guidance with no approval or fresh key",
+    "Malformed preparation/preview/approval DTOs yield plain unverified-response guidance, not Zod JSON",
+    "Malformed or unknown approval retains exact captured original body/key"
+  ],
+  "limits": [
+    "External overlay only",
+    "current server fields supplied by Creative peer; actual API native proof separate",
+    "no new default provider readiness or credential authority"
+  ]
+}

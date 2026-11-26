@@ -1,0 +1,17 @@
+{
+  "scope": "Genuine pre-concurrency seed failure; no isolation-boundary result",
+  "cause": {
+    "code": "23514",
+    "message": "Instagram resolution original committed intent differs",
+    "seedIndex": 7,
+    "conditionWithinCombinedGuard": "not yet identified; safe diagnostic booleans added for next run without changing acceptance"
+  },
+  "cleanup": {
+    "namespace": "research_foundation_74d997d80e614b16b7b3375dad88968d",
+    "actualFixtureLogReportsAbsent": true
+  },
+  "progressDiagnosticCorrection": "seconds field accidentally contained elapsed milliseconds; no clock-regression inference",
+  "rawLogSha256": "876ea39ba101cd31443c3596f3785dfad54a81eb69a4a9dc69cbf0db7b5e4ead",
+  "rawResultSha256": "c8ab65aa9b7dbc9efa8664316c9ba9dff4efdfa0145ddfd352c5c9d8cb84db6d",
+  "pinsUnchanged": true
+}

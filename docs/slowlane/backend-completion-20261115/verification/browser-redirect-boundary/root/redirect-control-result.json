@@ -1,0 +1,10 @@
+{
+  "diagnosticOnly": true,
+  "notApplicationOrClerkProof": true,
+  "checks": [
+    "Actual loopback302 followed to raw CDP owned R2 byte fulfillment and decoded320x568",
+    "Actual native browser keyboardplayback advances",
+    "CDP rejects unowned storage path",
+    "Absent CDP interception fails locally at host resolver without proxy"
+  ]
+}

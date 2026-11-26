@@ -1,0 +1,39 @@
+{
+  "before": {
+    "workspace": {
+      "language": "English",
+      "notificationEmailEnabled": true,
+      "failedPosts": true,
+      "disclosureReview": true,
+      "version": 1
+    },
+    "member": {
+      "readyToReview": true,
+      "dailyDigest": true,
+      "urgentDecisions": true,
+      "unfinishedWork": false,
+      "usageCap": false,
+      "socialAccounts": true,
+      "version": 1
+    }
+  },
+  "after": {
+    "workspace": {
+      "language": "Spanish",
+      "notificationEmailEnabled": true,
+      "failedPosts": true,
+      "disclosureReview": true,
+      "version": 2
+    },
+    "member": {
+      "readyToReview": true,
+      "dailyDigest": true,
+      "urgentDecisions": true,
+      "unfinishedWork": false,
+      "usageCap": false,
+      "socialAccounts": true,
+      "version": 1
+    }
+  },
+  "downstreamContent": "not exercised in this UI journey"
+}

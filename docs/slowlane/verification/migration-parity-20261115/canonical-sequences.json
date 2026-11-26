@@ -1,0 +1,14 @@
+[
+  {
+    "name": "creative_generation_receipts_receipt_sequence_seq",
+    "data_type": "bigint",
+    "start_value": "1",
+    "min_value": "1",
+    "max_value": "9223372036854775807",
+    "increment_by": "1",
+    "cycle": false,
+    "cache_size": "1",
+    "owned_table": "creative_generation_receipts",
+    "owned_column": "receipt_sequence"
+  }
+]

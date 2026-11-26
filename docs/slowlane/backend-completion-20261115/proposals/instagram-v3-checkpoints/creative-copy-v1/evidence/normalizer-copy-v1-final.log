@@ -1,0 +1,25 @@
+
+ RUN  v4.1.12 /home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3
+
+ ❯ copy-native.test.ts (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  copy-native.test.ts [ copy-native.test.ts ]
+Error: Cannot find package '@/lib/auth/actor' imported from /home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/copy-native.test.ts
+ ❯ copy-native.test.ts:38:1
+     36| }));
+     37|
+     38| import { requireActor } from "@/lib/auth/actor";
+       | ^
+     39| import { createBillingConsumerRuntime } from "@/modules/billing/infras…
+     40| import { createInstagramCopyHandler } from "@/modules/creative/infrast…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  2 passed (2)
+   Start at  18:14:52
+   Duration  2.08s (transform 60ms, setup 0ms, import 36ms, tests 1.74s, environment 0ms)
+

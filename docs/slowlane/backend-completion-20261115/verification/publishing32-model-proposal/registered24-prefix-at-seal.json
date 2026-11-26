@@ -1,0 +1,146 @@
+[
+  {
+    "index": 0,
+    "tag": "0000_create_users",
+    "when": 1792724930550,
+    "sqlSha256": "f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f"
+  },
+  {
+    "index": 1,
+    "tag": "0001_sudden_salo",
+    "when": 1792728197937,
+    "sqlSha256": "7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070"
+  },
+  {
+    "index": 2,
+    "tag": "0002_wakeful_mongu",
+    "when": 1793024658686,
+    "sqlSha256": "69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926"
+  },
+  {
+    "index": 3,
+    "tag": "0003_identity_foundation",
+    "when": 1793276720492,
+    "sqlSha256": "d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13"
+  },
+  {
+    "index": 4,
+    "tag": "0004_identity_dataset_bridge",
+    "when": 1793276938989,
+    "sqlSha256": "60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1"
+  },
+  {
+    "index": 5,
+    "tag": "0005_chat_history",
+    "when": 1793284010713,
+    "sqlSha256": "91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f"
+  },
+  {
+    "index": 6,
+    "tag": "0006_recovery_domains",
+    "when": 1793284010729,
+    "sqlSha256": "94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815"
+  },
+  {
+    "index": 7,
+    "tag": "0013_brand_demo_refresh_admission",
+    "when": 1793284010730,
+    "sqlSha256": "5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825"
+  },
+  {
+    "index": 8,
+    "tag": "0014_billing_pilot_storage_enrollment",
+    "when": 1793358000000,
+    "sqlSha256": "e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04"
+  },
+  {
+    "index": 9,
+    "tag": "0015_publishing_scheduling",
+    "when": 1793361980254,
+    "sqlSha256": "8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441"
+  },
+  {
+    "index": 10,
+    "tag": "0016_publishing_review_authors",
+    "when": 1793783418229,
+    "sqlSha256": "be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d"
+  },
+  {
+    "index": 11,
+    "tag": "0017_relay_spending",
+    "when": 1793793843998,
+    "sqlSha256": "bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00"
+  },
+  {
+    "index": 12,
+    "tag": "0018_relay_pricing_validation",
+    "when": 1793796103679,
+    "sqlSha256": "c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6"
+  },
+  {
+    "index": 13,
+    "tag": "0019_generated_output_capacity",
+    "when": 1793796442845,
+    "sqlSha256": "2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb"
+  },
+  {
+    "index": 14,
+    "tag": "0020_generated_output_terminal",
+    "when": 1793803766017,
+    "sqlSha256": "c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f"
+  },
+  {
+    "index": 15,
+    "tag": "0021_pilot_competitor_archive_lineage",
+    "when": 1793813400000,
+    "sqlSha256": "026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991"
+  },
+  {
+    "index": 16,
+    "tag": "0022_pilot_competitor_recovery",
+    "when": 1793816605054,
+    "sqlSha256": "2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009"
+  },
+  {
+    "index": 17,
+    "tag": "0023_pilot_research_protocol",
+    "when": 1793842799694,
+    "sqlSha256": "9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf"
+  },
+  {
+    "index": 18,
+    "tag": "0026_pilot_publishing_connections",
+    "when": 1794737682723,
+    "sqlSha256": "e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62"
+  },
+  {
+    "index": 19,
+    "tag": "0027_publishing_oauth_expiry_progress",
+    "when": 1794740593636,
+    "sqlSha256": "abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666"
+  },
+  {
+    "index": 20,
+    "tag": "0028_advertising_local_cancellation",
+    "when": 1794741998412,
+    "sqlSha256": "8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a"
+  },
+  {
+    "index": 21,
+    "tag": "0029_pilot_publishing_posts",
+    "when": 1794747925658,
+    "sqlSha256": "83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a"
+  },
+  {
+    "index": 22,
+    "tag": "0030_configured_metrics",
+    "when": 1794793425767,
+    "sqlSha256": "288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5"
+  },
+  {
+    "index": 23,
+    "tag": "0031_advertising_remote_pause",
+    "when": 1794796469802,
+    "sqlSha256": "9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728"
+  }
+]

@@ -1,0 +1,84 @@
+diff --git a/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-publication-independent/terminal-only/original-peer-test.ts.txt b/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-publication-independent/terminal-only/run-test.ts.txt
+index 49cfb266..da8e4e50 100644
+--- a/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-publication-independent/terminal-only/original-peer-test.ts.txt
++++ b/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-publication-independent/terminal-only/run-test.ts.txt
+@@ -1,3 +1,4 @@
++import {removeMemberWithDb,transferOwnershipWithDb} from '@/modules/identity/application/workspaces';
+ import {createApprovedInstagramCampaign} from './test-support/create-approved-instagram-campaign';
+ import {connectOwnedInstagram,controlledInstagramGraph} from './test-support/connect-owned-instagram';
+ import {listPlanningOrganicAccountsInTransaction} from '@/modules/publishing/composition';
+@@ -37,7 +38,7 @@ describe('actual V3 review from genuine generated parent, explicit copy approval
+  let h:ResearchFixture;
+  beforeAll(async()=>{h=await openResearchFixture(url!);bound.db=h.db;for(const f of ['creative-instagram-v3.sql','creative-instagram-v3-derived.sql'])await h.client.unsafe(await readFile(work+'/contracts/'+f,'utf8'));for(const f of ['01-publishing-declarations.sql','02-existing-columns.sql','03-review-and-budget-guards.sql','04-review-receipt-and-snapshot-guards.sql','05-legacy-outcome-hash.sql','06-v3-shapes-and-digests.sql','07-public-original-receipt.sql','08-v3-protocol-guards.sql','09-registered25-dispatch.sql'])await h.client.unsafe(await readFile('/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/'+f,'utf8'));vi.stubEnv('INTERNAL_JOB_SCOPES','intelligence.jobs.run,publishing.jobs.run,performance.jobs.run');vi.stubEnv('CREATIVE_MEDIA_R2_ACCOUNT_ID','0'.repeat(32));vi.stubEnv('CREATIVE_MEDIA_R2_BUCKET','slowlane-verify-fixture');vi.stubEnv('CREATIVE_MEDIA_R2_ACCESS_KEY_ID','controlled-access');vi.stubEnv('CREATIVE_MEDIA_R2_SECRET_ACCESS_KEY','controlled-secret');vi.stubEnv('CREATIVE_MEDIA_SESSION_SECRET','slowlane-fixture-session-secret-0123456789');vi.stubEnv('APP_ORIGIN',origin);vi.stubEnv('PUBLISHING_INSTAGRAM_FETCH_POLICY','instagram-original-init-24h-v1');vi.stubEnv('META_APP_ID','123456');vi.stubEnv('META_APP_SECRET','controlled-meta-secret');vi.stubEnv('META_GRAPH_VERSION','v27.0');vi.stubEnv('PUBLISHING_INSTAGRAM_REVIEWED_USE_JSON',JSON.stringify({protocol:'instagram_reviewed_use_v1',product:'instagram_facebook_login_page_linked',appId:'123456',graphVersion:'v27.0',reviewedAt:new Date(Date.now()-1000).toISOString(),appReviewEvidenceSha256:'1'.repeat(64),businessVerificationEvidenceSha256:'2'.repeat(64),allowedDiscoveryUseEvidenceSha256:'3'.repeat(64),minimalAccountingRetentionEvidenceSha256:'4'.repeat(64),applicableAgreementsEvidenceSha256:'5'.repeat(64),licensingRetentionBackupPolicySha256:'6'.repeat(64),graphContractSha256:'7'.repeat(64)}));vi.stubEnv('PUBLISHING_KEYRING_ACTIVE_ID','derived-native-key');vi.stubEnv('PUBLISHING_KEYRING_KEYS',JSON.stringify({'derived-native-key':randomBytes(32).toString('base64')}));},120000);
+  afterAll(async()=>{bound.db=null;if(h)await h.close();vi.unstubAllGlobals();vi.unstubAllEnvs();});
+- it('produces a real current Instagram review without a post hold and permanently replays its original result',async()=>{
++ it('settles one genuine original public proof and releases retention after current authority and provider configuration loss without network',async()=>{
+   const owner=await h.ownerFixture();bound.clerkId=owner.actor.clerkUserId;bound.transport=async(input,init)=>{const response=controlledInstagramGraph(input,init);if(!response)throw new Error('unexpected_fixture_http');return response;};const connected=await connectOwnedInstagram(owner.workspaceId);const actor=await requireActor();expect(actor.userId).toBe(owner.actor.userId);
+   const identity=createInstagramCopyIdentity(h.db,owner.workspaceId,createInstagramCopyBudget());
+   const material=await identity.withWorkspaceMutation(request(owner.workspaceId,'creatives',{}),'member',async(principal,tx)=>{
+@@ -114,6 +115,7 @@ describe('actual V3 review from genuine generated parent, explicit copy approval
+   }return controlledInstagramGraph(input,init)??backend.transport(input,init);};
+   await new Promise(resolve=>setTimeout(resolve,Math.max(0,Date.parse(reviewedData.data.snapshot.scheduledAt)-Date.now()+10)));
+   const run=()=>workerRoute(new Request(origin+'/api/internal/jobs/publishing/run',{method:'POST',headers:{authorization:'Bearer '+process.env.INTERNAL_JOB_TOKEN,'content-type':'application/json'},body:JSON.stringify({maxJobs:1})}));
++  const firstDueEnd=performance.now()+10000;let firstDue=false;while(performance.now()<firstDueEnd){const[j]=await h.client`SELECT j.not_before<=clock_timestamp() AS due FROM publishing_jobs j JOIN publishing_pilot_post_operations o ON o.workspace_id=j.workspace_id AND o.job_id=j.id WHERE o.workspace_id=${owner.workspaceId} AND o.id=${original.id}`;if(j.due===true){firstDue=true;break;}await new Promise(r=>setTimeout(r,50));}expect(firstDue).toBe(true);
+   const first=await run();expect(first.status,JSON.stringify(await first.clone().json())).toBe(200);
+   const phases=await h.client`SELECT kind FROM publishing_pilot_post_phases WHERE workspace_id=${owner.workspaceId} ORDER BY ordinal`;expect(phases.map(p=>p.kind)).toEqual(['preflight','initialize','probe']);expect(creates).toBe(1);expect(publishes).toBe(0);expect(sourceUrl).not.toBeNull();
+   // At least one real minute passes. Wall-clock corrections can leave the
+@@ -131,10 +133,55 @@ describe('actual V3 review from genuine generated parent, explicit copy approval
+   expect(actualDue).toBe(true);
+   expect(performance.now()-cadenceStarted).toBeGreaterThanOrEqual(61000);
+   console.log('CONTROLLED_REAL_CADENCE',JSON.stringify({physicalMs:Math.round(performance.now()-cadenceStarted),wallMs:Date.now()-cadenceWallStarted,actualDue}));
+-  const second=await run();expect(second.status,JSON.stringify(await second.clone().json())).toBe(200);
++  // A genuine row lock blocks ONLY the original accounting projection hop.
++  // No production callback, capability, receipt or result is replaced.
++  let announceLocked!:()=>void,releaseUsage!:()=>void;
++  const usageLocked=new Promise<void>(yes=>announceLocked=yes),usageGate=new Promise<void>(yes=>releaseUsage=yes);
++  const heldTransaction=h.client.begin(async tx=>{const rows=await tx`SELECT workspace_id FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='publishing.posts' FOR UPDATE`;if(rows.length!==1)throw new Error('genuine_original_usage_row_required');announceLocked();await usageGate;});
++  void heldTransaction.catch(()=>undefined);
++  let lockTimer:ReturnType<typeof setTimeout>|undefined;
++  try{
++   await Promise.race([usageLocked,heldTransaction.then(()=>{throw new Error('usage_lock_ended_before_original_settlement');}),new Promise<never>((_resolve,reject)=>{lockTimer=setTimeout(()=>reject(new Error('usage_lock_not_acquired')),5000);})]);
++   clearTimeout(lockTimer);
++   const second=await run();expect(second.status,JSON.stringify(await second.clone().json())).toBe(200);
++   expect(await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='publishing.posts'`).toEqual([{used:'0',held:'1'}]);
++   expect(await h.client`SELECT kind FROM publishing_pilot_post_outcomes WHERE workspace_id=${owner.workspaceId} AND kind='public'`).toHaveLength(1);
++   expect(await h.client`SELECT id FROM publishing_instagram_public_receipts WHERE workspace_id=${owner.workspaceId}`).toHaveLength(1);
++   expect(await h.client`SELECT reservation_id FROM billing_pilot_settlement_evidence WHERE workspace_id=${owner.workspaceId} AND reservation_id IN (SELECT reservation_id FROM publishing_pilot_post_operations WHERE workspace_id=${owner.workspaceId})`).toHaveLength(0);
++   expect(await h.client`SELECT released_at FROM creative_instagram_copy_retentions WHERE workspace_id=${owner.workspaceId}`).toEqual([{released_at:null}]);
++  }finally{clearTimeout(lockTimer);releaseUsage();await heldTransaction;}
++  const beforeTerminal={phases:await h.client`SELECT id,request_digest,created_at::text FROM publishing_pilot_post_phases WHERE workspace_id=${owner.workspaceId} ORDER BY ordinal`,outcomes:await h.client`SELECT id,result_hash FROM publishing_pilot_post_outcomes WHERE workspace_id=${owner.workspaceId} ORDER BY created_at,id`,receipts:await h.client`SELECT id,result_hash FROM publishing_instagram_public_receipts WHERE workspace_id=${owner.workspaceId}`,reservationIds:await h.client`SELECT reservation_id FROM publishing_pilot_post_operations WHERE workspace_id=${owner.workspaceId}`,storageCalls:backend.calls.length};
++  const next=await h.ownerFixture();
++  await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${owner.workspaceId},${next.actor.userId})`;
++  const [workspace]=await h.client`SELECT version FROM identity_workspaces WHERE id=${owner.workspaceId}`;
++  await transferOwnershipWithDb(h.db,actor,owner.workspaceId,next.actor.userId,workspace.version);
++  bound.clerkId=next.actor.clerkUserId;const nextActor=await requireActor();expect(nextActor.userId).toBe(next.actor.userId);
++  await removeMemberWithDb(h.db,nextActor,owner.workspaceId,actor.userId);
++  await h.db.transaction(async tx=>{await tx.execute((await import('/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/drizzle-orm')).sql`UPDATE billing_pilot_grants SET state='revoked',revoked_at=greatest(clock_timestamp(),created_at) WHERE workspace_id=${owner.workspaceId}::uuid`);});
++  expect(await h.client`SELECT user_id FROM identity_memberships WHERE workspace_id=${owner.workspaceId} AND user_id=${actor.userId}`).toHaveLength(0);
++  expect(await h.client`SELECT state FROM billing_pilot_grants WHERE workspace_id=${owner.workspaceId}`).toEqual([{state:'revoked'}]);
++  let forbiddenHttp=0;
++  bound.transport=async()=>{forbiddenHttp++;throw new Error('terminal_only_network_forbidden');};
++  for(const name of ['META_APP_ID','META_APP_SECRET','META_GRAPH_VERSION','PUBLISHING_KEYRING_ACTIVE_ID','PUBLISHING_KEYRING_KEYS','PUBLISHING_INSTAGRAM_REVIEWED_USE_JSON','PUBLISHING_INSTAGRAM_FETCH_POLICY'])vi.stubEnv(name,'');
++  const dueDeadline=performance.now()+90000;let terminalDue=false;
++  while(performance.now()<dueDeadline){const [j]=await h.client`SELECT j.not_before<=clock_timestamp() AS due FROM publishing_jobs j JOIN publishing_pilot_post_operations o ON o.workspace_id=j.workspace_id AND o.job_id=j.id WHERE o.workspace_id=${owner.workspaceId} AND o.id=${original.id}`;if(j.due===true){terminalDue=true;break;}await new Promise(r=>setTimeout(r,100));}
++  expect(terminalDue).toBe(true);
++  const terminal=await run();expect(terminal.status,JSON.stringify(await terminal.clone().json())).toBe(200);
++  expect(forbiddenHttp).toBe(0);expect(backend.calls).toHaveLength(beforeTerminal.storageCalls);
++  expect(await h.client`SELECT id,request_digest,created_at::text FROM publishing_pilot_post_phases WHERE workspace_id=${owner.workspaceId} ORDER BY ordinal`).toEqual(beforeTerminal.phases);
++  expect(await h.client`SELECT id,result_hash FROM publishing_pilot_post_outcomes WHERE workspace_id=${owner.workspaceId} ORDER BY created_at,id`).toEqual(beforeTerminal.outcomes);
++  expect(await h.client`SELECT id,result_hash FROM publishing_instagram_public_receipts WHERE workspace_id=${owner.workspaceId}`).toEqual(beforeTerminal.receipts);
++  expect(await h.client`SELECT reservation_id FROM publishing_pilot_post_operations WHERE workspace_id=${owner.workspaceId}`).toEqual(beforeTerminal.reservationIds);
++  const [retentionAfter]=await h.client`SELECT released_at FROM creative_instagram_copy_retentions WHERE workspace_id=${owner.workspaceId}`;expect(retentionAfter.released_at).not.toBeNull();
++  const afterCapture=await h.client`SELECT reservation_id,evidence_version::text,outcome,result_hash,created_at::text FROM billing_pilot_settlement_evidence WHERE workspace_id=${owner.workspaceId} AND reservation_id IN (SELECT reservation_id FROM publishing_pilot_post_operations WHERE workspace_id=${owner.workspaceId}) ORDER BY evidence_version`;
++  expect(afterCapture).toHaveLength(1);expect(afterCapture[0].outcome).toBe("capture");
++  const replayTerminal=await run();expect(replayTerminal.status).toBe(200);expect(forbiddenHttp).toBe(0);expect(backend.calls).toHaveLength(beforeTerminal.storageCalls);
++  expect(await h.client`SELECT reservation_id,evidence_version::text,outcome,result_hash,created_at::text FROM billing_pilot_settlement_evidence WHERE workspace_id=${owner.workspaceId} AND reservation_id IN (SELECT reservation_id FROM publishing_pilot_post_operations WHERE workspace_id=${owner.workspaceId}) ORDER BY evidence_version`).toEqual(afterCapture);
++
++  await (await import('node:fs/promises')).writeFile('/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-publication-independent/terminal-only/witness.json',JSON.stringify({actualOriginalPublicPendingBeforeLoss:true,originalMemberRemoved:true,grantRevoked:true,optionalProviderConfigurationRemoved:true,forbiddenHttp,storageCallsBefore:beforeTerminal.storageCalls,storageCallsAfter:backend.calls.length,newPhases:0,newOutcomes:0,newReservations:0,originalPublicReceiptUnchanged:true,terminalCaptureEvidenceRows:afterCapture.length,terminalOutcome:afterCapture[0].outcome,retentionReleased:true,defaultWorkerReplayIdempotent:true},null,2)+'\n');
+   expect(creates).toBe(1);expect(publishes).toBe(1);
+   expect(await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='publishing.posts'`).toEqual([{used:'1',held:'0'}]);
+   expect(await h.client`SELECT kind FROM publishing_pilot_post_outcomes WHERE workspace_id=${owner.workspaceId} AND kind='public'`).toHaveLength(1);
+   await expect(h.client`UPDATE creative_instagram_copy_approvals SET source_version=${'0'.repeat(64)} WHERE id=${id}`).rejects.toMatchObject({code:'23514'});
+- },120000);
++ },240000);
+ });

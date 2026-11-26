@@ -1,0 +1,296 @@
+{
+  "status": "UNREGISTERED_WINDOW_REPEAT_GREEN_OTHER_PROTOCOL_PROOFS_PENDING",
+  "qualification": "External eight-table WIP, repeat-window RED/GREEN only; global30 races/aliases/matrix/fullworker/model/history and canonical adoption remain unclosed.",
+  "files": [
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/README.md",
+      "archive": "README.md",
+      "sha256": "07d37a8183c4496df02c11566c0b23f459f261aa120e948dcaa183557a49f69c"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/manifest.json",
+      "archive": "manifest.json",
+      "sha256": "6cd208892b98ec8ccd7c0e96d6379dac282c73bc80bad6bced78f904a71c43b8"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts",
+      "archive": "overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts.txt",
+      "sha256": "763f302979fa0fb6678decd80f9a2454ff161a1abb6a96cfd7aa19fcda35f91f"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.ts",
+      "archive": "overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.ts.txt",
+      "sha256": "3f8642769055ad444116bfcf40e4f2eb243dea8341a915666f306343ffd85964"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts",
+      "archive": "overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts.txt",
+      "sha256": "27e62d7e4ebcb353186a6309d6d47c90ae6e9b09d755ea50fb2d15f040a56074"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts",
+      "archive": "overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts.txt",
+      "sha256": "e22f1766915f3a234b68a9c1eea6a5ff70506099e14c3a03def9558f5cc75eff"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/prerequisites/creative/creative-instagram-v3-derived.sql",
+      "archive": "prerequisites/creative/creative-instagram-v3-derived.sql.txt",
+      "sha256": "c7e63e265616651143d81b09cb2c572e84f712435d455b4ddf2898d4a943b6aa"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/prerequisites/creative/creative-instagram-v3.sql",
+      "archive": "prerequisites/creative/creative-instagram-v3.sql.txt",
+      "sha256": "12436c9f0c670219aa7ae11df78928a38ec4f108b14b6e4b7ea159d8ed89f20c"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/review-native.config.mjs",
+      "archive": "review-native.config.mjs.txt",
+      "sha256": "0b1f5ffcd42258f7d3a904e818f1626a0a96500d4a8a912a06fcf2f012697a08"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/review-native.test.ts",
+      "archive": "review-native.test.ts.txt",
+      "sha256": "c7732263c05d48074e2a2d3da1d38342cd5d9a685696c4af26966d9ac85e14af"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql/01-publishing-declarations.sql",
+      "archive": "sql/01-publishing-declarations.sql.txt",
+      "sha256": "06d2f5222369079bdf730a6fb9736768bf43ea4c9158885f7853b0a63d1a2851"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql/02-existing-columns.sql",
+      "archive": "sql/02-existing-columns.sql.txt",
+      "sha256": "8f3f15ef614b63565c0fa8a85cbdd627fee2706cd3c674a4b0744bb1d6845528"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql/03-review-and-budget-guards.sql",
+      "archive": "sql/03-review-and-budget-guards.sql.txt",
+      "sha256": "136626c138d89bd926b917cccfe26c660ac8629c4e0431e9b9fa562f41e23a40"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql/04-review-receipt-and-snapshot-guards.sql",
+      "archive": "sql/04-review-receipt-and-snapshot-guards.sql.txt",
+      "sha256": "3aeeb9ff73a291d53490c00f8a18c41ffd0006226eedfe33f05f08746c03e3ff"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql/05-legacy-outcome-hash.sql",
+      "archive": "sql/05-legacy-outcome-hash.sql.txt",
+      "sha256": "41ee6893ff6a2925c6437d05e674af97b878f6c936aa29b829ff649fa03c8b33"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql/06-v3-shapes-and-digests.sql",
+      "archive": "sql/06-v3-shapes-and-digests.sql.txt",
+      "sha256": "b71e2beb7335ab2a90056017b00408be62d893706e6fe107cd5d34eb0ffb3106"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql/07-public-original-receipt.sql",
+      "archive": "sql/07-public-original-receipt.sql.txt",
+      "sha256": "c7e2c71684644fdeb88d971ced5c83f071b38077795a2a312ead2d53b1c17a18"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql/08-v3-protocol-guards.sql",
+      "archive": "sql/08-v3-protocol-guards.sql.txt",
+      "sha256": "6e3e49308c8b36bde59f8a135c7df72b5a736343d17670279e3bf6c1c2040297"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql/09-registered25-dispatch.sql",
+      "archive": "sql/09-registered25-dispatch.sql.txt",
+      "sha256": "35ea53570336997bd8e288fddff4a4c454c6432211c87cf54173ee099695d0f5"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql/declaration-ledger.json",
+      "archive": "sql/declaration-ledger.json",
+      "sha256": "dd027badfcd4a397f15eea7b9ba7a04192ed159694f934a59d711a27f430d22d"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql/legacy-proof-audit.json",
+      "archive": "sql/legacy-proof-audit.json",
+      "sha256": "28a9050ccc40b2dbd7bd51630e195e28e50ed2f02a53a1028db3260a5de5c5d7"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql/registered25-dispatch-ledger.json",
+      "archive": "sql/registered25-dispatch-ledger.json",
+      "sha256": "19755ecf9a020e07b000a9da328cb2e733338c625c6c70feb31c5e289991a4be"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql/render-legacy-dispatch.py",
+      "archive": "sql/render-legacy-dispatch.py.txt",
+      "sha256": "42b338a032fb6b0458e0b49c9ac4cba1e4b548fd367dab396e0bf9e8c9d9f4bc"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql/render-publishing-ddl.py",
+      "archive": "sql/render-publishing-ddl.py.txt",
+      "sha256": "5ca69089731cc7329441bcf45ec804e03c63858cb6984963cc4d742cc4549849"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql/render-v25-dispatch.py",
+      "archive": "sql/render-v25-dispatch.py.txt",
+      "sha256": "a0c9c7fe29745477d6ceda9e3849f57dbdd4d43942f09694dd377068e5f48bb4"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/legacy-body-preservation.json",
+      "archive": "sql-tests/legacy-body-preservation.json",
+      "sha256": "b8223a8c22c7862d830e8f8954318143dfd706b974e7654022f40fa297c150df"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/protocol-draft-after.json",
+      "archive": "sql-tests/protocol-draft-after.json",
+      "sha256": "e1c2d170de96fe14f5cb19e5f1f83c918d4f3c817580abc33dc4cf541fad04b8"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/protocol-draft-before.json",
+      "archive": "sql-tests/protocol-draft-before.json",
+      "sha256": "e1c2d170de96fe14f5cb19e5f1f83c918d4f3c817580abc33dc4cf541fad04b8"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/protocol-draft-pinned.log",
+      "archive": "sql-tests/protocol-draft-pinned.log",
+      "sha256": "2f62bcd5bd4616a0e5a9a65dc57b28f7691678636def3d9de10865bbfbc9e049"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/protocol-draft-result.json",
+      "archive": "sql-tests/protocol-draft-result.json",
+      "sha256": "90418870b786dd6defdd045a05bf50bb7c9db48fad17706b6be69069a8afc8c4"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/protocol-draft.config.mjs",
+      "archive": "sql-tests/protocol-draft.config.mjs.txt",
+      "sha256": "2e3dc3c616ede610de9c0c563b2c92a080fbc96c68e7bbbdb1dc8565ef4d3217"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/protocol-draft.postgres.integration.test.ts",
+      "archive": "sql-tests/protocol-draft.postgres.integration.test.ts.txt",
+      "sha256": "050ca96207d879d59a0e2b0d01716def5c1124fcfa1dc69e4e80d0768e950301"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/repeat-window.config.mjs",
+      "archive": "sql-tests/repeat-window.config.mjs.txt",
+      "sha256": "088b243a6c0d28a00a4f1163b3b477f432faf80106a5eee3fe247fca18a48f70"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/repeat-window.inject.txt",
+      "archive": "sql-tests/repeat-window.inject.txt",
+      "sha256": "bd70e18b239acd07b2ad3f7c58a1ebfbb912a41eea5417d6692f52296029adb1"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/run-protocol-draft.py",
+      "archive": "sql-tests/run-protocol-draft.py.txt",
+      "sha256": "f758e83d283921b1c64e5d3c3a253c0a36ed78fbdcd5b58f55536b282b3a41c6"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/run-repeat-window.py",
+      "archive": "sql-tests/run-repeat-window.py.txt",
+      "sha256": "1807fd9fb62d62b35934910987321740b84637a1582a4e1ded6f5473ca77ece0"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/runs/repeat-window-20261116T104212352872Z/after.json",
+      "archive": "sql-tests/runs/repeat-window-20261116T104212352872Z/after.json",
+      "sha256": "cd0f05870641f4bbd54a2996dafafbd46dd899546e26d40c451f0bf974b36c8f"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/runs/repeat-window-20261116T104212352872Z/before.json",
+      "archive": "sql-tests/runs/repeat-window-20261116T104212352872Z/before.json",
+      "sha256": "cd0f05870641f4bbd54a2996dafafbd46dd899546e26d40c451f0bf974b36c8f"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/runs/repeat-window-20261116T104212352872Z/native.log",
+      "archive": "sql-tests/runs/repeat-window-20261116T104212352872Z/native.log",
+      "sha256": "9a7865af32b9ba6a7c2485cc4b5eaaa7d2d9957ad2cc0a639bf0e08766a81e92"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/runs/repeat-window-20261116T104212352872Z/observed.json",
+      "archive": "sql-tests/runs/repeat-window-20261116T104212352872Z/observed.json",
+      "sha256": "0cdf97913040263f3b06dbd6f25bfb7b3266ad02a22ed8042b62c665a0b53f0b"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/runs/repeat-window-20261116T104212352872Z/result.json",
+      "archive": "sql-tests/runs/repeat-window-20261116T104212352872Z/result.json",
+      "sha256": "07d202d4390b6e2924f636a63c6dd4fe5b45615ed0792cccd4cf8b1277f65deb"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/runs/repeat-window-20261116T105548251452Z/after.json",
+      "archive": "sql-tests/runs/repeat-window-20261116T105548251452Z/after.json",
+      "sha256": "35ce122d7cfec5038aef8143dad0f2aeadad46d55cfbc87ab30c1929d0d1c638"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/runs/repeat-window-20261116T105548251452Z/before.json",
+      "archive": "sql-tests/runs/repeat-window-20261116T105548251452Z/before.json",
+      "sha256": "35ce122d7cfec5038aef8143dad0f2aeadad46d55cfbc87ab30c1929d0d1c638"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/runs/repeat-window-20261116T105548251452Z/native.log",
+      "archive": "sql-tests/runs/repeat-window-20261116T105548251452Z/native.log",
+      "sha256": "62eaf4963e96fa26ef029346d970e13ce3ef2e1f73fcc614fa7e0b20a30aa981"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/runs/repeat-window-20261116T105548251452Z/result.json",
+      "archive": "sql-tests/runs/repeat-window-20261116T105548251452Z/result.json",
+      "sha256": "620f28cde81675f596055fd1658f907a10a2b1ada2536307e6903c6c860372b5"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/runs/repeat-window-20261116T110022518721Z/after.json",
+      "archive": "sql-tests/runs/repeat-window-20261116T110022518721Z/after.json",
+      "sha256": "a17acffab0ca8ba9a98ab02802a42bd6c68851bdd81e6ff3fb38d22326dc2556"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/runs/repeat-window-20261116T110022518721Z/before.json",
+      "archive": "sql-tests/runs/repeat-window-20261116T110022518721Z/before.json",
+      "sha256": "a17acffab0ca8ba9a98ab02802a42bd6c68851bdd81e6ff3fb38d22326dc2556"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/runs/repeat-window-20261116T110022518721Z/native.log",
+      "archive": "sql-tests/runs/repeat-window-20261116T110022518721Z/native.log",
+      "sha256": "d5ee26915d0e318b458e51dc3fb3f069a89818b7c6037eb3520c12b5634ef930"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/runs/repeat-window-20261116T110022518721Z/result.json",
+      "archive": "sql-tests/runs/repeat-window-20261116T110022518721Z/result.json",
+      "sha256": "856e56a52f562cc72c65a70dd0b5df9ae8671ccdc4c54aa0a0412afcf0873783"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/runs/repeat-window-20261116T110417288168Z/after.json",
+      "archive": "sql-tests/runs/repeat-window-20261116T110417288168Z/after.json",
+      "sha256": "13f1ae3818e276bbcd233b47155e11060c09a72e3827798ff804275a70b65841"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/runs/repeat-window-20261116T110417288168Z/before.json",
+      "archive": "sql-tests/runs/repeat-window-20261116T110417288168Z/before.json",
+      "sha256": "13f1ae3818e276bbcd233b47155e11060c09a72e3827798ff804275a70b65841"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/runs/repeat-window-20261116T110417288168Z/native.log",
+      "archive": "sql-tests/runs/repeat-window-20261116T110417288168Z/native.log",
+      "sha256": "558a5dcdd4e7b0d0959e29d078c2a7982f52d0418fe9bf5244deee1f2108dafb"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/runs/repeat-window-20261116T110417288168Z/observed.json",
+      "archive": "sql-tests/runs/repeat-window-20261116T110417288168Z/observed.json",
+      "sha256": "c5efb5d14ac264ae1e3b4cfd16631bc55b658ec89887b8e74e2a9dd3ada50b90"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/sql-tests/runs/repeat-window-20261116T110417288168Z/result.json",
+      "archive": "sql-tests/runs/repeat-window-20261116T110417288168Z/result.json",
+      "sha256": "f160a27b4a2f590556e20025957db5d724145928d2361b256bbd07ddf643245c"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/test-support/connect-owned-instagram.ts",
+      "archive": "test-support/connect-owned-instagram.ts.txt",
+      "sha256": "15ec8d1475c181b15e1fdcc2f30e82ac588f00f4a39de4ea9945c7b927397b3d"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/test-support/create-approved-instagram-campaign.ts",
+      "archive": "test-support/create-approved-instagram-campaign.ts.txt",
+      "sha256": "aadde3fd2bc02fb1ccc3a0f642c5fcda137af43e3a876358da60834e8e1eb649"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/test-support/create-genuine-instagram-review.ts",
+      "archive": "test-support/create-genuine-instagram-review.ts.txt",
+      "sha256": "4c9361dd94aaecf0dd6483e25209475278c90bded00d9eee49de04f571a0cd4a"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-fixed-windows-v3/vitest.config.mjs",
+      "archive": "vitest.config.mjs.txt",
+      "sha256": "4317da7e97e58e8cb595bfa38b9fac8a28dd20eb09f01c676ff97f08052ec370"
+    }
+  ]
+}

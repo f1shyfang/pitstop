@@ -35,6 +35,7 @@ export class PublishingRepository {
     return this.tx
       .select({
         id: publishingAccounts.id,
+        revision: sql<string>`${publishingAccounts}.revision::text`,
         provider: publishingAccounts.provider,
         displayName: publishingAccounts.displayName,
         handle: publishingAccounts.handle,
@@ -735,7 +736,11 @@ export class PublishingRepository {
   async updateAccountStatus(accountId: string, status: string) {
     const [account] = await this.tx
       .update(publishingAccounts)
-      .set({ status, updatedAt: new Date() })
+      .set({
+        status,
+        revision: sql`${publishingAccounts.revision} + 1`,
+        updatedAt: new Date(),
+      })
       .where(
         and(
           eq(publishingAccounts.workspaceId, this.workspaceId),

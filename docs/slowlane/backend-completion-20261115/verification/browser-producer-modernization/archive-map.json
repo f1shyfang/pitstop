@@ -1,0 +1,102 @@
+[
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser-producer-modernization/combined-scope-source-check.json",
+    "archive": "root/combined-scope-source-check.json",
+    "sha256": "16735bcba63ba711029c225282b4efff4ce9ebd360c633e73ddeb9abed357de7"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser-producer-modernization/r2-probe.mjs",
+    "archive": "root/r2-probe.mjs.txt",
+    "sha256": "fdd990eda43a6d243b6fc27bcd63132e925f41b33c027881058976e4e9da2399"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser-producer-modernization/r2-root-observation.json",
+    "archive": "root/r2-root-observation.json",
+    "sha256": "13d74982a283509fbc9940387fd202dddb1ca89e31ab915e56975ade36c64982"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser-producer-modernization/source-before-review.json",
+    "archive": "root/source-before-review.json",
+    "sha256": "1054bc4f9031b5fac5d2bf6d2dfafdf0f3e47115b85441c8b22005583a35535e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser-producer-modernization/source-frozen.json",
+    "archive": "root/source-frozen.json",
+    "sha256": "046318e031e998f274f55d48ae25565455e072f1a104d112cc364a54bb023971"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-harness-independent/artifact-sha256.json",
+    "archive": "independent-auth/artifact-sha256.json",
+    "sha256": "72faf07b74e15f82bed5bdc8246abbea09a5fdec723277b6ac70d15d987568b0"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-harness-independent/default-tools-dir-fixed.log",
+    "archive": "independent-auth/default-tools-dir-fixed.log",
+    "sha256": "0597296471eab403dc17c896cf7862119f59ffe4a658083a537afddd1d1eaeaf"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-harness-independent/default-tools-dir-red.log",
+    "archive": "independent-auth/default-tools-dir-red.log",
+    "sha256": "e9bcd31abe5e80856a92ce6bd7629852ad8d0714ad87c83a6dc4ba08bca376c1"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-harness-independent/review.json",
+    "archive": "independent-auth/review.json",
+    "sha256": "22a06f9b0e4bc0b22ba2004a891cc81f37480f047e6ba3723e35832aed78adfd"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-r2-harness-independent/artifact-sha256.json",
+    "archive": "independent-r2/artifact-sha256.json",
+    "sha256": "fe29a4f4c7ec5d8368a3bade2a57ebc2d6edbe446035e56cb8e9fb14b3bc1f23"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-r2-harness-independent/controlled-sdk.log",
+    "archive": "independent-r2/controlled-sdk.log",
+    "sha256": "9fd914511746250eec1b4cc573a943019ca50a9a69407f6ff2508eecb3501d3b"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-r2-harness-independent/review.json",
+    "archive": "independent-r2/review.json",
+    "sha256": "bd407c4a7c3af183c5080f5ca767db8840cf9da8ff5aefaf3b85519ee204a50a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-r2-harness-independent/run.json",
+    "archive": "independent-r2/run.json",
+    "sha256": "82c0c38c18d0f0c3bfde6117e1db7ead98db456bcea52d71130e09558049b03a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-r2-harness-independent/source-after.json",
+    "archive": "independent-r2/source-after.json",
+    "sha256": "b8db2055c1546b7c7dc2823630c5df42495e884da1710408348286920272aaed"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-r2-harness-independent/source-before.json",
+    "archive": "independent-r2/source-before.json",
+    "sha256": "b8db2055c1546b7c7dc2823630c5df42495e884da1710408348286920272aaed"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-pilot-scope-independent/artifact-sha256.json",
+    "archive": "independent-pilot-scope/artifact-sha256.json",
+    "sha256": "de21f97d857898051e5e486205a34b417075040f9f630392d23fd19fa9a6e06f"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-pilot-scope-independent/combined-flags-green.json",
+    "archive": "independent-pilot-scope/combined-flags-green.json",
+    "sha256": "9fdc66d92b0d39f3109ccc490dbdaa2a1b90088c75bd0f6e83ed8f1862ad2c15"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-pilot-scope-independent/combined-flags-red.json",
+    "archive": "independent-pilot-scope/combined-flags-red.json",
+    "sha256": "8242c4de261ac7229bf86aa035f2af3ebbcd69d6c4854710e3cf7b447f180ab4"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-pilot-scope-independent/probe-combined-flags.py",
+    "archive": "independent-pilot-scope/probe-combined-flags.py.txt",
+    "sha256": "ac40bbecd8bad1d2accdfb79806353dbb4be04cd61bd60a0d7fa91c07d3e71cb"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-pilot-scope-independent/review.json",
+    "archive": "independent-pilot-scope/review.json",
+    "sha256": "0c3f863fb7992313fa82a4fa2029c5f4498b67c4668b0e6c947adcd14dccb28d"
+  }
+]

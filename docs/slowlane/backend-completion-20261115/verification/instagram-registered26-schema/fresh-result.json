@@ -1,0 +1,21 @@
+{
+  "checks": {
+    "fresh26": 0,
+    "fresh26-rerun": 0
+  },
+  "allocation": {
+    "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data",
+    "version": "170012",
+    "database": "test_backend_schema26_20261117",
+    "role": "micha",
+    "address": "127.0.0.1",
+    "port": 55493,
+    "oid": "1746139"
+  },
+  "actual": {
+    "ledger": 26,
+    "publicTables": 232
+  },
+  "elevenAdoptedInputsUnchanged": true,
+  "scope": "Actual guardedCLI fresh26 and repeat only; populated25upgrade/nativeparity/history/no-op pending."
+}

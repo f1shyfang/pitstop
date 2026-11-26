@@ -1,12 +1,22 @@
+import { sql } from "drizzle-orm";
+import {
+  assertServiceCapability,
+  requireServiceWorkspaceInTransaction,
+  type ServiceCapability,
+  type ServiceWorkspaceContext,
+} from "@/lib/jobs/service";
+import {
+  YOUTUBE_READ_SCOPE_ALTERNATIVES,
+  YOUTUBE_UPLOAD_SCOPE_ALTERNATIVES,
+} from "./domain/youtube-scopes";
 import "server-only";
 import { createHash } from "node:crypto";
-import { eq } from "drizzle-orm";
 import { requireActor } from "@/lib/auth/actor";
 import {
   requireWorkspaceInTransaction,
   withWorkspaceMutation,
 } from "@/lib/auth/workspace";
-import { type AppTx, getDb } from "@/lib/db";
+import type { AppTx } from "@/lib/db";
 import {
   encodePublishingCalendarCursor,
   type PublishingCalendarQuery,
@@ -20,8 +30,7 @@ import {
   type DraftListQuery,
   makeDraftListPage,
 } from "./application/draft-list";
-import { createOAuthConnectionService } from "./application/oauth-connections";
-import type { BillingPort } from "./application/ports";
+import { gateInboxCapability } from "./application/publication-mode-policy";
 import type {
   AccountSummary,
   Capability,
@@ -39,13 +48,9 @@ import {
   appendPublishingAudit,
   ensurePublishingAuditActionsRegistered,
 } from "./infrastructure/audit";
-import { createProviderOAuthProtocol } from "./infrastructure/oauth-protocols";
+import { createDefaultPilotOAuthConnections } from "./infrastructure/pilot-oauth-runtime";
 import { PublishingRepository } from "./infrastructure/repository";
-import { publishingOAuthFlows } from "./infrastructure/schema";
 import { publishingKeyringFromEnvironment } from "./infrastructure/secrets";
-import { createProviderTransport } from "./infrastructure/transport";
-
-const billingCapacity: BillingPort | null = null;
 
 const providerByMode: Readonly<Record<PublishingMode, string>> = {
   tiktok_direct: "tiktok",
@@ -93,7 +98,10 @@ const modeScopeGroups: Readonly<
   tiktok_direct: [["video.publish"]],
   tiktok_inbox: [["video.upload"]],
   instagram_reels: [["instagram_basic"], ["instagram_content_publish"]],
-  youtube_shorts: [["https://www.googleapis.com/auth/youtube.upload"]],
+  youtube_shorts: [
+    YOUTUBE_UPLOAD_SCOPE_ALTERNATIVES,
+    YOUTUBE_READ_SCOPE_ALTERNATIVES,
+  ],
   linkedin_video: [["w_member_social", "w_organization_social"]],
 };
 
@@ -127,7 +135,7 @@ function capabilities(
   const modes = Object.entries(providerByMode)
     .filter(([, modeProvider]) => modeProvider === provider)
     .map(([mode]) => mode as PublishingMode);
-  return modes.map((mode) => ({
+  const projected: Capability[] = modes.map((mode) => ({
     mode,
     available:
       status === "connected" &&
@@ -154,6 +162,7 @@ function capabilities(
                 ? "insufficient_grant"
                 : "ready",
   }));
+  return projected.map(gateInboxCapability);
 }
 
 function repositoryInWorkspace<T>(
@@ -175,68 +184,31 @@ function repositoryInWorkspace<T>(
   };
 }
 
-function oauthConnections() {
-  return createOAuthConnectionService({
-    withOwner: (actor, workspaceId, run) =>
-      withWorkspaceMutation(actor, workspaceId, "owner", run),
-    billing: billingCapacity,
-    keyring: publishingKeyringFromEnvironment(),
-    protocol: (provider) =>
-      createProviderOAuthProtocol(provider, createProviderTransport()),
-    resolveStateBinding: async (stateHash) => {
-      const [flow] = await getDb()
-        .select({
-          workspaceId: publishingOAuthFlows.workspaceId,
-          actorUserId: publishingOAuthFlows.actorUserId,
-          provider: publishingOAuthFlows.provider,
-        })
-        .from(publishingOAuthFlows)
-        .where(eq(publishingOAuthFlows.stateHash, stateHash))
-        .limit(1);
-      return flow ?? null;
-    },
-    redirectUri: (_workspaceId, provider) => {
-      const configured = process.env.APP_ORIGIN;
-      if (!configured)
-        throw new PublishingError(
-          "PROVIDER_UNAVAILABLE",
-          "Application origin is not configured.",
-        );
-      const origin = new URL(configured);
-      if (origin.protocol !== "https:" && origin.hostname !== "localhost")
-        throw new PublishingError(
-          "PROVIDER_UNAVAILABLE",
-          "Application origin is not secure.",
-        );
-      return new URL(
-        `/api/publishing/connections/${provider}/callback`,
-        origin,
-      ).toString();
-    },
-  });
-}
+const oauthConnections = createDefaultPilotOAuthConnections;
 
 export async function startOAuthConnection(
   workspaceId: string,
   provider: string,
+  input: unknown,
 ) {
   ensurePublishingAuditActionsRegistered();
-  if (!providerConfigured(provider))
-    throw new PublishingError(
-      "PROVIDER_UNAVAILABLE",
-      "Provider authorization is not configured.",
-    );
   const actor = await requireActor();
-  return oauthConnections().start(actor, workspaceId, provider);
+  return oauthConnections().start(actor, workspaceId, provider, input);
 }
 
 export async function finishOAuthConnection(
   provider: string,
   input: { state: string; code: string },
+  signal?: AbortSignal,
 ) {
   ensurePublishingAuditActionsRegistered();
   const actor = await requireActor();
-  return oauthConnections().callback(actor, provider, input);
+  return oauthConnections().callback(
+    actor,
+    provider,
+    input,
+    signal ? { signal } : {},
+  );
 }
 
 export async function denyOAuthConnection(provider: string, state: string) {
@@ -248,11 +220,11 @@ export async function denyOAuthConnection(provider: string, state: string) {
 export async function selectOAuthConnection(
   workspaceId: string,
   flowId: string,
-  providerSubject: string,
+  input: unknown,
 ) {
   ensurePublishingAuditActionsRegistered();
   const actor = await requireActor();
-  return oauthConnections().select(actor, workspaceId, flowId, providerSubject);
+  return oauthConnections().select(actor, workspaceId, flowId, input);
 }
 
 export async function listOAuthCandidates(workspaceId: string, flowId: string) {
@@ -260,14 +232,28 @@ export async function listOAuthCandidates(workspaceId: string, flowId: string) {
   const actor = await requireActor();
   return oauthConnections().candidates(actor, workspaceId, flowId);
 }
+export async function cancelOAuthConnection(
+  workspaceId: string,
+  flowId: string,
+  input: unknown,
+) {
+  ensurePublishingAuditActionsRegistered();
+  return oauthConnections().cancel(
+    await requireActor(),
+    workspaceId,
+    flowId,
+    input,
+  );
+}
 
 export async function disconnectOAuthConnection(
   workspaceId: string,
   accountId: string,
+  input: unknown,
 ) {
   ensurePublishingAuditActionsRegistered();
   const actor = await requireActor();
-  return oauthConnections().disconnect(actor, workspaceId, accountId);
+  return oauthConnections().disconnect(actor, workspaceId, accountId, input);
 }
 
 export async function listAccounts(
@@ -278,6 +264,7 @@ export async function listAccounts(
     const accounts = await repository.listAccounts();
     return accounts.map((account) => ({
       id: account.id,
+      revision: account.revision,
       provider: account.provider as AccountSummary["provider"],
       displayName: account.displayName,
       handle: account.handle,
@@ -336,8 +323,14 @@ export async function listPlanningOrganicAccountsInTransaction(
   );
   const repository = new PublishingRepository(tx, context.workspaceId);
   const rows = await repository.listPlanningAccountOptions();
+  return projectPlanningOrganicAccounts(rows);
+}
+
+function projectPlanningOrganicAccounts(
+  rows: Awaited<ReturnType<PublishingRepository["listPlanningAccountOptions"]>>,
+) {
   return {
-    available: true,
+    available: true as const,
     items: rows.map((account) => {
       const accountCapabilities = capabilities(
         account.provider,
@@ -665,4 +658,79 @@ export async function createPlatformRequest(
       return { saved: true, id: result.id };
     },
   );
+}
+
+export async function readPilotConnectionOpening(workspaceId: string) {
+  return oauthConnections().opening(await requireActor(), workspaceId);
+}
+export async function recoverPilotConnectionOpening(
+  workspaceId: string,
+  input: {
+    operationId: string;
+    expectedSnapshotSequence: string;
+    disclosureVersion: "current-publishing-connections-v1";
+  },
+) {
+  return oauthConnections().recoverOpening(
+    await requireActor(),
+    workspaceId,
+    input,
+  );
+}
+
+/** A genuine claimed original Publishing job may read its own account version;
+ * this does not construct an Actor or expose a token/other account inventory. */
+export async function readClaimedInstagramAccountVersionInTransaction(
+  tx: AppTx,
+  capability: ServiceCapability,
+  context: ServiceWorkspaceContext,
+  input: {
+    operationId: string;
+    jobId: string;
+    fence: number;
+    intent: "content" | "read";
+  },
+) {
+  assertServiceCapability(capability, "publishing.jobs.run");
+  if (
+    context.service !== capability ||
+    !Number.isSafeInteger(input.fence) ||
+    input.fence < 1
+  )
+    throw new PublishingError(
+      "FORBIDDEN",
+      "A genuine original publication account read is required.",
+    );
+  const current = await requireServiceWorkspaceInTransaction(
+    tx,
+    capability,
+    {
+      workspaceId: context.workspaceId,
+      initiatorUserId: context.initiatorUserId,
+    },
+    context.role === "owner" ? "owner" : "member",
+  );
+  const [bound] =
+    await tx.execute(sql`SELECT o.account_id FROM publishing_pilot_post_operations o JOIN publishing_jobs j ON j.workspace_id=o.workspace_id AND j.id=o.job_id JOIN identity_workspaces w ON w.id=o.workspace_id
+ WHERE o.workspace_id=${current.workspaceId}::uuid AND o.id=${input.operationId}::uuid AND o.protocol='pilot_publishing_post_v3' AND o.provider='instagram' AND o.final_outcome_id IS NULL
+ AND j.id=${input.jobId}::uuid AND j.status='leased' AND j.fence=${input.fence} AND j.lease_until>clock_timestamp()
+ AND ((o.initiator_user_id=${current.initiatorUserId}::uuid AND (${input.intent}='read' OR o.observer_user_id IS NULL)) OR (${input.intent}='read' AND o.observer_user_id=${current.initiatorUserId}::uuid AND w.owner_user_id=${current.initiatorUserId}::uuid))`);
+  if (!bound)
+    throw new PublishingError(
+      "FORBIDDEN",
+      "The current original publication job is unavailable.",
+    );
+  const rows = await new PublishingRepository(
+    tx,
+    current.workspaceId,
+  ).listPlanningAccountOptions();
+  const item = projectPlanningOrganicAccounts(
+    rows.filter((row) => row.id === bound.account_id),
+  ).items[0];
+  if (!item)
+    throw new PublishingError(
+      "NOT_FOUND",
+      "The original account is unavailable.",
+    );
+  return Object.freeze({ accountId: item.id, sourceVersion: item.version });
 }

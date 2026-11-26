@@ -1,0 +1,37 @@
+import {Readable} from 'node:stream';
+import {S3Client} from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/@aws-sdk/client-s3';
+import {afterEach,describe,it,expect,vi} from 'vitest';
+import {createS3PrivateMediaStorage} from '@/modules/creative/infrastructure/media/s3-private-storage';
+import {createInstagramCopyBudget} from '@/modules/creative/infrastructure/instagram-copy-budget';
+const workspaceId='00000000-0000-4000-8000-000000000001',uploadId='00000000-0000-4000-8000-000000000002',endpoint='https://'+'0'.repeat(32)+'.r2.cloudflarestorage.com';
+afterEach(()=>vi.restoreAllMocks());
+function fixture(mode:'send'|'body',ms=80){
+ const original=createInstagramCopyBudget(undefined,ms),signals:AbortSignal[]=[],bodies:Readable[]=[],calls:string[]=[];
+ const client=new S3Client({region:'auto',endpoint,credentials:{accessKeyId:'controlled',secretAccessKey:'controlled'},forcePathStyle:true,maxAttempts:1,requestHandler:{async handle(r:{method:string},options:{abortSignal?:AbortSignal}){
+  calls.push(r.method);if(options.abortSignal)signals.push(options.abortSignal);
+  if(mode==='send'){return await new Promise<never>((_yes,no)=>{const abort=()=>no(new Error('controlled_sdk_original_abort'));options.abortSignal?.addEventListener('abort',abort,{once:true});if(options.abortSignal?.aborted)abort();});}
+  if(r.method==='HEAD')return {response:{statusCode:200,headers:{'content-length':'4',etag:'"actual-validator"','x-amz-meta-workspace':workspaceId},body:Readable.from([])}};
+  const body=new Readable({read(){}});bodies.push(body);return {response:{statusCode:206,headers:{'content-range':'bytes 0-3/4','content-length':'4',etag:'"actual-validator"','x-amz-meta-workspace':workspaceId},body}};
+ }}});
+ const storage=createS3PrivateMediaStorage({provider:'r2',bucket:'controlled',region:'auto',endpoint,sessionSecret:'s'.repeat(32),client,operationBudget:{deadlineAtMs:Date.now()+original.remaining(),signal:original.signal}});
+ return {original,signals,bodies,calls,storage};
+}
+describe('new factory inherited absolute budget through actual SDK/body',()=>{
+ it('bounds multipart begin and does not silently replace an expired original with a fresh SDKcap',async()=>{
+  const f=fixture('send'),started=performance.now();await expect(f.storage.begin({workspaceId,uploadId,context:'library',declaredBytes:4,expiresAt:new Date(Date.now()+60000)})).rejects.toThrow();
+  expect(performance.now()-started).toBeLessThan(600);expect(f.calls).toEqual(['POST']);expect(f.signals[0].aborted).toBe(true);
+  await expect(f.storage.begin({workspaceId,uploadId,context:'library',declaredBytes:4,expiresAt:new Date(Date.now()+60000)})).rejects.toThrow();expect(f.calls).toEqual(['POST']);
+ });
+ it('originalabort wins over future per-call readbudget including a streamingbody',async()=>{
+  const f=fixture('body'),key=`creative/private/${workspaceId}/uploads/${uploadId}`,version=Buffer.from(JSON.stringify({purpose:'object',workspaceId,key})).toString('base64url');
+  // readRange supplies a fresh per-call budget; factory original remains ceiling.
+  const started=performance.now();await expect(f.storage.readRange({workspaceId,objectKey:key,objectVersion:version,start:0,endInclusive:3,maxBytes:4,expectedChecksumSha256:'a'.repeat(64),budget:{deadlineAtMs:Date.now()+60000,signal:new AbortController().signal}})).rejects.toThrow();
+  expect(performance.now()-started).toBeLessThan(600);expect(f.bodies[0].destroyed).toBe(true);expect(f.calls).toEqual(['HEAD','GET']);
+ });
+ it('keeps the original monotonic cancellation ceiling across a physical clock rollback',async()=>{
+  const f=fixture('send'),actualNow=Date.now.bind(Date),started=performance.now();
+  vi.spyOn(Date,'now').mockImplementation(()=>actualNow()-60000);
+  const pending=f.storage.begin({workspaceId,uploadId,context:'library',declaredBytes:4,expiresAt:new Date(actualNow()+60000)});
+  await expect(pending).rejects.toThrow();expect(performance.now()-started).toBeLessThan(600);expect(f.signals[0].aborted).toBe(true);expect(f.calls).toEqual(['POST']);
+ });
+});

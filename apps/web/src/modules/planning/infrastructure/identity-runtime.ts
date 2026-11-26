@@ -19,7 +19,10 @@ import {
 import { parseCurrentBrandKitReference } from "../application/brand-snapshot";
 import { createCampaignReviewService } from "../application/campaign-review";
 import type { PlanningCapability } from "../domain/contracts";
-import { ensurePlanningAuditActionsRegistered } from "./audit-actions";
+import {
+  createPlanningCampaignAuditRecorder,
+  ensurePlanningAuditActionsRegistered,
+} from "./audit-actions";
 import { capturePlanningCampaignBrandSnapshot } from "./brand-snapshot-runtime";
 import { createPlanningReviewReferences } from "./campaign-review-references";
 
@@ -106,7 +109,10 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
         context: Awaited<ReturnType<typeof requireWorkspaceInTransaction>>,
       ) => {
         const connection = toSqlConnection(tx);
-        const repo = new PlanningPostgresRepository(connection);
+        const repo = new PlanningPostgresRepository(
+          connection,
+          createPlanningCampaignAuditRecorder(tx, context),
+        );
         const settings = new PlanningSettingsRepository(connection);
         const intelligence = new IntelligenceRepository(async () => {
           throw new Error("The caller owns the shared transaction.");
@@ -801,20 +807,12 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
                 version: selectedAudience.version,
               },
               angleIds: [],
+              capacityCommand: { source: "http", key, digest: inputHash },
             });
             const result = await repo.getCampaign(workspaceId, started.id);
             if (!result)
               throw new Error("RECOMMENDATION_CAMPAIGN_READBACK_FAILED");
             const dto = campaignDto(result);
-            await recordAudit(
-              tx,
-              context.workspaceId,
-              actor.userId,
-              "campaign.created",
-              "campaign",
-              started.id,
-              {},
-            );
             await storePlanningMutationResult(
               connection,
               workspaceId,
@@ -831,15 +829,6 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             actorId: actor.userId,
             idempotencyKey: requireKey(command.idempotencyKey),
           });
-          await recordAudit(
-            tx,
-            context.workspaceId,
-            actor.userId,
-            "campaign.created",
-            "campaign",
-            result.id,
-            {},
-          );
           return { data: campaignDto(result) };
         }
         if (
@@ -1162,15 +1151,6 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             idempotencyKey: requireKey(command.idempotencyKey),
             action,
           });
-          await recordAudit(
-            tx,
-            context.workspaceId,
-            actor.userId,
-            action === "archive" ? "campaign.archived" : "campaign.revised",
-            "campaign",
-            result.id,
-            {},
-          );
           return { data: { campaign: campaignDto(result) } };
         }
         if (path === "threads" && command.method === "GET") {

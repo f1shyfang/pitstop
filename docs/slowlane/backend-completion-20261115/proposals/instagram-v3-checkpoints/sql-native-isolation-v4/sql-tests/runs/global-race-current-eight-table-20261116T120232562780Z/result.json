@@ -1,0 +1,55 @@
+{
+  "scope": "AUTHOR SQL repair with retained genuine native cross-workspace/isolation race; controlled provider, no fakeActor/capability/parents. Independent peer SOURCE review pending",
+  "sqlBaseline": "current-eight-table",
+  "exitCode": 0,
+  "seconds": 18.83,
+  "pinnedInputs": 1330,
+  "changed": [],
+  "observed": {
+    "read-committed": {
+      "scope": "Genuine two-workspace same-subject original review TxA race; controlled provider, no invented parent/proof/clock",
+      "isolation": "read committed",
+      "bucketId": "af46fe44-9eda-4699-b2a9-fe38d69f4a72",
+      "namespace": "research_foundation_1061adfb51f7457a9f3ff8f51184027c",
+      "waiting": 2,
+      "responses": [
+        {
+          "status": 200,
+          "code": null
+        },
+        {
+          "status": 503,
+          "code": "PROVIDER_UNAVAILABLE"
+        }
+      ],
+      "totals": {
+        "known_ids": 30,
+        "attempts": 30
+      },
+      "tagGetsAfterRelease": 1,
+      "graphReadsAfterRelease": [
+        6,
+        0
+      ]
+    },
+    "read-committed-progress": {
+      "stage": "requests-completed",
+      "isolation": "read committed",
+      "seconds": 15.037,
+      "wallTime": "2026-11-16T12:02:49.397Z"
+    }
+  },
+  "probeSha256": "f9c3792049da17cf5b813af8c737bb4f4e3247259f0740e7ddbf4d18ca4a3309",
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "env",
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/global-tag-race.config.mjs"
+  ]
+}

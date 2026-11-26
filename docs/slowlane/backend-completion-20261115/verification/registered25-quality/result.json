@@ -1,0 +1,62 @@
+{
+  "status": "SCOPED_REPOSITORY_QUALITY_PASS",
+  "sourceHead": "4b34b81151ef30e5fb09c3206aa25ee7356ae68e",
+  "node": "24.22.1",
+  "pnpm": "12.14.0",
+  "next": "16.4.2",
+  "registeredMigrations": 25,
+  "commands": {
+    "pnpm lint": {
+      "exitCode": 0,
+      "webFiles": 1283,
+      "webWarnings": 897,
+      "webInfos": 50
+    },
+    "pnpm typecheck": {
+      "exitCode": 0,
+      "configuration": "Explicit owned local25 DATABASE_URL; no validation bypass"
+    },
+    "pnpm test": {
+      "exitCode": 0,
+      "webPassed": 2505,
+      "webSkipped": 676,
+      "webTodo": 7,
+      "packagePassed": 88,
+      "packageSkipped": 6,
+      "unhandledErrors": 0,
+      "webDurationSeconds": 132.23
+    },
+    "pnpm build": {
+      "exitCode": 0,
+      "configuration": "Explicit owned local25 DATABASE_URL; normal Next production build"
+    }
+  },
+  "initialWholeTestFailure": {
+    "webFailed": 48,
+    "unhandledErrors": 1,
+    "cause": "Portable test fixtures assumed old Advertising fields, PGlite prepared multi-command migrations/raw-result shape and old role/revision/readiness contracts; fixed in independently reviewed test-only units",
+    "productionOrCanonicalChangesForFixtureRepair": false
+  },
+  "nativeProofsSeparate": {
+    "actualRegistered25TikTokWorkflowPassed": 16,
+    "actualRegistered25UnchangedYouTubePassed": 17,
+    "genuinePopulatedV1UpgradeContinuationPassed": 1,
+    "currentCatalogSemanticDifferences": 0,
+    "historicalPrefixesPassed": 25,
+    "guardedDbGenerateNoChanges": true
+  },
+  "browserProofSeparate": {
+    "journeysPassed": 6,
+    "httpAuthenticationObservations": 11,
+    "runtimeInputsUnchanged": 790,
+    "ownedAuthServerDatabaseCleaned": true,
+    "sourceHead": "551085df48fbd87a6489c05686bc034415b3020f",
+    "qualification": "Later source changes through this checkpoint are the separately reviewed test fixtures; runtime source remains identical"
+  },
+  "generatedNextEnv": "Restored only standard build-generated .next/types versus .next/dev/types reference changes; not a product source change",
+  "limitations": [
+    "Explicitly skipped native/other environment-gated suites are not silently passed by ordinary pnpm test",
+    "No live provider or full112 obligation acceptance",
+    "Instagram included unfinished; Inbox gated by user decision; commercial/advanced Identity/LinkedIn outbound deferrals unchanged"
+  ]
+}

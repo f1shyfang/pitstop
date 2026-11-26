@@ -1,0 +1,21 @@
+--- before/instagram-publication-authority.ts
++++ after/instagram-publication-authority.ts
+@@ -1044,6 +1044,18 @@
+   local: PublicationBudget,
+ ) {
+   try {
++    // Commit only operational retry metadata before a fallible settlement or
++    // retention hop. An oldest failed cleanup cannot monopolize later batches.
++    // The original local absolute deadline covers this and every following hop.
++    await withInstagramWorkerTransaction(db, cap, local, async (tx) => {
++      await tx.execute(
++        sql`SELECT id FROM identity_workspaces WHERE id=${input.workspaceId}::uuid FOR UPDATE`,
++      );
++      const [deferred] = await tx.execute(
++        sql`UPDATE publishing_jobs j SET not_before=clock_timestamp()+interval '60 seconds' FROM publishing_pilot_post_operations o WHERE o.workspace_id=${input.workspaceId}::uuid AND o.id=${input.operationId}::uuid AND o.protocol='pilot_publishing_post_v3' AND o.final_outcome_id=${input.outcomeId}::uuid AND o.job_id=${input.jobId}::uuid AND j.workspace_id=o.workspace_id AND j.id=o.job_id RETURNING j.id`,
++      );
++      if (!deferred) throw unavailable();
++    });
+     await withInstagramWorkerTransaction(db, cap, local, async (tx) => {
+       const { createPilotPublishingPostFactory } = await import(
+         "@/modules/billing/infrastructure/pilot-publishing-post-runtime"

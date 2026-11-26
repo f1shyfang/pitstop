@@ -1,0 +1,39 @@
+{
+  "placementId": "5751606f-5699-4df7-a36a-69410e3c85d9",
+  "revision": 1,
+  "digest": "1386afe8639223324a59547e17570f04d9e9f50c9c2ce2d1e3c24c8880ddc77e",
+  "expiresAt": "2026-11-16T07:53:55.555Z",
+  "snapshot": {
+    "creativeVersionId": "97a6afd7-578d-4a42-b4ca-a81f115a181f",
+    "mediaId": "2163b3c9-291c-5c80-888c-aa6553134381",
+    "mediaSha256": "6c6bb05d71bf7b0948af9715a1428f49c1f69c16aaff5b1f228352e14bb54825",
+    "mediaBytes": 2546,
+    "mediaContentType": "video/mp4",
+    "accountId": "7a3e5ebb-b76f-49fe-927e-5a59ef35ee0d",
+    "mode": "youtube_shorts",
+    "caption": "Edited launch announcement — approved for the selected channel",
+    "audience": "public",
+    "disclosures": [
+      "synthetic_media"
+    ],
+    "disclosurePolicyRevision": 1,
+    "sourceRevision": 1,
+    "providerOptions": {
+      "madeForKids": false,
+      "notifySubscribers": false
+    },
+    "scheduledAt": "2026-11-16T08:38:00.000Z",
+    "timeZone": "UTC",
+    "chosenOffset": "+00:00",
+    "assetVersion": "1",
+    "immutableObjectVersion": "eyJwdXJwb3NlIjoiZ2VuZXJhdGVkLW91dHB1dCIsIndvcmtzcGFjZUlkIjoiNDM3NjFjNzEtODM3Yy00N2MzLWJhODYtMDEwZDhkN2FmYTFkIiwiam9iSWQiOiJhNWRmYmZmZi1iMDM1LTRkODMtODMyNC1mOTgwMGVhZDZiN2EiLCJ3cml0ZUF0dGVtcHRLZXkiOiJkNTliYzMzNi00NWI1LTQ5NDktOTcyZC1hMzQ4N2VjZjAzNTciLCJrZXkiOiJjcmVhdGl2ZS9wcml2YXRlLzQzNzYxYzcxLTgzN2MtNDdjMy1iYTg2LTAxMGQ4ZDdhZmExZC9nZW5lcmF0ZWQtb3V0cHV0L2Y1MTc2MTI4NzgwMjIxODQwZmQzOWQ0MDZmNzlhNGNlOGRkN2VjNzJmZDIyMTQwOTE2MDE5YmE2MDZjN2YxZjQiLCJtaW1lIjoidmlkZW8vbXA0IiwiYnl0ZVNpemUiOjI1NDYsImNoZWNrc3VtU2hhMjU2IjoiNmM2YmIwNWQ3MWJmN2IwOTQ4YWY5NzE1YTE0MjhmNDljMWY2OWMxNmFhZmY1YjFmMjI4MzUyZTE0YmI1NDgyNSIsInJlcXVlc3RJZCI6ImZpeHR1cmUtcHV0LWE1ZGZiZmZmLWIwMzUtNGQ4My04MzI0LWY5ODAwZWFkNmI3YSJ9.192CGFvrwUAuFQNVqSTpgGpI01Q2XrzIvogTgxWaajw",
+    "executionApprovalId": "892e2a98-32cc-419a-ac44-59eb6e523112",
+    "provenanceSourceId": "a5dfbfff-b035-4d83-8324-f9800ead6b7a",
+    "provenanceApprovalDigest": "b1666e2f6d77e57ff4dce2e9eaf8be3a18a8e0b7aa52b1a9bf9babaa776188bf",
+    "accountSourceVersion": "c65a1bc179091ea03a2d95e40680a228a1c31623711c275e7655a04604b6844f",
+    "campaignId": "ab3dd8ef-f28a-4418-8a8c-5fc5b1848a0b",
+    "campaignVersion": 9,
+    "campaignBriefId": "7b512696-4818-456c-b20c-3f80aa1491e5"
+  },
+  "accountLabel": "Synthetic YouTube channel"
+}

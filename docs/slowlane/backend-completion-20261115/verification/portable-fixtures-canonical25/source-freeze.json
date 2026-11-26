@@ -1,0 +1,7 @@
+{
+  "apps/web/src/test/advertising-cancellation-columns.ts": "53ab90dc72c347e13535e6960776f9304be90e3561eba5391b3cb1b8bfd48bc6",
+  "apps/web/src/test/pglite-canonical-migrations.ts": "2091ca71376621f64b9836360aff2aad3207e4dba48b94f1bd45f69655724507",
+  "apps/web/src/test/pglite-canonical-migrations.test.ts": "536ff2e3c58a725c8bc6dfab7b436ad551747721a43372e8c39dbbe157062e66",
+  "apps/web/src/lib/db/migrations.test.ts": "292fbf4eda51155f85be4e51ea52e3fc4baca15ae65dc8dfe3ea99b228ea71ff",
+  "apps/web/src/modules/billing/application/pilot-baseline-accounting.test.ts": "ed797ab7a0de364100bc3e4596ab5450a12a114769c4c2447c4e12e6717b9f66"
+}

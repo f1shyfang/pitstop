@@ -1,21 +1,26 @@
-import { sql } from "drizzle-orm";
+import { sql as paritySql, sql } from "drizzle-orm";
 import {
   bigint,
   bigserial,
-  check,
-  foreignKey,
-  index,
   integer,
   jsonb,
+  type PgTableExtraConfigValue as ParityExtraConfig,
+  check as parityCheck,
+  foreignKey as parityForeignKey,
+  index as parityIndex,
+  primaryKey as parityPrimaryKey,
+  unique as parityUnique,
+  uniqueIndex as parityUniqueIndex,
   pgTable,
-  primaryKey,
   text,
   timestamp,
-  unique,
-  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+import {
+  billingPilotCreativeOperations,
+  billingPilotGrants,
+} from "@/modules/billing/infrastructure/pilot-schema";
 
 const time = (name: string) =>
   timestamp(name, { withTimezone: true }).defaultNow().notNull();
@@ -24,7 +29,7 @@ const version = () => integer("version").default(1).notNull();
 export const creativeCreatives = pgTable(
   "creative_creatives",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     createdBy: uuid("created_by").notNull(),
     updatedBy: uuid("updated_by").notNull(),
@@ -40,10 +45,27 @@ export const creativeCreatives = pgTable(
     createdAt: time("created_at"),
     updatedAt: time("updated_at"),
   },
-  (table) => [
-    unique("creative_creatives_workspace_id_uq").on(
-      table.workspaceId,
-      table.id,
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "creative_creatives_mode_key_check",
+      paritySql.raw(
+        "mode_key::text = ANY (ARRAY['slideshow'::character varying, 'ai:image'::character varying, 'ai:video'::character varying, 'video'::character varying, 'image'::character varying]::text[])",
+      ),
+    ),
+    parityPrimaryKey({ name: "creative_creatives_pkey", columns: [t.id] }),
+    parityCheck(
+      "creative_creatives_version_check",
+      paritySql.raw("version > 0"),
+    ),
+    parityUnique("creative_creatives_workspace_id_id_key").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityIndex("creative_creatives_workspace_created_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("created_at DESC"),
+      paritySql.raw("id DESC"),
     ),
   ],
 );
@@ -51,7 +73,7 @@ export const creativeCreatives = pgTable(
 export const creativeVariants = pgTable(
   "creative_variants",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     creativeId: uuid("creative_id").notNull(),
     parentVariantId: uuid("parent_variant_id"),
@@ -72,21 +94,56 @@ export const creativeVariants = pgTable(
     createdAt: time("created_at"),
     updatedAt: time("updated_at"),
   },
-  (table) => [
-    unique("creative_variants_workspace_id_uq").on(table.workspaceId, table.id),
-    foreignKey({
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "creative_variants_check",
+      paritySql.raw("(submitted_input IS NULL) = (input_hash IS NULL)"),
+    ),
+    parityForeignKey({
       name: "creative_variants_creative_fk",
-      columns: [table.workspaceId, table.creativeId],
+      columns: [t.workspaceId, t.creativeId],
       foreignColumns: [creativeCreatives.workspaceId, creativeCreatives.id],
-    }),
-    foreignKey({
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "creative_variants_lifecycle_check",
+      paritySql.raw(
+        "lifecycle::text = ANY (ARRAY['draft'::character varying, 'queued'::character varying, 'running'::character varying, 'ready'::character varying, 'failed'::character varying, 'archived'::character varying]::text[])",
+      ),
+    ),
+    parityForeignKey({
       name: "creative_variants_parent_fk",
-      columns: [table.workspaceId, table.parentVariantId],
-      foreignColumns: [table.workspaceId, table.id],
-    }),
-    check(
-      "creative_variants_snapshot_check",
-      sql`(${table.submittedInput} IS NULL) = (${table.inputHash} IS NULL)`,
+      columns: [t.workspaceId, t.parentVariantId],
+      foreignColumns: [creativeVariants.workspaceId, creativeVariants.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityPrimaryKey({ name: "creative_variants_pkey", columns: [t.id] }),
+    parityForeignKey({
+      name: "creative_variants_script_revision_fk",
+      columns: [t.workspaceId, t.creativeId, t.scriptRevisionId],
+      foreignColumns: [
+        creativeScripts.workspaceId,
+        creativeScripts.creativeId,
+        creativeScripts.id,
+      ],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "creative_variants_version_check",
+      paritySql.raw("version > 0"),
+    ),
+    parityUnique("creative_variants_workspace_id_id_key").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityIndex("creative_variants_workspace_created_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("created_at DESC"),
+      paritySql.raw("id DESC"),
     ),
   ],
 );
@@ -94,7 +151,7 @@ export const creativeVariants = pgTable(
 export const creativeScripts = pgTable(
   "creative_scripts",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     creativeId: uuid("creative_id").notNull(),
     revision: integer("revision").notNull(),
@@ -103,30 +160,40 @@ export const creativeScripts = pgTable(
     createdBy: uuid("created_by").notNull(),
     createdAt: time("created_at"),
   },
-  (table) => [
-    unique("creative_scripts_workspace_id_uq").on(table.workspaceId, table.id),
-    unique("creative_scripts_workspace_creative_id_uq").on(
-      table.workspaceId,
-      table.creativeId,
-      table.id,
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({ name: "creative_scripts_pkey", columns: [t.id] }),
+    parityCheck(
+      "creative_scripts_revision_check",
+      paritySql.raw("revision > 0"),
     ),
-    unique("creative_scripts_revision_uq").on(
-      table.workspaceId,
-      table.creativeId,
-      table.revision,
-    ),
-    foreignKey({
-      columns: [table.workspaceId, table.creativeId],
+    parityForeignKey({
+      name: "creative_scripts_workspace_id_creative_id_fkey",
+      columns: [t.workspaceId, t.creativeId],
       foreignColumns: [creativeCreatives.workspaceId, creativeCreatives.id],
-    }),
-    check("creative_scripts_revision_check", sql`${table.revision} > 0`),
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityUnique("creative_scripts_workspace_id_creative_id_id_key").on(
+      t.workspaceId,
+      t.creativeId,
+      t.id,
+    ),
+    parityUnique("creative_scripts_workspace_id_creative_id_revision_key").on(
+      t.workspaceId,
+      t.creativeId,
+      t.revision,
+    ),
+    parityUnique("creative_scripts_workspace_id_id_key").on(
+      t.workspaceId,
+      t.id,
+    ),
   ],
 );
 
 export const creativeAnnotationRevisions = pgTable(
   "creative_annotation_revisions",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     variantId: uuid("variant_id").notNull(),
     revision: integer("revision").notNull(),
@@ -135,33 +202,38 @@ export const creativeAnnotationRevisions = pgTable(
     editedBy: uuid("edited_by").notNull(),
     createdAt: time("created_at"),
   },
-  (table) => [
-    unique("creative_annotation_revisions_workspace_id_uq").on(
-      table.workspaceId,
-      table.id,
-    ),
-    unique("creative_annotation_revisions_variant_revision_uq").on(
-      table.workspaceId,
-      table.variantId,
-      table.revision,
-    ),
-    unique("creative_annotation_revisions_variant_id_uq").on(
-      table.workspaceId,
-      table.variantId,
-      table.id,
-    ),
-    foreignKey({
-      columns: [table.workspaceId, table.variantId],
-      foreignColumns: [creativeVariants.workspaceId, creativeVariants.id],
-    }),
-    check(
-      "creative_annotation_revisions_revision_check",
-      sql`${table.revision} > 0`,
-    ),
-    check(
+  (t): ParityExtraConfig[] => [
+    parityCheck(
       "creative_annotation_revisions_feedback_check",
-      sql`${table.feedback} IS NULL OR ${table.feedback} IN ('good', 'not_for_us')`,
+      paritySql.raw(
+        "(feedback::text = ANY (ARRAY['good'::character varying, 'not_for_us'::character varying]::text[])) OR feedback IS NULL",
+      ),
     ),
+    parityPrimaryKey({
+      name: "creative_annotation_revisions_pkey",
+      columns: [t.id],
+    }),
+    parityCheck(
+      "creative_annotation_revisions_revision_check",
+      paritySql.raw("revision > 0"),
+    ),
+    parityUnique("creative_annotation_revisions_workspace_id_id_key").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityForeignKey({
+      name: "creative_annotation_revisions_workspace_id_variant_id_fkey",
+      columns: [t.workspaceId, t.variantId],
+      foreignColumns: [creativeVariants.workspaceId, creativeVariants.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityUnique(
+      "creative_annotation_revisions_workspace_id_variant_id_id_key",
+    ).on(t.workspaceId, t.variantId, t.id),
+    parityUnique(
+      "creative_annotation_revisions_workspace_id_variant_id_revis_key",
+    ).on(t.workspaceId, t.variantId, t.revision),
   ],
 );
 
@@ -174,30 +246,43 @@ export const creativeAnnotationHeads = pgTable(
     version: version(),
     updatedAt: time("updated_at"),
   },
-  (table) => [
-    primaryKey({ columns: [table.workspaceId, table.variantId] }),
-    foreignKey({
-      columns: [table.workspaceId, table.variantId],
-      foreignColumns: [creativeVariants.workspaceId, creativeVariants.id],
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "creative_annotation_heads_pkey",
+      columns: [t.workspaceId, t.variantId],
     }),
-    foreignKey({
-      columns: [table.workspaceId, table.variantId, table.revisionId],
+    parityCheck(
+      "creative_annotation_heads_version_check",
+      paritySql.raw("version > 0"),
+    ),
+    parityForeignKey({
+      name: "creative_annotation_heads_workspace_id_variant_id_fkey",
+      columns: [t.workspaceId, t.variantId],
+      foreignColumns: [creativeVariants.workspaceId, creativeVariants.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "creative_annotation_heads_workspace_id_variant_id_revision_fkey",
+      columns: [t.workspaceId, t.variantId, t.revisionId],
       foreignColumns: [
         creativeAnnotationRevisions.workspaceId,
         creativeAnnotationRevisions.variantId,
         creativeAnnotationRevisions.id,
       ],
-    }),
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
   ],
 );
 
 export const creativeMedia = pgTable(
   "creative_media",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     createdBy: uuid("created_by").notNull(),
-    objectKey: text("object_key").notNull().unique(),
+    objectKey: text("object_key").notNull(),
     storageVersion: text("storage_version"),
     sourceJobId: uuid("source_job_id"),
     uploadTokenHash: varchar("upload_token_hash", { length: 64 }),
@@ -239,83 +324,133 @@ export const creativeMedia = pgTable(
     createdAt: time("created_at"),
     updatedAt: time("updated_at"),
   },
-  (table) => [
-    unique("creative_media_workspace_id_uq").on(table.workspaceId, table.id),
-    check(
-      "creative_media_quota_ledger_family_check",
-      sql`${table.quotaLedgerFamily} IS NULL OR ${table.quotaLedgerFamily} IN ('legacy', 'pilot', 'generated')`,
-    ),
-    check(
-      "creative_media_context_check",
-      sql`${table.context} IN ('library', 'composer', 'custom', 'ai_reference', 'persona_base', 'product_image', 'slideshow_member', 'demo_video', 'pronunciation_audio', 'generated_output')`,
-    ),
-    check(
-      "creative_media_generated_output_check",
-      sql`${table.context} <> 'generated_output' OR (${table.sourceJobId} IS NOT NULL AND ${table.reservationId} IS NOT NULL AND ((${table.quotaState} = 'committed' AND ${table.status} = 'ready') OR (${table.quotaState} = 'deleted' AND ${table.status} = 'archived')))`,
-    ),
-    check(
+  (t): ParityExtraConfig[] => [
+    parityCheck(
       "creative_media_byte_size_check",
-      sql`${table.byteSize} IS NULL OR (${table.byteSize} >= 0 AND ${table.byteSize} <= 104857600)`,
+      paritySql.raw("byte_size >= 0"),
     ),
-    check(
-      "creative_media_ready_check",
-      sql`${table.status} <> 'ready' OR (${table.byteSize} IS NOT NULL AND ${table.mime} IS NOT NULL AND ${table.checksumSha256} IS NOT NULL AND ${table.storageVersion} IS NOT NULL AND ${table.quotaState} = 'committed' AND ${table.uploadState} = 'complete')`,
+    parityCheck(
+      "creative_media_byte_size_check1",
+      paritySql.raw("byte_size IS NULL OR byte_size <= 104857600"),
     ),
-    check(
-      "creative_media_recovery_lease_check",
-      sql`(${table.recoveryLeaseToken} IS NULL) = (${table.recoveryLeaseUntil} IS NULL)`,
+    parityCheck(
+      "creative_media_check1",
+      paritySql.raw(
+        "(recovery_lease_token IS NULL) = (recovery_lease_until IS NULL)",
+      ),
     ),
-    check(
-      "creative_media_recovery_fence_check",
-      sql`${table.recoveryFence} >= 0`,
+    parityCheck(
+      "creative_media_check2",
+      paritySql.raw(
+        "status::text <> 'ready'::text OR byte_size IS NOT NULL AND mime IS NOT NULL AND checksum_sha256 IS NOT NULL AND storage_version IS NOT NULL AND quota_state::text = 'committed'::text AND upload_state::text = 'complete'::text",
+      ),
     ),
-    check(
-      "creative_media_upload_state_check",
-      sql`${table.uploadState} IN ('initializing', 'staging', 'receiving', 'uploaded', 'multipart_creating', 'multipart_uploading', 'multipart_completing', 'validating', 'quota_commit_pending', 'cleanup_pending', 'complete')`,
+    parityCheck(
+      "creative_media_check3",
+      paritySql.raw(
+        "quota_state::text <> 'deleted'::text OR (status::text = ANY (ARRAY['rejected'::character varying, 'archived'::character varying]::text[])) AND upload_state::text = 'complete'::text",
+      ),
     ),
-    check(
-      "creative_media_multipart_state_check",
-      sql`${table.multipartState} IN ('create_pending', 'uploading', 'complete_pending', 'complete', 'abort_pending', 'aborted', 'unknown')`,
+    parityCheck(
+      "creative_media_context_check",
+      paritySql.raw(
+        "context::text = ANY (ARRAY['library'::character varying, 'composer'::character varying, 'custom'::character varying, 'ai_reference'::character varying, 'persona_base'::character varying, 'product_image'::character varying, 'slideshow_member'::character varying, 'demo_video'::character varying, 'pronunciation_audio'::character varying, 'generated_output'::character varying]::text[])",
+      ),
     ),
-    check(
-      "creative_media_part_size_check",
-      sql`${table.partSize} BETWEEN 5242880 AND 16777216`,
+    parityCheck(
+      "creative_media_declared_bytes_check",
+      paritySql.raw("declared_bytes >= 0"),
     ),
-    check(
+    parityCheck(
       "creative_media_expected_parts_check",
-      sql`${table.expectedParts} BETWEEN 1 AND 20`,
+      paritySql.raw("expected_parts >= 1 AND expected_parts <= 20"),
     ),
-    check(
+    parityCheck(
+      "creative_media_generated_output_check",
+      paritySql.raw(
+        "context::text <> 'generated_output'::text OR source_job_id IS NOT NULL AND reservation_id IS NOT NULL AND (quota_state::text = 'committed'::text AND status::text = 'ready'::text OR quota_state::text = 'deleted'::text AND status::text = 'archived'::text)",
+      ),
+    ),
+    parityCheck(
+      "creative_media_multipart_state_check",
+      paritySql.raw(
+        "multipart_state::text = ANY (ARRAY['create_pending'::character varying, 'uploading'::character varying, 'complete_pending'::character varying, 'complete'::character varying, 'abort_pending'::character varying, 'aborted'::character varying, 'unknown'::character varying]::text[])",
+      ),
+    ),
+    parityUnique("creative_media_object_key_key").on(t.objectKey),
+    parityCheck(
+      "creative_media_part_size_check",
+      paritySql.raw("part_size >= 5242880 AND part_size <= 16777216"),
+    ),
+    parityPrimaryKey({ name: "creative_media_pkey", columns: [t.id] }),
+    parityCheck(
+      "creative_media_quota_ledger_family_check",
+      paritySql.raw(
+        "quota_ledger_family IS NULL OR (quota_ledger_family::text = ANY (ARRAY['legacy'::character varying, 'pilot'::character varying, 'generated'::character varying]::text[]))",
+      ),
+    ),
+    parityCheck(
       "creative_media_quota_state_check",
-      sql`${table.quotaState} IN ('reserve_pending', 'reserved', 'commit_pending', 'committed', 'release_pending', 'released', 'unknown', 'deleted')`,
+      paritySql.raw(
+        "quota_state::text = ANY (ARRAY['reserve_pending'::character varying, 'reserved'::character varying, 'commit_pending'::character varying, 'committed'::character varying, 'release_pending'::character varying, 'released'::character varying, 'unknown'::character varying, 'deleted'::character varying]::text[])",
+      ),
     ),
-    check(
-      "creative_media_deleted_quota_check",
-      sql`${table.quotaState} <> 'deleted' OR (${table.status} IN ('rejected','archived') AND ${table.uploadState} = 'complete')`,
+    parityCheck(
+      "creative_media_recovery_fence_check",
+      paritySql.raw("recovery_fence >= 0"),
     ),
-    check(
+    parityForeignKey({
+      name: "creative_media_source_job_fk",
+      columns: [t.workspaceId, t.sourceJobId],
+      foreignColumns: [creativeJobs.workspaceId, creativeJobs.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "creative_media_status_check",
+      paritySql.raw(
+        "status::text = ANY (ARRAY['staging'::character varying, 'validating'::character varying, 'ready'::character varying, 'rejected'::character varying, 'archived'::character varying]::text[])",
+      ),
+    ),
+    parityCheck(
+      "creative_media_upload_state_check",
+      paritySql.raw(
+        "upload_state::text = ANY (ARRAY['initializing'::character varying, 'staging'::character varying, 'receiving'::character varying, 'uploaded'::character varying, 'multipart_creating'::character varying, 'multipart_uploading'::character varying, 'multipart_completing'::character varying, 'validating'::character varying, 'quota_commit_pending'::character varying, 'cleanup_pending'::character varying, 'complete'::character varying]::text[])",
+      ),
+    ),
+    parityCheck(
       "creative_media_upload_token_hash_check",
-      sql`${table.uploadTokenHash} IS NULL OR ${table.uploadTokenHash} ~ '^[0-9a-f]{64}$'`,
+      paritySql.raw(
+        "upload_token_hash IS NULL OR upload_token_hash::text ~ '^[0-9a-f]{64}$'::text",
+      ),
     ),
-    index("creative_media_workspace_status_idx").on(
-      table.workspaceId,
-      table.status,
-      table.createdAt,
-      table.id,
+    parityCheck("creative_media_version_check", paritySql.raw("version > 0")),
+    parityUnique("creative_media_workspace_id_id_key").on(t.workspaceId, t.id),
+    parityIndex("creative_media_expiry_idx")
+      .using("btree", paritySql.raw("expires_at"))
+      .where(paritySql.raw("upload_state::text <> 'complete'::text")),
+    parityIndex("creative_media_recovery_idx")
+      .using(
+        "btree",
+        paritySql.raw("upload_state"),
+        paritySql.raw("quota_state"),
+        paritySql.raw("updated_at"),
+      )
+      .where(paritySql.raw("upload_state::text <> 'complete'::text")),
+    parityIndex("creative_media_workspace_status_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("status"),
+      paritySql.raw("created_at DESC"),
+      paritySql.raw("id DESC"),
     ),
-    index("creative_media_recovery_idx").on(
-      table.uploadState,
-      table.quotaState,
-      table.updatedAt,
-    ),
-    index("creative_media_expiry_idx").on(table.expiresAt),
   ],
 );
 
 export const creativeMediaEffects = pgTable(
   "creative_media_effects",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     mediaId: uuid("media_id").notNull(),
     actorId: uuid("actor_id").notNull(),
@@ -340,58 +475,72 @@ export const creativeMediaEffects = pgTable(
     updatedAt: time("updated_at"),
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
   },
-  (table) => [
-    unique("creative_media_effects_workspace_id_uq").on(
-      table.workspaceId,
-      table.id,
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "creative_media_effects_check",
+      paritySql.raw(
+        "(recovery_lease_token IS NULL) = (recovery_lease_until IS NULL)",
+      ),
     ),
-    unique("creative_media_effects_media_kind_uq").on(
-      table.workspaceId,
-      table.mediaId,
-      table.effectKind,
+    parityCheck(
+      "creative_media_effects_command_binding_sha256_check",
+      paritySql.raw("command_binding_sha256::text ~ '^[0-9a-f]{64}$'::text"),
     ),
-    foreignKey({
-      columns: [table.workspaceId, table.mediaId],
-      foreignColumns: [creativeMedia.workspaceId, creativeMedia.id],
-    }),
-    check(
-      "creative_media_effects_kind_check",
-      sql`${table.effectKind} IN ('reserve','multipart_create','complete','delete','release')`,
+    parityCheck(
+      "creative_media_effects_effect_kind_check",
+      paritySql.raw(
+        "effect_kind::text = ANY (ARRAY['reserve'::character varying, 'multipart_create'::character varying, 'complete'::character varying, 'delete'::character varying, 'release'::character varying]::text[])",
+      ),
     ),
-    check(
-      "creative_media_effects_outcome_check",
-      sql`${table.outcome} IN ('intent','confirmed','unknown','deleted','released')`,
-    ),
-    check(
-      "creative_media_effects_reservation_key_check",
-      sql`length(${table.reservationKey}) BETWEEN 16 AND 220`,
-    ),
-    check(
+    parityCheck(
       "creative_media_effects_object_key_check",
-      sql`length(${table.objectKey}) > 0`,
+      paritySql.raw("length(object_key) > 0"),
     ),
-    check(
-      "creative_media_effects_binding_check",
-      sql`${table.commandBindingSha256} ~ '^[0-9a-f]{64}$'`,
+    parityCheck(
+      "creative_media_effects_outcome_check",
+      paritySql.raw(
+        "outcome::text = ANY (ARRAY['intent'::character varying, 'confirmed'::character varying, 'unknown'::character varying, 'deleted'::character varying, 'released'::character varying]::text[])",
+      ),
     ),
-    check(
-      "creative_media_effects_recovery_lease_check",
-      sql`(${table.recoveryLeaseToken} IS NULL) = (${table.recoveryLeaseUntil} IS NULL)`,
-    ),
-    check(
+    parityPrimaryKey({ name: "creative_media_effects_pkey", columns: [t.id] }),
+    parityCheck(
       "creative_media_effects_recovery_fence_check",
-      sql`${table.recoveryFence} >= 0`,
+      paritySql.raw("recovery_fence >= 0"),
     ),
-    index("creative_media_effects_recovery_idx")
-      .on(table.outcome, table.updatedAt)
-      .where(sql`${table.outcome} IN ('intent','unknown')`),
+    parityCheck(
+      "creative_media_effects_reservation_key_check",
+      paritySql.raw(
+        "length(reservation_key::text) >= 16 AND length(reservation_key::text) <= 220",
+      ),
+    ),
+    parityUnique("creative_media_effects_workspace_id_id_key").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityUnique(
+      "creative_media_effects_workspace_id_media_id_effect_kind_key",
+    ).on(t.workspaceId, t.mediaId, t.effectKind),
+    parityForeignKey({
+      name: "creative_media_effects_workspace_id_media_id_fkey",
+      columns: [t.workspaceId, t.mediaId],
+      foreignColumns: [creativeMedia.workspaceId, creativeMedia.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityIndex("creative_media_effects_recovery_idx")
+      .using("btree", paritySql.raw("outcome"), paritySql.raw("updated_at"))
+      .where(
+        paritySql.raw(
+          "outcome::text = ANY (ARRAY['intent'::character varying, 'unknown'::character varying]::text[])",
+        ),
+      ),
   ],
 );
 
 export const creativeSets = pgTable(
   "creative_sets",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     createdBy: uuid("created_by").notNull(),
     name: varchar("name", { length: 200 }).notNull(),
@@ -401,8 +550,22 @@ export const creativeSets = pgTable(
     createdAt: time("created_at"),
     updatedAt: time("updated_at"),
   },
-  (table) => [
-    unique("creative_sets_workspace_id_uq").on(table.workspaceId, table.id),
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "creative_sets_media_type_check",
+      paritySql.raw(
+        "media_type::text = ANY (ARRAY['image'::character varying, 'video'::character varying]::text[])",
+      ),
+    ),
+    parityPrimaryKey({ name: "creative_sets_pkey", columns: [t.id] }),
+    parityCheck("creative_sets_version_check", paritySql.raw("version > 0")),
+    parityUnique("creative_sets_workspace_id_id_key").on(t.workspaceId, t.id),
+    parityIndex("creative_sets_workspace_created_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("created_at DESC"),
+      paritySql.raw("id DESC"),
+    ),
   ],
 );
 
@@ -416,28 +579,37 @@ export const creativeSetMembers = pgTable(
     position: integer("position").notNull(),
     createdAt: time("created_at"),
   },
-  (table) => [
-    primaryKey({ columns: [table.workspaceId, table.setId, table.mediaId] }),
-    unique("creative_set_members_position_uq").on(
-      table.workspaceId,
-      table.setId,
-      table.position,
-    ),
-    foreignKey({
-      columns: [table.workspaceId, table.setId],
-      foreignColumns: [creativeSets.workspaceId, creativeSets.id],
-    }),
-    foreignKey({
-      columns: [table.workspaceId, table.mediaId],
-      foreignColumns: [creativeMedia.workspaceId, creativeMedia.id],
-    }),
-    check(
-      "creative_set_members_position_check",
-      sql`${table.position} >= 0 AND ${table.position} < 100`,
-    ),
-    check(
+  (t): ParityExtraConfig[] => [
+    parityCheck(
       "creative_set_members_media_version_check",
-      sql`${table.mediaVersion} > 0`,
+      paritySql.raw("media_version > 0"),
+    ),
+    parityPrimaryKey({
+      name: "creative_set_members_pkey",
+      columns: [t.workspaceId, t.setId, t.mediaId],
+    }),
+    parityCheck(
+      "creative_set_members_position_check",
+      paritySql.raw('"position" >= 0 AND "position" < 100'),
+    ),
+    parityForeignKey({
+      name: "creative_set_members_workspace_id_media_id_fkey",
+      columns: [t.workspaceId, t.mediaId],
+      foreignColumns: [creativeMedia.workspaceId, creativeMedia.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "creative_set_members_workspace_id_set_id_fkey",
+      columns: [t.workspaceId, t.setId],
+      foreignColumns: [creativeSets.workspaceId, creativeSets.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityUnique("creative_set_members_workspace_id_set_id_position_key").on(
+      t.workspaceId,
+      t.setId,
+      t.position,
     ),
   ],
 );
@@ -445,7 +617,7 @@ export const creativeSetMembers = pgTable(
 export const creativePersonas = pgTable(
   "creative_personas",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     createdBy: uuid("created_by").notNull(),
     name: varchar("name", { length: 200 }).notNull(),
@@ -466,23 +638,57 @@ export const creativePersonas = pgTable(
     createdAt: time("created_at"),
     updatedAt: time("updated_at"),
   },
-  (table) => [
-    unique("creative_personas_workspace_id_uq").on(table.workspaceId, table.id),
-    foreignKey({
-      columns: [table.workspaceId, table.baseMediaId],
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "creative_personas_check",
+      paritySql.raw("(base_media_id IS NULL) = (base_media_version IS NULL)"),
+    ),
+    parityCheck(
+      "creative_personas_check1",
+      paritySql.raw(
+        "(training_status::text <> ALL (ARRAY['training'::character varying, 'ready'::character varying]::text[])) OR training_job_id IS NOT NULL AND base_media_id IS NOT NULL AND base_reviewed_at IS NOT NULL",
+      ),
+    ),
+    parityCheck(
+      "creative_personas_check2",
+      paritySql.raw(
+        "training_status::text <> 'ready'::text OR training_artifact IS NOT NULL",
+      ),
+    ),
+    parityPrimaryKey({ name: "creative_personas_pkey", columns: [t.id] }),
+    parityForeignKey({
+      name: "creative_personas_training_job_fk",
+      columns: [t.workspaceId, t.trainingJobId],
+      foreignColumns: [creativeJobs.workspaceId, creativeJobs.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "creative_personas_training_status_check",
+      paritySql.raw(
+        "training_status::text = ANY (ARRAY['draft'::character varying, 'quoted'::character varying, 'training'::character varying, 'ready'::character varying, 'failed'::character varying]::text[])",
+      ),
+    ),
+    parityCheck(
+      "creative_personas_version_check",
+      paritySql.raw("version > 0"),
+    ),
+    parityForeignKey({
+      name: "creative_personas_workspace_id_base_media_id_fkey",
+      columns: [t.workspaceId, t.baseMediaId],
       foreignColumns: [creativeMedia.workspaceId, creativeMedia.id],
-    }),
-    check(
-      "creative_personas_base_check",
-      sql`(${table.baseMediaId} IS NULL) = (${table.baseMediaVersion} IS NULL)`,
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityUnique("creative_personas_workspace_id_id_key").on(
+      t.workspaceId,
+      t.id,
     ),
-    check(
-      "creative_personas_training_job_check",
-      sql`${table.trainingStatus} NOT IN ('training', 'ready') OR (${table.trainingJobId} IS NOT NULL AND ${table.baseMediaId} IS NOT NULL AND ${table.baseReviewedAt} IS NOT NULL)`,
-    ),
-    check(
-      "creative_personas_training_artifact_check",
-      sql`${table.trainingStatus} <> 'ready' OR ${table.trainingArtifact} IS NOT NULL`,
+    parityIndex("creative_personas_workspace_created_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("created_at DESC"),
+      paritySql.raw("id DESC"),
     ),
   ],
 );
@@ -490,7 +696,7 @@ export const creativePersonas = pgTable(
 export const creativeBrandPreparations = pgTable(
   "creative_brand_preparations",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     actorId: uuid("actor_id").notNull(),
     idempotencyKey: varchar("idempotency_key", { length: 200 }).notNull(),
@@ -507,31 +713,39 @@ export const creativeBrandPreparations = pgTable(
     createdAt: time("created_at"),
     updatedAt: time("updated_at"),
   },
-  (table) => [
-    unique("creative_brand_preparations_workspace_id_uq").on(
-      table.workspaceId,
-      table.id,
-    ),
-    unique("creative_brand_preparations_idempotency_uq").on(
-      table.workspaceId,
-      table.actorId,
-      table.idempotencyKey,
-    ),
-    check(
-      "creative_brand_preparations_status_check",
-      sql`${table.status} IN ('prepared','quoted','failed','expired')`,
-    ),
-    check(
+  (t): ParityExtraConfig[] => [
+    parityCheck(
       "creative_brand_preparations_error_check",
-      sql`${table.errorCode} IS NULL OR ${table.errorCode} IN ('billing_quote_failed','preparation_expired','quote_expired')`,
+      paritySql.raw(
+        "error_code IS NULL OR (error_code::text = ANY (ARRAY['billing_quote_failed'::character varying, 'preparation_expired'::character varying, 'quote_expired'::character varying]::text[]))",
+      ),
     ),
-    check(
-      "creative_brand_preparations_request_hash_check",
-      sql`${table.requestHash} ~ '^[0-9a-f]{64}$'`,
+    parityUnique("creative_brand_preparations_idempotency_uq").on(
+      t.workspaceId,
+      t.actorId,
+      t.idempotencyKey,
     ),
-    check(
+    parityCheck(
       "creative_brand_preparations_input_hash_check",
-      sql`${table.inputHash} ~ '^[0-9a-f]{64}$'`,
+      paritySql.raw("input_hash::text ~ '^[0-9a-f]{64}$'::text"),
+    ),
+    parityPrimaryKey({
+      name: "creative_brand_preparations_pkey",
+      columns: [t.id],
+    }),
+    parityCheck(
+      "creative_brand_preparations_request_hash_check",
+      paritySql.raw("request_hash::text ~ '^[0-9a-f]{64}$'::text"),
+    ),
+    parityCheck(
+      "creative_brand_preparations_status_check",
+      paritySql.raw(
+        "status::text = ANY (ARRAY['prepared'::character varying, 'quoted'::character varying, 'failed'::character varying, 'expired'::character varying]::text[])",
+      ),
+    ),
+    parityUnique("creative_brand_preparations_workspace_id_uq").on(
+      t.workspaceId,
+      t.id,
     ),
   ],
 );
@@ -539,7 +753,7 @@ export const creativeBrandPreparations = pgTable(
 export const creativeQuotes = pgTable(
   "creative_quotes",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     actorId: uuid("actor_id").notNull(),
     brandPreparationId: uuid("brand_preparation_id"),
@@ -555,32 +769,69 @@ export const creativeQuotes = pgTable(
     approvedAt: timestamp("approved_at", { withTimezone: true }),
     consumedByJobId: uuid("consumed_by_job_id"),
     createdAt: time("created_at"),
+    generationFundingProtocol: text("generation_funding_protocol"),
+    pilotGrantId: uuid("pilot_grant_id"),
+    pilotPolicyVersion: varchar("pilot_policy_version", { length: 80 }),
+    pilotPolicyHash: varchar("pilot_policy_hash", { length: 64 }),
   },
-  (table) => [
-    unique("creative_quotes_workspace_id_uq").on(table.workspaceId, table.id),
-    unique("creative_quotes_consumed_job_uq").on(
-      table.workspaceId,
-      table.consumedByJobId,
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "creative_quotes_pilot_funding_ck",
+      paritySql.raw(
+        "((((generation_funding_protocol IS NULL) AND (pilot_grant_id IS NULL) AND (pilot_policy_version IS NULL) AND (pilot_policy_hash IS NULL)) OR ((generation_funding_protocol = 'pilot_creative_v1'::text) AND (billing_quote_id IS NULL) AND (pilot_grant_id IS NOT NULL) AND ((pilot_policy_version)::text = 'mvp-free-pilot-v1'::text) AND ((pilot_policy_hash)::text ~ '^[a-f0-9]{64}$'::text) AND ((operation)::text = ANY ((ARRAY['image'::character varying, 'persona_base'::character varying, 'video'::character varying])::text[])) AND (capability_version IS NOT NULL) AND (length(capability_version) > 0))) IS TRUE)",
+      ),
     ),
-    unique("creative_quotes_brand_preparation_uq").on(
-      table.workspaceId,
-      table.brandPreparationId,
-    ),
-    foreignKey({
+    parityForeignKey({
+      name: "creative_quotes_pilot_grant_fk",
+      columns: [
+        t.pilotGrantId,
+        t.workspaceId,
+        t.pilotPolicyVersion,
+        t.pilotPolicyHash,
+      ],
+      foreignColumns: [
+        billingPilotGrants.id,
+        billingPilotGrants.workspaceId,
+        billingPilotGrants.policyVersion,
+        billingPilotGrants.policyHash,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
       name: "creative_quotes_brand_preparation_fk",
-      columns: [table.workspaceId, table.brandPreparationId],
+      columns: [t.workspaceId, t.brandPreparationId],
       foreignColumns: [
         creativeBrandPreparations.workspaceId,
         creativeBrandPreparations.id,
       ],
-    }),
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityUnique("creative_quotes_brand_preparation_uq").on(
+      t.workspaceId,
+      t.brandPreparationId,
+    ),
+    parityForeignKey({
+      name: "creative_quotes_job_fk",
+      columns: [t.workspaceId, t.consumedByJobId],
+      foreignColumns: [creativeJobs.workspaceId, creativeJobs.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityPrimaryKey({ name: "creative_quotes_pkey", columns: [t.id] }),
+    parityUnique("creative_quotes_workspace_id_consumed_by_job_id_key").on(
+      t.workspaceId,
+      t.consumedByJobId,
+    ),
+    parityUnique("creative_quotes_workspace_id_id_key").on(t.workspaceId, t.id),
   ],
 );
 
 export const creativeJobs = pgTable(
   "creative_jobs",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     actorId: uuid("actor_id").notNull(),
     quoteId: uuid("quote_id").notNull(),
@@ -633,53 +884,99 @@ export const creativeJobs = pgTable(
     version: version(),
     createdAt: time("created_at"),
     updatedAt: time("updated_at"),
+    pilotActionOperationId: uuid("pilot_action_operation_id"),
   },
-  (table) => [
-    unique("creative_jobs_workspace_id_uq").on(table.workspaceId, table.id),
-    unique("creative_jobs_quote_uq").on(table.workspaceId, table.quoteId),
-    unique("creative_jobs_idempotency_uq").on(
-      table.workspaceId,
-      table.actorId,
-      table.operation,
-      table.idempotencyKey,
+  (t): ParityExtraConfig[] => [
+    // The registered SQL defers the cyclic job/action link until commit.
+    parityForeignKey({
+      name: "creative_jobs_pilot_action_fk",
+      columns: [t.workspaceId, t.id, t.pilotActionOperationId],
+      foreignColumns: [
+        billingPilotCreativeOperations.workspaceId,
+        billingPilotCreativeOperations.jobId,
+        billingPilotCreativeOperations.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck("creative_jobs_attempts_check", paritySql.raw("attempts >= 0")),
+    parityCheck(
+      "creative_jobs_check",
+      paritySql.raw(
+        "(execution_state::text = 'output_verified'::text) = (result_manifest IS NOT NULL)",
+      ),
     ),
-    uniqueIndex("creative_jobs_provider_external_uq").on(
-      table.providerKey,
-      table.providerExternalId,
+    parityCheck(
+      "creative_jobs_check1",
+      paritySql.raw(
+        "output_quota_state::text = 'none'::text OR output_quota_key IS NOT NULL AND output_quota_bytes IS NOT NULL AND output_quota_bytes > 0",
+      ),
     ),
-    foreignKey({
-      columns: [table.workspaceId, table.quoteId],
-      foreignColumns: [creativeQuotes.workspaceId, creativeQuotes.id],
-    }),
-    index("creative_jobs_due_idx").on(
-      table.executionState,
-      table.nextAttemptAt,
+    parityCheck(
+      "creative_jobs_check2",
+      paritySql.raw(
+        "(output_quota_state::text <> ALL (ARRAY['reserved'::character varying, 'commit_pending'::character varying, 'committed'::character varying]::text[])) OR output_quota_reservation_id IS NOT NULL",
+      ),
     ),
-    check(
-      "creative_jobs_result_check",
-      sql`(${table.executionState} = 'output_verified') = (${table.resultManifest} IS NOT NULL)`,
+    parityCheck(
+      "creative_jobs_claim_fence_check",
+      paritySql.raw("claim_fence >= 0"),
     ),
-    check("creative_jobs_claim_fence_check", sql`${table.claimFence} >= 0`),
-    check(
+    parityCheck(
+      "creative_jobs_execution_state_check",
+      paritySql.raw(
+        "execution_state::text = ANY (ARRAY['reservation_pending'::character varying, 'queued'::character varying, 'submitting'::character varying, 'running'::character varying, 'materializing'::character varying, 'output_verified'::character varying, 'failed_definitive'::character varying, 'cancelled_confirmed'::character varying, 'reconciling'::character varying]::text[])",
+      ),
+    ),
+    parityCheck(
       "creative_jobs_lease_pair_check",
-      sql`(${table.leaseToken} IS NULL) = (${table.leaseUntil} IS NULL)`,
+      paritySql.raw("(lease_token IS NULL) = (lease_until IS NULL)"),
     ),
-    check(
+    parityCheck(
       "creative_jobs_materialization_intents_check",
-      sql`jsonb_typeof(${table.materializationIntents}) = 'object'`,
+      paritySql.raw("jsonb_typeof(materialization_intents) = 'object'::text"),
     ),
-    check(
+    parityCheck(
       "creative_jobs_output_quota_state_check",
-      sql`${table.outputQuotaState} IN ('none','reserve_pending','reserved','commit_pending','committed','release_pending','released','unknown')`,
+      paritySql.raw(
+        "output_quota_state::text = ANY (ARRAY['none'::character varying, 'reserve_pending'::character varying, 'reserved'::character varying, 'commit_pending'::character varying, 'committed'::character varying, 'release_pending'::character varying, 'released'::character varying, 'unknown'::character varying]::text[])",
+      ),
     ),
-    check(
-      "creative_jobs_output_quota_intent_check",
-      sql`${table.outputQuotaState} = 'none' OR (${table.outputQuotaKey} IS NOT NULL AND ${table.outputQuotaBytes} IS NOT NULL AND ${table.outputQuotaBytes} > 0)`,
+    parityPrimaryKey({ name: "creative_jobs_pkey", columns: [t.id] }),
+    parityUnique("creative_jobs_provider_key_provider_external_id_key").on(
+      t.providerKey,
+      t.providerExternalId,
     ),
-    check(
-      "creative_jobs_output_quota_reservation_check",
-      sql`${table.outputQuotaState} NOT IN ('reserved','commit_pending','committed') OR ${table.outputQuotaReservationId} IS NOT NULL`,
+    parityUnique("creative_jobs_quote_uq").on(t.workspaceId, t.quoteId),
+    parityCheck(
+      "creative_jobs_settlement_state_check",
+      paritySql.raw(
+        "settlement_state::text = ANY (ARRAY['none'::character varying, 'reserve_pending'::character varying, 'reserved'::character varying, 'capture_pending'::character varying, 'captured'::character varying, 'release_pending'::character varying, 'released'::character varying, 'reconciling'::character varying]::text[])",
+      ),
     ),
+    parityCheck("creative_jobs_version_check", paritySql.raw("version > 0")),
+    parityUnique(
+      "creative_jobs_workspace_id_actor_id_operation_idempotency_k_key",
+    ).on(t.workspaceId, t.actorId, t.operation, t.idempotencyKey),
+    parityUnique("creative_jobs_workspace_id_id_key").on(t.workspaceId, t.id),
+    parityForeignKey({
+      name: "creative_jobs_workspace_id_quote_id_fkey",
+      columns: [t.workspaceId, t.quoteId],
+      foreignColumns: [creativeQuotes.workspaceId, creativeQuotes.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityIndex("creative_jobs_due_idx")
+      .using(
+        "btree",
+        paritySql.raw("execution_state"),
+        paritySql.raw("next_attempt_at"),
+      )
+      .where(
+        paritySql.raw(
+          "execution_state::text <> ALL (ARRAY['output_verified'::character varying, 'failed_definitive'::character varying, 'cancelled_confirmed'::character varying]::text[])",
+        ),
+      ),
   ],
 );
 
@@ -687,7 +984,7 @@ export const creativeJobs = pgTable(
 export const creativeGenerationReceipts = pgTable(
   "creative_generation_receipts",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     jobId: uuid("job_id").notNull(),
     receiptType: varchar("receipt_type", { length: 32 }).notNull(),
@@ -707,73 +1004,105 @@ export const creativeGenerationReceipts = pgTable(
     }).notNull(),
     createdAt: time("created_at"),
   },
-  (table) => [
-    unique("creative_generation_receipts_workspace_id_uq").on(
-      table.workspaceId,
-      table.id,
-    ),
-    unique("creative_generation_receipts_scope_id_uq").on(
-      table.workspaceId,
-      table.jobId,
-      table.id,
-    ),
-    unique("creative_generation_receipts_receipt_sequence_key").on(
-      table.receiptSequence,
-    ),
-    foreignKey({
-      name: "creative_generation_receipts_job_fk",
-      columns: [table.workspaceId, table.jobId],
-      foreignColumns: [creativeJobs.workspaceId, creativeJobs.id],
-    }),
-    index("creative_generation_receipts_job_type_idx").on(
-      table.workspaceId,
-      table.jobId,
-      table.receiptType,
-      table.createdAt,
-    ),
-    uniqueIndex("creative_generation_receipts_attempt_event_uq")
-      .on(table.workspaceId, table.jobId, table.receiptType, table.attemptKey)
-      .where(sql`${table.attemptKey} IS NOT NULL`),
-    uniqueIndex("creative_generation_receipts_dispatch_exclusion_uq")
-      .on(table.workspaceId, table.jobId, table.receiptType)
-      .where(
-        sql`${table.receiptType} IN ('dispatch_intent','never_dispatched')`,
-      ),
-    check(
-      "creative_generation_receipts_type_check",
-      sql`${table.receiptType} IN ('dispatch_intent','provider_observation','never_dispatched','output_rejected','output_put_intent','output_put_confirmed','output_put_failed','output_put_unknown','output_delete_intent','output_delete_confirmed','terminal_proof')`,
-    ),
-    check(
-      "creative_generation_receipts_fence_check",
-      sql`${table.claimFence} > 0`,
-    ),
-    check(
-      "creative_generation_receipts_hash_check",
-      sql`${table.receiptHash} ~ '^[0-9a-f]{64}$'`,
-    ),
-    check(
-      "creative_generation_receipts_payload_check",
-      sql`jsonb_typeof(${table.payload}) = 'object'`,
-    ),
-    check(
-      "creative_generation_receipts_never_dispatched_check",
-      sql`${table.receiptType} <> 'never_dispatched' OR (${table.providerKey} IS NULL AND ${table.providerClientRef} IS NULL AND ${table.providerExternalId} IS NULL AND ${table.attemptKey} IS NULL)`,
-    ),
-    check(
+  (t): ParityExtraConfig[] => [
+    parityCheck(
       "creative_generation_receipts_attempt_check",
-      sql`${table.receiptType} NOT IN ('output_rejected','output_put_intent','output_put_confirmed','output_put_failed','output_put_unknown','output_delete_intent','output_delete_confirmed','provider_observation') OR (${table.attemptKey} IS NOT NULL AND length(${table.attemptKey}) BETWEEN 1 AND 220)`,
+      paritySql.raw(
+        "(receipt_type::text <> ALL (ARRAY['output_rejected'::character varying, 'output_put_intent'::character varying, 'output_put_confirmed'::character varying, 'output_put_failed'::character varying, 'output_put_unknown'::character varying, 'output_delete_intent'::character varying, 'output_delete_confirmed'::character varying, 'provider_observation'::character varying]::text[])) OR attempt_key IS NOT NULL AND length(attempt_key::text) >= 1 AND length(attempt_key::text) <= 220",
+      ),
     ),
-    check(
-      "creative_generation_receipts_provider_observation_check",
-      sql`${table.receiptType} <> 'provider_observation' OR (${table.providerKey} IS NOT NULL AND ${table.providerClientRef} IS NOT NULL AND ${table.providerExternalId} IS NOT NULL)`,
+    parityCheck(
+      "creative_generation_receipts_fence_check",
+      paritySql.raw("claim_fence > 0"),
     ),
-    check(
+    parityCheck(
+      "creative_generation_receipts_hash_check",
+      paritySql.raw("receipt_hash::text ~ '^[0-9a-f]{64}$'::text"),
+    ),
+    parityForeignKey({
+      name: "creative_generation_receipts_job_fk",
+      columns: [t.workspaceId, t.jobId],
+      foreignColumns: [creativeJobs.workspaceId, creativeJobs.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "creative_generation_receipts_never_dispatched_check",
+      paritySql.raw(
+        "receipt_type::text <> 'never_dispatched'::text OR provider_key IS NULL AND provider_client_ref IS NULL AND provider_external_id IS NULL AND attempt_key IS NULL",
+      ),
+    ),
+    parityCheck(
       "creative_generation_receipts_output_rejected_check",
-      sql`${table.receiptType} <> 'output_rejected' OR (${table.providerKey} IS NOT NULL AND ${table.providerClientRef} IS NOT NULL AND ${table.providerExternalId} IS NOT NULL AND ${table.attemptKey} IS NOT NULL)`,
+      paritySql.raw(
+        "receipt_type::text <> 'output_rejected'::text OR provider_key IS NOT NULL AND provider_client_ref IS NOT NULL AND provider_external_id IS NOT NULL AND attempt_key IS NOT NULL",
+      ),
     ),
-    check(
+    parityCheck(
+      "creative_generation_receipts_payload_check",
+      paritySql.raw("jsonb_typeof(payload) = 'object'::text"),
+    ),
+    parityPrimaryKey({
+      name: "creative_generation_receipts_pkey",
+      columns: [t.id],
+    }),
+    parityCheck(
+      "creative_generation_receipts_provider_observation_check",
+      paritySql.raw(
+        "receipt_type::text <> 'provider_observation'::text OR provider_key IS NOT NULL AND provider_client_ref IS NOT NULL AND provider_external_id IS NOT NULL",
+      ),
+    ),
+    parityUnique("creative_generation_receipts_receipt_sequence_key").on(
+      t.receiptSequence,
+    ),
+    parityUnique("creative_generation_receipts_scope_id_uq").on(
+      t.workspaceId,
+      t.jobId,
+      t.id,
+    ),
+    parityCheck(
       "creative_generation_receipts_terminal_attempt_check",
-      sql`${table.receiptType} <> 'terminal_proof' OR ${table.attemptKey} IS NOT NULL`,
+      paritySql.raw(
+        "receipt_type::text <> 'terminal_proof'::text OR attempt_key IS NOT NULL",
+      ),
+    ),
+    parityCheck(
+      "creative_generation_receipts_type_check",
+      paritySql.raw(
+        "receipt_type::text = ANY (ARRAY['dispatch_intent'::character varying, 'provider_observation'::character varying, 'never_dispatched'::character varying, 'output_rejected'::character varying, 'output_put_intent'::character varying, 'output_put_confirmed'::character varying, 'output_put_failed'::character varying, 'output_put_unknown'::character varying, 'output_delete_intent'::character varying, 'output_delete_confirmed'::character varying, 'terminal_proof'::character varying]::text[])",
+      ),
+    ),
+    parityUnique("creative_generation_receipts_workspace_id_uq").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityUniqueIndex("creative_generation_receipts_attempt_event_uq")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("job_id"),
+        paritySql.raw("receipt_type"),
+        paritySql.raw("attempt_key"),
+      )
+      .where(paritySql.raw("attempt_key IS NOT NULL")),
+    parityUniqueIndex("creative_generation_receipts_dispatch_exclusion_uq")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("job_id"),
+        paritySql.raw("receipt_type"),
+      )
+      .where(
+        paritySql.raw(
+          "receipt_type::text = ANY (ARRAY['dispatch_intent'::character varying, 'never_dispatched'::character varying]::text[])",
+        ),
+      ),
+    parityIndex("creative_generation_receipts_job_type_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("job_id"),
+      paritySql.raw("receipt_type"),
+      paritySql.raw("created_at"),
     ),
   ],
 );
@@ -781,11 +1110,11 @@ export const creativeGenerationReceipts = pgTable(
 export const creativeOutbox = pgTable(
   "creative_outbox",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     jobId: uuid("job_id"),
     kind: varchar("kind", { length: 40 }).notNull(),
-    operationKey: varchar("operation_key", { length: 220 }).notNull().unique(),
+    operationKey: varchar("operation_key", { length: 220 }).notNull(),
     payload: jsonb("payload")
       .$type<Record<string, unknown>>()
       .default({})
@@ -801,19 +1130,52 @@ export const creativeOutbox = pgTable(
     createdAt: time("created_at"),
     updatedAt: time("updated_at"),
   },
-  (table) => [
-    foreignKey({
-      columns: [table.workspaceId, table.jobId],
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "creative_outbox_attempts_check",
+      paritySql.raw("attempts >= 0"),
+    ),
+    parityCheck(
+      "creative_outbox_kind_check",
+      paritySql.raw(
+        "kind::text = ANY (ARRAY['reserve'::character varying, 'dispatch'::character varying, 'materialize'::character varying, 'capture'::character varying, 'release'::character varying, 'reconcile'::character varying, 'cancel'::character varying, 'cleanup'::character varying]::text[])",
+      ),
+    ),
+    parityUnique("creative_outbox_operation_key_key").on(t.operationKey),
+    parityPrimaryKey({ name: "creative_outbox_pkey", columns: [t.id] }),
+    parityCheck(
+      "creative_outbox_status_check",
+      paritySql.raw(
+        "status::text = ANY (ARRAY['pending'::character varying, 'leased'::character varying, 'done'::character varying, 'dead'::character varying]::text[])",
+      ),
+    ),
+    parityForeignKey({
+      name: "creative_outbox_workspace_id_job_id_fkey",
+      columns: [t.workspaceId, t.jobId],
       foreignColumns: [creativeJobs.workspaceId, creativeJobs.id],
-    }),
-    index("creative_outbox_due_idx").on(table.status, table.nextAttemptAt),
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityIndex("creative_outbox_due_idx")
+      .using("btree", paritySql.raw("status"), paritySql.raw("next_attempt_at"))
+      .where(
+        paritySql.raw(
+          "status::text = ANY (ARRAY['pending'::character varying, 'leased'::character varying]::text[])",
+        ),
+      ),
+    parityIndex("creative_outbox_job_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("job_id"),
+      paritySql.raw("kind"),
+    ),
   ],
 );
 
 export const creativeJobEvents = pgTable(
   "creative_job_events",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     jobId: uuid("job_id").notNull(),
     eventType: varchar("event_type", { length: 80 }).notNull(),
@@ -823,23 +1185,26 @@ export const creativeJobEvents = pgTable(
       .notNull(),
     createdAt: time("created_at"),
   },
-  (table) => [
-    foreignKey({
-      columns: [table.workspaceId, table.jobId],
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({ name: "creative_job_events_pkey", columns: [t.id] }),
+    parityForeignKey({
+      name: "creative_job_events_workspace_id_job_id_fkey",
+      columns: [t.workspaceId, t.jobId],
       foreignColumns: [creativeJobs.workspaceId, creativeJobs.id],
-    }),
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
   ],
 );
 
 export const creativeProviderInbox = pgTable(
   "creative_provider_inbox",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     providerKey: varchar("provider_key", { length: 80 }).notNull(),
     eventId: varchar("event_id", { length: 200 }).notNull(),
-    jobId: uuid("job_id")
-      .notNull()
-      .references(() => creativeJobs.id),
+    workspaceId: uuid("workspace_id").notNull(),
+    jobId: uuid("job_id").notNull(),
     eventType: varchar("event_type", { length: 80 }).notNull(),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
     payload: jsonb("payload")
@@ -848,11 +1213,19 @@ export const creativeProviderInbox = pgTable(
       .notNull(),
     receivedAt: time("received_at"),
   },
-  (table) => [
-    unique("creative_provider_inbox_event_uq").on(
-      table.providerKey,
-      table.eventId,
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({ name: "creative_provider_inbox_pkey", columns: [t.id] }),
+    parityUnique("creative_provider_inbox_provider_key_event_id_key").on(
+      t.providerKey,
+      t.eventId,
     ),
+    parityForeignKey({
+      name: "creative_provider_inbox_workspace_id_job_id_fkey",
+      columns: [t.workspaceId, t.jobId],
+      foreignColumns: [creativeJobs.workspaceId, creativeJobs.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
   ],
 );
 
@@ -880,72 +1253,90 @@ export const creativeDistributionRetentions = pgTable(
     createdAt: time("created_at"),
     releasedAt: timestamp("released_at", { withTimezone: true }),
   },
-  (table) => [
-    primaryKey({
-      columns: [
-        table.workspaceId,
-        table.placementId,
-        table.placementRevision,
-        table.mediaId,
-      ],
-    }),
-    foreignKey({
-      columns: [table.workspaceId, table.mediaId],
-      foreignColumns: [creativeMedia.workspaceId, creativeMedia.id],
-    }),
-    foreignKey({
-      columns: [table.workspaceId, table.creativeVersionId],
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "creative_distribution_retenti_workspace_id_creative_versio_fkey",
+      columns: [t.workspaceId, t.creativeVersionId],
       foreignColumns: [creativeVariants.workspaceId, creativeVariants.id],
-    }),
-    foreignKey({
-      columns: [table.workspaceId, table.sourceJobId],
-      foreignColumns: [creativeJobs.workspaceId, creativeJobs.id],
-    }),
-    foreignKey({
-      columns: [table.workspaceId, table.executionApprovalId],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "creative_distribution_retenti_workspace_id_execution_appro_fkey",
+      columns: [t.workspaceId, t.executionApprovalId],
       foreignColumns: [creativeQuotes.workspaceId, creativeQuotes.id],
-    }),
-    check(
-      "creative_distribution_retentions_media_version_check",
-      sql`${table.mediaVersion} > 0`,
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "creative_distribution_retentio_disclosure_policy_revision_check",
+      paritySql.raw("disclosure_policy_revision > 0"),
     ),
-    check(
-      "creative_distribution_retentions_placement_revision_check",
-      sql`${table.placementRevision} > 0`,
-    ),
-    check(
-      "creative_distribution_retentions_source_revision_check",
-      sql`${table.sourceRevision} > 0`,
-    ),
-    check(
-      "creative_distribution_retentions_policy_revision_check",
-      sql`${table.disclosurePolicyRevision} > 0`,
-    ),
-    check(
-      "creative_distribution_retentions_disclosures_check",
-      sql`jsonb_typeof(${table.mandatoryDisclosures}) = 'array'`,
-    ),
-    check(
-      "creative_distribution_retentions_object_key_check",
-      sql`length(${table.objectKey}) > 0 AND length(${table.objectVersion}) > 0`,
-    ),
-    check(
-      "creative_distribution_retentions_checksum_check",
-      sql`${table.checksumSha256} ~ '^[0-9a-f]{64}$'`,
-    ),
-    check(
+    parityForeignKey({
+      name: "creative_distribution_retention_workspace_id_source_job_id_fkey",
+      columns: [t.workspaceId, t.sourceJobId],
+      foreignColumns: [creativeJobs.workspaceId, creativeJobs.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
       "creative_distribution_retentions_byte_size_check",
-      sql`${table.byteSize} BETWEEN 1 AND 52428800`,
+      paritySql.raw("byte_size >= 1 AND byte_size <= 52428800"),
     ),
-    check(
+    parityCheck(
+      "creative_distribution_retentions_checksum_sha256_check",
+      paritySql.raw("checksum_sha256::text ~ '^[0-9a-f]{64}$'::text"),
+    ),
+    parityCheck(
       "creative_distribution_retentions_content_type_check",
-      sql`${table.contentType} = 'video/mp4'`,
+      paritySql.raw("content_type::text = 'video/mp4'::text"),
     ),
-    index("creative_distribution_retentions_media_active_idx")
-      .on(table.workspaceId, table.mediaId)
-      .where(sql`${table.releasedAt} IS NULL`),
-    index("creative_distribution_retentions_placement_active_idx")
-      .on(table.workspaceId, table.placementId, table.placementRevision)
-      .where(sql`${table.releasedAt} IS NULL`),
+    parityCheck(
+      "creative_distribution_retentions_mandatory_disclosures_check",
+      paritySql.raw("jsonb_typeof(mandatory_disclosures) = 'array'::text"),
+    ),
+    parityCheck(
+      "creative_distribution_retentions_media_version_check",
+      paritySql.raw("media_version > 0"),
+    ),
+    parityCheck(
+      "creative_distribution_retentions_object_key_check",
+      paritySql.raw("length(object_key) > 0"),
+    ),
+    parityCheck(
+      "creative_distribution_retentions_object_version_check",
+      paritySql.raw("length(object_version) > 0"),
+    ),
+    parityPrimaryKey({
+      name: "creative_distribution_retentions_pkey",
+      columns: [t.workspaceId, t.placementId, t.placementRevision, t.mediaId],
+    }),
+    parityCheck(
+      "creative_distribution_retentions_placement_revision_check",
+      paritySql.raw("placement_revision > 0"),
+    ),
+    parityCheck(
+      "creative_distribution_retentions_source_revision_check",
+      paritySql.raw("source_revision > 0"),
+    ),
+    parityForeignKey({
+      name: "creative_distribution_retentions_workspace_id_media_id_fkey",
+      columns: [t.workspaceId, t.mediaId],
+      foreignColumns: [creativeMedia.workspaceId, creativeMedia.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityIndex("creative_distribution_retentions_media_active_idx")
+      .using("btree", paritySql.raw("workspace_id"), paritySql.raw("media_id"))
+      .where(paritySql.raw("released_at IS NULL")),
+    parityIndex("creative_distribution_retentions_placement_active_idx")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("placement_id"),
+        paritySql.raw("placement_revision"),
+      )
+      .where(paritySql.raw("released_at IS NULL")),
   ],
 );
+export * from "./instagram-schema";

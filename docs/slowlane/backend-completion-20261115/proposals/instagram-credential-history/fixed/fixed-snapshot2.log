@@ -1,0 +1,11 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1-fixed/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential-repair.test.ts > captures an immutable closed legacy value without freezing or retaining caller-owned data 3ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1-fixed/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential-repair.test.ts > rejects payload and array-item accessors without running caller getters 1ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  16:48:50
+   Duration  178ms (transform 35ms, setup 0ms, import 80ms, tests 5ms, environment 0ms)
+

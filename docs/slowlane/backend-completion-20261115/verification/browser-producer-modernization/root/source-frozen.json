@@ -1,0 +1,7 @@
+{
+  ".cursor/skills/verify-slowlane/scripts/produce-ready-video.mjs": "2fd834afeeb00ff265be62df46f33db3290caec58e2162d1431b0e28347c2423",
+  ".cursor/skills/verify-slowlane/scripts/producer-clerk-session.mjs": "114d5ac4a6a0320c11b1609233d53f0dcc68a448b5277845b203e3c59308fc0e",
+  ".cursor/skills/verify-slowlane/scripts/seed-producer-fixtures.mjs": "bd662bcbcf5a82065586804904b8a17482986abfc3a85307edea0586c1f8a88f",
+  ".cursor/skills/verify-slowlane/scripts/server-runtime.mjs": "2a9eb7d19766a353426d030e87d801cf7d6b51b816c8a8d621fa0f4e40f8704d",
+  ".cursor/skills/verify-slowlane/scripts/authenticated.mjs": "2f3bce1fa2d1f70d594acd1ce9abc1f32bbcb2c01cb1854c96238c66c8599ac2"
+}

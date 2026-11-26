@@ -1,0 +1,29 @@
+$ pnpm --recursive --if-present typecheck
+packages/datasets typecheck$ tsc --noEmit
+packages/env typecheck$ tsc --noEmit
+packages/env typecheck: Done
+packages/datasets typecheck: Done
+packages/datasets-infrastructure typecheck$ tsc --noEmit
+packages/datasets-infrastructure typecheck: Done
+apps/web typecheck$ next typegen && tsc --noEmit
+apps/web typecheck: ❌ Invalid environment variables: [
+apps/web typecheck:   {
+apps/web typecheck:     expected: 'string',
+apps/web typecheck:     code: 'invalid_type',
+apps/web typecheck:     path: [ 'DATABASE_URL' ],
+apps/web typecheck:     message: 'Invalid input: expected string, received undefined'
+apps/web typecheck:   }
+apps/web typecheck: ]
+apps/web typecheck: 
+apps/web typecheck: > Unexpected error while generating route types. Original error:
+apps/web typecheck: 
+apps/web typecheck: Error: Invalid environment variables
+apps/web typecheck:     at Object.<anonymous> (../../packages/env/src/server.ts:13:38)
+apps/web typecheck: Failed
+[ELIFECYCLE] Command failed with exit code 1.
+Error: ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL
+
+  × "pnpm recursive run" failed in /home/micha/dev/fastlane-backend-
+  │ acceptance-20261115/apps/web
+
+[ELIFECYCLE] Command failed with exit code 1.

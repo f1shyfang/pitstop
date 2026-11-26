@@ -1,0 +1,42 @@
+
+ RUN  v4.1.12 /home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1
+
+stdout | legacy-public-evidence.test.ts > an authenticated exact id and permalink without owner/product/label/public-only source is unknown
+PERMALINK_ONLY_OBSERVATION {"requests":["/v27.0/17900000000000001"],"kind":"public","public":true}
+
+ × legacy-public-evidence.test.ts > an authenticated exact id and permalink without owner/product/label/public-only source is unknown 22ms
+   → expected { kind: 'public', …(3) } to match object { kind: 'unknown', public: false }
+(2 matching properties omitted from actual)
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  legacy-public-evidence.test.ts > an authenticated exact id and permalink without owner/product/label/public-only source is unknown
+AssertionError: expected { kind: 'public', …(3) } to match object { kind: 'unknown', public: false }
+(2 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "kind": "unknown",
+-   "public": false,
++   "kind": "public",
++   "public": true,
+  }
+
+ ❯ legacy-public-evidence.test.ts:18:18
+     16|   });
+     17|   console.info("PERMALINK_ONLY_OBSERVATION", JSON.stringify({ requests…
+     18|   expect(result).toMatchObject({ kind: "unknown", public: false });
+       |                  ^
+     19| });
+     20|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  15:46:23
+   Duration  186ms (transform 31ms, setup 0ms, import 71ms, tests 23ms, environment 0ms)
+

@@ -1,3 +1,9 @@
+import type { InstagramReviewSelection } from "./application/instagram-review-contract";
+import type {
+  DuplicateRiskAcknowledgement,
+  DuplicateRiskWarning,
+} from "./application/pilot-publication-risk-contract";
+import type { TikTokDirectConsent } from "./application/tiktok-publication-contract";
 import type {
   AccountSummary,
   PlacementSnapshot,
@@ -7,7 +13,7 @@ import type {
 export type SchedulingOptions = {
   workspaceId: string;
   creativeVersionId: string;
-  accounts: AccountSummary[];
+  accounts: Array<Omit<AccountSummary, "revision"> & { revision?: string }>;
   campaigns: Array<{
     id: string;
     version: number;
@@ -20,10 +26,14 @@ export type SchedulingOptions = {
     mime: string;
     byteSize: number;
     durationMs: number | null;
+    derivedApprovalId?: string;
   }>;
   mandatoryDisclosures: string[];
 };
 export type PlacementReviewRequest = {
+  instagramReview?: InstagramReviewSelection;
+  duplicateRiskAcknowledgement?: DuplicateRiskAcknowledgement;
+  tiktokDirectConsent?: TikTokDirectConsent;
   requestKey: string;
   creativeVersionId: string;
   mediaId: string;
@@ -40,6 +50,7 @@ export type PlacementReviewRequest = {
   chosenOffset?: string;
 };
 export type PlacementReviewResult = {
+  duplicateRiskWarning?: DuplicateRiskWarning;
   placementId: string;
   revision: number;
   digest: string;
@@ -54,6 +65,9 @@ export type PlacementConfirmRequest = {
   reviewDigest: string;
 };
 export type PlacementRescheduleReviewRequest = {
+  instagramReview?: InstagramReviewSelection;
+  duplicateRiskAcknowledgement?: DuplicateRiskAcknowledgement;
+  tiktokDirectConsent?: TikTokDirectConsent;
   requestKey: string;
   placementId: string;
   expectedRevision: number;

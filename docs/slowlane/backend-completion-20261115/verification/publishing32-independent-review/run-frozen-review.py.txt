@@ -1,0 +1,20 @@
+from pathlib import Path
+import os,json,hashlib,subprocess,sys,datetime
+root=Path('/home/micha/dev/fastlane-backend-acceptance-20261115');base=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116');out=base/'evidence/tiktok32-independent';mode=sys.argv[1] if len(sys.argv)>1 else 'green';assert mode in ['green','v1compat']
+old=json.loads((out/'independent-review-pins.json').read_text());assert hashlib.sha256((out/'tiktok32-independent.test.ts').read_bytes()).hexdigest()==old['frozenProbe']['sha256'],'original5 probes must remain unchanged'
+files={root/p for p in json.loads((out/'source-before.json').read_text())};files.update(root/p for p in old['sourcePins15'])
+# Include new bounded-fix helpers, even though they did not exist in original477.
+for relative in ['apps/web/src/modules/publishing','apps/web/src/modules/creative','apps/web/src/modules/billing','apps/web/src/modules/identity','apps/web/src/lib/auth','apps/web/src/lib/jobs','apps/web/src/app/api/publishing','apps/web/src/app/api/creative/provider-media']:
+ for p in (root/relative).rglob('*'):
+  if p.is_file() and p.suffix in ['.ts','.tsx','.mjs','.sql']:files.add(p)
+def pin():return {str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(files)}
+before=pin();(out/(mode+'-source-before.json')).write_text(json.dumps(before,indent=2)+'\n')
+env=dict(os.environ);env['PATH']=str(base/'node_modules/node/bin')+':'+str(base/'node_modules/.bin')+':'+env['PATH'];env.update(PILOT_CONNECTION_TEST_DATABASE_URL='postgresql://micha@127.0.0.1:55493/test_backend_recovered22_20261116',PILOT_PUBLISHING_V2_DRAFT_SQL=str(root/'apps/web/src/modules/publishing/infrastructure/staging/0032_provider_aware_publication_v2.sql'),NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST=str(base/'evidence/recovered22-allocation.json'),INTERNAL_JOB_TOKEN='owned-tiktok-independent-token-0000000000000',INTERNAL_JOB_SCOPES='intelligence.jobs.run,publishing.jobs.run')
+config=out/'vitest.config.mts' if mode=='green' else base/'evidence/tiktok32-v1-overlay/vitest.config.mts'
+cmd=['flock','-w','60',str(base/'native.lock'),'env','node',str(root/'apps/web/node_modules/vitest/vitest.mjs'),'run','--config',str(config),'--reporter=verbose'];
+if mode=='green':cmd+=['-t','INDEPENDENT']
+log=out/(mode+'-native.log')
+assert not log.exists(),'keep each raw run immutable; select a new output name for retries'
+with log.open('w') as f:r=subprocess.run(cmd,cwd=root,env=env,stdout=f,stderr=subprocess.STDOUT)
+after=pin();(out/(mode+'-source-after.json')).write_text(json.dumps(after,indent=2)+'\n');changed=[p for p in before if before[p]!=after[p]]
+receipt={'scope':'actualprefix22+explicitunregistered32 '+mode,'at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'exitCode':r.returncode,'sourceCount':len(before),'sourceUnchanged':not changed,'changedDuringRun':changed,'original5ProbeSha256':old['frozenProbe']['sha256'],'logSha256':hashlib.sha256(log.read_bytes()).hexdigest()};(out/(mode+'-run.json')).write_text(json.dumps(receipt,indent=2)+'\n');print(json.dumps(receipt));raise SystemExit(r.returncode or bool(changed))

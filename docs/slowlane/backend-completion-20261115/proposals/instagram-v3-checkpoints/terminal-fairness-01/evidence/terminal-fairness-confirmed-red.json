@@ -1,0 +1,13 @@
+{
+  "status": "RED_CONFIRMED",
+  "qualification": "Actual canonical25+unregistered current8Publishing/4Creative; same real original controllers/private factory. Three real holds, actual Identity transfer/removal, two genuine unsent/released originals with blocked retention release; after66physical seconds+DBdue, default maxJobs1 chooses later regular original instead of older terminal queue. No timestamp/quota/result facts mutation. Safe copy diagnostic executes only on setup failure; not exercised here.",
+  "pins": 1256,
+  "changed": [],
+  "durationSeconds": 75.45,
+  "assertion": "older terminal cleanup must share due-order priority; regular.final_outcome_id expectedNULL, actual real outcome UUID",
+  "logSha256": "95a0a522682ee782013c72c47f2f6a6d477570b30eef3aeab1d382c1acf02634",
+  "nativeTestSha256": "3426d466cbace15796f72baec009e33d36e7ab5dc11bb649842c54d2da4f4c3c",
+  "cleanup": [
+    "CLEANUP research_foundation_3bbc77c3a1514348a14549024cf42918 absent"
+  ]
+}

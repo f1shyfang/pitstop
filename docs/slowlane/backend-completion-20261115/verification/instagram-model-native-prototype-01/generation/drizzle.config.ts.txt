@@ -1,0 +1,21 @@
+export default {
+  "schema": [
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-model-generator-prototype-02/view/apps/web/src/modules/users/infrastructure/schema.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-model-generator-prototype-02/view/apps/web/src/modules/chat/schema.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-model-generator-prototype-02/view/apps/web/src/modules/identity/infrastructure/schema.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-model-generator-prototype-02/view/apps/web/src/modules/identity/infrastructure/dataset-bindings-schema.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-model-generator-prototype-02/view/packages/datasets-infrastructure/src/schema.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-model-generator-prototype-02/view/apps/web/src/modules/brand/infrastructure/schema.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-model-generator-prototype-02/view/apps/web/src/modules/brand/infrastructure/media-schema.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-model-generator-prototype-02/view/apps/web/src/modules/intelligence/infrastructure/schema.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-model-generator-prototype-02/view/apps/web/src/modules/planning/infrastructure/schema.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-model-generator-prototype-02/view/apps/web/src/modules/creative/infrastructure/schema.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-model-generator-prototype-02/view/apps/web/src/modules/publishing/infrastructure/schema.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-model-generator-prototype-02/view/apps/web/src/modules/advertising/infrastructure/schema.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-model-generator-prototype-02/view/apps/web/src/modules/performance/infrastructure/schema.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-model-generator-prototype-02/view/apps/web/src/modules/billing/infrastructure/schema.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-model-generator-prototype-02/view/apps/web/src/modules/provisioning/infrastructure/schema.ts"
+  ],
+  "out": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-model-generator-prototype-02/full-model-generation/generated",
+  "dialect": "postgresql"
+};

@@ -3,10 +3,12 @@ import type { ClerkMiddlewareAuth } from "@clerk/nextjs/server";
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { type NextRequest, NextResponse } from "next/server";
 import type { ApiFailure } from "@/lib/api/contracts";
-import { isServiceRoute } from "@/lib/auth/service-route";
+import { isProviderMediaRoute, isServiceRoute } from "@/lib/auth/service-route";
 
 const isPublicRoute = createRouteMatcher([
   "/",
+  "/blog",
+  "/blog/(.*)",
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/invitations/accept",
@@ -23,7 +25,12 @@ export async function handleProxyRequest(
   request: NextRequest,
 ): Promise<Response | undefined> {
   const pathname = request.nextUrl.pathname;
-  if (isPublicRoute(request) || isServiceRoute(pathname)) return;
+  if (
+    isPublicRoute(request) ||
+    isServiceRoute(pathname) ||
+    isProviderMediaRoute(pathname, request.method)
+  )
+    return;
 
   if (isApiRoute(pathname)) {
     const { userId, sessionId } = await auth();

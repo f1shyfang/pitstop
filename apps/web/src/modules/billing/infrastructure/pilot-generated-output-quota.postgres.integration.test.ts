@@ -15,6 +15,10 @@ import {
   PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
   recordPilotOwnerEnrollmentIntentInTransaction,
 } from "@/modules/identity/application/pilot-enrollment";
+import {
+  assertNativeDatabaseIdentity,
+  nativeAllocationForUrl,
+} from "@/test/native-database-allocation";
 import { beginPilotEnrollmentInTransaction } from "../application/pilot-service";
 import {
   PILOT_POLICY_HASH,
@@ -112,6 +116,9 @@ suite("native PostgreSQL generated-output storage holds", () => {
       throw new Error(
         "Only an explicit loopback PostgreSQL test URL distinct from application database URLs is allowed",
       );
+    const allocation = process.env.NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST
+      ? nativeAllocationForUrl(testUrl)
+      : undefined;
     client = postgres(testUrl, {
       max: 5,
       connect_timeout: 5,
@@ -130,6 +137,19 @@ suite("native PostgreSQL generated-output storage holds", () => {
       connection: { statement_timeout: 5_000 },
       onnotice: () => {},
     });
+    if (allocation) {
+      const [identity] =
+        await client`SELECT current_setting('data_directory') AS directory,current_setting('server_version_num') AS version,current_database() AS database,current_user AS role,host(inet_server_addr()) AS address,inet_server_port() AS port,(SELECT oid::text FROM pg_database WHERE datname=current_database()) AS oid`;
+      assertNativeDatabaseIdentity(allocation, {
+        directory: String(identity.directory),
+        version: String(identity.version),
+        database: String(identity.database),
+        role: String(identity.role),
+        address: String(identity.address),
+        port: Number(identity.port),
+        oid: String(identity.oid),
+      });
+    }
     await client.unsafe(`create schema ${schema}`);
     schemaCreated = true;
     const folder = fileURLToPath(

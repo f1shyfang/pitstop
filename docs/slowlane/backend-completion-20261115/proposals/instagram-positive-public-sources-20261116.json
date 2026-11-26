@@ -1,0 +1,206 @@
+{
+  "researchedAtUtc": "2026-11-16T04:36:01.266061+00:00",
+  "scope": "Primary documentation and local source research/design only",
+  "productionChanges": false,
+  "providerAccountCalls": false,
+  "nativeTests": false,
+  "newSupportedPredicate": "Conditional exact original ID positive match on the approved-hashtag Top Media public-only surface; current official exact edge discusses Reels. No general coverage/inclusion guarantee.",
+  "appSpecificPermissionUseApproved": false,
+  "selectedInstalledGraphVersionVerified": false,
+  "universalProfessionalPublicInvariantRetrieved": false,
+  "oEmbedAccountingAccepted": false,
+  "inboxRemainsGated": true,
+  "sources": [
+    {
+      "id": "top-media-exact-new",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-hashtag/top-media",
+      "access": "Readable current official markdown105lines",
+      "excerpts": [
+        "This edge only returns public photos and videos.",
+        "All other fields are returned as normal."
+      ],
+      "finding": "The exact edge supports Facebook Login and returns id; its Reading section explicitly discusses Reels download controls. Maximum limit50,30 distinct hashtags per7days; promoted/boosted/ads excluded; after cursor may repeat. A positive exact original ID match provides conditional public evidence, with no inclusion guarantee."
+    },
+    {
+      "id": "hashtag-guide-current-reels",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-facebook-login/hashtag-search",
+      "access": "Readable current official markdown74lines",
+      "finding": "Public media; Facebook Login available; Reading explicitly references Reels in hashtag requests. Requires Public Content Access approval and instagram_basic. Existing approved caption tag only; no claimed recent_media window."
+    },
+    {
+      "id": "feature-allowed-use-new",
+      "url": "https://developers.facebook.com/documentation/development/features-reference/instagram-public-content-access",
+      "requestedUrl": "https://developers.facebook.com/docs/features-reference/instagram-public-content-access/",
+      "access": "Readable official redirected current markdown41lines",
+      "excerpt": "Discover content associated with its current campaign.",
+      "finding": "Campaign discovery and audience/content-strategy uses are documented. Actual App Review and business verification are required; additional contracts may apply. This app approval/use and retention are unverified prerequisites, not blanket accounting authorization."
+    },
+    {
+      "id": "app-review-current",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/app-review",
+      "access": "Readable current official markdown133lines",
+      "finding": "Facebook Login supports Public Content Access; actual featureuse must align approved use. Does not establish this app approval."
+    },
+    {
+      "id": "content-library-overview-new",
+      "url": "https://developers.facebook.com/docs/content-library-and-api/content-library-api/overview",
+      "access": "Official searchdocument readable; subsequent directopen429",
+      "finding": "Separate researcher/secure-cleanroom product. Public creator/business wording is not a universal professional-publicness invariant. Explicit age/location restricted exclusions defeat account-type-only reasoning."
+    },
+    {
+      "id": "content-library-dictionary-new",
+      "url": "https://developers.facebook.com/docs/content-library-and-api/appendix/data-dictionary",
+      "access": "Official searchdocument readable; subsequent directopen429",
+      "finding": "Different Content Library IDs and research approvals. No adopted exact Graph media verifier or professional-cannot-private invariant."
+    },
+    {
+      "id": "legacy-webhooks-new",
+      "url": "https://developers.facebook.com/docs/graph-api/webhooks/getting-started/webhooks-for-instagram/",
+      "access": "Official searchdocument readable; subsequent directopen429",
+      "finding": "Nonprivate owner condition, but explicit Reels-unsupported limitation. No suitable default exact-Reel verifier claimed."
+    },
+    {
+      "id": "overview-current",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/overview",
+      "access": "Readable current official markdown241lines",
+      "finding": "Professional includes Business and Creator; Login products are separate. No universal private-account restriction was found."
+    },
+    {
+      "id": "media-current",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media",
+      "access": "Readable current official markdown253lines; latestv27.0",
+      "finding": "Original owner conditional; product/type/AIlabel/id supported. No audiencefield. Publicfield annotations/permalink/is_shared_to_feed not accepted as publicness."
+    },
+    {
+      "id": "publishing-current",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/content-publishing",
+      "access": "Readable current official markdown291lines; examplesv27.0",
+      "finding": "Create a container, then publish its exact creation_id to obtain media ID. AI label supports Facebook Login; status polling once/minute for no more5minutes is recommended. Provider limit descriptions conflict between50/100: read actual quota, do not hardcode."
+    },
+    {
+      "id": "container-current",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-container",
+      "access": "Readable current official markdown85lines",
+      "finding": "User token, actual grants/tasks required. FINISHED is ready; PUBLISHED is published. No container-to-published-media-ID mapping is documented. Ambiguous publish cannot guess identity."
+    },
+    {
+      "id": "create-reference-current",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "access": "Readable current official markdown402lines",
+      "finding": "Facebook User token; instagram_basic,instagram_content_publish,pages_read_engagement; Business Manager roles require an additional ads grant. Page tasks MANAGE or CREATE_CONTENT. Account privacy is respected; uncertain states never authorize release."
+    },
+    {
+      "id": "quota-current",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/content_publishing_limit",
+      "access": "Readable current official markdown74lines; examplesv27.0",
+      "finding": "Read actual quota_usage/config against original subject. Provider quota is separate from the local50 lifetime allowance."
+    },
+    {
+      "id": "docs-index-new",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/llms.txt",
+      "access": "Readable official index104lines",
+      "finding": "Confirms exact recent/top .md references. Does not override access failures or establish historical-version compatibility."
+    },
+    {
+      "id": "recent-edge-unresolved",
+      "urls": [
+        "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-hashtag/recent-media",
+        "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-hashtag/recent-media",
+        "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-hashtag/recent-media.md",
+        "https://developers.facebook.com/docs/instagram-api/reference/ig-hashtag/recent_media"
+      ],
+      "access": "429/onlinefetchthrottled/notaccessible",
+      "finding": "Exact recent-media edge fields/window were not retrieved. Top Media is a separate newly readable positive candidate."
+    },
+    {
+      "id": "publish-edge-unresolved",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media_publish",
+      "access": "429",
+      "finding": "The consolidated guide supports one original publish. No unknown-publish retry or idempotency promise is inferred."
+    },
+    {
+      "id": "help-additional-attempts",
+      "urls": [
+        "https://help.instagram.com/502981923235522",
+        "https://help.instagram.com/502981923235522/?locale=en_GB",
+        "https://help.instagram.com/138925576505882/?locale=en_US",
+        "https://help.instagram.com/138925576505882/?locale=en_GB",
+        "https://help.instagram.com/138925576505882/?cms_platform=iphone-app",
+        "https://help.instagram.com/138925576505882?cms_platform=computer",
+        "https://www.facebook.com/help/instagram/138925576505882/?locale=en_US",
+        "https://help.instagram.com/116024195217477/?locale=en_GB",
+        "https://help.instagram.com/1717693135113805"
+      ],
+      "access": "429/notaccessible/onlinefetchthrottled; no usable articlebody",
+      "finding": "No Business AND Creator cannot-private invariant independently established. Search-surfaced secondary claims are excluded from technical conclusions."
+    },
+    {
+      "id": "business-getting-started-new",
+      "url": "https://business.instagram.com/getting-started",
+      "access": "NotLoggedIn3lines",
+      "finding": "No account-publicness conclusion."
+    }
+  ],
+  "localSourcePins": [
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/providers/instagram.ts",
+      "sha256": "806827d8c49ff8c120139545b814c959df23727533895697246632ed4a362ae6"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts",
+      "sha256": "ef30150f63d37ae32de424182dd8e2044fb912715d566973a2d042224648e4ba"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/secrets.ts",
+      "sha256": "f53c8d9cfb40100f7b270c872a8f81c3cc3c2c9d21b0e2672151e99cf28af811"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/pilot-publication-admission.ts",
+      "sha256": "7401513451267bebf8d22faf6483deed7cd80977504e04e4b6652b85c43a27e7"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/pilot-publication-runtime.ts",
+      "sha256": "f3931df6e5f3b2e63ef85781e74fba52d1864c0040e350bd3c72802ccf3df80b"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts",
+      "sha256": "77f63b629119c9045554d981da3e97671d73933ca7aad033f090e4e305e4e0f6"
+    },
+    {
+      "path": "apps/web/src/modules/billing/infrastructure/pilot-publishing-post-runtime.ts",
+      "sha256": "6113ab29e7f217f2d838f2e61824f383860c2db0f8920b5a2ee5588d426f2275"
+    },
+    {
+      "path": "apps/web/src/modules/creative/application/provider-fetch-contract.ts",
+      "sha256": "661512485c0a25bbb3f1f3a813dac22877d506b07fb85d366a026662cfe3233e"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/provider-fetch-media.ts",
+      "sha256": "e92644bd10ae0f711806cc07ff8d81e9ac7319176c7811a0a1c110c25d19c291"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/provider-fetch-configuration.ts",
+      "sha256": "28d07f4df9c9b296249ca82be2333c4811f40cf4f9d826c660a80dead876b9f3"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/staging/0032_provider_aware_publication_v2.sql",
+      "sha256": "560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d"
+    },
+    {
+      "path": "apps/web/drizzle/meta/_journal.json",
+      "sha256": "c392abd9eafa61b1147a9cf7167630af14506b975b4de8566fa2a0f0c68b4848"
+    }
+  ],
+  "plan": {
+    "path": "docs/slowlane/backend-completion-20261115/proposals/instagram-positive-public-plan-20261116.md",
+    "sha256": "699ec72b4dac8b041d3729a36d335ade3a0874f06c9406958f8e525c005fe8fa"
+  },
+  "remainingGaps": [
+    "Universal Business AND Creator cannot-private rule unavailable; never derive publicness solely from account type.",
+    "Captions without an approved campaign hashtag, and media absent from top results, remain uncovered.",
+    "Actual feature App Review/business verification/approved use,retention and version proof remain genuine operator prerequisites; configuration cannot fabricate them.",
+    "Existing Page-only OAuth payload does not retain the retrieved User token/Page task contract.",
+    "V3 distinct publish phase,closed SQL and Creative provider branch need reviewed additive implementation.",
+    "Unknown publish without original/late media ID has no supported exact mapping; no resend or search guess."
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "creatives": [
+    {
+      "id": "a0867d0d-e78e-48bc-b7ca-76a41f4f0285",
+      "workspaceId": "515d3890-37cd-4d25-9414-4267e9368adc",
+      "title": "Draft ec5d07fd",
+      "formatKey": "ai",
+      "modeKey": "ai:image",
+      "origin": {
+        "source": "studio"
+      },
+      "version": 1,
+      "createdAt": "2026-11-17T03:45:10.913Z",
+      "updatedAt": "2026-11-17T03:45:10.913Z",
+      "latestJob": null
+    },
+    {
+      "id": "cbb74c3c-c4f3-4eeb-baa6-db902304d358",
+      "workspaceId": "515d3890-37cd-4d25-9414-4267e9368adc",
+      "title": "Synthetic producer output cbb74c3c",
+      "formatKey": "ai",
+      "modeKey": "ai:video",
+      "origin": {
+        "source": "synthetic_external_producer_fixture"
+      },
+      "version": 1,
+      "createdAt": "2026-11-17T03:44:55.150Z",
+      "updatedAt": "2026-11-17T03:44:55.150Z",
+      "latestJob": null
+    }
+  ],
+  "nextCursor": null
+}

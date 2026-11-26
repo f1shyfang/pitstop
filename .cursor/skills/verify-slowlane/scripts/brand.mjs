@@ -5,6 +5,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createFixtureOrganization } from "./clerk-fixture-organization.mjs";
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -147,7 +148,7 @@ async function capture(name, targetPage = page, expectedBrand) {
         .first(),
       pronunciationSection = targetPage.locator("section").filter({
         has: targetPage.getByRole("heading", {
-          name: "How Relay says your names",
+          name: "How Guido says your names",
           exact: true,
         }),
       }),
@@ -276,12 +277,14 @@ try {
   });
   owned.userId = user.id;
   await persistOwned();
-  const org = await clerk.organizations.createOrganization({
+  const org = await createFixtureOrganization(clerk, {
     name: `Verification ${runId}`,
     createdBy: user.id,
   });
-  owned.organizationId = org.id;
-  await persistOwned();
+  if (org) {
+    owned.organizationId = org.id;
+    await persistOwned();
+  }
   browser = await chromium.launch({
     headless: true,
     executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined,
@@ -319,10 +322,11 @@ try {
       async () =>
         !new URL(page.url()).pathname.startsWith("/sign-in") ||
         (await otp.isVisible().catch(() => false)) ||
-        (await page
-          .getByText(org.name, { exact: true })
-          .isVisible()
-          .catch(() => false)),
+        (org &&
+          (await page
+            .getByText(org.name, { exact: true })
+            .isVisible()
+            .catch(() => false))),
       { timeout: 45_000 },
     )
     .toBeTruthy();
@@ -341,14 +345,15 @@ try {
     .poll(
       async () =>
         !new URL(page.url()).pathname.startsWith("/sign-in") ||
-        (await page
-          .getByText(org.name, { exact: true })
-          .isVisible()
-          .catch(() => false)),
+        (org &&
+          (await page
+            .getByText(org.name, { exact: true })
+            .isVisible()
+            .catch(() => false))),
       { timeout: 45_000 },
     )
     .toBeTruthy();
-  if (new URL(page.url()).pathname.startsWith("/sign-in"))
+  if (org && new URL(page.url()).pathname.startsWith("/sign-in"))
     await page.getByText(org.name, { exact: true }).click();
   await page.waitForURL((u) => !u.pathname.startsWith("/sign-in"));
 
@@ -396,7 +401,7 @@ try {
     await capture("brand-profile-saved-reloaded");
     const pronunciationSection = page.locator("section").filter({
       has: page.getByRole("heading", {
-        name: "How Relay says your names",
+        name: "How Guido says your names",
         exact: true,
       }),
     });
@@ -959,10 +964,11 @@ try {
                   "/sign-in",
                 ) ||
                 (await secondOtp.isVisible().catch(() => false)) ||
-                (await secondSessionPage
-                  .getByText(org.name, { exact: true })
-                  .isVisible()
-                  .catch(() => false)),
+                (org &&
+                  (await secondSessionPage
+                    .getByText(org.name, { exact: true })
+                    .isVisible()
+                    .catch(() => false))),
               { timeout: 45_000 },
             )
             .toBeTruthy();
@@ -984,14 +990,18 @@ try {
                 !new URL(secondSessionPage.url()).pathname.startsWith(
                   "/sign-in",
                 ) ||
-                (await secondSessionPage
-                  .getByText(org.name, { exact: true })
-                  .isVisible()
-                  .catch(() => false)),
+                (org &&
+                  (await secondSessionPage
+                    .getByText(org.name, { exact: true })
+                    .isVisible()
+                    .catch(() => false))),
               { timeout: 45_000 },
             )
             .toBeTruthy();
-          if (new URL(secondSessionPage.url()).pathname.startsWith("/sign-in"))
+          if (
+            org &&
+            new URL(secondSessionPage.url()).pathname.startsWith("/sign-in")
+          )
             await secondSessionPage
               .getByText(org.name, { exact: true })
               .click();
@@ -1053,6 +1063,24 @@ try {
     });
   }
 
+  if (process.env.VERIFY_BRAND_FIELDS === "1") {
+    await test("brand-field-controls", async () => {
+      if (!primaryId || !profilePath)
+        throw Error("Brand primary setup is missing");
+      await page.goto(`${state.url}/brand`);
+      const { verifyBrandFields } = await import("./brand-fields.mjs");
+      await verifyBrandFields({
+        page,
+        expect,
+        api,
+        action,
+        capture,
+        profilePath,
+        runId,
+        out,
+      });
+    });
+  }
   if (state.brand_refresh?.enabled) {
     await test("brand-website-refresh", async () => {
       await page.goto(`${state.url}/brand`);
@@ -1283,12 +1311,10 @@ try {
               { exact: true },
             ),
           ).toBeVisible();
-          const staleAlert = page
-            .getByRole("alert")
-            .filter({
-              hasText:
-                "Brand knowledge or saved website changed. Refresh again before applying.",
-            });
+          const staleAlert = page.getByRole("alert").filter({
+            hasText:
+              "Brand knowledge or saved website changed. Refresh again before applying.",
+          });
           await staleAlert.screenshot({
             path: path.join(out, "brand-refresh-stale-conflict-alert.png"),
           });

@@ -1,0 +1,145 @@
+{
+  "status": "WIP partial proposal backup only; no main or registered migration activation",
+  "files": [
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/evidence/checkpoint-portable.log",
+      "archive": "evidence/checkpoint-portable.log",
+      "sha256": "aabd8c959673c1c86cfe06abf7de58bcaaaf25f97e0b94bde5d73026bfd0510d"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/evidence/checkpoint-tsc.log",
+      "archive": "evidence/checkpoint-tsc.log",
+      "sha256": "554582eca6f57bf470836dcda160bbbdb7ac76066c42a2a751235674d5d1e5ea"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/evidence/format-first.log",
+      "archive": "evidence/format-first.log",
+      "sha256": "00c81db0ac30a551278f6f11ca11f10e67ae7114e6f497dd3508116774adcffe"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/evidence/provider-first.log",
+      "archive": "evidence/provider-first.log",
+      "sha256": "e33ffa25c0f0a17b6fe4ed6956a45a2de44af35b05baa4eb01cb88c19bf9989c"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/evidence/typecheck-first.log",
+      "archive": "evidence/typecheck-first.log",
+      "sha256": "f5f6d6e4276ede4b3ac40cf408eeb188610eed33a4a464228ab774199fd69a19"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/evidence/typecheck-second.log",
+      "archive": "evidence/typecheck-second.log",
+      "sha256": "0fb96b4bdc313ce548f163e95e9468b045bab4b9ebe99c2dd82666a0953b2459"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/manifest.json",
+      "archive": "manifest.json",
+      "sha256": "123d13729585a9d4470898d9db627683ee849e2e19baaaf0dbed571b1c89e7fa"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/contracts/outcome-shapes-v1.json",
+      "archive": "source/contracts/outcome-shapes-v1.json",
+      "sha256": "beb6afb54b9f1a52f6b474c9b1b0dda63473aa3b6dbc48c7c2485dc5a9b65b48"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/contracts/producer-contract-v1.json",
+      "archive": "source/contracts/producer-contract-v1.json",
+      "sha256": "17040eb31e07c334c95b090744eab0024f0a7761fc4a60ef0823d6ee0dc93195"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/extract-material.py",
+      "archive": "source/extract-material.py.txt",
+      "sha256": "f47487a458ff539e385a968ad04514cec47085a1ed2487a2b15257b2f6ab0f47"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts",
+      "archive": "source/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts.txt",
+      "sha256": "2160d0a16eccb38cb273c7dba07cf42aea4b3b0147ada67f31f51c05dc0df3f0"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.ts",
+      "archive": "source/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.ts.txt",
+      "sha256": "338d771df3b1922573ffc06605ffe7bc5f4ecc0048f0f14aaab10298ede752bc"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/overlay/apps/web/src/modules/publishing/application/instagram-review-contract.ts",
+      "archive": "source/overlay/apps/web/src/modules/publishing/application/instagram-review-contract.ts.txt",
+      "sha256": "b56be6b1998b4293a75ac378779bffd71352fbf2999daf1d7adc5db90be98497"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/overlay/apps/web/src/modules/publishing/application/scheduling.ts",
+      "archive": "source/overlay/apps/web/src/modules/publishing/application/scheduling.ts.txt",
+      "sha256": "caefbb913fd222270dba3b76e1856c460cbbe166b6ff3c7668ebe4bdf0bcc498"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-authority.ts",
+      "archive": "source/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-authority.ts.txt",
+      "sha256": "3ac37334b8a401a5fbdd5135a30b6a37db65453acd62f34abbc3b881a7aa6d9c"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-configuration.ts",
+      "archive": "source/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-configuration.ts.txt",
+      "sha256": "4da747697f9ed7559e7feb36aefd2a171b37d285c4ce926d39ee6b8bdb0bcc88"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts",
+      "archive": "source/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts.txt",
+      "sha256": "defea7fd3276b5639da89a3c27c2b77850bfc3c0282865251851a7520ffffa99"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts",
+      "archive": "source/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts.txt",
+      "sha256": "2b5efc3eb90c7460d4db5663ade38a71ee2997d2ff938ae4b64665f73ff427ad"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-material.ts",
+      "archive": "source/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-material.ts.txt",
+      "sha256": "388bdf43b4bcc5381a60980d23986e29d829393435e49e39c086bc6ad349cdaa"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-repository.ts",
+      "archive": "source/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-repository.ts.txt",
+      "sha256": "c3f974a03d8f374870d10816abd9467df43481ee0d4c86a97cc97262891f174e"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-session.ts",
+      "archive": "source/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-session.ts.txt",
+      "sha256": "d15a58dea5fd281a05d2c5d9bc9d5be2c822286212a74a78f1ea01e85ed15fbd"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts",
+      "archive": "source/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts.txt",
+      "sha256": "1cdf6415bc06691ee4d51abfeb7892861703aea3c1c4cb87d800dcd31595ee53"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.ts",
+      "archive": "source/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.ts.txt",
+      "sha256": "875002af01f8d90febc063890be306dd95041a0f78e8adb332b85a9e8c607234"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/overlay/apps/web/src/modules/publishing/presentation/scheduling-handlers.ts",
+      "archive": "source/overlay/apps/web/src/modules/publishing/presentation/scheduling-handlers.ts.txt",
+      "sha256": "74c9ec9303badcbfec0008fca8b27e3af0d0dbea313b090e2e13d8d24bb11c64"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/overlay/apps/web/src/modules/publishing/scheduling-composition.ts",
+      "archive": "source/overlay/apps/web/src/modules/publishing/scheduling-composition.ts.txt",
+      "sha256": "73756c1dc67d400ceb6b4042958833daa6fde0f5f6133f6dedd467221c2caf85"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/overlay/apps/web/src/modules/publishing/scheduling-contracts.ts",
+      "archive": "source/overlay/apps/web/src/modules/publishing/scheduling-contracts.ts.txt",
+      "sha256": "64914f39d7845d430c6f3bcbbce60e42347bd5fa6861b1e5063b76995c9fa635"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/typecheck.cjs",
+      "archive": "source/typecheck.cjs.txt",
+      "sha256": "5dcd27cc1410f968826510946ba694ffbd1eb5cb3e0eb5cb6dad2399c8e3fa5f"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/review-foundation-01/source/vitest.config.mjs",
+      "archive": "source/vitest.config.mjs.txt",
+      "sha256": "42e3697ff89ad081a377b69927c3fe1839d60102dc91d2365578d228619933b9"
+    }
+  ]
+}

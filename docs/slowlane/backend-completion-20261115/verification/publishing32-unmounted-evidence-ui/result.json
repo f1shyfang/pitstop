@@ -1,0 +1,51 @@
+{
+  "status": "unmounted display/component tests only; mounting/server projection/provider protocol proposals pending",
+  "portable": {
+    "files": 1,
+    "passed": 4,
+    "skipped": 0
+  },
+  "webTypecheck": "pass",
+  "frozenCoreChanged": false,
+  "nativeRun": false,
+  "liveProviderCalls": false,
+  "sourcePins": {
+    "apps/web/src/modules/publishing/client/tiktok-public-evidence.tsx": "89587b9fe2b6531b0c4580527c05d011518b44b287d41e0d7e010b78595352c5",
+    "apps/web/src/modules/publishing/client/tiktok-public-evidence.test.tsx": "afbfbec84c211ed19e771343d5714d214131eae452eb9721935a1fe4694afc4e",
+    "docs/slowlane/backend-completion-20261115/proposals/publishing32-ui-successor.md": "8f06719ab71ac468b5b1679c9c874851630673818c901c2a09443385876de218",
+    "docs/slowlane/backend-completion-20261115/proposals/publishing-next-modes-primary-contracts.md": "8d7ee628d68e6acf3bf784748c45df030462113ee73e5f80c426774aa5b9117b"
+  },
+  "limitations": [
+    "No authenticated read projection or paging contract bound",
+    "No mounted reschedule/cancel editor",
+    "No late-v2 recovery repair or native acceptance",
+    "No Inbox/Instagram default readiness or policy/schema changes"
+  ],
+  "checks": {
+    "biome": "pass",
+    "diffWhitespace": "pass",
+    "webTypecheckExit": 0
+  },
+  "primarySources": [
+    {
+      "url": "https://developers.tiktok.com/docs/en/content-posting-api-reference-upload-video",
+      "access": "readable"
+    },
+    {
+      "url": "https://developers.tiktok.com/docs/en/content-posting-api-reference-get-video-status",
+      "access": "readable"
+    },
+    {
+      "url": "https://developers.facebook.com/documentation/instagram-platform/content-publishing",
+      "access": "readable"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/v21.0/",
+      "access": "readable; page describes current version separately"
+    },
+    {
+      "url": "https://help.instagram.com/138925576505882",
+      "access": "login gated; not used to infer public audience"
+    }
+  ]
+}

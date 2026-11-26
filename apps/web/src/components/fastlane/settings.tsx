@@ -6,6 +6,7 @@ import {
   type WorkspaceState,
 } from "@/components/providers/workspace-provider";
 import { PaidAdvertisingSettings } from "@/modules/advertising/presentation/paid-advertising-settings";
+import { PilotUsagePanel } from "@/modules/billing/client/PilotUsage";
 import {
   IdentityAccount,
   IdentityLanguage,
@@ -140,6 +141,8 @@ export function Settings(props: Props) {
             </InfoRow>
           </section>
         </>
+      ) : slug === "pilot" ? (
+        <PilotUsagePanel />
       ) : slug === "members" ? (
         <IdentityMembers notify={notify} />
       ) : ["billing", "api", "activity"].includes(slug) ? (

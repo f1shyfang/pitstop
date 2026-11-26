@@ -1,0 +1,7 @@
+../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/instagram-public-evidence.test.ts(128,34): error TS7031: Binding element 'signal' implicitly has an 'any' type.
+../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/instagram-public-evidence.ts(88,49): error TS2345: Argument of type '"budget_exhausted" | "invalid_budget" | "provider_unavailable" | "rate_limited" | undefined' is not assignable to parameter of type 'InstagramUnknownReason'.
+  Type 'undefined' is not assignable to type 'InstagramUnknownReason'.
+../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/instagram-public-evidence.ts(117,51): error TS2345: Argument of type '"budget_exhausted" | "invalid_budget" | "provider_unavailable" | "rate_limited" | undefined' is not assignable to parameter of type 'InstagramUnknownReason'.
+  Type 'undefined' is not assignable to type 'InstagramUnknownReason'.
+../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/instagram-public-evidence.ts(137,51): error TS2345: Argument of type '"budget_exhausted" | "invalid_budget" | "provider_unavailable" | "rate_limited" | undefined' is not assignable to parameter of type 'InstagramUnknownReason'.
+  Type 'undefined' is not assignable to type 'InstagramUnknownReason'.

@@ -15,6 +15,8 @@ import {
   mergeCalendarItems,
   normalizeCalendarTimeZone,
 } from "./calendar-model";
+import { PlacementEditor } from "./placement-editor";
+import { PublicationDelivery } from "./publication-delivery";
 
 type Snapshot = Readonly<{
   key: string;
@@ -320,11 +322,25 @@ export function CalendarClient() {
           </div>
           {dayItems.length ? (
             dayItems.map((item) => (
-              <p key={item.placementId}>
-                {item.displayTime} {item.displayOffset} ·{" "}
-                {item.state.replaceAll("_", " ")}
-                {item.reason ? ` · ${item.reason}` : ""}
-              </p>
+              <div key={item.placementId}>
+                <p>
+                  {item.displayTime} {item.displayOffset} ·{" "}
+                  {item.state.replaceAll("_", " ")}
+                  {item.reason ? ` · ${item.reason}` : ""}
+                </p>
+                <PlacementEditor
+                  key={`${item.placementId}:${item.revision}:${item.state}`}
+                  placementId={item.placementId}
+                  onChanged={() => {
+                    if (key === liveKey.current)
+                      void loadPageLatest.current(key, null, []);
+                  }}
+                />
+                <PublicationDelivery
+                  placementId={item.placementId}
+                  refreshKey={`${item.revision}:${item.state}`}
+                />
+              </div>
             ))
           ) : visible?.phase === "ready" && visible.exhausted ? (
             <p className="muted">No placements on this day.</p>

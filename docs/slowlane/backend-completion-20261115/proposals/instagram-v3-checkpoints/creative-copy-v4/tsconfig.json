@@ -1,0 +1,40 @@
+{
+  "compilerOptions": {
+    "target": "ES2017",
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": false,
+    "paths": {
+      "@/*": [
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/*",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/*"
+      ]
+    },
+    "baseUrl": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web"
+  },
+  "include": [
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-copy-budget.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-copy-identity.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-copy-upload.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-copy.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-distribution-media.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/media/instagram-normalizer.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/instagram-copy/route.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}

@@ -227,7 +227,7 @@ export class DatasetService {
   }
   async workspaces(user: string) {
     return this.db.query(
-      "SELECT w.id,w.name,m.role,EXISTS(SELECT 1 FROM dataset_recordings s WHERE s.workspace_id=w.id AND s.deleted_at IS NULL AND s.metadata->>'kind'='jsonl-corpus') AS has_corpus,(SELECT min(s.created_at) FROM dataset_recordings s WHERE s.workspace_id=w.id AND s.metadata->>'kind'='jsonl-corpus') AS first_corpus_at FROM dataset_workspaces w JOIN dataset_memberships m ON m.workspace_id=w.id WHERE m.user_id=$1 AND m.enabled AND w.enabled ORDER BY w.name,w.id",
+      "SELECT w.id,w.name,m.role,ARRAY(SELECT DISTINCT topic FROM dataset_recordings ts CROSS JOIN LATERAL jsonb_array_elements_text(COALESCE(ts.metadata->'topics','[]'::jsonb)) topic WHERE ts.workspace_id=w.id AND ts.deleted_at IS NULL AND ts.permissions->>'internalReview'='allowed' AND ts.permissions->>'downstreamUse'='allowed' ORDER BY topic LIMIT 50) AS topics,ARRAY(SELECT DISTINCT r.observed->>'platform' FROM dataset_posts p JOIN dataset_revisions r ON r.id=p.current_revision_id AND r.workspace_id=p.workspace_id WHERE p.workspace_id=w.id AND p.deleted_at IS NULL AND NOT p.suspended AND r.state='approved' ORDER BY 1) AS platforms,EXISTS(SELECT 1 FROM dataset_recordings s WHERE s.workspace_id=w.id AND s.deleted_at IS NULL AND s.metadata->>'kind'='jsonl-corpus') AS has_corpus,(SELECT min(s.created_at) FROM dataset_recordings s WHERE s.workspace_id=w.id AND s.metadata->>'kind'='jsonl-corpus') AS first_corpus_at FROM dataset_workspaces w JOIN dataset_memberships m ON m.workspace_id=w.id WHERE m.user_id=$1 AND m.enabled AND w.enabled ORDER BY w.name,w.id",
       [user],
     );
   }
@@ -1177,8 +1177,11 @@ export class DatasetService {
         .map(({ row, score }) => ({
           ...row,
           id: row.id as string,
+          revision_id: row.revision_id as string,
+          observed: row.observed as Observation,
           author: (row.observed as Observation).author,
           score,
+          keywordRank: Number(row.keyword_rank ?? 0),
         }));
       return {
         items: diversify(ranked, data.limit),

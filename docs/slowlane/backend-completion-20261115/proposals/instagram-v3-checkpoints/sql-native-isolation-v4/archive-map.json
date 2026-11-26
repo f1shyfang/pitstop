@@ -1,0 +1,521 @@
+{
+  "status": "EXTERNAL_CANDIDATE_NATIVE_CHECKPOINT_NOT_FINAL_REVIEW_OR_CANONICAL_ACCEPTANCE",
+  "sourceManifestSha256": "f386a9f9069f07429884e8e9ecb71efd7b936c89de6ba9ba045f98f4cca487b7",
+  "files": [
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/README.md",
+      "archive": "README.md",
+      "sha256": "58f07d6f0551f78f65d6db659cffc6d8aeb54e1c0b805f4c71328a63a39e9889"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/creative-prerequisite/creative-instagram-v3-derived.sql",
+      "archive": "creative-prerequisite/creative-instagram-v3-derived.sql.txt",
+      "sha256": "c7e63e265616651143d81b09cb2c572e84f712435d455b4ddf2898d4a943b6aa"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/creative-prerequisite/creative-instagram-v3.sql",
+      "archive": "creative-prerequisite/creative-instagram-v3.sql.txt",
+      "sha256": "12436c9f0c670219aa7ae11df78928a38ec4f108b14b6e4b7ea159d8ed89f20c"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/global-race-base.native.ts",
+      "archive": "global-race-base.native.ts.txt",
+      "sha256": "5870fc2000953bacd13516cc040f047f5111d279825819460d6228e5d304a6bd"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/manifest.json",
+      "archive": "manifest.json",
+      "sha256": "f386a9f9069f07429884e8e9ecb71efd7b936c89de6ba9ba045f98f4cca487b7"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts",
+      "archive": "overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts.txt",
+      "sha256": "763f302979fa0fb6678decd80f9a2454ff161a1abb6a96cfd7aa19fcda35f91f"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.ts",
+      "archive": "overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.ts.txt",
+      "sha256": "3f8642769055ad444116bfcf40e4f2eb243dea8341a915666f306343ffd85964"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts",
+      "archive": "overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts.txt",
+      "sha256": "27e62d7e4ebcb353186a6309d6d47c90ae6e9b09d755ea50fb2d15f040a56074"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts",
+      "archive": "overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts.txt",
+      "sha256": "e22f1766915f3a234b68a9c1eea6a5ff70506099e14c3a03def9558f5cc75eff"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/overlay/apps/web/src/modules/publishing/infrastructure/schema.ts",
+      "archive": "overlay/apps/web/src/modules/publishing/infrastructure/schema.ts.txt",
+      "sha256": "6b2272a947d144e2f3c7982d366ab864afb6e9139b05c77ed171e7a51a4cca19"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/peer-worker-evidence/full-worker-cadence-green-after.json",
+      "archive": "peer-worker-evidence/full-worker-cadence-green-after.json",
+      "sha256": "4bf29bedd7b659703f694e956fd6f0e1bc3efe8220c76a1cbc7ab43c83c2d4aa"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/peer-worker-evidence/full-worker-cadence-green-before.json",
+      "archive": "peer-worker-evidence/full-worker-cadence-green-before.json",
+      "sha256": "4bf29bedd7b659703f694e956fd6f0e1bc3efe8220c76a1cbc7ab43c83c2d4aa"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/peer-worker-evidence/full-worker-cadence-green.log",
+      "archive": "peer-worker-evidence/full-worker-cadence-green.log",
+      "sha256": "d5a134dd35183380424048da671fa5f96b15725a9e5f41b00428c245a0f49b3f"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/peer-worker-evidence/full-worker-db-due-plain-after.json",
+      "archive": "peer-worker-evidence/full-worker-db-due-plain-after.json",
+      "sha256": "e9ebaafae4d0b809fe1045d1398c3b0d95f39953d4238c95b0b834ba3b4387bb"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/peer-worker-evidence/full-worker-db-due-plain-before.json",
+      "archive": "peer-worker-evidence/full-worker-db-due-plain-before.json",
+      "sha256": "e9ebaafae4d0b809fe1045d1398c3b0d95f39953d4238c95b0b834ba3b4387bb"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/peer-worker-evidence/full-worker-db-due-plain-result.json",
+      "archive": "peer-worker-evidence/full-worker-db-due-plain-result.json",
+      "sha256": "cb7bd9eb6fd33f413d60ce08e275821803e13e45834dd6e4d0dbe471f12d021f"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/peer-worker-evidence/full-worker-db-due-plain.log",
+      "archive": "peer-worker-evidence/full-worker-db-due-plain.log",
+      "sha256": "338f712e06c315aae116ba97298d468802ad621007ff7632ca44630d02855986"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/cadence-and-manual-repair.json",
+      "archive": "sql-tests/cadence-and-manual-repair.json",
+      "sha256": "17fb7fbc0e0e13bfcbf2bc117e29bd9e0c9c9929ab8e613331be96f99f8da3a6"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/global-race-base-origin.json",
+      "archive": "sql-tests/global-race-base-origin.json",
+      "sha256": "db7f44b555efecf58599d6a467387b03f74211a3b25b59ca7cbcd792c69bf544"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/global-tag-alias-forgery.config.mjs",
+      "archive": "sql-tests/global-tag-alias-forgery.config.mjs.txt",
+      "sha256": "a8079f4e43a0f59bdd6595dce1d1c3576659f0a05ce344ac1d74a321f87994e3"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/global-tag-alias-forgery.inject.txt",
+      "archive": "sql-tests/global-tag-alias-forgery.inject.txt",
+      "sha256": "3ca193883254894f2410ccd9f6fbf892cc00c1a02d03ee39c12424227b2feb53"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/global-tag-race.config.mjs",
+      "archive": "sql-tests/global-tag-race.config.mjs.txt",
+      "sha256": "07045fc284de41ca8315d0d57eeea1d86e598c8490c7de826b730bf175835ed1"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/global-tag-race.inject.txt",
+      "archive": "sql-tests/global-tag-race.inject.txt",
+      "sha256": "f9c3792049da17cf5b813af8c737bb4f4e3247259f0740e7ddbf4d18ca4a3309"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/outcome-portable.config.mjs",
+      "archive": "sql-tests/outcome-portable.config.mjs.txt",
+      "sha256": "0ec803a27ea35cb745639de9276690283097c287e7923d1d844d97c6855017f3"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/outcome-private-forgery-post-cadence-20261116T1158.log",
+      "archive": "sql-tests/outcome-private-forgery-post-cadence-20261116T1158.log",
+      "sha256": "4ffc5a277dd5b0c3d6c29a2fcc7ba863317e41a463abd05647cb8f795e0dbec9"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/protocol-draft.config.mjs",
+      "archive": "sql-tests/protocol-draft.config.mjs.txt",
+      "sha256": "2e3dc3c616ede610de9c0c563b2c92a080fbc96c68e7bbbdb1dc8565ef4d3217"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/protocol-draft.postgres.integration.test.ts",
+      "archive": "sql-tests/protocol-draft.postgres.integration.test.ts.txt",
+      "sha256": "050ca96207d879d59a0e2b0d01716def5c1124fcfa1dc69e4e80d0768e950301"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/repair-cadence-and-manual-budget.py",
+      "archive": "sql-tests/repair-cadence-and-manual-budget.py.txt",
+      "sha256": "73ffa61048de0dd8308c435d2b3b06a08365c03b2959adf5f30575f495adc6e6"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/run-global-tag-alias-forgery.py",
+      "archive": "sql-tests/run-global-tag-alias-forgery.py.txt",
+      "sha256": "0e412975536cdd8b07abf79c1f2603dfd4f16b043ee9f7beebcfc91232eb03a8"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/run-global-tag-race.py",
+      "archive": "sql-tests/run-global-tag-race.py.txt",
+      "sha256": "87116b9cbf5447ed15c71dfa30da26eda937ee548f7185b132b95c78143ccba6"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/run-protocol-draft-unique.py",
+      "archive": "sql-tests/run-protocol-draft-unique.py.txt",
+      "sha256": "1fb82d9e27cd63a5a59d6540c2c87aa15073a944f89e2498623978c9c9af3c59"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/after.json",
+      "archive": "sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/after.json",
+      "sha256": "f912bb6350cceb4f196845a8b2950c20b0a3df4668b02988f25a689a90e16dbd"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/before.json",
+      "archive": "sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/before.json",
+      "sha256": "f912bb6350cceb4f196845a8b2950c20b0a3df4668b02988f25a689a90e16dbd"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/cleanup-verified.json",
+      "archive": "sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/cleanup-verified.json",
+      "sha256": "7880352d4f13caff137ce8711ce39dab3ccf872c0c3efcdb25ebee25f5a2ffbd"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/global-race-base.native.ts.exact.txt",
+      "archive": "sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/global-race-base.native.ts.exact.txt",
+      "sha256": "5870fc2000953bacd13516cc040f047f5111d279825819460d6228e5d304a6bd"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/global-tag-alias-forgery.config.mjs.exact.txt",
+      "archive": "sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/global-tag-alias-forgery.config.mjs.exact.txt",
+      "sha256": "a8079f4e43a0f59bdd6595dce1d1c3576659f0a05ce344ac1d74a321f87994e3"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/global-tag-alias-forgery.inject.txt.exact.txt",
+      "archive": "sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/global-tag-alias-forgery.inject.txt.exact.txt",
+      "sha256": "3ca193883254894f2410ccd9f6fbf892cc00c1a02d03ee39c12424227b2feb53"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/native.log",
+      "archive": "sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/native.log",
+      "sha256": "3d0329b486a0cd7856a7918d273ad1e9dc26314dbd1417adfa3a934d0426afd9"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/qualification.json",
+      "archive": "sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/qualification.json",
+      "sha256": "7a855c98a90af327ddf8dfc316f177501c7aa0243b7c2e5507cfde50f8e80000"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/resolved-aliases.json",
+      "archive": "sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/resolved-aliases.json",
+      "sha256": "4597ec1bda88f7d9f5bcdfeedd6acf3cee69233ce57d5b2082c8e99a78676597"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/result.json",
+      "archive": "sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/result.json",
+      "sha256": "50eeeda19d1d20abe4d0126e35308e0769c7abe19134800434c2900ef802d5ee"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/run-global-tag-alias-forgery.py.exact.txt",
+      "archive": "sql-tests/runs/global-race-alias-forgery-current-eight-table-20261116T121516589131Z/run-global-tag-alias-forgery.py.exact.txt",
+      "sha256": "0e412975536cdd8b07abf79c1f2603dfd4f16b043ee9f7beebcfc91232eb03a8"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T113819922893Z/after.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T113819922893Z/after.json",
+      "sha256": "2eacad09f82a8c46aa27c719bc955c405ca8990668559b8bd7fdcaabab83f187"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T113819922893Z/before.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T113819922893Z/before.json",
+      "sha256": "2eacad09f82a8c46aa27c719bc955c405ca8990668559b8bd7fdcaabab83f187"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T113819922893Z/config-exact.mjs.txt",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T113819922893Z/config-exact.mjs.txt",
+      "sha256": "3a99ae13f5479bb01390fb2af4faacd035f9935ad6e0d27b92143e62f5f1871b"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T113819922893Z/native.log",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T113819922893Z/native.log",
+      "sha256": "876ea39ba101cd31443c3596f3785dfad54a81eb69a4a9dc69cbf0db7b5e4ead"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T113819922893Z/probe-exact.inject.txt",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T113819922893Z/probe-exact.inject.txt",
+      "sha256": "68da75e7d01f4449ed2f5cb167ee84b5b30e01308296c3ec8fe773cecf3fbc30"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T113819922893Z/qualification.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T113819922893Z/qualification.json",
+      "sha256": "2ef2696e2de2ab74e3dacb6244b18e44ff8322975b96fe97edb2141e515b4615"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T113819922893Z/read-committed-progress.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T113819922893Z/read-committed-progress.json",
+      "sha256": "297b7cbe5f45a2da8d8f9ffd22e59c1272568a240bf66d26f8250a2b53d27082"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T113819922893Z/result.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T113819922893Z/result.json",
+      "sha256": "c8ab65aa9b7dbc9efa8664316c9ba9dff4efdfa0145ddfd352c5c9d8cb84db6d"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/after.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/after.json",
+      "sha256": "b59fc34f9511b1b3853c7701bca4c906b06a60b2c887e4505a4efe827fc084eb"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/before.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/before.json",
+      "sha256": "b59fc34f9511b1b3853c7701bca4c906b06a60b2c887e4505a4efe827fc084eb"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/cleanup-verified-original-wording.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/cleanup-verified-original-wording.json",
+      "sha256": "0672766dd47b3d518bf2c9255d0b95a4f6b1bb01cc22b5f99b007fb07ff669a2"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/cleanup-verified.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/cleanup-verified.json",
+      "sha256": "516a85026a57ca766652f69645a2419950279f5ef5a13de822198de9546bcc24"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/global-tag-race.config.mjs.exact.txt",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/global-tag-race.config.mjs.exact.txt",
+      "sha256": "65e3d1bce55f22b616880ea70b7d9ed1314a0ef6427370470cd7b594240ce987"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/global-tag-race.inject.txt.exact.txt",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/global-tag-race.inject.txt.exact.txt",
+      "sha256": "f9c3792049da17cf5b813af8c737bb4f4e3247259f0740e7ddbf4d18ca4a3309"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/native.log",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/native.log",
+      "sha256": "9f8fe40eb61bf387914306d49158618ddd4eed9120590285b4ad553c19aa5f55"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/qualification.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/qualification.json",
+      "sha256": "d81e77e13cbdc8dca0cebf7923a47085e46426a040345ddd6904fa518a955c91"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/read-committed-progress.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/read-committed-progress.json",
+      "sha256": "acab9884634007d238cc741e119660d239de1ad835c76fd2f5993a3f72da522c"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/read-committed.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/read-committed.json",
+      "sha256": "a9f06fcff7877ba9fba59a1444263dfcfb4d4c93e9c55a65fdb617638b4ef7c8"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/result.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/result.json",
+      "sha256": "14ef9a60397f9f669b2dc68504fb295fbd3c77f4343bc2d5037d848e8ef6e9c9"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/run-global-tag-race.py.exact.txt",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120232562780Z/run-global-tag-race.py.exact.txt",
+      "sha256": "c87ebebc391bc797a7ff3a5cf79d8a597f1be269aebd5da08556bfbcde908616"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/after.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/after.json",
+      "sha256": "ef080b653af17589c89a995b1ca89602c32d3f148538be3d2a2620f9bd115a84"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/before.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/before.json",
+      "sha256": "ef080b653af17589c89a995b1ca89602c32d3f148538be3d2a2620f9bd115a84"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/bootstrap-origin.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/bootstrap-origin.json",
+      "sha256": "db7f44b555efecf58599d6a467387b03f74211a3b25b59ca7cbcd792c69bf544"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/cleanup-verified.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/cleanup-verified.json",
+      "sha256": "f18eaf8d1d156d9c4ef67d7f0e52922fc350337187502dffa79a9e54cd030fe0"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/global-race-base.native.ts.exact.txt",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/global-race-base.native.ts.exact.txt",
+      "sha256": "5870fc2000953bacd13516cc040f047f5111d279825819460d6228e5d304a6bd"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/global-tag-race.config.mjs.exact.txt",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/global-tag-race.config.mjs.exact.txt",
+      "sha256": "07045fc284de41ca8315d0d57eeea1d86e598c8490c7de826b730bf175835ed1"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/global-tag-race.inject.txt.exact.txt",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/global-tag-race.inject.txt.exact.txt",
+      "sha256": "f9c3792049da17cf5b813af8c737bb4f4e3247259f0740e7ddbf4d18ca4a3309"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/native.log",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/native.log",
+      "sha256": "2bb360d66a0bb7d27069087ecd4654486965df6a97960b979ccd57d45de66add"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/qualification.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/qualification.json",
+      "sha256": "eb3284d795ae176ae548842f6336b13595d794301d8e9cf76fa06cffb6d841f5"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/repeatable-read-progress.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/repeatable-read-progress.json",
+      "sha256": "91cf765f482fab944d757dcbd45d723176cb7ad747799b6a37f92c47fe1b0a3f"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/repeatable-read.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/repeatable-read.json",
+      "sha256": "62ae726bc7b2198a3d01a1ab4c07233553c9c1c3c3320b62a2217abf28531547"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/result.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/result.json",
+      "sha256": "a122d4780cf1605a2e17af0f6815dc4b02f4405957b3857244e86e86e7ae562c"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/run-global-tag-race.py.exact.txt",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/run-global-tag-race.py.exact.txt",
+      "sha256": "87116b9cbf5447ed15c71dfa30da26eda937ee548f7185b132b95c78143ccba6"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/serializable-progress.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/serializable-progress.json",
+      "sha256": "5e0f93664a2e5a3acca1f34e2abafce9aa496ef39d9228ef087fa76c777a9509"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/serializable.json",
+      "archive": "sql-tests/runs/global-race-current-eight-table-20261116T120702295396Z/serializable.json",
+      "sha256": "c7c55cfab4cfdd4cae746745bf9fabb3e7c299bcefcb25616cc9f6f23d1c236d"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-seven-table-20261116T112134483484Z/after.json",
+      "archive": "sql-tests/runs/global-race-seven-table-20261116T112134483484Z/after.json",
+      "sha256": "23334fa51c0cbe0c2b5598783175674579a8495e5f2969c7465fcfa9b5e639e8"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-seven-table-20261116T112134483484Z/before.json",
+      "archive": "sql-tests/runs/global-race-seven-table-20261116T112134483484Z/before.json",
+      "sha256": "23334fa51c0cbe0c2b5598783175674579a8495e5f2969c7465fcfa9b5e639e8"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-seven-table-20261116T112134483484Z/native.log",
+      "archive": "sql-tests/runs/global-race-seven-table-20261116T112134483484Z/native.log",
+      "sha256": "cc57a510390bcc88a2a11d3984c28892588993ab251baccb41cffd2fe383179d"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-seven-table-20261116T112134483484Z/post-interruption-cleanup-2026-11-16T113212757Z.json",
+      "archive": "sql-tests/runs/global-race-seven-table-20261116T112134483484Z/post-interruption-cleanup-2026-11-16T113212757Z.json",
+      "sha256": "a8215c37a2092f807f40ad2a01a2f106fbdbcd77d9fe25220bc72973e952692c"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/global-race-seven-table-20261116T112134483484Z/result.json",
+      "archive": "sql-tests/runs/global-race-seven-table-20261116T112134483484Z/result.json",
+      "sha256": "e8a4ce0efe3d9538a701562cc66651773000869ae01900c9969c0981de0d3aad"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/protocol-20261116T115302094083Z/protocol-draft-after.json",
+      "archive": "sql-tests/runs/protocol-20261116T115302094083Z/protocol-draft-after.json",
+      "sha256": "c985861d5e69dd353ec0e223046d1762fe7bb708bf4e1aa40047e7952e77de6f"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/protocol-20261116T115302094083Z/protocol-draft-before.json",
+      "archive": "sql-tests/runs/protocol-20261116T115302094083Z/protocol-draft-before.json",
+      "sha256": "c985861d5e69dd353ec0e223046d1762fe7bb708bf4e1aa40047e7952e77de6f"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/protocol-20261116T115302094083Z/protocol-draft-pinned.log",
+      "archive": "sql-tests/runs/protocol-20261116T115302094083Z/protocol-draft-pinned.log",
+      "sha256": "c1b6900f433140ea57abb68671eaf053d609ba15a14e7259b14541dfbe9110fe"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/runs/protocol-20261116T115302094083Z/protocol-draft-result.json",
+      "archive": "sql-tests/runs/protocol-20261116T115302094083Z/protocol-draft-result.json",
+      "sha256": "b7673f6b9ce2856196ddda403cc376fc0ded4632fbf2a4010384dbcf5c5d7aec"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql-tests/verify-race-cleanup.mjs",
+      "archive": "sql-tests/verify-race-cleanup.mjs.txt",
+      "sha256": "c5472bdd372ac9bece7617d91a24bf6b98df7e9f8e42939de485d2205a92a0b7"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql/01-publishing-declarations.sql",
+      "archive": "sql/01-publishing-declarations.sql.txt",
+      "sha256": "06d2f5222369079bdf730a6fb9736768bf43ea4c9158885f7853b0a63d1a2851"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql/02-existing-columns.sql",
+      "archive": "sql/02-existing-columns.sql.txt",
+      "sha256": "8f3f15ef614b63565c0fa8a85cbdd627fee2706cd3c674a4b0744bb1d6845528"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql/03-review-and-budget-guards.sql",
+      "archive": "sql/03-review-and-budget-guards.sql.txt",
+      "sha256": "6feb18103e38c201c99c6fff07b2d2df6f92fbb2b170ce97ec291a12231288f5"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql/04-review-receipt-and-snapshot-guards.sql",
+      "archive": "sql/04-review-receipt-and-snapshot-guards.sql.txt",
+      "sha256": "3aeeb9ff73a291d53490c00f8a18c41ffd0006226eedfe33f05f08746c03e3ff"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql/05-legacy-outcome-hash.sql",
+      "archive": "sql/05-legacy-outcome-hash.sql.txt",
+      "sha256": "41ee6893ff6a2925c6437d05e674af97b878f6c936aa29b829ff649fa03c8b33"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql/06-v3-shapes-and-digests.sql",
+      "archive": "sql/06-v3-shapes-and-digests.sql.txt",
+      "sha256": "b71e2beb7335ab2a90056017b00408be62d893706e6fe107cd5d34eb0ffb3106"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql/07-public-original-receipt.sql",
+      "archive": "sql/07-public-original-receipt.sql.txt",
+      "sha256": "c7e2c71684644fdeb88d971ced5c83f071b38077795a2a312ead2d53b1c17a18"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql/08-v3-protocol-guards.sql",
+      "archive": "sql/08-v3-protocol-guards.sql.txt",
+      "sha256": "0eb5c775b5f447bc59142d3c7e99e7bd1dfc3797521eb804994524c26dc1e7f3"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql/09-registered25-dispatch.sql",
+      "archive": "sql/09-registered25-dispatch.sql.txt",
+      "sha256": "35ea53570336997bd8e288fddff4a4c454c6432211c87cf54173ee099695d0f5"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql/declaration-ledger.json",
+      "archive": "sql/declaration-ledger.json",
+      "sha256": "dd027badfcd4a397f15eea7b9ba7a04192ed159694f934a59d711a27f430d22d"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql/legacy-proof-audit.json",
+      "archive": "sql/legacy-proof-audit.json",
+      "sha256": "28a9050ccc40b2dbd7bd51630e195e28e50ed2f02a53a1028db3260a5de5c5d7"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql/registered25-dispatch-ledger.json",
+      "archive": "sql/registered25-dispatch-ledger.json",
+      "sha256": "19755ecf9a020e07b000a9da328cb2e733338c625c6c70feb31c5e289991a4be"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql/render-legacy-dispatch.py",
+      "archive": "sql/render-legacy-dispatch.py.txt",
+      "sha256": "42b338a032fb6b0458e0b49c9ac4cba1e4b548fd367dab396e0bf9e8c9d9f4bc"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql/render-publishing-ddl.py",
+      "archive": "sql/render-publishing-ddl.py.txt",
+      "sha256": "5ca69089731cc7329441bcf45ec804e03c63858cb6984963cc4d742cc4549849"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/sql/render-v25-dispatch.py",
+      "archive": "sql/render-v25-dispatch.py.txt",
+      "sha256": "a0c9c7fe29745477d6ceda9e3849f57dbdd4d43942f09694dd377068e5f48bb4"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-native-isolation-v4/test-support/create-approved-instagram-campaign.ts",
+      "archive": "test-support/create-approved-instagram-campaign.ts.txt",
+      "sha256": "aadde3fd2bc02fb1ccc3a0f642c5fcda137af43e3a876358da60834e8e1eb649"
+    }
+  ]
+}

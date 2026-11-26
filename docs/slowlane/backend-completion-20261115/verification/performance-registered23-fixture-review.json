@@ -1,0 +1,127 @@
+{
+  "scope": "Performance native fixture-only bootstrap transition to actual registered0030/canonical23",
+  "at": "2026-11-16T02:02:24.498631+00:00",
+  "verdict": "PASS",
+  "sourceDelta": "Only beforeAll bootstrap in native test file; production and other source inputs remain frozen. Original bootstrap preserved in Git.",
+  "test": {
+    "path": "apps/web/src/modules/performance/infrastructure/metrics-configuration.postgres.integration.test.ts",
+    "priorSha256": "fc642e2f90b737548a067641cefa28278365733a5e2bac19a0434f2fc901f016",
+    "currentSha256": "bc24f40cc41f94cb57609f3b084d747481612453cdef16c6770053bc92eb1d7e",
+    "beforeAfterCurrentHashMatches": true
+  },
+  "protected20": {
+    "matchedOriginalReviewBeforeAndAfter": true,
+    "files": [
+      {
+        "path": "apps/web/src/modules/performance/infrastructure/metrics-configuration-store.ts",
+        "sha256": "90320947cc4e55a685ae193021a68abe0a082afe52f68c9c25bf06adaa6511c4"
+      },
+      {
+        "path": "apps/web/src/modules/performance/infrastructure/metrics-runtime.ts",
+        "sha256": "4e3602971cb11d6ece20ff58d2990f53803e54be58c06a6e505f87adc3bc86c1"
+      },
+      {
+        "path": "apps/web/src/modules/performance/infrastructure/worker-transaction-budget.ts",
+        "sha256": "4c554308c0afa6086e5a5a5011757e9ec86593cdcd535a2cb19affd2830d10d1"
+      },
+      {
+        "path": "apps/web/src/modules/performance/infrastructure/source-configuration.ts",
+        "sha256": "b0e28d46260d8f51870080ac3ae5c7989ea31321fe9becf9542d0ea22cfb6388"
+      },
+      {
+        "path": "apps/web/src/modules/performance/infrastructure/schema.ts",
+        "sha256": "274aa3dc4e88e46195e01139df313f035230f489d0cf360bb3252a78c5d7da55"
+      },
+      {
+        "path": "apps/web/src/modules/performance/infrastructure/worker.ts",
+        "sha256": "91fec69e3136a6f5f3d3f7566fc371efa08849d0dd753dde95e6f9fd23238e12"
+      },
+      {
+        "path": "apps/web/src/modules/performance/infrastructure/repository.ts",
+        "sha256": "e7aeee7465dfb543707d15f0d25dcadff88fb884d56be330ffed0f16f807d3fd"
+      },
+      {
+        "path": "apps/web/src/modules/performance/infrastructure/provider-adapter.ts",
+        "sha256": "a3a71032587a69f9b07cdc938fa53ee591e9f2aca3447f0738ea41053b4a86ea"
+      },
+      {
+        "path": "apps/web/src/modules/performance/presentation/jobs.ts",
+        "sha256": "4d5f6df4306d6b8e037038fba6666b5c5c6cf35fdeda964daced8ea45214ec95"
+      },
+      {
+        "path": "apps/web/src/modules/performance/presentation/handlers.ts",
+        "sha256": "b59b85bb54a6c97f7c91a336bb8a7118af573b8b1971780085ce55f2e273d990"
+      },
+      {
+        "path": "apps/web/src/modules/performance/presentation/metrics-sources.ts",
+        "sha256": "c3f74fa8505b4948a4e5c33cefed18e8dd190b2323d6730c8976474c889d5cbd"
+      },
+      {
+        "path": "apps/web/src/modules/performance/presentation/workspace-routes.ts",
+        "sha256": "9d89e03a339878b2ba74ca39830d7a329cb5a647481255271873f5f59e34647b"
+      },
+      {
+        "path": "apps/web/src/modules/performance/client/MetricsSources.tsx",
+        "sha256": "b8a2e4a787890deb945a75c7d3696844c59606491c972033af488ff23e813eea"
+      },
+      {
+        "path": "apps/web/src/components/fastlane/extras.tsx",
+        "sha256": "453a95f733578d749da3e69c93b13d542374aa000e85219fab2bac87ba185496"
+      },
+      {
+        "path": "apps/web/src/app/api/workspaces/[workspaceId]/performance/sources/route.ts",
+        "sha256": "5d569106424b38e515dc6e5b2d883466f0495f4e9ffd049f925b0f10a511d6db"
+      },
+      {
+        "path": "apps/web/src/app/api/workspaces/[workspaceId]/performance/sources/[id]/configuration/route.ts",
+        "sha256": "81371abe1251f7fc003ad898dcef54a11c35e0daf3d5c083a90825207bc916f1"
+      },
+      {
+        "path": "apps/web/src/app/api/workspaces/[workspaceId]/performance/source-options/route.ts",
+        "sha256": "4d5b5e3c8fbacf10506d4e5d9660edd4dc6b83a04b6a2d470293cfbc5743c931"
+      },
+      {
+        "path": "apps/web/src/modules/performance/infrastructure/staging/0030_performance_metrics_configuration.sql",
+        "sha256": "8ebf0026ad82ae52f77f243e485d72a467ae1628622307ab332aa64ef717e943"
+      },
+      {
+        "path": "apps/web/src/modules/performance/infrastructure/source-configuration.test.ts",
+        "sha256": "d55e53ea4ce43d0c3037299e364a55b5b0b6be1832a1ed919f76d460e3d2c176"
+      },
+      {
+        "path": "apps/web/src/modules/performance/client/MetricsSources.test.tsx",
+        "sha256": "2c9f337bd69d17603b2e54202a530dabf3119818e725624cbf73ff50b2481f5d"
+      }
+    ]
+  },
+  "canonical": {
+    "journalEntries": 23,
+    "tag": "0030_configured_metrics",
+    "rootAcknowledgedSnapshot": "d2fe0ddd-18af-454b-843b-0546f2dd2bb8",
+    "bootstrapChecks": [
+      "Both actual configuration and receipt tables exist in the fresh private namespace.",
+      "Registered canonical SQL contains frozen Performance stage verbatim; stage not executed again.",
+      "Unregistered branch only accepts actual22 with both tables absent, then explicitly applies stage."
+    ]
+  },
+  "native": {
+    "path": "/home/micha/.cache/slowlane-review-20261116/root-metrics/performance-registered23-20.log",
+    "sha256": "e484742448dd6c55631c7d4a7c55f74ee0a11182f3d8709e80d16ef6488f90df",
+    "passed": 20,
+    "skipped": 0,
+    "durationSeconds": 12.85,
+    "allocation": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/recovered22-allocation.json",
+    "mutex": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "composition": "Actual current23 migrator fresh+rerun in owned allocation-verified namespace; no manual stage reapplication; controlled deny-by-default HTTP."
+  },
+  "scopedCheck": {
+    "path": "/home/micha/.cache/slowlane-review-20261116/root-metrics/performance-registered23-fixture-biome.log",
+    "sha256": "fccbba1da35e39ef217935089a5877ff9da111fc45e2faa0e5e032eda934d1be",
+    "result": "PASS; no fixes"
+  },
+  "limits": [
+    "Root owns full catalog/history/no-op proof and browser/live acceptance.",
+    "This new record does not rely on unavailable old /tmp raw logs."
+  ],
+  "nativeWindowReleased": true
+}

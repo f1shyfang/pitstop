@@ -1,0 +1,14 @@
+{
+  "scope": "Actual registered24, no candidate replay; guarded generation no-op",
+  "nativePassed": 26,
+  "nativeSkipped": 0,
+  "nativeLogSHA256": "33c70352e410d5a419498edf06a917cf995ee66976a6db626061df47118f349b",
+  "generationActualCommand": "pnpm --filter @repo/web db:generate",
+  "generationNoop": true,
+  "generationLogSHA256": "15ca114f2abfc4c802b409d3eb2c4b9ab0dcdf50a741f7c431b48437b9a20c8d",
+  "registered": 24,
+  "tables": 219,
+  "limits": [
+    "No live provider calls, remote delivery/spend finality or overall MVP claim."
+  ]
+}

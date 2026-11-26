@@ -1,0 +1,3 @@
+[dotenv@17.2.2] injecting env (0) from .env.local,.env -- tip: ⚙️  specify custom .env file path with { path: '/custom/path/.env' }
+PASS brand-core
+PASS brand-second-session

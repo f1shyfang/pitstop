@@ -1,0 +1,51 @@
+apps/web/src/modules/publishing/infrastructure/pilot-publication-recovery.ts:254:9 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    252 │    WHERE j.workspace_id=${workspaceId}::uuid AND j.id=${operation.job_id}::uuid FOR UPDATE OF j`);
+    253 │       if (
+  > 254 │         !facts ||
+        │         ^^^^^^^^^
+  > 255 │         facts.reason !== "read_only_recheck_complete" ||
+        │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    256 │         facts.status !== "attention" ||
+    257 │         facts.kind !== "probe" ||
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    252 252 │      WHERE j.workspace_id=${workspaceId}::uuid AND j.id=${operation.job_id}::uuid FOR UPDATE OF j`);
+    253 253 │         if (
+    254     │ - ········!facts·||
+    255     │ - ········facts.reason·!==·"read_only_recheck_complete"·||
+        254 │ + ········facts?.reason·!==·"read_only_recheck_complete"·||
+    256 255 │           facts.status !== "attention" ||
+    257 256 │           facts.kind !== "probe" ||
+  
+
+apps/web/src/modules/publishing/infrastructure/publication-evidence-read.ts:36:7 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    34 │     sql`SELECT o.id,o.protocol,o.version::text,r.state AS reservation_state FROM publishing_pilot_post_operations o JOIN billing_pilot_reservations r ON r.workspace_id=o.workspace_id AND r.id=o.reservation_id WHERE o.workspace_id=${workspaceId}::uuid AND o.placement_id=${placementId}::uuid ORDER BY o.placement_revision DESC LIMIT 1`,
+    35 │   );
+  > 36 │   if (!op || op.protocol !== "pilot_publishing_post_v2")
+       │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    37 │     throw new IdentityError(
+    38 │       "NOT_FOUND",
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+     34  34 │       sql`SELECT o.id,o.protocol,o.version::text,r.state AS reservation_state FROM publishing_pilot_post_operations o JOIN billing_pilot_reservations r ON r.workspace_id=o.workspace_id AND r.id=o.reservation_id WHERE o.workspace_id=${workspaceId}::uuid AND o.placement_id=${placementId}::uuid ORDER BY o.placement_revision DESC LIMIT 1`,
+     35  35 │     );
+     36     │ - ··if·(!op·||·op.protocol·!==·"pilot_publishing_post_v2")
+         36 │ + ··if·(op?.protocol·!==·"pilot_publishing_post_v2")
+     37  37 │       throw new IdentityError(
+     38  38 │         "NOT_FOUND",
+  
+
+Checked 18 files in 22ms. No fixes applied.
+Found 2 warnings.

@@ -1,0 +1,18 @@
+{
+  "scope": "External unregistered SQL predicate repair; native proof pending",
+  "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/08-v3-protocol-guards.sql",
+  "beforeSha256": "6e3e49308c8b36bde59f8a135c7df72b5a736343d17670279e3bf6c1c2040297",
+  "afterSha256": "0eb5c775b5f447bc59142d3c7e99e7bd1dfc3797521eb804994524c26dc1e7f3",
+  "preserved": [
+    "fresh prerequisites60sec",
+    "firstinitialize5min",
+    "probe5/cadence60sec",
+    "original12/firstdispatch24h",
+    "manual3TOTAL/FIRSTaudit1h",
+    "immutable old6cd208 checkpoint"
+  ],
+  "changes": [
+    "latest exact known FINISHED no invented60sec status TTL",
+    "canonical original/manual observation budget disjunction"
+  ]
+}

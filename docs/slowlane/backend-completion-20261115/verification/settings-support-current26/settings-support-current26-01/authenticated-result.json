@@ -1,0 +1,220 @@
+{
+  "results": [
+    {
+      "id": "auth-bootstrap",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-create-rename",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-selection-both-entries",
+      "status": "passed"
+    },
+    {
+      "id": "settings-language-persistence",
+      "status": "passed"
+    },
+    {
+      "id": "settings-notification-intent",
+      "status": "passed"
+    },
+    {
+      "id": "settings-theme-tour",
+      "status": "passed"
+    },
+    {
+      "id": "support-local-draft-scope",
+      "status": "passed"
+    },
+    {
+      "id": "instagram-owner-connection",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=settings,support"
+    },
+    {
+      "id": "pilot-usage",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=settings,support"
+    },
+    {
+      "id": "connections-service-http-auth",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=settings,support"
+    },
+    {
+      "id": "connections-pilot-empty",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=settings,support"
+    },
+    {
+      "id": "performance-pilot-consent",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=settings,support"
+    },
+    {
+      "id": "studio-discovery",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=settings,support"
+    },
+    {
+      "id": "studio-draft-library",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=settings,support"
+    },
+    {
+      "id": "studio-private-video-preview",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=settings,support"
+    },
+    {
+      "id": "planning-create-audience-campaign",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=settings,support"
+    },
+    {
+      "id": "planning-five-angles-persist",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=settings,support"
+    },
+    {
+      "id": "planning-review-completion",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=settings,support"
+    },
+    {
+      "id": "planning-approval-availability",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=settings,support"
+    },
+    {
+      "id": "planning-audience-entry-incomplete-calendar",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=settings,support"
+    },
+    {
+      "id": "instagram-compatible-copy-schedule",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=settings,support"
+    },
+    {
+      "id": "publishing-review-confirm-calendar",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=settings,support"
+    },
+    {
+      "id": "relay-home-send-reopen",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=settings,support"
+    },
+    {
+      "id": "relay-new-chat-stop",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=settings,support"
+    }
+  ],
+  "actions": [
+    {
+      "label": "empty Home Create a workspace",
+      "phase": "before",
+      "path": "/home"
+    },
+    {
+      "label": "empty Home Create a workspace",
+      "phase": "after",
+      "path": "/home"
+    },
+    {
+      "label": "Create workspace",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Create workspace",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save name",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save name",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save workspace writing language",
+      "phase": "before",
+      "path": "/settings/language"
+    },
+    {
+      "label": "Save workspace writing language",
+      "phase": "after",
+      "path": "/settings/language"
+    },
+    {
+      "label": "Save owner workspace notification intent",
+      "phase": "before",
+      "path": "/settings/notifications"
+    },
+    {
+      "label": "Save owner workspace notification intent",
+      "phase": "after",
+      "path": "/settings/notifications"
+    },
+    {
+      "label": "Save personal notification intent",
+      "phase": "before",
+      "path": "/settings/notifications"
+    },
+    {
+      "label": "Save personal notification intent",
+      "phase": "after",
+      "path": "/settings/notifications"
+    },
+    {
+      "label": "Toggle device theme",
+      "phase": "before",
+      "path": "/settings"
+    },
+    {
+      "label": "Toggle device theme",
+      "phase": "after",
+      "path": "/settings"
+    },
+    {
+      "label": "Replay Settings tour",
+      "phase": "before",
+      "path": "/settings"
+    },
+    {
+      "label": "Replay Settings tour",
+      "phase": "after",
+      "path": "/settings"
+    },
+    {
+      "label": "Save local feedback draft",
+      "phase": "before",
+      "path": "/support"
+    },
+    {
+      "label": "Save local feedback draft",
+      "phase": "after",
+      "path": "/support"
+    }
+  ],
+  "externalBoundaries": {
+    "clerk": "real development instance; disposable fixture user; organization only when enabled",
+    "openai": "omitted",
+    "producers": "omitted",
+    "storage": "omitted",
+    "publishing": "durable future job only; no worker or live social dispatch"
+  },
+  "focus": "settings,support",
+  "notRun": [
+    "external media generation/publication"
+  ]
+}

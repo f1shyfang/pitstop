@@ -1,0 +1,77 @@
+{
+  "status": "bounded controlled-source verification; unregistered WIP, independent review pending",
+  "baselineCommit": "225fee02f3c375069959e426a1cfff8ed60ae4cb",
+  "proposalOrigin": "New reconstruction after ephemeral runtime reset; no byte equality or raw evidence claim for lost draft.",
+  "registeredPrefix": 22,
+  "candidate": "unregistered0032; applied only in random owned namespace",
+  "native": {
+    "files": 2,
+    "passed": 6,
+    "skipped": 0,
+    "scope": [
+      "full candidate DDL syntax",
+      "actual OAuth basic-scope connection -> creator review/nohold -> confirm originalhold -> mounted private Creative GET -> controlled real R2 bytes -> original publish status -> exact1 public capture",
+      "cancel before any phase releases original hold",
+      "cancel after creator-only read releases original hold without content request",
+      "creator-only reschedule -> revised confirm uses same finite meter",
+      "unknown initialize preserves hold, refuses cancellation, never reinitializes"
+    ]
+  },
+  "red": {
+    "producer": "exact releaseUnusedPilotPost implementation from pushed c7850ef8, substituted only by declared Vite transform; current cohort inspection retained",
+    "expectedStatus": 200,
+    "actualStatus": 500,
+    "candidate": "same reconstructed0032",
+    "passed": 0,
+    "failed": 1,
+    "intentionallyFiltered": 5
+  },
+  "retainedYouTubeNative": {
+    "passed": 17,
+    "skipped": 0,
+    "registeredPrefix": 22,
+    "candidateApplied": false
+  },
+  "portable": {
+    "files": 9,
+    "passed": 74,
+    "skipped": 0
+  },
+  "webTypecheck": "pass",
+  "sourcePins": {
+    "apps/web/src/modules/publishing/application/scheduling.ts": "9db85d51312bffb390e711111f2424cf1d7c594542085584b576c31f50528415",
+    "apps/web/src/modules/publishing/application/tiktok-publication-outcome.test.ts": "e69ebcf60888e223c03200314ff3c838940f350badcc092dac870144611613ee",
+    "apps/web/src/modules/publishing/application/tiktok-publication-outcome.ts": "a34c29d145f799fdccb1aae6d5116c26658a50936269f3f0541bf64760d50e94",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-cancellation.ts": "6432ac24692aa8ca347dc9707b278865b0801b8621ad6f708c220c917872510c",
+    "apps/web/src/modules/publishing/infrastructure/tiktok-publication-outcome.ts": "be54e2b41e101320dc6dccb4f4dc95b877384cfe48d918d8685d73f9e5ca1398",
+    "apps/web/src/modules/publishing/infrastructure/tiktok-publication-schema.postgres.integration.test.ts": "047623b215bddfa27b9981f38fddf6608d24327df20ece6e6c3f7ffb9c9cc2e1",
+    "apps/web/src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts": "111f4a6398a46fc070597e5247bf0c223b765f4958fbd7b302d594c31357926a",
+    "apps/web/src/modules/publishing/presentation/scheduling-handlers.ts": "e3a9c4e97ee0ced0ce1408b98258e4c8059b1ff0004989d773d2f6e74ad93f7a",
+    "apps/web/src/modules/publishing/scheduling-composition.ts": "b29f363b4b7ca37a59086f7b1cbec4c6a94b1ebfcb404474b3d17051cf551953",
+    "apps/web/src/modules/publishing/infrastructure/staging/0032_provider_aware_publication_v2.sql": "7db8a8c07a9b632f6263e03addfe12eeccdc40e372f1bff15ed5fdf088d0e6a6",
+    "docs/slowlane/backend-completion-20261115/proposals/publishing32-schema.ts.txt": "8c39a7cf0f17276acdd795077404c52076c9b2291e1460656a5357cbe517f1ff",
+    "docs/slowlane/backend-completion-20261115/proposals/publishing32-reconstruction/README.md": "ccb6bf55fd53285d2c597a71b4aef8cf4b6be3ed796b5e0f62d8e43649ed9c39",
+    "docs/slowlane/backend-completion-20261115/proposals/publishing32-reconstruction/assertions.sql.txt": "9c5c5c2f3bfc497e22aa278c862a91ece5e4d5e0eb9f4130c605a069b83bba5c",
+    "docs/slowlane/backend-completion-20261115/proposals/publishing32-reconstruction/build-model.py": "7ecb36adc72dad89db1ba12740c08c56a583d07abd28e9283fc4e8fb3dece566",
+    "docs/slowlane/backend-completion-20261115/proposals/publishing32-reconstruction/build.py": "670c8ca6732dc9aedac1e3b5548caa9b8c05bdddd3034113dcb99f57280ce169"
+  },
+  "dependencyPins": {
+    "file": "source-pins-before.json",
+    "count": 477,
+    "allUnchangedAfterNative": true
+  },
+  "notClaimed": [
+    "canonical32 registration/catalog/history/upgrade",
+    "independent reconstructed32 SQL/source approval",
+    "live TikTok/R2/OAuth/publish/domain verification/audit approval",
+    "complete TikTok adversarial/provider-fetch/cancel-reschedule UI acceptance",
+    "Instagram, inbox/cardinality policy, P07 or whole MVP completion"
+  ],
+  "next": [
+    "independent reconstructed SQL/closed matrix/late/cardinality review",
+    "creator-read retry truth and delivery allIDs attention UI",
+    "provider-fetch/session/revision/revocation/deadline/unknown/late/adoption/50th51st adversarial native controls",
+    "bind real creator consent into reschedule UI",
+    "actual32 typed model registration only after root lease and metadata proofs"
+  ]
+}

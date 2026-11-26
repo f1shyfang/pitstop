@@ -1,0 +1,7 @@
+{
+  "checks": {
+    "launcher-python": 1,
+    "launcher-node": 1
+  },
+  "scope": "Actualtrackedlauncher portableboundarycontrols, no actualPG/Next/Clerk/browser acceptance."
+}

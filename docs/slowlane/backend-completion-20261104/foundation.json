@@ -1,6 +1,10 @@
 {
   "schema_version": 1,
-  "scope": ["identity", "billing", "provisioning"],
+  "scope": [
+    "identity",
+    "billing",
+    "provisioning"
+  ],
   "source_pin": "40bf2b62a65cf4f9e2710d49426d1a42ebc3616a",
   "date": "2026-11-05 Australia/Sydney",
   "authority": "/tmp/backend-program-reconciliation-20261104/authority.md",
@@ -10,7 +14,9 @@
       "id": "IDENTITY-01",
       "domain": "identity",
       "title": "Authenticated subject foundation",
-      "acceptance_ids": ["R1"],
+      "acceptance_ids": [
+        "R1"
+      ],
       "acceptance_criteria": "Current Clerk session binds one actor by subject; preserve unclaimed identical-email legacy users; authenticated bootstrap and retired arbitrary-email API.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/identity/prd.md:17 (R1)"
@@ -35,7 +41,9 @@
       "id": "IDENTITY-02",
       "domain": "identity",
       "title": "Account profile and signout",
-      "acceptance_ids": ["R2"],
+      "acceptance_ids": [
+        "R2"
+      ],
       "acceptance_criteria": "Use supported Clerk profile/security UI; both signout entries clear context, await provider, show failure without restoring tenant state.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/identity/prd.md:19 (R2)"
@@ -46,7 +54,9 @@
         "apps/web/src/modules/identity/client/settings.tsx:174 account displays app actor; :196 clears then signs out; :200 refreshes after failure, contrary to no tenant restoration.",
         "apps/web/src/modules/identity/client/settings.tsx contains useClerk but no openUserProfile/security binding in inspected account component."
       ],
-      "dependencies": ["IDENTITY-01"],
+      "dependencies": [
+        "IDENTITY-01"
+      ],
       "next_coherent_workflow_increment": "Wire supported profile/security capabilities and keep failed signout context cleared; verify both shell/account entry points with real development Clerk.",
       "external_blocker": "Controlled live Clerk configuration/identity not verified in this read-only audit; this is an unverified prerequisite, not a proven absent credential.",
       "verification_evidence": {
@@ -60,7 +70,9 @@
       "id": "IDENTITY-03",
       "domain": "identity",
       "title": "Persistent workspace create and pagination",
-      "acceptance_ids": ["R3"],
+      "acceptance_ids": [
+        "R3"
+      ],
       "acceptance_criteria": "Atomic owner/defaults/audit; same operation replay; duplicate names allowed; any actor may create; first/additional create reachable desktop/mobile including account-menu overlap.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/identity/prd.md:21 (R3)"
@@ -71,7 +83,9 @@
         "apps/web/src/modules/identity/application/core.ts:156 paginated list; :253 operation lookup; :308 audit.",
         "apps/web/src/modules/identity/infrastructure/native-postgres.integration.test.ts:172 tests serialized create/replay; no current runtime/browser execution."
       ],
-      "dependencies": ["IDENTITY-01"],
+      "dependencies": [
+        "IDENTITY-01"
+      ],
       "next_coherent_workflow_increment": "Verify persisted create/replay and real signed-in menu-overlap first/additional create; fix only failures.",
       "external_blocker": null,
       "verification_evidence": {
@@ -85,7 +99,9 @@
       "id": "IDENTITY-04",
       "domain": "identity",
       "title": "Selection and canonical recovery",
-      "acceptance_ids": ["R4"],
+      "acceptance_ids": [
+        "R4"
+      ],
       "acceptance_criteria": "Server selection CAS; deterministic earliest joined/UUID fallback; selected off-page retained; switch clears old tenant.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/identity/prd.md:23 (R4)"
@@ -96,7 +112,9 @@
         "apps/web/src/modules/identity/application/core.ts:49 microsecond cursor, :72 off-page lookup, :90 preferenceVersion, :151 bootstrap version.",
         "apps/web/src/modules/identity/infrastructure/native-postgres.integration.test.ts:224 bootstrap selection race; :669 tied-timestamp pagination."
       ],
-      "dependencies": ["IDENTITY-03"],
+      "dependencies": [
+        "IDENTITY-03"
+      ],
       "next_coherent_workflow_increment": "Run native selection/fallback and actual route/provider pagination journey.",
       "external_blocker": null,
       "verification_evidence": {
@@ -110,7 +128,9 @@
       "id": "IDENTITY-05",
       "domain": "identity",
       "title": "Tenant and client isolation",
-      "acceptance_ids": ["R5"],
+      "acceptance_ids": [
+        "R5"
+      ],
       "acceptance_criteria": "Reads scope membership/resources together; writes reauthorize under workspace lock; discard stale success/error/toast on switch/signout.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/identity/prd.md:25 (R5)"
@@ -122,7 +142,10 @@
         "apps/web/src/lib/client/api-fetch.ts:51 status-aware scope; :94 already-aborted signal; :121/125 stale completion fences; :128 auth recovery. These historical request-scope gaps are repaired.",
         "apps/web/src/modules/identity/client/settings.tsx:200 signout error refresh still risks tenant restoration."
       ],
-      "dependencies": ["IDENTITY-02", "IDENTITY-04"],
+      "dependencies": [
+        "IDENTITY-02",
+        "IDENTITY-04"
+      ],
       "next_coherent_workflow_increment": "Preserve repaired request scopes; verify delayed mutation/error matrix across domain callers and repair signout failure.",
       "external_blocker": null,
       "verification_evidence": {
@@ -136,7 +159,9 @@
       "id": "IDENTITY-06",
       "domain": "identity",
       "title": "Roles and membership",
-      "acceptance_ids": ["R6"],
+      "acceptance_ids": [
+        "R6"
+      ],
       "acceptance_criteria": "Exactly one owner; member leave; owner remove/rename/invite/transfer; transfer/removal serialized and confirmed UI targets.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/identity/prd.md:27 (R6)"
@@ -147,7 +172,9 @@
         "apps/web/src/modules/identity/application/workspaces.ts:189 remove; :236 leave; :281 transfer; :333 atomic audit.",
         "apps/web/src/modules/identity/infrastructure/native-postgres.integration.test.ts:509 exercises transfer/stale removal/member leave/foreign reads."
       ],
-      "dependencies": ["IDENTITY-03"],
+      "dependencies": [
+        "IDENTITY-03"
+      ],
       "next_coherent_workflow_increment": "Run native owner integrity and rendered confirmation/role matrix.",
       "external_blocker": null,
       "verification_evidence": {
@@ -161,7 +188,9 @@
       "id": "IDENTITY-07",
       "domain": "identity",
       "title": "Invitation consent and lifecycle",
-      "acceptance_ids": ["R7"],
+      "acceptance_ids": [
+        "R7"
+      ],
       "acceptance_criteria": "Owner paginated reads; explicit verified-email acceptance;14-day expiry; duplicate pending no resend; removed accepted replay must fail;20 new invites/owner/workspace/hour.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/identity/prd.md:29 (R7)",
@@ -176,7 +205,9 @@
         "apps/web/src/modules/identity/client/settings.tsx:1333 still consumes false-active success contract.",
         "apps/web/src/modules/identity/application/invitation-create.test.ts:648 normal create and :862 native verified-member no-op; these do not implement hourly throttle."
       ],
-      "dependencies": ["IDENTITY-06"],
+      "dependencies": [
+        "IDENTITY-06"
+      ],
       "next_coherent_workflow_increment": "Implement20/hour persisted creation bound and atomic422 replay contract across API/client/tests; preserve known-member no-op.",
       "external_blocker": null,
       "verification_evidence": {
@@ -190,7 +221,9 @@
       "id": "IDENTITY-08",
       "domain": "identity",
       "title": "Durable invitation delivery",
-      "acceptance_ids": ["R8"],
+      "acceptance_ids": [
+        "R8"
+      ],
       "acceptance_criteria": "Truthful persisted queued/accepted/failed/unavailable/unknown; genuine purpose capability for claim and completion; no blind unknown retry; terminal invite never revived.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/identity/prd.md:31 (R8)",
@@ -203,7 +236,9 @@
         "apps/web/src/modules/identity/application/run-deliveries.ts:186 reconcile accepts db/candidate/lease/outcome/providerId but no capability; locks and latest sequence guard exist at193/237.",
         "apps/web/src/modules/identity/infrastructure/native-postgres.integration.test.ts:847 busy workspace progress, :933 concurrent runners/late sequence; unexecuted."
       ],
-      "dependencies": ["IDENTITY-07"],
+      "dependencies": [
+        "IDENTITY-07"
+      ],
       "next_coherent_workflow_increment": "Bind genuine capability to terminal reconciliation and privacy-safe queue/outcome telemetry; execute restart/lease tests then controlled live delivery.",
       "external_blocker": "Live delivery requires controlled recipient/provider verification and scheduler operational proof; neither was inspected/run here.",
       "verification_evidence": {
@@ -217,7 +252,9 @@
       "id": "IDENTITY-09",
       "domain": "identity",
       "title": "Persistent preferences",
-      "acceptance_ids": ["R9"],
+      "acceptance_ids": [
+        "R9"
+      ],
       "acceptance_criteria": "Actor timezone/region,16 workspace languages, owner email flags, personal membership flags; versioned all-or-nothing mixed auth; removal resets personal preferences.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/identity/prd.md:33 (R9)"
@@ -228,7 +265,10 @@
         "apps/web/src/modules/identity/application/preferences.ts:38 actor preference update; actual GET /api/identity/me returns top-level preferenceVersion at apps/web/src/app/api/identity/me/route.ts:35.",
         "apps/web/src/modules/identity/client/settings.tsx:1204/1210 reads preferenceVersion and :1245 PATCH response preferences.version; DTO historical mismatch repaired."
       ],
-      "dependencies": ["IDENTITY-05", "IDENTITY-06"],
+      "dependencies": [
+        "IDENTITY-05",
+        "IDENTITY-06"
+      ],
       "next_coherent_workflow_increment": "Run route-to-rendered CAS/default/mixed-role/rejoin tests with actual adapters.",
       "external_blocker": null,
       "verification_evidence": {
@@ -242,7 +282,9 @@
       "id": "IDENTITY-10",
       "domain": "identity",
       "title": "Real identity activity",
-      "acceptance_ids": ["R10"],
+      "acceptance_ids": [
+        "R10"
+      ],
       "acceptance_criteria": "Atomic safe audit for state changes; stable persisted identity-only activity pagination with current labels; no fake events/secrets.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/identity/prd.md:35 (R10)"
@@ -253,7 +295,10 @@
         "apps/web/src/modules/identity/application/workspaces.ts:349 listAudit; core.ts:308 and workspaces.ts:333 append atomic audit.",
         "apps/web/src/modules/identity/client/settings.tsx:859 paginated activity; infrastructure/native-postgres.integration.test.ts:1322 verifies inserted UUID and rollback; :669 microsecond pagination."
       ],
-      "dependencies": ["IDENTITY-06", "IDENTITY-09"],
+      "dependencies": [
+        "IDENTITY-06",
+        "IDENTITY-09"
+      ],
       "next_coherent_workflow_increment": "Execute audit rollback/privacy and actual Activity pagination/labels journey.",
       "external_blocker": null,
       "verification_evidence": {
@@ -267,7 +312,9 @@
       "id": "IDENTITY-11",
       "domain": "identity",
       "title": "Failure and accessible identity surfaces",
-      "acceptance_ids": ["R11"],
+      "acceptance_ids": [
+        "R11"
+      ],
       "acceptance_criteria": "Bounded inputs, safe errors/origin/cache; loading/empty/unavailable,401 clears,403/404 refresh,409 preserves draft; keyboard/mobile labels and errors.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/identity/prd.md:37 (R11)"
@@ -278,7 +325,10 @@
         "apps/web/src/lib/client/api-fetch.ts:128401 clears, :129403/404 refresh.",
         "apps/web/src/modules/identity/client/settings.tsx:183 loading, :208 alert; live account/menu/profile and signout failure gaps remain."
       ],
-      "dependencies": ["IDENTITY-02", "IDENTITY-07"],
+      "dependencies": [
+        "IDENTITY-02",
+        "IDENTITY-07"
+      ],
       "next_coherent_workflow_increment": "Close affected Account/invite errors and run genuine authenticated mobile/keyboard/settings contract journeys.",
       "external_blocker": null,
       "verification_evidence": {
@@ -292,7 +342,9 @@
       "id": "IDENTITY-12",
       "domain": "identity",
       "title": "Shared foundation and integrated recovery",
-      "acceptance_ids": ["R12"],
+      "acceptance_ids": [
+        "R12"
+      ],
       "acceptance_criteria": "Consumers reuse typed actor/AppTx/audit/capability/client contracts; preserve migrations; native multi-connection and actual route/UI integration; content-free operational outcomes.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/identity/prd.md:39 (R12)",
@@ -306,7 +358,10 @@
         "apps/web/src/modules/identity/infrastructure/native-postgres.integration.test.ts:1133 supplied-AppTx capability; :1322 receipt rollback; skip guard at42.",
         "Pinned tree has no identity/infrastructure/observability.ts and no queueAge/oldest-queued monitoring implementation found in domain source."
       ],
-      "dependencies": ["IDENTITY-08", "IDENTITY-10"],
+      "dependencies": [
+        "IDENTITY-08",
+        "IDENTITY-10"
+      ],
       "next_coherent_workflow_increment": "Reconcile actual active migration chain plus generated parity; implement approved content-free telemetry and exact-pin native/domain integration evidence.",
       "external_blocker": null,
       "verification_evidence": {
@@ -320,7 +375,9 @@
       "id": "IDENTITY-13",
       "domain": "identity",
       "title": "Owned boundaries and adjacent handoffs",
-      "acceptance_ids": ["R13"],
+      "acceptance_ids": [
+        "R13"
+      ],
       "acceptance_criteria": "Own shell/provider and Account/Workspaces/Members/Activity/Language/Notifications; unsupported classic/deletion truthful; adjacent domains keep ownership.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/identity/prd.md:41 (R13)"
@@ -331,7 +388,9 @@
         "apps/web/src/modules/identity/client/settings.tsx extracted identity components exist; main shell/settings integrations must remain leased.",
         "PR26 currently touches lib/auth/actor.ts and lib/jobs/service.ts plus Billing contracts; collision requires ownership reconciliation, not merging excluded LinkedIn scope."
       ],
-      "dependencies": ["IDENTITY-12"],
+      "dependencies": [
+        "IDENTITY-12"
+      ],
       "next_coherent_workflow_increment": "Inspect rendered unsupported controls and document producer/consumer shared-file leases while closing assigned identity slices.",
       "external_blocker": null,
       "verification_evidence": {
@@ -345,7 +404,9 @@
       "id": "BILLING-01",
       "domain": "billing",
       "title": "Approved catalog and quotes",
-      "acceptance_ids": ["B1"],
+      "acceptance_ids": [
+        "B1"
+      ],
       "acceptance_criteria": "Versioned approved offers/tax/currency/cadence/limits; immutable owner-confirmed quote; unmapped offers unavailable; never seed fixture credits.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/billing/prd.md:17 (B1)"
@@ -357,7 +418,9 @@
         "apps/web/src/modules/billing/application/consumer-contracts.ts:393 missing approved price unavailable; :443 persisted quote.",
         "apps/web/src/modules/billing/client/BillingSettings.tsx:228 checking catalog state."
       ],
-      "dependencies": ["IDENTITY-12"],
+      "dependencies": [
+        "IDENTITY-12"
+      ],
       "next_coherent_workflow_increment": "Reconcile approved policy registry and freeze quote/offer snapshot; keep unresolved commercial options unavailable.",
       "external_blocker": "Approved commercial prices/tax/cadence/top-up policy remains decision dependency per PRD:41; no substitute values inferred.",
       "verification_evidence": {
@@ -371,7 +434,9 @@
       "id": "BILLING-02",
       "domain": "billing",
       "title": "Scoped balances and ledger",
-      "acceptance_ids": ["B2"],
+      "acceptance_ids": [
+        "B2"
+      ],
       "acceptance_criteria": "Owner lot/balance/expiry/history and usage; member only workspace usage; integer conservation, earliest expiry plan then extra; no negative available.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/billing/prd.md:18 (B2)"
@@ -382,7 +447,9 @@
         "apps/web/src/modules/billing/application/queries.ts:38 account unavailable; :100 summary; :432 ledger cursor scopes workspace/account.",
         "apps/web/src/modules/billing/application/credit-ledger.ts:175 ordered locked lots and :198 reserve transfer; complete lot-split customer UI is not established by summary component."
       ],
-      "dependencies": ["BILLING-01"],
+      "dependencies": [
+        "BILLING-01"
+      ],
       "next_coherent_workflow_increment": "Finish scoped owner lot/history views and account-context read boundary; prove native balance/tenant matrix.",
       "external_blocker": null,
       "verification_evidence": {
@@ -396,7 +463,9 @@
       "id": "BILLING-03",
       "domain": "billing",
       "title": "Exactly-once credits",
-      "acceptance_ids": ["B3"],
+      "acceptance_ids": [
+        "B3"
+      ],
       "acceptance_criteria": "Immutable reserve before work; current-authorized replay; owner verified durable terminal capture/release; unknown holds; revoked terminal recovery; expired held lots conserved.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/billing/prd.md:19 (B3)"
@@ -407,7 +476,10 @@
         "apps/web/src/modules/billing/application/credit-ledger.ts:72 same transaction reserve; :98 replay lookup; :248 settlement; :321 capture and :331 expired release.",
         "apps/web/src/modules/billing/infrastructure/identity-runtime.ts:502 generic authorizeSettlement fails unavailable; real consumer adapters must provide trusted evidence."
       ],
-      "dependencies": ["IDENTITY-12", "BILLING-01"],
+      "dependencies": [
+        "IDENTITY-12",
+        "BILLING-01"
+      ],
       "next_coherent_workflow_increment": "Audit each actual Creative/Intelligence/Planning producer reserve+terminal binding, preserve existing ledger, add missing contradiction/debt and revoked-terminal cases.",
       "external_blocker": null,
       "verification_evidence": {
@@ -421,7 +493,9 @@
       "id": "BILLING-04",
       "domain": "billing",
       "title": "Atomic renewable meter bundles",
-      "acceptance_ids": ["B4"],
+      "acceptance_ids": [
+        "B4"
+      ],
       "acceptance_criteria": "Explicit units/periods/reset; all required meters reserve all-or-none; rollover preserves original held periods and persistent occupancy.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/billing/prd.md:20 (B4)"
@@ -432,7 +506,9 @@
         "apps/web/src/modules/billing/application/queries.ts:353 reads usage buckets with period_start/end; individual occupancy and credit operations exist.",
         "git grep pinned apps/web/src found no reserveMetersOnAppTx or settleMetersOnAppTx; approved generic all-meter bundle facade not present."
       ],
-      "dependencies": ["BILLING-03"],
+      "dependencies": [
+        "BILLING-03"
+      ],
       "next_coherent_workflow_increment": "Implement shared all-meter reserve/settle in supplied AppTx and bind real consumers with rollover and mid-bundle rollback proofs.",
       "external_blocker": "Complete meter policy matrix requires approved mappings per PRD:41; unknown meters remain unavailable.",
       "verification_evidence": {
@@ -446,7 +522,9 @@
       "id": "BILLING-05",
       "domain": "billing",
       "title": "Measured storage lifecycle",
-      "acceptance_ids": ["B5"],
+      "acceptance_ids": [
+        "B5"
+      ],
       "acceptance_criteria": "Reserve used+held bytes atomically; commit actual bytes with growth cap; hold unknown upload; delete releases once on durable proof; retain read/export/delete after plan expiry.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/billing/prd.md:21 (B5)"
@@ -457,7 +535,10 @@
         "apps/web/src/modules/billing/application/media-quota.ts:302 reserveInTransaction, :459 measured settle, :575 trusted terminal workspace fence, :620 deletion evidence and :650 free once.",
         "apps/web/src/modules/billing/application/media-quota.ts:217 requires explicit funding transfer; native media quota suite exists but not executed."
       ],
-      "dependencies": ["BILLING-08", "IDENTITY-12"],
+      "dependencies": [
+        "BILLING-08",
+        "IDENTITY-12"
+      ],
       "next_coherent_workflow_increment": "Verify real Creative upload/probe/delete consumer against current producer and preserve cleanup during expiry/relink.",
       "external_blocker": null,
       "verification_evidence": {
@@ -471,7 +552,9 @@
       "id": "BILLING-06",
       "domain": "billing",
       "title": "Subscription and reversal lifecycle",
-      "acceptance_ids": ["B6"],
+      "acceptance_ids": [
+        "B6"
+      ],
       "acceptance_criteria": "Verified subscription evidence grants once; due-only annual monthly UTC anchors; paid cancellation boundaries; approved plan changes; reversal unspent revoke/spent debt.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/billing/prd.md:22 (B6)"
@@ -482,7 +565,10 @@
         "apps/web/src/modules/billing/application/subscriptions.ts:29 anchoredMonth and :50 annualGrantStarts; stripe-subscription-events.ts:382\u2013404 persists annual schedules.",
         "apps/web/src/modules/billing/application/credit-ledger.ts and subscription paths have no inspected debt/reversal implementation satisfying spent reversal; no debt service file in domain inventory."
       ],
-      "dependencies": ["BILLING-01", "BILLING-03"],
+      "dependencies": [
+        "BILLING-01",
+        "BILLING-03"
+      ],
       "next_coherent_workflow_increment": "Retain durable checkout/grant schedules; close due-only/reversal/debt/effective-change behavior and native replay/reordering checks.",
       "external_blocker": "Plan-change/refund/proration commercial policy remains explicitly unresolved PRD:41.",
       "verification_evidence": {
@@ -496,7 +582,9 @@
       "id": "BILLING-07",
       "domain": "billing",
       "title": "Portal invoices and account authority",
-      "acceptance_ids": ["B7"],
+      "acceptance_ids": [
+        "B7"
+      ],
       "acceptance_criteria": "Owner verified paginated invoices and safe portal/download links; explicit account scope retains own former-owner invoices without new-owner leakage.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/billing/prd.md:23 (B7)"
@@ -507,7 +595,10 @@
         "apps/web/src/modules/billing/client/BillingSettings.tsx:336 View invoices is disabled.",
         "apps/web/src/modules/billing/presentation/http.ts:12\u201348 actual runtime bindings include summary/catalog/usage/ledger/quotes/reservations/checkout/feedback/referrals, no portal/invoices/account scope."
       ],
-      "dependencies": ["BILLING-01", "IDENTITY-12"],
+      "dependencies": [
+        "BILLING-01",
+        "IDENTITY-12"
+      ],
       "next_coherent_workflow_increment": "Implement provider adapter, explicit account authorization, normalized paginated invoice routes and owner UI; verify former/new-owner matrix.",
       "external_blocker": null,
       "verification_evidence": {
@@ -521,7 +612,9 @@
       "id": "BILLING-08",
       "domain": "billing",
       "title": "Funding continuity",
-      "acceptance_ids": ["B8"],
+      "acceptance_ids": [
+        "B8"
+      ],
       "acceptance_criteria": "Dual-authority explicit link/unlink/transfer; no implicit financial identity transfer; old holds keep origin, sorted-account occupancy bridge prevents free quota.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/billing/prd.md:24 (B8)"
@@ -532,7 +625,10 @@
         "apps/web/src/modules/billing/infrastructure/identity-runtime.ts:256 rejects changed ownership version; :284 requires explicit link; :322 reconciliation unavailable.",
         "apps/web/src/modules/billing/application/occupancy.ts:90 and media-quota.ts:217 reject funding transfer; no link-management service/routes in pinned inventory."
       ],
-      "dependencies": ["IDENTITY-06", "BILLING-03"],
+      "dependencies": [
+        "IDENTITY-06",
+        "BILLING-03"
+      ],
       "next_coherent_workflow_increment": "Implement audited explicit funding-link bridge in same ownership transaction with destination cap rollback and old-hold recovery.",
       "external_blocker": null,
       "verification_evidence": {
@@ -546,7 +642,9 @@
       "id": "BILLING-09",
       "domain": "billing",
       "title": "Personal referrals",
-      "acceptance_ids": ["B9"],
+      "acceptance_ids": [
+        "B9"
+      ],
       "acceptance_criteria": "Opaque code/immutable first valid attribution, approved paid-year integer commission, cumulative reversal and paid-reward debt; personal authorized totals/provider dashboard.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/billing/prd.md:25 (B9)"
@@ -557,7 +655,9 @@
         "apps/web/src/modules/billing/application/referrals.ts:15 anniversary, :25 overlap math, :69 cumulativeReversal, :135 attribution, :204 settled line recording.",
         "apps/web/src/modules/billing/application/referrals.ts:354 exposes only attributeReferral/recordSettledInvoiceLine/ownSummary; :348 payout unavailable; queries.ts:493 authority unavailable."
       ],
-      "dependencies": ["BILLING-06"],
+      "dependencies": [
+        "BILLING-06"
+      ],
       "next_coherent_workflow_increment": "Add durable issue/revoke and reversal/recovery application paths, genuine invoice authority and approved provider UI; retain unavailable pending policy.",
       "external_blocker": "Referral window/rate/authority/payout dashboard provider remain explicit decisions PRD:41.",
       "verification_evidence": {
@@ -571,7 +671,9 @@
       "id": "BILLING-10",
       "domain": "billing",
       "title": "Capability registry and admission",
-      "acceptance_ids": ["B10"],
+      "acceptance_ids": [
+        "B10"
+      ],
       "acceptance_criteria": "All named gated actions have explicit versioned feature/meter mapping; current paid interval/catalog; missing unavailable, exact-cap positive delta denied; admission rechecks.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/billing/prd.md:26 (B10)"
@@ -582,7 +684,10 @@
         "apps/web/src/modules/billing/application/queries.ts:130 entitlement resolution and :208 unavailable; consumer-contracts.ts:413 missing feature mapping unavailable.",
         "apps/web/src/modules/billing/application/publishing-capacity.ts and media-quota.ts provide specific consumers; full all-action registry/atomic bundle is not established."
       ],
-      "dependencies": ["BILLING-01", "BILLING-04"],
+      "dependencies": [
+        "BILLING-01",
+        "BILLING-04"
+      ],
       "next_coherent_workflow_increment": "Reconcile named action registry across producers and bind all missing admission gates without inventing policy.",
       "external_blocker": null,
       "verification_evidence": {
@@ -596,7 +701,9 @@
       "id": "BILLING-11",
       "domain": "billing",
       "title": "Separate cash purchase proofs",
-      "acceptance_ids": ["B11"],
+      "acceptance_ids": [
+        "B11"
+      ],
       "acceptance_criteria": "Atomic persisted order/payment intent/outbox; exact current full authorization; delivery verified before capture; safe partial refund/recovery; both runners bind genuine proof.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/billing/prd.md:27 (B11)"
@@ -609,7 +716,11 @@
         "apps/web/src/modules/provisioning/presentation/runtime.ts:136 actual order API still binds unavailable payment; http-handlers.ts:213 never invokes reserve producer.",
         "apps/web/src/modules/billing/infrastructure/postgres-purchase-repository.ts:83 locks payment before Provisioning verifier order locks at adapters/billing-purchase-payment.ts:310; requested prelock hook absent."
       ],
-      "dependencies": ["PROVISIONING-03", "PROVISIONING-06", "IDENTITY-12"],
+      "dependencies": [
+        "PROVISIONING-03",
+        "PROVISIONING-06",
+        "IDENTITY-12"
+      ],
       "next_coherent_workflow_increment": "Deliver one shared atomic admission/prelock/refund-invalidation increment with Provisioning; retain repaired verifier/projection work.",
       "external_blocker": null,
       "verification_evidence": {
@@ -623,7 +734,9 @@
       "id": "BILLING-12",
       "domain": "billing",
       "title": "Complete truthful billing experience",
-      "acceptance_ids": ["B12"],
+      "acceptance_ids": [
+        "B12"
+      ],
       "acceptance_criteria": "Settings/sidebar/Home/referrals/API preserve layout and scoped real summary; distinct unavailable/pending/errors; stale keys/data cleared; saved feedback only persisted.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/billing/prd.md:28 (B12)"
@@ -634,7 +747,11 @@
         "apps/web/src/modules/billing/client/BillingSettings.tsx:73 summary hook; :336 invoices disabled; :396 sidebar link.",
         "apps/web/src/modules/billing/presentation/http.ts:43 feedback binding exists; actual authenticated multi-surface journey not run."
       ],
-      "dependencies": ["BILLING-02", "BILLING-07", "BILLING-09"],
+      "dependencies": [
+        "BILLING-02",
+        "BILLING-07",
+        "BILLING-09"
+      ],
       "next_coherent_workflow_increment": "Connect remaining approved self-service/referral/history states, verify Home consumer removes fixture banner on success/failure and keyboard/workspace switch.",
       "external_blocker": null,
       "verification_evidence": {
@@ -648,7 +765,9 @@
       "id": "BILLING-13",
       "domain": "billing",
       "title": "Durable financial recovery and rollout evidence",
-      "acceptance_ids": ["B13"],
+      "acceptance_ids": [
+        "B13"
+      ],
       "acceptance_criteria": "Persistent jobs/inbox/idempotency/lease fences; inspect aged holds with capability-bound evidence repair; preserve migration/history and unknown effects; bounded execution.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/billing/prd.md:29 (B13)"
@@ -660,7 +779,11 @@
         "apps/web/src/modules/billing/infrastructure/effect-runtime.postgres.integration.test.ts:10 skipIf missing dedicated DB; :145 actual persisted verifier/native recovery test with transport fixtures.",
         "No native/test command executed here. Current journal uses consolidated recovery chain, not blindly old0010/0012 filenames."
       ],
-      "dependencies": ["BILLING-03", "BILLING-06", "BILLING-11"],
+      "dependencies": [
+        "BILLING-03",
+        "BILLING-06",
+        "BILLING-11"
+      ],
       "next_coherent_workflow_increment": "Fix bounded per-effect claim/deadline, add aged-hold/unknown safe telemetry and evidence repair; run exact-pin native/migration/browser/review gates.",
       "external_blocker": null,
       "verification_evidence": {
@@ -674,7 +797,9 @@
       "id": "PROVISIONING-01",
       "domain": "provisioning",
       "title": "Warmed persisted paginated experience",
-      "acceptance_ids": ["A1"],
+      "acceptance_ids": [
+        "A1"
+      ],
       "acceptance_criteria": "Preserve tabs/links/design; persisted reload; immediate tenant-clear/late response discard; bounded next page for older orders/released accounts; accessible controls.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/provisioning/prd.md:20 (A1)"
@@ -685,7 +810,9 @@
         "apps/web/src/modules/provisioning/client/warmed-panel.tsx:16\u201320 declares nextCursor; :73\u201379 loads first pages; no next-page action in inspected client.",
         "apps/web/src/modules/provisioning/presentation/http-handlers.ts:137\u2013150 accepts cursor under membership transaction."
       ],
-      "dependencies": ["IDENTITY-05"],
+      "dependencies": [
+        "IDENTITY-05"
+      ],
       "next_coherent_workflow_increment": "Add scoped cursor state/load-more for offers/orders/accounts and real delayed-switch/signout keyboard journeys.",
       "external_blocker": null,
       "verification_evidence": {
@@ -699,7 +826,9 @@
       "id": "PROVISIONING-02",
       "domain": "provisioning",
       "title": "Factual verified catalogue",
-      "acceptance_ids": ["A2"],
+      "acceptance_ids": [
+        "A2"
+      ],
       "acceptance_criteria": "Verified supplier facts with freshness/deadline/exact currency/stock; distinguish stale/soldout/empty/unconfigured; indicative never specific-unit promise.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/provisioning/prd.md:21 (A2)"
@@ -711,7 +840,9 @@
         "apps/web/src/modules/provisioning/adapters/supplier.ts:24 allows arbitrary short attribute map; :79 generic HTTP adapter; supplier ratification absent.",
         "apps/web/src/modules/provisioning/client/warmed-panel.tsx:472 universally divides by100."
       ],
-      "dependencies": ["BILLING-01"],
+      "dependencies": [
+        "BILLING-01"
+      ],
       "next_coherent_workflow_increment": "Quarantine unratified HTTP adapter, implement allowlisted factual DTO/freshness and exponent metadata with unavailable states.",
       "external_blocker": "Supplier identity/protocol/currency/freshness/transfer terms explicitly unknown in approved PRD:41.",
       "verification_evidence": {
@@ -725,7 +856,9 @@
       "id": "PROVISIONING-03",
       "domain": "provisioning",
       "title": "Atomic quantity-one order admission",
-      "acceptance_ids": ["A3"],
+      "acceptance_ids": [
+        "A3"
+      ],
       "acceptance_criteria": "Explicit immutable quote; revalidate stock/freshness/entitlement; atomic order+reservation+Billing intent/outboxes; current-authorized replay survives outage with original request.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/provisioning/prd.md:22 (A3)"
@@ -738,7 +871,11 @@
         "apps/web/src/modules/provisioning/presentation/http-handlers.test.ts:167 tests503 and no repository writes, not successful default route.",
         "apps/web/src/app/api/provisioning/[workspaceId]/orders/route.ts:21 delegates actual POST to getProvisioningHandlers."
       ],
-      "dependencies": ["BILLING-11", "PROVISIONING-02", "IDENTITY-12"],
+      "dependencies": [
+        "BILLING-11",
+        "PROVISIONING-02",
+        "IDENTITY-12"
+      ],
       "next_coherent_workflow_increment": "Compose same-AppTx reservePurchaseIntentOnAppTx using persisted order authority; replay before availability; prove full route/native rollback and contention.",
       "external_blocker": null,
       "verification_evidence": {
@@ -752,7 +889,9 @@
       "id": "PROVISIONING-04",
       "domain": "provisioning",
       "title": "Evidence-backed stock",
-      "acceptance_ids": ["A4"],
+      "acceptance_ids": [
+        "A4"
+      ],
       "acceptance_criteria": "Trusted provenance only; no double local reservation; expiry only releases proven noncommitment; delivered/released/quarantined never resold; indicative no fake unit.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/provisioning/prd.md:23 (A4)"
@@ -763,7 +902,10 @@
         "apps/web/src/modules/provisioning/infrastructure/drizzle-provisioning-repository.ts:383 durable payment.reserve after local admission; domain lifecycle persists units/reservations.",
         "apps/web/src/modules/provisioning/infrastructure/repository.integration.test.ts:836 embedded lifecycle; :863 optional explicitly local native lifecycle, not current run."
       ],
-      "dependencies": ["PROVISIONING-03", "PROVISIONING-07"],
+      "dependencies": [
+        "PROVISIONING-03",
+        "PROVISIONING-07"
+      ],
       "next_coherent_workflow_increment": "Verify native stock contention and cancellation/expiry noncommitment with ratified intake; close source identity/freshness gaps.",
       "external_blocker": null,
       "verification_evidence": {
@@ -777,7 +919,9 @@
       "id": "PROVISIONING-05",
       "domain": "provisioning",
       "title": "Durable independent history",
-      "acceptance_ids": ["A5"],
+      "acceptance_ids": [
+        "A5"
+      ],
       "acceptance_criteria": "Member-scoped order/detail with immutable quote and separate lifecycle/money/recovery/cancel/assignment/handoff; provider outage cannot hide history.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/provisioning/prd.md:24 (A5)"
@@ -788,7 +932,10 @@
         "apps/web/src/modules/provisioning/presentation/http-handlers.ts:141 member read in same mutation transaction, :159 scoped detail; runtime.ts:96 lazy repository preserves non-provider history.",
         "apps/web/src/modules/provisioning/client/warmed-panel.tsx:381 shows coarse payment/recovery; missing full handoff/money state DTO."
       ],
-      "dependencies": ["PROVISIONING-01", "PROVISIONING-06"],
+      "dependencies": [
+        "PROVISIONING-01",
+        "PROVISIONING-06"
+      ],
       "next_coherent_workflow_increment": "Extend redacted status DTO and paginated partial/unavailable UI while keeping lazy history dependencies.",
       "external_blocker": null,
       "verification_evidence": {
@@ -802,7 +949,9 @@
       "id": "PROVISIONING-06",
       "domain": "provisioning",
       "title": "Authoritative money and immediate revocation",
-      "acceptance_ids": ["A6"],
+      "acceptance_ids": [
+        "A6"
+      ],
       "acceptance_criteria": "Only Billing owns money; full live authorization before dispatch, verified delivery before capture; no replacement charge; refund intent/evidence immediately revokes eligibility, failed/unknown never restores.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/provisioning/prd.md:25 (A6)"
@@ -815,7 +964,10 @@
         "apps/web/src/modules/billing/application/purchase-payments.ts:953\u20131022 reserves refund effect/capacity without same-AppTx invalidateEligibility hook.",
         "Pinned source has no beforePaymentLock/invalidateEligibilityOnAppTx symbols."
       ],
-      "dependencies": ["BILLING-11", "PROVISIONING-10"],
+      "dependencies": [
+        "BILLING-11",
+        "PROVISIONING-10"
+      ],
       "next_coherent_workflow_increment": "Implement common workspace/order-before-payment prelock plus atomic refund invalidation at every Billing money entrypoint and pending effect guard; native opposing lock/crash proof.",
       "external_blocker": null,
       "verification_evidence": {
@@ -829,7 +981,9 @@
       "id": "PROVISIONING-07",
       "domain": "provisioning",
       "title": "Ratified supplier evidence lifecycle",
-      "acceptance_ids": ["A7"],
+      "acceptance_ids": [
+        "A7"
+      ],
       "acceptance_criteria": "Correlate authenticated supplier evidence to immutable operation/offer/platform/provenance; retain/quarantine mismatched/early/duplicate/contradictory evidence; no invented endpoints.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/provisioning/prd.md:26 (A7)"
@@ -840,7 +994,9 @@
         "apps/web/src/modules/provisioning/adapters/supplier.ts:79 configurable generic HTTP adapter and schema:5; configured runtime uses supplierFromEnvironment at40\u201353.",
         "apps/web/src/modules/provisioning/application/runner.ts:298 sends supplier operation; no approved vendor contract established in approved source."
       ],
-      "dependencies": ["IDENTITY-12"],
+      "dependencies": [
+        "IDENTITY-12"
+      ],
       "next_coherent_workflow_increment": "Build bounded evidence intake and semantic fixtures; keep real supplier registry unavailable until actual protocol ratified.",
       "external_blocker": "Approved PRD:41 explicitly records unknown supplier identity/auth/idempotency/status lookup/noncommitment/secure handoff; cannot claim vendor integration.",
       "verification_evidence": {
@@ -854,7 +1010,9 @@
       "id": "PROVISIONING-08",
       "domain": "provisioning",
       "title": "Safe cancellation and uncertain recovery",
-      "acceptance_ids": ["A8"],
+      "acceptance_ids": [
+        "A8"
+      ],
       "acceptance_criteria": "Fence predispatch cancellation; after possible dispatch record request/hold stock; no timeout release; fulfilled race wins with contradictions quarantined and money independent.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/provisioning/prd.md:27 (A8)"
@@ -865,7 +1023,10 @@
         "apps/web/src/modules/provisioning/infrastructure/drizzle-provisioning-repository.ts:474 and578 treats dispatching/unknown/confirmed specially and :601 enqueues cancel/refund.",
         "apps/web/src/modules/provisioning/client/warmed-panel.tsx:383 displays cancel only for pending, omitting post-submitted requested-cancellation journey."
       ],
-      "dependencies": ["PROVISIONING-06", "PROVISIONING-07"],
+      "dependencies": [
+        "PROVISIONING-06",
+        "PROVISIONING-07"
+      ],
       "next_coherent_workflow_increment": "Complete visible after-submit cancellation and prove native submit-vs-cancel/expiry/contradictory evidence behavior.",
       "external_blocker": null,
       "verification_evidence": {
@@ -879,7 +1040,9 @@
       "id": "PROVISIONING-09",
       "domain": "provisioning",
       "title": "Durable identity and crash recovery",
-      "acceptance_ids": ["A9"],
+      "acceptance_ids": [
+        "A9"
+      ],
       "acceptance_criteria": "Same actor/workspace/action/key replays exact result; changed input conflicts; pending key/body/version survives reload/timeouts; no non-idempotent retry absent noncommitment.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/provisioning/prd.md:28 (A9)"
@@ -890,7 +1053,10 @@
         "apps/web/src/modules/provisioning/client/warmed-panel.tsx:144 persists fingerprint/key; :168 clears key for all<500 including429 and unresolved conflicts; payload rebuilt from current offer at137.",
         "apps/web/src/modules/provisioning/application/runner.ts:4 durable job union; existing capture-projection-runner/store supplies recovery, but no complete handoff/operator lifecycle."
       ],
-      "dependencies": ["PROVISIONING-03", "PROVISIONING-08"],
+      "dependencies": [
+        "PROVISIONING-03",
+        "PROVISIONING-08"
+      ],
       "next_coherent_workflow_increment": "Persist original pending command body/version and explicit resolution; do not discard ambiguous4xx/429; finish fenced native permutations/recovery.",
       "external_blocker": null,
       "verification_evidence": {
@@ -904,7 +1070,9 @@
       "id": "PROVISIONING-10",
       "domain": "provisioning",
       "title": "Captured origin-safe assignment",
-      "acceptance_ids": ["A10"],
+      "acceptance_ids": [
+        "A10"
+      ],
       "acceptance_criteria": "Only delivered fully captured clear same-origin unit; one active assignment; release retains origin/revokes; reassignment rechecks current authoritative eligibility.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/provisioning/prd.md:29 (A10)"
@@ -915,7 +1083,9 @@
         "apps/web/src/modules/provisioning/infrastructure/drizzle-provisioning-repository.ts:688 coarse eligibility guard; :702 origin binding; :712 assignment insert; :819 versioned release.",
         "apps/web/src/modules/provisioning/infrastructure/drizzle-provisioning-repository.ts:738 per-assignment version used, lacks order-level monotonic generation/pending-refund guard."
       ],
-      "dependencies": ["PROVISIONING-06"],
+      "dependencies": [
+        "PROVISIONING-06"
+      ],
       "next_coherent_workflow_increment": "Add authoritative captured/payment-effect guard and order eligibility generation; native assign/refund/release contention and migration/backfill.",
       "external_blocker": null,
       "verification_evidence": {
@@ -929,7 +1099,9 @@
       "id": "PROVISIONING-11",
       "domain": "provisioning",
       "title": "Durable secure Publishing handoff",
-      "acceptance_ids": ["A11"],
+      "acceptance_ids": [
+        "A11"
+      ],
       "acceptance_criteria": "Assignment/release/refund durable generation-bound event with exact ack; stale never revives; provisioned/handoff/connected distinct; restricted vault refs only.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/provisioning/prd.md:30 (A11)"
@@ -941,7 +1113,10 @@
         "apps/web/src/modules/provisioning/application/runner.ts:4\u2013125 union has payment/supplier jobs only, no handoff job/receipt.",
         "Pinned grep no acceptProvisioningEligibility or invalidateEligibilityOnAppTx; no new handoff service in Provisioning tree."
       ],
-      "dependencies": ["PROVISIONING-10", "PROVISIONING-06"],
+      "dependencies": [
+        "PROVISIONING-10",
+        "PROVISIONING-06"
+      ],
       "next_coherent_workflow_increment": "Implement canonical event/semantic key, dedicated fenced handoff runner, Publishing current-generation receipt/source guards and restricted credential ingestion contract.",
       "external_blocker": "Publishing consumer/current-source/vault capability is an internal owner dependency; supplier secure credential delivery protocol is externally unresolved PRD:41.",
       "verification_evidence": {
@@ -955,7 +1130,9 @@
       "id": "PROVISIONING-12",
       "domain": "provisioning",
       "title": "Current authorization and terminal capability",
-      "acceptance_ids": ["A12"],
+      "acceptance_ids": [
+        "A12"
+      ],
       "acceptance_criteria": "Member reads, current owner commands; no owner inventory/payment assertions; revoked initiator denies new dispatch but exact immutable submitted operation can settle.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/provisioning/prd.md:31 (A12)"
@@ -967,7 +1144,10 @@
         "apps/web/src/modules/provisioning/presentation/runtime.ts:186 ordinary runner uses current-owner withServiceWorkspaceMutation; narrow revoked terminal behavior needs explicit integration proof.",
         "apps/web/src/modules/provisioning/infrastructure/ordinary-job-tuple.postgres.integration.test.ts exists; not executed or equated to full A12."
       ],
-      "dependencies": ["IDENTITY-12", "PROVISIONING-09"],
+      "dependencies": [
+        "IDENTITY-12",
+        "PROVISIONING-09"
+      ],
       "next_coherent_workflow_increment": "Verify actual route/runner role matrix and implement narrow persisted-operation revoked settlement without new effect authority.",
       "external_blocker": null,
       "verification_evidence": {
@@ -981,7 +1161,9 @@
       "id": "PROVISIONING-13",
       "domain": "provisioning",
       "title": "Complete exact user states",
-      "acceptance_ids": ["A13"],
+      "acceptance_ids": [
+        "A13"
+      ],
       "acceptance_criteria": "Distinct quote/checkout/authorization/capture/refund/uncertainty/cancel/unassigned/handoff states; allowed reasons; exact currency exponent; persisted success only.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/provisioning/prd.md:32 (A13)"
@@ -992,7 +1174,11 @@
         "apps/web/src/modules/provisioning/client/warmed-panel.tsx:355 direct request action, :381 coarse money/recovery, :383 pending-only cancellation, :472 divide100.",
         "apps/web/src/modules/provisioning/client/warmed-panel.tsx:153 request and161 stale generation fence; current feature lacks complete quote/checkout/handoff state UI."
       ],
-      "dependencies": ["PROVISIONING-01", "PROVISIONING-03", "PROVISIONING-11"],
+      "dependencies": [
+        "PROVISIONING-01",
+        "PROVISIONING-03",
+        "PROVISIONING-11"
+      ],
       "next_coherent_workflow_increment": "Deliver quote confirmation/verified checkout URL, exact money formatter, allowedActions/reasons and complete status journeys with original request recovery.",
       "external_blocker": null,
       "verification_evidence": {
@@ -1006,7 +1192,9 @@
       "id": "PROVISIONING-14",
       "domain": "provisioning",
       "title": "Audit recovery metrics and release evidence",
-      "acceptance_ids": ["A14"],
+      "acceptance_ids": [
+        "A14"
+      ],
       "acceptance_criteria": "Audit all transitions; zero duplicate money/supplier/assignment effects; handoff/unknown backlog/age; exact native/DB/UI evidence; live enablement only ratified contracts.",
       "requirement_refs": [
         "docs/slowlane/feature-planning/provisioning/prd.md:33 (A14)"
@@ -1047,7 +1235,15 @@
       "scope": "Relay pricing touches0018_relay_pricing_validation, journal/snapshot and shared service-route; fresh migration reservation inventory required."
     },
     {
-      "numbers": [76, 64, 60, 54, 52, 46, 72],
+      "numbers": [
+        76,
+        64,
+        60,
+        54,
+        52,
+        46,
+        72
+      ],
       "scope": "Inspected changed-file API returned no direct Identity/Billing/Provisioning/shared auth/jobs/drizzle matches for these PRs; consumer-only overlap still exists. PR76 source projection already in pin."
     }
   ],

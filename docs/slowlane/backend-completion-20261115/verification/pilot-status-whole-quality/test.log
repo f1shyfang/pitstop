@@ -1,0 +1,48 @@
+Scope: 4 of 5 workspace projects
+packages/env test$ pnpm --filter @repo/web exec vitest run --root ../../packages/env --config ../../apps/web/vitest.config.ts --maxWorkers=2
+packages/datasets test$ vitest run --passWithNoTests --maxWorkers=2
+packages/datasets test: 
+packages/datasets test:  RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/packages/datasets
+packages/datasets test: 
+packages/env test: 
+packages/env test:  RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/packages/env
+packages/env test: 
+packages/datasets test: 
+packages/datasets test:  Test Files  2 passed (2)
+packages/datasets test:       Tests  8 passed (8)
+packages/datasets test:    Start at  21:48:39
+packages/datasets test:    Duration  237ms (transform 76ms, setup 0ms, import 153ms, tests 14ms, environment 0ms)
+packages/datasets test: 
+packages/datasets test: Done
+packages/env test: 
+packages/env test:  Test Files  2 passed (2)
+packages/env test:       Tests  10 passed (10)
+packages/env test:    Start at  21:48:39
+packages/env test:    Duration  226ms (transform 65ms, setup 0ms, import 175ms, tests 20ms, environment 0ms)
+packages/env test: 
+packages/env test: Done
+packages/datasets-infrastructure test$ vitest run --passWithNoTests --maxWorkers=2
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test:  RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/packages/datasets-infrastructure
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test:  Test Files  9 passed | 1 skipped (10)
+packages/datasets-infrastructure test:       Tests  70 passed | 6 skipped (76)
+packages/datasets-infrastructure test:    Start at  21:48:40
+packages/datasets-infrastructure test:    Duration  9.50s (transform 349ms, setup 0ms, import 1.86s, tests 15.85s, environment 1ms)
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test: Done
+apps/web test$ vitest run --maxWorkers=2
+apps/web test: 
+apps/web test:  RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+apps/web test: 
+apps/web test: (node:143640) TimeoutNaNWarning: NaN is not a number.
+apps/web test: Timeout duration was set to 1.
+apps/web test: (Use `node --trace-warnings ...` to show where the warning was created)
+apps/web test: 
+apps/web test:  Test Files  337 passed | 77 skipped (414)
+apps/web test:       Tests  2599 passed | 681 skipped | 7 todo (3287)
+apps/web test:    Start at  21:48:50
+apps/web test:    Duration  297.33s (transform 10.53s, setup 0ms, import 130.71s, tests 399.44s, environment 18.65s)
+apps/web test: 
+apps/web test: Done

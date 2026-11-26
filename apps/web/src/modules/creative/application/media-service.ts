@@ -194,6 +194,7 @@ export interface PrivateObjectStoragePort {
     endInclusive: number;
     maxBytes: number;
     expectedChecksumSha256: string;
+    budget?: Readonly<{ deadlineAtMs: number; signal?: AbortSignal }>;
   }): Promise<MediaRangeRead>;
   readRangeImmutable(input: {
     workspaceId: string;
@@ -203,6 +204,7 @@ export interface PrivateObjectStoragePort {
     endExclusive: number;
     maxBytes: number;
     expectedChecksumSha256: string;
+    budget?: Readonly<{ deadlineAtMs: number; signal?: AbortSignal }>;
   }): Promise<MediaRangeRead>;
   recoverMultipart(input: {
     workspaceId: string;

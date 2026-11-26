@@ -1,6 +1,5 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { appendAudit } from "@/lib/audit";
 import {
   requireWorkspaceInTransaction,
   type WorkspaceContext,
@@ -13,7 +12,7 @@ import {
   requireUuid,
   validateObjective,
 } from "../domain/contracts";
-import { ensurePlanningAuditActionsRegistered } from "../infrastructure/audit-actions";
+import { createPlanningCampaignAuditRecorder } from "../infrastructure/audit-actions";
 import { createPlanningSqlConnection } from "../infrastructure/planning-sql-connection";
 import { PlanningPostgresRepository } from "../infrastructure/postgres-repository";
 
@@ -71,7 +70,6 @@ export async function acceptRecommendation(
   context: WorkspaceContext,
   command: PlanningRecommendationCommand,
 ): Promise<PlanningRecommendationAcknowledgment> {
-  ensurePlanningAuditActionsRegistered();
   const workspaceId = context.workspaceId;
   const actorId = context.actor.userId;
   const verifiedContext = await requireWorkspaceInTransaction(
@@ -182,7 +180,10 @@ export async function acceptRecommendation(
     }
   }
 
-  const repository = new PlanningPostgresRepository(connection);
+  const repository = new PlanningPostgresRepository(
+    connection,
+    createPlanningCampaignAuditRecorder(tx, verifiedContext),
+  );
   const objective = await repository.getObjective(workspaceId);
   const objectiveText =
     normalized.draft.objectiveText ?? objective?.text ?? null;
@@ -196,6 +197,11 @@ export async function acceptRecommendation(
       ? { label: audience.name, version: audience.version }
       : null,
     angleIds: normalized.draft.angleIds,
+    capacityCommand: {
+      source: "performance",
+      key: requestKey,
+      digest: inputHash,
+    },
   });
   const receipt = await connection.query<{ id: string }>(
     `INSERT INTO planning_recommendation_receipts
@@ -213,15 +219,6 @@ export async function acceptRecommendation(
   const acknowledgmentId = receipt.rows[0]?.id;
   if (!acknowledgmentId)
     throw new Error("PLANNING_RECOMMENDATION_RECEIPT_INSERT_FAILED");
-  await appendAudit(tx, {
-    workspaceId: verifiedContext.workspaceId,
-    actorUserId: verifiedContext.actor.userId,
-    actorKind: "user",
-    action: "planning.campaign.created",
-    targetType: "campaign",
-    targetId: campaign.id,
-    metadata: {},
-  });
   return { acknowledgmentId, replayed: false };
 }
 

@@ -1,0 +1,15 @@
+[
+  {
+    "protocol": "pilot_publishing_post_v1",
+    "operation_state": "ready",
+    "job_id": "fb006d91-86a4-4a61-bfcf-4c40d7b714e9",
+    "reservation_state": "held",
+    "requested": "1",
+    "committed": "0",
+    "held": "1",
+    "released": "0",
+    "meter_limit": "50",
+    "used": "0",
+    "total_held": "1"
+  }
+]

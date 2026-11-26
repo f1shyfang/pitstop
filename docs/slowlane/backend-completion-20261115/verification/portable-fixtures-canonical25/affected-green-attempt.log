@@ -1,0 +1,66 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ✓ src/modules/billing/application/pilot-baseline-accounting.test.ts > verified pilot capacity baseline transitions > permits nonincreasing cleanup above the fixed cap and exact replay 2ms
+ ✓ src/modules/billing/application/pilot-baseline-accounting.test.ts > verified pilot capacity baseline transitions > allows an original held allocation to become used without increasing total 0ms
+ ✓ src/modules/billing/application/pilot-baseline-accounting.test.ts > verified pilot capacity baseline transitions > denies new admission, restore, and zero-net release-plus-replacement when over cap 1ms
+ ✓ src/modules/billing/application/pilot-baseline-accounting.test.ts > verified pilot capacity baseline transitions > keeps incomplete inventories unavailable and refuses guessed admission 0ms
+ ✓ src/modules/billing/application/pilot-baseline-accounting.test.ts > verified pilot capacity baseline transitions > releases only the persisted component represented by an opening allocation 0ms
+ ✓ src/modules/advertising/infrastructure/operations-repository.test.ts > advertising operation persistence constraints > enforces one actor request key and one operation per review in PostgreSQL 2420ms
+ ✓ src/modules/advertising/infrastructure/budget-review.test.ts > Advertising locked budget review persistence (embedded PGlite adapter) > reconstructs daily budgets through both projections and hashes persisted limits 2652ms
+ ✓ src/modules/advertising/infrastructure/budget-review.test.ts > Advertising locked budget review persistence (embedded PGlite adapter) > reconstructs lifetime budgets through both projections and hashes persisted limits 268ms
+ ✓ src/modules/advertising/infrastructure/budget-review.test.ts > Advertising locked budget review persistence (embedded PGlite adapter) > keeps a prior review and evidence unchanged after account revision change 241ms
+ ✓ src/modules/advertising/infrastructure/operations-repository.test.ts > advertising operation persistence constraints > enforces one consumed launch operation per workspace review 1487ms
+ ✓ src/modules/advertising/infrastructure/budget-review.test.ts > Advertising locked budget review persistence (embedded PGlite adapter) > keeps a prior review and evidence unchanged after valid capability change without revision 332ms
+ ✓ src/modules/advertising/infrastructure/budget-review.test.ts > Advertising locked budget review persistence (embedded PGlite adapter) > keeps a prior review and evidence unchanged after missing selected limit 205ms
+ ✓ src/modules/advertising/infrastructure/operation-status-read.integration.test.ts > authenticated Advertising persisted operation status GET > reads non-RFC UUID workspace and operation IDs and returns only safe progress fields 2681ms
+ ✓ src/modules/advertising/infrastructure/budget-review.test.ts > Advertising locked budget review persistence (embedded PGlite adapter) > keeps a prior review and evidence unchanged after malformed selected limit 238ms
+ ✓ src/modules/billing/application/pilot-baseline-accounting.test.ts > pilot capacity backing SQL > runs the actual owner grant transaction against canonical migrations and same-transaction snapshot guards 4038ms
+ ✓ src/modules/advertising/infrastructure/budget-review.test.ts > Advertising locked budget review persistence (embedded PGlite adapter) > rejects a persisted amount outside locked provider limits before mutating review evidence 243ms
+ ✓ src/modules/advertising/infrastructure/budget-review.test.ts > Advertising locked budget review persistence (embedded PGlite adapter) > invalidates on a real budget edit, rejects stale confirmation, then confirms/replays once 278ms
+ ✓ src/modules/advertising/infrastructure/budget-review.test.ts > Advertising locked budget review persistence (embedded PGlite adapter) > rejects a mismatched snapshot account without persistence 236ms
+ ✓ src/modules/advertising/infrastructure/budget-review.test.ts > Advertising locked budget review persistence (embedded PGlite adapter) > keeps owner-only review construction neutral for a member and a foreign workspace 218ms
+ ✓ src/modules/advertising/infrastructure/operation-status-read.integration.test.ts > authenticated Advertising persisted operation status GET > preserves each persisted operation state and null acceptedAt 1401ms
+ ✓ src/modules/billing/application/pilot-baseline-accounting.test.ts > pilot capacity backing SQL > runs opening, allocation, effect, receipt, and usage guards from the production DDL 1821ms
+ ✓ src/modules/advertising/infrastructure/operations-repository.test.ts > advertising operation persistence constraints > rejects mutation of immutable review, operation and step request evidence 1275ms
+ ✓ src/modules/advertising/infrastructure/operations-repository.test.ts > advertising operation persistence constraints > invalidates a pending review when the campaign revision changes 1390ms
+ ✓ src/modules/advertising/infrastructure/operation-status-read.integration.test.ts > authenticated Advertising persisted operation status GET > returns all 1601 supported steps and observes the SQL lookahead bound 1729ms
+ ✓ src/modules/advertising/infrastructure/operation-confirmation.test.ts > advertising confirmation persistence parent binding > rejects the old same-workspace wrong-parent counterexample without persisted effects 1854ms
+ ✓ src/modules/advertising/infrastructure/operations-repository.test.ts > advertising operation persistence constraints > enforces one unresolved activation operation per campaign 1455ms
+ ✓ src/modules/advertising/infrastructure/operation-confirmation.test.ts > advertising confirmation persistence parent binding > confirms correct-parent once, replays idempotently, and rejects that replay through another campaign URL 193ms
+ ✓ src/modules/advertising/infrastructure/operation-confirmation.test.ts > advertising confirmation persistence parent binding > hides a foreign-workspace review and rejects reuse of a request key for another valid review 176ms
+ ✓ src/modules/advertising/infrastructure/operation-confirmation.test.ts > advertising confirmation persistence parent binding > rejects a foreign actor, an expired review and an invalidated review 166ms
+ ✓ src/modules/advertising/infrastructure/operation-confirmation.test.ts > advertising confirmation persistence parent binding > rejects a wrong-parent activation review before activation evidence or provider work 166ms
+ ✓ src/modules/advertising/infrastructure/operation-confirmation.test.ts > advertising confirmation persistence parent binding > rejects a review after its campaign revision changes without HTTP or persisted effects 162ms
+ ✓ src/modules/advertising/infrastructure/operation-confirmation.test.ts > advertising confirmation persistence parent binding > rejects a review after its account revision changes without HTTP or persisted effects 234ms
+ ✓ src/modules/advertising/infrastructure/operation-confirmation.test.ts > advertising confirmation persistence parent binding > rejects a review after its connection revision changes without HTTP or persisted effects 134ms
+ ✓ src/modules/advertising/infrastructure/operation-status-read.integration.test.ts > authenticated Advertising persisted operation status GET > rejects overflow, empty, gapped and unknown-kind progress as one static conflict 1900ms
+ ✓ src/lib/db/migrations.test.ts > reconciled migration history > creates every domain from a fresh database and safely reruns 3217ms
+ ✓ src/modules/advertising/infrastructure/operation-status-read.integration.test.ts > authenticated Advertising persisted operation status GET > keeps missing and foreign-parent operation lookups neutral and enforces canonical tenant parents 1437ms
+ ✓ src/modules/advertising/infrastructure/repository.test.ts > advertising repository on embedded PostgreSQL > saves and edits an explicit offline budget before a verified account exists 1825ms
+ ✓ src/modules/advertising/infrastructure/performance-lookup.test.ts > Advertising Performance connection lookup > uses the same AppTx and returns a token only for a connected account under the matching service grant 1904ms
+ ✓ src/modules/advertising/infrastructure/repository.test.ts > advertising repository on embedded PostgreSQL > persists and reloads unattached offline drafts without provider config 1628ms
+ ✓ src/lib/db/migrations.test.ts > reconciled migration history > upgrades the preceding migration history without losing chats 2744ms
+ ✓ src/modules/advertising/infrastructure/operation-status-read.integration.test.ts > authenticated Advertising persisted operation status GET > re-authorizes owner policy, transfer and foreign membership through actual Identity 1701ms
+ ✓ src/modules/advertising/infrastructure/operation-status-read.integration.test.ts > authenticated Advertising persisted operation status GET > denies unauthenticated sessions and unknown Clerk users through actual Actor lookup 1516ms
+ ✓ src/modules/advertising/infrastructure/performance-lookup.test.ts > Advertising Performance connection lookup > fails closed before secret access when the binding or service purpose is wrong 1514ms
+ ✓ src/modules/advertising/infrastructure/repository.test.ts > advertising repository on embedded PostgreSQL > rejects combining a child from another workspace/campaign 1488ms
+ ✓ src/test/pglite-canonical-migrations.test.ts > executes full scripts with dollar-quoted semicolons and records exact hashes once 1775ms
+ ✓ src/modules/advertising/infrastructure/repository.test.ts > advertising repository on embedded PostgreSQL > increments revision on edits and archives without deleting child history 1468ms
+ ✓ src/lib/db/migrations.test.ts > reconciled migration history > upgrades main's applied history without recreating its tables or losing chats 2630ms
+ ✓ src/modules/advertising/infrastructure/operation-status-read.integration.test.ts > authenticated Advertising persisted operation status GET > rejects malformed path selectors before authentication or database access 1508ms
+stderr | src/modules/advertising/infrastructure/operation-status-read.integration.test.ts > authenticated Advertising persisted operation status GET > returns a sanitized internal error when the persisted step query fails
+Identity request failed {
+  requestId: '8008b79d-e855-464c-b2e6-4cbfa015b50e',
+  errorClass: 'Error'
+}
+
+ ✓ src/modules/advertising/infrastructure/operation-status-read.integration.test.ts > authenticated Advertising persisted operation status GET > returns a sanitized internal error when the persisted step query fails 1470ms
+ ✓ src/test/pglite-canonical-migrations.test.ts > rolls pending DDL and ledger back, retries corrected unapplied SQL and rejects applied tampering 1315ms
+ ✓ src/modules/advertising/infrastructure/repository.test.ts > advertising repository on embedded PostgreSQL > allows editing and detaching an old disconnected account without reopening dispatch 1334ms
+
+ Test Files  9 passed (9)
+      Tests  51 passed (51)
+   Start at  15:44:37
+   Duration  16.98s (transform 1.21s, setup 0ms, import 4.80s, tests 60.11s, environment 1ms)
+

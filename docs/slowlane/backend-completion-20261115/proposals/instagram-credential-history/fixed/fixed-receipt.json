@@ -1,0 +1,165 @@
+{
+  "status": "Focused external repair GREEN; independent scoped SOURCE_PASS; main adoption not authorized here",
+  "originalPacket": {
+    "directory": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1",
+    "receiptSha256": "2300724fa32adf867715cbc66a628e05a7b0e1cfcf9519d4d61cc048c3ef5772",
+    "unchanged": true
+  },
+  "fixedSourcePins": {
+    "apps/web/src/modules/publishing/application/credential-payload.ts": "cd494e31a85545362e88d7e34ba582b498318fc005eabfb8dbac53d4d885db7b",
+    "apps/web/src/modules/publishing/application/ports.ts": "f5b1431e188e66433389e0954584badba70d1bcb411d4ad3fb63034a3b827232",
+    "apps/web/src/modules/publishing/infrastructure/credential-vault.ts": "ecdc2ea1fe1906dc4535b6ece8e66cfe16c404bbdbe178e1645077f4946aba1d",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential-codec.ts": "713549d3e0f0025d2a98c4fed410c08aecfd6a693cf49f68281be863b4724864",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential-repair.test.ts": "d319fdc4ef03565efe969037beb18315fa18b460d88c0e51ca2ba4352dcba202",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts": "93f619c60398409b36282ef5d04e532a79109fcaaf4fd89a04caf479897396a1",
+    "apps/web/src/modules/publishing/infrastructure/instagram-publication-credential.ts": "f7ea002e8394bc8b9ac6d657eda2dd7132bd47468345940113e06e2090fdcfce",
+    "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts": "7958be865813a53c634919ceb4b00f7423095299576f197c7ead7a9a2286efdd",
+    "apps/web/src/modules/publishing/infrastructure/secrets.ts": "77288a8bae4f54b6febab022c8c3a6b048d1388d41bdcc004829c553cb0058bd"
+  },
+  "focusedDeltaPaths": [
+    "apps/web/src/modules/publishing/infrastructure/credential-vault.ts",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential-codec.ts",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential-repair.test.ts",
+    "apps/web/src/modules/publishing/infrastructure/instagram-publication-credential.ts",
+    "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts"
+  ],
+  "mainSourceUnchanged": true,
+  "mainPins": {
+    "apps/web/src/modules/publishing/application/ports.ts": "5b3490d8e594811a35bc7632ae621aae1f6a5a6c1afc1be9bbea2400196c1f73",
+    "apps/web/src/modules/publishing/infrastructure/secrets.ts": "f53c8d9cfb40100f7b270c872a8f81c3cc3c2c9d21b0e2672151e99cf28af811",
+    "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts": "ef30150f63d37ae32de424182dd8e2044fb912715d566973a2d042224648e4ba",
+    "apps/web/src/modules/publishing/infrastructure/pilot-oauth-routes.postgres.integration.test.ts": "2895b60a2fd14541c87bb337bd72fc2dc1ac26333a16c0ef67a3eb289b1e9410",
+    "apps/web/src/modules/publishing/infrastructure/pilot-oauth-runtime.ts": "0649d64778f455fde0101dfacbe01846e044a45c76d310c33cd930f6ecb538b4",
+    "apps/web/src/modules/publishing/application/pilot-oauth-connections.ts": "6fb43f577eba765a5aa81f2d74862ad819a634a32e13c608e498a3e0681132d1",
+    "apps/web/src/modules/publishing/infrastructure/metrics-owner.ts": "1a1fd387c52c010d316d5e307748433ddd97ee7ed6a70716745923f68c83c5f7",
+    "apps/web/src/modules/performance/infrastructure/provider-adapter.ts": "a3a71032587a69f9b07cdc938fa53ee591e9f2aca3447f0738ea41053b4a86ea",
+    "apps/web/drizzle/meta/_journal.json": "c392abd9eafa61b1147a9cf7167630af14506b975b4de8566fa2a0f0c68b4848"
+  },
+  "originalGeneric2Probe": {
+    "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/generic-boundary.inject.txt",
+    "sha256": "adee98c86746006fb69a10a5ae3601069814b91b3f94b145d9c878ce45af36de",
+    "bodyUnchanged": true,
+    "originalNativeRed": 2,
+    "fixedNativeGreen": 2
+  },
+  "exchangeProbe": {
+    "scope": "Reviewer-owned v2 diagnostic-only null-coalesce after successful rejection; no all-callback-body identity claim",
+    "assertionCount": 2,
+    "assertionsByteExact": true,
+    "sourceHashes": {
+      "exchange-provenance.test.ts": "0748477935b556dd2e7a9a5e1e9ba8b325c39a4954cb71cdb56d0d5b2cb638fc",
+      "exchange-provenance-v2.test.ts": "2422f19e380c08588bdd940a1eae60171c00beefd1d863557ea811c86454b406"
+    }
+  },
+  "sourceDiagnostics": {
+    "wholeWebOverlayTypeScriptDiagnostics": 0,
+    "typecheckLog": "fixed-typecheck2.log",
+    "readOnlyBiomeErrors": 0,
+    "readOnlyBiomeWarnings": 3,
+    "biomeLog": "fixed-biome-readonly.log"
+  },
+  "authorResults": {
+    "portable": {
+      "passed": 31,
+      "skipped": 0,
+      "seconds": 8.25,
+      "log": "fixed-portable31-final.log"
+    },
+    "sharedNonInstagramOAuth": {
+      "passed": 6,
+      "intentionallyFilteredStaleInstagramFixture": 1,
+      "log": "fixed-shared-protocol.log"
+    },
+    "nativeComponent": {
+      "passed": 4,
+      "originalOAuthFiltered": 18,
+      "seconds": 3.11,
+      "log": "fixed-native4.log",
+      "qualification": "Preceded mechanical2line nonIG expiry correction; exactfinalfreeze independently rerun below."
+    }
+  },
+  "independentResults": {
+    "portablePassed": 34,
+    "nativePassed": 5,
+    "originalOAuthFiltered": 18,
+    "inputsUnchanged": 1226,
+    "namespace": "research_foundation_0271044f87a342b18545c518719af57b",
+    "cleanupConfirmed": true,
+    "sourceReview": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/fixed-review.json",
+    "sourceReviewSha256": "335d145d30c8693f2234b9b1cf87cd6e936b856e1edf4a1e3d395b8c5ecc43cf",
+    "run": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/fixed-run.json",
+    "redReview": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/red-review.json",
+    "redReviewSha256": "ac1348aa81729b678b40c02c15383bfd3bc01e07b2217f7ba3d292fb9a7c1a7c"
+  },
+  "commands": {
+    "portable": "pnpm exec vitest run --config /home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/reviewer-portable.config.mjs --reporter=verbose",
+    "native": "flock -w 60 /home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock env NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST=/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/publishing25-allocation.json PILOT_CONNECTION_TEST_DATABASE_URL=postgresql://micha@127.0.0.1:55493/test_backend_publishing25_20261116 pnpm exec vitest run --config /home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/reviewer-native.config.mjs -t 'INDEPENDENT generic|PROPOSAL NATIVE' --reporter=verbose",
+    "compiler": "node /home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/typecheck.cjs",
+    "workingDirectory": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web"
+  },
+  "bounds": {
+    "noMainChanges": true,
+    "noNativeSqlGuardChanges": true,
+    "noFakeActorsCapabilities": true,
+    "noV3PositiveAuthority": true,
+    "userTokenMethodExplicitlyUnavailable": true,
+    "noLiveProviderCalls": true,
+    "noScopePricingExpansion": true
+  },
+  "retainedSetupDiagnostics": {
+    "fixed-portable29.log": "Producer rejects OAuth getter correctly; frozenv1 logger then errors on undefinedcandidate, corrected only in reviewer-ownedv2.",
+    "fixed-typecheck.log": "Initial mechanical nonIG expiry substitutions caught by compiler; corrected beforefinalfreeze and verified by unchangedsharedprotocol controls."
+  },
+  "artifacts": {
+    "PROPOSAL.md": "7c092d8accc77e09fb010d0e539b2a6d1a19815e7c80c38c444e74bfbfb4a373",
+    "REPAIR.md": "804077d77a7aa3c571f52740acc299689fe6fffd5839b05e420ac3033cdf46a8",
+    "allocation.json": "58b160ad0557bc887acf5ee28b1d9473f8c633b93ac6784b53d83ffb3482596f",
+    "biome-first.log": "764835578519a603f701dcad14c8813b8f1b3e8171e41230134393470a1e978c",
+    "biome-frozen.log": "057be6817ec21cd80c4939537d37ce5c35c4cf4d6124543bca18b33af4ca391f",
+    "biome-repair-format.log": "2ac262f97182f1f1af4c7c35c2bf34f421bf3152c55416ad4e610ee0e39371c7",
+    "biome-repair-format2.log": "d4af8212845999f5dcb8edcdf0d8fbdd5ff29b31651f3d238389ae779afbfa0d",
+    "fixed-biome-readonly.log": "f71d1d3f299f8d9ac6fa4ce64eab36c3cb2d2eccdc44888c4ef4e7d4cb7f706d",
+    "fixed-native4.log": "c6dee36d249a8f6efd24fe71b8a736e2234d5b13cefd76db6b2af9dbeaf02e9b",
+    "fixed-portable29.log": "9c517f72a8f12a89a35f1b08dba3a802233befd49d55ae7eb435cfd75a17a91b",
+    "fixed-portable31-final.log": "2534febfb48061ac205768e48255a41b389070b6847792a5e8cba68cadacca7f",
+    "fixed-shared-protocol.log": "797337747900b5061a13f1b8a853902b87b49c19fcfe2597134a97a11994354d",
+    "fixed-snapshot2.log": "a4811791077c25c60dc5d98350565a90dbb39c00dd776e8c2881758e8f8a840b",
+    "fixed-source-freeze.json": "0044251e86075ff9e1fa75925fd267428cfb78a1f7ae7b1eb4d2b31977e5881b",
+    "fixed-typecheck.log": "f6e4752f194827bc8cb06a8053e36c9e8ce33592315856af828f43bf11c72f37",
+    "fixed-typecheck2.log": "23ec16b489a9f0a1639fc33f33336c04d4cb589ea958f602c810df42fceee94e",
+    "focused-repair.patch": "91ca6cb644f9e6c0eb2c9fe96f67ce65331c0bb9c7aa0e0181f3c39d3b4c1b58",
+    "git-head.txt": "26470bb3139bcc9d303555b2be4338ba4daf0e499d1ac2a9275bb11e1f6273d6",
+    "main-source-after.json": "ad32936b972fba8cb33b9859163b591f89e09be2f7a0e2404cbf015fc4863e2b",
+    "main-source-unchanged.json": "590fde3e4c8a2876847b2c93bc1db61a4ffe13a90ebf56c89b0dc1391d4e0c72",
+    "native-final.log": "b3d53eb4ee5bffe9439e5b225e6bfe46ffd2233fc48109b11614e4d879e5f741",
+    "native-final2.log": "96cef46500fd7f959b5ac23043b64808cd4438beb7e54ee1c508347ac575198c",
+    "native-first.log": "963a69af5de71f375399ea94561340d97797f85f69eddf1ce4d6a16b720204cc",
+    "native-frozen.log": "bf6429ea438d8d3d14a472269d6a1c8a50d8a03a088d104af7ebc8d04e5ff813",
+    "native.config.mjs": "6424d677f73d0e3cf36c11989c814f265d3cd17a42692f8573b71fba97c4bfde",
+    "native.inject.txt": "296c360d45bc4a5a10b3031368fb78fb85376cf4e00e81fe8654b3e1fe1f2664",
+    "original-packet-receipt.json": "2300724fa32adf867715cbc66a628e05a7b0e1cfcf9519d4d61cc048c3ef5772",
+    "original17-preserved.json": "fd919408770da39d6758ad0b4259b7343c6a310d65ff6630f068f9fe32ac4c87",
+    "overlay-source-pins.json": "705774dae229138cb64114214cc3e6db7c0adc5fb0c0cb6d251fc05675d121c4",
+    "portable-final-regression.log": "3b290bbf3da50acbe3a3040652ee591372e741b0118b43ad8492c245f1aff083",
+    "portable-final28.log": "aeec66194461709404abc706f44f87b19df2fbdc5e5eb7424b0140b553058531",
+    "portable-first.log": "173077953c3dd701bef84832bab52694f65340daa7a12842aca74cd548274e7a",
+    "portable-frozen28.log": "e144bee2c2e31656156168fd37fe2ea63552dee81c578e7374d8588b82509241",
+    "portable-generic-boundary.log": "4e1a950fc1b0d360abf5aa091e5f1fb59851d6a5e067f541033b3ee403f87f72",
+    "portable-overlay-first.log": "45318f5d22e2a5284e83d59b8d97a8d7442c93e83893078d3081862ba72d5615",
+    "portable-user-identity.log": "45577b5cff095b5308266df8f7f227c0281a4b48f782ad0aff645141c6e09911",
+    "primary-sources.json": "a6a0c78636c2286a5200a5724e49e8e6accc4122523e81d18269bbde09be40b8",
+    "proposal.config.mjs": "ff169b80d536d991be5ddc23be4c61c32b4625a2030046a9847fc2623101b327",
+    "proposal.patch": "dfb74dc507f0816d4f4ed251789a7e2bf4200c0a30212182973a5beb865d4883",
+    "regression.config.mjs": "17e67fa6a9e4d5d08cc927b5cace66b3641f94d08defbd9c9512df016cd29ae2",
+    "reviewer-native.config.mjs": "4f3ffc05437ad3f38cfba60e38d82c4c768121745ff1c438ca440ac42881794e",
+    "reviewer-portable.config.mjs": "c08bb78a7e06be97fc5813bf65c7d60631a21a65a50d2eb8082af314423852ca",
+    "shared-protocol.config.mjs": "46a4723fbba2e41a01dc356c4634915bf64d818cfabbb0a7d4bb6f08bb11b705",
+    "snapshot-tests.config.mjs": "be9365d39cd859ff27c22b3334a031f0a1163e21bbb5cf5bdbd92c3928db3951",
+    "source-before.json": "590fde3e4c8a2876847b2c93bc1db61a4ffe13a90ebf56c89b0dc1391d4e0c72",
+    "typecheck-final.log": "bc1fa7b57a9eab39b62782d454ee8a629a4cf06047636b4c71f589f1cf05eb91",
+    "typecheck-final8.log": "bc1fa7b57a9eab39b62782d454ee8a629a4cf06047636b4c71f589f1cf05eb91",
+    "typecheck-first.log": "d67c089155b79a945615a1740038a55794830640b61d620da881bbffa1c6e82a",
+    "typecheck-frozen.log": "bc1fa7b57a9eab39b62782d454ee8a629a4cf06047636b4c71f589f1cf05eb91",
+    "typecheck.cjs": "07de67fb5534a2d159c07e04d113389d3053ea9d584c02037851b6408ff7b9ae"
+  }
+}

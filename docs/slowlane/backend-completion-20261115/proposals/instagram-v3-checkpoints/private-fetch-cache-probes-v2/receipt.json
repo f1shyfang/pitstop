@@ -1,0 +1,22 @@
+{
+  "status": "EXTERNAL_COMPONENT_NATIVE_PASS_NOT_WHOLE_V3_APPROVAL",
+  "results": {"tests": 3, "passed": 3, "skipped": 0, "seconds": 56.84, "log": "native-third.log"},
+  "authority": "Actual canonical25 namespace percase plus recorded Creative4/Publishing8 candidateSQL; real requireActor, actual generatedparent/copy/approval/OAuth/Planning/review/confirm/defaultworker original initialize COMMITreceipt. No authority shim or token mint.",
+  "beforeAfter": {"loadedInputs": 266, "candidateSql": 11, "ownedProduction": 23, "allHashesUnchanged": true},
+  "proof": [
+    "Original URL serves after initialize/probe advance and newer current fence",
+    "Actual SDK fullGET SHA/length plus HEAD/range; unchanged-validator wrongbytes denied",
+    "Policy removal after actual SDK body denies delivery",
+    "Two1KiB copiedchunks use one wholeSDKGET; cancel leaves copiedbytes intact",
+    "Barrier before second realDBtransaction holds no AppTx/lock; actual grant revoke, ownerdisconnect/vault revoke or annotation/approval invalidation denies secondbytes",
+    "Original postused0held1 and active retention preserved; zero publish calls"
+  ],
+  "qualification": [
+    "Production remains8MiB/25s. Test-only emitted transform selects1KiB; emitted hashes retained.",
+    "Prior failed-driver-v1 full1KiB consumption correctly exhausted budget; no productdeadline defect claimed.",
+    "Prior sharednamespace selectedjob IDs were not logged. Possible globalworker competition is not proven exactcause; correctedcases isolate namespaces.",
+    "Initial DBdue poll changes test wait only; no timestamp mutation.",
+    "All266 loaded source and11 SQL copies preserved; no acceptance across later changes.",
+    "No live provider calls, publicsettlement, wholeV3 approval, main adoption or canonical registration claim."
+  ]
+}

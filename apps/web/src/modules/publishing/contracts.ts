@@ -63,6 +63,7 @@ export type Capability = Readonly<{
 
 export type AccountSummary = Readonly<{
   id: string;
+  revision: string;
   provider: "tiktok" | "instagram" | "youtube" | "linkedin";
   displayName: string;
   handle: string | null;

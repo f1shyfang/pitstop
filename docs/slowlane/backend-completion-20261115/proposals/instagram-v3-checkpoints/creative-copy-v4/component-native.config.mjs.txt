@@ -1,0 +1,2 @@
+import shared from './portable.config.mjs';
+export default {...shared,test:{...shared.test,include:['generated-parent-native.test.ts','budget-native.test.ts','copy-native.test.ts'],testTimeout:120000,hookTimeout:120000}};

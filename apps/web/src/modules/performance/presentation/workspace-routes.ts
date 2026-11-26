@@ -25,7 +25,7 @@ export function performanceWorkspaceRoute(
       handler: handler as RouteHandler,
       mutation,
       id: withId ? params.id : undefined,
-    })(request, params.workspaceId);
+    })(request, params.workspaceId.toLowerCase());
   };
 }
 export const workspacePerformanceHandlers = performanceHandlers;

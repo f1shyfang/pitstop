@@ -1,0 +1,46 @@
+[dotenv@17.2.2] injecting env (0) from .env.local,.env -- tip: ⚙️  override existing env vars with { override: true }
+PASS auth-bootstrap
+PASS workspace-create-rename
+PASS workspace-selection-both-entries
+PASS workspace-producer-baseline
+node:internal/process/promises:394
+    triggerUncaughtException(err, true /* fromPromise */);
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+
+  [
++   'instagram_basic instagram_content_publish pages_show_list pages_read_engagement'
+-   'instagram_basic',
+-   'instagram_content_publish',
+-   'pages_read_engagement',
+-   'pages_show_list'
+  ]
+
+    at providerRedirect (file:///home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/instagram/connect-through-ui.mjs:43:14)
+    at RouteHandler._handleInternal (/home/micha/.cache/slowlane-backend-acceptance-20261116/browser-tools/node_modules/playwright-core/lib/coreBundle.js:61687:11)
+    at RouteHandler._handleImpl (/home/micha/.cache/slowlane-backend-acceptance-20261116/browser-tools/node_modules/playwright-core/lib/coreBundle.js:61654:29)
+    at /home/micha/.cache/slowlane-backend-acceptance-20261116/browser-tools/node_modules/playwright-core/lib/coreBundle.js:61648:59
+    at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:65:14)
+    at _Zone.run (/home/micha/.cache/slowlane-backend-acceptance-20261116/browser-tools/node_modules/playwright-core/lib/coreBundle.js:11049:40)
+    at RouteHandler.handle (/home/micha/.cache/slowlane-backend-acceptance-20261116/browser-tools/node_modules/playwright-core/lib/coreBundle.js:61648:38)
+    at _Page._onRoute (/home/micha/.cache/slowlane-backend-acceptance-20261116/browser-tools/node_modules/playwright-core/lib/coreBundle.js:62968:46)
+    at Proxy.<anonymous> (/home/micha/.cache/slowlane-backend-acceptance-20261116/browser-tools/node_modules/playwright-core/lib/coreBundle.js:62914:63)
+    at Proxy._callHandler (/home/micha/.cache/slowlane-backend-acceptance-20261116/browser-tools/node_modules/playwright-core/lib/coreBundle.js:11647:33) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: [
+    'instagram_basic instagram_content_publish pages_show_list pages_read_engagement'
+  ],
+  expected: [
+    'instagram_basic',
+    'instagram_content_publish',
+    'pages_read_engagement',
+    'pages_show_list'
+  ],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}
+
+Node.js v24.22.1

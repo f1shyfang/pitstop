@@ -1,0 +1,16 @@
+{
+  "scope": "Separate read-only catalog confirmation after successful author native test lifecycle; no SQL mutation",
+  "identity": {
+    "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data",
+    "version": "170012",
+    "database": "test_backend_publishing25_20261116",
+    "role": "micha",
+    "address": "127.0.0.1",
+    "port": 55493,
+    "oid": "561039"
+  },
+  "absentNamespaces": [
+    "research_foundation_cf70f190e34c4e7487d772f684dda547"
+  ],
+  "resultSha256": "50eeeda19d1d20abe4d0126e35308e0769c7abe19134800434c2900ef802d5ee"
+}

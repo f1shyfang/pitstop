@@ -1,0 +1,77 @@
+{
+  "scope": "AUTHOR genuine mounted review post-COMMIT ACK process-config regression; no fabricated transaction/Actor/proof, independent source review pending",
+  "sqlBaseline": "current-eight-table",
+  "exitCode": 1,
+  "seconds": 19.45,
+  "pinnedInputs": 1330,
+  "changed": [],
+  "observed": {
+    "review-ack-remove-reviewed-use": {
+      "scope": "AUTHOR actual mounted V3 review / genuine Actor, parent producers and actual native COMMIT-ACK process-env change; no DB timestamp or authority mutation",
+      "mode": "remove-reviewed-use",
+      "namespace": "research_foundation_e5569b051dd449cc8be68c3f0b703ab5",
+      "status": 503,
+      "errorCode": "PROVIDER_UNAVAILABLE",
+      "changedAfterRealCommit": true,
+      "commitsWhilePrepared": 2,
+      "graphReads": 0,
+      "absentAtFetch": false,
+      "counts": {
+        "attempts": 1,
+        "receipts": 0,
+        "placements": 0,
+        "used": "0",
+        "held": "0"
+      }
+    },
+    "review-ack-unchanged": {
+      "scope": "AUTHOR actual mounted V3 review / genuine Actor, parent producers and actual native COMMIT-ACK process-env change; no DB timestamp or authority mutation",
+      "mode": "unchanged",
+      "namespace": "research_foundation_42dfdb8a669242688e2ebf213464512e",
+      "status": 200,
+      "errorCode": null,
+      "changedAfterRealCommit": false,
+      "commitsWhilePrepared": 7,
+      "graphReads": 6,
+      "absentAtFetch": false,
+      "counts": {
+        "attempts": 1,
+        "receipts": 1,
+        "placements": 1,
+        "used": "0",
+        "held": "0"
+      }
+    },
+    "review-ack-change-reviewed-evidence": {
+      "scope": "AUTHOR actual mounted V3 review / genuine Actor, parent producers and actual native COMMIT-ACK process-env change; no DB timestamp or authority mutation",
+      "mode": "change-reviewed-evidence",
+      "namespace": "research_foundation_b3586ab0c8c4475daad374d25bfc0453",
+      "status": 503,
+      "errorCode": "PROVIDER_UNAVAILABLE",
+      "changedAfterRealCommit": true,
+      "commitsWhilePrepared": 2,
+      "graphReads": 0,
+      "absentAtFetch": false,
+      "counts": {
+        "attempts": 1,
+        "receipts": 0,
+        "placements": 0,
+        "used": "0",
+        "held": "0"
+      }
+    }
+  },
+  "probeSha256": "d60d4c47fdc3b2bc92969d2eb387c189a3ce897fdf63f6a0f34d19a5669e755d",
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "env",
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/review-ack-config.config.mjs"
+  ]
+}

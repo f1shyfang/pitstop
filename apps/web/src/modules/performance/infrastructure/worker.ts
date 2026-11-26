@@ -2,6 +2,8 @@ import type { AppTx } from "@/lib/db";
 import type { ServiceWorkspaceContext } from "@/lib/jobs/service";
 import type { PublishingOwnerContext } from "@/modules/publishing/application/ports";
 import { performanceBillingEntitlement } from "./billing-entitlement";
+import { remainingConsentJobBudget } from "./consent-job-budget";
+import type { ConsentJobLocator } from "./consent-jobs";
 import { performanceDate } from "./database";
 import type { ProviderConnection } from "./provider-adapter";
 import { concreteProviderAdapters } from "./provider-adapter";
@@ -14,6 +16,7 @@ import {
   persistProviderPage,
   runRetentionSweep,
 } from "./repository";
+import type { PinnedPerformanceSource } from "./source-connection";
 
 export interface PerformanceConnectionLookupPort {
   /** Publishing/Advertising owns connection and credential storage. Resolve inside the service tenant fence. */
@@ -21,23 +24,48 @@ export interface PerformanceConnectionLookupPort {
     transaction: AppTx;
     context: PublishingOwnerContext;
     sourceId: string;
+    pin?: PinnedPerformanceSource;
+    deadline?: number;
   }): Promise<ProviderConnection | null>;
+  verifyBinding?(input: {
+    transaction: AppTx;
+    context: PublishingOwnerContext;
+    sourceId: string;
+    pin?: PinnedPerformanceSource;
+  }): Promise<boolean>;
 }
 export interface PerformanceJobCapabilityPort {
   authorize(request: Request): unknown;
   authorizeCli(): unknown;
-  listRunnableIds(capability: unknown, limit: number): Promise<string[]>;
+  listConsentJobs(
+    capability: unknown,
+    limit: number,
+    deadline: number,
+  ): Promise<ConsentJobLocator[]>;
+  runConsentJob(
+    capability: unknown,
+    job: ConsentJobLocator,
+    deadline: number,
+  ): Promise<{ state: string }>;
+  listRunnableIds(
+    capability: unknown,
+    limit: number,
+    deadline?: number,
+  ): Promise<string[]>;
   listAttributionJobs(
     capability: unknown,
     limit: number,
+    deadline?: number,
   ): Promise<{ id: string; workspaceId: string; initiatorUserId: string }[]>;
   listRetentionScopes(
     capability: unknown,
     limit: number,
+    deadline?: number,
   ): Promise<{ workspaceId: string; initiatorUserId: string }[]>;
   lookupScope(
     capability: unknown,
     runId: string,
+    deadline?: number,
   ): Promise<{
     workspaceId: string;
     initiatorUserId: string;
@@ -46,6 +74,7 @@ export interface PerformanceJobCapabilityPort {
     capability: unknown,
     input: { workspaceId: string; initiatorUserId: string },
     run: (transaction: AppTx, context: ServiceWorkspaceContext) => Promise<T>,
+    deadline?: number,
   ): Promise<T>;
 }
 
@@ -75,33 +104,88 @@ export async function runPerformanceJobsWithCapability(input: {
   connections: PerformanceConnectionLookupPort;
   jobIds?: readonly string[];
   limit?: number;
+  budgetMillis?: number;
+  signal?: AbortSignal;
 }) {
   const limit = input.limit ?? Math.min(input.jobIds?.length ?? 10, 20);
   if (!Number.isInteger(limit) || limit < 1 || limit > 20)
     throw new Error("limit must be 1..20");
-  const ids = input.jobIds?.length
-    ? [...new Set(input.jobIds)].slice(0, limit)
-    : await input.authority.listRunnableIds(input.capability, limit);
   const outcomes: {
     runId: string;
     status: string;
     pages?: number;
     error?: string;
   }[] = [];
-  const deadline = Date.now() + 50_000;
+  const budgetMillis = input.budgetMillis ?? 50_000;
+  if (
+    !Number.isSafeInteger(budgetMillis) ||
+    budgetMillis < 1 ||
+    budgetMillis > 50_000
+  )
+    throw new Error("invalid_performance_job_budget");
+  const deadline = Date.now() + budgetMillis;
+  const withWorkspace: PerformanceJobCapabilityPort["withWorkspace"] = (
+    capability,
+    scope,
+    run,
+  ) => {
+    remainingConsentJobBudget(deadline);
+    return input.authority.withWorkspace(
+      capability,
+      scope,
+      async (tx, context) => {
+        remainingConsentJobBudget(deadline);
+        const result = await run(tx, context);
+        remainingConsentJobBudget(deadline);
+        return result;
+      },
+      deadline,
+    );
+  };
+  const privacyJobs = await input.authority.listConsentJobs(
+    input.capability,
+    5,
+    deadline,
+  );
+  for (const job of privacyJobs) {
+    if (Date.now() >= deadline) break;
+    const runId = `consent:${job.workspaceId}:${job.generation}:${job.jobKind}`;
+    try {
+      const result = await input.authority.runConsentJob(
+        input.capability,
+        job,
+        deadline,
+      );
+      outcomes.push({ runId, status: result.state });
+    } catch (error) {
+      outcomes.push({ runId, status: "failed", error: sanitizedCode(error) });
+    }
+  }
+  const ids =
+    Date.now() >= deadline
+      ? []
+      : input.jobIds?.length
+        ? [...new Set(input.jobIds)].slice(0, limit)
+        : await input.authority.listRunnableIds(
+            input.capability,
+            limit,
+            deadline,
+          );
   for (const runId of ids) {
     if (Date.now() >= deadline) break;
     let run: Awaited<ReturnType<typeof claimSyncRun>>;
     try {
-      const scope = await input.authority.lookupScope(input.capability, runId);
+      const scope = await input.authority.lookupScope(
+        input.capability,
+        runId,
+        deadline,
+      );
       if (!scope) {
         outcomes.push({ runId, status: "not_claimable" });
         continue;
       }
-      run = await input.authority.withWorkspace(
-        input.capability,
-        scope,
-        (transaction) => claimSyncRun(runId, transaction, 60),
+      run = await withWorkspace(input.capability, scope, (transaction) =>
+        claimSyncRun(runId, transaction, 60, deadline),
       );
     } catch (error) {
       outcomes.push({ runId, status: "blocked", error: sanitizedCode(error) });
@@ -120,62 +204,93 @@ export async function runPerformanceJobsWithCapability(input: {
       initiatorUserId: String(run.initiator_user_id),
     };
     try {
-      const connection = await input.authority.withWorkspace(
-        input.capability,
-        job,
-        async (transaction, serviceContext) => {
-          const entitlement = await performanceBillingEntitlement({
-            transaction,
-            workspaceId: job.workspaceId,
-            userId: job.initiatorUserId,
-            serviceContext,
-          });
-          if (entitlement.decision !== "allowed")
-            throw new Error("analytics_entitlement_required");
-          return input.connections.resolve({
-            transaction,
-            context: {
-              kind: "service",
-              capability: serviceContext.service,
-              workspace: serviceContext,
-              persistedJob: {
-                jobId: String(run.id),
-                fence: Number(run.lease_fence),
-              },
-            },
-            sourceId: String(run.source_id),
-          });
-        },
-      );
-      if (!connection) throw new Error("provider_connection_unavailable");
-      const adapter = adapterByPlatform.get(connection.provider);
-      if (!adapter) throw new Error("provider_adapter_unavailable");
+      const pin =
+        run.configuration_revision !== null &&
+        run.configuration_revision !== undefined &&
+        typeof run.upstream_binding_revision === "string"
+          ? {
+              workspaceId: job.workspaceId,
+              sourceId: String(run.source_id),
+              configurationRevision: Number(run.configuration_revision),
+              upstreamBindingRevision: run.upstream_binding_revision,
+            }
+          : undefined;
+      const ownerContext = (
+        context: ServiceWorkspaceContext,
+      ): PublishingOwnerContext => ({
+        kind: "service",
+        capability: context.service,
+        workspace: context,
+        persistedJob: { jobId: String(run.id), fence: Number(run.lease_fence) },
+      });
       let cursor = providerCursorValue(run.cursor);
       let pages = 0;
       let status = "running";
       while (pages < 10 && Date.now() < deadline) {
+        const connection = await withWorkspace(
+          input.capability,
+          job,
+          async (transaction, serviceContext) => {
+            const entitlement = await performanceBillingEntitlement({
+              transaction,
+              principal: { kind: "service", context: serviceContext },
+            });
+            if (entitlement.decision !== "allowed")
+              throw new Error("analytics_entitlement_required");
+            return input.connections.resolve({
+              transaction,
+              context: ownerContext(serviceContext),
+              sourceId: String(run.source_id),
+              pin,
+              deadline,
+            });
+          },
+        );
+        remainingConsentJobBudget(deadline);
+        if (!connection) throw new Error("provider_connection_unavailable");
+        if (
+          connection.dispatchExpiresAt !== undefined &&
+          Date.now() >= connection.dispatchExpiresAt
+        )
+          throw new Error("sync_dispatch_expired");
+        const adapter = adapterByPlatform.get(connection.provider);
+        if (!adapter) throw new Error("provider_adapter_unavailable");
+        remainingConsentJobBudget(deadline);
+        if (input.signal?.aborted) throw new Error("performance_job_aborted");
         const page = await adapter.fetchPage({
           connection,
           from: performanceDate(run.range_start),
           to: performanceDate(run.range_end),
           generation: Number(run.fetch_generation),
           cursor,
-          signal: AbortSignal.timeout(
-            Math.min(20_000, Math.max(1, deadline - Date.now())),
-          ),
+          signal: AbortSignal.any([
+            AbortSignal.timeout(
+              Math.min(20_000, remainingConsentJobBudget(deadline)),
+            ),
+            ...(input.signal ? [input.signal] : []),
+          ]),
         });
-        const saved = await input.authority.withWorkspace(
+        const saved = await withWorkspace(
           input.capability,
           job,
           async (transaction, serviceContext) => {
             const entitlement = await performanceBillingEntitlement({
               transaction,
-              workspaceId: job.workspaceId,
-              userId: job.initiatorUserId,
-              serviceContext,
+              principal: { kind: "service", context: serviceContext },
             });
             if (entitlement.decision !== "allowed")
               throw new Error("analytics_entitlement_required");
+            if (
+              input.connections.verifyBinding &&
+              !(await input.connections.verifyBinding({
+                transaction,
+                context: ownerContext(serviceContext),
+                sourceId: String(run.source_id),
+                pin,
+              }))
+            )
+              throw new Error("source_configuration_changed");
+            remainingConsentJobBudget(deadline);
             return persistProviderPage({
               workspaceId: job.workspaceId,
               runId: String(run.id),
@@ -183,6 +298,7 @@ export async function runPerformanceJobsWithCapability(input: {
               fence: Number(run.lease_fence),
               page,
               transaction,
+              deadline,
             });
           },
         );
@@ -193,26 +309,23 @@ export async function runPerformanceJobsWithCapability(input: {
       }
       if (status === "running") {
         status = "partial";
-        await input.authority.withWorkspace(
-          input.capability,
-          job,
-          (transaction) =>
-            finishSync({
-              workspaceId: job.workspaceId,
-              runId: String(run.id),
-              fence: Number(run.lease_fence),
-              status: "partial",
-              sanitizedError: "runner_budget_reached",
-              transaction,
-            }),
+        await withWorkspace(input.capability, job, (transaction) =>
+          finishSync({
+            workspaceId: job.workspaceId,
+            runId: String(run.id),
+            fence: Number(run.lease_fence),
+            status: "partial",
+            sanitizedError: "runner_budget_reached",
+            transaction,
+          }),
         );
       }
       outcomes.push({ runId: String(run.id), status, pages });
     } catch (error) {
       const code = sanitizedCode(error);
-      let persistedStatus = "failed";
+      let persistedStatus = "blocked";
       try {
-        const finished = await input.authority.withWorkspace(
+        const finished = await withWorkspace(
           input.capability,
           job,
           (transaction) =>
@@ -223,6 +336,7 @@ export async function runPerformanceJobsWithCapability(input: {
               status: "failed",
               sanitizedError: code,
               transaction,
+              deadline,
             }),
         );
         persistedStatus = String(finished.status);
@@ -238,6 +352,7 @@ export async function runPerformanceJobsWithCapability(input: {
     const attributionJobs = await input.authority.listAttributionJobs(
       input.capability,
       5,
+      deadline,
     );
     for (const job of attributionJobs) {
       if (Date.now() >= deadline) break;
@@ -247,10 +362,8 @@ export async function runPerformanceJobsWithCapability(input: {
           workspaceId: job.workspaceId,
           initiatorUserId: job.initiatorUserId,
         };
-        claimed = await input.authority.withWorkspace(
-          input.capability,
-          scope,
-          (transaction) => claimAttributionJob(job.id, transaction, 60),
+        claimed = await withWorkspace(input.capability, scope, (transaction) =>
+          claimAttributionJob(job.id, transaction, 60, deadline),
         );
         const claimedJob = claimed;
         if (!claimedJob) {
@@ -261,7 +374,7 @@ export async function runPerformanceJobsWithCapability(input: {
           outcomes.push({ runId: job.id, status: "blocked" });
           continue;
         }
-        const result = await input.authority.withWorkspace(
+        const result = await withWorkspace(
           input.capability,
           scope,
           (transaction) =>
@@ -270,6 +383,7 @@ export async function runPerformanceJobsWithCapability(input: {
               id: job.id,
               fence: Number(claimedJob.fence),
               transaction,
+              deadline,
             }),
         );
         outcomes.push({
@@ -280,7 +394,7 @@ export async function runPerformanceJobsWithCapability(input: {
         const failedClaim = claimed;
         if (failedClaim && failedClaim.state === "running") {
           try {
-            await input.authority.withWorkspace(
+            await withWorkspace(
               input.capability,
               {
                 workspaceId: job.workspaceId,
@@ -293,6 +407,7 @@ export async function runPerformanceJobsWithCapability(input: {
                   fence: Number(failedClaim.fence),
                   attempts: Number(failedClaim.attempts),
                   transaction,
+                  deadline,
                 }),
             );
           } catch {}
@@ -309,17 +424,19 @@ export async function runPerformanceJobsWithCapability(input: {
     const scopes = await input.authority.listRetentionScopes(
       input.capability,
       5,
+      deadline,
     );
     for (const scope of scopes) {
       if (Date.now() >= deadline) break;
       try {
-        const sweep = await input.authority.withWorkspace(
+        const sweep = await withWorkspace(
           input.capability,
           scope,
           (transaction) =>
             runRetentionSweep({
               ...scope,
               transaction,
+              deadline,
             }),
         );
         outcomes.push({
@@ -348,6 +465,12 @@ export function unavailablePerformanceJobAuthority(): PerformanceJobCapabilityPo
       throw new Error("performance_service_capability_unavailable");
     },
     async authorizeCli() {
+      throw new Error("performance_service_capability_unavailable");
+    },
+    async listConsentJobs() {
+      throw new Error("performance_service_capability_unavailable");
+    },
+    async runConsentJob() {
       throw new Error("performance_service_capability_unavailable");
     },
     async listRunnableIds() {

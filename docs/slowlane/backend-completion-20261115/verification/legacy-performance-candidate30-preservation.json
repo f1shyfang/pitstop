@@ -1,0 +1,56 @@
+{
+  "scope": "new recovered native registered22 plus explicit unregistered combined candidate30 legacy preservation only",
+  "status": "PASS",
+  "at": "2026-11-16T01:46:26.867080+00:00",
+  "nativePassed": 1,
+  "nativeSkipped": 0,
+  "rowsPreserved": 8,
+  "tablesPreserved": 7,
+  "newFields": "exactly nine added fields NULL except source version0",
+  "ledgerEntries": 22,
+  "registeredLedgerUnchanged": true,
+  "sourceBeforeAfterUnchanged": true,
+  "namespace": "research_foundation_d998aacbcee545dfb1a1340d455ac301",
+  "cleanup": "verified absent",
+  "mutex": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+  "artifacts": [
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/legacy-performance-candidate30-preservation.json",
+      "sha256": "926c58baa75ab1a5fb2f87730bd93e12aa49a8aec86cd13bb11f4cd9d3055be8"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/legacy-performance-candidate30-preservation.log",
+      "sha256": "0d1305c7a0e1a1a33949ba28d3b5566fafb8abbe2a54a8f21bba9ee899652cb3"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/legacy-performance-first-address-setup-failure.log",
+      "sha256": "d6808ae8435529a281b8d3fccd90ebe8012b1833ccb9adfa5856021aa4dab12e"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/legacy-performance-seed-probe/legacy-performance-seed.test.ts",
+      "sha256": "a62f844c00924fd5b93d88c90c803511b8f38de77cc60f60e762244f4de73bce"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/legacy-performance-seed-probe/vitest.config.ts",
+      "sha256": "69f83dc2bcd8a80ab76ee804a7095a937f425e392ed238dce14d5fcb3ba81156"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/recovered22-allocation.json",
+      "sha256": "445142762e675434d8b55505d56a138e60d4d44438514c0e9a070fd0878a3457"
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/docs/slowlane/backend-completion-20261115/proposals/legacy-performance-seed.mjs",
+      "sha256": "aa4f37a9cda4f4804330b2e246fc064d3c640cd1c5c498d955d05d8e87843812"
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/docs/slowlane/backend-completion-20261115/proposals/legacy-performance-seed.md",
+      "sha256": "150fd2872b119c2e2ca948d0024a6c0af5beebc45829b0831b3caec48743c679"
+    }
+  ],
+  "limits": [
+    "not registered23 acceptance",
+    "not actual CLI-process upgrade acceptance",
+    "not producer/provider/entitlement/current configured source acceptance",
+    "no OS PG18/public schema mutation"
+  ]
+}

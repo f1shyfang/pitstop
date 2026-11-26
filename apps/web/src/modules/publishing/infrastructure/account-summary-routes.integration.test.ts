@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { applyPublishingConnectionComponentColumns } from "@/modules/publishing/infrastructure/component-connection-columns.test-fixture";
 
 const fixture = vi.hoisted(() => ({
   db: undefined as unknown,
@@ -102,6 +103,7 @@ beforeEach(async () => {
     INSERT INTO identity_workspaces VALUES ('${otherWorkspaceId}','${actorId}');
   `);
   await engine.exec(await readFile(migrationPath, "utf8"));
+  await applyPublishingConnectionComponentColumns(engine);
 });
 
 afterEach(async () => {
@@ -140,6 +142,7 @@ describe("bound Publishing account summaries", () => {
     expect(data).toEqual([
       {
         id: accountId,
+        revision: "1",
         provider: "tiktok",
         displayName: "Studio",
         handle: "@studio",
@@ -162,6 +165,7 @@ describe("bound Publishing account summaries", () => {
       "handle",
       "id",
       "provider",
+      "revision",
       "status",
     ]);
     expect(JSON.stringify(data)).not.toContain("do-not-return");

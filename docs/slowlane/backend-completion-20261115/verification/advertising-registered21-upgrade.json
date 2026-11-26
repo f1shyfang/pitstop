@@ -1,0 +1,34 @@
+{
+  "status": "pass",
+  "allocation": {
+    "directory": "/tmp/slowlane-runtime-20261115/native-data",
+    "version": "170012",
+    "database": "test_backend_connections_upgrade19_20261115",
+    "role": "micha",
+    "address": "127.0.0.1",
+    "port": 55491,
+    "oid": "1106461"
+  },
+  "registeredPrefixBefore": 20,
+  "registeredPrefixAfter": 21,
+  "existingLedgerRowsPreserved": 20,
+  "oldFieldValuesPreserved": {
+    "users": 1,
+    "identity_workspaces": 1,
+    "identity_memberships": 1,
+    "publishing_accounts": 1,
+    "publishing_credential_vault": 1,
+    "publishing_connections_oauth": 1,
+    "advertising_campaigns": 1,
+    "advertising_reviews": 1,
+    "advertising_operations": 1
+  },
+  "tables": 207,
+  "legacyGenerationDefault": 1,
+  "legacyCancellationDefault": "none/no timestamp/no remote-stop claim",
+  "cancellationRowsFabricated": 0,
+  "rerunIdempotent": true,
+  "providerCalls": 0,
+  "newSqlSha256": "8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a",
+  "qualification": "Illustrative raw legacy draft/review/queued-operation rows satisfy priorSQL only; they are migration preservation fixtures, not genuine review/dispatch/provider acceptance. No account/media/provider facts invented or consumed."
+}

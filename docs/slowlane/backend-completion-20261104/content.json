@@ -1,7 +1,11 @@
 {
   "source_pin": "40bf2b62",
   "inspection_date": "2026-11-05 Australia/Sydney",
-  "scope": ["brand", "creative", "planning"],
+  "scope": [
+    "brand",
+    "creative",
+    "planning"
+  ],
   "verification": "Source-only; no requirement verified by runtime in this mapping",
   "requirements": [
     {
@@ -16,7 +20,9 @@
         "apps/web/src/modules/brand/presentation/runtime.ts:159"
       ],
       "assessment": "BrandService patchProfile and Drizzle repository bind current Identity transaction; brand-client field save/clear.",
-      "dependencies": ["Identity"],
+      "dependencies": [
+        "Identity"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -30,7 +36,9 @@
         "apps/web/src/modules/brand/application/brand-service.ts:154"
       ],
       "assessment": "Normalized rules capped at ten per kind in locked profile mutation; native concurrency tests present, not run.",
-      "dependencies": ["Identity"],
+      "dependencies": [
+        "Identity"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -45,7 +53,9 @@
         "apps/web/src/modules/brand/application/brand-service.ts:508"
       ],
       "assessment": "Promotion persistence and context exclusion use explicit UTC fallback; full boundary/browser acceptance unrun.",
-      "dependencies": ["Identity timezone"],
+      "dependencies": [
+        "Identity timezone"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -60,7 +70,9 @@
         "apps/web/src/modules/brand/application/brand-service.ts:278"
       ],
       "assessment": "Name/text/audio confirmation invalidation exists; actual audio/probe/private access gate not verified.",
-      "dependencies": ["Creative media"],
+      "dependencies": [
+        "Creative media"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -75,7 +87,9 @@
         "apps/web/src/modules/brand/infrastructure/refresh-jobs.ts"
       ],
       "assessment": "Safe extractor and durable jobs exist, but default runtime removes extraction when scheduler/token disabled; required DB-only recovery/health split remains.",
-      "dependencies": ["Brand health/scheduler"],
+      "dependencies": [
+        "Brand health/scheduler"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -90,7 +104,9 @@
         "apps/web/src/modules/brand/domain/model.ts"
       ],
       "assessment": "Product/service mode and effective context implemented through profile; two-session evidence absent.",
-      "dependencies": ["Identity"],
+      "dependencies": [
+        "Identity"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -105,7 +121,9 @@
         "apps/web/src/modules/brand/application/product-command.ts"
       ],
       "assessment": "Compound product/photo service and transaction repository exist with cap and archive; native race verification required.",
-      "dependencies": ["Creative media"],
+      "dependencies": [
+        "Creative media"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -120,7 +138,11 @@
         "apps/web/src/modules/brand/infrastructure/creative-ready-association-adapter.ts"
       ],
       "assessment": "Ready association adapter bound; actual storage/quota/probe flow has overlapping unmerged fixes in64/60/54/52.",
-      "dependencies": ["Creative media", "Billing quota", "PR64"],
+      "dependencies": [
+        "Creative media",
+        "Billing quota",
+        "PR64"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -135,7 +157,9 @@
         "apps/web/src/modules/brand/../intelligence/presentation/client.tsx"
       ],
       "assessment": "Delegates competitor surface to Intelligence; requires owner-contract runtime/browser validation, not Brand duplicate store.",
-      "dependencies": ["Intelligence"],
+      "dependencies": [
+        "Intelligence"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -150,7 +174,10 @@
         "apps/web/src/modules/brand/client/brand-media-library.tsx:906"
       ],
       "assessment": "Real media library exists; image past_ad option and general footage3min conflict with approved video-only/600s plan. Reconcile later policy authority before defect fix.",
-      "dependencies": ["Creative media", "policy reconciliation"],
+      "dependencies": [
+        "Creative media",
+        "policy reconciliation"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -165,7 +192,9 @@
         "apps/web/src/modules/brand/presentation/http.ts"
       ],
       "assessment": "Identity same-transaction fencing and audit/receipt paths exist; complete foreign-resource/origin/replay matrix unrun.",
-      "dependencies": ["Identity"],
+      "dependencies": [
+        "Identity"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -180,7 +209,10 @@
         "apps/web/src/modules/brand/infrastructure/refresh-jobs.ts:591"
       ],
       "assessment": "Safe transport/lease and permission rechecks exist; no runner health module/heartbeat implementation, config flag alone is not scheduler liveness.",
-      "dependencies": ["Brand health", "external scheduler"],
+      "dependencies": [
+        "Brand health",
+        "external scheduler"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -196,7 +228,10 @@
         "apps/web/src/modules/brand/../creative/infrastructure/brand-consumer.ts"
       ],
       "assessment": "Versioned snapshot producer and Planning/Creative consumers present; complete paging/current media validation acceptance unrun.",
-      "dependencies": ["Creative", "Intelligence"],
+      "dependencies": [
+        "Creative",
+        "Intelligence"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -211,7 +246,11 @@
         "apps/web/src/modules/brand/client/brand-client.test.tsx"
       ],
       "assessment": "Meaningful route/client/native tests exist; none executed in reconciliation; authenticated two-session actual storage journeys still required.",
-      "dependencies": ["Test auth", "native DB", "storage/probe"],
+      "dependencies": [
+        "Test auth",
+        "native DB",
+        "storage/probe"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -226,7 +265,9 @@
         "apps/web/src/modules/brand/application/brand-consumer-snapshot.ts"
       ],
       "assessment": "Canonical command/snapshot boundaries exist; optional rich onboarding remains separately scoped, do not expand this backlog into BrandKit/outbound.",
-      "dependencies": ["Separate optional BrandKit contract"],
+      "dependencies": [
+        "Separate optional BrandKit contract"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -241,7 +282,10 @@
         "apps/web/src/modules/creative/infrastructure/generation-access.ts:111"
       ],
       "assessment": "Studio uses workspace client and persisted data; source/brief adapters explicitly unavailable. Composer and source ownership need end-to-end verification.",
-      "dependencies": ["Planning", "Intelligence"],
+      "dependencies": [
+        "Planning",
+        "Intelligence"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -256,7 +300,10 @@
         "apps/web/src/modules/creative/domain/format-input.ts:39"
       ],
       "assessment": "Catalog derives UI formats and capability list; generic mode mapping, no complete typed46 registry; all generation capabilities false.",
-      "dependencies": ["Format registry", "provider configuration"],
+      "dependencies": [
+        "Format registry",
+        "provider configuration"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -271,7 +318,10 @@
         "apps/web/src/modules/creative/infrastructure/runtime.ts:240"
       ],
       "assessment": "Single generic image/video shell cannot implement46 semantic compositions; no application/composition or renderers registry in pin. Unsupported reason table needed.",
-      "dependencies": ["Per-format composition", "rights/model config"],
+      "dependencies": [
+        "Per-format composition",
+        "rights/model config"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -287,7 +337,10 @@
         "apps/web/src/modules/creative/presentation/custom-source-draft.test.tsx"
       ],
       "assessment": "Persisted creative service/StudioBuilder and Custom source draft exist; exact per-format controls/defaults/slideshow composition not complete.",
-      "dependencies": ["Format registry", "Planning/Identity defaults"],
+      "dependencies": [
+        "Format registry",
+        "Planning/Identity defaults"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -302,7 +355,10 @@
         "apps/web/src/modules/creative/application/generation-jobs.ts"
       ],
       "assessment": "Quote/job state machine exists but runtime quote throws Billing not configured, reserve/capture/release unknown. PR64 overlaps actual adapter and output quota.",
-      "dependencies": ["Billing generation", "PR64"],
+      "dependencies": [
+        "Billing generation",
+        "PR64"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -318,7 +374,11 @@
         "apps/web/src/modules/creative/infrastructure/output-materializer.ts"
       ],
       "assessment": "Durable generation recovery/provider/materializer paths exist; default generation always disabled and actual settlement adapter absent at pin.",
-      "dependencies": ["AC05", "output quota", "provider/storage/scheduler"],
+      "dependencies": [
+        "AC05",
+        "output quota",
+        "provider/storage/scheduler"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -334,7 +394,11 @@
         "apps/web/src/modules/creative/infrastructure/media/s3-private-storage.ts"
       ],
       "assessment": "Private S3/probe and Billing media runtime exist; atomic intent/retry/recovery fixes pending64/60/54; actual storage/probe acceptance external.",
-      "dependencies": ["Billing media", "PR64", "isolated storage/decode"],
+      "dependencies": [
+        "Billing media",
+        "PR64",
+        "isolated storage/decode"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -350,7 +414,10 @@
         "apps/web/src/modules/creative/../../components/fastlane/studio.tsx"
       ],
       "assessment": "Media sets/private Library implementations exist; full filter/detail pagination/retention cleanup coverage not established; native tests required.",
-      "dependencies": ["AC07", "retention authority"],
+      "dependencies": [
+        "AC07",
+        "retention authority"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -403,7 +470,10 @@
         "apps/web/src/modules/creative/domain/contracts.ts"
       ],
       "assessment": "Distribution provenance modules exist; new distribution content revision independent of rendered annotation and exact disclosure-policy adapter not present.",
-      "dependencies": ["Disclosure policy", "AC14"],
+      "dependencies": [
+        "Disclosure policy",
+        "AC14"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -419,7 +489,9 @@
         "apps/web/src/modules/creative/client/workspace-scope.ts"
       ],
       "assessment": "Shared Identity authorization/client generation fencing exist; every route/download and stale-response matrix still needs actual verification.",
-      "dependencies": ["Identity"],
+      "dependencies": [
+        "Identity"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -435,7 +507,11 @@
         "apps/web/src/modules/creative/infrastructure/runtime.ts:269"
       ],
       "assessment": "Existing-effect policy/access/recovery implemented; default Binding terminal Billing proof/output budgets not integrated; PR64 overlap.",
-      "dependencies": ["Billing", "Identity capability", "PR64"],
+      "dependencies": [
+        "Billing",
+        "Identity capability",
+        "PR64"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -471,7 +547,11 @@
         "apps/web/src/modules/creative/client/workspace-client.hook.test.tsx"
       ],
       "assessment": "UI state tests and safe audit present; no operational metrics/health module found, full authenticated journey/fault matrix unrun.",
-      "dependencies": ["Test auth", "telemetry", "AC01-14"],
+      "dependencies": [
+        "Test auth",
+        "telemetry",
+        "AC01-14"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -486,7 +566,9 @@
         "apps/web/src/modules/planning/../../components/fastlane/strategy.tsx:181"
       ],
       "assessment": "Objective API/repository plus Strategy persisted UI exist; Home must be checked against new chat surface and second-session acceptance.",
-      "dependencies": ["Identity"],
+      "dependencies": [
+        "Identity"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -502,7 +584,9 @@
         "apps/web/src/modules/planning/infrastructure/identity-runtime.ts:299"
       ],
       "assessment": "Stable Intelligence audience and manual angle CRUD present; audience rename not routed (only list/create/archive) and archive searches one page.",
-      "dependencies": ["Intelligence stable-ID contracts"],
+      "dependencies": [
+        "Intelligence stable-ID contracts"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -517,7 +601,9 @@
         "apps/web/src/modules/planning/../../components/fastlane/strategy.tsx:568"
       ],
       "assessment": "Five-step persisted campaigns and organic account readiness bound; paid/both validation explicitly unavailable.",
-      "dependencies": ["Advertising paid account producer"],
+      "dependencies": [
+        "Advertising paid account producer"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -533,7 +619,9 @@
         "apps/web/src/modules/planning/../../components/fastlane/strategy.tsx:1125"
       ],
       "assessment": "Immutable review/approval/revise/archive application and UI exist with current refs; organic verification unrun, paid flow blocked byC03.",
-      "dependencies": ["C03"],
+      "dependencies": [
+        "C03"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -548,7 +636,10 @@
         "apps/web/src/modules/planning/infrastructure/identity-runtime.ts:1510"
       ],
       "assessment": "Planning calendar still503; scope timezone hardcodedUTC rather than persisted Identity preference. Publishing owns actual calendar.",
-      "dependencies": ["Publishing dated projection", "Identity timezone"],
+      "dependencies": [
+        "Publishing dated projection",
+        "Identity timezone"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -563,7 +654,9 @@
         "apps/web/src/modules/planning/../../components/fastlane/chat.tsx:10"
       ],
       "assessment": "Planning durable threads/messages/request APIs exist, but live Home chat imports modules/chat and separate dataset history; does not demonstrate Planning thread acceptance.",
-      "dependencies": ["Reconcile chat ownership/PR72/77/78"],
+      "dependencies": [
+        "Reconcile chat ownership/PR72/77/78"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -600,7 +693,9 @@
         "apps/web/src/modules/planning/infrastructure/settings-repository.ts"
       ],
       "assessment": "Preferences and policy persistence exist; owner required only enabled=true so member disable/limit changes remain allowed; enable always503.",
-      "dependencies": ["Publishing compatibility"],
+      "dependencies": [
+        "Publishing compatibility"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -615,7 +710,9 @@
         "apps/web/src/modules/planning/../performance/infrastructure/planning-adapter.ts"
       ],
       "assessment": "Supplied-AppTx recommendation acceptance contract exists; actual Performance integration rollback/concurrent replay must be executed.",
-      "dependencies": ["Performance"],
+      "dependencies": [
+        "Performance"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -630,7 +727,10 @@
         "apps/web/src/modules/planning/client/api.ts"
       ],
       "assessment": "Identity transaction fencing and generation-scoped clients present, but C08 role gap and audience paging need repair/reproduction.",
-      "dependencies": ["Identity", "C02/C08"],
+      "dependencies": [
+        "Identity",
+        "C02/C08"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -645,7 +745,10 @@
         "apps/web/src/modules/planning/../../components/fastlane/chat.tsx:17"
       ],
       "assessment": "Strategy has conflict/reload handling; Home uses separate chat/local browser migration. Full auth/workspace keyboard/error flows unverified.",
-      "dependencies": ["C01-C10", "authenticated browser"],
+      "dependencies": [
+        "C01-C10",
+        "authenticated browser"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {
@@ -661,7 +764,11 @@
         "apps/web/src/modules/planning/infrastructure/relay-revoked-expiry.ts"
       ],
       "assessment": "Lease worker/revoked expiry/settlement outbox exist; Billing unavailable, fairness/terminal-retention/erasure/metrics/feature flag work incomplete.",
-      "dependencies": ["Billing", "Identity erasure", "external scheduler"],
+      "dependencies": [
+        "Billing",
+        "Identity erasure",
+        "external scheduler"
+      ],
       "verification_limit": "Read-only source reconciliation; no tests/browser/native/provider calls executed. Existing test files are not pass evidence."
     },
     {

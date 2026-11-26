@@ -1,0 +1,62 @@
+{
+  "status": "REQUIRED_FUTURE_CASES_NOT_EXECUTED_BY_THIS_PACKET",
+  "fixtures": "Actual registered canonical prefix at implementation time; real Clerk actor/Identity/AppTx/retained vault/genuine Billingfactory; controlled fixed HTTP and actual owned R2 adapter; persistent native mutex/allocation; no liveeffects",
+  "groups": {
+    "reviewTransactionAndAuthority": [
+      "Genuine Clerk/member+real same-AppTx account/vault/media/campaign/role inspect -> TxA commit ACK -> fixed User GETs outside locks -> TxB revalidate -> real Scheduling receipt/snapshot; no post grant/reservation/usage mutation.",
+      "Provider GET failure or TxB actor revocation/media/campaign change rolls back receipt/snapshot but committed tag attempt remains active seven days.",
+      "Hold workspace lock after provider GET beyond original10s: bounded503, no fresh receipt; initial Clerk/Identity/vault/bucket lock also respect original SQL timeouts.",
+      "Delay real TxA COMMIT acknowledgement beyond original budget: zero Graph HTTP, truthful pending original intent retained, no fresh deadline.",
+      "Exact completed replay with optional config removed returns original safe response/no GET/new attempt; changed session/key/Actor/material/request kind conflicts; retained key rotation works; removed original key blocks.",
+      "Fresh duplicate request concurrently: one actual original dispatch; unfinished/crashed request never blind resends GET or extends deadline; new explicit key counts genuine new attempted interval.",
+      "Forged/clone/wrong-purpose Metrics/member assertion/other AppTx/principal/escaped handle cannot obtain User token or execute review GET; no arbitrary URL or raw callback.",
+      "Real reschedule by current member B on A placement binds actual B receipt and next revision/material, not original p.created_by; old consumed/expired receipt cannot authorize.",
+      "No caption/tag/currentcampaign/actual Page task/conditional scope/approved-use/version/media technical fact => unavailable before content or post hold; no silent hashtag insertion/OAuth grants."
+    ],
+    "providerScopeAndTOCTOU": [
+      "Actual retained original User token used on all fixed GETs; generic Metrics receives outer Page-only; old Page-only credential unavailable; no fake broader grant.",
+      "Caller changes original ID/tag/labels/budget/signal during awaits: original deep-copied facts remain; original wall rollback cannot extend physical10s/worker budget.",
+      "Bad/whitespace/control/oversized token, invalid/nonfinite/expired budget, invalid signal -> zeroHTTP; body-time abort/late body cancellation no accepted result.",
+      "Wrong actual Facebook User/Page/task/IG linkage or changed app/version/credential fingerprint after first GET -> no receipt; original permissions subset not upgraded."
+    ],
+    "global30TagBudget": [
+      "30 distinct same-app/professional-subject active tags across multiple real workspaces accepted; concurrent31st denied; no tenant IDs/count breakdown leak.",
+      "Same provider subject under different account/session/vault/APIversion cannot reset bucket; different actual subject/app has separate genuine key.",
+      "Same actual provider tagID aliases collapse only after real resolver proof; unresolved different query variants remain conservative; identical query counts one distinct but retains every attempted time interval.",
+      "Crash after attempt COMMIT before GET or after GET before TxB keeps active intent; rollback of receipt or request completion cannot erase count.",
+      "Boundary at seven days uses original deadline+7d microsecond DB clock, including repeated attempts near provider rollover; no premature neutralization/reset.",
+      "Empty local history does not assert provider unused; real429/usage cap stops before new content/admission regardless localcount; no client reset endpoint.",
+      "Actual prepare-phase/persisted attempt replay cannot forge parent workspace/protocol/sourcephase/fence/app/subject; invalid raw insert23514 leaves all ledgers unchanged."
+    ],
+    "originalContentAndPublicCapture": [
+      "Controlled actual mounted review->confirm -> genuine50factory -> actual Creative-owned GET/R2 bytes -> one create -> IN_PROGRESS -> FINISHED -> one publish -> exact media owner/VIDEO/REELS/AI true -> exact TopID -> genuine originalcapture1/replayonce.",
+      "Review/read/options do not reserve any post; concurrent real50th/51st confirm yields one hold only at capacity using actual policy/grant/verified ledger.",
+      "PUBLISHED container or id/permalink/media returned alone never capture; wrong owner/id/product/required AI false/missing -> unknownheld.",
+      "Valid exact match on page1/3 public; absent ID/repeated page/rate response/malformed fields/50limit/3page/time/version exhaustion staysheld; store no siblingID/page digest/rawresponse.",
+      "Existing scheduled confirm older24h but fresh dispatch gets original observationwindow; worker actual20sdefault can execute bounded phases; age is first dispatch, not job birth.",
+      "Unknown create/no originalcontainer never reinitializes; unknown publish even later FINISHED never republishes; original missing mediaID never inferred by list/caption/time.",
+      "Max3 publish intent retries only actual privatezeroHTTP proofs; after any invokedHTTP/unknown/missingproof no retry; publish nonsubmission never releases.",
+      "Post-COMMIT beforefirstHTTP budget expiry emits proven init nonsubmission/release if firstcontent; after HTTP begun abort staysheld; media HEAD/GET/body abort sends zero subsequent providercontent.",
+      "No fetch URL disclosed before committed original initialize; foreign Request origin/token/workspace/objectversion/range fails; revoke grant/member/retention midstream aborts; expiredunknown URL never renewed."
+    ],
+    "lateRevocationCancellation": [
+      "Genuine old init knowncontainer receipt after fence loss -> mounted canRecheck true -> fresh localrecover -> no secondinit, originalhold1.",
+      "Genuine old publish knownmedia receipt after newer probe -> readonlyrecover exactsource -> originalmedia available, no secondpublish.",
+      "Genuine late public after original member loss appends original fact. With no genuine current owner adoption, no new recover/capture/network. Current owner adoption then permits exact localrecover (no token/content); only ALREADY-valid public terminal proof settles after all member/grant/config/account loss.",
+      "True optional key/User/config/credential loss prevents fresh Graph reads; original grant revocation alone forbids content but does not invent a new prohibition on canonical same-original readonly lookup. Already-valid terminal settle remains possible; healthy otherworkspace progresses.",
+      "Wrong sourcekind/requestdigest/phase/fence/workspace/credential proof rejected; stale unknown cannot replace knowncontainer/media; never resetoffset or alter original IDs.",
+      "Winning publicA + genuine stale publicB from SAME original latches unionanomaly/newconfirms/contentblocked, allIDs retained, originalcaptureonce; sameIDreplay and distinctIDs separateoriginals do not latch.",
+      "Owneradoption/recheck persists readonly across later ticks/originalowner return; DTO canResume false for V3; never contentcreate/publish.",
+      "Cancel vs claim race releases only proved unused original underCAS; after possibleinit unknown uncancellable/no refund; preflight-only unsent cleanup originalserviceproof exact.",
+      "Each legal/illegal phase-kind-reason-null pair raw native constraints; private terminalhandle clone/wrongTx/principal/escape/detachedfailure rejects rollback; no history/usage/reset mutation.",
+      "Same original credential_id refreshed in place: readonly exact-original GET uses actual same-subject/Page/app/version current User variant, records separate observed numeric revision/opaque sourceVersion/fingerprint. No original op/receipt/reservation mutation, no create/publish. Different new vault/account locator, even same provider subject, remains unavailable under retained policy."
+    ],
+    "regressionsAndSchema": [
+      "Actual registered-chain fresh+populated25upgrade, reruns, catalog/history/no-op; all previous SQL/snapshot bytes preserved; indexes/FK/deletion retention reviewed.",
+      "Retained genuine YT17 and TT16 plus Inbox-gate native, owner/session OAuth5slot sameaccount refresh/unknownhold, generic readonly Meta Page and Metrics tests pass against final registered schema.",
+      "Mounted Scheduling/editor/delivery UI sends exact selected existingtag/CAS/requestKey/receipt and labels public/unknownheld/manual accurately; workspace/actor/generation change invalidates stale response and no secret/proof fields serialize."
+    ]
+  },
+  "minimumTestCount": 42,
+  "evidenceDiscipline": "Capture original actual red default composition, exact hashes/registered prefix/namespace cleanup; independent probes freeze callback bodies; separate source/provider-controlled/native/browser/live claims."
+}

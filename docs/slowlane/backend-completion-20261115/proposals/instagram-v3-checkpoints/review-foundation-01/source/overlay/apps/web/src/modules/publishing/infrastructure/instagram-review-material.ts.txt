@@ -1,0 +1,93 @@
+import "server-only";
+import { canonicalJson } from "@/modules/billing/domain/pilot-policy";
+import type { WorkspaceContext } from "@/lib/auth/workspace";
+import type { AppTx } from "@/lib/db";
+import { loadInstagramDistributionTechnicalFactsInTransaction } from "@/modules/creative/infrastructure/instagram-distribution-media";
+import type { PlacementSnapshot } from "../contracts";
+import type { InstagramReviewSelection } from "../application/instagram-review-contract";
+import { snapshotDigest } from "../domain/approval";
+import { PublishingError } from "../domain/errors";
+import { prepareDuplicateRiskReview } from "./pilot-publication-duplicate-risk";
+import type { DuplicateRiskAcknowledgement } from "../application/pilot-publication-risk-contract";
+export const INSTAGRAM_REVIEW_CONTEXT_KEY = "_slowlane_instagram_reels_v1";
+export const INSTAGRAM_TECHNICAL_CONTEXT_KEY =
+  "_slowlane_instagram_technical_v1";
+export function withoutInstagramReviewContext(
+  snapshot: PlacementSnapshot,
+): PlacementSnapshot {
+  const options = { ...snapshot.providerOptions };
+  delete options[INSTAGRAM_REVIEW_CONTEXT_KEY];
+  return { ...snapshot, providerOptions: options };
+}
+export function instagramMaterialDigest(snapshot: PlacementSnapshot) {
+  return snapshotDigest(withoutInstagramReviewContext(snapshot));
+}
+export async function prepareInstagramMaterialInTransaction(
+  tx: AppTx,
+  current: WorkspaceContext,
+  snapshot: PlacementSnapshot,
+  selection: InstagramReviewSelection,
+  ack?: DuplicateRiskAcknowledgement,
+  excludePlacementId?: string,
+  preserveApprovedRisk = false,
+) {
+  if (
+    snapshot.mode !== "instagram_reels" ||
+    snapshot.audience !== "public" ||
+    !snapshot.campaignId ||
+    !snapshot.campaignBriefId ||
+    !snapshot.campaignVersion ||
+    snapshot.mediaContentType !== "video/mp4" ||
+    !snapshot.assetVersion ||
+    snapshot.disclosures.length !== 1 ||
+    snapshot.disclosures[0] !== "synthetic_media" ||
+    !snapshot.caption.split(/\s+/u).includes(selection.selectedHashtag)
+  )
+    throw new PublishingError(
+      "PROVIDER_UNAVAILABLE",
+      "Instagram Reels requires an approved campaign, an existing selected caption hashtag, a supported immutable MP4 copy and its synthetic-media disclosure.",
+    );
+  const technical = await loadInstagramDistributionTechnicalFactsInTransaction(
+    tx,
+    { kind: "user", actor: current.actor, workspace: current },
+    {
+      creativeVersionId: snapshot.creativeVersionId,
+      assetId: snapshot.mediaId,
+      assetVersion: snapshot.assetVersion,
+    },
+  );
+  if (
+    technical.mediaId !== snapshot.mediaId ||
+    technical.assetVersion !== snapshot.assetVersion ||
+    technical.sha256 !== snapshot.mediaSha256 ||
+    technical.byteLength !== snapshot.mediaBytes
+  )
+    throw new PublishingError(
+      "CONFLICT",
+      "The approved Instagram-compatible media copy changed.",
+    );
+  const clean = withoutInstagramReviewContext(snapshot);
+  const prepared = {
+    ...clean,
+    providerOptions: {
+      ...clean.providerOptions,
+      [INSTAGRAM_TECHNICAL_CONTEXT_KEY]: canonicalJson({
+        receiptId: technical.receiptId,
+        technicalDigest: technical.technicalDigest,
+        policy: technical.policy,
+      }),
+    },
+  };
+  return {
+    snapshot: preserveApprovedRisk
+      ? prepared
+      : await prepareDuplicateRiskReview(
+          tx,
+          current,
+          prepared,
+          ack,
+          excludePlacementId,
+        ),
+    technical,
+  };
+}

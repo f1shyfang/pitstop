@@ -7,8 +7,8 @@ import type {
   CreativeRepository,
   CreativeTransaction,
   CreativeVariantRecord,
-} from "../domain/contracts";
-import { CreativeNotFoundError } from "../domain/contracts";
+} from "@/modules/creative/domain/contracts";
+import { CreativeNotFoundError } from "@/modules/creative/domain/contracts";
 
 export type CreativeSqlTransaction = CreativeTransaction;
 export type CreativeExistingEffect =
@@ -184,6 +184,16 @@ export function createPostgresCreativeRepository(): CreativeRepository {
         [principal.workspaceId, creativeId, expectedVersion],
       );
       if (!row) return null;
+      const [instagramTable] = await tx.unsafe<{ available: string | null }>(
+        "SELECT to_regclass('creative_instagram_copy_retentions')::text AS available",
+      );
+      if (instagramTable?.available) {
+        const [instagramRetained] = await tx.unsafe<{ retained: boolean }>(
+          `SELECT EXISTS(SELECT 1 FROM creative_instagram_copy_retentions t JOIN creative_variants v ON v.workspace_id=t.workspace_id AND v.id=t.creative_version_id WHERE t.workspace_id=$1 AND v.creative_id=$2 AND t.released_at IS NULL) AS retained`,
+          [principal.workspaceId, creativeId],
+        );
+        if (instagramRetained?.retained) return null;
+      }
       const retained = await tx.unsafe<{ retained: boolean }>(
         `SELECT EXISTS (
            SELECT 1 FROM creative_distribution_retentions r

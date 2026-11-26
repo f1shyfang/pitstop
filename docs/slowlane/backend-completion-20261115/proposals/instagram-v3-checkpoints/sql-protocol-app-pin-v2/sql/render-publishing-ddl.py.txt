@@ -1,0 +1,87 @@
+"""Mechanical additive Publishing V3 declarations from reviewed field packet.
+External candidate only. Guards are appended separately; never modifies canonical history.
+"""
+import pathlib,json,re
+root=pathlib.Path(__file__).resolve().parents[1];packet=root.parent/'instagram-v3-contract';spec=json.loads((packet/'field-spec.json').read_text());contract=json.loads((root/'contracts/producer-contract-v1.json').read_text());tables=spec['tables'];prefix='publishing_instagram_'
+tables[prefix+'deployment_pins']={'fields':{'product':{'type':'text','nullable':False},'app_id':{'type':'text','nullable':False},'created_at':{'type':'timestamptz','nullable':False},'created_transaction_id':{'type':'bigint','nullable':False}}}
+tables[prefix+'review_requests']['fields']['operator_use_manifest']={'type':'jsonb','nullable':False}
+tables[prefix+'review_requests']['fields']['material_canonical']={'type':'text','nullable':False}
+for name,typ in {'media_id':'uuid','media_version':'integer>0','media_object_version_digest':'lowercase SHA256 text64','media_checksum_sha256':'lowercase SHA256 text64','media_bytes':'bigint positive safe integer','technical_receipt_id':'uuid','technical_digest':'lowercase SHA256 text64'}.items():tables[prefix+'review_requests']['fields'][name]={'type':typ,'nullable':False}
+for name,typ in {'technical_receipt_id':'uuid','technical_digest':'lowercase SHA256 text64'}.items():tables[prefix+'review_receipts']['fields'][name]={'type':typ,'nullable':False}
+for name,typ in {'derived_approval_id':'uuid','creative_version_id':'uuid','source_revision':'integer>0'}.items():tables[prefix+'review_requests']['fields'][name]={'type':typ,'nullable':False}
+tables[prefix+'review_receipts']['fields']['derived_approval_id']={'type':'uuid','nullable':False}
+for name,typ in {'quota_usage':'bigint','quota_total':'bigint','quota_duration':'integer','quota_observed_at':'timestamptz'}.items():tables[prefix+'review_receipts']['fields'][name]={'type':typ,'nullable':False}
+def sqltype(name,info):
+ s=info['type']
+ if name in {'page_tasks','granted_scopes','required_disclosures'}:return 'text[]'
+ if name=='operator_use_manifest':return 'jsonb'
+ if name=='is_ai_generated':return 'boolean'
+ if s.startswith('uuid'):return 'uuid'
+ if s.startswith('timestamptz'):return 'timestamptz'
+ if name in {'max_gets','dispatch_generation','page_ordinal','campaign_version','expected_placement_revision','quota_duration','media_version','source_revision'}:return 'integer'
+ if s.startswith('bigint') or name in {'job_fence','created_transaction_id','quota_usage','quota_total','media_bytes'}:return 'bigint'
+ return 'text'
+def checks(name,t,fields):
+ out=[]
+ for n,f in fields.items():
+  s=f['type'];v=n
+  if 'SHA256' in s or n in {'request_hash','result_hash','intent_hash'}:out.append(f"{v} ~ '^[a-f0-9]{{64}}$'")
+  if n in {'account_revision','credential_revision','quota_total'}:out.append(f'{v} BETWEEN 1 AND 9000000000000000')
+  if n in {'campaign_version','expected_placement_revision','job_fence','media_version','source_revision'}:out.append(f'{v}>0')
+  if n in {'facebook_user_id','page_id','professional_subject','known_hashtag_id','hashtag_id','original_container_id','original_media_id','original_owner_id','matched_media_id'}:out.append(f"{v} ~ '^[1-9][0-9]{{0,63}}$'")
+  if n=='media_bytes':out.append('media_bytes BETWEEN 1 AND 9000000000000000')
+  if n=='app_id':out.append("app_id ~ '^[1-9][0-9]{0,63}$'")
+  if n=='graph_version':out.append("graph_version='v27.0'")
+  if n=='product':out.append("product='instagram_facebook_login_page_linked'")
+  if n=='approved_hashtag':out.append("approved_hashtag ~ '^#[A-Za-z0-9_]{1,100}$'")
+  if n=='account_source_version':out.append('octet_length(account_source_version) BETWEEN 1 AND 120')
+  if n=='session_key_id':out.append("session_key_id ~ '^[A-Za-z0-9._-]{1,64}$'")
+  if n=='required_disclosures':out.append("required_disclosures=ARRAY['synthetic_media']::text[]")
+ # Optional values retain explicit NULL. CHECK remains IS TRUE without rejecting a valid absent-kind branch.
+ optional={n for n,f in fields.items() if f['nullable']};out=[f'({re.match(r"[a-z_]+",x)[0]} IS NULL OR {x})' if re.match(r'[a-z_]+',x)[0] in optional else x for x in out]
+ short=name.removeprefix(prefix)
+ if short=='review_requests':out += ["protocol='instagram_review_request_v1'", "((kind='create' AND placement_id IS NULL AND expected_placement_revision IS NULL) OR (kind='reschedule' AND placement_id IS NOT NULL AND expected_placement_revision IS NOT NULL))", "deadline_at>started_at AND deadline_at<=started_at+interval '10 seconds'",'max_gets=7','dispatch_generation=1',"execution_state IN ('prepared','complete','abandoned')",'octet_length(operator_use_manifest::text)<=8192','octet_length(material_canonical) BETWEEN 2 AND 32768',"material_digest=encode(digest(convert_to(material_canonical,'UTF8'),'sha256'),'hex')"]
+ if short=='review_receipts':out += ["protocol='instagram_reels_review_v1'", "expires_at=observed_at+interval '5 minutes'",'user_expires_at>observed_at','quota_usage BETWEEN 0 AND 9000000000000000','quota_usage<quota_total','quota_duration=86400','quota_observed_at<=observed_at',"publishing_instagram_string_set(page_tasks,64,64) AND page_tasks && ARRAY['MANAGE','CREATE_CONTENT']::text[]", "publishing_instagram_string_set(granted_scopes,64,256) AND granted_scopes @> ARRAY['instagram_basic','instagram_content_publish','pages_show_list','pages_read_engagement']::text[] AND granted_scopes && ARRAY['ads_read','ads_management']::text[]"]
+ if short=='hashtag_attempts':out += ["((origin_kind='review' AND review_request_id IS NOT NULL AND operation_id IS NULL AND phase_id IS NULL AND job_fence IS NULL) OR (origin_kind='phase' AND review_request_id IS NULL AND operation_id IS NOT NULL AND phase_id IS NOT NULL AND job_fence IS NOT NULL))", "original_deadline_at>prepared_at AND original_deadline_at<=prepared_at+interval '25 seconds'", "count_until=original_deadline_at+interval '168 hours'", "unresolved_query_hash=encode(digest(convert_to(approved_hashtag,'UTF8'),'sha256'),'hex')"]
+ if short=='hashtag_resolutions':out += ["protocol='instagram_hashtag_resolution_v1'"]
+ if short=='public_receipts':out += ["protocol='instagram_original_top_media_public_v1'","media_type='VIDEO'","media_product_type='REELS'",'is_ai_generated IS TRUE',"source_edge='ig_hashtag.top_media'",'matched_media_id=original_media_id','page_ordinal BETWEEN 1 AND 3']
+ return out
+parts=["-- EXTERNAL UNREGISTERED candidate: Publishing Instagram V3 additive declarations.\n-- Canonical25 remains unchanged; not a registered migration or activated provider contract.\n"]
+parts.append("""CREATE FUNCTION publishing_instagram_string_set(v text[],maximum_count integer,maximum_length integer) RETURNS boolean LANGUAGE sql IMMUTABLE STRICT AS $$
+ SELECT (array_ndims(v)=1 AND array_lower(v,1)=1 AND cardinality(v) BETWEEN 1 AND maximum_count AND array_position(v,NULL) IS NULL AND cardinality(v)=(SELECT count(DISTINCT item) FROM unnest(v) item) AND NOT EXISTS(SELECT 1 FROM unnest(v) item WHERE octet_length(item) NOT BETWEEN 1 AND maximum_length OR item ~ '[[:cntrl:]]')) IS TRUE
+$$;""")
+ledger={}
+for t,data in tables.items():
+ fields=data['fields'];short=t.removeprefix(prefix);cols=[]
+ for n,f in fields.items():
+  typ=sqltype(n,f);default=' DEFAULT txid_current()' if n=='created_transaction_id' else " DEFAULT clock_timestamp()" if n=='created_at' else " DEFAULT 'prepared'" if n=='execution_state' else ''
+  cols.append(f"  {n} {typ}{'' if f['nullable'] else ' NOT NULL'}{default}")
+ constraints=[f'CONSTRAINT {t}_pk PRIMARY KEY({"product" if short=="deployment_pins" else "id"})']
+ if 'workspace_id' in fields:constraints.append(f'CONSTRAINT {t}_tenant_uq UNIQUE(workspace_id,id)')
+ uniques={'review_requests':'workspace_id,request_key','review_receipts':'workspace_id,request_id','hashtag_buckets':'product,professional_subject','hashtag_resolutions':'workspace_id,attempt_id','public_receipts':'workspace_id,phase_id'}
+ if short in uniques:constraints.append(f'CONSTRAINT {t}_identity_uq UNIQUE({uniques[short]})')
+ constraints.append(f"CONSTRAINT {t}_bounds_ck CHECK (({' AND '.join('('+c+')' for c in checks(t,data,fields))}) IS TRUE)")
+ parts.append('CREATE TABLE '+t+' (\n'+',\n'.join(cols+['  '+c for c in constraints])+'\n);');ledger[t]={'columns':{n:{'type':sqltype(n,f),'nullable':f['nullable']} for n,f in fields.items()},'checks':checks(t,data,fields)}
+# Tenant bindings first; semantic audit/role/current parent checks remain in imperative guards.
+for t,data in tables.items():
+ f=data['fields'];short=t.removeprefix(prefix);links=[]
+ if 'workspace_id' in f:links += [('workspace','workspace_id','identity_workspaces','id')]
+ for n,target in [('actor_user_id','users'),('audit_id','identity_audit_events')]:
+  if n in f:links += [(n,n,target,'id')]
+ for n,target in [('account_id','publishing_accounts'),('credential_id','publishing_credential_vault'),('request_id',prefix+'review_requests'),('review_request_id',prefix+'review_requests'),('attempt_id',prefix+'hashtag_attempts'),('tag_attempt_id',prefix+'hashtag_attempts'),('resolution_id',prefix+'hashtag_resolutions'),('hashtag_resolution_id',prefix+'hashtag_resolutions'),('review_receipt_id',prefix+'review_receipts'),('operation_id','publishing_pilot_post_operations'),('phase_id','publishing_pilot_post_phases'),('technical_receipt_id','creative_instagram_technical_receipts'),('derived_approval_id','creative_instagram_copy_approvals'),('creative_version_id','creative_variants')]:
+  if n in f:links += [(n,'workspace_id,'+n,target,'workspace_id,id')]
+ if 'bucket_id' in f:links += [('bucket','bucket_id',prefix+'hashtag_buckets','id')]
+ if 'campaign_id' in f:links += [('campaign','campaign_id,workspace_id','planning_campaigns','id,workspace_id'),('brief','campaign_brief_id,workspace_id,campaign_id','planning_briefs','id,workspace_id,campaign_id')]
+ if 'placement_id' in f:links += [('placement','workspace_id,placement_id','publishing_placements','workspace_id,id')]
+ for label,cols,target,parent in links:parts.append(f'ALTER TABLE {t} ADD CONSTRAINT {t}_{label}_fk FOREIGN KEY({cols}) REFERENCES {target}({parent}) ON DELETE RESTRICT;')
+indexes=[f'CREATE INDEX {prefix}review_request_account_idx ON {prefix}review_requests(workspace_id,account_id,started_at,id)',f'CREATE INDEX {prefix}review_request_deadline_idx ON {prefix}review_requests(deadline_at,id)',f'CREATE INDEX {prefix}review_receipt_account_idx ON {prefix}review_receipts(workspace_id,account_id,observed_at,id)',f'CREATE UNIQUE INDEX {prefix}attempt_review_uq ON {prefix}hashtag_attempts(review_request_id) WHERE origin_kind=\'review\'',f'CREATE UNIQUE INDEX {prefix}attempt_phase_uq ON {prefix}hashtag_attempts(workspace_id,phase_id) WHERE origin_kind=\'phase\'',f'CREATE INDEX {prefix}attempt_active_idx ON {prefix}hashtag_attempts(bucket_id,count_until,unresolved_query_hash)',f'CREATE INDEX {prefix}attempt_known_idx ON {prefix}hashtag_attempts(bucket_id,known_hashtag_id,count_until) WHERE known_hashtag_id IS NOT NULL',f'CREATE INDEX {prefix}resolution_subject_idx ON {prefix}hashtag_resolutions(app_id,professional_subject,approved_hashtag,hashtag_id,observed_at)',f'CREATE INDEX {prefix}public_operation_idx ON {prefix}public_receipts(workspace_id,operation_id,observed_at,id)']
+parts += [s+';' for s in indexes]
+# UTC is explicit because native timestamptz JSON representation otherwise depends on caller TimeZone.
+for short,hash_col in [('review_requests','request_hash'),('review_receipts','result_hash'),('hashtag_attempts','intent_hash'),('hashtag_resolutions','result_hash'),('public_receipts','result_hash')]:
+ t=prefix+short;fn={'review_requests':'review_request','review_receipts':'review_receipt','hashtag_attempts':'hashtag_attempt','hashtag_resolutions':'hashtag_resolution','public_receipts':'public_receipt'}[short]
+ if short=='review_requests':
+  names=[n for n in tables[t]['fields'] if n not in {'request_hash','execution_state'}]
+  expression=' || '.join('jsonb_build_object('+','.join("'"+n+"',r."+n for n in names[at:at+20])+')' for at in range(0,len(names),20))
+ else:expression=f"(to_jsonb(r)-'{hash_col}')"
+ parts.append(f"CREATE FUNCTION {prefix}{fn}_hash(r {t}) RETURNS text LANGUAGE sql IMMUTABLE STRICT SET TimeZone='UTC' AS $$\n SELECT encode(digest(convert_to(({expression})::text,'UTF8'),'sha256'),'hex')\n$$;")
+(root/'sql/01-publishing-declarations.sql').write_text('\n--> statement-breakpoint\n'.join(parts)+'\n');(root/'sql/declaration-ledger.json').write_text(json.dumps(ledger,indent=2)+'\n');print(json.dumps({'tables':len(tables),'columns':sum(len(t['fields']) for t in tables.values()),'file':str(root/'sql/01-publishing-declarations.sql')}))

@@ -51,7 +51,7 @@ suite("outbound job repository on native PostgreSQL", () => {
     secondClient = postgres(connectionString, options);
     const create = await readFile(
       new URL(
-        "../../../../../drizzle/0024_linkedin_outbound.sql",
+        "../../../../../drizzle/0040_linkedin_outbound.sql",
         import.meta.url,
       ),
       "utf8",

@@ -1,0 +1,38 @@
+{
+  "creatives": [
+    {
+      "id": "7dd2fab6-7536-423f-8ac8-8c86d166ffaf",
+      "workspaceId": "d7ef04bb-afe0-4f9d-95e0-690f61e5c7b4",
+      "title": "Draft c9a4b53c",
+      "formatKey": "ai",
+      "modeKey": "ai:image",
+      "origin": {
+        "source": "studio"
+      },
+      "version": 1,
+      "createdAt": "2026-11-17T04:54:09.112Z",
+      "updatedAt": "2026-11-17T04:54:09.112Z",
+      "latestJob": null
+    },
+    {
+      "id": "dcb10344-460b-421e-987e-924aacc594e4",
+      "workspaceId": "d7ef04bb-afe0-4f9d-95e0-690f61e5c7b4",
+      "title": "Synthetic producer output dcb10344",
+      "formatKey": "ai",
+      "modeKey": "ai:video",
+      "origin": {
+        "source": "synthetic_external_producer_fixture"
+      },
+      "version": 1,
+      "createdAt": "2026-11-17T04:53:42.732Z",
+      "updatedAt": "2026-11-17T04:53:42.732Z",
+      "latestJob": {
+        "id": "35535a54-c2c0-4ef1-82e0-ab233c02098e",
+        "executionState": "output_verified",
+        "settlementState": "captured",
+        "hasVerifiedOutput": true
+      }
+    }
+  ],
+  "nextCursor": null
+}

@@ -1,0 +1,17 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ✓ src/modules/advertising/infrastructure/repository.test.ts > advertising repository on embedded PostgreSQL > saves and edits an explicit offline budget before a verified account exists 1870ms
+ ✓ src/lib/db/migrations.test.ts > reconciled migration history > creates every domain from a fresh database and safely reruns 3315ms
+ ✓ src/modules/advertising/infrastructure/repository.test.ts > advertising repository on embedded PostgreSQL > persists and reloads unattached offline drafts without provider config 1553ms
+ ✓ src/lib/db/migrations.test.ts > reconciled migration history > upgrades the preceding migration history without losing chats 2464ms
+ ✓ src/modules/advertising/infrastructure/repository.test.ts > advertising repository on embedded PostgreSQL > rejects combining a child from another workspace/campaign 1506ms
+ ✓ src/modules/advertising/infrastructure/repository.test.ts > advertising repository on embedded PostgreSQL > increments revision on edits and archives without deleting child history 1458ms
+ ✓ src/modules/advertising/infrastructure/repository.test.ts > advertising repository on embedded PostgreSQL > allows editing and detaching an old disconnected account without reopening dispatch 1307ms
+ ✓ src/lib/db/migrations.test.ts > reconciled migration history > upgrades main's applied history without recreating its tables or losing chats 2528ms
+
+ Test Files  2 passed (2)
+      Tests  8 passed (8)
+   Start at  15:43:24
+   Duration  8.48s (transform 147ms, setup 0ms, import 559ms, tests 16.01s, environment 0ms)
+

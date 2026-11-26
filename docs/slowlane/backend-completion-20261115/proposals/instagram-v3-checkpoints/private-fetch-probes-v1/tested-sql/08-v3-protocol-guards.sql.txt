@@ -1,0 +1,241 @@
+-- External, unregistered V3 helpers. Registered25 bodies are dispatched by the
+-- separate mechanical renderer; their original arms/hashes remain unchanged.
+CREATE FUNCTION publishing_post_v3_has_workspace_locator_anomaly(w uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+ SELECT EXISTS(SELECT 1 FROM publishing_pilot_post_operations o WHERE o.workspace_id=w AND o.protocol='pilot_publishing_post_v3' AND publishing_post_v3_has_operation_locator_anomaly(w,o.id))
+$$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_post_v3_assert_admission(w uuid,a uuid,jid uuid,pid uuid,rev integer,d text,aid uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+ SELECT (NOT publishing_post_has_cardinality_anomaly(w) AND NOT publishing_post_v3_has_workspace_locator_anomaly(w) AND EXISTS(
+ SELECT 1 FROM publishing_jobs j
+ JOIN publishing_placements p ON p.workspace_id=j.workspace_id AND p.id=j.placement_id
+ JOIN publishing_placement_snapshots s ON s.workspace_id=p.workspace_id AND s.placement_id=p.id AND s.revision=rev
+ JOIN publishing_reviews r ON r.workspace_id=s.workspace_id AND r.placement_id=s.placement_id AND r.revision=s.revision AND r.approved_digest=s.snapshot_digest
+ JOIN publishing_instagram_review_receipts ir ON ir.workspace_id=s.workspace_id AND ir.id=s.instagram_review_id
+ JOIN publishing_instagram_review_requests iq ON iq.workspace_id=ir.workspace_id AND iq.id=ir.request_id
+ JOIN publishing_accounts ac ON ac.workspace_id=s.workspace_id AND ac.id=s.account_id
+ JOIN publishing_credential_vault v ON v.workspace_id=ac.workspace_id AND v.id=ac.credential_id
+ JOIN creative_instagram_copy_retentions t ON t.workspace_id=s.workspace_id AND t.placement_id=s.placement_id AND t.placement_revision=s.revision AND t.media_id=s.media_id
+ JOIN identity_audit_events x ON x.workspace_id=j.workspace_id AND x.id=aid
+ JOIN identity_memberships m ON m.workspace_id=j.workspace_id AND m.user_id=a
+ WHERE j.workspace_id=w AND j.id=jid AND p.id=pid AND s.review_author_user_id=a AND r.reviewer_id=a AND j.initiator_user_id=a
+ AND p.current_revision=rev AND p.approved_digest=d AND p.state='scheduled' AND j.snapshot_digest=d AND s.snapshot_digest=d AND j.placement_revision=rev
+ AND j.job_kind='publish' AND j.status='ready' AND j.fence=0 AND j.attempts=0 AND j.effect_started_at IS NULL AND j.lease_until IS NULL
+ AND j.not_before=s.scheduled_at AND j.execution_deadline=s.scheduled_at+interval '15 minutes' AND NOT p.automation_requested
+ AND iq.execution_state='complete' AND iq.request_hash=publishing_instagram_review_request_hash(iq) AND ir.actor_user_id=a AND ir.result_hash=publishing_instagram_review_receipt_hash(ir) AND ir.expires_at>clock_timestamp()
+ AND ir.account_id=ac.id AND ir.account_revision=ac.revision AND ir.account_source_version=s.account_source_version AND ir.credential_id=v.id AND ir.credential_revision=v.revision AND ir.credential_fingerprint=encode(digest(v.sealed_payload,'sha256'),'hex')
+ AND ir.professional_subject=ac.provider_subject AND ir.result_hash=publishing_instagram_snapshot_context(s.provider_options)->>'reviewReceiptDigest'
+ AND iq.material_canonical::jsonb=publishing_instagram_snapshot_material(s)
+ AND s.mode='instagram_reels' AND s.audience='public' AND s.asset_version IS NOT NULL AND s.account_source_version IS NOT NULL
+ AND ac.provider='instagram' AND ac.status='connected' AND ac.mode_capabilities->>'instagram_reels'='true'
+ AND ac.granted_scopes @> ARRAY['instagram_basic','instagram_content_publish','pages_show_list','pages_read_engagement']::text[] AND ac.granted_scopes && ARRAY['ads_read','ads_management']::text[]
+ AND v.purpose='publishing' AND v.provider='instagram' AND v.subject_ref=ac.id::text AND v.revoked_at IS NULL AND v.expires_at>clock_timestamp()+interval '60 seconds'
+ AND t.released_at IS NULL AND t.media_version::text=s.asset_version AND t.object_version=s.immutable_object_version AND t.checksum_sha256=s.media_sha256 AND t.byte_size=s.media_bytes AND t.content_type='video/mp4'
+ AND t.derived_approval_id=s.execution_approval_id AND t.derived_approval_id=ir.derived_approval_id AND t.technical_receipt_id=ir.technical_receipt_id AND t.technical_digest=ir.technical_digest AND t.snapshot_digest=s.snapshot_digest
+ AND x.actor_user_id=a AND x.actor_kind='user' AND x.action='publishing.post.confirmed' AND x.target_type='publication_job' AND x.target_id=jid::text AND x.metadata=jsonb_build_object('revision',rev)
+ )) IS TRUE
+$$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_post_v3_assert_bound(w uuid,op uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+ SELECT EXISTS(
+ SELECT 1 FROM publishing_pilot_post_operations o
+ JOIN publishing_jobs j ON j.workspace_id=o.workspace_id AND j.id=o.job_id AND j.placement_id=o.placement_id
+ JOIN publishing_placement_snapshots s ON s.workspace_id=o.workspace_id AND s.placement_id=o.placement_id AND s.revision=o.placement_revision AND s.snapshot_digest=o.snapshot_digest
+ JOIN publishing_reviews v ON v.workspace_id=s.workspace_id AND v.placement_id=s.placement_id AND v.revision=s.revision AND v.approved_digest=s.snapshot_digest
+ JOIN publishing_instagram_review_receipts ir ON ir.workspace_id=s.workspace_id AND ir.id=s.instagram_review_id
+ JOIN publishing_instagram_review_requests iq ON iq.workspace_id=ir.workspace_id AND iq.id=ir.request_id
+ JOIN billing_pilot_reservations r ON r.workspace_id=o.workspace_id AND r.id=o.reservation_id AND r.grant_id=o.grant_id AND r.producer='publishing'
+ JOIN billing_pilot_reservation_lines l ON l.workspace_id=o.workspace_id AND l.reservation_id=r.id AND l.meter='publishing.posts' AND l.requested=1
+ JOIN billing_pilot_grants g ON g.workspace_id=o.workspace_id AND g.id=o.grant_id
+ JOIN identity_audit_events a ON a.workspace_id=o.workspace_id AND a.id=o.audit_id
+ WHERE o.workspace_id=w AND o.id=op AND o.protocol='pilot_publishing_post_v3' AND o.provider='instagram'
+ AND v.reviewer_id=o.initiator_user_id AND j.initiator_user_id=o.initiator_user_id AND j.placement_revision=o.placement_revision AND j.snapshot_digest=o.snapshot_digest
+ AND r.operation_id=o.id AND r.job_or_resource_id=o.job_id::text AND r.idempotency_key=o.job_id::text AND r.intent_hash=o.intent_hash AND r.policy_hash=o.policy_hash AND g.policy_hash=o.policy_hash
+ AND r.intent_json=jsonb_build_object('protocol','pilot_publishing_post_v3','workspaceId',w::text,'actorId',o.initiator_user_id::text,'operationId',op::text,'jobId',o.job_id::text,'placementId',o.placement_id::text,'revision',o.placement_revision,'snapshotDigest',o.snapshot_digest,'auditId',o.audit_id::text)
+ AND a.actor_user_id=o.initiator_user_id AND a.actor_kind='user' AND a.action='publishing.post.confirmed' AND a.target_type='publication_job' AND a.target_id=o.job_id::text AND a.metadata=jsonb_build_object('revision',o.placement_revision)
+ AND ir.id=o.instagram_review_id AND ir.account_id=o.account_id AND ir.account_revision=o.account_revision AND ir.credential_id=o.credential_id AND ir.professional_subject=o.provider_subject AND ir.actor_user_id=o.initiator_user_id
+ AND ir.result_hash=publishing_instagram_review_receipt_hash(ir) AND ir.result_hash=publishing_instagram_snapshot_context(s.provider_options)->>'reviewReceiptDigest'
+ AND iq.request_hash=publishing_instagram_review_request_hash(iq) AND iq.execution_state='complete' AND iq.material_canonical::jsonb=publishing_instagram_snapshot_material(s)
+ AND s.account_id=o.account_id AND s.mode='instagram_reels' AND s.audience='public'
+ )
+$$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_post_v3_current_network_authority(o publishing_pilot_post_operations,p publishing_pilot_post_phases,content_write boolean) RETURNS boolean LANGUAGE sql STABLE AS $$
+ SELECT EXISTS(
+ SELECT 1 FROM publishing_accounts a
+ JOIN publishing_credential_vault v ON v.workspace_id=a.workspace_id AND v.id=o.credential_id
+ JOIN publishing_placement_snapshots s ON s.workspace_id=a.workspace_id AND s.placement_id=o.placement_id AND s.revision=o.placement_revision
+ WHERE a.workspace_id=o.workspace_id AND a.id=o.account_id AND a.provider='instagram' AND a.status='connected' AND a.provider_subject=o.provider_subject AND a.credential_id=o.credential_id
+ AND a.revision=p.observed_account_revision
+ -- The current opaque source version is produced by the private current-source
+ -- inspector and hash-bound to this phase. Original Planning source_version is
+ -- intentionally NOT used as the current read-only version after refresh.
+ AND v.provider='instagram' AND v.purpose='publishing' AND v.subject_ref=a.id::text AND v.revoked_at IS NULL AND v.expires_at>clock_timestamp()+interval '60 seconds' AND v.revision=p.observed_credential_revision AND encode(digest(v.sealed_payload,'sha256'),'hex')=p.observed_credential_fingerprint
+ AND a.granted_scopes @> ARRAY['instagram_basic','instagram_content_publish','pages_show_list','pages_read_engagement']::text[] AND a.granted_scopes && ARRAY['ads_read','ads_management']::text[]
+ AND (NOT content_write OR (a.mode_capabilities->>'instagram_reels'='true' AND o.observer_user_id IS NULL AND p.actor_user_id=o.initiator_user_id AND p.observed_account_source_version=s.account_source_version AND EXISTS(
+ SELECT 1 FROM publishing_placements pl JOIN publishing_jobs j ON j.workspace_id=pl.workspace_id AND j.id=o.job_id
+ JOIN billing_pilot_grants g ON g.workspace_id=pl.workspace_id AND g.id=o.grant_id
+ JOIN planning_campaigns c ON c.workspace_id=pl.workspace_id AND c.id=s.campaign_id AND c.version=s.campaign_version AND c.review_brief_id=s.campaign_brief_id AND c.state='approved' AND c.archived_at IS NULL
+ JOIN planning_campaign_accounts ca ON ca.workspace_id=c.workspace_id AND ca.campaign_id=c.id AND ca.account_id=a.id AND ca.kind='organic' AND ca.source_version=s.account_source_version
+ JOIN creative_instagram_copy_retentions t ON t.workspace_id=s.workspace_id AND t.placement_id=s.placement_id AND t.placement_revision=s.revision AND t.media_id=s.media_id
+ WHERE pl.workspace_id=o.workspace_id AND pl.id=o.placement_id AND pl.current_revision=o.placement_revision AND pl.approved_digest=o.snapshot_digest AND pl.state IN ('scheduled','dispatching','processing','outcome_unknown') AND NOT pl.automation_requested AND s.scheduled_at<=clock_timestamp() AND j.execution_deadline>clock_timestamp()
+ AND g.state='active' AND g.policy_hash=o.policy_hash AND t.released_at IS NULL AND t.snapshot_digest=s.snapshot_digest AND t.derived_approval_id=s.execution_approval_id AND t.media_version::text=s.asset_version AND t.object_version=s.immutable_object_version AND t.checksum_sha256=s.media_sha256 AND t.byte_size=s.media_bytes AND t.content_type='video/mp4'
+ )))
+ )
+$$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_post_v3_check_phase(n publishing_pilot_post_phases) RETURNS publishing_pilot_post_phases LANGUAGE plpgsql AS $$
+DECLARE o publishing_pilot_post_operations;j publishing_jobs;previous publishing_pilot_post_outcomes;last_ordinal integer;first_content timestamptz;now_after_lock timestamptz;source publishing_pilot_post_phases;e publishing_evidence_inbox;
+BEGIN
+ SELECT * INTO STRICT o FROM publishing_pilot_post_operations WHERE workspace_id=n.workspace_id AND id=n.operation_id FOR UPDATE;
+ SELECT * INTO STRICT j FROM publishing_jobs WHERE workspace_id=o.workspace_id AND id=o.job_id FOR UPDATE;
+ now_after_lock:=clock_timestamp();
+ SELECT coalesce(max(ordinal),0) INTO last_ordinal FROM publishing_pilot_post_phases WHERE workspace_id=o.workspace_id AND operation_id=o.id;
+ IF (n.protocol=o.protocol AND o.protocol='pilot_publishing_post_v3' AND publishing_post_v3_assert_bound(o.workspace_id,o.id) AND o.final_outcome_id IS NULL AND n.ordinal=last_ordinal+1 AND n.operation_version=o.version+1 AND j.status='leased' AND j.fence=n.job_fence AND j.lease_until>now_after_lock AND j.effect_started_at IS NOT NULL AND n.start_offset=0 AND n.created_at BETWEEN now_after_lock-interval '25 seconds' AND now_after_lock+interval '1 second') IS NOT TRUE THEN RAISE EXCEPTION 'Unfenced original Instagram phase' USING ERRCODE='23514'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM identity_memberships m JOIN identity_workspaces w ON w.id=m.workspace_id WHERE m.workspace_id=o.workspace_id AND m.user_id=n.actor_user_id AND (n.actor_user_id=o.initiator_user_id OR (n.kind IN ('probe','verify','recover') AND n.actor_user_id=o.observer_user_id AND w.owner_user_id=n.actor_user_id))) THEN RAISE EXCEPTION 'Current original Instagram phase actor unavailable' USING ERRCODE='23514'; END IF;
+ IF n.kind<>'recover' AND NOT publishing_post_v3_current_network_authority(o,n,n.kind IN ('preflight','initialize','publish')) THEN RAISE EXCEPTION 'Current original Instagram network authority unavailable' USING ERRCODE='23514'; END IF;
+ IF n.kind IN ('preflight','initialize','publish') AND (publishing_post_has_cardinality_anomaly(o.workspace_id) OR publishing_post_v3_has_workspace_locator_anomaly(o.workspace_id)) THEN RAISE EXCEPTION 'Known original locator anomaly blocks new content' USING ERRCODE='23514'; END IF;
+ SELECT min(created_at) INTO first_content FROM publishing_pilot_post_phases WHERE workspace_id=o.workspace_id AND operation_id=o.id AND kind='initialize';
+ IF n.kind='preflight' THEN
+  IF (SELECT count(*) FROM publishing_pilot_post_phases WHERE workspace_id=o.workspace_id AND operation_id=o.id AND kind='preflight' AND instagram_intent_stage=n.instagram_intent_stage)>=3 THEN RAISE EXCEPTION 'Original Instagram preflight bound exhausted' USING ERRCODE='23514'; END IF;
+  IF (n.instagram_intent_stage='before_initialize' AND (first_content IS NOT NULL OR o.provider_operation_id IS NOT NULL OR o.remote_id IS NOT NULL)) OR (n.instagram_intent_stage='before_publish' AND (o.provider_operation_id IS NULL OR o.remote_id IS NOT NULL OR EXISTS(SELECT 1 FROM publishing_pilot_post_phases p LEFT JOIN publishing_pilot_post_outcomes r ON r.workspace_id=p.workspace_id AND r.phase_id=p.id WHERE p.workspace_id=o.workspace_id AND p.operation_id=o.id AND p.kind='publish' AND (r.id IS NULL OR r.kind<>'nonsubmitted')))) THEN RAISE EXCEPTION 'Original Instagram preflight stage changed' USING ERRCODE='23514'; END IF;
+ ELSIF n.kind='initialize' THEN
+  IF first_content IS NOT NULL OR o.provider_operation_id IS NOT NULL OR o.remote_id IS NOT NULL OR o.instagram_container_outcome_id IS NOT NULL OR o.instagram_media_outcome_id IS NOT NULL THEN RAISE EXCEPTION 'Never replay original Instagram initialize' USING ERRCODE='23514'; END IF;
+ ELSIF n.kind='probe' THEN
+  IF o.provider_operation_id IS NULL OR o.remote_id IS NOT NULL OR first_content IS NULL OR now_after_lock>=first_content+interval '5 minutes' OR (SELECT count(*) FROM publishing_pilot_post_phases WHERE workspace_id=o.workspace_id AND operation_id=o.id AND kind='probe')>=5 OR EXISTS(SELECT 1 FROM publishing_pilot_post_phases WHERE workspace_id=o.workspace_id AND operation_id=o.id AND kind='probe' AND created_at>now_after_lock-interval '60 seconds') THEN RAISE EXCEPTION 'Bounded original Instagram container lookup unavailable' USING ERRCODE='23514'; END IF;
+ ELSIF n.kind='publish' THEN
+  IF o.provider_operation_id IS NULL OR o.remote_id IS NOT NULL OR (SELECT count(*) FROM publishing_pilot_post_phases WHERE workspace_id=o.workspace_id AND operation_id=o.id AND kind='publish')>=3 OR EXISTS(SELECT 1 FROM publishing_pilot_post_phases p LEFT JOIN publishing_pilot_post_outcomes r ON r.workspace_id=p.workspace_id AND r.phase_id=p.id WHERE p.workspace_id=o.workspace_id AND p.operation_id=o.id AND p.kind='publish' AND (r.id IS NULL OR r.kind<>'nonsubmitted')) OR NOT EXISTS(SELECT 1 FROM publishing_pilot_post_phases p JOIN publishing_pilot_post_outcomes r ON r.workspace_id=p.workspace_id AND r.phase_id=p.id AND r.result_hash=publishing_post_outcome_hash(r) WHERE p.workspace_id=o.workspace_id AND p.operation_id=o.id AND p.kind='probe' AND r.kind='container_status' AND r.provider_receipt->>'containerId'=o.provider_operation_id AND r.provider_receipt->>'status'='FINISHED' AND r.created_at>now_after_lock-interval '60 seconds') THEN RAISE EXCEPTION 'Publish needs exact original FINISHED and no possible prior publish' USING ERRCODE='23514'; END IF;
+ ELSIF n.kind='verify' THEN
+  IF o.provider_operation_id IS NULL OR o.remote_id IS NULL OR o.instagram_container_outcome_id IS NULL OR o.instagram_media_outcome_id IS NULL THEN RAISE EXCEPTION 'Verify needs both original accepted locators' USING ERRCODE='23514'; END IF;
+ ELSIF n.kind='recover' THEN
+  SELECT * INTO e FROM publishing_evidence_inbox WHERE workspace_id=o.workspace_id AND job_id=o.job_id AND id=n.recovery_evidence_id;
+  SELECT * INTO source FROM publishing_pilot_post_phases WHERE workspace_id=o.workspace_id AND operation_id=o.id AND id::text=e.redacted_evidence->>'phaseId';
+  IF e.id IS NULL OR source.id IS NULL OR source.protocol<>o.protocol OR e.fence<>source.job_fence OR e.fence>=n.job_fence OR e.redacted_evidence->>'protocol'<>'pilot_publication_late_v3' OR e.redacted_evidence->>'operationId'<>o.id::text OR e.redacted_evidence->>'sourceKind'<>source.kind OR e.redacted_evidence->>'sourceRequestDigest'<>source.request_digest OR e.evidence_digest<>encode(digest(convert_to(e.redacted_evidence::text,'UTF8'),'sha256'),'hex') OR EXISTS(SELECT 1 FROM publishing_pilot_post_phases WHERE recovery_evidence_id=e.id) OR NOT ((source.kind='initialize' AND e.redacted_evidence->'outcome'->>'kind'='container' AND o.provider_operation_id IS NULL AND o.remote_id IS NULL) OR (source.kind='publish' AND e.redacted_evidence->'outcome'->>'kind'='media' AND o.remote_id IS NULL AND e.redacted_evidence->'outcome'->'providerReceipt'->>'containerId'=o.provider_operation_id) OR (source.kind='verify' AND e.redacted_evidence->'outcome'->>'kind' IN ('public','unknown'))) THEN RAISE EXCEPTION 'Exact original Instagram late source unavailable' USING ERRCODE='23514'; END IF;
+ ELSE RAISE EXCEPTION 'Unknown Instagram phase' USING ERRCODE='23514'; END IF;
+ IF n.kind IN ('initialize','publish') THEN
+  SELECT r.* INTO previous FROM publishing_pilot_post_outcomes r JOIN publishing_pilot_post_phases p ON p.workspace_id=r.workspace_id AND p.id=r.phase_id WHERE p.workspace_id=o.workspace_id AND p.operation_id=o.id AND p.id=o.current_phase_id AND p.kind='preflight' AND p.instagram_intent_stage=(CASE WHEN n.kind='initialize' THEN 'before_initialize' ELSE 'before_publish' END) AND r.kind='prerequisites' AND r.result_hash=publishing_post_outcome_hash(r) AND p.observed_account_revision=n.observed_account_revision AND p.observed_account_source_version=n.observed_account_source_version AND p.observed_credential_revision=n.observed_credential_revision AND p.observed_credential_fingerprint=n.observed_credential_fingerprint;
+  IF previous.id IS NULL OR previous.created_at<=now_after_lock-interval '60 seconds' OR (previous.provider_receipt->>'observedAt')::timestamptz<=now_after_lock-interval '60 seconds' OR previous.provider_receipt->>'credentialFingerprint' IS DISTINCT FROM n.observed_credential_fingerprint THEN RAISE EXCEPTION 'Content needs fresh exact original Instagram prerequisites' USING ERRCODE='23514'; END IF;
+ END IF;
+ -- Read-only status attempts keep canonical job/manual-recheck controls. The
+ -- lifetime window is anchored to first original dispatch, never renewed birth.
+ IF n.kind IN ('probe','verify') AND ((SELECT count(*) FROM publishing_pilot_post_phases WHERE workspace_id=o.workspace_id AND operation_id=o.id AND kind IN ('probe','verify'))>=12 OR now_after_lock>coalesce((SELECT min(created_at) FROM publishing_pilot_post_phases WHERE workspace_id=o.workspace_id AND operation_id=o.id),n.created_at)+interval '24 hours') THEN RAISE EXCEPTION 'Original Instagram lookup window exhausted' USING ERRCODE='23514'; END IF;
+ n.request_digest:=publishing_post_v3_phase_request_digest(n);RETURN n;
+END $$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_post_v3_phase_commit_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF NEW.protocol<>'pilot_publishing_post_v3' THEN RETURN NULL; END IF;
+ IF NOT EXISTS(SELECT 1 FROM publishing_pilot_post_operations o WHERE o.workspace_id=NEW.workspace_id AND o.id=NEW.operation_id AND o.protocol=NEW.protocol AND o.current_phase_id=NEW.id AND o.version=NEW.operation_version AND o.state='dispatched') OR NEW.request_digest IS DISTINCT FROM publishing_post_v3_phase_request_digest(NEW) THEN RAISE EXCEPTION 'Original Instagram phase cannot commit without durable dispatch' USING ERRCODE='23514'; END IF;
+ IF NEW.kind IN ('preflight','verify') AND NOT EXISTS(SELECT 1 FROM publishing_instagram_hashtag_attempts a WHERE a.workspace_id=NEW.workspace_id AND a.operation_id=NEW.operation_id AND a.phase_id=NEW.id AND a.origin_kind='phase' AND a.job_fence=NEW.job_fence AND a.request_digest=NEW.request_digest AND a.created_transaction_id=txid_current() AND a.intent_hash=publishing_instagram_hashtag_attempt_hash(a)) THEN RAISE EXCEPTION 'Original Instagram GET cannot commit without durable global tag intent' USING ERRCODE='23514'; END IF;
+ RETURN NULL;
+END $$;
+--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER publishing_post_v3_phase_commit_guard AFTER INSERT ON publishing_pilot_post_phases DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION publishing_post_v3_phase_commit_guard();
+--> statement-breakpoint
+CREATE FUNCTION publishing_post_v3_check_outcome(n publishing_pilot_post_outcomes) RETURNS publishing_pilot_post_outcomes LANGUAGE plpgsql AS $$
+DECLARE o publishing_pilot_post_operations;j publishing_jobs;p publishing_pilot_post_phases;source publishing_pilot_post_phases;known jsonb;receipt publishing_instagram_public_receipts;actual_now timestamptz;
+BEGIN
+ SELECT * INTO STRICT o FROM publishing_pilot_post_operations WHERE workspace_id=n.workspace_id AND id=n.operation_id FOR UPDATE;
+ SELECT * INTO STRICT j FROM publishing_jobs WHERE workspace_id=o.workspace_id AND id=o.job_id FOR UPDATE;
+ actual_now:=clock_timestamp();
+ IF (n.protocol=o.protocol AND o.protocol='pilot_publishing_post_v3' AND o.final_outcome_id IS NULL AND n.producer_version=o.version+1 AND publishing_post_v3_assert_bound(o.workspace_id,o.id)) IS NOT TRUE THEN RAISE EXCEPTION 'Original Instagram outcome binding/version differs' USING ERRCODE='23514'; END IF;
+ IF n.kind IN ('cancelled','unsent') THEN
+  IF (o.provider_operation_id IS NULL AND o.remote_id IS NULL AND o.instagram_container_outcome_id IS NULL AND o.instagram_media_outcome_id IS NULL AND NOT EXISTS(SELECT 1 FROM publishing_pilot_post_phases WHERE workspace_id=o.workspace_id AND operation_id=o.id AND kind IN ('initialize','publish')) AND n.phase_id IS NULL AND n.job_fence=j.fence AND j.status='complete' AND j.lease_until IS NULL AND ((n.kind='cancelled' AND n.reason='cancelled_before_content' AND j.reason IN ('cancelled_by_member','rescheduled_before_content') AND EXISTS(SELECT 1 FROM identity_memberships WHERE workspace_id=o.workspace_id AND user_id=n.actor_user_id)) OR (n.kind='unsent' AND n.actor_user_id IS NULL AND j.reason=n.reason AND ((n.reason='authority_revoked' AND NOT EXISTS(SELECT 1 FROM identity_memberships WHERE workspace_id=o.workspace_id AND user_id=o.initiator_user_id)) OR (n.reason='grant_revoked' AND EXISTS(SELECT 1 FROM billing_pilot_grants WHERE workspace_id=o.workspace_id AND id=o.grant_id AND state='revoked')) OR (n.reason='schedule_overdue' AND j.execution_deadline<=actual_now))))) IS NOT TRUE THEN RAISE EXCEPTION 'Instagram cleanup cannot clear possible original content' USING ERRCODE='23514'; END IF;
+ ELSE
+  SELECT * INTO STRICT p FROM publishing_pilot_post_phases WHERE workspace_id=n.workspace_id AND operation_id=o.id AND id=n.phase_id;
+  IF (o.current_phase_id=n.phase_id AND o.state='dispatched' AND p.protocol=o.protocol AND p.operation_version=o.version AND p.job_fence=n.job_fence AND j.fence=n.job_fence AND j.status='leased' AND j.lease_until>actual_now AND n.actor_user_id IS NULL AND ((p.kind='preflight' AND n.kind IN ('prerequisites','unknown','nonsubmitted')) OR (p.kind='initialize' AND n.kind IN ('container','unknown','nonsubmitted')) OR (p.kind='probe' AND n.kind IN ('container_status','unknown','nonsubmitted')) OR (p.kind='publish' AND n.kind IN ('media','unknown','nonsubmitted')) OR (p.kind='verify' AND n.kind IN ('public','unknown','nonsubmitted')) OR (p.kind='recover' AND (n.kind IN ('container','media','public') OR (n.kind='unknown' AND n.reason='original_locator_conflict'))))) IS NOT TRUE THEN RAISE EXCEPTION 'Instagram exact phase/outcome matrix differs' USING ERRCODE='23514'; END IF;
+  source:=p;
+  IF p.kind='recover' THEN
+   SELECT e.redacted_evidence->'outcome' INTO known FROM publishing_evidence_inbox e WHERE e.workspace_id=o.workspace_id AND e.id=p.recovery_evidence_id;
+   SELECT q.* INTO STRICT source FROM publishing_pilot_post_phases q JOIN publishing_evidence_inbox e ON e.workspace_id=q.workspace_id AND q.id::text=e.redacted_evidence->>'phaseId' AND q.operation_id=o.id WHERE e.id=p.recovery_evidence_id AND e.workspace_id=o.workspace_id;
+   IF known->>'kind' IS DISTINCT FROM n.kind OR known->>'reason' IS DISTINCT FROM n.reason OR known->'providerReceipt' IS DISTINCT FROM n.provider_receipt OR known->>'remoteId' IS DISTINCT FROM n.remote_id OR known->>'evidenceHash' IS DISTINCT FROM n.evidence_hash OR known->>'publicReceiptId' IS DISTINCT FROM n.instagram_public_receipt_id::text THEN RAISE EXCEPTION 'Immutable late Instagram outcome changed' USING ERRCODE='23514'; END IF;
+  END IF;
+  IF n.kind='prerequisites' THEN
+   IF (n.provider_receipt->>'stage'=p.instagram_intent_stage AND n.provider_receipt->>'credentialFingerprint'=p.observed_credential_fingerprint AND (n.provider_receipt->>'observedAt')::timestamptz BETWEEN p.created_at AND least(actual_now,p.created_at+interval '25 seconds')) IS NOT TRUE THEN RAISE EXCEPTION 'Original Instagram preflight receipt differs' USING ERRCODE='23514'; END IF;
+  ELSIF n.kind='container' THEN
+   IF source.kind<>'initialize' OR o.provider_operation_id IS NOT NULL OR o.remote_id IS NOT NULL OR o.instagram_container_outcome_id IS NOT NULL THEN RAISE EXCEPTION 'Original Instagram container locator already fixed' USING ERRCODE='23514'; END IF;
+  ELSIF n.kind='container_status' THEN
+   IF source.kind<>'probe' OR n.provider_receipt->>'containerId' IS DISTINCT FROM o.provider_operation_id THEN RAISE EXCEPTION 'Original Instagram container status differs' USING ERRCODE='23514'; END IF;
+  ELSIF n.kind='media' THEN
+   IF source.kind<>'publish' OR o.remote_id IS NOT NULL OR o.instagram_media_outcome_id IS NOT NULL OR n.provider_receipt->>'containerId' IS DISTINCT FROM o.provider_operation_id OR n.remote_id IS DISTINCT FROM n.provider_receipt->>'mediaId' THEN RAISE EXCEPTION 'Original Instagram accepted media differs' USING ERRCODE='23514'; END IF;
+  ELSIF n.kind='public' THEN
+   SELECT * INTO receipt FROM publishing_instagram_public_receipts WHERE workspace_id=o.workspace_id AND id=n.instagram_public_receipt_id;
+   IF receipt.id IS NULL OR source.kind<>'verify' OR receipt.operation_id IS DISTINCT FROM o.id OR receipt.phase_id IS DISTINCT FROM source.id OR receipt.job_fence IS DISTINCT FROM source.job_fence OR receipt.request_digest IS DISTINCT FROM source.request_digest OR receipt.original_container_id IS DISTINCT FROM o.provider_operation_id OR receipt.original_media_id IS DISTINCT FROM o.remote_id OR receipt.original_owner_id IS DISTINCT FROM o.provider_subject OR n.remote_id IS DISTINCT FROM o.remote_id OR receipt.result_hash IS DISTINCT FROM n.evidence_hash OR receipt.result_hash IS DISTINCT FROM publishing_instagram_public_receipt_hash(receipt) OR publishing_post_v3_has_operation_locator_anomaly(o.workspace_id,o.id) THEN RAISE EXCEPTION 'Original positive TopMedia receipt is not exact' USING ERRCODE='23514'; END IF;
+  ELSIF n.kind='unknown' AND n.reason='original_locator_conflict' THEN
+   IF source.kind<>'verify' OR (NOT publishing_post_v3_has_operation_locator_anomaly(o.workspace_id,o.id) AND jsonb_array_length(n.provider_receipt->'containerIds')<=1 AND jsonb_array_length(n.provider_receipt->'mediaIds')<=1) THEN RAISE EXCEPTION 'Original locator conflict cannot discard known IDs' USING ERRCODE='23514'; END IF;
+  ELSIF n.kind='nonsubmitted' AND source.kind='initialize' THEN
+   IF o.provider_operation_id IS NOT NULL OR o.remote_id IS NOT NULL OR (SELECT count(*) FROM publishing_pilot_post_phases WHERE workspace_id=o.workspace_id AND operation_id=o.id AND kind='initialize')<>1 OR EXISTS(SELECT 1 FROM publishing_pilot_post_phases WHERE workspace_id=o.workspace_id AND operation_id=o.id AND kind='publish') THEN RAISE EXCEPTION 'No-start initialize cannot clear another possible original send' USING ERRCODE='23514'; END IF;
+  END IF;
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM identity_audit_events a WHERE a.workspace_id=n.workspace_id AND a.id=n.audit_id AND a.action='publishing.post.observed' AND a.target_type='publication_outcome' AND a.target_id=n.id::text AND a.metadata=jsonb_build_object('kind',n.kind) AND a.actor_user_id IS NOT DISTINCT FROM n.actor_user_id AND a.actor_kind=(CASE WHEN n.actor_user_id IS NULL THEN 'system' ELSE 'user' END)) THEN RAISE EXCEPTION 'Actual Instagram outcome audit missing' USING ERRCODE='23514'; END IF;
+ n.result_hash:=publishing_post_outcome_hash(n);RETURN n;
+END $$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_post_v3_check_operation(n publishing_pilot_post_operations,old_row publishing_pilot_post_operations,action text) RETURNS publishing_pilot_post_operations LANGUAGE plpgsql AS $$
+DECLARE r publishing_pilot_post_outcomes;p publishing_pilot_post_phases;terminal boolean;expected_state text;
+BEGIN
+ IF action='DELETE' THEN RAISE EXCEPTION 'Permanent original Instagram operation' USING ERRCODE='23514'; END IF;
+ IF action='INSERT' THEN
+  IF (n.protocol='pilot_publishing_post_v3' AND n.provider='instagram' AND n.version=1 AND n.state='ready' AND n.current_phase_id IS NULL AND n.final_outcome_id IS NULL AND n.remote_id IS NULL AND n.provider_operation_id IS NULL AND n.sealed_session IS NULL AND n.session_key_id IS NULL AND n.next_offset=0 AND n.observer_user_id IS NULL AND n.creator_receipt_id IS NULL AND n.instagram_container_outcome_id IS NULL AND n.instagram_media_outcome_id IS NULL AND n.creation_transaction_id=txid_current() AND publishing_post_v3_assert_admission(n.workspace_id,n.initiator_user_id,n.job_id,n.placement_id,n.placement_revision,n.snapshot_digest,n.audit_id) AND EXISTS(SELECT 1 FROM publishing_accounts a JOIN publishing_placement_snapshots s ON s.workspace_id=a.workspace_id AND s.placement_id=n.placement_id AND s.revision=n.placement_revision WHERE a.workspace_id=n.workspace_id AND a.id=n.account_id AND a.provider='instagram' AND a.revision=n.account_revision AND a.provider_subject=n.provider_subject AND a.credential_id=n.credential_id AND s.instagram_review_id=n.instagram_review_id)) IS NOT TRUE THEN RAISE EXCEPTION 'Invalid original Instagram admission' USING ERRCODE='23514'; END IF;
+  RETURN n;
+ END IF;
+ IF (to_jsonb(n)-ARRAY['version','state','current_phase_id','final_outcome_id','remote_id','observer_user_id','provider_operation_id','instagram_container_outcome_id','instagram_media_outcome_id','updated_at']) IS DISTINCT FROM (to_jsonb(old_row)-ARRAY['version','state','current_phase_id','final_outcome_id','remote_id','observer_user_id','provider_operation_id','instagram_container_outcome_id','instagram_media_outcome_id','updated_at']) OR old_row.final_outcome_id IS NOT NULL OR n.version<>old_row.version+1 THEN RAISE EXCEPTION 'Immutable original Instagram binding/version' USING ERRCODE='23514'; END IF;
+ IF n.observer_user_id IS DISTINCT FROM old_row.observer_user_id THEN
+  IF n.observer_user_id IS NULL OR (to_jsonb(n)-ARRAY['version','observer_user_id','updated_at']) IS DISTINCT FROM (to_jsonb(old_row)-ARRAY['version','observer_user_id','updated_at']) OR NOT EXISTS(SELECT 1 FROM identity_workspaces w JOIN identity_memberships m ON m.workspace_id=w.id AND m.user_id=w.owner_user_id JOIN identity_audit_events a ON a.workspace_id=w.id AND a.actor_user_id=w.owner_user_id AND a.action='publishing.post.adopted' AND a.target_type='publication_operation' AND a.target_id=n.id::text AND a.metadata='{}'::jsonb WHERE w.id=n.workspace_id AND w.owner_user_id=n.observer_user_id) THEN RAISE EXCEPTION 'Invalid observe-only original Instagram adoption' USING ERRCODE='23514'; END IF;
+  RETURN n;
+ END IF;
+ IF n.current_phase_id IS DISTINCT FROM old_row.current_phase_id THEN
+  SELECT * INTO STRICT p FROM publishing_pilot_post_phases WHERE workspace_id=n.workspace_id AND operation_id=n.id AND id=n.current_phase_id;
+  IF p.protocol<>n.protocol OR p.operation_version<>n.version OR n.state<>'dispatched' OR n.final_outcome_id IS NOT NULL OR (to_jsonb(n)-ARRAY['version','state','current_phase_id','updated_at']) IS DISTINCT FROM (to_jsonb(old_row)-ARRAY['version','state','current_phase_id','updated_at']) THEN RAISE EXCEPTION 'Invalid durable Instagram dispatch transition' USING ERRCODE='23514'; END IF;
+  RETURN n;
+ END IF;
+ SELECT * INTO STRICT r FROM publishing_pilot_post_outcomes WHERE workspace_id=n.workspace_id AND operation_id=n.id AND producer_version=n.version;
+ IF r.protocol<>n.protocol OR (r.kind NOT IN ('cancelled','unsent') AND r.phase_id IS DISTINCT FROM old_row.current_phase_id) OR r.result_hash IS DISTINCT FROM publishing_post_outcome_hash(r) THEN RAISE EXCEPTION 'Original Instagram outcome phase changed' USING ERRCODE='23514'; END IF;
+ terminal:=r.kind IN ('public','cancelled','unsent') OR (r.kind='nonsubmitted' AND EXISTS(SELECT 1 FROM publishing_pilot_post_phases WHERE workspace_id=n.workspace_id AND id=r.phase_id AND kind='initialize'));
+ expected_state:=CASE WHEN r.kind='public' THEN 'published' WHEN r.kind='cancelled' THEN 'cancelled' WHEN terminal THEN 'failed' WHEN r.kind IN ('prerequisites','container','container_status','media') THEN 'ready' ELSE 'unknown' END;
+ IF n.state<>expected_state OR n.final_outcome_id IS DISTINCT FROM (CASE WHEN terminal THEN r.id ELSE NULL END) OR n.remote_id IS DISTINCT FROM (CASE WHEN r.kind='media' THEN r.remote_id ELSE old_row.remote_id END) OR n.provider_operation_id IS DISTINCT FROM (CASE WHEN r.kind='container' THEN r.provider_receipt->>'containerId' ELSE old_row.provider_operation_id END) OR n.instagram_container_outcome_id IS DISTINCT FROM (CASE WHEN r.kind='container' THEN r.id ELSE old_row.instagram_container_outcome_id END) OR n.instagram_media_outcome_id IS DISTINCT FROM (CASE WHEN r.kind='media' THEN r.id ELSE old_row.instagram_media_outcome_id END) THEN RAISE EXCEPTION 'Closed original Instagram outcome transition differs' USING ERRCODE='23514'; END IF;
+ RETURN n;
+END $$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_post_v3_assert_terminal(w uuid,op uuid,result uuid) RETURNS text LANGUAGE plpgsql STABLE AS $$
+DECLARE o publishing_pilot_post_operations;r publishing_pilot_post_outcomes;p publishing_pilot_post_phases;source publishing_pilot_post_phases;receipt publishing_instagram_public_receipts;
+BEGIN
+ SELECT * INTO STRICT o FROM publishing_pilot_post_operations WHERE workspace_id=w AND id=op;
+ SELECT * INTO STRICT r FROM publishing_pilot_post_outcomes WHERE workspace_id=w AND operation_id=op AND id=result;
+ IF (o.protocol='pilot_publishing_post_v3' AND r.protocol=o.protocol AND publishing_post_v3_assert_bound(w,op) AND o.final_outcome_id=result AND o.version=r.producer_version AND r.result_hash=publishing_post_outcome_hash(r)) IS NOT TRUE THEN RAISE EXCEPTION 'Original Instagram terminal proof differs' USING ERRCODE='23514'; END IF;
+ IF r.phase_id IS NOT NULL THEN
+  SELECT * INTO STRICT p FROM publishing_pilot_post_phases WHERE workspace_id=w AND operation_id=op AND id=r.phase_id;
+  IF r.job_fence<>p.job_fence OR r.producer_version<>p.operation_version+1 THEN RAISE EXCEPTION 'Original Instagram terminal source differs' USING ERRCODE='23514'; END IF;
+ END IF;
+ IF r.kind='public' AND o.state='published' AND r.remote_id=o.remote_id AND p.kind IN ('verify','recover') AND NOT publishing_post_v3_has_operation_locator_anomaly(w,op) THEN
+  source:=p;
+  IF p.kind='recover' THEN
+   SELECT q.* INTO STRICT source FROM publishing_pilot_post_phases q JOIN publishing_evidence_inbox e ON e.workspace_id=q.workspace_id AND e.id=p.recovery_evidence_id AND q.id::text=e.redacted_evidence->>'phaseId' WHERE q.workspace_id=w AND q.operation_id=op;
+  END IF;
+  SELECT * INTO receipt FROM publishing_instagram_public_receipts WHERE workspace_id=w AND id=r.instagram_public_receipt_id;
+  IF receipt.id IS NOT NULL AND source.kind='verify' AND receipt.operation_id=op AND receipt.phase_id=source.id AND receipt.job_fence=source.job_fence AND receipt.request_digest=source.request_digest AND receipt.result_hash=publishing_instagram_public_receipt_hash(receipt) AND receipt.result_hash=r.evidence_hash AND receipt.original_container_id=o.provider_operation_id AND receipt.original_media_id=o.remote_id AND receipt.original_owner_id=o.provider_subject THEN RETURN 'capture'; END IF;
+ ELSIF r.kind IN ('cancelled','unsent') AND o.state=(CASE WHEN r.kind='cancelled' THEN 'cancelled' ELSE 'failed' END) AND r.phase_id IS NULL AND o.provider_operation_id IS NULL AND o.remote_id IS NULL AND o.instagram_container_outcome_id IS NULL AND o.instagram_media_outcome_id IS NULL AND NOT EXISTS(SELECT 1 FROM publishing_pilot_post_phases WHERE workspace_id=w AND operation_id=op AND kind IN ('initialize','publish')) THEN RETURN 'release';
+ ELSIF r.kind='nonsubmitted' AND o.state='failed' AND p.kind='initialize' AND r.reason IN ('deadline_before_dispatch','local_precondition_before_dispatch') AND o.provider_operation_id IS NULL AND o.remote_id IS NULL AND o.instagram_container_outcome_id IS NULL AND o.instagram_media_outcome_id IS NULL AND (SELECT count(*) FROM publishing_pilot_post_phases WHERE workspace_id=w AND operation_id=op AND kind='initialize')=1 AND NOT EXISTS(SELECT 1 FROM publishing_pilot_post_phases WHERE workspace_id=w AND operation_id=op AND kind='publish') THEN RETURN 'release';
+ END IF;
+ RAISE EXCEPTION 'Unknown/nonpublic/possibly invoked Instagram content remains held' USING ERRCODE='23514';
+END $$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_post_v3_check_late(n publishing_evidence_inbox) RETURNS publishing_evidence_inbox LANGUAGE plpgsql AS $$
+DECLARE o publishing_pilot_post_operations;p publishing_pilot_post_phases;r jsonb;receipt publishing_instagram_public_receipts;valid boolean:=false;
+BEGIN
+ SELECT op.* INTO STRICT o FROM publishing_pilot_post_operations op WHERE op.workspace_id=n.workspace_id AND op.job_id=n.job_id AND op.id::text=n.redacted_evidence->>'operationId' AND op.protocol='pilot_publishing_post_v3';
+ SELECT * INTO STRICT p FROM publishing_pilot_post_phases WHERE workspace_id=o.workspace_id AND operation_id=o.id AND id::text=n.redacted_evidence->>'phaseId' AND job_fence=n.fence AND protocol=o.protocol;
+ r:=n.redacted_evidence->'outcome';
+ IF (publishing_instagram_exact_object(n.redacted_evidence,ARRAY['protocol','operationId','phaseId','sourceKind','sourceRequestDigest','outcome']) AND n.redacted_evidence->>'sourceKind'=p.kind AND n.redacted_evidence->>'sourceRequestDigest'=p.request_digest AND p.request_digest=publishing_post_v3_phase_request_digest(p) AND octet_length(n.redacted_evidence::text)<=12000 AND jsonb_typeof(r)='object' AND (SELECT count(*) FROM publishing_evidence_inbox WHERE workspace_id=o.workspace_id AND job_id=o.job_id AND redacted_evidence->>'protocol'='pilot_publication_late_v3')<100) IS NOT TRUE THEN RAISE EXCEPTION 'Bounded exact original Instagram late source required' USING ERRCODE='23514'; END IF;
+ IF p.kind='initialize' AND r->>'kind'='container' THEN
+  valid:=publishing_instagram_exact_object(r,ARRAY['kind','providerReceipt']) AND publishing_instagram_provider_receipt_shape('container',NULL,r->'providerReceipt');
+ ELSIF p.kind='publish' AND r->>'kind'='media' THEN
+  valid:=publishing_instagram_exact_object(r,ARRAY['kind','remoteId','providerReceipt']) AND publishing_instagram_provider_receipt_shape('media',NULL,r->'providerReceipt') AND r->'providerReceipt'->>'containerId'=o.provider_operation_id AND r->>'remoteId'=r->'providerReceipt'->>'mediaId';
+ ELSIF p.kind='verify' AND r->>'kind'='public' THEN
+  SELECT * INTO receipt FROM publishing_instagram_public_receipts WHERE workspace_id=o.workspace_id AND id::text=r->>'publicReceiptId';
+  valid:=publishing_instagram_exact_object(r,ARRAY['kind','remoteId','evidenceHash','publicReceiptId','providerReceipt']) AND publishing_instagram_provider_receipt_shape('public',NULL,r->'providerReceipt') AND receipt.id IS NOT NULL AND receipt.id::text=r->'providerReceipt'->>'receiptId' AND receipt.operation_id=o.id AND receipt.phase_id=p.id AND receipt.job_fence=p.job_fence AND receipt.request_digest=p.request_digest AND receipt.original_container_id=o.provider_operation_id AND receipt.original_media_id=o.remote_id AND receipt.original_owner_id=o.provider_subject AND r->>'remoteId'=o.remote_id AND receipt.result_hash=r->>'evidenceHash' AND receipt.result_hash=publishing_instagram_public_receipt_hash(receipt);
+ ELSIF p.kind='verify' AND r->>'kind'='unknown' AND r->>'reason'='original_locator_conflict' THEN
+  valid:=publishing_instagram_exact_object(r,ARRAY['kind','reason','providerReceipt']) AND publishing_instagram_provider_receipt_shape('unknown','original_locator_conflict',r->'providerReceipt') AND (o.provider_operation_id IS NULL OR (r->'providerReceipt'->'containerIds') ? o.provider_operation_id) AND (o.remote_id IS NULL OR (r->'providerReceipt'->'mediaIds') ? o.remote_id);
+ END IF;
+ IF valid IS NOT TRUE THEN RAISE EXCEPTION 'Late receipt is not an exact original Instagram known fact' USING ERRCODE='23514'; END IF;
+ n.evidence_digest:=encode(digest(convert_to(n.redacted_evidence::text,'UTF8'),'sha256'),'hex');RETURN n;
+END $$;

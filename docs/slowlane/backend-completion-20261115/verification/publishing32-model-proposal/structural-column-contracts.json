@@ -1,0 +1,229 @@
+{
+  "scope": "Formatted full-module structural and native-ledger contract verification; no new DB or main model mutation",
+  "mainSha256": "db5849d18fa58c74ef03eeb4c4c7572dab5b3359402b1c6e7eb75b6320fe43c3",
+  "rawProposalSha256": "47b7a23a8e08adbc2917f9595518dce67ee3838b6b95c3317873f7986fe71028",
+  "formattedProposalSha256": "81d7ff27871a2eed3fd02d9f7703fc41811ffb01f5eb5b971f8716ba3d64cd41",
+  "oldTables": 27,
+  "proposedTables": 28,
+  "unchangedExistingTableDeclarations": 24,
+  "preservedExistingColumnPropertiesInTargetTables": 58,
+  "verifiedNewColumnContracts": 25,
+  "verifiedTargetCheckExpressions": 11,
+  "verifiedCallbackObjectNames": 49,
+  "counts": {
+    "nativeBeforeTables": 220,
+    "nativeAfterTables": 221,
+    "newTables": 1,
+    "newColumns": 17,
+    "addedColumns": 8,
+    "targetTables": 4,
+    "constraints": 47,
+    "standaloneIndexes": 2,
+    "changedConstraints": 12,
+    "changedIndexes": 2,
+    "preservedTables": 24,
+    "preservedColumns": 58
+  },
+  "columns": [
+    {
+      "table": "publishing_tiktok_creator_reviews",
+      "column": "id",
+      "property": "id",
+      "type": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "publishing_tiktok_creator_reviews",
+      "column": "workspace_id",
+      "property": "workspaceId",
+      "type": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "publishing_tiktok_creator_reviews",
+      "column": "actor_user_id",
+      "property": "actorUserId",
+      "type": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "publishing_tiktok_creator_reviews",
+      "column": "account_id",
+      "property": "accountId",
+      "type": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "publishing_tiktok_creator_reviews",
+      "column": "account_revision",
+      "property": "accountRevision",
+      "type": "bigint",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "publishing_tiktok_creator_reviews",
+      "column": "credential_id",
+      "property": "credentialId",
+      "type": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "publishing_tiktok_creator_reviews",
+      "column": "credential_revision",
+      "property": "credentialRevision",
+      "type": "bigint",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "publishing_tiktok_creator_reviews",
+      "column": "credential_fingerprint",
+      "property": "credentialFingerprint",
+      "type": "text",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "publishing_tiktok_creator_reviews",
+      "column": "actor_session_hash",
+      "property": "actorSessionHash",
+      "type": "text",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "publishing_tiktok_creator_reviews",
+      "column": "session_key_id",
+      "property": "sessionKeyId",
+      "type": "text",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "publishing_tiktok_creator_reviews",
+      "column": "provider_subject",
+      "property": "providerSubject",
+      "type": "text",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "publishing_tiktok_creator_reviews",
+      "column": "creator",
+      "property": "creator",
+      "type": "jsonb",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "publishing_tiktok_creator_reviews",
+      "column": "observed_at",
+      "property": "observedAt",
+      "type": "timestamp with time zone",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "publishing_tiktok_creator_reviews",
+      "column": "expires_at",
+      "property": "expiresAt",
+      "type": "timestamp with time zone",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "publishing_tiktok_creator_reviews",
+      "column": "audit_id",
+      "property": "auditId",
+      "type": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "publishing_tiktok_creator_reviews",
+      "column": "result_hash",
+      "property": "resultHash",
+      "type": "text",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "publishing_tiktok_creator_reviews",
+      "column": "creation_transaction_id",
+      "property": "creationTransactionId",
+      "type": "bigint",
+      "notNull": true,
+      "default": "txid_current()"
+    },
+    {
+      "table": "publishing_pilot_post_operations",
+      "column": "provider",
+      "property": "provider",
+      "type": "text",
+      "notNull": true,
+      "default": "'youtube'::text"
+    },
+    {
+      "table": "publishing_pilot_post_operations",
+      "column": "provider_operation_id",
+      "property": "providerOperationId",
+      "type": "text",
+      "notNull": false,
+      "default": null
+    },
+    {
+      "table": "publishing_pilot_post_operations",
+      "column": "creator_receipt_id",
+      "property": "creatorReceiptId",
+      "type": "uuid",
+      "notNull": false,
+      "default": null
+    },
+    {
+      "table": "publishing_pilot_post_outcomes",
+      "column": "protocol",
+      "property": "protocol",
+      "type": "text",
+      "notNull": true,
+      "default": "'pilot_publishing_post_v1'::text"
+    },
+    {
+      "table": "publishing_pilot_post_outcomes",
+      "column": "provider_receipt",
+      "property": "providerReceipt",
+      "type": "jsonb",
+      "notNull": false,
+      "default": null
+    },
+    {
+      "table": "publishing_pilot_post_phases",
+      "column": "protocol",
+      "property": "protocol",
+      "type": "text",
+      "notNull": true,
+      "default": "'pilot_publishing_post_v1'::text"
+    },
+    {
+      "table": "publishing_pilot_post_phases",
+      "column": "fetch_token_hash",
+      "property": "fetchTokenHash",
+      "type": "text",
+      "notNull": false,
+      "default": null
+    },
+    {
+      "table": "publishing_pilot_post_phases",
+      "column": "fetch_expires_at",
+      "property": "fetchExpiresAt",
+      "type": "timestamp with time zone",
+      "notNull": false,
+      "default": null
+    }
+  ]
+}

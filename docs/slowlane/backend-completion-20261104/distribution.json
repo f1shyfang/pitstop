@@ -1,7 +1,12 @@
 {
   "source_pin": "40bf2b62a65cf4f9e2710d49426d1a42ebc3616a",
   "inspection_date": "2026-11-05 Australia/Sydney",
-  "scope": ["publishing", "advertising", "intelligence", "performance"],
+  "scope": [
+    "publishing",
+    "advertising",
+    "intelligence",
+    "performance"
+  ],
   "method": "Read-only pinned git source/spec/migration/caller/test inventory and live read-only PR list; no tests, installs, DB, provider calls or source edits. Tests listed are coverage candidates, not runtime proof. Source-level defects must be reproduced before fixes.",
   "criteria": [
     {
@@ -17,8 +22,14 @@
         "apps/web/src/modules/publishing/composition.ts:273",
         "apps/web/src/modules/publishing/application/oauth-maintenance.ts"
       ],
-      "dependencies": ["IDENTITY", "BILLING"],
-      "plan_slices": [1, 2],
+      "dependencies": [
+        "IDENTITY",
+        "BILLING"
+      ],
+      "plan_slices": [
+        1,
+        2
+      ],
       "external_blocker": "Live OAuth requires authorized provider app/grants/test account; deterministic tests remain possible."
     },
     {
@@ -34,8 +45,17 @@
         "apps/web/src/modules/publishing/scheduling-composition.ts:225",
         "apps/web/src/modules/publishing/composition.ts:562"
       ],
-      "dependencies": ["IDENTITY", "CREATIVE", "PLANNING", "BILLING"],
-      "plan_slices": [1, 3, 4],
+      "dependencies": [
+        "IDENTITY",
+        "CREATIVE",
+        "PLANNING",
+        "BILLING"
+      ],
+      "plan_slices": [
+        1,
+        3,
+        4
+      ],
       "external_blocker": null
     },
     {
@@ -52,8 +72,13 @@
         "apps/web/src/modules/publishing/composition.ts:452",
         "apps/web/src/modules/publishing/client/calendar-client.tsx"
       ],
-      "dependencies": ["PLANNING", "PUBLISHING-P2"],
-      "plan_slices": [4],
+      "dependencies": [
+        "PLANNING",
+        "PUBLISHING-P2"
+      ],
+      "plan_slices": [
+        4
+      ],
       "external_blocker": null
     },
     {
@@ -69,8 +94,14 @@
         "apps/web/src/modules/publishing/scheduling-composition.ts:257",
         "apps/web/src/modules/publishing/infrastructure/repository.ts:750"
       ],
-      "dependencies": ["PUBLISHING-P2", "PUBLISHING-P5"],
-      "plan_slices": [4, 6],
+      "dependencies": [
+        "PUBLISHING-P2",
+        "PUBLISHING-P5"
+      ],
+      "plan_slices": [
+        4,
+        6
+      ],
       "external_blocker": null
     },
     {
@@ -94,7 +125,9 @@
         "PUBLISHING-P2",
         "PUBLISHING-P6"
       ],
-      "plan_slices": [6],
+      "plan_slices": [
+        6
+      ],
       "external_blocker": "Live publication proof needs separately authorized safe accounts; no public effects during tests."
     },
     {
@@ -110,8 +143,16 @@
         "apps/web/src/modules/publishing/domain/policy.ts",
         "apps/web/src/modules/planning/infrastructure/identity-runtime.ts:1482"
       ],
-      "dependencies": ["PLANNING", "PROVISIONING", "CREATIVE", "PUBLISHING-P2"],
-      "plan_slices": [5, 6],
+      "dependencies": [
+        "PLANNING",
+        "PROVISIONING",
+        "CREATIVE",
+        "PUBLISHING-P2"
+      ],
+      "plan_slices": [
+        5,
+        6
+      ],
       "external_blocker": null
     },
     {
@@ -127,8 +168,16 @@
         "apps/web/src/modules/publishing/infrastructure/credential-vault.ts",
         "apps/web/src/modules/publishing/infrastructure/job-finish-lease.test.ts"
       ],
-      "dependencies": ["IDENTITY", "PUBLISHING-P5"],
-      "plan_slices": [1, 2, 6, 7],
+      "dependencies": [
+        "IDENTITY",
+        "PUBLISHING-P5"
+      ],
+      "plan_slices": [
+        1,
+        2,
+        6,
+        7
+      ],
       "external_blocker": null
     },
     {
@@ -145,8 +194,18 @@
         "apps/web/src/modules/publishing/client/schedule-placement.tsx",
         "apps/web/src/modules/planning/infrastructure/identity-runtime.ts:1482"
       ],
-      "dependencies": ["CREATIVE", "PLANNING", "PERFORMANCE", "PUBLISHING-P5"],
-      "plan_slices": [1, 4, 5, 7],
+      "dependencies": [
+        "CREATIVE",
+        "PLANNING",
+        "PERFORMANCE",
+        "PUBLISHING-P5"
+      ],
+      "plan_slices": [
+        1,
+        4,
+        5,
+        7
+      ],
       "external_blocker": null
     },
     {
@@ -162,8 +221,14 @@
         "apps/web/src/modules/advertising/infrastructure/meta-connection-runtime.ts",
         "apps/web/src/modules/advertising/application/server-composition.ts:1188"
       ],
-      "dependencies": ["IDENTITY", "PUBLISHING-P1"],
-      "plan_slices": [0, 3],
+      "dependencies": [
+        "IDENTITY",
+        "PUBLISHING-P1"
+      ],
+      "plan_slices": [
+        0,
+        3
+      ],
       "external_blocker": "Real Meta app/scopes/account approval needed only for live proof; configurable binding code still incomplete."
     },
     {
@@ -179,8 +244,13 @@
         "apps/web/src/modules/advertising/infrastructure/schema.ts",
         "apps/web/src/modules/advertising/presentation/routes.ts"
       ],
-      "dependencies": ["IDENTITY"],
-      "plan_slices": [1, 2],
+      "dependencies": [
+        "IDENTITY"
+      ],
+      "plan_slices": [
+        1,
+        2
+      ],
       "external_blocker": null
     },
     {
@@ -196,8 +266,15 @@
         "apps/web/src/modules/advertising/infrastructure/creative-assets.ts",
         "apps/web/src/modules/advertising/infrastructure/operations-repository.ts"
       ],
-      "dependencies": ["CREATIVE", "PLANNING", "ADVERTISING-R1"],
-      "plan_slices": [2, 4],
+      "dependencies": [
+        "CREATIVE",
+        "PLANNING",
+        "ADVERTISING-R1"
+      ],
+      "plan_slices": [
+        2,
+        4
+      ],
       "external_blocker": null
     },
     {
@@ -213,8 +290,16 @@
         "apps/web/src/modules/advertising/application/runner.ts",
         "apps/web/src/modules/advertising/infrastructure/meta-provider.ts"
       ],
-      "dependencies": ["PUBLISHING", "PLANNING", "BILLING", "CREATIVE"],
-      "plan_slices": [1, 4],
+      "dependencies": [
+        "PUBLISHING",
+        "PLANNING",
+        "BILLING",
+        "CREATIVE"
+      ],
+      "plan_slices": [
+        1,
+        4
+      ],
       "external_blocker": null
     },
     {
@@ -230,8 +315,14 @@
         "apps/web/src/modules/advertising/application/operations.ts:10",
         "apps/web/src/modules/advertising/application/server-composition.ts:1188"
       ],
-      "dependencies": ["ADVERTISING-R4", "ADVERTISING-R6", "ADVERTISING-R7"],
-      "plan_slices": [6],
+      "dependencies": [
+        "ADVERTISING-R4",
+        "ADVERTISING-R6",
+        "ADVERTISING-R7"
+      ],
+      "plan_slices": [
+        6
+      ],
       "external_blocker": null
     },
     {
@@ -246,8 +337,14 @@
         "apps/web/src/modules/advertising/application/operations.ts:10",
         "apps/web/src/modules/advertising/infrastructure/schema.ts:246"
       ],
-      "dependencies": ["ADVERTISING-R1", "IDENTITY"],
-      "plan_slices": [1, 5],
+      "dependencies": [
+        "ADVERTISING-R1",
+        "IDENTITY"
+      ],
+      "plan_slices": [
+        1,
+        5
+      ],
       "external_blocker": "Official configured Meta pause/readback guarantees require implementation-time documentation verification; credentials block live proof only."
     },
     {
@@ -262,8 +359,13 @@
         "apps/web/src/modules/advertising/application/operations.ts:10",
         "apps/web/src/modules/advertising/infrastructure/schema.ts:246"
       ],
-      "dependencies": ["ADVERTISING-R6"],
-      "plan_slices": [1, 5],
+      "dependencies": [
+        "ADVERTISING-R6"
+      ],
+      "plan_slices": [
+        1,
+        5
+      ],
       "external_blocker": null
     },
     {
@@ -285,7 +387,10 @@
         "ADVERTISING-R6",
         "ADVERTISING-R7"
       ],
-      "plan_slices": [4, 5],
+      "plan_slices": [
+        4,
+        5
+      ],
       "external_blocker": null
     },
     {
@@ -301,8 +406,17 @@
         "apps/web/src/modules/advertising/presentation/paid-advertising-settings.tsx",
         "apps/web/src/components/fastlane/settings.tsx:635"
       ],
-      "dependencies": ["IDENTITY", "ADVERTISING-R6", "ADVERTISING-R7"],
-      "plan_slices": [2, 3, 5, 7],
+      "dependencies": [
+        "IDENTITY",
+        "ADVERTISING-R6",
+        "ADVERTISING-R7"
+      ],
+      "plan_slices": [
+        2,
+        3,
+        5,
+        7
+      ],
       "external_blocker": null
     },
     {
@@ -318,8 +432,16 @@
         "apps/web/src/modules/advertising/application/performance-lookup.ts",
         "apps/web/src/modules/advertising/infrastructure/operation-status-read.integration.test.ts"
       ],
-      "dependencies": ["PERFORMANCE", "ADVERTISING-R4", "ADVERTISING-R6"],
-      "plan_slices": [0, 4, 7],
+      "dependencies": [
+        "PERFORMANCE",
+        "ADVERTISING-R4",
+        "ADVERTISING-R6"
+      ],
+      "plan_slices": [
+        0,
+        4,
+        7
+      ],
       "external_blocker": null
     },
     {
@@ -334,8 +456,14 @@
         "apps/web/src/modules/intelligence/infrastructure/runtime.ts:112",
         "apps/web/src/modules/intelligence/presentation/handlers.ts:216"
       ],
-      "dependencies": ["IDENTITY"],
-      "plan_slices": [1, 3, 6],
+      "dependencies": [
+        "IDENTITY"
+      ],
+      "plan_slices": [
+        1,
+        3,
+        6
+      ],
       "external_blocker": null
     },
     {
@@ -350,8 +478,12 @@
         "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:59",
         "apps/web/src/modules/intelligence/presentation/client.tsx:326"
       ],
-      "dependencies": ["IDENTITY"],
-      "plan_slices": [1],
+      "dependencies": [
+        "IDENTITY"
+      ],
+      "plan_slices": [
+        1
+      ],
       "external_blocker": null
     },
     {
@@ -367,8 +499,14 @@
         "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:272",
         "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:372"
       ],
-      "dependencies": ["IDENTITY"],
-      "plan_slices": [1, 2, 3],
+      "dependencies": [
+        "IDENTITY"
+      ],
+      "plan_slices": [
+        1,
+        2,
+        3
+      ],
       "external_blocker": null
     },
     {
@@ -384,8 +522,13 @@
         "apps/web/src/modules/intelligence/presentation/client.tsx:708",
         "apps/web/src/modules/intelligence/infrastructure/runtime.ts:163"
       ],
-      "dependencies": ["INTELLIGENCE-AC10"],
-      "plan_slices": [1, 6],
+      "dependencies": [
+        "INTELLIGENCE-AC10"
+      ],
+      "plan_slices": [
+        1,
+        6
+      ],
       "external_blocker": null
     },
     {
@@ -401,8 +544,12 @@
         "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:433",
         "apps/web/src/modules/intelligence/presentation/client.tsx"
       ],
-      "dependencies": ["IDENTITY"],
-      "plan_slices": [3],
+      "dependencies": [
+        "IDENTITY"
+      ],
+      "plan_slices": [
+        3
+      ],
       "external_blocker": null
     },
     {
@@ -418,8 +565,14 @@
         "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:566",
         "apps/web/src/modules/intelligence/presentation/client.tsx"
       ],
-      "dependencies": ["INTELLIGENCE-AC5", "INTELLIGENCE-AC11"],
-      "plan_slices": [3, 4],
+      "dependencies": [
+        "INTELLIGENCE-AC5",
+        "INTELLIGENCE-AC11"
+      ],
+      "plan_slices": [
+        3,
+        4
+      ],
       "external_blocker": null
     },
     {
@@ -434,8 +587,13 @@
         "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:1528",
         "apps/web/src/modules/intelligence/infrastructure/worker-runtime.ts:47"
       ],
-      "dependencies": ["PLANNING", "INTELLIGENCE-AC12"],
-      "plan_slices": [4],
+      "dependencies": [
+        "PLANNING",
+        "INTELLIGENCE-AC12"
+      ],
+      "plan_slices": [
+        4
+      ],
       "external_blocker": "Backup/retention disclosure and lawful provider rights/config needed before live customer evidence/discovery activation."
     },
     {
@@ -450,8 +608,14 @@
         "apps/web/src/modules/intelligence/infrastructure/runtime.ts:163",
         "apps/web/src/modules/intelligence/presentation/handlers.ts:396"
       ],
-      "dependencies": ["BILLING", "INTELLIGENCE-AC10"],
-      "plan_slices": [5, 6],
+      "dependencies": [
+        "BILLING",
+        "INTELLIGENCE-AC10"
+      ],
+      "plan_slices": [
+        5,
+        6
+      ],
       "external_blocker": "Backup/retention disclosure and lawful provider rights/config needed before live customer evidence/discovery activation."
     },
     {
@@ -467,8 +631,13 @@
         "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:1137",
         "apps/web/src/modules/intelligence/infrastructure/worker-runtime.ts:44"
       ],
-      "dependencies": ["INTELLIGENCE-AC10"],
-      "plan_slices": [5, 6],
+      "dependencies": [
+        "INTELLIGENCE-AC10"
+      ],
+      "plan_slices": [
+        5,
+        6
+      ],
       "external_blocker": null
     },
     {
@@ -484,8 +653,13 @@
         "apps/web/src/modules/intelligence/infrastructure/runtime.ts:163",
         "apps/web/src/modules/intelligence/infrastructure/research-terminal.ts"
       ],
-      "dependencies": ["BILLING", "IDENTITY"],
-      "plan_slices": [6],
+      "dependencies": [
+        "BILLING",
+        "IDENTITY"
+      ],
+      "plan_slices": [
+        6
+      ],
       "external_blocker": null
     },
     {
@@ -501,8 +675,12 @@
         "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:272",
         "apps/web/src/modules/intelligence/presentation/client.tsx:510"
       ],
-      "dependencies": ["PLANNING"],
-      "plan_slices": [2],
+      "dependencies": [
+        "PLANNING"
+      ],
+      "plan_slices": [
+        2
+      ],
       "external_blocker": null
     },
     {
@@ -518,8 +696,14 @@
         "apps/web/src/modules/intelligence/infrastructure/worker-runtime.ts:176",
         "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:912"
       ],
-      "dependencies": ["PLANNING", "IDENTITY"],
-      "plan_slices": [4, 6],
+      "dependencies": [
+        "PLANNING",
+        "IDENTITY"
+      ],
+      "plan_slices": [
+        4,
+        6
+      ],
       "external_blocker": null
     },
     {
@@ -534,8 +718,16 @@
         "apps/web/src/modules/intelligence/infrastructure/runtime.ts:14",
         "apps/web/src/modules/intelligence/presentation/handlers.ts"
       ],
-      "dependencies": ["BILLING", "INTELLIGENCE-AC10", "INTELLIGENCE-AC12"],
-      "plan_slices": [1, 5, 6],
+      "dependencies": [
+        "BILLING",
+        "INTELLIGENCE-AC10",
+        "INTELLIGENCE-AC12"
+      ],
+      "plan_slices": [
+        1,
+        5,
+        6
+      ],
       "external_blocker": null
     },
     {
@@ -550,8 +742,14 @@
         "apps/web/src/modules/intelligence/infrastructure/terminal-persistence.postgres.integration.test.ts",
         "apps/web/src/modules/intelligence/infrastructure/database.integration.test.ts"
       ],
-      "dependencies": ["ROOT-MIGRATION-REGISTRY", "IDENTITY"],
-      "plan_slices": [0, 7],
+      "dependencies": [
+        "ROOT-MIGRATION-REGISTRY",
+        "IDENTITY"
+      ],
+      "plan_slices": [
+        0,
+        7
+      ],
       "external_blocker": null
     },
     {
@@ -566,8 +764,12 @@
         "apps/web/src/modules/intelligence/presentation/client.integration.test.tsx",
         "apps/web/src/modules/intelligence/infrastructure/bound-routes.integration.test.ts"
       ],
-      "dependencies": ["INTELLIGENCE-AC1\u2013AC14"],
-      "plan_slices": [7],
+      "dependencies": [
+        "INTELLIGENCE-AC1\u2013AC14"
+      ],
+      "plan_slices": [
+        7
+      ],
       "external_blocker": "Backup/retention disclosure and lawful provider rights/config needed before live customer evidence/discovery activation."
     },
     {
@@ -582,8 +784,13 @@
         "apps/web/src/modules/performance/infrastructure/identity-runtime.ts:130",
         "apps/web/src/modules/performance/infrastructure/billing-entitlement.ts"
       ],
-      "dependencies": ["IDENTITY", "BILLING"],
-      "plan_slices": [1],
+      "dependencies": [
+        "IDENTITY",
+        "BILLING"
+      ],
+      "plan_slices": [
+        1
+      ],
       "external_blocker": null
     },
     {
@@ -598,8 +805,14 @@
         "apps/web/src/modules/performance/infrastructure/repository.ts:243",
         "apps/web/src/modules/performance/client/AnalyticsDashboard.tsx"
       ],
-      "dependencies": ["PERFORMANCE-P11", "PERFORMANCE-P4"],
-      "plan_slices": [1, 3],
+      "dependencies": [
+        "PERFORMANCE-P11",
+        "PERFORMANCE-P4"
+      ],
+      "plan_slices": [
+        1,
+        3
+      ],
       "external_blocker": null
     },
     {
@@ -615,8 +828,13 @@
         "apps/web/src/modules/performance/infrastructure/repository.ts:131",
         "apps/web/src/modules/performance/infrastructure/provider-adapter.ts"
       ],
-      "dependencies": ["PERFORMANCE-P4"],
-      "plan_slices": [1, 3],
+      "dependencies": [
+        "PERFORMANCE-P4"
+      ],
+      "plan_slices": [
+        1,
+        3
+      ],
       "external_blocker": null
     },
     {
@@ -632,8 +850,14 @@
         "apps/web/src/modules/performance/infrastructure/repository.ts:1941",
         "apps/web/src/modules/performance/infrastructure/worker.ts"
       ],
-      "dependencies": ["PUBLISHING", "ADVERTISING", "PERFORMANCE-P11"],
-      "plan_slices": [3],
+      "dependencies": [
+        "PUBLISHING",
+        "ADVERTISING",
+        "PERFORMANCE-P11"
+      ],
+      "plan_slices": [
+        3
+      ],
       "external_blocker": "Authorized YouTube/Meta credentials and verified source metadata required only for live protocol proof; deterministic binding work remains."
     },
     {
@@ -649,8 +873,13 @@
         "apps/web/src/modules/performance/infrastructure/import-authority.ts",
         "apps/web/src/modules/performance/infrastructure/repository.ts:716"
       ],
-      "dependencies": ["IDENTITY", "PERFORMANCE-P11"],
-      "plan_slices": [5],
+      "dependencies": [
+        "IDENTITY",
+        "PERFORMANCE-P11"
+      ],
+      "plan_slices": [
+        5
+      ],
       "external_blocker": null
     },
     {
@@ -665,8 +894,14 @@
         "apps/web/src/modules/performance/domain/attribution.ts",
         "apps/web/src/modules/performance/infrastructure/repository.ts:1459"
       ],
-      "dependencies": ["PERFORMANCE-P5", "PERFORMANCE-P9", "PERFORMANCE-P12"],
-      "plan_slices": [5],
+      "dependencies": [
+        "PERFORMANCE-P5",
+        "PERFORMANCE-P9",
+        "PERFORMANCE-P12"
+      ],
+      "plan_slices": [
+        5
+      ],
       "external_blocker": null
     },
     {
@@ -681,8 +916,14 @@
         "apps/web/src/modules/performance/infrastructure/repository.ts:2223",
         "apps/web/src/modules/performance/client/AnalyticsDashboard.tsx"
       ],
-      "dependencies": ["PERFORMANCE-P2", "PERFORMANCE-P3", "PERFORMANCE-P4"],
-      "plan_slices": [6],
+      "dependencies": [
+        "PERFORMANCE-P2",
+        "PERFORMANCE-P3",
+        "PERFORMANCE-P4"
+      ],
+      "plan_slices": [
+        6
+      ],
       "external_blocker": null
     },
     {
@@ -697,8 +938,14 @@
         "apps/web/src/modules/performance/infrastructure/repository.ts:2454",
         "apps/web/src/modules/performance/infrastructure/planning-adapter.ts"
       ],
-      "dependencies": ["PLANNING", "PERFORMANCE-P7", "PERFORMANCE-P14"],
-      "plan_slices": [6],
+      "dependencies": [
+        "PLANNING",
+        "PERFORMANCE-P7",
+        "PERFORMANCE-P14"
+      ],
+      "plan_slices": [
+        6
+      ],
       "external_blocker": null
     },
     {
@@ -714,8 +961,14 @@
         "apps/web/src/modules/performance/presentation/handlers.ts:175",
         "apps/web/src/modules/performance/infrastructure/repository.ts:2167"
       ],
-      "dependencies": ["IDENTITY", "PERFORMANCE-P11", "PERFORMANCE-P12"],
-      "plan_slices": [4],
+      "dependencies": [
+        "IDENTITY",
+        "PERFORMANCE-P11",
+        "PERFORMANCE-P12"
+      ],
+      "plan_slices": [
+        4
+      ],
       "external_blocker": null
     },
     {
@@ -731,8 +984,14 @@
         "apps/web/src/modules/performance/client/HomeSummary.tsx",
         "apps/web/src/modules/performance/client/AttributionConsent.tsx"
       ],
-      "dependencies": ["PERFORMANCE-P11", "PERFORMANCE-P9"],
-      "plan_slices": [1, 7],
+      "dependencies": [
+        "PERFORMANCE-P11",
+        "PERFORMANCE-P9"
+      ],
+      "plan_slices": [
+        1,
+        7
+      ],
       "external_blocker": null
     },
     {
@@ -748,8 +1007,14 @@
         "apps/web/src/modules/performance/infrastructure/source-connection.ts",
         "apps/web/src/modules/performance/client/AnalyticsDashboard.tsx"
       ],
-      "dependencies": ["PUBLISHING", "ADVERTISING", "IDENTITY"],
-      "plan_slices": [2],
+      "dependencies": [
+        "PUBLISHING",
+        "ADVERTISING",
+        "IDENTITY"
+      ],
+      "plan_slices": [
+        2
+      ],
       "external_blocker": "Authorized YouTube/Meta credentials and verified source metadata required only for live protocol proof; deterministic binding work remains."
     },
     {
@@ -765,8 +1030,13 @@
         "apps/web/src/modules/performance/infrastructure/repository.ts:1615",
         "apps/web/src/modules/performance/infrastructure/repository.ts:1886"
       ],
-      "dependencies": ["IDENTITY", "PERFORMANCE-P9"],
-      "plan_slices": [4],
+      "dependencies": [
+        "IDENTITY",
+        "PERFORMANCE-P9"
+      ],
+      "plan_slices": [
+        4
+      ],
       "external_blocker": null
     },
     {
@@ -782,8 +1052,16 @@
         "apps/web/src/modules/performance/presentation/jobs.ts:123",
         "apps/web/src/modules/performance/client/AnalyticsDashboard.tsx"
       ],
-      "dependencies": ["PERFORMANCE-P4", "PERFORMANCE-P11"],
-      "plan_slices": [1, 2, 3, 7],
+      "dependencies": [
+        "PERFORMANCE-P4",
+        "PERFORMANCE-P11"
+      ],
+      "plan_slices": [
+        1,
+        2,
+        3,
+        7
+      ],
       "external_blocker": null
     },
     {
@@ -804,7 +1082,9 @@
         "PERFORMANCE-P11",
         "PERFORMANCE-P12"
       ],
-      "plan_slices": [6],
+      "plan_slices": [
+        6
+      ],
       "external_blocker": null
     }
   ],
@@ -920,28 +1200,51 @@
       "domain": "publishing",
       "order": 1,
       "workflow": "Finish already active feed fix, then safe human-approved schedule\u2192bounded dispatch\u2192authoritative result/unknown recovery with real producer bindings.",
-      "criteria": ["P2", "P4", "P5", "P7"],
+      "criteria": [
+        "P2",
+        "P4",
+        "P5",
+        "P7"
+      ],
       "reason": "Scheduling already persists jobs but no production runner executes them; advancing CRUD alone cannot complete publication."
     },
     {
       "domain": "intelligence",
       "order": 2,
       "workflow": "Manual review evidence\u2192cited insight\u2192accepted current audience opportunity with research UI, paging, invalidation/erasure acknowledgement.",
-      "criteria": ["AC3", "AC5", "AC6", "AC7", "AC11", "AC12"],
+      "criteria": [
+        "AC3",
+        "AC5",
+        "AC6",
+        "AC7",
+        "AC11",
+        "AC12"
+      ],
       "reason": "Useful complete non-paid workflow independent of live discovery credentials; bind consumer before export."
     },
     {
       "domain": "performance",
       "order": 3,
       "workflow": "Privacy disable after downgrade + delete-only purge first; then owner source setup\u2192sync\u2192truthful analytics, followed by durable recommendation handoff.",
-      "criteria": ["P9", "P12", "P11", "P4", "P8"],
+      "criteria": [
+        "P9",
+        "P12",
+        "P11",
+        "P4",
+        "P8"
+      ],
       "reason": "Privacy defect should be reproduced promptly; unavailable connection stub prevents all configured sync."
     },
     {
       "domain": "advertising",
       "order": 4,
       "workflow": "Stop/cancel generation and quiescence safety before activating; then real producer composition and full draft\u2192paused create\u2192activation\u2192stop workflow.",
-      "criteria": ["R6", "R7", "R4", "R5"],
+      "criteria": [
+        "R6",
+        "R7",
+        "R4",
+        "R5"
+      ],
       "reason": "Activation implementation exists without required stop controls; keep effects unavailable until safety acceptance."
     }
   ],

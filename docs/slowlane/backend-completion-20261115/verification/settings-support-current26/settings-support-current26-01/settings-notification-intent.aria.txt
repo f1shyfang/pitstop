@@ -1,0 +1,73 @@
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Renamed 2563cc61"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification 2563cc61 slowlane-verify-2563cc61+clerk_test@example.com Renamed 2563cc61 Free Pilot · active":
+    - text: VE
+    - strong: Verification 2563cc61
+    - text: slowlane-verify-2563cc61+clerk_test@example.com Renamed 2563cc61 Free Pilot · active
+- main:
+  - link "‹ Settings":
+    - /url: /settings
+  - heading "Notifications" [level=1]
+  - heading "This workspace" [level=2]
+  - paragraph: Preference intent only. Email delivery is not confirmed by saving these settings.
+  - strong: All notification email
+  - paragraph: Email preference for workspace notifications.
+  - switch "All notification email" [checked]
+  - strong: Failed posts
+  - paragraph: Workspace notification preference.
+  - switch "Failed posts"
+  - strong: Disclosure review
+  - paragraph: Workspace notification preference.
+  - switch "Disclosure review" [checked]
+  - heading "Your notifications" [level=2]
+  - paragraph: Saved for your account in this workspace. Delivery depends on configured notification services.
+  - strong: Content ready to review
+  - paragraph: Notification preference for you in this workspace.
+  - switch "Content ready to review" [checked]
+  - strong: Daily digest
+  - paragraph: Notification preference for you in this workspace.
+  - switch "Daily digest"
+  - strong: Urgent decisions
+  - paragraph: Notification preference for you in this workspace.
+  - switch "Urgent decisions" [checked]
+  - strong: Unfinished work
+  - paragraph: Notification preference for you in this workspace.
+  - switch "Unfinished work"
+  - strong: Usage cap
+  - paragraph: Notification preference for you in this workspace.
+  - switch "Usage cap"
+  - strong: Social accounts
+  - paragraph: Notification preference for you in this workspace.
+  - switch "Social accounts" [checked]
+- alert

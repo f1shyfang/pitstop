@@ -1,0 +1,157 @@
+{
+  "scope": "Read-only source map; no family acceptance or source edits. External current slice remains unadopted.",
+  "families": [
+    {
+      "id": "Creative-F01",
+      "title": "AI still image",
+      "slugs": [
+        "ai?tab=images"
+      ],
+      "retainedRequirement": "Real still generation from prompt and authorized reference, exact model/options and verified private output.",
+      "sourceFinding": "Main default has a configured pinned OpenAI still-image/Brand-reference branch, retaining legacy paid funding. External funding quote/action/terminal is additive; actual default image acceptance remains unproved.",
+      "requiredNextBinding": "Complete actual default owner quote/approve/worker still-image with included1static label, actual authorized reference and verified output; keep50static finite lifetime.",
+      "accepted": false
+    },
+    {
+      "id": "Creative-F02",
+      "title": "AI video",
+      "slugs": [
+        "ai?tab=videos"
+      ],
+      "retainedRequirement": "Real still-to-video/reference behavior and playable output; image prediction proof is insufficient.",
+      "sourceFinding": "Existing Replicate adapter exposes only explicitly configured immutable video model. External default composition is drafted for ai:video; actual configured service/native controlled-video terminal proof is not default-route acceptance.",
+      "requiredNextBinding": "Prove real configured default video discovery/quote/approve/worker with exact model/options, authorized still/reference behavior, playable private output,10video lifetime; no guessed model/version or supplier funding.",
+      "accepted": false
+    },
+    {
+      "id": "Creative-F03",
+      "title": "Slideshow",
+      "slugs": [
+        "slideshow"
+      ],
+      "retainedRequirement": "Ordered real ready image/set inputs, captions and actual slideshow/carousel render/output; generic video prompt is not proof.",
+      "sourceFinding": "Format shell validates ordered assets/sets and access revalidates real references, but default advertises unavailable; no bound slideshow render producer was found.",
+      "requiredNextBinding": "Real ordered source frames, caption timing and slideshow/carousel output producer plus exact default action funding/terminal. Never relabel generic prompt-video as slideshow.",
+      "accepted": false
+    },
+    {
+      "id": "Creative-F04",
+      "title": "Words over a clip",
+      "slugs": [
+        "wall-of-text",
+        "cutting-fruit",
+        "on-a-walk",
+        "netflix-documentary"
+      ],
+      "retainedRequirement": "Correct supplied text over actual template/generated clip, captions/timing; catalog title alone is not template rendering.",
+      "sourceFinding": "Catalog and generic text/options input shell exist. Default remains unavailable; generic provider submit receives prompt/options without a bound text-overlay/template render contract.",
+      "requiredNextBinding": "Bind each original text/clip variant to actual supplied text, authorized template/generated source, captions and timing in verified rendered output.",
+      "accepted": false
+    },
+    {
+      "id": "Creative-F05",
+      "title": "Person on camera",
+      "slugs": [
+        "talking-head-ugc",
+        "ugc-reaction",
+        "product-spokesperson",
+        "unboxing",
+        "street-interview",
+        "notes-green-screen",
+        "speaking-hook",
+        "talking-head-green-screen",
+        "green-screen-mobile-app",
+        "news-anchor",
+        "ted-talk",
+        "podcast",
+        "baby-podcast",
+        "comment-reply",
+        "ask-me-a-question",
+        "casual-car-ride",
+        "yapper",
+        "three-takes",
+        "two-people-car",
+        "whiteboard-explainer"
+      ],
+      "retainedRequirement": "All catalog variants including product image/demo/app prerequisites, persona/speech/captions and multi-speaker/split/composite behavior; format-specific input mapping and output evidence.",
+      "sourceFinding": "All20catalog variants remain retained. Default remains unavailable; no bound persona/speech/multispeaker/split/composite renderer was found through default generation.",
+      "requiredNextBinding": "Per-slug product/demo/app references and actual persona/speech/caption/multi-speaker/compositing semantics; shared transport may not replace individual composition evidence.",
+      "accepted": false
+    },
+    {
+      "id": "Creative-F06",
+      "title": "Animated stories",
+      "slugs": [
+        "claymation",
+        "lego",
+        "barbie",
+        "felt",
+        "talking-objects",
+        "talking-animals",
+        "talking-puppet",
+        "skeleton",
+        "studio-ghibli",
+        "zack-d",
+        "comic",
+        "paper-cutout",
+        "chalkboard",
+        "singing-ad",
+        "pixar",
+        "pixar-green-screen"
+      ],
+      "retainedRequirement": "Each catalog variant has actual animation/story/narration/caption behavior and appropriate model/render pipeline; singing requires real audio behavior.",
+      "sourceFinding": "All16animation variants remain retained. Default remains unavailable; no bound story/animation/narration/audio producer exists in the default factory.",
+      "requiredNextBinding": "Per-slug real animation/story/narration/caption output; singing-ad requires actual singing/audio. Capability/version must be configured and verified, not inferred from catalog titles.",
+      "accepted": false
+    },
+    {
+      "id": "Creative-F07",
+      "title": "Built from existing footage",
+      "slugs": [
+        "video-hook-and-demo",
+        "character-swap"
+      ],
+      "retainedRequirement": "Hook+demo stitching and character swap honor exact authorized source media/version and produce verifiable transformed output.",
+      "sourceFinding": "Versioned source references and access checks exist, but no default footage stitch/character-transform producer is bound; these variants remain unavailable.",
+      "requiredNextBinding": "Real source-version-bound hook/demo stitching and character transformation with verified transformed output; no generic video stand-in.",
+      "accepted": false
+    },
+    {
+      "id": "Creative-F08",
+      "title": "Custom image/video",
+      "slugs": [
+        "custom"
+      ],
+      "retainedRequirement": "Actual uploaded image OR video, not forced paid generation; persisted editing/preview/downstream readiness follows source intent.",
+      "sourceFinding": "Actual custom upload/library/private preview is a separate storage/source-intent path; never force it through paid or Pilot generation. Current funding prototype does not establish full custom editing/downstream acceptance.",
+      "requiredNextBinding": "Preserve actual uploaded image OR video, exact version/private preview/edit/reload/downstream eligibility and storage-only capacity; action charges apply only if a separate genuine generation is explicitly requested.",
+      "accepted": false
+    },
+    {
+      "id": "Creative-F09",
+      "title": "Persona generated base and training",
+      "slugs": [],
+      "retainedRequirement": "Separate approved real base-image and training jobs, actual dataset/provider/artifact and resumed ready persona; required by Creative-C11, not optional setup.",
+      "sourceFinding": "Persona service/repository support draft, actual base confirmation and archive; separate Replicate training transport/dataset primitives exist. No default training orchestrator is composed. Two public readiness reasons currently mention provider only.",
+      "requiredNextBinding": "Keep base-image generation separate. Explicit user decision Nov17: training stays gated until accounting rule is defined; no static/video/new-meter mapping. Technical dataset/provider/artifact lifecycle remains included, with truthful undefined-accounting plus actual provider-readiness reasons.",
+      "accepted": false
+    }
+  ],
+  "counts": {
+    "families": 9,
+    "catalogSlugs": 46
+  },
+  "sourcePins": {
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/docs/slowlane/backend-completion-20261104/backlog.json": "1e0d81de74a1626d98526703f6897bf02dd465fc569fff255a598d8581af25fa",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/components/fastlane/data.ts": "de2c9f414d0c53070543cb991c5a5e53be1b408a70a5e0611fe897523c3781c8",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/creative/domain/format-input.ts": "5b194adb0bbc438fc0d9035158ff6940d5d121dfc89e97c5d584d41f65042c0e",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/creative/application/generation-jobs.ts": "b9c6e952df9f179fba971391033db7ba2f5dbb816005a62733c27bf1fabdd87f",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/creative/application/persona-service.ts": "5a84e15f40df36cdaa964912636e8159dc86dd8ca042e8ef55ef27c19d48882f",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/creative/presentation/media-handlers.ts": "bc5a1c240fe6a9cde1226736a654c26d88e64a398df4a8c488625d3ea721435d",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/creative/infrastructure/runtime.ts": "06c21b9a565f6342ac8690ed6abdfdd2b62bc51e500661f4405d6d7c825aa03d",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/creative/infrastructure/providers/replicate-provider.ts": "44c8ebdcb2084cc84e799fbf2e43d83eec5dc13e42b7419af621818989226587",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/creative/infrastructure/providers/replicate-training-provider.ts": "8d225c96c8196aac46f45e310612b10aa0236939f6af5e63b31fc18351b8db63",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/billing/domain/pilot-policy.ts": "42f45be03fa40e5673263f857042a0189f15150ce502d3576584ee1996cae5a2",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/infrastructure/runtime.ts": "f664be041bf65dd0915db8231bd7e4326ae58b1fa4d8bce5c318c50ee82bf209"
+  }
+}

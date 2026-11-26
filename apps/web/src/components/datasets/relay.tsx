@@ -5,9 +5,15 @@ import { useEffect, useRef, useState } from "react";
 import { GuidoAvatar } from "@/components/fastlane/ui";
 import styles from "./workspace.module.css";
 
-export default function DatasetRelay({ workspaceId }: { workspaceId: string }) {
+export default function DatasetRelay({
+  workspaceId,
+  defaultPlatform = "x",
+}: {
+  workspaceId: string;
+  defaultPlatform?: "x" | "linkedin";
+}) {
   const [question, setQuestion] = useState("");
-  const [platform, setPlatform] = useState("x");
+  const [platform, setPlatform] = useState<string>(defaultPlatform);
   const [mode, setMode] = useState("hybrid");
   const [answer, setAnswer] = useState<DatasetAnswer | null>(null);
   const [asked, setAsked] = useState("");

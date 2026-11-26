@@ -1,0 +1,54 @@
+{
+  "baseline": "17a2aede",
+  "scope": "Read-only pilot Analytics eligibility and genuine context composition; not provider/source activation or whole-domain acceptance",
+  "precedence": {
+    "active_current_pilot": "allowed",
+    "revoked_pilot": "denied_no_commercial_fallback",
+    "mismatched_policy": "unavailable_no_commercial_fallback",
+    "no_grant": "existing_actual_commercial_resolver"
+  },
+  "red": {
+    "artifact": "analytics-red-current-query.txt",
+    "expected_status": 200,
+    "actual_status": 503,
+    "surface": "Actual default summary route, canonical explicit pilot enrollment, no paid Billing"
+  },
+  "focused": {
+    "files_passed": 20,
+    "tests_passed": 129,
+    "existing_specialized_files_skipped": 3,
+    "existing_specialized_tests_skipped": 47,
+    "artifact": "analytics-focused-suite.txt"
+  },
+  "native": {
+    "new_eligibility_cases": 11,
+    "existing_privacy_lifecycle_cases": 1,
+    "skipped": 0,
+    "artifact": "analytics-native-green.txt",
+    "allocation_manifest": "/tmp/slowlane-evidence-20261115/analytics-allocation.json",
+    "database": "test_backend_analytics_20261115",
+    "controlled_prerequisites": [
+      "actor identity transport"
+    ],
+    "readonly_proof": "All Billing table and audit JSON snapshots unchanged on eligibility reads",
+    "schema_cleanup": "random owned schema dropped per fixture"
+  },
+  "checks": {
+    "typecheck": "passed --noEmit --incremental false",
+    "biome": "passed with 16 existing warnings confined to untouched pilot-repository regions",
+    "diff_check": "passed"
+  },
+  "files_sha256": {
+    "apps/web/src/modules/billing/application/pilot-analytics-access.ts": "683c5f6125154396406788f34296bce1e10f16905138e6e40509d1680cea56e6",
+    "apps/web/src/modules/billing/infrastructure/pilot-repository.ts": "a22c232bcdf0250d1de1b7ebef56f10d798ea8dadd7c48f4afaae27b26fd4d68",
+    "apps/web/src/modules/performance/infrastructure/billing-entitlement.ts": "a98c5c3419fe1d91b5f0fa4d3ef6ce8c35f57d003e1d34a8e76a16085f4b7060",
+    "apps/web/src/modules/performance/infrastructure/identity-runtime.ts": "bbdbb5f2cf0e586b94026ac3bf20143e489a440dc779b804beabd09952c270fe",
+    "apps/web/src/modules/performance/infrastructure/worker.ts": "78c6357cc588eda5d62f46a799a6d7dab110039fc32a0d1493129644b3a8c837",
+    "apps/web/src/modules/performance/presentation/signed-import-route.ts": "a6cee063f768bcf84b789c9eb5b9a08aba67b79f202d283967578653df50056a",
+    "apps/web/src/modules/performance/infrastructure/billing-entitlement.test.ts": "d38a110272241ac5e90bb516f78f890ff6afb3e378d2cb269e283fcfcc7e6104",
+    "apps/web/src/modules/performance/infrastructure/pilot-analytics-access.postgres.integration.test.ts": "feb00b4e604b7d100e8fbc132b8a6c99ae25c6ae1f0db9772f1fff1d5245ec41",
+    "apps/web/src/modules/performance/infrastructure/consent-recovery.postgres.integration.test.ts": "5cba84d2e521010030f6f8b5850d3433ae17b841408400e65935c61eff785fe7",
+    "apps/web/src/modules/performance/presentation/consent-route.test.ts": "5084eead1acc7b54b9203c8806e9f759b2c13c7363d1b3e133c874649fb35106",
+    "docs/slowlane/backend-completion-20261115/performance-pilot-analytics-access.md": "a3cf0f2b6cc382ede70bf22f2af6498efa8c225aed568588afd5d3d38ce4227c"
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "status": "REGISTERED26_SCHEMA_AND_TOOLING_VERIFIED_RUNTIME_INTEGRATION_PENDING",
+  "registeredTag": "0033_instagram_publication_v3",
+  "sqlSha256": "2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c",
+  "snapshotSha256": "5fb093d8c9652825e8f7654178b3c643527fa459049b0ecd94db252f4f73493b",
+  "preservedOriginalSqlAndSnapshotFiles": 61,
+  "native": {
+    "fresh26AndRerun": true,
+    "old25To26AndRerun": true,
+    "upgradeOriginalTables": 220,
+    "upgradeOriginalColumns": 2583,
+    "upgradeExistingRows": {
+      "billing_pilot_policies": 1
+    },
+    "upgradeQualification": "No populated user or pending-publication claim from the normalCLI upgrade. Separate genuine pendingV1/V2 candidate tests remain qualified in the adoption packet.",
+    "currentRepresentableDifferences": 0,
+    "currentTables": 232,
+    "historicalPrefixes": 26,
+    "historicalDifferences": 0,
+    "parserReceipts": 144,
+    "guardedGenerationNoop": true,
+    "sqlOnlyInventory": {
+      "deferredConstraints": 65,
+      "routines": 186,
+      "triggers": 209
+    }
+  },
+  "quality": {
+    "focusedPortableCases": 52,
+    "focusedPortableRawLog": "Tool output only; not captured as a filesystem raw log.",
+    "biomeFiles": 7,
+    "biomeErrors": 0,
+    "fullWorkspaceTypecheckExit": 0,
+    "embeddedMigrationCases": 5,
+    "embeddedMigrationExit": 0
+  },
+  "retainedSetupFailures": [
+    "First cluster restart inherited native.lock; ownedprocess stopped and restarted withflock-o; seven-field identities/free mutex verified. No test started under blockedmutex.",
+    "History output requires/tmp scratch; failed before native namespaces.",
+    "Typecheck first missingDATABASE_URL environment; explicit ownedURL successor passes.",
+    "Generation record first lacked status envelope; derived wrapper retains all original26nativeprefix receipts and unchanged native summary, then guard independently validates everyreceipt."
+  ],
+  "limits": [
+    "Default InstagramV3 worker remains unavailable until runtime adoption/remaining protocol/browser gates.",
+    "SQL-only inventory is not universal behavior certification; no production migration or provider effects.",
+    "Wholeworkspace lint/test/build at adopted runtime remains pending; schemaunit has statedfocused checks."
+  ],
+  "archiveEncoding": "Exact raw bytes >100k are deterministicallygzip compressed, independently decompressed/hashverified. Raw and archive hashes provided.",
+  "generatedToolingEffect": "Next typegen changed next-env.d.ts imports from .next/dev/types to .next/types; exact generator output is retained.",
+  "rawLogWhitespace": "Defaultgitdiffcheck reports two blankEOF and two trailing-space locations only in unmodified raw logs; authored app/code/metadata/docs checks clean. Raw evidence not trimmed.",
+  "archiveNamespace": "Original native fresh result is fresh-result.json; aggregate result.json is separate."
+}

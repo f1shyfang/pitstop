@@ -16,7 +16,10 @@
       "source_ref": "docs/slowlane/feature-planning/identity/implementation-plan.md:22",
       "source_end_line": 32,
       "source_sha256": "835d89fa266e150d57a1e304123085ccf6b7a5ec80932514c0abf26d93b38f73",
-      "criterion_ids": ["IDENTITY-12", "IDENTITY-13"],
+      "criterion_ids": [
+        "IDENTITY-12",
+        "IDENTITY-13"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "## Slice 0 \u2014 Pin and reconcile the existing implementation\n\nAffected evidence/interfaces: coverage.md, backlog-evidence.md, recovery received identity and latest verification/draft-integration, shared-contracts, identity/contracts, ui-ownership, canonical migration/journal inventories. No runtime edit in this slice.\n\n1. Re-read current refs and AGENTS; record published source and recovery SHA. Compare to exact planning pins. If drift changes contracts/acceptance, amend and independently review affected planning documents before implementation.\n2. Produce a file-level adoption matrix: main fixture/missing code -> reviewed identity runtime 11a169d; same-AppTx/audit source 95d1a2b and native test684ed34; create UI1872ca5; request scope a2b09a857e7d58ed3b5f8afa7b432a9504ab04f4 and branch111a85d. Inspect actual files, distinguish code from reports, do not restore the older dc38a64 parse defect.\n3. Identify all imported shared dependencies and identity-owned hunks before adopting. No broad merge of unreviewed domain heads or full recovery tree. Root allocates shared slots and migration/journal responsibility, including apps/web/vitest.config.ts, src/test/server-only.ts, apps/web/package.json and pnpm-lock.yaml prerequisites. Inventory main test include/aliases/passWithNoTests against recovery before any suite is treated as runnable. Verify safe isolated DB setup/config without printing secrets; production Neon config cannot be the test target.\n4. Explicitly inventory gaps from this spec relative to actual source: replay after removal422; GET /me DTO preservation; request status/already-aborted signal handling; owner invitation read contract; create email throttle; capability-bound terminal delivery; real signed-in menu-overlap recovery. If source already satisfies one, keep it and prove it, do not rewrite it.\n\nAcceptance: R12/R13, S1/S3 satisfied by exact diff/dependency/ownership/isolation records. Block if reviewed source/dependency objects unavailable, no safe DB or shared ownership for required change. Lack of live provider config blocks provider proof, not read-only/source work. No implementation begins merely because historical program says GO.\n",
       "gate_detail_refs": [],
@@ -29,7 +32,11 @@
       "source_ref": "docs/slowlane/feature-planning/identity/implementation-plan.md:33",
       "source_end_line": 46,
       "source_sha256": "835d89fa266e150d57a1e304123085ccf6b7a5ec80932514c0abf26d93b38f73",
-      "criterion_ids": ["IDENTITY-01", "IDENTITY-11", "IDENTITY-12"],
+      "criterion_ids": [
+        "IDENTITY-01",
+        "IDENTITY-11",
+        "IDENTITY-12"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "## Slice 1 \u2014 Authenticated account and secure API foundation\n\nExact affected paths (apps/web unless stated): src/lib/db/{index,schema}.ts; modules/identity/infrastructure/schema.ts and actor-preference backend modules/identity/application/preferences.ts plus app/api/identity/me/preferences/route.ts (adopt before core bootstrap imports); lib/auth/{actor,workspace}.ts; lib/api/{contracts,errors,route,validation}.ts; lib/audit.ts; lib/jobs/service.ts; modules/identity/domain/{ids,prefs,cursor}.ts; modules/users/infrastructure/{schema,database,drizzle-user-repository}.ts; users presentation handler/application and lib/composition-root.ts only as required to retire old HTTP behavior; app/api/users/route.ts; app/api/identity/{bootstrap,me}/route.ts; modules/identity/application/core.ts; packages/env/src/{server,server-env}.ts and safe .env.example docs.\n\nEarly setup under root allocation: selectively adopt apps/web/vitest.config.ts .test.ts/.test.tsx includes, @ source alias, server-only test alias and src/test/server-only.ts shim; minimal apps/web/package.json and root pnpm-lock.yaml prerequisites for server-only, @testing-library/react, jsdom and tsx. Retain PGlite only if adopting those supplemental suites; no AWS/storage/business packages copied. Record exact dependency changes using repository package manager, install isolated dependencies and ensure React test environment annotations work. Gate commands must use passWithNoTests=false and assert expected files execute with nonzero tests; native required suites must have executed cases, not all skipped. Adopt identity test-harness prerequisites as needed before slice2 execution. No tool/config edit is made during this planning task.\n\nAdopt reviewed foundation with its tests; identity schema/default exports and actor-preference application/PATCH route are prerequisites here, not deferred to slices3/6. Keep secure single DB client and derived AppTx. Provision subject-bound actor preserving null/unclaimed legacy rows and optional email; never email-upsert. Guard all identity API paths; auth middleware is not authorization. Implement/verify bounded streaming JSON, origin/media/no-store/errors. Preserve GET /me `{actor,selectedWorkspaceId,preferenceVersion}`; PATCH prefs response remains different as specified. Retire arbitrary-email users POST after caller search/auth/origin with410. Bootstrap can initialize without workspace. Same-AppTx service/audit exports must preserve callback/rollback and runtime capability branding; no provider effects here.\n\nMigration gate: if starting main, integrate canonical reviewed 0002_identity_foundation.sql with honest ordered metadata only after schema parity review. If intake already includes it, verify and never reapply/renumber. Preserve0000\u20130011; root allocates follow-up number if constraints/columns need correction, no use of reserved0013. Test preserved users and actual SQL-only constraints. Do not silently fake a snapshot.\n\nAcceptance checks/tests: actor subject concurrency with identical-email legacy fixture; no-email/email-change/forged-subject; signed-out401/legacy410; bounded body without Content-Length; origin403/media415/oversize413; standard safe headers/errors. GET /me top-level preferenceVersion -> actor-preference PATCH route DTO/CAS contract test using HTTP adapters without rendered client (actual settings-client journey is slice2). Real PostgreSQL native test684ed34 for service purpose/forged capability/owner recomputation/supplied-AppTx rollback/audit UUID; generic unit tests `lib/{audit,jobs/service,auth/workspace}.test.ts`. Migration upgrade from0001 and recovery-equivalent schema. A native skip is a blocked result. Trace R1,R11,R12 and operational outcomes; S2\u2013S5/S9.\n\nObservability paths: proposed modules/identity/infrastructure/{observability.ts,observability.test.ts}, injected into lib/api/route.ts, lib/auth/{actor,workspace}.ts, application/core.ts and later run-deliveries.ts. Define strict content-free event union for bootstrap result, auth denial, version conflict, delivery outcome and queue-age sample; allowlisted fields requestId/code/action/outcome/durationMs/count/ageSeconds only, opaque IDs only where necessary. Safe injectable sink defaults to sanitized structured local logging; aggregation/alerts can consume events without a paid service. No global actor cache or sensitive event payload. Unit tests inject collector and verify counters/events plus canary email/token/provider-body exclusion; sink failure must not change business/audit transaction result. In-memory test collector is not a durable operational-monitoring claim. Slice5 supplies queue/outcome hooks; slice7 records staging baseline and configured/unavailable external sink/alert status.\n",
       "gate_detail_refs": [],
@@ -87,7 +94,9 @@
       ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "## Slice 4 \u2014 Invitation consent from owner list to accepted membership\n\nPaths: modules/identity/application/invitations.ts; infrastructure/{invitation-token.ts,invitations-lifecycle.test.ts,invitation-token.test.ts}; api/identity/workspaces/[workspaceId]/invitations and [invitationId]/{revoke,resend}/route.ts; api/identity/invitations/accept/route.ts; app/invitations/accept/page.tsx; identity client invitation form/list/consent components; shared headers/layout only explicit allocated seams.\n\nExpose owner-only paginated InvitationDto list/details, no extra detail API needed. Enforce member/foreign/preacceptance denials; create explicit member invitations without existence disclosure. Strict keyring/HMAC/hash/link handling; missing signing fails before commit. Create/dedupe/expiry/revoke/resend throttle under workspace lock. 20 new invitations/owner/workspace/hour; resend60s/max5 attempts/rolling24h; pending active attempt prevents duplicate enqueue. Unknown resend warns and confirms duplicate risk. Fresh verified Clerk email plus explicit consent; no direct add. Tighten inactive accepted replay HTTP422/no workspace details, update existing client/tests atomically (current recovery may return membershipActive false). Accepted replay active remains neutral; removal never undone.\n\nAcceptance: all R7 cases including owner page2/wrong role, known active no-op, wrong/unverified email/new+existing account, exact14day boundary, accept/revoke/expiry/transfer races, same/different actor replay and removal/rejoin. Key rotation/missing config/tampered hash; no token DB/log/audit/owner DTO. Dedicated page clears fragment before invitation auth UI initialization where practical, allows required Clerk scripts only, preserves in-memory consent; rendered sign-in/up/redirect/reopen fallback and outgoing URL/metadata leak checks. No real email sent in ordinary tests. Trace R6\u2013R8,R11; S5/S6.\n",
-      "gate_detail_refs": ["ID-INVITE-BOUNDS"],
+      "gate_detail_refs": [
+        "ID-INVITE-BOUNDS"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -97,10 +106,15 @@
       "source_ref": "docs/slowlane/feature-planning/identity/implementation-plan.md:71",
       "source_end_line": 78,
       "source_sha256": "835d89fa266e150d57a1e304123085ccf6b7a5ec80932514c0abf26d93b38f73",
-      "criterion_ids": ["IDENTITY-08", "IDENTITY-12"],
+      "criterion_ids": [
+        "IDENTITY-08",
+        "IDENTITY-12"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "## Slice 5 \u2014 Durable invitation delivery and truthful recovery\n\nPaths: modules/identity/application/run-deliveries.ts; infrastructure/{clerk-invitation-adapter.ts,clerk-invitation-adapter.test.ts,invitations-lifecycle.test.ts,native-postgres.integration.test.ts}; lib/jobs/service.ts and tests; app/api/internal/jobs/identity-invitations/run/route.ts; cli/identity-deliver-invitations.ts and test; package scripts/safe config documentation; identity owner delivery-status UI.\n\nAdopt existing durable attempts/runner rather than process-lifetime delivery. Require genuine exact-purpose service capability, persisted IDs/current owner under supplied AppTx before claim, lease token30s, budget20s/limit25, timeout10s. Separate expired-started recovery scan before disabled queued attempts. Commit before provider call, no network locks; actual Clerk adapter gated by verified configuration. Reconcile outcome with genuine capability and persisted immutable attempt/lease, allow terminal-only settlement after revocation, latest sequence aggregate only. Unknown no blind retry; stale/forged/wrong-purpose results rejected. No membership/expiry/owner change from delivery. Document scheduler unconfigured state, no schedule creation here. Hook slice1 observability adapter into verified outcome/claim/error paths. Service-only bounded aggregate query measures queued count and oldest queued createdAt age (server now minus oldest, zero when empty); no invitation email/token/provider payload or actor labels. Emit expired-started/unknown counts separately, no misleading queued-as-sent metric. Unit/native tests verify queue-age arithmetic/empty queue, attempt sequence/idempotent outcome counter behavior and privacy with injected sink.\n\nAcceptance: transport tests mock network and distinguish definite4xx failed vs timeout/5xx/malformed unknown; configured false/no send; no signing secret leakage. Native two-runner claim exclusivity/workspace lock skip/restart/lease expiry/starvation/budget/late-result/idempotency; owner removed/demoted before dispatch denied, after-start outcome settles without new send; revoke/expiry not resurrected; old sequence cannot overwrite newer. UI never says inbox delivered, queued/unavailable/unknown accurate. Later live adapter verification requires explicit future authorization and controlled owned recipients, currently not run/authorized. Trace R8/R12; S6/S7/S9.\n",
-      "gate_detail_refs": ["ID-INVITE-BOUNDS"],
+      "gate_detail_refs": [
+        "ID-INVITE-BOUNDS"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -110,7 +124,11 @@
       "source_ref": "docs/slowlane/feature-planning/identity/implementation-plan.md:79",
       "source_end_line": 86,
       "source_sha256": "835d89fa266e150d57a1e304123085ccf6b7a5ec80932514c0abf26d93b38f73",
-      "criterion_ids": ["IDENTITY-09", "IDENTITY-10", "IDENTITY-11"],
+      "criterion_ids": [
+        "IDENTITY-09",
+        "IDENTITY-10",
+        "IDENTITY-11"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "## Slice 6 \u2014 Preferences and real identity activity\n\nPaths: modules/identity/application/preferences.ts (actor/backend prerequisite already present since slice1; workspace/member preference refinements here) and workspace audit read; infrastructure/schema.ts constraint parity only with root; api/identity/me/preferences/route.ts (existing slice1 backend compatibility regression); api/identity/workspaces/[workspaceId]/{preferences,audit}/route.ts; lib/audit registered identity preference action; identity client Account timezone/region, Language, Notifications, Activity; settings.tsx only assigned seams.\n\nPersist supported actor timezone/region; existing16 languages; owner workspace email defaults vs member personal notification flags. Strict versions and mixed-field all-or-nothing auth, defaults/rejoin cleanup. Saving intent never sends or requests browser permission. Activity shows safe identity-prefixed actual events/current display label/server time/details and stable pagination; remove fake business events/unsupported filters/forever claims. Classic/deletion within Account unavailable; attribution and other unassigned controls remain explicit owning-domain handoff.\n\nAcceptance: actor/workspace/member separation, wrong role/mixed payload rollback, default/CAS/rejoin tests, field-name-only audit and real receipt rollback; no email/token metadata. Native microsecond page2 no gaps/duplicates from precision loss, unauthorized empty list404. Rendered loading/empty/error/unavailable/conflict/readiness, announced save errors and focus; list only own identity events. Trace R9\u2013R11/R13; S3\u2013S5/S8.\n",
       "gate_detail_refs": [],
@@ -140,7 +158,9 @@
       ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "## Slice 7 \u2014 Integrated contracts, migration parity and acceptance evidence\n\nExact interfaces checked: requireActor, withWorkspaceMutation/requireWorkspaceInTransaction, same-AppTx service helper, audit returning UUID, getWorkspacePreferences, envelope/Page DTOs, provider/useWorkspaceApi. Representative consumers in brand/creative/planning/billing/publishing/performance are read-only conformance checks or root-owned integration changes, not identity-owned feature edits. Separate Brand Kit/LinkedIn owners must bind these actual exports; no feature implementation imported here.\n\n1. Verify all assigned UI entry points wired to production composition, not endpoint-only completion. Scan identity regions for fixture keys/identities, fake \u201csaved/sent\u201d assertions and accidental adjacent source changes.\n2. Root reconciles canonical SQL vs actual typed schema/Drizzle journal/snapshots; inspect generator output for dropped deferred/composite constraints, duplicate declarations and missing table exports. Preserve0000\u20130011; Billing0012 and Publishing0013 remain their owners. Test migration from clean0001 and already-integrated baseline separately on isolated native PostgreSQL.\n3. Meaningful focused suites first, then repo checks once per final source: `pnpm --filter @repo/web typecheck`; `pnpm --filter @repo/web exec vitest run src/modules/identity src/lib/auth/workspace.test.ts src/lib/jobs/service.test.ts src/lib/audit.test.ts src/lib/client/api-fetch.test.tsx --maxWorkers=1 --fileParallelism=false --passWithNoTests=false`; full `pnpm --filter @repo/web exec vitest run --maxWorkers=1 --fileParallelism=false --passWithNoTests=false`; repo lint and build scripts from actual package.json. Do not fabricate unavailable tests on main; adopt reviewed tests with source then run. Native uses explicitly verified TEST_DATABASE_URL_UNPOOLED and actual postgres.js/Drizzle queries, including arrays/Date/JSON and concurrency barriers. Heavy suites serialized; skips/timeouts are not passes. Maintain expected-file manifest and record nonzero file/test counts for every focused gate; passWithNoTests=false is mandatory and skipped native suites remain RELEASE BLOCKED. No production URL/secret output.\n4. Provider-mocked rendered harness then independently authorized controlled Clerk development actor/profile/signout/consent and first/additional workspace browser journeys. Native and real browser must use owned isolated fixtures, exact cleanup, no unrelated recipients, no real outreach. Live invitation delivery/scheduler proof requires separate future authorization; delivery acceptance remains blocked until proof, UI stays unavailable otherwise. Existing historical534 passes/69 skips cannot substitute.\n5. Operational evidence: exercise controlled local/staging bootstrap success/failure, denied auth, CAS conflict and invitation queued/failed/unknown outcomes through the injectable sink; aggregate content-free event counts and queue-age samples into a baseline report at docs/slowlane/feature-planning/identity/implementation-evidence/observability.md in the future implementation branch. Root runtime operator owns staging baseline and alert/sink configuration (no deployment or contact now). Record measured baseline and proposed sustained unknown/queue-age alert thresholds for root review, or telemetry backend/alerting UNCONFIGURED; never claim external monitoring active. Contract tests assert event whitelist, secret/email canary exclusion and sink-failure isolation. These satisfy PRD operational measures/spec S9 rather than substituting audit rows.\n6. Record exact final commit, source/contract pins, commands, results/failures/skips, safe environment attestation, browser widths, reviewer report and open release blockers. Independent source reviewer separate from implementation author closes actual changes; owning root performs integrated acceptance. Rollout, production migration and provider activation remain separately authorized future work. Disable affected entry points/runner for recovery while preserving data/audit; never restore fixture identity.\n\nAcceptance: every R1\u2013R13 row has evidence or explicit RELEASE BLOCKED. Domain completion is not claimed with unrun native/browser/provider gates. Documentation assumptions do not silently become successful runtime results.\n",
-      "gate_detail_refs": ["ID-EXECUTED-GATES"],
+      "gate_detail_refs": [
+        "ID-EXECUTED-GATES"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -150,7 +170,10 @@
       "source_ref": "docs/slowlane/feature-planning/brand/implementation-plan.md:26",
       "source_end_line": 33,
       "source_sha256": "c98a5b17c40c548f2ecb2cff360ba2c871f3816d245f97508e1e9d0c0b828241",
-      "criterion_ids": ["BRAND-K11", "BRAND-K14"],
+      "criterion_ids": [
+        "BRAND-K11",
+        "BRAND-K14"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### S0 \u2014 Reconcile source, dependencies and schema\n\nRead current `docs/slowlane/{program,shared-contracts,ui-ownership,handoff}.md`, recovery reports and all current Brand/Creative/Identity/Intelligence handoffs. Record main/default/integration/producer heads and exact source vs documentation pins. Compare existing Brand files to6ef and classify unchanged/reviewed, changed requiring review, and missing; retain existing batching/AppTx adapter. Verify current `BrandIdentityPort`/shared exports, roles and schemas without accessing secrets. Inspect actual general MediaUpload and CompetitorClient seams rather than assuming fixture UI or completed backend.\n\nPrepare `docs/slowlane/domains/brand/` future implementation evidence additions only in an assigned implementation checkout; do not overwrite the historical planning files or this reviewed planning set. Record source and dependency map, K acceptance status and shared ownership confirmations. No current runtime test has been executed by this planning chat.\n\nScope setup gates by check class: pure domain/client unit and deterministic contract tests proceed without external providers; native SQL/transaction tests require a verified task-owned isolated DB only; real signed-in browser checks require controlled TEST authentication; actual storage/probe/quota/provider acceptance additionally requires its specific verified sandbox resources. Missing provider setup blocks those acceptance checks, never unrelated core/unit/native checks. Production Neon defaults are never used. Inspect canonical `0003_brand.sql`, integrated schema/journal and root's unapplied Billing0012 situation; get next free migration prefix from integration owner for proposed active-job uniqueness/health additions. A number is deliberately not preempted here. Exit: reproducible candidate, exact dependency pins, assigned writers, isolated test setup or explicitly blocked executable checks. Never mark absent setup as a pass.\n",
       "gate_detail_refs": [],
@@ -173,7 +196,9 @@
       ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### S1 \u2014 Persistent profile, tone, offer and pronunciation approval\n\nFiles: `domain/model.ts`; `application/{brand-service,brand-repository}.ts`; `infrastructure/drizzle-brand-repository.ts`; `presentation/{http,runtime}.ts`; routes `profile/route.ts`, `rules/route.ts`, `rules/[ruleId]/route.ts`, `promotion/route.ts`, `pronunciation/route.ts`; `client/{brand-client,brand-workspace,mutation-request}.tsx|ts` using actual existing extensions. No new auth implementation.\n\nVerify existing profile/rules/promotion/text-pronunciation persistence and empty revision0. Repair only confirmed gaps. Implement shared name-aware invalidation reducer in domain, called from profile patch and accepted extraction; future import adapter must reuse it. Fingerprint includes current saved Name/text/audio version; legacy3-element approvals become unconfirmed without DDL. Changed/cleared Name clears confirmation permanently while retaining references; no-op name need not. Confirm under current revision/asset check; text-only works. Do not add microphone recording.\n\nRaise streamed Brand JSON limit16\u2192512KiB in `presentation/http.ts` with strict per-field bounds, reject overflow413, retain actual field limits; validate literal nonpublic website hosts at save and full public resolution only at fetch. Reject whitespace-only offers while preserving exact nonblank promotion text. Keep timezone UTC fallback explicit because runtime currently provides no workspace timezone. Preserve10-rule uniqueness/cap and all15 field labels/clear behavior.\n\nUse existing request key/revision protocol and workspace generation clearing. UI success only after commit; retain draft on error/conflict, never regress state after old replay. Read effective pronunciation from current context, not legacy raw confirmation string. Replace fixture phonetics/logo assurances and show unnamed/empty truthfully. Core manual edits remain available without generation credits; do not change Relay plan restrictions.\n\nChecks: existing `application/brand-service.test.ts`, `presentation/brand-route.integration.test.ts`, `client/{brand-client,mutation-request}.test.*`; add focused rename reducer/clear/rename-back/extraction-name cases and confirm-vs-rename barrier case in native suite. Verify all15 fields Save/Cancel/clear across reload/two sessions, rule normalization/10 cap, exact offer/expiry/inclusive date/DST/UTC fallback, keyboard/modal focus/status/error draft retention. Unauthorized/foreign workspace and origin checks apply to each route. Exit K1\u2013K4 text/K11/K14 core, with audio still separately gated.\n",
-      "gate_detail_refs": ["BRAND-BODY"],
+      "gate_detail_refs": [
+        "BRAND-BODY"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -202,7 +227,12 @@
       "source_ref": "docs/slowlane/feature-planning/brand/implementation-plan.md:54",
       "source_end_line": 63,
       "source_sha256": "c98a5b17c40c548f2ecb2cff360ba2c871f3816d245f97508e1e9d0c0b828241",
-      "criterion_ids": ["BRAND-K8", "BRAND-K9", "BRAND-K10", "BRAND-K14"],
+      "criterion_ids": [
+        "BRAND-K8",
+        "BRAND-K9",
+        "BRAND-K10",
+        "BRAND-K14"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### S3 \u2014 General media and competitor surfaces through their owners\n\nDependencies: reviewed Creative media engine/storage/quota and reviewed Intelligence competitor producer; source audit currently marks broad upstream candidates unaccepted, so no wholesale adoption. Brand can supply stable association endpoints/tests while producer owners handle their regions.\n\nCreative owner modifies only `components/fastlane/brand.tsx` MediaUpload/MediaUploadContent and domain-owned Creative client helpers. Wire upload/probe\u2192Brand `/media` attach, list/private preview\u2192manual usage correction\u2192persisted order/detach. Existing Creative upload/list/hide alone does not satisfy Brand associations. Ensure logo/product_image/general_photo/general_footage/past_ad/demo are honest categories; pronunciation stays dedicated. Product_image correction requires active product. Server policy table in spec drives UI accept/error text. Demo inclusive100MiB/30seconds versus general footage50MiB/600seconds; remove conflicting shared copy and silent10MiB skip. `past_ad` remains video-only; image stays general_photo. No auto-classifier promise or MIME-policy expansion. Brand owner preserves `application/brand-media-service.ts`, `infrastructure/creative-ready-association-adapter.ts` transaction fence, private preview and non-disclosing errors. Detach does not invoke Creative byte deletion/hide.\n\nIntelligence owner preserves existing `CompetitorClient` in `modules/intelligence/presentation/client.tsx`, competitor application/handlers and `/api/intelligence/workspaces/[workspaceId]/competitors[/[competitorId]]` routes. Retain member list/owner create/edit/archive, producer expectedVersion/idempotency/name/website/description/cap rules; correct contradictory \u201cname or site\u201d copy. Brand only maintains routing seam; no duplicate records/API/fixture import. While reviewed producer absent show unavailable, not empty/seeded success.\n\nChecks: Creative-owned meaningful UI tests for all classification/order/detach/invalid-file states, real measured limits/private preview/revocation/quota, shared-byte association removal preservation. Intelligence owner tests member reads/denied mutations, owner CRUD/preserved description/stale version/foreign IDs/no fixtures. Add integration navigation contract tests spanning Brand tabs without editing other owners' code. Exit K9/K10 and general K8; each producer acceptance remains explicitly blocked until its own evidence exists.\n",
       "gate_detail_refs": [],
@@ -215,10 +245,17 @@
       "source_ref": "docs/slowlane/feature-planning/brand/implementation-plan.md:64",
       "source_end_line": 75,
       "source_sha256": "c98a5b17c40c548f2ecb2cff360ba2c871f3816d245f97508e1e9d0c0b828241",
-      "criterion_ids": ["BRAND-K5", "BRAND-K11", "BRAND-K12", "BRAND-S4-S5"],
+      "criterion_ids": [
+        "BRAND-K5",
+        "BRAND-K11",
+        "BRAND-K12",
+        "BRAND-S4-S5"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### S4 \u2014 Durable website job recovery and bounded admission\n\nFiles: `infrastructure/refresh-jobs.ts`, `presentation/runtime.ts` interfaces and default composition, routes `refresh/route.ts`, `refresh/[jobId]/route.ts`, `client/brand-client.tsx`. Proposed domain-owned repository additions for singleton health may live in `infrastructure/brand-runner-health.ts` with types in application; these are new names, not existing exports.\n\nSplit always-built DB-only `jobs` from health-aware `refreshAdmission` and executing `refreshRunner` exactly as spec. Job GET/apply/dismiss/replay must work when scheduler/token disabled; only new dispatch/admission requires health. Job DTO supplies createdAt/updatedAt/leaseExpiresAt/attemptCount/serverNow/executionAvailable/delayed; retain jobId in workspace-scoped session state for reload and authorize GET. Read persisted job state when deduplicating/replaying, do not hardcode queued.\n\nAdmission serializes profile; same URL/base revision attaches to existing queued/running job even with new command key; stale active job409 suggests dismiss. One active job/profile. Proposed forward migration: add singleton health table and active-profile partial uniqueness if absent. Reconcile duplicate active rows before index: retain oldest, dismiss surplus with cleared claim and safe system audit, preserving history; schema coordinator serializes prefix/journal. Fixtures/native tests must cover pre-index duplicates and late completions; no historical0003 rewrite.\n\nApply only persisted selected IDs (\u22642), succeeded current jobRevision/base knowledgeRevision/website. Changed Name uses S1 reducer. Dismiss queued/running/failed/succeeded unless applied/dismissed; invalidates lease/claim; no knowledge change. Every transaction uses shared authorization/receipt/audit. New command after a failed job gets current revision/key and two-attempt budget; no auto client refresh loop.\n\nChecks: enqueue\u2192disable token/scheduler\u2192authorized read, succeeded apply, queued/running dismiss and identical receipt replay; DB outage503 separate from health; same-key/different payload409; distinct-click active dedupe barrier; stale active conflict; no-suggestions succeeded; stale website/profile apply conflict; atomic terminal transition/apply; delayed after reload by server timestamps; foreign job IDs. Exit durable K5/K11/K12 recovery without claiming configured extraction operation.\n",
-      "gate_detail_refs": ["BRAND-HEALTH"],
+      "gate_detail_refs": [
+        "BRAND-HEALTH"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -228,10 +265,16 @@
       "source_ref": "docs/slowlane/feature-planning/brand/implementation-plan.md:76",
       "source_end_line": 85,
       "source_sha256": "c98a5b17c40c548f2ecb2cff360ba2c871f3816d245f97508e1e9d0c0b828241",
-      "criterion_ids": ["BRAND-K5", "BRAND-K12", "BRAND-S4-S5"],
+      "criterion_ids": [
+        "BRAND-K5",
+        "BRAND-K12",
+        "BRAND-S4-S5"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### S5 \u2014 Safe extraction and operational scheduler health\n\nFiles: existing `infrastructure/{safe-website-extractor,brand-refresh-runner,refresh-jobs}.ts`, proposed `brand-runner-health.ts`, `presentation/runtime.ts`, `app/api/internal/brand/refresh-jobs/route.ts`, owned schema definitions plus forward SQL assigned in S4. New health unit/native tests, existing extractor/runner tests and native route suite.\n\nKeep public-metadata-v1 only Name/What you do, at most2 bounded sourced suggestions; no new AI key/provider/PDF/media crawler. Use pinned public connection/TLS/DNS/redirect15s total/identity\u22642MiB contract from spec, no unsafe fallback. Validate output before persistence; preserve meaningful no-suggestions and safe failure. Worker service capability validates before health/candidate discovery, persisted initiator rechecked at claim/finish; max one extraction/call,18s budget,60s lease,two attempts, fenced late results, no network inside AppTx.\n\nImplement specified health start/completion sequence CAS (DB timestamps), configRevision reset, success/failure/crash semantics, default-disabled admission, first authorized empty-queue sweep bootstrap and5minute freshness check. Add nonsecret `BRAND_REFRESH_CONFIG_REVISION`, `BRAND_REFRESH_ENABLED` configuration via assigned env/config owner, plus safe documentation; do not expose/change tokens in logs. Operations owner later configures one-minute authenticated scheduler for existing internal POST. Enqueue health is a snapshot; outage immediately afterward retains queued job and exposes delayed status after120seconds. No token presence presented as liveness evidence. No unauthenticated new heartbeat route.\n\nChecks: rejected bad token/scope cannot read queue/update heartbeat; missing/future/stale/mismatched heartbeat rejects new enqueue; first empty sweep enables only when flag turned on; sequence CAS ignores older completion; failed/crashed sweep does not refresh successful health; race stop-after-enqueue preserves recoverability; membership loss before/during fetch fences results; expired lease/retry/exhaustion/dismiss late finish cannot resurrect. Safe-fetch test matrix IPv4/IPv6/mapped/private/reserved/rebinding/mixed DNS/redirect downgrade/content type/compression/bytes/time limits and actual sandbox public TLS metadata fetch. Operational scheduler proof includes exact config/version/capability purpose and at least two scheduled successful sweeps; never log token. Exit K5/K12 operational only with real evidence; missing scheduler/egress/setup is a named blocker, not mock pass.\n",
-      "gate_detail_refs": ["BRAND-HEALTH"],
+      "gate_detail_refs": [
+        "BRAND-HEALTH"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -241,7 +284,10 @@
       "source_ref": "docs/slowlane/feature-planning/brand/implementation-plan.md:86",
       "source_end_line": 95,
       "source_sha256": "c98a5b17c40c548f2ecb2cff360ba2c871f3816d245f97508e1e9d0c0b828241",
-      "criterion_ids": ["BRAND-K13", "BRAND-K15"],
+      "criterion_ids": [
+        "BRAND-K13",
+        "BRAND-K15"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### S6 \u2014 Consistent context and cross-workstream contracts\n\nFiles: `application/brand-repository.ts` BrandContext, `brand-service.ts` readContext, `api/brand/[workspaceId]/context/route.ts`, `application/brand-media-service.ts` paging/readiness; consumer owners adapt existing entry points in their own modules. No Brand Kit parser or Outbound generation source changes by Brand owner.\n\nVerify schemaVersion1/revision/observedAt/provenance/effective offer/mode/active products/rules/confirmation/mediaAvailable/mediaNextCursor. All approved knowledge same authorized transaction; ready status is temporal. Consumers fetch remaining pages or bounded selected collection and restart409, never assume first24 complete; revalidate Creative asset versions/current policy/access before use. Store exact consumed snapshot/reference revisions with generated outputs via consumer-owned code. Competitor snapshot is separate versioned Intelligence context, no claim of atomic shared revision.\n\nRecord Brand Kit destination proposal in a contract request using canonical service commands/AppTx/revision/idempotency/server evidence; actual onboarding import remains disabled until that item's reviewed mapping/atomicity agreement. No client-authored provenance/direct DB writes. Verify manual Brand editing works with Brand Kit absent; Outbound #23 manual fallback is preserved without requiring this optional integration. No duplicate documents for those items.\n\nChecks: mode/archive/expiry excludes new context without mutating prior snapshots; unavailable/revoked assets and stale page cursor; main fallback beyond first50 across products; independent competitor version attribution; consent/explicit selected provenance; contract tests only at owned boundaries. Exit K13/K15 without claiming rich extraction/generation workflows delivered here.\n",
       "gate_detail_refs": [],
@@ -254,10 +300,15 @@
       "source_ref": "docs/slowlane/feature-planning/brand/implementation-plan.md:96",
       "source_end_line": 107,
       "source_sha256": "c98a5b17c40c548f2ecb2cff360ba2c871f3816d245f97508e1e9d0c0b828241",
-      "criterion_ids": ["BRAND-S6A", "BRAND-K14"],
+      "criterion_ids": [
+        "BRAND-S6A",
+        "BRAND-K14"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### S6a \u2014 Content-free outcomes and operational visibility\n\nBrand owner adds proposed `modules/brand/presentation/telemetry.ts` (strict safe event schema/emitter) and focused `telemetry.test.ts`, wired from existing `presentation/http.ts`, `application/brand-service.ts`, `application/brand-media-service.ts`, `infrastructure/{refresh-jobs,brand-refresh-runner}.ts` and refresh apply route. This is an explicit new module, not an assertion of existing monitoring. Preserve same-transaction audit registration in `presentation/audit.ts`; audit events are not a substitute for these operational signals. Implement hooks within S1/S2/S4/S5 as those behaviors land, then complete end-to-end outcome checks here before S7.\n\nEvent allowlist: requestId, fixed operation/outcome/error enum, durationMs, counts, aggregate revision and opaque/digested command/job correlation only. No values/field text/website/HTML/audio/object keys/signed URLs/tokens/raw errors/actor contact data. Emit request attempts as committed/replayed/validation/conflict/unavailable/failed; count these as request outcomes, not unique saves. Logical `save_committed`, `media_associated`, `suggestions_applied` occur only after successful transaction and only when replayed=false. Use deterministic event identity from scoped command identity plus event type, hash before emitting; operational aggregation deduplicates that event identity for the24h replay window. Rolled-back requests emit no commit/acceptance event. Do not add side effects/network calls inside DB transactions or fail a user save because the telemetry sink is down. Plain structured server logs are the initial emitter; monitoring integration may consume these later. Operational counters are best-effort diagnostics, not billing/audit accounting; lost events during process failure are disclosed, never fabricated from successful HTTP assumptions.\n\nRefresh success records bounded offeredSuggestionCount; selected application records acceptedSuggestionCount after commit. Later manual changes to fields previously sourced from extraction record correctionCount only, no old/new values. These are product acceptance/correction signals, not independent proof of content quality. Queue-age/active/delayed totals come from bounded aggregate queries of persisted jobs using server clock, not raw page content or browser timing; record runner sweep outcome/attempt/fenced/unavailable and association failure codes. Keep downstream rewrite feedback conditional on consumer-owned evidence\u2014no generator work or fictional metric feed here.\n\nTests: strict schema rejects unknown/unsafe keys, redaction fixtures include nested provider errors/URLs/tokens; failures and rollbacks have zero logical commit counts; retry/replay has one logical save/application event across duplicate requests while attempt metrics may increase; event identity is stable and content-free; sink failure preserves command success and does not leak fallback error content. Assert offered/accepted/correction counts on exact fixture transitions and no duplicate receipt replay, queue age by server clock, unavailable association categories. Log transport can be tested deterministically without provider setup; real operational dashboard/alert evidence is a separate configuration check, not implied by unit tests.\n\nOperations runbook records example redacted events and queries, metric definitions/limitations, scheduler-health freshness and oldest runnable refresh>5minute alert. In controlled test setup stop sweeps and advance time, verify unavailable admission/delayed UI and alert condition, then restore and verify recovery; alert delivery is marked unconfigured if no monitoring sink exists. Baseline save/conflict/failure/refresh acceptance/correction metrics start from real events only; no invented targets or existing dashboards. Exit PRD measurable-outcome and spec observability obligations, with monitoring-delivery status explicitly recorded.\n",
-      "gate_detail_refs": ["BRAND-OBS"],
+      "gate_detail_refs": [
+        "BRAND-OBS"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -296,7 +347,9 @@
       "source_ref": "docs/slowlane/feature-planning/intelligence/implementation-plan.md:30",
       "source_end_line": 41,
       "source_sha256": "1a8857e05cd6c1d2efd04a624a5d8a652cd7ba52ee1d323b008ccf491df82adb",
-      "criterion_ids": ["INTELLIGENCE-AC14"],
+      "criterion_ids": [
+        "INTELLIGENCE-AC14"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### Slice 0 \u2014 Reconcile recovery and establish safe integration baseline\n\nFiles/evidence: R recovery/received/intelligence.md, audit-intelligence-planning-performance.md, I reviews/billing-binding-review.md, existing D files, root test-corrections/metadata branches, P source-and-coverage.md. Produce a future implementation evidence matrix with admitted source pin, producer pins, dependency status and ownership. Compare any recoverable child drafts without assuming their existence, publication or correctness. Do not duplicate corrections already admitted by root.\n\nReconcile INT-BIND-01 malformed SQL with root, 02 unmetered result rejection, 03 revoked-terminal membership guard, 04 UUID fixture mismatch and 05 synthetic token/scope fixture setup/restore. These findings are inputs, not defects fixed by this planning assignment. Pin each code correction and independent review separately.\n\nSafe setup: frozen dependency install if necessary, no secrets printed or .env replacement. Test harness must require TEST_DATABASE_URL plus INTELLIGENCE_TEST_DATABASE_CONFIRMED=1, verify disposable database name/host against explicit isolated allowlist and refuse production targets, with no normal DATABASE_URL fallback. Bound-route harness may set DATABASE_URL equal to the verified disposable target only for that subprocess. Use separate fresh DB and upgrade DB; root schedules heavy native suites sequentially. Respect measured cloud resource constraints; no killing other lane processes or repeated known-failing UID0 PostgreSQL setup.\n\nSchema prerequisite package: before any Slice3 dependent acceptance, prepare the S2 extension superset (sourceClass/manual kind mapping, evidence/insight window/limitations/method/sampleCount, opportunities, erasure tombstones and dispatch/proof extensions) alongside the root fresh/upgrade recovery manifests. Intelligence authors domain schema/payload proposal; root allocates an unused forward prefix after reserved0012/0013, generates/reviews actual metadata and applies both fresh and existing-schema paths only to verified disposable databases. Test legacy-row defaults, tenant FKs/checks, source classification, erasure tombstone preservation, upgrade data retention and repeat/adoption manifest behavior. New fields/features stay disabled until consuming slice code is admitted. Do not infer production application from disposable results.\n\nExit: exact admission matrix, current export signatures, correction ownership and verified test target. Extension package may remain blocked independently of baseline competitor work, but Slice3 cannot start schema-using API/UI acceptance or claim complete until the reviewed superset and both disposable migration paths are actually admitted/tested. Slice4/6 reuse this package and require any further schema amendment admitted before its own dependent acceptance. Auth/db unavailable remains blocked. Tests listed below are planned, not executed.\n",
       "gate_detail_refs": [],
@@ -375,7 +428,9 @@
       ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### Slice 4 \u2014 Erasure, retention, opportunity links and safe cross-domain use\n\nFiles D infrastructure/{schema,drizzle-repository}.ts, application/idempotency.ts/research-worker.ts, proposed application/consumer-queries.ts and infrastructure/retention.ts, new audience-opportunities handlers/routes and UI inside research panel. Consume the Slice0 root-allocated/admitted extension superset for opportunities, tombstones, sourceClass/windows and proof extensions; if implementation changes that schema, root must review/apply/test its additional migration before dependent acceptance. Do not claim these fields existed at I or postpone their admission until after Slice3 tests.\n\nCreate active opportunity links only from current accepted customer insight and active audience/version, with unique active pair and no copied text. Revalidate/archive explicit versioned commands; any insight/source/audience change makes link stale and blocks use.\n\nImplement common-fence correction/redaction graph, all-revision payload/URL/identity removal, dependent insight text removal, receipt scrub and source association, input/query scrubbing, job fence/cancel, keyed identity tombstones and content-free outbox. Enforce 365-day maximum content retention/earlier license TTL, terminal query cleanup24h, receipt24h; erasure uses same path. Backups/restore suppression and key-retention design must be root-reviewed before real customer input. Tombstone check under new key/after receipt expiry prevents known provider identity resurrection; unknown new manual content is explicit fresh command per spec.\n\nImplement IntelligenceInvalidationConsumer port/resolveAcceptedInsight/resolveAudienceOpportunity fences; Planning implements actual deliver(tx,event) with stable receipt/appliedGeneration and same-AppTx cleanup of copied text/cancelled drafts. New sharing disabled until bound, no pending ack counted delivered. Domain system outbox/retention work uses genuine intelligence purpose capability and immutable event binding independent of revoked original owner; cannot copy new content. Add outbox retry/backoff/age reporting and user-visible localComplete/pending destinations. No generic auth bypass.\n\nAcceptance/tests (AC6,7,11\u201313): redact inspect every revision/insight/job/query/receipt/cache, replay original+different bodies under scrubbed key, provider reingest after24h/new key, late result, key loss fail-closed; opportunities stale/revalidate including audience rename/archive; retention same erasure path; native correction/accept/export/redact races. Consumer duplicate/reordered/failed acknowledgements and missing consumer remain pending; same-transaction copy/redact race ensures no stale use. Simulate backup restore only on isolated DB, replay erasure ledger before reads/dispatch. Actual backup policy remains a root-dependent activation blocker.\n\nExit: local privacy flow independently reviewed/tested; sharing passes only with real Planning consumer integration. Public discovery/manual local records do not depend on Performance attribution or successful consumer delivery.\n",
-      "gate_detail_refs": ["INTELLIGENCE-RETENTION"],
+      "gate_detail_refs": [
+        "INTELLIGENCE-RETENTION"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -414,7 +469,9 @@
       ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### Slice 6 \u2014 Durable one-call research, Billing unknown states and revoked-terminal recovery\n\nCore D application/{research,research-worker,worker}.ts, infrastructure/{worker-runtime,drizzle-repository,research-billing-evidence}.ts, cli.ts and A internal/worker/route.ts; producer-owned Billing research-billing-adapter/consumer-contracts amendment integrated by root, not edited from this lane.\n\nAcceptance transaction rechecks owner/input versions/config/generation, same-AppTx quote/reserve+job+receipt, semantic active dedupe, max5 active and20/hour. Claim sets exact lease/fence and prepared intent; immediately-before-send transaction rechecks current owner/cancel/ref versions/config/lease/reservation and atomically commits prepared\u2192sent authorization point. Exactly one provider attempt; no sent-intent retry, including crash before response storage. Per-job one immutable response proof and one quote/reservation; separate explicit jobs for other competitors. Fair workspace candidate scanning; bounded worker/CLI use same guarded service and persist outbox/expiry sweeps with no browser dependence.\n\nQueue deadline5min, lease90s, total runner\u226460s with remaining abort budget; renew/reconcile fences as specified without new discovery dispatch. Complete zero/partial/success atomically with batch memberships; reuse unchanged evidence but keep every batch's captured target/revision. Corrected provider content invalidates prior insight without self-cancelling this batch's own valid generation. Invalid/stale/cancelled output cannot attach evidence; previous successful results survive.\n\nActual operational-entry validation task: retain a strict POST internal/worker body \u22642KiB with only `maxJobs` integer1\u201310 default1, `maxOutbox` integer0\u201325 default10 (a deliberate tightening within spec cap100), and `maxRuntimeMs` integer100\u201360000 default30000. Unknown fields, actor/workspace/job/source/result/completion overrides, floats/negative/over-cap values and conflicting controls reject before runner work (422; byte overflow413). Identity requireServiceCapability(request,'intelligence.jobs.run') authenticates the route: missing/invalid token\u2192401, wrong/disabled purpose\u2192403, missing shared composition\u2192503. No cookie/session substitutes for service capability. CLI obtains serviceCapabilityForCli for the same purpose and invokes the same bounded runner; absent/invalid token/scope config exits nonzero/unavailable without work. Define CLI `--max-jobs`, `--max-outbox`, `--max-runtime-ms` with identical defaults/caps; retain existing `--limit` as a documented alias for maxJobs and reject simultaneous alias/canonical flags, unknown flags and any actor/workspace/completion argument. No implicit environment-derived tenant override.\n\nAdd actual HTTP route/runtime and CLI entry integration tests on the disposable DB with synthetic token/scopes restored in finally; production factory is exercised with injectable test-only transport, not mocked lifecycle authorization. For every missing/invalid/wrong-purpose capability, bad/oversized body/flag and override attempt, assert zero job claims, provider calls, Billing reservations/captures/releases and outbox deliveries, and unchanged DB rows. Valid bounded HTTP and CLI calls must reach the same runIntelligenceWorker service with normalized controls, real purpose capability and persisted tenant/initiator loading; compare counts/state against identical seeded inputs and prove no caller-supplied authority. Test wrong-purpose branded capability/disabled scope using actual Identity assertion and CLI missing-config behavior separately. These operational tests complement per-job current-owner and forged settlement tests; they do not substitute for them.\n\nClose INT-BIND-02 using valid unmetered result commit with billingState unknown/reservation retained and zero capture/release/redispatch. Add discriminated never-dispatched proof and single-call observed proof; Billing validates real persisted operation/catalog/metering. Terminal reconciliation owns genuine assertServiceCapability and exact operation/reservation/provider/initiator/fence checks, no current-owner wrapper on known cost-only completion after revocation. Keep current owner mandatory for new commands/pre-send and content attach. External outcome lookups occur outside DB locks; stage immutable result then reacquire transaction and fence before settle. Lease-expired reconciliation acquires a new reconciliation fence, cannot repeat discovery. Unknown indefinitely pending/alerted until trustworthy evidence, never timeout refund.\n\nFix INT-BIND-04/05 with UUID test reservations and synthetic internal token/scopes restored in finally. Missing real producer agreement/proof/quote is activation-blocked, never replaced by stub success or invented provider ID/lease for non-dispatch.\n\nAcceptance/tests (AC8\u201310,12\u201315): native actual-worker+actual-Billing metered capture and rollback; unmetered/malformed-usage valid result unknown; zero result nonzero usage; pre-send member revoke/cancel denies call; revoke after send settles existing cost but attaches no content/new spend; expired lease and forged/foreign/stale proof denied; crash prepared vs sent vs response vs commit; exactly-once result/settlement across duplicate completion; queue/lease sweep; scope dedupe one reservation; separate jobs for two targets with known/unknown outcomes; cross-tenant fair scheduling; target edit/archive/source correction/redaction races; membership changes ordered by shared lock. No single-session PGlite test substitutes for concurrent native sessions.\n\nExit: code review closed and exact native producer/source proof; configured discovery remains disabled until operator/provider live acceptance performed under a separate future authorization. No live paid requests in this assignment or its verification plan.\n",
-      "gate_detail_refs": ["INTELLIGENCE-ENTRY-BOUNDS"],
+      "gate_detail_refs": [
+        "INTELLIGENCE-ENTRY-BOUNDS"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -443,7 +500,9 @@
       ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### Slice 7 \u2014 Integrated acceptance and staged release readiness report\n\nRoot integrates only independently reviewed exact source pins with current Identity/Billing/Planning/migration deltas. Verify diff has only assigned regions/modules and no fixture import, secrets or unrelated rewrites. Run `pnpm --filter @repo/web lint`, `pnpm --filter @repo/web typecheck`, `pnpm --filter @repo/web test`, and `pnpm --filter @repo/web build`; use exact installed scripts/version and record tree/environment. Focused suites: D infrastructure database.integration.test.ts/bound-routes.integration.test.ts, application research-worker/idempotency tests, provider tests and presentation client.integration.test.ts plus new meaningful opportunity/redaction/native concurrency tests. Root owns sequential heavy runs on verified disposable native PostgreSQL. Skipped/killed137 or tests without correct producer/source pin remain unverified, never passes.\n\nActual authenticated browser acceptance must cover M-owned Brand/Radar regions and Planning-integrated Strategy, two workspaces/roles, second client/reload, in-flight switch/access revoke, every Radar status/previous batch, manual review/trend\u2192insight\u2192opportunity\u2192correction/redaction/pending ack, keyboard/focus, conflict draft preservation and single-target Refresh. Without an authenticated isolated test session, report blocked and do not count component tests as browser evidence.\n\nMeasure PRD performance targets on declared synthetic dataset (50 audiences,100 competitors,10,000 revisions),50 concurrent workspace sessions, p95 list/save<1s, healthy scheduler claim<60s; safe telemetry counters/status/latency only. Verify stalled/unknown/invalidation alerts and no raw excerpts/URLs/credentials. Usability target\u226570% of10 opt-in owners remains a future research task, no outreach requested here.\n\nStage checklist: baseline manual/persistence/privacy/UI only after migrations,retention,Identity and tests; discovery after actual producer/config/rights/runner/approved budget/live proof; sharing after Planning acknowledgements/fences; synthesis remains disabled and explicitly unimplemented. Root future release switch may disable new acceptance/dispatch while preserving status/manual records and narrow terminal settlement. Rollback disables capability, retains additive schema/evidence/erasure tombstones; no destructive down migration or production reset.\n\nExit report links exact code reviews, commits, test commands/results and every AC's passed/failed/blocked status. This future readiness report is not deployment or spending approval. No domain fully complete claim while browser/native/consumer/provider gates remain blocked.\n",
-      "gate_detail_refs": ["INTELLIGENCE-LOAD"],
+      "gate_detail_refs": [
+        "INTELLIGENCE-LOAD"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -453,7 +512,11 @@
       "source_ref": "docs/slowlane/feature-planning/planning/implementation-plan.md:23",
       "source_end_line": 30,
       "source_sha256": "d5d15f1016a2ff1ff343f06084e2a368aa14e05f037bb1df5eafd63ddde1d282",
-      "criterion_ids": ["PLANNING-C09", "PLANNING-C10", "PLANNING-C12"],
+      "criterion_ids": [
+        "PLANNING-C09",
+        "PLANNING-C10",
+        "PLANNING-C12"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "## Slice 0 \u2014 reconcile published sources and establish a candidate\n\nRead main61486fb99e470f2a72a39458cdc6be040989d7d4 UI, recoverya5c241ceba6356bc995dfdf9f15e3477ca0f8390, lane handofffc38df12f8e94416da28f250dd8c30e0ff82cdc0/runtime4beeec16f079be8192dae406afc4a1ef4df40449, recovery manifest and root corrective branch. Refresh moving refs at execution time and record full hashes. Compare exact Planning files rather than wholesale merging unreviewed domain heads. Audit D5 receipt completion and narrow Relay corrections; retain existing supplied-AppTx accept-recommendation.ts and root driver/schema fixtures. Recover3989895 only if exact object can be inspected, split and independently reviewed; memory-only drafts are not delivered code.\n\nAffected interfaces/modules: existing infrastructure/{identity-runtime,relay-runtime,postgres-repository,postgres-relay-store,planning-sql-connection,schema}.ts, application/{relay-worker,accept-recommendation}.ts and their tests. Deliver a source-delta/admission ledger mapping each accepted hunk to review/test pin. Do not change historical evidence documents to imply new passes.\n\nAcceptance: docs/source status is truthful, owned files and dependency versions pinned, current missing integrations independently confirmed. Check `git diff --name-status` for accidental shared files. Run existing narrow D5/Relay tests only after dependency install on a verified environment; any failure becomes a tracked baseline finding, never discarded. This slice does not make the runtime complete.\n",
       "gate_detail_refs": [],
@@ -474,7 +537,9 @@
       ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "## Slice 1 \u2014 safe manual objective/campaign journey and schema foundation\n\nExtend domain/contracts.ts/model.ts and infrastructure/{schema,postgres-repository,settings-repository,identity-runtime,planning-sql-connection}.ts; presentation/http.ts; client/{api,path}.ts. Keep AppRouter `[...segments]/route.ts` thin. Add proposed infrastructure/admission-repository.ts for atomic rate buckets and max-active query, using supplied AppTx. Add root-allocated forward SQL, schema exports and journal via owner integration; inventory all20 existing0005 tables plus new rate/cursor tables, direct Identity FKs, composite child refs, bounds and indexes. Do not recreate existing data/tables. Preflight orphans/types; explicitly quarantine/report invalid rows before constraints validate. No fabricated parents, destructive backfill or0005 rewrite.\n\nBind read membership+lookup and mutation workspace fence. Strict16KiB streamed JSON guards, codepoint/UTF-8 validation, exact shared envelope and errors, UUID key+payload hash, full-result receipt replay and success audit once. Tighten owner roles for audience/policy at route and transactional layer. Preserve objective snapshot semantics and partial campaign saves.\n\nWire Strategy campaign list/create/resume, global objective editing and Home goal using existing controls. Save one stable campaign with every field/step; CAS conflict preserves input. No external prerequisite needed merely to save incomplete manual draft.\n\nChecks: existing domain/contracts.test.ts, planning-sql-connection-unit.test.ts, postgres-repository.test.ts plus new admission-repository.test.ts; native postgres.integration.test.ts extension for two-workspace scoped refs, exact replay/hash mismatch/CAS, timestamp/array/JSON encoding through real driver, root FKs and migration fresh+upgrade. Add bound-routes.integration.test.ts for CSRF/body-boundary/foreign IDs and permission tightening. Browser: second-session objective/campaign reload, invalid selection save, stale workspace switch/signout. Trace C01,C03,C10,C11.\n",
-      "gate_detail_refs": ["PLANNING-ADMISSION"],
+      "gate_detail_refs": [
+        "PLANNING-ADMISSION"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -503,10 +568,16 @@
       "source_ref": "docs/slowlane/feature-planning/planning/implementation-plan.md:51",
       "source_end_line": 58,
       "source_sha256": "d5d15f1016a2ff1ff343f06084e2a368aa14e05f037bb1df5eafd63ddde1d282",
-      "criterion_ids": ["PLANNING-C06", "PLANNING-C10", "PLANNING-C11"],
+      "criterion_ids": [
+        "PLANNING-C06",
+        "PLANNING-C10",
+        "PLANNING-C11"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "## Slice 3 \u2014 persistent conversations and request admission without provider effects\n\nExtend application/ports.ts, infrastructure/{identity-runtime,postgres-repository,admission-repository}.ts, domain/contracts.ts and existing Home/Composer/Thread regions. Persist threads/title/link, ordered immutable user text/intents and request atomically; max2 active and atomic fixed-minute limits under current workspace fence. Unsupported Creative intents retain text with explicit unavailable state; attachments remain disabled until genuine completed-media authorization is bound. Home imports Performance-owned HomeSummary; PaceDial must not invent metrics.\n\nImplement full status view pending/running/succeeded/failed/unavailable/denied/cancelled and failed OUTCOME_UNKNOWN reconciliation view; status text is not assistant output. Cursor paging/order, generation/abort fencing and safe resumption survive reload. POST/send retry uses same client key across uncertain HTTP result; new intentional request gets a new key. New thread and message dedupe remain independent operations with durable IDs.\n\nChecks: sequence races, concurrent third request rejection, exact replay does not increment rate/count, 16KiB JSON multibyte preflight/stream cap, disabled/missing provider still saves message, pagination/stale generation/rename and protected copied links. Native and bound-route tests plus keyboard Enter/Shift+Enter and second-session thread browser journey. Trace C06,C10\u2013C11. No live gateway call is needed for this slice.\n",
-      "gate_detail_refs": ["PLANNING-ADMISSION"],
+      "gate_detail_refs": [
+        "PLANNING-ADMISSION"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -524,7 +595,9 @@
       ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "## Slice 4 \u2014 fenced Relay execution, recovery and real Billing composition\n\nAfter Billing producer contract agreement, extend application/{relay-worker,attempt-safety,runner}.ts and infrastructure/{relay-runtime,postgres-relay-store,relay-gateway}.ts. Implement actual Billing adapter in infrastructure/relay-billing-adapter.ts (new) to agreed producer exports; confirm quote/admission purpose, reserve-before-dispatch and immutable reservation/request/attempt/provider/key binding. Preserve narrow4bee settlement fixes and D5. No caller proof strings replace producer verification.\n\nCanonical PLANNING_RELAY_GATEWAY_MODEL with legacy fallback; validate HTTPS endpoint and redirects, credential secrecy, timeout/response bytes/schema and minimized context. Do not select a vendor/key or make a live call in tests. Missing config/admission remains explicit unavailable. Current authorization is required for every new dispatch; provider result is data only.\n\nAdd narrow infrastructure/relay-terminal-workspace.ts helper and tests using genuine planning.jobs.run capability, exact live lease/fence and persisted immutable effect/reservation/evidence. It only settles existing submitted effects after initiator revocation; no new reservation/dispatch/result attachment/proposal acceptance. Outbox completion replay is once-only. Unknown retains reservation, blocks retry, supports stable-key reconciliation even when operation ID is absent; unsupported lookup remains unknown/operator alert. Known-executed malformed output cannot retry via retry endpoint; explicit separately keyed user request discloses prior outcome.\n\nImplement new infrastructure/runner-discovery.ts against rate/cursor schema: short global cursor lock released before tenant locks; per-class budgets and rotating workspace selection; atomic claim CAS/lease60s and heartbeat; backoff capped1hour; after10 reconciliation failures alert and retain work. Per-candidate revoked/poison failures do not abort other work. Integrate existing presentation/internal-run.ts, app/api/planning/internal/run/route.ts and server-only application/runner.ts; add CLI wrapper only if existing runner entrypoint does not expose safe invocation. External scheduler provisioning is a separate operational dependency.\n\nChecks: actual gateway transport deterministic contract tests and real Billing producer AppTx adapter integration; no production fake transport. Extend relay-worker.test.ts/postgres-relay-store.test.ts/attempt-safety.test.ts/internal-run.test.ts with crash before/after dispatch marker, response loss before operation ID, cancellation races, expired/stale lease, forged capability, foreign evidence, revoked terminal versus new-dispatch denial, capture/release duplicate/outbox rollback. New native relay-concurrency.integration.test.ts tests multiple connections/runners, cursor wrap/crash/discovery-class fairness, many revoked candidates preceding authorized other workspace, queue retry/unknown semantics. Unrun native or unavailable live proof remains blocked, never inferred from unit passes. Trace C07,C10\u2013C12.\n",
-      "gate_detail_refs": ["PLANNING-RUNNER"],
+      "gate_detail_refs": [
+        "PLANNING-RUNNER"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -588,7 +661,9 @@
       ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "## Slice 7 \u2014 integration, migration rehearsal and release evidence\n\nNo production execution in this assignment. A later authorized implementation task must run all checks below against the exact independently reviewed integrated commit and pinned producer versions. First close retention/privacy decisions and implement Identity-coordinated erasure and safe retention cleanup; add operational metrics/audit/alerts from spec. Add test coverage for redaction, completed prompt cleanup, unresolved financial hold and eventual erasure without breaking dedupe. Feature flags for manual/readiness/dispatch/calendar remain separate, dispatch disabled until contracts/config/runner verified. Rollback disables new admission while preserving reconciliation; no destructive schema down migration.\n\n### Bounded operational work before the final checks\n\nAll files/exports in this paragraph are proposed additions under `apps/web/src/modules/planning/`, not claims of existing runtime:\n\n- `application/retention.ts`: export `runPlanningRetention(tx,capability,{now,batchSize})`, max1000 rows/pass, called by existing application/runner.ts under genuine planning.jobs.run. `infrastructure/retention-repository.ts` performs scoped keyset cleanup: terminal prompt/context copies older than30days; normalized outcome evidence older than374days only if Billing confirms obligation resolved; generic replay response payload after24hours but preserve durable aggregate/source acceptance/settlement uniqueness. Never erase unknown operation keys, request/attempt/reservation bindings, live lease evidence or unresolved settlement. Conversations/briefs persist until authorized erasure, not the prompt-copy cutoff. Rate bucket cleanup deletes only window_start<databaseNow\u22122hours, max1000, without deleting live counters or singleton runner cursor. Application runner treats cleanup as bounded maintenance after fairness dispatch/reconciliation/settlement budgets, so it cannot starve effects.\n- `application/erasure.ts`: export `preparePlanningErasure(tx,identityErasureContext,{workspaceId,requestId})` and `completePlanningErasure(...)` against a producer-approved Identity-owned genuine erasure context. Identity owns calling order/workspace tombstone, user identity deletion and proof. Planning verifies tombstone and genuine context in supplied AppTx, disables new dispatch/commands, marks deletion pending and asks Billing's owner-approved obligation lookup for unresolved operation IDs. Persist minimal pseudonymized settlement/dedupe bindings under approved policy until cleared; redact conversation/prompt/media reference data as permitted; only complete erasure after Billing attests obligations closed and Identity agrees. Proposed `PlanningErasurePort` and `PlanningBillingRetentionPort` go in application/ports.ts; their exact genuine-context types, data retention authority and tombstone storage remain Identity/Billing contract dependencies before implementation acceptance. No arbitrary browser capability, fabricated Actor or immediate cascading deletion is allowed. Add new erasure-state storage in root-allocated migration only if Identity existing deletion ledger cannot hold this state; document exact choice with owners before source work.\n- `infrastructure/observability.ts`: export sanitized `recordPlanningMetric(name,value,tags)` and `recordPlanningRunnerHeartbeat(now)` using the program's configured telemetry sink; allowlist tags class/state/safeErrorCode, exclude prompts, IDs with user payload, tokens and raw URLs. Instrument identity-runtime/relay-runtime/runner and claim/settlement adapters for save latency, CAS/replay, queue oldest age/depth, stale lease, unknown and unavailable/denied metrics. `application/health.ts` returns internal-only sanitized heartbeat/queue age; no unauthenticated route or tenant payload exposure. External alert configuration belongs operational owner: unknown settlement>1hour, runner gap>5min, malformed-output and tenant-fence spike thresholds; if monitoring backend absent, health and events can be tested but alert delivery remains blocked rather than simulated.\n- `infrastructure/feature-flags.ts`: export server-only `getPlanningFeatures()` with validated boolean env keys `PLANNING_MANUAL_ENABLED`, `PLANNING_REVIEW_ENABLED`, `PLANNING_DISPATCH_ENABLED`, `PLANNING_CALENDAR_ENABLED`; proposed new flags default false when absent/invalid and log only a safe configuration code. Manual/readiness/calendar HTTP/client capability DTOs expose booleans, never environment values. Evaluate flags at operation entry and current dispatch claim; disabling manual blocks new manual mutations while retaining authorized reads/export and reconciliation; review flag blocks new review/approval, calendar flag yields source unavailable plus undated queue, dispatch flag blocks new reserve/send only. Disabling any flag must not disable terminal settlement/reconciliation for existing effects. Configure flags only in a later authorized operational task; no environment changes here.\n- Tests: new application/{retention,erasure,health}.test.ts and infrastructure/{retention-repository,feature-flags,observability}.test.ts plus native cleanup/erasure integration cases. Cover exactly-at/over30day,374day,24hour and2hour boundaries with injected clock+DB clock agreement; max1000 batch continuation/restart; unresolved/unknown preservation; same-request erasure replay, forged/foreign context rejection, Billing-unavailable hold, revoke/delete versus terminal reconciliation race, final Billing-clear completion, redaction/no secret metrics, heartbeat threshold edges and flag false/invalid/default/disable-during-job. Browser checks show each disabled capability accurately, retain draft input and preserve authorized history. Native tests verify cleanup cannot delete referenced acceptance keys or live evidence. Operational owner must verify actual alert routing separately; no contacting people is part of this plan assignment.\n\n1. Install frozen dependencies without rewriting lockfile; read installed framework guides. Run `pnpm --filter @repo/web typecheck`, `pnpm --filter @repo/web lint`, then focused domain/adapter/bound-route suites. Resolve real failures; do not relabel missing imports/tests as passes.\n2. On explicitly verified disposable native PostgreSQL only, root runs fresh canonical migrations plus registered additive migration and a seeded upgrade preserving historical rows/briefs/receipts. Inspect catalog/schema parity, orphan preflight, direct/composite FKs and indexes. TEST_DATABASE_URL and optional unpooled URL must never fall back to production. Embedded passes do not prove postgres.js encoding/locks.\n3. Run proposed focused suites with `pnpm --filter @repo/web exec vitest run src/modules/planning --maxWorkers=1 --fileParallelism=false`, then relevant owner contract suites and full repository sequential suite. New file names in slices are proposed, existing named files verified. Record exact commands/env-variable names (never values/secrets), full source/producer pins, pass/fail/skip/unrun counts. Root resource policy keeps heavy native/PGlite phases sequential; no killing another lane's process.\n4. Run `pnpm --filter @repo/web build` in safe configured environment; no deployment. Perform authenticated two-workspace/two-session browser journeys for every C criterion, including owner-only audience/policy/approval, all planner fields, Home/thread links, preference controls, dated calendar, stale-response cleanup and denied/unavailable/unknown recovery. Use deterministic provider transport only in test composition; no paid effects or external content.\n5. Independent final source review verifies actual production composition, default routes, security, migration registration and all producer versions\u2014not just injectable unit paths. Gate release on C01\u2013C12 evidence and a documented per-dependency status. Live-provider verification remains a separate authorized operational gate; mocks never close it. Report any unmet calendar/Billing/retention/native/browser criterion honestly.\n",
-      "gate_detail_refs": ["PLANNING-OPERATIONS"],
+      "gate_detail_refs": [
+        "PLANNING-OPERATIONS"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -598,7 +673,11 @@
       "source_ref": "docs/slowlane/feature-planning/creative/implementation-plan.md:29",
       "source_end_line": 36,
       "source_sha256": "34e5006b892dc2c2335fcd902ccdce986fc8de50050f90ceeeeaac85898cb0a5",
-      "criterion_ids": ["CREATIVE-S0A", "CREATIVE-AC12", "CREATIVE-AC13"],
+      "criterion_ids": [
+        "CREATIVE-S0A",
+        "CREATIVE-AC12",
+        "CREATIVE-AC13"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### S0 \u2014 Intake and preserve recovered work\n\nDepends on root integration source admission. Read `apps/web/AGENTS.md`, relevant installed Next.js guides before code, PRODUCT, all R1/R2/R3 documents and current branch state. Compare main `61486...` to recovery `a5c241...`, Creative `02b875...`/runtime `94a0ce...`/tests `6dc473...`, root fixture corrections and Billing producer. Retrieve and preserve staging objects without moving implementation branch refs; if unavailable record unavailable, not lost or approved. Current task did not inspect staging contents.\n\nAffected: intake notes in this planning directory or future implementation lane, module/API dependency graph, existing `drizzle/0006_creative.sql` and schema inventory (read-only until source admission). No whole-branch merge into main. Explicitly reconcile all CR-01\u201336 using the register below before assuming an existing behavior is safe. Latest migration reservation correction beats stale Creative handoff's0012 statement.\n\nAcceptance: source matrix distinguishes present/reviewed/unreviewed/historical/unrun and all actual route/module owners; imports resolve against chosen integrated foundation. Tree preservation and no production DB connection demonstrated. New implementation assignment and exact owners are required to leave this slice. A published old PRD/code review is not new code approval.\n",
       "gate_detail_refs": [],
@@ -611,7 +690,9 @@
       "source_ref": "docs/slowlane/feature-planning/creative/implementation-plan.md:37",
       "source_end_line": 44,
       "source_sha256": "34e5006b892dc2c2335fcd902ccdce986fc8de50050f90ceeeeaac85898cb0a5",
-      "criterion_ids": ["CREATIVE-S0A"],
+      "criterion_ids": [
+        "CREATIVE-S0A"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### S0A \u2014 Admit the schema before any persisted new draft path\n\nDepends on S0 source admission, migration-owner allocation, genuine Identity foundation and a verified isolated test database. This gate precedes S1, not just deployment. Affected: `apps/web/src/modules/creative/infrastructure/schema.ts` and admitted module schema files; `apps/web/drizzle/` allocated new additive Creative migration, serialized journal and generator-produced snapshots owned with root. Read canonical `0006_creative.sql` and actual integrated metadata first; its existing mode constraints do not support the planned Custom image/video modes. Never make S1 create unsupported records against the old schema.\n\nInventory actual SQL/Drizzle enums, table names, columns, composite keys/checks/indexes/job-events parity and all D3 new record needs, including custom modes, typed draft controls, training artifacts and distribution content revisions. Stage additive D3 prerequisites under the allocated migration(s), with transitional nullable reads and strict new-write constraints; preserve canonical0000\u20130011 and Billing0012/Publishing0013. If root chooses multiple later migrations, the schema required by each slice must be admitted, applied in the isolated test environment and verified before that slice's persistent path starts. Ambiguous legacy submitted rows are quarantined unavailable, never invented proofs; deterministic draft mapping only. No localStorage import.\n\nAcceptance: migration-owner source approval plus isolated native migration/constraint tests show actual supported modes and all S1 writes/reads work; supplied-AppTx bridge arrays/dates/JSON and foreign-tenant constraints tested. Generated schema metadata is real and consistent. Rollback/dual-reader sequence documented; no production apply here. Missing migration allocation or isolated DB blocks the persistent S1 path, while pure registry/DTO/unit design may proceed under a future authorized code task.\n",
       "gate_detail_refs": [],
@@ -653,7 +734,9 @@
       ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### S2 \u2014 Private media upload-to-Library\n\nDepends on S0A admitted schema, Identity/Billing quota and isolated test DB; any additional media schema must pass S0A before its persistent path. Affected: `application/media-service.ts`, `media-recovery.ts`, `ready-media.ts`, `infrastructure/media/{media-runtime.ts,postgres-media-repository.ts,postgres-media-recovery-repository.ts,app-media-recovery-sql.ts,s3-private-storage.ts,decoded-media-probe.ts}`, `infrastructure/creative-asset.ts`, `infrastructure/brand-media.ts`, new `infrastructure/billing-media-quota.ts`; `presentation/media-handlers.ts`; all workspace `creative/media` session/finalize/list/preview/access routes; proposed media `[mediaId]` PATCH/DELETE route; `client/media-upload.ts`, `client/workspace-client.tsx`, Studio Library and Brand MediaUpload only. Schema declaration and new additive allocated migration plus journal/snapshot integration under migration owner.\n\nRecheck S0A schema admission for actual media columns/tenant constraints and native bridge behavior; do not create duplicate tables or speculative snapshots. New media additions require the same allocation/apply/review gate before use. Verify public API DTO compatibility before wiring clients; never connect existing production Neon.\n\nThen deliver current-member upload reserve+intent+operation-ID in one genuine AppTx, after-commit multipart, durable complete intent, exact part lengths/manifests/server complete, decoded context validation and quota commit/ready projection. 8MiB parts and100MiB demo supported without app-host relay. Canonical MediaDto/SetDto; private proxy/range access, no public bucket or browser completion authority. Configure real decoder readiness, bounded sandbox and allowlists; fail closed but permit safe CRUD when generation provider absent. Audio MP3/WAV/M4A/Ogg/WebM only with actual validated codecs; pronunciation has no video; past_ad stays video-only pending owners. Reconcile private bytes/quota terminal states and unused session expiry under live fences; do not overwrite committed quota projection with cleanup state.\n\nTests: existing `media-service.test.ts`, `media-runtime.test.ts`, `media-persistence.test.ts`, `media-effects-persistence.test.ts`, `app-media-recovery-sql.test.ts`, `media-recovery.test.ts`, `s3-private-storage.test.ts`, `decoded-media-probe.test.ts`, `creative-asset.test.ts`; extend actual files, add native `media-races.postgres.integration.test.ts` (new). Exact/\u00b11 image10MiB/video50MiB600s/demo100MiB30s/audio10MiB60s; actual kind-specific dimensions/durations; corrupt/spoofed/codec/bomb/delegate/no-network fixtures; foreign media, quota contention, double finalize, crash before/after begin/complete/quota, late parts after abort and version-marker cleanup. Use native separate connections/barriers to test archive vs association/finalize/recovery and same-tx rollback/array/date/JSON binding through actual bridges.\n\nAcceptance user path: upload \u2192 real pending/ready/rejected state \u2192 reload Library \u2192 authorized image/video/audio preview where applicable, actual download; switch workspace/signout mid-transfer cannot repopulate selection or access bytes. Emulator/mock counts distinguished from isolated actual S3/sandbox acceptance; missing real environment remains a named gate. No ready row solely from client declaration or filename.\n",
-      "gate_detail_refs": ["CREATIVE-MEDIA-PROTOCOL"],
+      "gate_detail_refs": [
+        "CREATIVE-MEDIA-PROTOCOL"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -663,10 +746,16 @@
       "source_ref": "docs/slowlane/feature-planning/creative/implementation-plan.md:65",
       "source_end_line": 72,
       "source_sha256": "34e5006b892dc2c2335fcd902ccdce986fc8de50050f90ceeeeaac85898cb0a5",
-      "criterion_ids": ["CREATIVE-AC08", "CREATIVE-AC12", "CREATIVE-AC14"],
+      "criterion_ids": [
+        "CREATIVE-AC08",
+        "CREATIVE-AC12",
+        "CREATIVE-AC14"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### S3 \u2014 Sets, private Library and retention-safe archive\n\nDepends on S1/S2; no generation credentials needed. Affected: `application/media-set-service.ts`, `infrastructure/media/postgres-media-set-repository.ts`, existing sets routes; private media/draft repositories and handlers; `client/workspace-client.tsx`, `components/fastlane/studio.tsx` Library/PostGrid/PostDetail. Add bounded detail/variant pagination DTOs and cursor filter binding in existing Creative routes. Add private media archive/revoke endpoint from S2.\n\nImplement ordered image/video sets of \u2264100 unique exact ready members, name/rename/reorder/archive with CAS and single consistent set+member read. Curated selection requires licensed configured content. Library search/title/caption/format/execution filters and separate placement summaries, tuple cursor pagination, typed result hydration, real previews/downloads. Archive confirmation explains holds; media archive hides new use and marks deletion eligibility; creative/set archive does not delete independent media; active zero-reference media remains. Hold release and confirmed deletion plus Billing deleted tombstone decrement bytes once; 24h eligibility metric,90d redacted evidence proposal honored only with owner policy.\n\nTests: set snapshot race/reorder/version conflict, pagination across equal timestamps/filter changes, foreign resource suppression, incomplete DTOs, no thumbnail-as-video download, active unreferenced survival, archive concurrent retain/revoke/delete, unknown delete quota unchanged, double decommit denied/replayed. User path create set \u2192 reorder/reload \u2192 use in draft \u2192 archive media with active hold shows retained; remove set member does not delete asset. All normal Library status/detail flows must hydrate from actual APIs, closing CR-34 only with evidence.\n",
-      "gate_detail_refs": ["CREATIVE-LIBRARY"],
+      "gate_detail_refs": [
+        "CREATIVE-LIBRARY"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -676,10 +765,16 @@
       "source_ref": "docs/slowlane/feature-planning/creative/implementation-plan.md:73",
       "source_end_line": 80,
       "source_sha256": "34e5006b892dc2c2335fcd902ccdce986fc8de50050f90ceeeeaac85898cb0a5",
-      "criterion_ids": ["CREATIVE-AC05", "CREATIVE-AC06", "CREATIVE-AC13"],
+      "criterion_ids": [
+        "CREATIVE-AC05",
+        "CREATIVE-AC06",
+        "CREATIVE-AC13"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### S4 \u2014 Quote, explicit approval and one durable paid job\n\nDepends on S1/S2, Billing generation producer and complete per-slot output budget policy; begin with one actually supported test image capability before broad formats. Affected: `application/generation-jobs.ts`, `application/existing-effect-policy.ts`, `infrastructure/generation-access.ts`, `postgres-generation-repository.ts`, `runtime.ts`; new `infrastructure/billing-generation.ts`, quota adapter; `presentation/generation-handlers.ts`, `presentation/quote-state.ts`, existing capabilities/quotes/jobs/get/cancel/retry routes; StudioBuilder quote UI. No changes to Billing internals without owner.\n\nResolve and freeze server canonical inputs, exact refs/sets/prefs/models/source/annotations/capabilities in quote; Billing local quote ID distinct from local Creative ID. Approval rechecks versions/expiry/entitlement/membership under agreed workspace\u2192Billing\u2192Creative locks. Atomically reserve credits and per-slot complete worst-case output byte budget, persist actual operation IDs, freeze target variant and audit/job/outbox. Same-key same-body returns same job under quote lock after concurrent consumption; changed body conflicts. Zero-price action records actual Billing evidence; unchanged Custom import persists source/rights audit with no provider/no AI debit. Slideshow action always configured, not inferred free. UI synchronously invalidates quote on every input/dependency/model change and rejects in-flight stale quote response.\n\nTests: `generation-jobs.test.ts`, `creative-service.test.ts`, `quote-state.test.ts`, generation handler tests; native two-session quote/approval/quota/CAS tests using real producer, not duplicated port mocks. Test insufficient credit/storage, ended plan, expiring quote, changed capability/source/default/model/media set/order, double-click and concurrent same-key approval, changed-body key replay, cross-tenant reservations and crash immediately after reservation response before API response. Acceptance: one approve returns one persistent job/credit+byte allocations after reload, never provider dispatch without confirmed allocations.\n",
-      "gate_detail_refs": ["CREATIVE-BYTE-APPROVAL"],
+      "gate_detail_refs": [
+        "CREATIVE-BYTE-APPROVAL"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -689,10 +784,16 @@
       "source_ref": "docs/slowlane/feature-planning/creative/implementation-plan.md:81",
       "source_end_line": 88,
       "source_sha256": "34e5006b892dc2c2335fcd902ccdce986fc8de50050f90ceeeeaac85898cb0a5",
-      "criterion_ids": ["CREATIVE-AC06", "CREATIVE-AC07", "CREATIVE-AC13"],
+      "criterion_ids": [
+        "CREATIVE-AC06",
+        "CREATIVE-AC07",
+        "CREATIVE-AC13"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### S5 \u2014 Fenced provider execution, materialization, settlement and cancellation\n\nDepends on S4 plus configured actual model mapper/output policy, private materializer and scheduler/service auth. Affected: generation jobs/repository, `infrastructure/providers/{contracts.ts,replicate-provider.ts,replicate-artifact.ts}`, `infrastructure/output-materializer.ts`, `infrastructure/runtime.ts`, `presentation/runner-handler.ts`, `app/api/internal/creative/runner/route.ts`; actual shared service boundary consumed, not fabricated. Add narrow domain terminal verifier and actual Billing injected proof adapter; no use of unpublished Identity helper names.\n\nPersist per-stage submit intent/key, claim in workspace-first lock order with exclusive live lease/fence; after-commit network only; max20 tasks and total30s shared budget for all job/media recovery. Deadlines/abort consume remaining budget. Poll known IDs; never retry ambiguous Replicate create. Manual uncertainty port/runbook needs root approval before enablement; absent unique provider evidence holds job/reservations unknown. Narrow revoked-initiator handler only reconciles existing effect/allocations and quarantines output; new reservation/dispatch/attachment denied. Output validates expected kind/count/order/composition, actual bytes/MIME/checksum and permitted destination/egress, writes immutable deterministic intents/keys, commits existing byte slots, then capture/outbox/projection in actual transactions. No random orphan write, raw-request dispatch or \u201csuccess\u201d before verified settlement. Durable cancel distinguishes pre-submit prevention, uncertain submission and confirmed later provider outcome.\n\nTests: existing `generation-recovery.test.ts`, `existing-effect-policy.test.ts`, `generation-access.test.ts`, `output-materializer.test.ts`, provider transport/artifact tests; new runner-deadline tests and native multiconnection approval/claim/revocation/settlement races. Crash injection before/after every reserve/submit/materialize/capture/release/deletion boundary; lease expiry and stale completions; lost create response, late success, cancel races; output exceeding preapproved bytes must reject/cleanup without new hold; success after cap downgrade/revocation uses existing allocations; forged/foreign/wrong-purpose proof fails. Acceptance: result appears and survives reload only after actual verified output+settlement, unknown stays pending and manual gate remains off absent approved resolution path. All tests deterministic no live generation in this assignment.\n",
-      "gate_detail_refs": ["CREATIVE-MEDIA-PROTOCOL"],
+      "gate_detail_refs": [
+        "CREATIVE-MEDIA-PROTOCOL"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -720,7 +821,10 @@
       "source_ref": "docs/slowlane/feature-planning/creative/implementation-plan.md:97",
       "source_end_line": 104,
       "source_sha256": "34e5006b892dc2c2335fcd902ccdce986fc8de50050f90ceeeeaac85898cb0a5",
-      "criterion_ids": ["CREATIVE-AC04", "CREATIVE-AC10"],
+      "criterion_ids": [
+        "CREATIVE-AC04",
+        "CREATIVE-AC10"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### S7 \u2014 Revisions, captions, feedback and immutable defaults\n\nDepends on S1/S3; generation changes use S4/S5. Affected: `application/scripts.ts`, `annotations.ts`, `infrastructure/postgres-script-repository.ts`, `postgres-annotation-repository.ts`, existing scripts/annotation handlers/routes, Studio PostDetail/Builder, preference adapter. Planning owns preference settings; Identity owns language UI. Request versioned consumer seams, not settings edits.\n\nPersist title edits, Good/Not for us feedback, free-text caption and exact revision/CAS; script/rendered caption/style changes fork variant and are newly quoted. Resolve explicit controls vs defaults once, record deterministic Sometimes/Often choices, never mutate existing content when settings change. All16 language choices/five spoken/seven text styles accounted for; capability disables unsupported combos with reason, no silent English. Text-only caption update has no generation charge; historical caption revision remains readable and immutable for placements. Add distribution content revision only in S9, not a fake new generation job.\n\nTests: script and annotation exact revision/head races, caption save/reload/conflict, feedback durability, stale draft title, prior outputs unaffected by new defaults and replacement variant, wrong tenant/parent revisions; Headline and non-en/es/fr/de supported-or-explicitly-blocked tests; keyboard form errors and edit navigation. Acceptance: a saved new caption is visible after reload without changing old job input, rendered media or an existing placement snapshot.\n",
       "gate_detail_refs": [],
@@ -733,10 +837,15 @@
       "source_ref": "docs/slowlane/feature-planning/creative/implementation-plan.md:105",
       "source_end_line": 112,
       "source_sha256": "34e5006b892dc2c2335fcd902ccdce986fc8de50050f90ceeeeaac85898cb0a5",
-      "criterion_ids": ["CREATIVE-AC09", "CREATIVE-AC13"],
+      "criterion_ids": [
+        "CREATIVE-AC09",
+        "CREATIVE-AC13"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### S8 \u2014 Persona four-stage workflow and private training artifacts\n\nDepends on S2/S4/S5/S6 image capability and explicit approved training dataset/artifact/model/rights policy. Draft/base-own-image flow can complete earlier with training unavailable. Affected: `application/persona-service.ts`, `persona-training-dataset.ts`, `infrastructure/media/postgres-persona-repository.ts`, `infrastructure/providers/replicate-training-provider.ts`, existing personas/base-review routes; proposed persona `base-jobs`, `training-quotes`, `training-jobs` routes and new `application/training-artifacts.ts`, `infrastructure/media/training-artifact-store.ts`, `domain/training-artifact.ts` plus allocated additive schema; Influencers client/owned UI.\n\nPersist all existing trait controls and sources, licensed gallery, exact base review and consent. Separate paid base and training quote/approval/byte budgets, never infer training from base. Dataset/weights use distinct server-only records/validator/store, strict configured formats/limits below absolute spec ceilings (1GiB stored/stage,1000 archive entries,2GiB expanded), streaming isolated validation, no pickle/code/traversal/nested bombs. Validate actual dataset images/captions, approved destination/model version and safe weight schema/artifacts/checksums. Use existing holds and deterministic storage/recovery; provider dataset URL ephemeral allowlisted, no prompt/key leakage. Publish trained version only after verified artifacts and settled stage; draft traits/base edits clear eligible review/current training selection while preserving old used versions. Revocation/archive prevents new use, existing effects settle safely; provider retention terms absent \u2192 training unavailable.\n\nTests: persona attrs incl18/60 bounds/non-binary, base review wrong/stale/foreign image, trait edit invalidation, distinct stage quotes and duplicate approvals, missing budget/artifact config, actual valid/invalid archive and safetensors fixtures, file/byte/count limits, crash cleanup, malicious provider destination, lost response/no blind retry, successful stage after draft change never updates stale head, no dataset/weights in normal media pickers. Acceptance four-stage UI shows draft/base review/training/settlement/ready honestly after reload; no \u201ctrained\u201d badge from transport success alone.\n",
-      "gate_detail_refs": ["CREATIVE-TRAINING-VALIDATION"],
+      "gate_detail_refs": [
+        "CREATIVE-TRAINING-VALIDATION"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -786,7 +895,9 @@
       ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### S10 \u2014 Whole-path integration, evidence and controlled rollout design\n\nDepends on all implemented slice code reviews plus explicitly named capability prerequisites; missing live dependencies remain blocked. Affected test suites/harnesses, safe telemetry/runbook docs and environment/config manifests owned by infrastructure; no deployment here. Re-read actual integrated source/contracts, apply only reviewed deltas, then typecheck, relevant lint/build and sequential meaningful tests on isolated resources. Do not run competing heavy embedded DB suites or kill another lane's processes. Exact future commands from repo root:\n\n- `pnpm --filter @repo/web typecheck`\n- `pnpm --filter @repo/web exec vitest run src/modules/creative --maxWorkers=1 --fileParallelism=false`\n- `pnpm --filter @repo/web exec vitest run src/modules/creative/infrastructure/creative-postgres.integration.test.ts src/modules/creative/infrastructure/creative-sql-bridge.postgres.integration.test.ts src/modules/creative/infrastructure/creative-asset.postgres.integration.test.ts --maxWorkers=1 --fileParallelism=false` with verified isolated TEST_DATABASE_URL/TEST_DATABASE_URL_UNPOOLED only; add new admitted native files to exact invocation. Never print credentials. Skips do not pass.\n- `pnpm --filter @repo/web lint` and `pnpm --filter @repo/web build` after type/route integration; separate existing failures from introduced ones, no sweeping unrelated edits.\n\nAdd actual AppRouter plus shared-auth/envelope/DTO tests and browser journeys: workspace load/signout/switch mid-response, all46 routes, draft/source/set/persona selectors, quote edit/approve/reload/status/cancel, real uploaded/generated result types, caption/feedback/history, storage failure/unknown cleanup, retained archive, downstream unavailable. Screenshots alone and mocked-SSR components cannot establish persistence or actual bound route behavior. Real configured isolated decode/storage/provider acceptance gets its own report only if separately authorized; current assignment executes none.\n\nLoad target: seed10k creatives per workspace and two tenant fixtures, 20 concurrent members for5min reading paged list/detail through actual handlers; measure p95<1s list/detail and accepted status write<2s excluding providers. Control errors/queue-age/held bytes/ready invariant metrics safely; alert15min stalled jobs and24h cleanup eligibility. No invented provider throughput target. Flags per format/model/language, media, training and distribution; disable new dispatch on rollback while reads/terminal settlement/cleanup continue. Shadow checks never send provider requests. No down-migrate live jobs or release unknown holds to make counters look clean.\n\nExit: exact source/dependency/migration/config pins and all test command/pass/fail/skip counts; native and deterministic vs live distinction; per-F/AC acceptance matrix; every CR disposition and independent final code review with verified fixes. If any enabled capability fails criteria, it cannot be reported verified. Unavailable named formats/dependencies remain explicit and cannot yield a whole-domain implemented claim. This describes later work only; current task stops at document approval.\n",
-      "gate_detail_refs": ["CREATIVE-LOAD-ROLLOUT"],
+      "gate_detail_refs": [
+        "CREATIVE-LOAD-ROLLOUT"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -814,7 +925,10 @@
       "source_ref": "docs/slowlane/feature-planning/publishing/implementation-plan.md:24",
       "source_end_line": 32,
       "source_sha256": "405b93031344aa5148f1b4a3e1c893d7089872ddc2f20155ce47fe903b3c3491",
-      "criterion_ids": ["PUBLISHING-P1", "PUBLISHING-P7"],
+      "criterion_ids": [
+        "PUBLISHING-P1",
+        "PUBLISHING-P7"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### 2. OAuth, capacity evidence and credential lifecycle (P1,P7)\n\n- Reconcile `application/{oauth-connections,oauth-candidates,oauth-maintenance,ports}.ts`, `infrastructure/{oauth-protocols,credential-vault,secrets,capacity-evidence}.ts`, composition config/capabilities, static callback routes `publishing/connections/{tiktok,instagram,youtube,linkedin}/callback/route.ts`, candidate routes `publishing/oauth/[workspaceId]/[flowId]` and `/select`, connection start/disconnect routes.\n- Bind real Billing `application/publishing-capacity.ts` and `infrastructure/consumer-runtime.ts` owner exports via supplied AppTx. Preserve original capacity op/connection/reservation/result/version and audit receipt; same provider identity reconnect does not reserve a second slot. Current-owner callback cannot fabricate worker lease/outbox. Worker reconciliation uses real capability/fence proof.\n- Reconcile reserved0013 draft only after root confirms availability; Billing0012 prerequisite nondeferrable composite uniqueness. Add no fake legacy successful evidence. Root serializes generated journal/snapshot work. Add tenant-composite credential account FK, flow replay/version CAS and invalid legacy quarantine as required by schema diff.\n- Keep encrypted historical key reads during rotation; reconnect/refresh CAS cannot overwrite current grant. Disconnect commits disabled before remote revocation intent; failed revoke reports pending. No new public effects.\n- Acceptance/tests: OAuth denial, expiry/replay, substituted candidates/provider/actor, reconnect/refresh races, concurrent capacity, removed owner, foreign credential, missing/tampered/old-key config and revocation. Extend `oauth-connections.test.ts`, `oauth-maintenance.test.ts`, `oauth-protocols.test.ts`, `secrets.test.ts`, `route-inventory.test.ts`, `bound-routes.integration.test.ts`; native capacity+callback concurrent sessions. Existing test fixtures alone never certify live OAuth.\n- Dependencies: Identity/Billing producer reviews plus migration owner. Unreviewed7837 and old route collision must be diffed, not silently reintroduced.\n",
       "gate_detail_refs": [],
@@ -863,7 +977,11 @@
       "source_ref": "docs/slowlane/feature-planning/publishing/implementation-plan.md:52",
       "source_end_line": 59,
       "source_sha256": "405b93031344aa5148f1b4a3e1c893d7089872ddc2f20155ce47fe903b3c3491",
-      "criterion_ids": ["PUBLISHING-P6", "PUBLISHING-P7", "PUBLISHING-P8"],
+      "criterion_ids": [
+        "PUBLISHING-P6",
+        "PUBLISHING-P7",
+        "PUBLISHING-P8"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### 5. Owner automation/disclosures and canonical Planning bridge (P6,P7,P8)\n\n- Extend `domain/policy.ts`, `application/policy-service.ts` (new), repository policies/allowances/defaults schema, policy/default route and client components. Planning owner updates Agent/PostLabels regions in `components/fastlane/settings.tsx`, `modules/planning/infrastructure/{identity-runtime,relay-runtime}.ts` and its account/calendar consumer bindings.\n- One Publishing authority for account/mode/zone/limit/disclosure defaults; bridge/remove competing effective Planning policy state through reviewed migration/compatibility adapter, not two independent writes. Explicit account selection; warmed modes require verified Provisioning handoff. Required labels from Creative and adapter stay locked, optional defaults only new revisions.\n- Server limit integer1..10, account/mode-scoped reservation and current policy version; zone change defers until old/new days both advance, no allowance reset. Policy edit requires new automated approval confirmation; disabling only fences unclaimed automated jobs. Manual approved schedules remain independent.\n- Acceptance: API invalid limits, owner/member downgrade, mandatory-label bypass, policy stale generation, two-account mapping and zone/limit boundary contention. Native transactional allowance tests; Planning and Publishing contract compile tests plus browser Agent/PostLabels. No open-ended Relay delegation.\n- Dependencies: slice3 and owner contract freeze; required disclosure capability unknown\u2192blocked rather than assumed default false.\n",
       "gate_detail_refs": [],
@@ -884,7 +1002,9 @@
       ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### 6. Bounded durable dispatch and provider evidence (P4,P5,P6,P7)\n\n- Add `application/publication-runner.ts`, `application/publication-reconciliation.ts`, `application/terminal-outcome.ts`, server-only `runner.ts`/`cli.ts`, internal bounded authenticated run route and future package script; extend existing jobs/attempts/evidence/feed/settlements repository/schema. Use Identity service capability/terminal owner export, never synthetic actors.\n- Reuse/extend provider adapters `infrastructure/providers/{tiktok,instagram,youtube,linkedin}.ts`, provider contracts/transport and OAuth protocols. Record official endpoint/version/disclosure/size policy references before changing transport; configure five mode capabilities independently. Bounded private versioned media range transfer/allowlisted upload destination/15s requests; no networking under DB locks.\n- Claim lease60s/fence+heartbeat20s,\u226420batch/\u226430s runner, DB clock, auth/dependency checks before durable effect marker and network. Pre-effect safe retry5attempts max, jitter30s/2m/5m/10m inside+15m deadline. After effect marker ambiguous/crash becomes lookup only; resume transfer/submission only with documented same-operation protocol safety or definitive non-acceptance evidence.\n- Normalized ack/processing/inbox/public/failed/unknown; public requires verified ID/evidence, no queue/upload-as-Posted. Automatic read-only reconciliation\u226412checks/24h then unknown needs attention; manual check\u22641/hour starts bounded lookup budget. Fresh placement after unknown must explicit duplicate-risk acknowledgement/new identity, preserve original evidence/allowance.\n- Acceptance/native tests: competing claims, restart before/after marker, stale fence, auth revoke blocks new effect but genuine terminal settle succeeds, allowance cap/release/unknown retention, deadline no early/catch-up dispatch, confirmed safe retry vs blind resend denial. Deterministic transport fixtures all5modes for public/inbox/processing/timeout/rate/revoke; malicious URL/redirect/range/oversize rejection. CLI/service route rejects bad purpose/limits and caller tenant controls.\n- Dependencies: slices2,3,5 and real service-terminal/Creative range producer. Missing live credentials leaves live-proof blocked; no public post or ad/purchase call during tests.\n",
-      "gate_detail_refs": ["PUBLISHING-EXECUTION-BOUNDS"],
+      "gate_detail_refs": [
+        "PUBLISHING-EXECUTION-BOUNDS"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -906,7 +1026,9 @@
       ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### 7. Consumers, observability, recovery and release readiness (P1\u2013P8)\n\n- Add server-only `modules/publishing/public.ts` organic account/calendar/outcome consumer facade; bind Planning `PlanningAccountPort/PlanningCalendarPort`, Performance `infrastructure/publishing-connection.ts` authorized context consumer, and Advertising vault-purpose consumer without broad secret lookup. Existing source IDs alone cannot grant access. Performance owner component `client/AttributionConsent.tsx` imported by Integrations; preserve tracker source readiness truthfully.\n- Add structured redacted metrics/audit for due latency, unknown age, lease conflicts/attempts/grant failures/public vs inbox and alert thresholds from spec. Durable cleanup for expired reviews/OAuth secrets; retain unknown operations/allowance/media,374day redacted history/replay keys, workspace deletion coordination. Feed resync communicates expired cursor.\n- Acceptance: producer/consumer contract tests on exact supplied-AppTx, stale/foreign actor and service scopes, no token/private URL/caption leaks, retention cursor resync, delete/tombstone limits, cleanup/recovery restart. Browser empty/populated/owner/member/removed-member/two-workspace state across all owned surfaces.\n- Root sequential full checks on reviewed stable integration: `pnpm --filter @repo/web lint`, `pnpm --filter @repo/web typecheck`, `pnpm --filter @repo/web test`, `pnpm --filter @repo/web build`; focused native integration suites with verified TEST_DATABASE_URL, schema/catalog parity and real signed-in browser harness. Record precise commands/results/source SHA, skips and unavailable capabilities. Re-run after fixes, never transfer a PASS to newer bytes.\n- Rollout rehearsal only on isolated environment: additive migration then drafts/reads then configured capability flags then bounded runner. Flags default unavailable for each mode, no auto effects from migration. Verify rollback disables new dispatch, keeps reconciliation-only capability, never rewinds effect-marked jobs or drops evidence. Any live pilot requires future explicit authorization and safe provider accounts; this plan does not authorize it.\n",
-      "gate_detail_refs": ["PUBLISHING-RETENTION-ROLLOUT"],
+      "gate_detail_refs": [
+        "PUBLISHING-RETENTION-ROLLOUT"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -916,7 +1038,11 @@
       "source_ref": "docs/slowlane/feature-planning/advertising/implementation-plan.md:9",
       "source_end_line": 9,
       "source_sha256": "fc192c450858054f416f5ced7c49bc663823b6c06589c00cdd54a697b990466e",
-      "criterion_ids": ["ADVERTISING-R1", "ADVERTISING-R8", "ADVERTISING-R10"],
+      "criterion_ids": [
+        "ADVERTISING-R1",
+        "ADVERTISING-R8",
+        "ADVERTISING-R10"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "|0 Source/contracts reconciliation|docs/slowlane/recovery/received/advertising.md, shared-contracts.md; application/server-composition.ts; infrastructure/meta-credentials.ts, performance-lookup.ts|Pin root-approved producer/current consumer source; resolve credentialActorId ownership and terminal service capability; root reserves the currently next unused migration after inspecting all active reservations (0012/0013 are historical known reservations, not proof the next slot is free); verify official configured Meta API pause/list protocol and record guarantees. Missing support remains blocked.|Independent source review of supplied AppTx/vault/media/Performance contracts; no fabricated exports or generic Billing gate. Document native test environment and no live network harness. R1,R8,R10|",
       "gate_detail_refs": [],
@@ -948,7 +1074,11 @@
       "source_ref": "docs/slowlane/feature-planning/advertising/implementation-plan.md:11",
       "source_end_line": 11,
       "source_sha256": "fc192c450858054f416f5ced7c49bc663823b6c06589c00cdd54a697b990466e",
-      "criterion_ids": ["ADVERTISING-R2", "ADVERTISING-R3", "ADVERTISING-R9"],
+      "criterion_ids": [
+        "ADVERTISING-R2",
+        "ADVERTISING-R3",
+        "ADVERTISING-R9"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "|2 Persistent draft journey|infrastructure/repository.ts, presentation/routes.ts, app/api/advertising/[workspaceId]/campaigns hierarchy route.ts, presentation/paid-advertising-settings.tsx|Reconcile existing CRUD/editor before adding new UI; exact revision edits/invalidation, incomplete drafts, archive guard, currency/provider validation.|Save/reload hierarchy, parallel child edit409, count limits, incomplete provider-unavailable draft, DST/money bounds, member direct mutation403, foreign resource404, workspace-switch stale response. R2,R3,R9|",
       "gate_detail_refs": [],
@@ -961,7 +1091,10 @@
       "source_ref": "docs/slowlane/feature-planning/advertising/implementation-plan.md:12",
       "source_end_line": 12,
       "source_sha256": "fc192c450858054f416f5ced7c49bc663823b6c06589c00cdd54a697b990466e",
-      "criterion_ids": ["ADVERTISING-R1", "ADVERTISING-R9"],
+      "criterion_ids": [
+        "ADVERTISING-R1",
+        "ADVERTISING-R9"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "|3 Verified account lifecycle|infrastructure/meta-oauth.ts/meta-oauth-store.ts/meta-credentials.ts; new presentation/account-routes.ts and connections/meta/start,callback/accounts/select/disconnect wrappers; Settings ad-account thin entry|Use Publishing vault via actual AppTx; single-use actor-bound callback, fresh account-access selection, local-first disconnect and reconnect; component state health.|Deterministic OAuth replay/expiry/actor/workspace mismatch, other-owner credential binding, secret redaction, cross-tenant account rejection, disconnect with in-flight operation/expired readback. R1,R9|",
       "gate_detail_refs": [],
@@ -1010,7 +1143,11 @@
       "source_ref": "docs/slowlane/feature-planning/advertising/implementation-plan.md:15",
       "source_end_line": 15,
       "source_sha256": "fc192c450858054f416f5ced7c49bc663823b6c06589c00cdd54a697b990466e",
-      "criterion_ids": ["ADVERTISING-R5", "ADVERTISING-R6", "ADVERTISING-R7"],
+      "criterion_ids": [
+        "ADVERTISING-R5",
+        "ADVERTISING-R6",
+        "ADVERTISING-R7"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "|6 Separate activation with stop prerequisite|application/activation.ts, operations.ts/runner.ts, infrastructure/meta-provider.ts/operations-repository.ts; presentation/operation-routes.ts new activation-reviews/activate wrappers and paid UI|Only accepted paused exact hierarchy. Full pagination/read fingerprints, ads\u2192sets\u2192campaign ACTIVE order and fresh generation check. Effects remain disabled until slice5 passes and supported pause capability configured.|Cross-kind review/key rejection, expiry/drift/budget/schedule, extra child on later page, loop/truncation/over-limit fail-closed, partial child/final timeout, full remote race warnings. Assert no ACTIVE request after stop generation change. R5,R6,R7|",
       "gate_detail_refs": [],
@@ -1037,7 +1174,9 @@
       ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "|7 Integrated reachable journey/observability|paid-advertising-settings.tsx; assigned settings.tsx ad-account import only; application/audit.ts/performance-lookup.ts/server-composition.ts; app/api/internal/jobs/advertising/run/route.ts|Source/UI integration against root workspace provider; no fake Home metrics; Performance summary via owner contract. Configure bounded worker reconciliation/alerts; preserve plan restrictions.|Reach Settings\u2192draft\u2192review\u2192paused result\u2192activation review\u2192stop/cancel/result with injected adapter. Loading/empty/error/no config/member/owner/switch workspace scenarios, stale60s/poll5\u219230/ack2s/first30s/alert5m observations. No browser execution claimed until actually run. R1\u2013R10|",
-      "gate_detail_refs": ["ADVERTISING-TIMING"],
+      "gate_detail_refs": [
+        "ADVERTISING-TIMING"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -1084,7 +1223,11 @@
       "source_ref": "docs/slowlane/feature-planning/performance/implementation-plan.md:42",
       "source_end_line": 49,
       "source_sha256": "fa7210bc1a7a8cadc03046ea003861141ee89cb83e73452bf922b2b0a6b1a658",
-      "criterion_ids": ["PERFORMANCE-P11", "PERFORMANCE-P13", "PERFORMANCE-P4"],
+      "criterion_ids": [
+        "PERFORMANCE-P11",
+        "PERFORMANCE-P13",
+        "PERFORMANCE-P4"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### 2. Verified source setup and immutable configuration (P11,P13; foundation for P4)\n\nAffected: infrastructure/source-configuration.ts,source-connection.ts,repository.ts,schema.ts; proposed workspace sources GET/POST and sources/[id]/configuration PUT routes; presentation/handlers.ts; new client/SourceSettings.tsx integrated within Analytics. Producer-owned setup/credential adapters are D2, not duplicate vaults.\n\nImplement exact spec user-context safe account picker/verifySetup and service-context resolve/verify; strip config state before strict binding equality. Persist immutable identity/revisions, current pointer, CAS and request receipt; reject arbitrary verified browser objects. Show owner setup/revalidation/reconnect and member safe unavailable state; different identity requires new source. Config rotation transaction retires old heads/coverage/staging and invalidates current learnings/queued handoffs; legacy unverified source stays disabled. Add required forward schema only after D7 reservation, preserving historical0009. Serialize integrated schema/journal update with owner.\n\nChecks: actual same-AppTx context forwarding, same binding success, strict extra fields/invalid union, source-vs-upstream-account confusion, foreign accounts, same-key replay/changed hash, concurrent CAS, authoritative Meta metadata/version and YouTube no fictional metadata, rotation removes current totals. Native fresh-schema and upgrade path/catalog/FK tests before dependent slices. Gate: genuine D2 bound; unavailable-only port is incomplete.\n",
       "gate_detail_refs": [],
@@ -1105,7 +1248,9 @@
       ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### 3. Durable real protocol sync with evidence coverage (P2,P3,P4,P11)\n\nAffected: infrastructure/{provider-adapter,worker,repository,schema}.ts; domain/cumulative.ts; sync POST/status GET, presentation/jobs.ts; client source/sync status and Analytics query path.\n\nPin configuration/owner revision at queue; bounded authenticated service claim/lease/fence, per-page prefetch resolve and commit verify under current entitlement/role. Keep provider transport outside locks. Match YouTube Pacific/DST and Meta verified account days; no arbitrary prorating. Normalize metric revisions/authoritative ordering and bigint/currency. Commit pages/checkpoints/staging atomically; publish complete coverage only after verified range completion. Preserve prior evidence freshness on partial/failure; stale correction invalidates learning. Coalesce exact active source/config/range and bound retries5, capped delay1h, expose terminal reason. Unsupported providers/filters stay explicit.\n\nChecks: deterministic real transport fixtures for YouTube and Meta endpoint/header/pagination/report boundaries/error/nulls; source changed/revoked/expired between prefetch and commit, stale lease and concurrent worker, lower revision never replaces higher, conflict hash quarantine, cumulative missing baseline/reset/overlap, totals=series, mixed currency, large integer, old-range freshness unaffected by today sync. Native queue/page/config races and real driver arrays/date/JSON serialization. Gate: complete/partial/stale are evidence-derived; no skip counted as native success. Live credentials absence remains an explicit unmet live check.\n",
-      "gate_detail_refs": ["PERFORMANCE-SYNC-BOUNDS"],
+      "gate_detail_refs": [
+        "PERFORMANCE-SYNC-BOUNDS"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -1115,10 +1260,15 @@
       "source_ref": "docs/slowlane/feature-planning/performance/implementation-plan.md:58",
       "source_end_line": 65,
       "source_sha256": "fa7210bc1a7a8cadc03046ea003861141ee89cb83e73452bf922b2b0a6b1a658",
-      "criterion_ids": ["PERFORMANCE-P9", "PERFORMANCE-P12"],
+      "criterion_ids": [
+        "PERFORMANCE-P9",
+        "PERFORMANCE-P12"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### 4. Privacy authority and consent/retention foundation (P9,P12)\n\nAffected: infrastructure/{identity-runtime,audit-registration,repository,worker,schema}.ts; presentation consent/jobs handlers; client/AttributionConsent.tsx. Proposed delete-only privacy helper binding requires D4 approval. Settings owner integrates export and disables inert Website visits install/copy controls; do not edit unrelated settings regions.\n\nDefault disabled; owner enable requires verified namespace and new generation. Disable without paid entitlement immediately excludes old-generation linkage, invalidates learning/pending handoffs and queues physical purge; purge status visible, re-enable waits complete. Implement narrowly proved privacy jobs that survive initiator revocation but cannot ingest/dispatch or read/export data. Identity workspace erasure/tombstone is authoritative; restore replay blocks resurrection. Establish all TTL clocks from PRD, bounded cleanup cursors/tombstone expiry and dependent invalidation before deletion. Active source config has no artificial superseded timestamp. No production database or provider erasure executed.\n\nChecks: owner disable after downgrade, member denial, absent/fake capability, wrong job/workspace/generation/fence, revoke initiator after queue (purge still completes), deleted workspace with/without tombstone, in-flight writer cannot restore old generation, repeated purge/re-enable, all TTL boundaries including metric/decision summaries/raw heads/receipts and history markers. Gate: no hypothetical generic membership bypass; D4 bound and native races proven before linkage enabled.\n",
-      "gate_detail_refs": ["PERFORMANCE-PRIVACY-RESTORE"],
+      "gate_detail_refs": [
+        "PERFORMANCE-PRIVACY-RESTORE"
+      ],
       "verification": "not executed; source mapping only"
     },
     {
@@ -1146,7 +1296,11 @@
       "source_ref": "docs/slowlane/feature-planning/performance/implementation-plan.md:74",
       "source_end_line": 81,
       "source_sha256": "fa7210bc1a7a8cadc03046ea003861141ee89cb83e73452bf922b2b0a6b1a658",
-      "criterion_ids": ["PERFORMANCE-P7", "PERFORMANCE-P8", "PERFORMANCE-P14"],
+      "criterion_ids": [
+        "PERFORMANCE-P7",
+        "PERFORMANCE-P8",
+        "PERFORMANCE-P14"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### 6. Comparable learning and durable draft recommendation (P7,P8,P14)\n\nAffected: infrastructure/repository.ts,planning-adapter.ts,worker.ts; domain validation/contracts; learnings and decisions workspace routes; handoff outbox schema; Analytics learning/decision/evidence panels. D5 actual Planning contract required; no generator/publisher/ad executor integration.\n\nBuild candidate set server-side, same platform/definition/partition/window, rational likes+comments/impressions, >=2 candidates each meeting thresholds. Persist exact evidence/candidates/exclusions/version/hash; tie/missing/stale yields no unique winner. Proposal state/expectedVersion; HTTP accept commits accepted+outbox only. Worker reauthorizes persisted initiator and calls Planning in same AppTx as Performance handed_off ack, unique workspace/request key/hash. Use normative lock order; invalidate before handoff on correction/config/consent/retention. Existing handed_off remains historical labeled invalid if evidence expires; no automatic draft execution.\n\nChecks: thresholds/ties/rational ranking/incompatible denominators, malicious caller-supplied winner/candidate facts rejected; concurrent accept/dismiss, stale evidence/source/consent revoke before ack, Planning failure rollback, crash before/after commit and lease recovery ->one draft, same key changed hash conflict. Test genuine producer context types, native atomicity and actual bound routes. Gate: only durable ack shows handed_off; missing Planning integration remains unavailable, not simulated success.\n",
       "gate_detail_refs": [],
@@ -1254,7 +1408,11 @@
       "source_ref": "docs/slowlane/feature-planning/billing/implementation-plan.md:25",
       "source_end_line": 28,
       "source_sha256": "848b6e596d12140c116eaaf4547790f2ebfee6c2e7f7308195a1f958ab6ec37c",
-      "criterion_ids": ["BILLING-05", "BILLING-08", "BILLING-13"],
+      "criterion_ids": [
+        "BILLING-05",
+        "BILLING-08",
+        "BILLING-13"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### 3 \u2014 Storage and funding continuity (B5,B8,B13)\n\nExtend `media-quota.ts`, `occupancy.ts`, `identity-runtime.ts`, proposed link management application service and routes. Coordinate Creative private storage/probe/finalize/delete proof and Identity ownership transfer transaction. Reserve/commit/release/delete once with measured growth top-up or quarantined cleanup. Implement dual-authority funding link/unlink and sorted-account occupancy bridge, preserve original holds and financial ownership, never automatically transfer payment/referral identity. Expose retained authorized reads/export/delete when plan ended/over cap. Native tests: upload contention, actual bytes > hold, unknown finalize/delete recovery, duplicate deletes, transfer/relink with pending old holds, destination capacity failure and rollback. Acceptance: no free resource after relink or renewed quota, no blocked cleanup due solely to plan expiry.\n",
       "gate_detail_refs": [],
@@ -1286,7 +1444,10 @@
       "source_ref": "docs/slowlane/feature-planning/billing/implementation-plan.md:33",
       "source_end_line": 36,
       "source_sha256": "848b6e596d12140c116eaaf4547790f2ebfee6c2e7f7308195a1f958ab6ec37c",
-      "criterion_ids": ["BILLING-11", "BILLING-13"],
+      "criterion_ids": [
+        "BILLING-11",
+        "BILLING-13"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### 5 \u2014 Purchase recovery and consumer admission (B11,B13)\n\nRepair/adopt only independently reviewed actual source for C1 default Billing `effect-runtime.ts` supplier verifier binding and C2 Provisioning new-order atomic intent/outboxes. Billing owns `purchase-payments.ts`, `postgres-purchase-repository.ts`, `purchase-service-context.ts`, Stripe purchase provider; Provisioning owns persisted order authority/delivery verifier and route transaction. Keep intent replay for existing orders working while new admission unavailable pending authority. Manual authorization amount/currency/expiry verified; supplier proof revision/fingerprint checked on supplied AppTx before capture; pending capture/refund capacity and version/idempotency immutable. Both runners use genuine capabilities and same proof; no credits touched. Native tests: atomic order/intent rollback, forged/foreign/stale proof/capability, actual default Billing recovery after crash, paid-after-cancel, concurrent partial refunds/capture replay, revocation existing terminal, expiry and unknown capture. Acceptance includes consumer integration evidence, not just producer port tests.\n",
       "gate_detail_refs": [],
@@ -1299,7 +1460,11 @@
       "source_ref": "docs/slowlane/feature-planning/billing/implementation-plan.md:37",
       "source_end_line": 40,
       "source_sha256": "848b6e596d12140c116eaaf4547790f2ebfee6c2e7f7308195a1f958ab6ec37c",
-      "criterion_ids": ["BILLING-09", "BILLING-12", "BILLING-13"],
+      "criterion_ids": [
+        "BILLING-09",
+        "BILLING-12",
+        "BILLING-13"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### 6 \u2014 Personal referral rewards (B9,B12,B13)\n\nExtend `referrals.ts`, `queries.ts`, schema and proposed referral-code route; integrate only allocated extras.tsx branch. Implement cryptographic code issue/revoke, immutable first valid attribution/self-referral exclusion, approved policy version, first-paid UTC eligibility, integer overlap/commission and currency/status totals. Bind settled-invoice authority and approved affiliate dashboard provider. Add cumulative reversals/paid-reward recovery obligation; payout execution excluded. Tests: owner/member/referrer isolation, code guessing/replay/rotation, window/anniversary leap boundaries, recurring invoice eligibility, duplicate sources, non-service/tax exclusions, rounding/partial/full refunds, paid reversal, unavailable authority distinct from zero. No reward amounts shown as payable before evidence.\n",
       "gate_detail_refs": [],
@@ -1337,7 +1502,10 @@
       "source_ref": "docs/slowlane/feature-planning/provisioning/implementation-plan.md:20",
       "source_end_line": 22,
       "source_sha256": "87c5ee79670965769ea191ff2871e9bb1da6d881fbbfe248c1467ce79d928203",
-      "criterion_ids": ["PROVISIONING-12", "PROVISIONING-14"],
+      "criterion_ids": [
+        "PROVISIONING-12",
+        "PROVISIONING-14"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### 0. Reconcile and admit the existing candidate\nInventory main UI, R implementation and historical tests versus coverage.md A1\u2013A14, updating a future implementation status ledger. Integrate only independently admitted Identity foundation, provisioning schema/repository/routes/client and required Billing producer slices through integration owner; resolve shared Warmed import without touching Integrations. Reconcile the misleading supportsAtomicAuthorization flag and unknown transaction types instead of retaining a bypass. Save exact source/module hashes and list preserved missing behavior. Deliver an isolated dev/test setup with provider transport disabled and explicit test-only credentials; verify task-owned DB allowlist. Exit: source builds/typechecks at approved integration pin or precise preexisting blockers recorded; no test-pass extrapolation from recovery reports.\n",
       "gate_detail_refs": [],
@@ -1423,7 +1591,9 @@
       "source_ref": "docs/slowlane/feature-planning/provisioning/implementation-plan.md:53",
       "source_end_line": 59,
       "source_sha256": "87c5ee79670965769ea191ff2871e9bb1da6d881fbbfe248c1467ce79d928203",
-      "criterion_ids": ["PROVISIONING-11"],
+      "criterion_ids": [
+        "PROVISIONING-11"
+      ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### 5. Durable handoff and secure Publishing boundary\nFiles: P new application/handoff.ts and adapters/publishing-eligibility.ts, existing runner/store/schema, P/application/ports.ts, runtime and client DTOs. Publishing owner adds consumer/receipt/current-eligibility lookup within modules/publishing; its own vault/connection/publish executor remain owned there. Integration owner coordinates shared AppTx composition, no Integrations rewrite.\n\nCreate canonical row/payload eventId once, unique order-generation semantic key, producer outbox leaseFence and exact receipt. Add handoff topics to a distinct runner job union so no supplier submit misrouting. Consumer validates genuine capability, workspace/order binding, digest and current authoritative generation under workspace/order locks, then commits receipt/projection and returns exact applied/duplicate/superseded outcome. Applied/duplicate current ack changes only matching latest status. Superseded receipt terminally closes only exact old fenced row without changing current ack or eligibility; no endless retries. Publish execution always checks current source+pending Billing refund guard under workspace fence and fails closed if unavailable; consumer cached ack is insufficient.\n\nNo secret in event/customer DTO/log. Supplier ingestion into Publishing authorized encrypted vault requires separately ratified restricted capability; no plaintext fallback or OAuth claim. UI separates provisioned, handoff pending/failed/acknowledged and actual Publishing connected-readiness; Integrations is a link only. Tests: duplicate send/lost ack, stale fence/forged or cross-workspace ack, consumer transaction rollback, reverse event delivery release\u2192reassign across assignment IDs, stale applied event after refund/release, superseded terminal completion, vault missing/tamper/redaction and source-unavailable publish denial. Exit A11 with Publishing-owned integration verification; if consumer/vault protocol missing, report remaining blocked acceptance honestly.\n",
       "gate_detail_refs": [],
@@ -1449,7 +1619,9 @@
       ],
       "coverage_status": "covered_by_existing_criterion_intent_with_normative_plan_detail_annex",
       "mandatory_contract_text": "### 6. Complete UI, backfill and integrated verification\nFiles: P/client/warmed-panel.tsx and domain DTOs; assigned migration/backfill service (new P/application/backfill.ts), integration-owned schema metadata and isolated browser test suite (new apps/web/e2e/provisioning.spec.ts or existing root harness after owner allocation). Read installed Next docs before wrappers/component edits.\n\nAdd role/eligibility reasons and accessible owner confirmation, safe exact retry/result resolution, cancellation requested even after submitted/accepted, detailed money/expiry/recovery, captured unassigned/active/released account history and handoff statuses. Reset generation synchronously on workspace change/signout/nonready; ignore old command completions and stale reloads. Retain no server data in localStorage; only actor/workspace-scoped nonsecret pending request metadata. Tabs/filter pagination cannot leak prior tenant data. Verify both platforms and all A13 states.\n\nBackfill only from authoritative exact evidence; old coarse confirmed not presumed safe. Bounded idempotent job marks unresolved rows reconciliation/ineligible, regenerates canonical events from current source with preserved old payloads/digests. Verify counts and duplicate-safe repeat. Isolated DB migration from main+admitted canonical migrations and representative recovery data, real generator/catalog parity and new constraint checks. No production migration. Enable read-only mode first; admission/dispatch/handoff flags default off. Disable new work while retaining history/terminal reconciliation/revocation. Application rollback uses flags and forward schema correction, no destructive SQL rollback.\n",
-      "gate_detail_refs": ["PROVISIONING-BACKFILL-FLAGS"],
+      "gate_detail_refs": [
+        "PROVISIONING-BACKFILL-FLAGS"
+      ],
       "verification": "not executed; source mapping only"
     }
   ],
@@ -1457,7 +1629,10 @@
     {
       "id": "ID-INVITE-BOUNDS",
       "domain": "identity",
-      "attach_to_criterion_ids": ["IDENTITY-07", "IDENTITY-08"],
+      "attach_to_criterion_ids": [
+        "IDENTITY-07",
+        "IDENTITY-08"
+      ],
       "disposition": "mandatory approved plan detail not explicit in the 134 acceptance summaries; retain via plan_gate_refs, not a new product criterion",
       "source_clauses": [
         {
@@ -1479,7 +1654,9 @@
     {
       "id": "ID-EXECUTED-GATES",
       "domain": "identity",
-      "attach_to_criterion_ids": ["IDENTITY-12"],
+      "attach_to_criterion_ids": [
+        "IDENTITY-12"
+      ],
       "disposition": "mandatory approved plan detail not explicit in the 134 acceptance summaries; retain via plan_gate_refs, not a new product criterion",
       "source_clauses": [
         {
@@ -1497,7 +1674,9 @@
     {
       "id": "BRAND-BODY",
       "domain": "brand",
-      "attach_to_criterion_ids": ["BRAND-K11"],
+      "attach_to_criterion_ids": [
+        "BRAND-K11"
+      ],
       "disposition": "mandatory approved plan detail not explicit in the 134 acceptance summaries; retain via plan_gate_refs, not a new product criterion",
       "source_clauses": [
         {
@@ -1511,7 +1690,10 @@
     {
       "id": "BRAND-HEALTH",
       "domain": "brand",
-      "attach_to_criterion_ids": ["BRAND-S4-S5", "BRAND-K12"],
+      "attach_to_criterion_ids": [
+        "BRAND-S4-S5",
+        "BRAND-K12"
+      ],
       "disposition": "mandatory approved plan detail not explicit in the 134 acceptance summaries; retain via plan_gate_refs, not a new product criterion",
       "source_clauses": [
         {
@@ -1537,7 +1719,9 @@
     {
       "id": "BRAND-OBS",
       "domain": "brand",
-      "attach_to_criterion_ids": ["BRAND-S6A"],
+      "attach_to_criterion_ids": [
+        "BRAND-S6A"
+      ],
       "disposition": "mandatory approved plan detail not explicit in the 134 acceptance summaries; retain via plan_gate_refs, not a new product criterion",
       "source_clauses": [
         {
@@ -1555,7 +1739,10 @@
     {
       "id": "CREATIVE-MEDIA-PROTOCOL",
       "domain": "creative",
-      "attach_to_criterion_ids": ["CREATIVE-AC07", "CREATIVE-AC13"],
+      "attach_to_criterion_ids": [
+        "CREATIVE-AC07",
+        "CREATIVE-AC13"
+      ],
       "disposition": "mandatory approved plan detail not explicit in the 134 acceptance summaries; retain via plan_gate_refs, not a new product criterion",
       "source_clauses": [
         {
@@ -1573,7 +1760,9 @@
     {
       "id": "CREATIVE-LIBRARY",
       "domain": "creative",
-      "attach_to_criterion_ids": ["CREATIVE-AC08"],
+      "attach_to_criterion_ids": [
+        "CREATIVE-AC08"
+      ],
       "disposition": "mandatory approved plan detail not explicit in the 134 acceptance summaries; retain via plan_gate_refs, not a new product criterion",
       "source_clauses": [
         {
@@ -1587,7 +1776,10 @@
     {
       "id": "CREATIVE-BYTE-APPROVAL",
       "domain": "creative",
-      "attach_to_criterion_ids": ["CREATIVE-AC05", "CREATIVE-AC06"],
+      "attach_to_criterion_ids": [
+        "CREATIVE-AC05",
+        "CREATIVE-AC06"
+      ],
       "disposition": "mandatory approved plan detail not explicit in the 134 acceptance summaries; retain via plan_gate_refs, not a new product criterion",
       "source_clauses": [
         {
@@ -1601,7 +1793,9 @@
     {
       "id": "CREATIVE-TRAINING-VALIDATION",
       "domain": "creative",
-      "attach_to_criterion_ids": ["CREATIVE-AC09"],
+      "attach_to_criterion_ids": [
+        "CREATIVE-AC09"
+      ],
       "disposition": "mandatory approved plan detail not explicit in the 134 acceptance summaries; retain via plan_gate_refs, not a new product criterion",
       "source_clauses": [
         {
@@ -1615,7 +1809,10 @@
     {
       "id": "CREATIVE-LOAD-ROLLOUT",
       "domain": "creative",
-      "attach_to_criterion_ids": ["CREATIVE-AC15", "CREATIVE-AC13"],
+      "attach_to_criterion_ids": [
+        "CREATIVE-AC15",
+        "CREATIVE-AC13"
+      ],
       "disposition": "mandatory approved plan detail not explicit in the 134 acceptance summaries; retain via plan_gate_refs, not a new product criterion",
       "source_clauses": [
         {
@@ -1633,7 +1830,10 @@
     {
       "id": "INTELLIGENCE-RETENTION",
       "domain": "intelligence",
-      "attach_to_criterion_ids": ["INTELLIGENCE-AC7", "INTELLIGENCE-AC12"],
+      "attach_to_criterion_ids": [
+        "INTELLIGENCE-AC7",
+        "INTELLIGENCE-AC12"
+      ],
       "disposition": "mandatory approved plan detail not explicit in the 134 acceptance summaries; retain via plan_gate_refs, not a new product criterion",
       "source_clauses": [
         {
@@ -1674,7 +1874,10 @@
     {
       "id": "INTELLIGENCE-LOAD",
       "domain": "intelligence",
-      "attach_to_criterion_ids": ["INTELLIGENCE-AC15", "INTELLIGENCE-AC13"],
+      "attach_to_criterion_ids": [
+        "INTELLIGENCE-AC15",
+        "INTELLIGENCE-AC13"
+      ],
       "disposition": "mandatory approved plan detail not explicit in the 134 acceptance summaries; retain via plan_gate_refs, not a new product criterion",
       "source_clauses": [
         {
@@ -1710,7 +1913,10 @@
     {
       "id": "PLANNING-RUNNER",
       "domain": "planning",
-      "attach_to_criterion_ids": ["PLANNING-C12", "PLANNING-C07"],
+      "attach_to_criterion_ids": [
+        "PLANNING-C12",
+        "PLANNING-C07"
+      ],
       "disposition": "mandatory approved plan detail not explicit in the 134 acceptance summaries; retain via plan_gate_refs, not a new product criterion",
       "source_clauses": [
         {
@@ -1724,7 +1930,9 @@
     {
       "id": "PLANNING-OPERATIONS",
       "domain": "planning",
-      "attach_to_criterion_ids": ["PLANNING-S7"],
+      "attach_to_criterion_ids": [
+        "PLANNING-S7"
+      ],
       "disposition": "mandatory approved plan detail not explicit in the 134 acceptance summaries; retain via plan_gate_refs, not a new product criterion",
       "source_clauses": [
         {
@@ -1746,7 +1954,10 @@
     {
       "id": "PUBLISHING-EXECUTION-BOUNDS",
       "domain": "publishing",
-      "attach_to_criterion_ids": ["PUBLISHING-P5", "PUBLISHING-P7"],
+      "attach_to_criterion_ids": [
+        "PUBLISHING-P5",
+        "PUBLISHING-P7"
+      ],
       "disposition": "mandatory approved plan detail not explicit in the 134 acceptance summaries; retain via plan_gate_refs, not a new product criterion",
       "source_clauses": [
         {
@@ -1764,7 +1975,10 @@
     {
       "id": "PUBLISHING-RETENTION-ROLLOUT",
       "domain": "publishing",
-      "attach_to_criterion_ids": ["PUBLISHING-P7", "PUBLISHING-P8"],
+      "attach_to_criterion_ids": [
+        "PUBLISHING-P7",
+        "PUBLISHING-P8"
+      ],
       "disposition": "mandatory approved plan detail not explicit in the 134 acceptance summaries; retain via plan_gate_refs, not a new product criterion",
       "source_clauses": [
         {
@@ -1782,7 +1996,10 @@
     {
       "id": "ADVERTISING-TIMING",
       "domain": "advertising",
-      "attach_to_criterion_ids": ["ADVERTISING-R9", "ADVERTISING-R10"],
+      "attach_to_criterion_ids": [
+        "ADVERTISING-R9",
+        "ADVERTISING-R10"
+      ],
       "disposition": "mandatory approved plan detail not explicit in the 134 acceptance summaries; retain via plan_gate_refs, not a new product criterion",
       "source_clauses": [
         {
@@ -1796,7 +2013,10 @@
     {
       "id": "PERFORMANCE-SYNC-BOUNDS",
       "domain": "performance",
-      "attach_to_criterion_ids": ["PERFORMANCE-P4", "PERFORMANCE-P13"],
+      "attach_to_criterion_ids": [
+        "PERFORMANCE-P4",
+        "PERFORMANCE-P13"
+      ],
       "disposition": "mandatory approved plan detail not explicit in the 134 acceptance summaries; retain via plan_gate_refs, not a new product criterion",
       "source_clauses": [
         {
@@ -1810,7 +2030,10 @@
     {
       "id": "PERFORMANCE-PRIVACY-RESTORE",
       "domain": "performance",
-      "attach_to_criterion_ids": ["PERFORMANCE-P9", "PERFORMANCE-P12"],
+      "attach_to_criterion_ids": [
+        "PERFORMANCE-P9",
+        "PERFORMANCE-P12"
+      ],
       "disposition": "mandatory approved plan detail not explicit in the 134 acceptance summaries; retain via plan_gate_refs, not a new product criterion",
       "source_clauses": [
         {
@@ -1828,7 +2051,10 @@
     {
       "id": "PROVISIONING-BACKFILL-FLAGS",
       "domain": "provisioning",
-      "attach_to_criterion_ids": ["PROVISIONING-14", "PROVISIONING-11"],
+      "attach_to_criterion_ids": [
+        "PROVISIONING-14",
+        "PROVISIONING-11"
+      ],
       "disposition": "mandatory approved plan detail not explicit in the 134 acceptance summaries; retain via plan_gate_refs, not a new product criterion",
       "source_clauses": [
         {

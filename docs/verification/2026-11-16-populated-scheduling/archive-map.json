@@ -1,0 +1,1967 @@
+[
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/approval-precondition.json",
+    "archive": "failed-01-missing-read-grant/approval-precondition.json",
+    "sha256": "9539a0cd8161050c7d327eea066bb417e188bfb1486e601ac7e51e9e87a77cc9"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/auth-bootstrap.aria.txt",
+    "archive": "failed-01-missing-read-grant/auth-bootstrap.aria.txt",
+    "sha256": "efe98a5f16420f72642f6111e54a7341532895d71895a916d688aa3660cf064e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/auth-bootstrap.png",
+    "archive": "failed-01-missing-read-grant/auth-bootstrap.png",
+    "sha256": "5a096411aabe3b8b5b800ca2cfd11a72ef1d955ed69e94d686149cb555f6a9fb"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/auth-cleanup.json",
+    "archive": "failed-01-missing-read-grant/auth-cleanup.json",
+    "sha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/authenticated-browser-errors.json",
+    "archive": "failed-01-missing-read-grant/authenticated-browser-errors.json",
+    "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/authenticated-empty-home.aria.txt",
+    "archive": "failed-01-missing-read-grant/authenticated-empty-home.aria.txt",
+    "sha256": "efe98a5f16420f72642f6111e54a7341532895d71895a916d688aa3660cf064e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/authenticated-empty-home.png",
+    "archive": "failed-01-missing-read-grant/authenticated-empty-home.png",
+    "sha256": "bef296d182accd2da8e5b015c28f34d21a7eb7259830f97da8cd2cdd7f9172b8"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/authenticated-network.json",
+    "archive": "failed-01-missing-read-grant/authenticated-network.json",
+    "sha256": "984872d0f04309b7cc971ce04366e0a5589e2e940739d9e3872efd7580bd97f7"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/authenticated-result.json",
+    "archive": "failed-01-missing-read-grant/authenticated-result.json",
+    "sha256": "f7337f76fb8a7b5f241cc30b9b8b3f67ab6835248fc6a225e8415f4b69385790"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/bootstrap-selected.json",
+    "archive": "failed-01-missing-read-grant/bootstrap-selected.json",
+    "sha256": "82ed14813aef9d3dc712fac9fd8e8ba47dea972678b1ae894c4555f3dc587337"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/brand-profile-before-review.json",
+    "archive": "failed-01-missing-read-grant/brand-profile-before-review.json",
+    "sha256": "c3684380646fd55f8a862279fdebf8fbd792de97fc58aedeaf8c3cf626c8254e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/campaign-created.json",
+    "archive": "failed-01-missing-read-grant/campaign-created.json",
+    "sha256": "c7c3c9935ae0f3e6aacfda8e178457a15d5ede7e2e24fc67d176f375ac465e11"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/campaign-five-angles.json",
+    "archive": "failed-01-missing-read-grant/campaign-five-angles.json",
+    "sha256": "b499ab6ddae3e0317d4b9b83e9c16f64e5cbe0463ae369ea391f2b6b1089f89a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/cleanup.log",
+    "archive": "failed-01-missing-read-grant/cleanup.log",
+    "sha256": "288a67b7e62eb1eb15ab4d0117b74b89d29fd0ccb20d6e402d117459d0a7f286"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/creative-list.json",
+    "archive": "failed-01-missing-read-grant/creative-list.json",
+    "sha256": "2f200871c7bfa6f613c64ee944a3af1571379b0a6b4e6faaf24ce5f287b25cca"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/creative-variants.json",
+    "archive": "failed-01-missing-read-grant/creative-variants.json",
+    "sha256": "4342033cfbbb0de4905acd17b4a8ea8b4b7452fba3aa697b82e1d87751d13156"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/database.log",
+    "archive": "failed-01-missing-read-grant/database.log",
+    "sha256": "f62cc9ba1c83cddba9dd85dabce90411d6218029092ba0ab95b89f976a46cb75"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/doctor.json",
+    "archive": "failed-01-missing-read-grant/doctor.json",
+    "sha256": "0c3d87434c37cf1530bbf38593d4e51e7eb7279575e0ac562b09aa6491c2becd"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/draft-reopened.aria.txt",
+    "archive": "failed-01-missing-read-grant/draft-reopened.aria.txt",
+    "sha256": "5ed50127f0f9812ab5f1feb2a4849466895a3c28a75e6a08ff94cd6a27cec0b0"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/draft-reopened.png",
+    "archive": "failed-01-missing-read-grant/draft-reopened.png",
+    "sha256": "6d5eef987c71b5931a88e4cf6f01ae22050afdb384f1d104e9446a1dbe01e242"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/drive.log",
+    "archive": "failed-01-missing-read-grant/drive.log",
+    "sha256": "8d863a286ad940b3d85b73cba9dd327ce69512731f34972942b457452fadcf7a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/five-angles-before-save.aria.txt",
+    "archive": "failed-01-missing-read-grant/five-angles-before-save.aria.txt",
+    "sha256": "74db4458bb8348126334e34545335e020d963c361e668e91bc4200c137b89a6b"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/five-angles-before-save.png",
+    "archive": "failed-01-missing-read-grant/five-angles-before-save.png",
+    "sha256": "acae60ff8bae6c28579a8e93a3daf992fcadcc07ccba9ec20484eba7f45287da"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/incomplete-draft-reloaded.aria.txt",
+    "archive": "failed-01-missing-read-grant/incomplete-draft-reloaded.aria.txt",
+    "sha256": "90ed72bf876c5232f7911fa86c825f4c5172a4dc5e03c159022f1c770ff39199"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/incomplete-draft-reloaded.png",
+    "archive": "failed-01-missing-read-grant/incomplete-draft-reloaded.png",
+    "sha256": "d5f2c07379bd415826718c27b34c8c5dc65a7132b3c8ef865468b35e2f228fb2"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/launch-process.json",
+    "archive": "failed-01-missing-read-grant/launch-process.json",
+    "sha256": "971c9e3569a0fc8a62bd84e5a11d7d7f671fe017c6ca2ba7fd5006a261c82a42"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/launch.log",
+    "archive": "failed-01-missing-read-grant/launch.log",
+    "sha256": "744e992cc4e9e30085b1620bb7c779b7b9bc68ddb3748ed7b9171abea53d7166"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/library-found.aria.txt",
+    "archive": "failed-01-missing-read-grant/library-found.aria.txt",
+    "sha256": "77f88675dc2ea028c44751b16f094e94f260abe7496ed30e3d4698bcad6d7d71"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/library-found.png",
+    "archive": "failed-01-missing-read-grant/library-found.png",
+    "sha256": "1cce98a7a46a4d4e6a9b9adf01e6feb16d4e0a04a6d0d9b27cba1f41b1fc16e7"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/migrate.log",
+    "archive": "failed-01-missing-read-grant/migrate.log",
+    "sha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/next.log",
+    "archive": "failed-01-missing-read-grant/next.log",
+    "sha256": "c942bda5183940dd9e3903c86e6334061f85cd5227064f0122639129d9a0a516"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/planning-approval-availability-failure.aria.txt",
+    "archive": "failed-01-missing-read-grant/planning-approval-availability-failure.aria.txt",
+    "sha256": "842b0ad42f38b419a09fc93c5b20b8dc22fc04a1d6ef68212878d62062f01a57"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/planning-approval-availability-failure.png",
+    "archive": "failed-01-missing-read-grant/planning-approval-availability-failure.png",
+    "sha256": "4f2e958a5f2c9507cbf066d91d78c18de2229e1cbdce0f05693ce5442f1c1cbc"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/planning-audience-entry-incomplete-calendar-failure.aria.txt",
+    "archive": "failed-01-missing-read-grant/planning-audience-entry-incomplete-calendar-failure.aria.txt",
+    "sha256": "be7ac48b8740f0bc1079d587c6dd770f9fb8dab31b06a3bc66a13f4e25d4c7ac"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/planning-audience-entry-incomplete-calendar-failure.png",
+    "archive": "failed-01-missing-read-grant/planning-audience-entry-incomplete-calendar-failure.png",
+    "sha256": "7f8f201cdf8f4046d8698874e7006f412d28da876c20f0104e6c28ed2f771be0"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/planning-create-audience-campaign.aria.txt",
+    "archive": "failed-01-missing-read-grant/planning-create-audience-campaign.aria.txt",
+    "sha256": "7a499a6e592cef3d6d2efc819db39a5b81cd70faac7e22877b9de03f8cd81442"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/planning-create-audience-campaign.png",
+    "archive": "failed-01-missing-read-grant/planning-create-audience-campaign.png",
+    "sha256": "6c9aed47647a3bbf0b698f037c6e778449a7aac9150f00b7efa68e197ef986b9"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/planning-five-angles-persist.aria.txt",
+    "archive": "failed-01-missing-read-grant/planning-five-angles-persist.aria.txt",
+    "sha256": "3785176e3d67e7f248388e6ea0db5e53ced46b3e8570e965b092f10c5195f650"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/planning-five-angles-persist.png",
+    "archive": "failed-01-missing-read-grant/planning-five-angles-persist.png",
+    "sha256": "5741a91700c61b984f6839a1ef800949447ff0a032d34911e4e798512aa18b29"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/planning-no-connected-accounts.aria.txt",
+    "archive": "failed-01-missing-read-grant/planning-no-connected-accounts.aria.txt",
+    "sha256": "a4660fa80f0dc7ff39adf8e51460f8c77c719742da5e73c42f861b130479ec95"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/planning-no-connected-accounts.png",
+    "archive": "failed-01-missing-read-grant/planning-no-connected-accounts.png",
+    "sha256": "7bfd7fa831c78751d00a62aab0d248b32c8932b8e893fe04fd538ef9269e8533"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/planning-review-completion-failure.aria.txt",
+    "archive": "failed-01-missing-read-grant/planning-review-completion-failure.aria.txt",
+    "sha256": "0c23e3912e33c0892e5637b01f211608b8970535dbfddb6f987d2ca80218b6dc"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/planning-review-completion-failure.png",
+    "archive": "failed-01-missing-read-grant/planning-review-completion-failure.png",
+    "sha256": "be687dc0cac527d697f369221b41f8b864ae0a11dceaba1966a88d4576c757f7"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/planning-review-response.json",
+    "archive": "failed-01-missing-read-grant/planning-review-response.json",
+    "sha256": "b5bf8d036d2098bf92dbe239de7071c4ff5554587bf878cc541421134e0d21d4"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/planning-review-state.json",
+    "archive": "failed-01-missing-read-grant/planning-review-state.json",
+    "sha256": "9539a0cd8161050c7d327eea066bb417e188bfb1486e601ac7e51e9e87a77cc9"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/postgres.log",
+    "archive": "failed-01-missing-read-grant/postgres.log",
+    "sha256": "6342ef1c12b7ba770dd1b453a5f351866ed13961bc80dc2e12042daf3140b209"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/publishing-review-confirm-calendar-failure.aria.txt",
+    "archive": "failed-01-missing-read-grant/publishing-review-confirm-calendar-failure.aria.txt",
+    "sha256": "be7ac48b8740f0bc1079d587c6dd770f9fb8dab31b06a3bc66a13f4e25d4c7ac"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/publishing-review-confirm-calendar-failure.png",
+    "archive": "failed-01-missing-read-grant/publishing-review-confirm-calendar-failure.png",
+    "sha256": "7f8f201cdf8f4046d8698874e7006f412d28da876c20f0104e6c28ed2f771be0"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/run.json",
+    "archive": "failed-01-missing-read-grant/run.json",
+    "sha256": "ca47efc098a0e4c8eaed945c15fff29191e4a4980493ba6d391c2ce2e384a219"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/runtime-source-after.json",
+    "archive": "failed-01-missing-read-grant/runtime-source-after.json",
+    "sha256": "aabfeb80fbb3d31055b2af5038547b7b012a344ef690afb2d57e00722d058e3a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/runtime-source-before.json",
+    "archive": "failed-01-missing-read-grant/runtime-source-before.json",
+    "sha256": "aabfeb80fbb3d31055b2af5038547b7b012a344ef690afb2d57e00722d058e3a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/runtime-source-copy.json",
+    "archive": "failed-01-missing-read-grant/runtime-source-copy.json",
+    "sha256": "8c3f41b256f91c07b7a9086ba3eda61ce65eabf72a7c3c52592045252fdf35df"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/studio-catalog.aria.txt",
+    "archive": "failed-01-missing-read-grant/studio-catalog.aria.txt",
+    "sha256": "08bdb53bdeb5b52eaa7f5316c833b81b3a97267e289887bded052e584f644487"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/studio-catalog.png",
+    "archive": "failed-01-missing-read-grant/studio-catalog.png",
+    "sha256": "a14fb2b9a00062462ca5dbe2d4cb29ff6972f58a52cc894e6f8fd70c56927b86"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/studio-discovery.aria.txt",
+    "archive": "failed-01-missing-read-grant/studio-discovery.aria.txt",
+    "sha256": "38eabd8897c81a1dbe3380baa6fedd133c18466f7d7d832ebcc22120b27eb054"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/studio-discovery.png",
+    "archive": "failed-01-missing-read-grant/studio-discovery.png",
+    "sha256": "e1012c80497d7082ada0b0ad8d3a9120462ce00e2dbffb0343ddd183d5c22364"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/studio-draft-before.aria.txt",
+    "archive": "failed-01-missing-read-grant/studio-draft-before.aria.txt",
+    "sha256": "677251c48ae955de983ba9166ab99ec1cea29041daffa3f835a34ae58cb1ee8f"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/studio-draft-before.png",
+    "archive": "failed-01-missing-read-grant/studio-draft-before.png",
+    "sha256": "fd131a792e7f9ab1c034c8455f845bba1933b42430009401d77e504dd4bdf039"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/studio-draft-library.aria.txt",
+    "archive": "failed-01-missing-read-grant/studio-draft-library.aria.txt",
+    "sha256": "ca87a88f454c270c829a7afb65daa09408d2291b189ccc733192e465e663e714"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/studio-draft-library.png",
+    "archive": "failed-01-missing-read-grant/studio-draft-library.png",
+    "sha256": "ac1a7af55d62a150b40cdb1bd4493d1793e1d9df4b14779c9c790e1484e41494"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/workspace-create-before.aria.txt",
+    "archive": "failed-01-missing-read-grant/workspace-create-before.aria.txt",
+    "sha256": "4160ec0ebfcbc324eaad06bcef5cd2c90857c083ae1a51bdfdfcefa69d25a36d"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/workspace-create-before.png",
+    "archive": "failed-01-missing-read-grant/workspace-create-before.png",
+    "sha256": "d8caaa207482b0c7dd90c15744870e50eb31d3bb1265290224fde3216232007e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/workspace-create-rename.aria.txt",
+    "archive": "failed-01-missing-read-grant/workspace-create-rename.aria.txt",
+    "sha256": "a6e8991b8e7ef155f643ab7b5b518f98a47123621661a0ad622d3bd5ca9851c8"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/workspace-create-rename.png",
+    "archive": "failed-01-missing-read-grant/workspace-create-rename.png",
+    "sha256": "60f06409029a024e8d765ba9a278cae404d76b965477bf4c6c8ba094f9726747"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/workspace-producer-baseline-failure.aria.txt",
+    "archive": "failed-01-missing-read-grant/workspace-producer-baseline-failure.aria.txt",
+    "sha256": "1d6da5699bc6a7bbbd47fd7ec318346f20ee462ee41f4dc43b4066547b93f0f5"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/workspace-producer-baseline-failure.png",
+    "archive": "failed-01-missing-read-grant/workspace-producer-baseline-failure.png",
+    "sha256": "8c0a2daddce2dd3583e618319ee8f9980e231def40881d6f103680523ece5998"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/workspace-rename-before.aria.txt",
+    "archive": "failed-01-missing-read-grant/workspace-rename-before.aria.txt",
+    "sha256": "9f3270b189d5f7d2659283073feae5d96c11208257b4653d40059d0b067e64bc"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/workspace-rename-before.png",
+    "archive": "failed-01-missing-read-grant/workspace-rename-before.png",
+    "sha256": "ed684965fdc2ae0d5fb99e564383f37d05e97578c2ae552b050d2e662234e976"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/workspace-selection-both-entries.aria.txt",
+    "archive": "failed-01-missing-read-grant/workspace-selection-both-entries.aria.txt",
+    "sha256": "1d6da5699bc6a7bbbd47fd7ec318346f20ee462ee41f4dc43b4066547b93f0f5"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/workspace-selection-both-entries.png",
+    "archive": "failed-01-missing-read-grant/workspace-selection-both-entries.png",
+    "sha256": "8c0a2daddce2dd3583e618319ee8f9980e231def40881d6f103680523ece5998"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/workspaces-empty.json",
+    "archive": "failed-01-missing-read-grant/workspaces-empty.json",
+    "sha256": "410a81a59b930895fdb6b1d31b2ac0bca6e6b52d0cb233f8f7a76bed76b7575e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling/workspaces-renamed.json",
+    "archive": "failed-01-missing-read-grant/workspaces-renamed.json",
+    "sha256": "2dbd52feb1833662660bc4e5759d61c43170b5523094416f47659c3e4f502cc1"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/approval-precondition.json",
+    "archive": "failed-02-pilot-output-allocation/approval-precondition.json",
+    "sha256": "89a326819df3a304d7b50b412bdd2514edfa154f1ca8494c7ea441ca1f049a67"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/auth-bootstrap.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/auth-bootstrap.aria.txt",
+    "sha256": "3b538992984d24e99b7aa6f4d77785b79935cbbc832eb3c6fbf38767d98801ab"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/auth-bootstrap.png",
+    "archive": "failed-02-pilot-output-allocation/auth-bootstrap.png",
+    "sha256": "15193e40a1fa8d8acb99b8fd446ff25d9c31ccdfe42147cbfa7a7b45f75d11a2"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/auth-cleanup.json",
+    "archive": "failed-02-pilot-output-allocation/auth-cleanup.json",
+    "sha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/authenticated-browser-errors.json",
+    "archive": "failed-02-pilot-output-allocation/authenticated-browser-errors.json",
+    "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/authenticated-empty-home.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/authenticated-empty-home.aria.txt",
+    "sha256": "3b538992984d24e99b7aa6f4d77785b79935cbbc832eb3c6fbf38767d98801ab"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/authenticated-empty-home.png",
+    "archive": "failed-02-pilot-output-allocation/authenticated-empty-home.png",
+    "sha256": "381ff1d49fc770dd210841b47bb9ee538abf0c62c4980257e939687cf7e473b9"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/authenticated-network.json",
+    "archive": "failed-02-pilot-output-allocation/authenticated-network.json",
+    "sha256": "ff998b506c6d0e78d40713800aeacee1fdff323b63d59f45682e4fe734e776d1"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/authenticated-result.json",
+    "archive": "failed-02-pilot-output-allocation/authenticated-result.json",
+    "sha256": "9b153e90a910e20ba4dc1941525dc5008c8c100c18dd47d106c60a7394c60ca2"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/bootstrap-selected.json",
+    "archive": "failed-02-pilot-output-allocation/bootstrap-selected.json",
+    "sha256": "48e7885d1bf38a9c648feeb4bb7ee80e80b1b672d41ac56f6a5a165be1bc1922"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/brand-profile-before-review.json",
+    "archive": "failed-02-pilot-output-allocation/brand-profile-before-review.json",
+    "sha256": "b9a6a83c77cfdb5aad7b500d6aefdad3d72539d1654d307e29bd28867abae384"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/campaign-created.json",
+    "archive": "failed-02-pilot-output-allocation/campaign-created.json",
+    "sha256": "4c1619b12c1ae5cb944969e6a5a3bd0f7938e458fb4df72dc5f1836e814d1946"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/campaign-five-angles.json",
+    "archive": "failed-02-pilot-output-allocation/campaign-five-angles.json",
+    "sha256": "217c2ec0586c232ff164239c9f650d538470a5ef3f5d5d25c25366ea77709b4a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/cleanup.log",
+    "archive": "failed-02-pilot-output-allocation/cleanup.log",
+    "sha256": "571dc3dc83194445db6c4563d2e7c4cbfade400d4208bf1eb708fe3728c91155"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/creative-list.json",
+    "archive": "failed-02-pilot-output-allocation/creative-list.json",
+    "sha256": "0be8c6321e38edf631631e814d9772cc1b7e95c2b042034c56b7c22e471a0f80"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/creative-variants.json",
+    "archive": "failed-02-pilot-output-allocation/creative-variants.json",
+    "sha256": "6b9c6577d1dc7d041282b445af9fe7456e17302e6dfe117b1db5878d9f687f9f"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/database.log",
+    "archive": "failed-02-pilot-output-allocation/database.log",
+    "sha256": "ee0d9c1e29542b0b1fa5aa0859808c9ac429482ffc0943f83ec678a017d3c90a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/doctor.json",
+    "archive": "failed-02-pilot-output-allocation/doctor.json",
+    "sha256": "660a7db6b56a290053ca7c9223e049106b5e0cbe72aae644228130eb2a459119"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/draft-reopened.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/draft-reopened.aria.txt",
+    "sha256": "1d4246de5d9bfb5bee81cbcf2ae9b4dad64bf952c79bc07c54bffe30af937352"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/draft-reopened.png",
+    "archive": "failed-02-pilot-output-allocation/draft-reopened.png",
+    "sha256": "5218e2ebfb7f4469230479314482feeafb00d1c047a8425e4a8b5ad222a9596d"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/drive.log",
+    "archive": "failed-02-pilot-output-allocation/drive.log",
+    "sha256": "9d84a255727684ec4cbbcb7baf7cb79fcecffba34cd47d3934e28735cfbf51a8"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/five-angles-before-save.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/five-angles-before-save.aria.txt",
+    "sha256": "4182f9ee77db97e1ecf0a27db8d53f28815575934d915d2f242396e984dc997c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/five-angles-before-save.png",
+    "archive": "failed-02-pilot-output-allocation/five-angles-before-save.png",
+    "sha256": "510e4ae7c3709f364edb965382c2cb28e03ca1a17ecd74e69c9e243d4983a498"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/incomplete-draft-reloaded.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/incomplete-draft-reloaded.aria.txt",
+    "sha256": "52e758b8bde45aa90af7729fd13fe26291eb1f402f7d083e9bf5078828d5bec1"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/incomplete-draft-reloaded.png",
+    "archive": "failed-02-pilot-output-allocation/incomplete-draft-reloaded.png",
+    "sha256": "34f10a30b60f638b45ee59495fa18418f0b0f96b3bcc3d3df2a09a5746bce49b"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/launch.log",
+    "archive": "failed-02-pilot-output-allocation/launch.log",
+    "sha256": "d850be69acf58cc9c28fef88dde76e17fd2d66332b81fd451b9616150493ace4"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/library-found.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/library-found.aria.txt",
+    "sha256": "d1818efb039de15c294b3dcf6a989b89aad2c4ce10e0d715c8205a551bdc2adc"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/library-found.png",
+    "archive": "failed-02-pilot-output-allocation/library-found.png",
+    "sha256": "4d3a00f13bbaee30ac67af12613e5c4dcde7bf166352531654acf64a43b31cc2"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/migrate.log",
+    "archive": "failed-02-pilot-output-allocation/migrate.log",
+    "sha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/next.log",
+    "archive": "failed-02-pilot-output-allocation/next.log",
+    "sha256": "6cc5b34c89de6ba4a09ab1af88b9248e31e7c1d230e7939346553956da4d9dcb"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/planning-approval-availability-failure.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/planning-approval-availability-failure.aria.txt",
+    "sha256": "842b0ad42f38b419a09fc93c5b20b8dc22fc04a1d6ef68212878d62062f01a57"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/planning-approval-availability-failure.png",
+    "archive": "failed-02-pilot-output-allocation/planning-approval-availability-failure.png",
+    "sha256": "4f2e958a5f2c9507cbf066d91d78c18de2229e1cbdce0f05693ce5442f1c1cbc"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/planning-audience-entry-incomplete-calendar-failure.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/planning-audience-entry-incomplete-calendar-failure.aria.txt",
+    "sha256": "1ef4e852c58d9ee93c60e42a470cb1275cfa0bf5b0cfd22d3c2172aeedd5e5bc"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/planning-audience-entry-incomplete-calendar-failure.png",
+    "archive": "failed-02-pilot-output-allocation/planning-audience-entry-incomplete-calendar-failure.png",
+    "sha256": "8af1244bd4a8c4ee35318f9e257433f3979ab7f6a3851e427a72ffb0f72ac00b"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/planning-create-audience-campaign.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/planning-create-audience-campaign.aria.txt",
+    "sha256": "85c5999cec3452133c5d7c42a26f19a8de303da55c1dab539639ce35bb27f35e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/planning-create-audience-campaign.png",
+    "archive": "failed-02-pilot-output-allocation/planning-create-audience-campaign.png",
+    "sha256": "1ff600465ca6dec2d0b8efc0868006d2461b3193b8c0afd0045210b6a728352f"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/planning-five-angles-persist.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/planning-five-angles-persist.aria.txt",
+    "sha256": "578d41b7b34688da9e0d97014d37c607e916ce0b59ebf534b0a8dde46d63a78d"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/planning-five-angles-persist.png",
+    "archive": "failed-02-pilot-output-allocation/planning-five-angles-persist.png",
+    "sha256": "b84442c0d273f63e72af9d31bd0be28411a2b064dc79f564fcd1d2edd61fd710"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/planning-no-connected-accounts.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/planning-no-connected-accounts.aria.txt",
+    "sha256": "33ff041687d66bb79d3881603aa0f7b1436e1b146daf90bfda013fbe789dbfdb"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/planning-no-connected-accounts.png",
+    "archive": "failed-02-pilot-output-allocation/planning-no-connected-accounts.png",
+    "sha256": "a124862afd54e0fae0de3e1297fb38a114c801e87041dc0d500565fb9b111d66"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/planning-review-completion-failure.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/planning-review-completion-failure.aria.txt",
+    "sha256": "6ba2077f7e090051fccbb7facd0b8584e88dc050d249177cd4951ddf8de61900"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/planning-review-completion-failure.png",
+    "archive": "failed-02-pilot-output-allocation/planning-review-completion-failure.png",
+    "sha256": "cf234a5c5cb3cf1a5a70689f40e10fe39eee325bfbdcafb3fbaab1c8016e562e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/planning-review-response.json",
+    "archive": "failed-02-pilot-output-allocation/planning-review-response.json",
+    "sha256": "a3b24a50ce846548778cab14f0de9d33c4d5759a45eab283aa83770f47fa5940"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/planning-review-state.json",
+    "archive": "failed-02-pilot-output-allocation/planning-review-state.json",
+    "sha256": "89a326819df3a304d7b50b412bdd2514edfa154f1ca8494c7ea441ca1f049a67"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/postgres.log",
+    "archive": "failed-02-pilot-output-allocation/postgres.log",
+    "sha256": "ad928de601138b6c7bdb560ebbe4b4fb844aee06d96959ce77e0219b4fbd83ad"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/publishing-review-confirm-calendar-failure.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/publishing-review-confirm-calendar-failure.aria.txt",
+    "sha256": "1ef4e852c58d9ee93c60e42a470cb1275cfa0bf5b0cfd22d3c2172aeedd5e5bc"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/publishing-review-confirm-calendar-failure.png",
+    "archive": "failed-02-pilot-output-allocation/publishing-review-confirm-calendar-failure.png",
+    "sha256": "8af1244bd4a8c4ee35318f9e257433f3979ab7f6a3851e427a72ffb0f72ac00b"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/run.json",
+    "archive": "failed-02-pilot-output-allocation/run.json",
+    "sha256": "9d6ed12cc02226cdd43a1ba77669b240517d73cab2e54a4de5286d8eeee74e7b"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/runner-result.json",
+    "archive": "failed-02-pilot-output-allocation/runner-result.json",
+    "sha256": "ae3969aab9e0968c434bcb43b46de868fc3986d9d5d1ab848a7e17e2907eb4ae"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/runtime-source-after.json",
+    "archive": "failed-02-pilot-output-allocation/runtime-source-after.json",
+    "sha256": "4b2d625fa97ff6296de0a00cb1b63b536572a7115f6d0fee05422016041d8908"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/runtime-source-before.json",
+    "archive": "failed-02-pilot-output-allocation/runtime-source-before.json",
+    "sha256": "41ec807ad6d8cab24ba18579b8a5daa67737c811529d66a60956eb549f36681b"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/runtime-source-copy.json",
+    "archive": "failed-02-pilot-output-allocation/runtime-source-copy.json",
+    "sha256": "4b2d625fa97ff6296de0a00cb1b63b536572a7115f6d0fee05422016041d8908"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/studio-catalog.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/studio-catalog.aria.txt",
+    "sha256": "82852abae5b0d5928010938b9024e2255fdde4e88b4c6595136f6d5bef4b71bc"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/studio-catalog.png",
+    "archive": "failed-02-pilot-output-allocation/studio-catalog.png",
+    "sha256": "6c5f552d3ea3fd903eb982a62021b74b36abdacc9bad8e3e42496668b4b1e90b"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/studio-discovery.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/studio-discovery.aria.txt",
+    "sha256": "c3b3cd89cb953acd82e94412b4553e1fb2aa51bffa6d64482f97ef8c73c0dc13"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/studio-discovery.png",
+    "archive": "failed-02-pilot-output-allocation/studio-discovery.png",
+    "sha256": "02f7f0ad3a2ea6a76b66775d5b4baeb1dcb86a064930152b0c100ae82b42f46c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/studio-draft-before.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/studio-draft-before.aria.txt",
+    "sha256": "4d181636ad549ddc2bd263c6337c9f3494eee3a63981e380a6b731619e80dffa"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/studio-draft-before.png",
+    "archive": "failed-02-pilot-output-allocation/studio-draft-before.png",
+    "sha256": "4fb1d30f8227432a37cf7ea72a775da099ba9ea947bf19e957be66f1a420655d"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/studio-draft-library.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/studio-draft-library.aria.txt",
+    "sha256": "f7ffa6d998cc2024d6cf2de7e2d17219bf958bb25f6f10ea9abbec8658247154"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/studio-draft-library.png",
+    "archive": "failed-02-pilot-output-allocation/studio-draft-library.png",
+    "sha256": "e96dbdac9785d35139b6ffefc555e0609e2c099b98de3b771c40db44d16db066"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/workspace-create-before.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/workspace-create-before.aria.txt",
+    "sha256": "f61b307a5bd6347cf473f1bfa12316e4aef1a6e3ce76dca01b2e8cf965b36ff0"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/workspace-create-before.png",
+    "archive": "failed-02-pilot-output-allocation/workspace-create-before.png",
+    "sha256": "386dd6dd7283c77ffb7d246e65145fb10b41cabe01f26e6c3203221821422105"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/workspace-create-rename.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/workspace-create-rename.aria.txt",
+    "sha256": "4eb6329dec478521c98461baba1e6db5c55765077e3c057aa202bffbeace3864"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/workspace-create-rename.png",
+    "archive": "failed-02-pilot-output-allocation/workspace-create-rename.png",
+    "sha256": "d6dad512f0a5fe19a3c6f94c7ae205f836a6a4f2eb760d70bfb9f130d5093559"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/workspace-producer-baseline-failure.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/workspace-producer-baseline-failure.aria.txt",
+    "sha256": "bc37ddc66633c5443dea05d98a1e7b4a8ce322057e4eda400fe11296dc09b650"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/workspace-producer-baseline-failure.png",
+    "archive": "failed-02-pilot-output-allocation/workspace-producer-baseline-failure.png",
+    "sha256": "63a0d4ad39fd95bae3dada38f1f6c0154d488b29666741948cbf49f224fb577c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/workspace-rename-before.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/workspace-rename-before.aria.txt",
+    "sha256": "bd7da86f28230a77f4b76c83e71a725891087e5e0cc776f6fe483f0f60b02219"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/workspace-rename-before.png",
+    "archive": "failed-02-pilot-output-allocation/workspace-rename-before.png",
+    "sha256": "bb8a31a9caa48dbf35a8a263e03cedb2d803abc50e4bc9cb10e35f55dc3145d0"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/workspace-selection-both-entries.aria.txt",
+    "archive": "failed-02-pilot-output-allocation/workspace-selection-both-entries.aria.txt",
+    "sha256": "bc37ddc66633c5443dea05d98a1e7b4a8ce322057e4eda400fe11296dc09b650"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/workspace-selection-both-entries.png",
+    "archive": "failed-02-pilot-output-allocation/workspace-selection-both-entries.png",
+    "sha256": "63a0d4ad39fd95bae3dada38f1f6c0154d488b29666741948cbf49f224fb577c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/workspaces-empty.json",
+    "archive": "failed-02-pilot-output-allocation/workspaces-empty.json",
+    "sha256": "410a81a59b930895fdb6b1d31b2ac0bca6e6b52d0cb233f8f7a76bed76b7575e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-read-grants/workspaces-renamed.json",
+    "archive": "failed-02-pilot-output-allocation/workspaces-renamed.json",
+    "sha256": "dc820d54a9a151dd1a03c9b3915935350b8b9ddc42b33dd7e280ae38cb6d6311"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/approval-precondition.json",
+    "archive": "failed-03-storage-configuration/approval-precondition.json",
+    "sha256": "238807bb469312a45e507efe77d34925ec0d62f98a3529380e1511c93f29ee34"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/approved-campaign.json",
+    "archive": "failed-03-storage-configuration/approved-campaign.json",
+    "sha256": "4409cd72b855013b4047e52f983c4a61b2c8f675bc8bf99221700b82061c67f6"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/auth-bootstrap.aria.txt",
+    "archive": "failed-03-storage-configuration/auth-bootstrap.aria.txt",
+    "sha256": "1f61c3f4b78f4471d1075dea4f93aed228efe9c563ab22fc9c75c3475efcafea"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/auth-bootstrap.png",
+    "archive": "failed-03-storage-configuration/auth-bootstrap.png",
+    "sha256": "4e54f93cdd5f4690f943d9539832e94502e0cecb4952b60a5e3bc233ceac6b3c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/auth-cleanup.json",
+    "archive": "failed-03-storage-configuration/auth-cleanup.json",
+    "sha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/authenticated-browser-errors.json",
+    "archive": "failed-03-storage-configuration/authenticated-browser-errors.json",
+    "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/authenticated-empty-home.aria.txt",
+    "archive": "failed-03-storage-configuration/authenticated-empty-home.aria.txt",
+    "sha256": "1f61c3f4b78f4471d1075dea4f93aed228efe9c563ab22fc9c75c3475efcafea"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/authenticated-empty-home.png",
+    "archive": "failed-03-storage-configuration/authenticated-empty-home.png",
+    "sha256": "cf9598dfc525a0d732aa0d4a9ffb369ae93a34d41de0560bb82e1a96c784dcc8"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/authenticated-network.json",
+    "archive": "failed-03-storage-configuration/authenticated-network.json",
+    "sha256": "11fec372bf2718e91e889bb5f6e3a043263a1ca413d4116dcb4118a2ddd97bdf"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/authenticated-result.json",
+    "archive": "failed-03-storage-configuration/authenticated-result.json",
+    "sha256": "06aefe2e2d61d0e4caf03f7bb6b24b817828837ac57c57ddf4a4b4ef0109e7df"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/bootstrap-selected.json",
+    "archive": "failed-03-storage-configuration/bootstrap-selected.json",
+    "sha256": "d6e02153e10864c9a872c8d3566fd689138fbc02d44a4dbb2636d95c514e736d"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/brand-profile-before-review.json",
+    "archive": "failed-03-storage-configuration/brand-profile-before-review.json",
+    "sha256": "381edc7dc2f2169dabb0ebf4cf510cf5602bb930c5067b51b6469a77c41dbe21"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/campaign-created.json",
+    "archive": "failed-03-storage-configuration/campaign-created.json",
+    "sha256": "8859440680025ff248f887d46b470d912c6b3db6757f7c331ba2d74a26e0a930"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/campaign-final-list.json",
+    "archive": "failed-03-storage-configuration/campaign-final-list.json",
+    "sha256": "20bd388921bcd85ff8fe3e081edc4cac286859aa8223d470419091d74315ba5d"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/campaign-five-angles.json",
+    "archive": "failed-03-storage-configuration/campaign-five-angles.json",
+    "sha256": "4a909907d5119348a3b0079e36ba14911c33ca728a527e56e0c10cdb7740e94d"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/cleanup.log",
+    "archive": "failed-03-storage-configuration/cleanup.log",
+    "sha256": "a676d288db34eb0ccdbf70eac3e62c02a21c36635811bf19b85292dd9fbeafec"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/creative-list.json",
+    "archive": "failed-03-storage-configuration/creative-list.json",
+    "sha256": "2b7684c5e44e8808e7daa51727fed800b03094a477dbe93e31deba514cbad3f4"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/creative-variants.json",
+    "archive": "failed-03-storage-configuration/creative-variants.json",
+    "sha256": "b856e182cc06778c96293bc1ba5682bfd0e39bec6390a814ee77b82260d870e0"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/database.log",
+    "archive": "failed-03-storage-configuration/database.log",
+    "sha256": "03bab1a18fca639342f1f1a88947e70a7fbb7c6615c40106e88d24837e870816"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/doctor.json",
+    "archive": "failed-03-storage-configuration/doctor.json",
+    "sha256": "175249fea2f48858ee06a2b02e751f45c9a4934a07dc74524214fc93f8196b31"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/draft-reopened.aria.txt",
+    "archive": "failed-03-storage-configuration/draft-reopened.aria.txt",
+    "sha256": "94d4f6993172fb3f548a2eaf8913e5ff62c95ca12e353e11e70d6fd1b857fd93"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/draft-reopened.png",
+    "archive": "failed-03-storage-configuration/draft-reopened.png",
+    "sha256": "01787acc1895a1f21e5f08ee487ce7338e034c74a3aeba4d730985bd8d38fc82"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/drive.log",
+    "archive": "failed-03-storage-configuration/drive.log",
+    "sha256": "79211822122087123a43072734d6dccf033b0bb7049e0432c1094bd678c7b253"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/five-angles-before-save.aria.txt",
+    "archive": "failed-03-storage-configuration/five-angles-before-save.aria.txt",
+    "sha256": "2ee3a3831dac18d4da0e3a0001f17ca33753b7c4edf36cfde9fc56236accb1ad"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/five-angles-before-save.png",
+    "archive": "failed-03-storage-configuration/five-angles-before-save.png",
+    "sha256": "158689b5e3cb83438cc5b765d6ff60c19f8b87f3ccebea4b0db540a5b851da2c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/incomplete-draft-reloaded.aria.txt",
+    "archive": "failed-03-storage-configuration/incomplete-draft-reloaded.aria.txt",
+    "sha256": "ede4aa77db4d01e1ac6b5479774caec770cd6888f4cd6f88c92b9742cc01c692"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/incomplete-draft-reloaded.png",
+    "archive": "failed-03-storage-configuration/incomplete-draft-reloaded.png",
+    "sha256": "7445f8059011f055a5620b95f60ebefb4eead51f08e0d99cc5fd6d50bbf1709a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/launch.log",
+    "archive": "failed-03-storage-configuration/launch.log",
+    "sha256": "ffdf4b121bf01ceca203e1963c06579eb55fbb214e158135a74425aef96dcdbd"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/library-found.aria.txt",
+    "archive": "failed-03-storage-configuration/library-found.aria.txt",
+    "sha256": "7c0bbb926c21e471d42b677935468a2452ab546bfdd0bac8f8980c39b4e65db4"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/library-found.png",
+    "archive": "failed-03-storage-configuration/library-found.png",
+    "sha256": "73521387374294c8a51ec5e4692bffb066af61a22149712cde8c63a7a1787299"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/migrate.log",
+    "archive": "failed-03-storage-configuration/migrate.log",
+    "sha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/next.log",
+    "archive": "failed-03-storage-configuration/next.log",
+    "sha256": "e79fc0c559ba52f6f0042a910f958929e7ac834b749057e61d67af6935703801"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/planning-approval-availability.aria.txt",
+    "archive": "failed-03-storage-configuration/planning-approval-availability.aria.txt",
+    "sha256": "842b0ad42f38b419a09fc93c5b20b8dc22fc04a1d6ef68212878d62062f01a57"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/planning-approval-availability.png",
+    "archive": "failed-03-storage-configuration/planning-approval-availability.png",
+    "sha256": "4f2e958a5f2c9507cbf066d91d78c18de2229e1cbdce0f05693ce5442f1c1cbc"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/planning-audience-entry-incomplete-calendar.aria.txt",
+    "archive": "failed-03-storage-configuration/planning-audience-entry-incomplete-calendar.aria.txt",
+    "sha256": "6d092233fabd649fbab4c3825c793d8a75b7de439497ec9cae8bef183b8338ca"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/planning-audience-entry-incomplete-calendar.png",
+    "archive": "failed-03-storage-configuration/planning-audience-entry-incomplete-calendar.png",
+    "sha256": "e4537a7e7027a20448cff5c9ccb3485e16e8cf4853d0278542aa6dd23d946ba9"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/planning-connected-account-selected.aria.txt",
+    "archive": "failed-03-storage-configuration/planning-connected-account-selected.aria.txt",
+    "sha256": "e5a17aab68ee38c1e5ba94d69324182419f4221c4a59878a303b2e6cd68262c9"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/planning-connected-account-selected.png",
+    "archive": "failed-03-storage-configuration/planning-connected-account-selected.png",
+    "sha256": "5fe6353123fa7b4ad553aaf4544ea119e3eeaba2a25445a940729dc468cbed39"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/planning-create-audience-campaign.aria.txt",
+    "archive": "failed-03-storage-configuration/planning-create-audience-campaign.aria.txt",
+    "sha256": "4d93774dc7c02d308eef931a3fbd774e8790cda3bb918d4084f17ca00e97acff"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/planning-create-audience-campaign.png",
+    "archive": "failed-03-storage-configuration/planning-create-audience-campaign.png",
+    "sha256": "d8693c0a9d5fb42d79b6e5027a349b20762e236a845b8633bb9d030b1c813da7"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/planning-five-angles-persist.aria.txt",
+    "archive": "failed-03-storage-configuration/planning-five-angles-persist.aria.txt",
+    "sha256": "bbb3712ab10b8e78f8682e5a802d1c13f31c23e49d67d9aed2e049f7dc629af3"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/planning-five-angles-persist.png",
+    "archive": "failed-03-storage-configuration/planning-five-angles-persist.png",
+    "sha256": "13096f6b076a0efc2aef7115b55dd5f0005e1cb6f7566978abb4b86a7a5dcd8a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/planning-review-completion.aria.txt",
+    "archive": "failed-03-storage-configuration/planning-review-completion.aria.txt",
+    "sha256": "20b43512b9c988ddb78bf1a3236ac124b6a5d705cbc91337b464133e116bd80c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/planning-review-completion.png",
+    "archive": "failed-03-storage-configuration/planning-review-completion.png",
+    "sha256": "06c5f5055efe27e99b01127c5044feb288d2f11e7be91516adc045b8eef38591"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/planning-review-response.json",
+    "archive": "failed-03-storage-configuration/planning-review-response.json",
+    "sha256": "863f80e94faec130655d7fe07fc8845d0f7a6ef6848fb9af9380f2860589fed2"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/planning-review-state.json",
+    "archive": "failed-03-storage-configuration/planning-review-state.json",
+    "sha256": "238807bb469312a45e507efe77d34925ec0d62f98a3529380e1511c93f29ee34"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/postgres.log",
+    "archive": "failed-03-storage-configuration/postgres.log",
+    "sha256": "0af2d44c2098fc825af960c1fea9ed9fc19d85123687bf7e0a320af50f364358"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/producer-boundary-disclosure.json",
+    "archive": "failed-03-storage-configuration/producer-boundary-disclosure.json",
+    "sha256": "cb4abfd9e5011cdf37333157e47d973fc219fbc92fe0b7c8c7bd92747d5faf23"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/producer-fixtures.json",
+    "archive": "failed-03-storage-configuration/producer-fixtures.json",
+    "sha256": "9c35d217a4c8cef9ec32923c17acdce83accdbde204b7c9fbb6e7be661f07857"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/publishing-review-confirm-calendar-failure.aria.txt",
+    "archive": "failed-03-storage-configuration/publishing-review-confirm-calendar-failure.aria.txt",
+    "sha256": "9e98ff38d58b3e8a399d23c5d70e581b2cccc20b872e5c2a005945c56dddad46"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/publishing-review-confirm-calendar-failure.png",
+    "archive": "failed-03-storage-configuration/publishing-review-confirm-calendar-failure.png",
+    "sha256": "47735d8f9a6fb8f59242725a359ac9540a19d9128b38a985adb8c8e57b38b32f"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/run.json",
+    "archive": "failed-03-storage-configuration/run.json",
+    "sha256": "0288c4ec4472bc5d9d0fb1a37dee13f7fecf7ee5bf492b0d6e59cb90908abda1"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/runner-result.json",
+    "archive": "failed-03-storage-configuration/runner-result.json",
+    "sha256": "7543be19d1f3878292f2df50aaa207eac6320ccdf5e5c2500ab3e66619658010"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/runtime-source-after.json",
+    "archive": "failed-03-storage-configuration/runtime-source-after.json",
+    "sha256": "245818daa8246b04d4e8101f92f9a0c2c7a71230ea1f06b85ac10cde66b6d608"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/runtime-source-before.json",
+    "archive": "failed-03-storage-configuration/runtime-source-before.json",
+    "sha256": "e6a9cef023cf26d0fc1e0225d7e407cc0db7f721aea2bfc375dddd08a214bfb7"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/runtime-source-copy.json",
+    "archive": "failed-03-storage-configuration/runtime-source-copy.json",
+    "sha256": "245818daa8246b04d4e8101f92f9a0c2c7a71230ea1f06b85ac10cde66b6d608"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/studio-catalog.aria.txt",
+    "archive": "failed-03-storage-configuration/studio-catalog.aria.txt",
+    "sha256": "e72f77604ed3b53091771faf1180b46f2513694371d792ae65e4b499ad0058f1"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/studio-catalog.png",
+    "archive": "failed-03-storage-configuration/studio-catalog.png",
+    "sha256": "c0315bb86086e2f63e04e059e9517a10c91882f9f527d9d03f5737e9646bd65d"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/studio-discovery.aria.txt",
+    "archive": "failed-03-storage-configuration/studio-discovery.aria.txt",
+    "sha256": "2c7396b7387fd9615bd3d015ad3adbc6b98c77ded1e79234f486a0af86ea3453"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/studio-discovery.png",
+    "archive": "failed-03-storage-configuration/studio-discovery.png",
+    "sha256": "43ec0fa4eab08b4c3952e8be5c5671cc08f6880558c51db67fc772f8e54adb8f"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/studio-draft-before.aria.txt",
+    "archive": "failed-03-storage-configuration/studio-draft-before.aria.txt",
+    "sha256": "0f256b0d92edf25e2f5f648173895a9afc2f3aa98ad2fa30f4dd6f828559fdeb"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/studio-draft-before.png",
+    "archive": "failed-03-storage-configuration/studio-draft-before.png",
+    "sha256": "18cf11a06906b43862f1e6da919166d7dac16662281cf09b5b29f3bebe4b594f"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/studio-draft-library.aria.txt",
+    "archive": "failed-03-storage-configuration/studio-draft-library.aria.txt",
+    "sha256": "3138b28573313ac2c26123bb5b162da0c456fd3c55c98af3efb0f2ee08724007"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/studio-draft-library.png",
+    "archive": "failed-03-storage-configuration/studio-draft-library.png",
+    "sha256": "59dd70f0c8230d610b73a4a8cca76ceef7d5f0ca21b35ec1b5b44588f66acc3c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/workspace-create-before.aria.txt",
+    "archive": "failed-03-storage-configuration/workspace-create-before.aria.txt",
+    "sha256": "05c3dcc05ee728f04831b72c07371a8de0e39e5ba93f2a4bb156d6af1d09f387"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/workspace-create-before.png",
+    "archive": "failed-03-storage-configuration/workspace-create-before.png",
+    "sha256": "87f3edeb320f396b54db705d0d0e7c7cc74baf304835d42dc46312798c628bbb"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/workspace-create-rename.aria.txt",
+    "archive": "failed-03-storage-configuration/workspace-create-rename.aria.txt",
+    "sha256": "f08d9ec028ef5e93d9b58b873bd896924a881dc330a7feaea1c0df846022699e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/workspace-create-rename.png",
+    "archive": "failed-03-storage-configuration/workspace-create-rename.png",
+    "sha256": "93e2d47f3c99d4661e0388c4469438626085915f29301f877825e8dfe54ff6b2"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/workspace-producer-baseline.aria.txt",
+    "archive": "failed-03-storage-configuration/workspace-producer-baseline.aria.txt",
+    "sha256": "6895ff63893e18ba5748dacb3dc27b21c7bf6061c111051abb9573a127050b2f"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/workspace-producer-baseline.png",
+    "archive": "failed-03-storage-configuration/workspace-producer-baseline.png",
+    "sha256": "101dbbcce9c0b8f104cd3d706b8ff94c1a5001483b59ead99d17e92f90737e15"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/workspace-rename-before.aria.txt",
+    "archive": "failed-03-storage-configuration/workspace-rename-before.aria.txt",
+    "sha256": "4982831a0ffb2107825d0c515dbf69d8b18e26ba53607a90e04f4c2dcaa47d7e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/workspace-rename-before.png",
+    "archive": "failed-03-storage-configuration/workspace-rename-before.png",
+    "sha256": "5673513f1f24a45e9caa09799f607e1b4dce80611b69044aa165a9d7de936045"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/workspace-selection-both-entries.aria.txt",
+    "archive": "failed-03-storage-configuration/workspace-selection-both-entries.aria.txt",
+    "sha256": "6895ff63893e18ba5748dacb3dc27b21c7bf6061c111051abb9573a127050b2f"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/workspace-selection-both-entries.png",
+    "archive": "failed-03-storage-configuration/workspace-selection-both-entries.png",
+    "sha256": "101dbbcce9c0b8f104cd3d706b8ff94c1a5001483b59ead99d17e92f90737e15"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/workspaces-empty.json",
+    "archive": "failed-03-storage-configuration/workspaces-empty.json",
+    "sha256": "410a81a59b930895fdb6b1d31b2ac0bca6e6b52d0cb233f8f7a76bed76b7575e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-actual-producer/workspaces-renamed.json",
+    "archive": "failed-03-storage-configuration/workspaces-renamed.json",
+    "sha256": "2ab2159e6b2602e459d88433640f5f1a47cd955510cbc2160c6d9ccd7a0aa0a4"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/approval-precondition.json",
+    "archive": "failed-04-required-audience/approval-precondition.json",
+    "sha256": "b8665f80d18f9d31964fdda08463d00409b4db531897408d400619ce1908d82a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/approved-campaign.json",
+    "archive": "failed-04-required-audience/approved-campaign.json",
+    "sha256": "2aa159ef57c2418efc39c7d6b0fc3123c21177a1d85a3834656e9d56b0f2cea2"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/auth-bootstrap.aria.txt",
+    "archive": "failed-04-required-audience/auth-bootstrap.aria.txt",
+    "sha256": "dc1198df785982e743f1fd59d206e4de8f42f7e6e1cb45b0b2a31710df7ca444"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/auth-bootstrap.png",
+    "archive": "failed-04-required-audience/auth-bootstrap.png",
+    "sha256": "627291d7b8f40e8c02ab79acc1e25b76decb84212c1fd0ea06c191e23bfc67b3"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/auth-cleanup.json",
+    "archive": "failed-04-required-audience/auth-cleanup.json",
+    "sha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/authenticated-browser-errors.json",
+    "archive": "failed-04-required-audience/authenticated-browser-errors.json",
+    "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/authenticated-empty-home.aria.txt",
+    "archive": "failed-04-required-audience/authenticated-empty-home.aria.txt",
+    "sha256": "dc1198df785982e743f1fd59d206e4de8f42f7e6e1cb45b0b2a31710df7ca444"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/authenticated-empty-home.png",
+    "archive": "failed-04-required-audience/authenticated-empty-home.png",
+    "sha256": "9bbe1c52e6417d14ef3c3fee8501e81b8d99580633ff074682a3f223c3bbc196"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/authenticated-network.json",
+    "archive": "failed-04-required-audience/authenticated-network.json",
+    "sha256": "73ac9ae6b39aa0f57932463466f467b042169ef75e74017d0b16ae8f9c1ad852"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/authenticated-result.json",
+    "archive": "failed-04-required-audience/authenticated-result.json",
+    "sha256": "22f0c8c308f86a7edf24048629fe13d5c6330c33d2b370529f2af014a5f04429"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/bootstrap-selected.json",
+    "archive": "failed-04-required-audience/bootstrap-selected.json",
+    "sha256": "83336a125f79366b84fc2bf2c130337a2687dd019fc954bcbe8ee1fba6204a11"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/brand-profile-before-review.json",
+    "archive": "failed-04-required-audience/brand-profile-before-review.json",
+    "sha256": "9833225a6684c545540ad223c3cebfbce102a5f2d296ae26fac9257251313028"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/campaign-created.json",
+    "archive": "failed-04-required-audience/campaign-created.json",
+    "sha256": "21b19953f4b246c70def18181bd8360176e21fd5b3bee637085e5e3b737c8899"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/campaign-final-list.json",
+    "archive": "failed-04-required-audience/campaign-final-list.json",
+    "sha256": "fc51fb37ba3e0569d6106f7015dfc80b110866a39ee3f4223e14e96c99c7b896"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/campaign-five-angles.json",
+    "archive": "failed-04-required-audience/campaign-five-angles.json",
+    "sha256": "a34c142e7f1432941fc384d38e9fb677dc44eac393ee87a7f2b2aa8470ad9882"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/cleanup.log",
+    "archive": "failed-04-required-audience/cleanup.log",
+    "sha256": "83f477e246b492bf4b5e06ae1218d9126ce64c97cf8af75ab01a305e057674db"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/controlled-r2-client.mjs.txt",
+    "archive": "failed-04-required-audience/controlled-r2-client.mjs.txt",
+    "sha256": "7cabc45ea0f249d4f168a0d0b76142776b66fbaa0ab0b3dcc2adb4f9c200f21a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/controlled-r2-objects.json",
+    "archive": "failed-04-required-audience/controlled-r2-objects.json",
+    "sha256": "55b3ac342153b68e3a1854f026a3adf324df46c64851e721d8e907c972a30b7c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/creative-list.json",
+    "archive": "failed-04-required-audience/creative-list.json",
+    "sha256": "c2b9db5afbd769ac5d189a62ad8fa7747dbfe62ef906fa9285c880bb90ace38d"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/creative-variants.json",
+    "archive": "failed-04-required-audience/creative-variants.json",
+    "sha256": "5c2e77ac4bfdeea596e651bf7e76ead90f02fda6d816e0c441db4a740e7bb2a2"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/database.log",
+    "archive": "failed-04-required-audience/database.log",
+    "sha256": "b01446e435c94f287450da8ed4d5162e6549474e98aabd0f6b61f9f888f8ac1a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/doctor.json",
+    "archive": "failed-04-required-audience/doctor.json",
+    "sha256": "dbfafc86d46867b7aad6265d05b26fe9c1192da25f76d0cbad40486fe4d32d4d"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/draft-reopened.aria.txt",
+    "archive": "failed-04-required-audience/draft-reopened.aria.txt",
+    "sha256": "3563836f6a4d5d291b327a7af5e3fd812f51393d6e2cc9645b195cc8c4bf162e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/draft-reopened.png",
+    "archive": "failed-04-required-audience/draft-reopened.png",
+    "sha256": "73a624930d4af58e5c93fd877f5d35c3a48206f3c9ee3d523318450c300e1aac"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/drive.log",
+    "archive": "failed-04-required-audience/drive.log",
+    "sha256": "fa36f94051a27dbdf87721697c6275306b05780f92b7da3a3ef7cf66e97b00f4"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/five-angles-before-save.aria.txt",
+    "archive": "failed-04-required-audience/five-angles-before-save.aria.txt",
+    "sha256": "11819f93e3bf6e7bdf9c9c655879b25bffa13ffeb7b7ba9e5667bb26b5d76746"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/five-angles-before-save.png",
+    "archive": "failed-04-required-audience/five-angles-before-save.png",
+    "sha256": "083cdbf18d763879b1df680d1b31b36af32396453a892db519edd93028b25469"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/incomplete-draft-reloaded.aria.txt",
+    "archive": "failed-04-required-audience/incomplete-draft-reloaded.aria.txt",
+    "sha256": "61fab10c9a473dcab1ad4f46b6711f94dcd7c86954451302470610be1396ef8a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/incomplete-draft-reloaded.png",
+    "archive": "failed-04-required-audience/incomplete-draft-reloaded.png",
+    "sha256": "39b00ca3549f6f8cbe71852e8eee64a4fb6a9f96a3aeaf0acdd0789f5202db80"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/launch.log",
+    "archive": "failed-04-required-audience/launch.log",
+    "sha256": "4c1f810c8e055bdaebfffa0cfbf8a1110213bac5f2f5dee0d47f36f8fe149403"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/library-found.aria.txt",
+    "archive": "failed-04-required-audience/library-found.aria.txt",
+    "sha256": "932feb8907de36bf1e0547f044e62836e8d6829e75b76b08b5d9aa99c68ab799"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/library-found.png",
+    "archive": "failed-04-required-audience/library-found.png",
+    "sha256": "a1b1568d46aab8ccf7b915fbe2b60b5c3a22cc429116b123e59fbd73597143b2"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/migrate.log",
+    "archive": "failed-04-required-audience/migrate.log",
+    "sha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/next.log",
+    "archive": "failed-04-required-audience/next.log",
+    "sha256": "4cd943db132adb1f7a1ae72bf23661defc71947fac83713ee12c7e52b368fce1"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/planning-approval-availability.aria.txt",
+    "archive": "failed-04-required-audience/planning-approval-availability.aria.txt",
+    "sha256": "842b0ad42f38b419a09fc93c5b20b8dc22fc04a1d6ef68212878d62062f01a57"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/planning-approval-availability.png",
+    "archive": "failed-04-required-audience/planning-approval-availability.png",
+    "sha256": "4f2e958a5f2c9507cbf066d91d78c18de2229e1cbdce0f05693ce5442f1c1cbc"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/planning-audience-entry-incomplete-calendar.aria.txt",
+    "archive": "failed-04-required-audience/planning-audience-entry-incomplete-calendar.aria.txt",
+    "sha256": "f22e69f8d8152106c7153ddfc435dbdf07a5862a23d3fa442e6e6b068c0c9385"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/planning-audience-entry-incomplete-calendar.png",
+    "archive": "failed-04-required-audience/planning-audience-entry-incomplete-calendar.png",
+    "sha256": "dba203a0ea9572beaa27a9b5d4026156c877ffa119810af991e1c0c2e94ecd27"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/planning-connected-account-selected.aria.txt",
+    "archive": "failed-04-required-audience/planning-connected-account-selected.aria.txt",
+    "sha256": "dac905069ead1359caac7f4def0e408570f663867bbd71fd6759ae0cd774ffe9"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/planning-connected-account-selected.png",
+    "archive": "failed-04-required-audience/planning-connected-account-selected.png",
+    "sha256": "f4085631de9c994daec97399da6844a94116cb5947f9861e6e3a2c733f91ab1a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/planning-create-audience-campaign.aria.txt",
+    "archive": "failed-04-required-audience/planning-create-audience-campaign.aria.txt",
+    "sha256": "598a35f473f2bfdc7043cb689df4518e008d13465ea2f9a412771f8104a45e2a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/planning-create-audience-campaign.png",
+    "archive": "failed-04-required-audience/planning-create-audience-campaign.png",
+    "sha256": "424040c9f45f470c8df9f1a72ac8066858b1cac3e17c5b80cfcbb7945792e9fd"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/planning-five-angles-persist.aria.txt",
+    "archive": "failed-04-required-audience/planning-five-angles-persist.aria.txt",
+    "sha256": "0114079d3875bdf0714c7e7c4fb4f4d88d0f0172da9f106fb8b691647c2ea447"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/planning-five-angles-persist.png",
+    "archive": "failed-04-required-audience/planning-five-angles-persist.png",
+    "sha256": "67a2a635f8e52f98d78d94f13fd19f377c04eea20667b7b377cdefc1de0efa79"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/planning-review-completion.aria.txt",
+    "archive": "failed-04-required-audience/planning-review-completion.aria.txt",
+    "sha256": "ec5377d171cfdc33387b24a7c31a198d964b427ae6402fa0a5962424860dcd89"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/planning-review-completion.png",
+    "archive": "failed-04-required-audience/planning-review-completion.png",
+    "sha256": "5cf24a0d9fc186abc50ebc2644621fe4bbba095dfd7808ef4b9a59ec5fd41154"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/planning-review-response.json",
+    "archive": "failed-04-required-audience/planning-review-response.json",
+    "sha256": "2ced2ee90fd4b2c3b450423398d1c906d5abd1e69d64c6852bbb45960ee2a4bf"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/planning-review-state.json",
+    "archive": "failed-04-required-audience/planning-review-state.json",
+    "sha256": "b8665f80d18f9d31964fdda08463d00409b4db531897408d400619ce1908d82a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/postgres.log",
+    "archive": "failed-04-required-audience/postgres.log",
+    "sha256": "e95713ff5ac7037ae1986ba903e5f418de39b7f742db1eeb507588875aa35889"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/producer-boundary-disclosure.json",
+    "archive": "failed-04-required-audience/producer-boundary-disclosure.json",
+    "sha256": "f0b2da4b416a17496f557455381630468ae84509d0c2383b50f55a3e880f006f"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/producer-fixtures.json",
+    "archive": "failed-04-required-audience/producer-fixtures.json",
+    "sha256": "c753b2c22ae5f6d0e83f00d9b83b4ec0fb6578c888372b98f11e03daf1961777"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/publishing-review-confirm-calendar-failure.aria.txt",
+    "archive": "failed-04-required-audience/publishing-review-confirm-calendar-failure.aria.txt",
+    "sha256": "ffb841e42740e296420440d0c7b44a062e878c8cb6623cb196602e6423f43fd0"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/publishing-review-confirm-calendar-failure.png",
+    "archive": "failed-04-required-audience/publishing-review-confirm-calendar-failure.png",
+    "sha256": "9650e25c2213f116e33a69caae8f0b26408da8c2f3af8b0a94a8ee41aa6f053b"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/run.json",
+    "archive": "failed-04-required-audience/run.json",
+    "sha256": "1525ff71cdf6a443e69bba1923b5a9d7cb45c17d2f3ceba0d347869eb62f41a9"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/runner-result.json",
+    "archive": "failed-04-required-audience/runner-result.json",
+    "sha256": "e0081653e14f5946b269943c29b6bb79daa83c0d9cfef9bdd4cfa4f619bea871"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/runtime-source-after.json",
+    "archive": "failed-04-required-audience/runtime-source-after.json",
+    "sha256": "a3efcfb4b8293c3c3b7ec831e698208ee5c8dfa114ac7b1038e29b9f11f36e59"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/runtime-source-before.json",
+    "archive": "failed-04-required-audience/runtime-source-before.json",
+    "sha256": "ee5be32c1d5cea7567fd977e98d05d6f9b771cf343cc8b876728b115a21a288e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/runtime-source-copy.json",
+    "archive": "failed-04-required-audience/runtime-source-copy.json",
+    "sha256": "a3efcfb4b8293c3c3b7ec831e698208ee5c8dfa114ac7b1038e29b9f11f36e59"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/schedule-inputs-before-review.aria.txt",
+    "archive": "failed-04-required-audience/schedule-inputs-before-review.aria.txt",
+    "sha256": "2be1ac63a0caf7d12feb0bd270d92c70e71ea96ed0b8a7bf2dd4ef8bcaab0ddb"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/schedule-inputs-before-review.png",
+    "archive": "failed-04-required-audience/schedule-inputs-before-review.png",
+    "sha256": "4d3a7846cf5c4fbc1cfe7de6422d758281f3c4195518961c6d174ed8b5e6513a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/studio-catalog.aria.txt",
+    "archive": "failed-04-required-audience/studio-catalog.aria.txt",
+    "sha256": "f66703a486ac808893b15b10918c6af3296d37823fb341c820af2c695cf753c0"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/studio-catalog.png",
+    "archive": "failed-04-required-audience/studio-catalog.png",
+    "sha256": "3319254818a34719170731a9332463b7bce5db2dc44aed0a09795e59abb4167d"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/studio-discovery.aria.txt",
+    "archive": "failed-04-required-audience/studio-discovery.aria.txt",
+    "sha256": "efe1df9e25917eaff7dad0a7361f8a5f97ca22de755b8f70f34bad75c75da059"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/studio-discovery.png",
+    "archive": "failed-04-required-audience/studio-discovery.png",
+    "sha256": "d77d4b085bdb79385aabfa6356a26aa7cb125264b760d4b5999dba771392530b"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/studio-draft-before.aria.txt",
+    "archive": "failed-04-required-audience/studio-draft-before.aria.txt",
+    "sha256": "7744bacbbb96d489b665e52b5f2531fcfdeb793e3c67ffa57b572ca7aad0deef"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/studio-draft-before.png",
+    "archive": "failed-04-required-audience/studio-draft-before.png",
+    "sha256": "fd1f3bd26f81a579e938d5f628a565da9624d649aa931bea5a4e976438d6f958"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/studio-draft-library.aria.txt",
+    "archive": "failed-04-required-audience/studio-draft-library.aria.txt",
+    "sha256": "d91f8134b9a1168db2ad7444f7160aa5e96d0e2bb19f36e1d6d27b862ab3da45"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/studio-draft-library.png",
+    "archive": "failed-04-required-audience/studio-draft-library.png",
+    "sha256": "19c410c034d7dcd0e2f04ae9276ce1895cfb67dbb569eff31908ed7c7776e108"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/workspace-create-before.aria.txt",
+    "archive": "failed-04-required-audience/workspace-create-before.aria.txt",
+    "sha256": "27a8d856a4a25bf2ed2143a88889b8b87bc3c0aab1f6b5ea3cc1eb4948d0565c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/workspace-create-before.png",
+    "archive": "failed-04-required-audience/workspace-create-before.png",
+    "sha256": "69ee2cd807b61322347afda03a78290cdf36863cf111a5214fe96237401a6323"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/workspace-create-rename.aria.txt",
+    "archive": "failed-04-required-audience/workspace-create-rename.aria.txt",
+    "sha256": "1a89e227b59ea4c90dc330f550c29ebf12a8944478478776fee36fc42da91c65"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/workspace-create-rename.png",
+    "archive": "failed-04-required-audience/workspace-create-rename.png",
+    "sha256": "fbf02667d3fe4c25164df03792226618ea756cff606b416ca20dd74b14cff2d3"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/workspace-producer-baseline.aria.txt",
+    "archive": "failed-04-required-audience/workspace-producer-baseline.aria.txt",
+    "sha256": "e9cd58d3ba4234506fa6208d85432a6f19b416f50f113a544eb724f53f986510"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/workspace-producer-baseline.png",
+    "archive": "failed-04-required-audience/workspace-producer-baseline.png",
+    "sha256": "88422af7af23940d13b4f1a8bcfe0a264d4d36549a0426df36591d436d556968"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/workspace-rename-before.aria.txt",
+    "archive": "failed-04-required-audience/workspace-rename-before.aria.txt",
+    "sha256": "cf03d52825056dfc6175945c925de18cc9a713843ca981b6cbae5a65dbd5ba50"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/workspace-rename-before.png",
+    "archive": "failed-04-required-audience/workspace-rename-before.png",
+    "sha256": "cf32f4f66e526efc7defc5f635255f8e75e1adce8b9d6217d684edc7d598a6bb"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/workspace-selection-both-entries.aria.txt",
+    "archive": "failed-04-required-audience/workspace-selection-both-entries.aria.txt",
+    "sha256": "e9cd58d3ba4234506fa6208d85432a6f19b416f50f113a544eb724f53f986510"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/workspace-selection-both-entries.png",
+    "archive": "failed-04-required-audience/workspace-selection-both-entries.png",
+    "sha256": "88422af7af23940d13b4f1a8bcfe0a264d4d36549a0426df36591d436d556968"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/workspaces-empty.json",
+    "archive": "failed-04-required-audience/workspaces-empty.json",
+    "sha256": "410a81a59b930895fdb6b1d31b2ac0bca6e6b52d0cb233f8f7a76bed76b7575e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-r2/workspaces-renamed.json",
+    "archive": "failed-04-required-audience/workspaces-renamed.json",
+    "sha256": "ac940b05a0bad04a35d771b630b82ab065d07b9d6c229b9357779acd361ab0f7"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/approval-precondition.json",
+    "archive": "passed-scheduling/approval-precondition.json",
+    "sha256": "20facffe72ca9e47cfe14ef2b9d30e301aba6500021e0f939dc01ff5ba631b7c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/approved-campaign.json",
+    "archive": "passed-scheduling/approved-campaign.json",
+    "sha256": "309eb2e779dbda3d3b83eeaadb14d82ad80ee51bb6f5d61c06670858804359c8"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/auth-bootstrap.aria.txt",
+    "archive": "passed-scheduling/auth-bootstrap.aria.txt",
+    "sha256": "7c9da8c865e58c7ce739b50030ffdb8cb0744126b8056fe0d7234cb9a83c71cb"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/auth-bootstrap.png",
+    "archive": "passed-scheduling/auth-bootstrap.png",
+    "sha256": "0ce2da99aecdbe0b3ab726ccd62da6f3c8920e8c7f0e5e5c1c3b414b3f151a12"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/auth-cleanup.json",
+    "archive": "passed-scheduling/auth-cleanup.json",
+    "sha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/authenticated-browser-errors.json",
+    "archive": "passed-scheduling/authenticated-browser-errors.json",
+    "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/authenticated-empty-home.aria.txt",
+    "archive": "passed-scheduling/authenticated-empty-home.aria.txt",
+    "sha256": "7c9da8c865e58c7ce739b50030ffdb8cb0744126b8056fe0d7234cb9a83c71cb"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/authenticated-empty-home.png",
+    "archive": "passed-scheduling/authenticated-empty-home.png",
+    "sha256": "fdd0e94219d16b878c10b4032c3010ea22dda8c89ebcd6dd7b295dabf7a60108"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/authenticated-network.json",
+    "archive": "passed-scheduling/authenticated-network.json",
+    "sha256": "c0b9098140593365b92382493121784ed621388a80d757e4126bb3e8ff37cc68"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/authenticated-result.json",
+    "archive": "passed-scheduling/authenticated-result.json",
+    "sha256": "cc14b2795d2bf6db6d568088759794ab63670860b0e5f9596f4df0c637d5bd08"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/bootstrap-selected.json",
+    "archive": "passed-scheduling/bootstrap-selected.json",
+    "sha256": "905b9d179c572573757e7661458031e4a9f39f550fbd916ece7c2523b8dd1393"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/brand-profile-before-review.json",
+    "archive": "passed-scheduling/brand-profile-before-review.json",
+    "sha256": "2a3b7d7104a6af8161d0a0f06ec840a6861229c0d5ef729aefecbed703761e0e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/campaign-created.json",
+    "archive": "passed-scheduling/campaign-created.json",
+    "sha256": "240870f1bbdfe71c0e5a003adcb5a799206560254d69be19e1a5b3d6a3581ff9"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/campaign-final-list.json",
+    "archive": "passed-scheduling/campaign-final-list.json",
+    "sha256": "5285dd303582cbeaa6285bffb97df587b31ee0a5b98e7026ea198aa5c937a48b"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/campaign-five-angles.json",
+    "archive": "passed-scheduling/campaign-five-angles.json",
+    "sha256": "357afa074120c029262bc8764583401937b758a7a637dba29376f8e15ea3e883"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/cleanup.log",
+    "archive": "passed-scheduling/cleanup.log",
+    "sha256": "d7b87561100cacb6ae3f8b6f677468d2cd4247af9139f6db0d928f441b2deb57"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/controlled-r2-client.mjs.txt",
+    "archive": "passed-scheduling/controlled-r2-client.mjs.txt",
+    "sha256": "3f9a209cb6138746ca0faeb8497e4257e3ec660682e7873193f0f9851cdbd9aa"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/controlled-r2-objects.json",
+    "archive": "passed-scheduling/controlled-r2-objects.json",
+    "sha256": "567e7b8f3486bd40a28b1c828cc90b0a771de6bc464c44bdf9bfc8ee87034b4a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/creative-list.json",
+    "archive": "passed-scheduling/creative-list.json",
+    "sha256": "5f669dd5ebf28580afa94f7cca495a197d241fe3c513c5177bb6a77ee9e8a05e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/creative-variants.json",
+    "archive": "passed-scheduling/creative-variants.json",
+    "sha256": "bf7d55aba0214c077d9e139cb339c34a8e00aef052c93d6c214e3cd67f0918b8"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/database.log",
+    "archive": "passed-scheduling/database.log",
+    "sha256": "063d8db6ebaf14f2a275c87f5a175500f7a0e5df46b3deeaed1c7c76a004034f"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/doctor.json",
+    "archive": "passed-scheduling/doctor.json",
+    "sha256": "22ff3eb5289d391c73fa5393617603880f631ff824bf25dfdfef7227b0d226df"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/draft-reopened.aria.txt",
+    "archive": "passed-scheduling/draft-reopened.aria.txt",
+    "sha256": "f3129a0dfa8d1fa7e26386d126de58a620eb55eb6823d6565eaf84f98ac07f02"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/draft-reopened.png",
+    "archive": "passed-scheduling/draft-reopened.png",
+    "sha256": "bc627ecde245cbd566bdd9a8ceff486ba675b26e8406977caa09106d5a0c1637"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/drive.log",
+    "archive": "passed-scheduling/drive.log",
+    "sha256": "26ff5434d4e49a95f9864735727756b706482a8dda917e4ce6ee454ea895edf4"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/five-angles-before-save.aria.txt",
+    "archive": "passed-scheduling/five-angles-before-save.aria.txt",
+    "sha256": "ca2cbbf0f1affcc372e5ee6e6f79f079f9ae04aee187927222b3961c039ae57a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/five-angles-before-save.png",
+    "archive": "passed-scheduling/five-angles-before-save.png",
+    "sha256": "512715a582bc7925e8102ffd3adfc0e0015d84d35e08071a3f3adeaf1d16b10d"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/incomplete-draft-reloaded.aria.txt",
+    "archive": "passed-scheduling/incomplete-draft-reloaded.aria.txt",
+    "sha256": "6cd0394a834314553331d3bac14afc7c6a62c4b988ea3f5d19f8d46b5d9ec40e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/incomplete-draft-reloaded.png",
+    "archive": "passed-scheduling/incomplete-draft-reloaded.png",
+    "sha256": "24e7ab2cf92685a783a792f8fde13430892f6d58706780c741e03b088a931886"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/launch.log",
+    "archive": "passed-scheduling/launch.log",
+    "sha256": "286b529b098e56d278c548d347a24679ec04b2ec72e15b8abe80ea705fd3b134"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/library-found.aria.txt",
+    "archive": "passed-scheduling/library-found.aria.txt",
+    "sha256": "8fcf1a2bb80489e5a1a14551794c2e49772bc1404ffa7f79c393a1b0eab082ec"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/library-found.png",
+    "archive": "passed-scheduling/library-found.png",
+    "sha256": "87b710b0533bef8bc17b9176d39be58b48c681f2bec3b86237d42873d0f3da43"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/migrate.log",
+    "archive": "passed-scheduling/migrate.log",
+    "sha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/next.log",
+    "archive": "passed-scheduling/next.log",
+    "sha256": "3fddf407bc7f3b6b5e88f06e017bba007fde6e0ea57988439abe8c7d02667413"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/placement-confirmed.json",
+    "archive": "passed-scheduling/placement-confirmed.json",
+    "sha256": "04357a45ca683e2e1ea483e6faf3a652e11912706b741206b9d09c00f0720e02"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/placement-reviewed.json",
+    "archive": "passed-scheduling/placement-reviewed.json",
+    "sha256": "8b09a8e44f7a6950a9832e4fcd01c2ceffe22e1a62074f95f6e295301a8612ed"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/planning-approval-availability.aria.txt",
+    "archive": "passed-scheduling/planning-approval-availability.aria.txt",
+    "sha256": "842b0ad42f38b419a09fc93c5b20b8dc22fc04a1d6ef68212878d62062f01a57"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/planning-approval-availability.png",
+    "archive": "passed-scheduling/planning-approval-availability.png",
+    "sha256": "4f2e958a5f2c9507cbf066d91d78c18de2229e1cbdce0f05693ce5442f1c1cbc"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/planning-audience-entry-incomplete-calendar.aria.txt",
+    "archive": "passed-scheduling/planning-audience-entry-incomplete-calendar.aria.txt",
+    "sha256": "36a8d0883c90280255a88e76f51e049e0bbbd5339190a4063b21ae587beab3bd"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/planning-audience-entry-incomplete-calendar.png",
+    "archive": "passed-scheduling/planning-audience-entry-incomplete-calendar.png",
+    "sha256": "81561807aeed9959f6026011d8a6d36a1ea743dd34dfde053f11fcb1392efe6c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/planning-connected-account-selected.aria.txt",
+    "archive": "passed-scheduling/planning-connected-account-selected.aria.txt",
+    "sha256": "d6410727c558e90cdb69e3b11965aa66ef4e2263e9a8d2a3851772de3b2a2bb2"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/planning-connected-account-selected.png",
+    "archive": "passed-scheduling/planning-connected-account-selected.png",
+    "sha256": "0f3afce0e5448bd56ac3208313b52a6269d3cf47947fc291cc275ecb0058a746"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/planning-create-audience-campaign.aria.txt",
+    "archive": "passed-scheduling/planning-create-audience-campaign.aria.txt",
+    "sha256": "7099463191f9597b18299d57e2b291cceb5d5beda85e41bee39c54c55aaef4d0"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/planning-create-audience-campaign.png",
+    "archive": "passed-scheduling/planning-create-audience-campaign.png",
+    "sha256": "4f1b600ffc48f6d4670d8a1326bf1019ec70d35567e6f617f94232bdf3723518"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/planning-five-angles-persist.aria.txt",
+    "archive": "passed-scheduling/planning-five-angles-persist.aria.txt",
+    "sha256": "197735d5f4dc1e3d50e5004e88180f84b3172a236b9ed9cede92514d76c27894"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/planning-five-angles-persist.png",
+    "archive": "passed-scheduling/planning-five-angles-persist.png",
+    "sha256": "e0473aa8b66488d6a39d30ec5b9fe490031bfdc898c073e72f0247ee76b9a165"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/planning-review-completion.aria.txt",
+    "archive": "passed-scheduling/planning-review-completion.aria.txt",
+    "sha256": "009d4c8df260df085e49b51496936c3b3910c9930ba5d27fcdea88e9d9459d23"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/planning-review-completion.png",
+    "archive": "passed-scheduling/planning-review-completion.png",
+    "sha256": "0e9ee166fa177fccb07a7664459bb2014d3bdcd60b9b7168d5d54c6ee6bebb9a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/planning-review-response.json",
+    "archive": "passed-scheduling/planning-review-response.json",
+    "sha256": "423721b3ba6af8b04e4114fef96e8ea7beb199f01068084edef20810ffc24ace"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/planning-review-state.json",
+    "archive": "passed-scheduling/planning-review-state.json",
+    "sha256": "20facffe72ca9e47cfe14ef2b9d30e301aba6500021e0f939dc01ff5ba631b7c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/postgres.log",
+    "archive": "passed-scheduling/postgres.log",
+    "sha256": "6ed353f7261f573294be2e95a5cc1732e73aa8c9b98ac66abe9441fc015a410b"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/producer-boundary-disclosure.json",
+    "archive": "passed-scheduling/producer-boundary-disclosure.json",
+    "sha256": "f0b2da4b416a17496f557455381630468ae84509d0c2383b50f55a3e880f006f"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/producer-fixtures.json",
+    "archive": "passed-scheduling/producer-fixtures.json",
+    "sha256": "b42cd7567bf6ae380ff41c7be97a67730cd75e26a077d105661dcfce31c58772"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/publishing-drafts-after.json",
+    "archive": "passed-scheduling/publishing-drafts-after.json",
+    "sha256": "d1b8e93fa61dd26b8cb2ee2635cba6ee39ff10dcb271d8c8d31102508be95a47"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/publishing-review-confirm-calendar.aria.txt",
+    "archive": "passed-scheduling/publishing-review-confirm-calendar.aria.txt",
+    "sha256": "066435d75c5b04cbe2de2430243058d1ebe88a8fff38dbed932d96da0a69803e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/publishing-review-confirm-calendar.png",
+    "archive": "passed-scheduling/publishing-review-confirm-calendar.png",
+    "sha256": "62251c6fb7b0fb8bd1ceba3a77cf7d7fec955f850e78fbe90d22a344ede9f646"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/run.json",
+    "archive": "passed-scheduling/run.json",
+    "sha256": "9b3d0728dd24920d4b9d304a8a3449616455a76618d3085727c97ee0c2b755bf"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/runner-result.json",
+    "archive": "passed-scheduling/runner-result.json",
+    "sha256": "2768d5e82c15af6c06580406dca563201b1db205055e9065e14ea2f059dd4e66"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/runtime-source-after.json",
+    "archive": "passed-scheduling/runtime-source-after.json",
+    "sha256": "68aafa4365c90f6f86e72dab8c324652edb1cc2657f6d38e5910e232ee829889"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/runtime-source-before.json",
+    "archive": "passed-scheduling/runtime-source-before.json",
+    "sha256": "ee69b267ad53558026b5ba53f5a3acf8a1fe34911fb329a222291d8c151a1993"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/runtime-source-copy.json",
+    "archive": "passed-scheduling/runtime-source-copy.json",
+    "sha256": "68aafa4365c90f6f86e72dab8c324652edb1cc2657f6d38e5910e232ee829889"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/schedule-edited-review.aria.txt",
+    "archive": "passed-scheduling/schedule-edited-review.aria.txt",
+    "sha256": "753f5d08c6886b94cb89d3b47613099c616f130688eba558a9130f91f745d7e8"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/schedule-edited-review.png",
+    "archive": "passed-scheduling/schedule-edited-review.png",
+    "sha256": "47fabf613216eabbc0e72d35950f02b67b3c53513a7b91d07011d7c9b531ba59"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/schedule-first-review.aria.txt",
+    "archive": "passed-scheduling/schedule-first-review.aria.txt",
+    "sha256": "0d58adec243c7f9ecc78ee33e7bf2d4e82f23f9e8b897aeca6633af6b8b676f7"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/schedule-first-review.png",
+    "archive": "passed-scheduling/schedule-first-review.png",
+    "sha256": "92dfc16f6b315cba6cd393a9dd8817c40c3c4111296cb5f8938104e3dc01b1c2"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/schedule-inputs-before-review.aria.txt",
+    "archive": "passed-scheduling/schedule-inputs-before-review.aria.txt",
+    "sha256": "8c932d64eb688b976d79bb41eda25695e237ab55f5b687c8198428f2073f2cc8"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/schedule-inputs-before-review.png",
+    "archive": "passed-scheduling/schedule-inputs-before-review.png",
+    "sha256": "54894a00ce9e03b89ed25fcf1b85a7b0bff63dcf6d63721d8473952b0ad36202"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/scheduled-calendar-reloaded.aria.txt",
+    "archive": "passed-scheduling/scheduled-calendar-reloaded.aria.txt",
+    "sha256": "842b0ad42f38b419a09fc93c5b20b8dc22fc04a1d6ef68212878d62062f01a57"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/scheduled-calendar-reloaded.png",
+    "archive": "passed-scheduling/scheduled-calendar-reloaded.png",
+    "sha256": "268dfc870b27ed083d52c33b493b7d6b44141f7483dba8de2411c556c813134f"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/scheduled-database-proof.json",
+    "archive": "passed-scheduling/scheduled-database-proof.json",
+    "sha256": "f277d1b8bc0273084040295eb7500eef04843ebd016f9d9ccfd2ba6026169c55"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/scheduled-original-pilot-reservation.json",
+    "archive": "passed-scheduling/scheduled-original-pilot-reservation.json",
+    "sha256": "9bb8662c0d7e63b975c683c6ac18d623991fb2503477f27f190906ae3e18ccd7"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/scheduled-result.aria.txt",
+    "archive": "passed-scheduling/scheduled-result.aria.txt",
+    "sha256": "4d82a865c279ac8718f74148773a834112ae358fbaedb02a51618ae04b034b93"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/scheduled-result.png",
+    "archive": "passed-scheduling/scheduled-result.png",
+    "sha256": "1408255a6c5e2ccad2c121fc8b3ad4494611fed420f9a30fef94b010e8fa7f5f"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/studio-catalog.aria.txt",
+    "archive": "passed-scheduling/studio-catalog.aria.txt",
+    "sha256": "186ea3c4b19cb6534e7b7b539529759043bc37885c84e45f710f99ebfa727cd8"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/studio-catalog.png",
+    "archive": "passed-scheduling/studio-catalog.png",
+    "sha256": "e906134ed513a9dc9a7f8d171beab9e3da744bb7377a617e9a5d5e9a6b677264"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/studio-discovery.aria.txt",
+    "archive": "passed-scheduling/studio-discovery.aria.txt",
+    "sha256": "7db3e44a87e3656efee9a51ad787d967b03a8c2eb723236dcf580d69e3f72fdd"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/studio-discovery.png",
+    "archive": "passed-scheduling/studio-discovery.png",
+    "sha256": "c04c7a0301cb9bf76609f2ec40d1ec71882e8f59e515996321b2c0b2b8649592"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/studio-draft-before.aria.txt",
+    "archive": "passed-scheduling/studio-draft-before.aria.txt",
+    "sha256": "56c82ae2536bf9c8b0b3d6aac290cd3283b1e95f829e3e8705dc42aa4579157c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/studio-draft-before.png",
+    "archive": "passed-scheduling/studio-draft-before.png",
+    "sha256": "0b0d313efdb3f31c0d05eb46291e887fe7d9b2b7064c89bad9a92a66a9baa583"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/studio-draft-library.aria.txt",
+    "archive": "passed-scheduling/studio-draft-library.aria.txt",
+    "sha256": "b0c1a0a4541aa20a0516c4d7cf99cc2bc9fb251a920b9a84424c80a9e4ad8fe7"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/studio-draft-library.png",
+    "archive": "passed-scheduling/studio-draft-library.png",
+    "sha256": "1e8b8a570ac5b3940023dc79c45ab6363411ceed354303b59b0e4553a5a2edc5"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/workspace-create-before.aria.txt",
+    "archive": "passed-scheduling/workspace-create-before.aria.txt",
+    "sha256": "79edac485b6563a9799f093735006b0516c9f3c65b033688bccdc0940e5ff435"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/workspace-create-before.png",
+    "archive": "passed-scheduling/workspace-create-before.png",
+    "sha256": "f69d4aa549ac96c28596bccbcc132fe9781665494c56e3c84c808c5d70842418"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/workspace-create-rename.aria.txt",
+    "archive": "passed-scheduling/workspace-create-rename.aria.txt",
+    "sha256": "f85e97661bc3904243a916c6d3373ba5dd31916f0e46c6d68b03727c67b4f232"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/workspace-create-rename.png",
+    "archive": "passed-scheduling/workspace-create-rename.png",
+    "sha256": "516fec6aebe789653bd4f9fae4385d486e2f3dc11f4cb3cf1b10979c2ab87a40"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/workspace-producer-baseline.aria.txt",
+    "archive": "passed-scheduling/workspace-producer-baseline.aria.txt",
+    "sha256": "1c659b2c02a8c426e04bc760eb5bf597071a314fab25eb6af6614648dbb222aa"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/workspace-producer-baseline.png",
+    "archive": "passed-scheduling/workspace-producer-baseline.png",
+    "sha256": "5b9a59fc67b235b3baf768ebfac7dea2ef0c188512546a26d95f41558c24c43e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/workspace-rename-before.aria.txt",
+    "archive": "passed-scheduling/workspace-rename-before.aria.txt",
+    "sha256": "972db5963b59bfff9f33c94f96c0b2c63ba6ae32a0909e7aee0ba0d1bbb42d92"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/workspace-rename-before.png",
+    "archive": "passed-scheduling/workspace-rename-before.png",
+    "sha256": "defc83d47c9a108f6b5cdfecb4a357c54ea47869c1019a8e939510e11ac1d62a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/workspace-selection-both-entries.aria.txt",
+    "archive": "passed-scheduling/workspace-selection-both-entries.aria.txt",
+    "sha256": "1c659b2c02a8c426e04bc760eb5bf597071a314fab25eb6af6614648dbb222aa"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/workspace-selection-both-entries.png",
+    "archive": "passed-scheduling/workspace-selection-both-entries.png",
+    "sha256": "5b9a59fc67b235b3baf768ebfac7dea2ef0c188512546a26d95f41558c24c43e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/workspaces-empty.json",
+    "archive": "passed-scheduling/workspaces-empty.json",
+    "sha256": "410a81a59b930895fdb6b1d31b2ac0bca6e6b52d0cb233f8f7a76bed76b7575e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-populated-scheduling-explicit-audience/workspaces-renamed.json",
+    "archive": "passed-scheduling/workspaces-renamed.json",
+    "sha256": "f22cec404131c6c058513e9b9d87db917e5ada001f5f0fc540321800c67dd8c0"
+  }
+]

@@ -1,0 +1,130 @@
+{
+  "reviewer": "domain_investigation (independent of Inbox gate author)",
+  "reviewedAtUtc": "2026-11-16T04:12:58.687486+00:00",
+  "verdict": "SCOPED_SOURCE_PASS",
+  "scope": "Default Inbox policy capability gate and its actual default admission/dispatch boundaries; retained native receipt review only",
+  "userDecision": {
+    "date": "2026-11-16",
+    "exactAnswer": "Keep Inbox gated until its accounting rule is defined (Recommended)",
+    "answered": true,
+    "instagramDeferred": false
+  },
+  "productionEditsByReviewer": false,
+  "nativeRerunByReviewer": false,
+  "reviewedInputs": [
+    {
+      "path": "apps/web/src/modules/publishing/composition.ts",
+      "sha256": "267890e8f707b9366efe835c64479b36e21e36412fc45d6ae5975391e02673ff",
+      "receiptHashMatches": true
+    },
+    {
+      "path": "apps/web/src/modules/publishing/application/publication-mode-policy.ts",
+      "sha256": "8e7532fe773a784a718bb28a3faa9fa3f4f793957c813433744842b7e23d9e57",
+      "receiptHashMatches": true
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/inbox-policy-gate.postgres.integration.test.ts",
+      "sha256": "956e1aeabf8f0f30a6fe10da44f9d4f3bff61cf894c75d33797a11d6deca505c",
+      "receiptHashMatches": true
+    },
+    {
+      "path": "docs/slowlane/backend-completion-20261115/proposals/instagram-public-evidence-and-inbox-accounting-20261116.md",
+      "sha256": "c6350d22e4902bb8bf4094f4b119d5bb5b0345de2cf6b574beefadc46b6fcaa0",
+      "receiptHashMatches": true
+    },
+    {
+      "path": "docs/slowlane/backend-completion-20261115/proposals/instagram-public-evidence-and-inbox-sources-20261116.json",
+      "sha256": "7c4fc7a28685f8e5e4f00a12c0739c55c4af44a714b0faab18f39c9ccb1b624e",
+      "receiptHashMatches": true
+    },
+    {
+      "path": "apps/web/src/modules/publishing/application/scheduling.ts",
+      "sha256": "3a3ba3e1c3fb63c0b2603f1acbd73983e607810c2113de58aa0d7732011ccdf3",
+      "receiptHashMatches": true
+    },
+    {
+      "path": "apps/web/src/modules/publishing/scheduling-composition.ts",
+      "sha256": "04b80fc6165dbd69edbe0703bd768ec0ba1877977a1fd1a807adce82bcc5d75c",
+      "receiptHashMatches": true
+    },
+    {
+      "path": "apps/web/src/modules/publishing/presentation/scheduling-handlers.ts",
+      "sha256": "e3a9c4e97ee0ced0ce1408b98258e4c8059b1ff0004989d773d2f6e74ad93f7a",
+      "receiptHashMatches": true
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts",
+      "sha256": "ef30150f63d37ae32de424182dd8e2044fb912715d566973a2d042224648e4ba",
+      "receiptHashMatches": true
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/tiktok-publication-context.ts",
+      "sha256": "f636ccf756ec9bddde86b1bda0e6071daab024769826c33d1b22017f63fc00df",
+      "receiptHashMatches": true
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/tiktok-publication-runtime.ts",
+      "sha256": "043ed5a4602722356ec505ad7710f0a690ca57e5c5d3a78053dfef4ad3dc724d",
+      "receiptHashMatches": true
+    },
+    {
+      "path": "apps/web/src/modules/billing/infrastructure/pilot-publishing-post-runtime.ts",
+      "sha256": "6113ab29e7f217f2d838f2e61824f383860c2db0f8920b5a2ee5588d426f2275",
+      "receiptHashMatches": true
+    },
+    {
+      "path": "apps/web/drizzle/0029_pilot_publishing_posts.sql",
+      "sha256": "83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a",
+      "receiptHashMatches": true
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/staging/0032_provider_aware_publication_v2.sql",
+      "sha256": "7db8a8c07a9b632f6263e03addfe12eeccdc40e372f1bff15ed5fdf088d0e6a6",
+      "receiptHashMatches": true
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/account-summary-routes.integration.test.ts",
+      "sha256": "4c3dcb58dfe34b3dc343c7a2dd98abc71e3e918181ad3fbfa68824999dbb8c82",
+      "receiptHashMatches": true
+    },
+    {
+      "path": "apps/web/src/modules/billing/domain/pilot-policy.ts",
+      "sha256": "42f45be03fa40e5673263f857042a0189f15150ce502d3576584ee1996cae5a2",
+      "receiptHashMatches": true
+    }
+  ],
+  "reviewedReceipt": {
+    "path": "docs/slowlane/backend-completion-20261115/verification/inbox-policy-gate-20261116/receipt.json",
+    "sha256": "a04c3ed5e40bd38202e74d0cd93180dab8669a394c5ed9e84c48e4f8fde5923d"
+  },
+  "findings": [],
+  "verifiedSourceProperties": [
+    "The pure gate changes only otherwise-ready tiktok_inbox capability to unavailable/unsupported; all other capabilities are returned unchanged.",
+    "Actual Direct remains dependent on video.publish only; this delta neither requests nor requires video.upload for Direct and leaves OAuth source unchanged.",
+    "Already-unavailable prerequisite reasons are preserved by the shared account projection. Scheduling already maps unsupported modes unavailable; its existing reason behavior is unchanged.",
+    "Default scheduling account projection excludes Inbox; currentAccount rejects it during review and validateCurrentDependencies repeats that capability check during reschedule and confirmation.",
+    "Strict confirm request accepts no mode override. Pilot admission accepts approved TikTok Direct/public or the existing YouTube snapshot contract; no Inbox-to-Direct conversion is introduced.",
+    "No schema, quota, paid plan, reservation, worker dispatch or provider transport authority is added by this projection delta."
+  ],
+  "retainedEvidenceAssessment": {
+    "registeredMigrationCount": 24,
+    "candidateSQL": false,
+    "nativeCases": 2,
+    "existingAccountSummaryCases": 4,
+    "skipped": 0,
+    "genuineFlows": "Controlled HTTP through actual TikTok OAuth token/discovery/selection and default accounts/options/review routes; basic+publish grant with and without actual video.upload.",
+    "negativeControls": "Inbox review denied for inbox_user_choice and public; malformed confirm mode/audience injection rejected. No new placements/jobs/operations, unchanged posting usage/reservations and zero creator/content HTTP.",
+    "logsReviewed": [
+      "public-readiness-red.log",
+      "public-readiness-green.log",
+      "final-six.log"
+    ],
+    "qualification": "Source receipt pins match current files. Retained native results were inspected, not independently rerun. Existing source-audit pins are after-run pins and do not become whole-file pre/post source invariance proof."
+  },
+  "limits": [
+    "No reviewer native rerun, mounted worker execution or full Direct content-publication acceptance.",
+    "No canonical25, live TikTok/provider, pricing/accounting amendment, whole Publishing or whole MVP acceptance.",
+    "The separate cross-receipt multiple-public-ID anomaly defect and its repair are outside this gate review.",
+    "Frozen mounted UI unit has separate pending canonical/native/browser/independent acceptance; this verdict does not approve that unit."
+  ]
+}

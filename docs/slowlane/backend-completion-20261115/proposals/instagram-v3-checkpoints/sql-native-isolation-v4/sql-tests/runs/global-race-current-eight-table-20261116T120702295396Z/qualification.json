@@ -1,0 +1,23 @@
+{
+  "scope": "AUTHOR genuine cross-workspace REPEATABLE READ and SERIALIZABLE lock-wait boundary proofs; independent peer SOURCE review pending",
+  "callbackSha256": "f9c3792049da17cf5b813af8c737bb4f4e3247259f0740e7ddbf4d18ca4a3309",
+  "sameCallbackAsReadCommitted": true,
+  "bootstrapOnlyRetarget": "byte-exact native fixture source copy; original full-worker callback filtered/not counted; no provider/authority/assertion alteration",
+  "eachMode": [
+    "two actual preparedTxA requests concurrentlyblocked on sameprovider bucket",
+    "one200 one503",
+    "30distinctknownIDs/30committedattempts",
+    "oneadditionalresolverGET",
+    "rejectedrequestzeroGraphGET"
+  ],
+  "cleanup": "separate actual allocation-verified readonlycatalog confirms bothnamespaces absent",
+  "remaining": [
+    "resolvedaliases",
+    "forgerycontrols",
+    "manualextra nativeproof",
+    "wholeworkerprogress",
+    "reproduciblecondition behindpriorseed7combinedguardfailure"
+  ],
+  "rawLogSha256": "2bb360d66a0bb7d27069087ecd4654486965df6a97960b979ccd57d45de66add",
+  "resultSha256": "a122d4780cf1605a2e17af0f6815dc4b02f4405957b3857244e86e86e7ae562c"
+}

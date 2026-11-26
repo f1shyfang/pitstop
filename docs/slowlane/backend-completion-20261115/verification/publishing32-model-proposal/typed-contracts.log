@@ -1,0 +1,13 @@
+
+ RUN  v4.1.12 /home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/publishing32-model-proposal
+
+stdout | typed-contracts.test.ts > instantiates every proposed target in real Drizzle and matches native columns plus all callbacks
+{"scope":"Actual Drizzle object instantiation compared with captured native metadata; no DB/materialization or CLI migration claim","verifiedNewColumns":25,"verifiedConstraints":47,"verifiedChecks":11,"verifiedIndexes":2}
+
+ ✓ typed-contracts.test.ts > instantiates every proposed target in real Drizzle and matches native columns plus all callbacks 12ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  14:21:04
+   Duration  612ms (transform 134ms, setup 0ms, import 496ms, tests 12ms, environment 0ms)
+
