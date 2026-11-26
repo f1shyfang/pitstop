@@ -41,6 +41,7 @@ type JobRow = {
   output_quota_state?: string;
   claim_fence: number | string;
   has_terminal_failure_receipt?: boolean;
+  interrupted_dispatch_provider?: string | null;
 };
 
 function toJob(row: JobRow): GenerationJob {
@@ -131,10 +132,121 @@ export function createPostgresGenerationRepository(
     }
   }
 
+  async function persistProvider(
+    tx: CreativeSqlTransaction,
+    input: Parameters<GenerationRepository["markProvider"]>[0],
+    expectedExecutionState?: "queued",
+  ) {
+    const [job] = await tx.unsafe<{
+      workspace_id: string;
+      reservation_id: string | null;
+      pilot_action_operation_id: string | null;
+      output_quota_key: string | null;
+      input_snapshot: Record<string, unknown>;
+    }>(
+      `UPDATE creative_jobs SET execution_state=$3::varchar(24),
+        provider_key=CASE WHEN $3::text='failed_definitive' THEN provider_key ELSE COALESCE(provider_key,$5::text,'replicate') END,
+        provider_external_id=COALESCE($4,provider_external_id),
+        error_code=CASE WHEN $3::text='failed_definitive' THEN 'PROVIDER_FAILED' ELSE error_code END,
+        settlement_state=CASE
+          WHEN $3::text='failed_definitive' AND (reservation_id IS NULL AND to_jsonb(creative_jobs)->>'pilot_action_operation_id' IS NULL) THEN 'none'
+          WHEN $3::text='failed_definitive' AND (reservation_id IS NOT NULL OR to_jsonb(creative_jobs)->>'pilot_action_operation_id' IS NOT NULL) THEN 'release_pending'
+          ELSE settlement_state END,
+        output_quota_state=CASE WHEN $3::text='failed_definitive' AND output_quota_key IS NOT NULL
+          AND output_quota_key NOT LIKE 'creative:pilot-output:%' THEN 'release_pending' ELSE output_quota_state END,
+        version=version+1,updated_at=now()
+        WHERE id=$1 AND lease_token=$2 AND lease_until>now()
+          AND ($5::text IS NULL OR provider_key IS NULL OR provider_key=$5::text)
+          AND ($6::text IS NULL OR execution_state=$6::text)
+        RETURNING workspace_id,reservation_id,to_jsonb(creative_jobs)->>'pilot_action_operation_id' AS pilot_action_operation_id,output_quota_key,input_snapshot`,
+      [
+        input.jobId,
+        input.leaseToken,
+        input.state,
+        input.externalId ?? null,
+        input.providerKey ?? null,
+        expectedExecutionState ?? null,
+      ],
+    );
+    if (!job) throw new GenerationConflictError("Job lease or state changed.");
+    if (typeof job.input_snapshot.variantId === "string") {
+      if (input.state === "submitting" || input.state === "running")
+        await tx.unsafe(
+          `UPDATE creative_variants SET lifecycle='running',version=version+1,updated_at=now()
+          WHERE workspace_id=$1 AND id=$2 AND lifecycle='queued' AND submitted_input IS NOT NULL`,
+          [job.workspace_id, job.input_snapshot.variantId],
+        );
+      else if (input.state === "failed_definitive")
+        await tx.unsafe(
+          `UPDATE creative_variants SET lifecycle='failed',version=version+1,updated_at=now()
+          WHERE workspace_id=$1 AND id=$2 AND lifecycle IN ('queued','running') AND submitted_input IS NOT NULL`,
+          [job.workspace_id, job.input_snapshot.variantId],
+        );
+    }
+    if (input.state === "failed_definitive")
+      await tx.audit?.({
+        action: "job.failed",
+        targetType: "job",
+        targetId: input.jobId,
+      });
+    else if (input.state === "submitting")
+      await tx.audit?.({
+        action: "job.submission_started",
+        targetType: "job",
+        targetId: input.jobId,
+      });
+    else if (input.state === "reconciling")
+      await tx.audit?.({
+        action: "job.reconciling",
+        targetType: "job",
+        targetId: input.jobId,
+      });
+    if (
+      input.state === "failed_definitive" &&
+      (job.reservation_id || job.pilot_action_operation_id)
+    ) {
+      await tx.unsafe(
+        `INSERT INTO creative_outbox(workspace_id,job_id,kind,operation_key)
+         VALUES ($1,$2,'release',$3) ON CONFLICT (operation_key) DO NOTHING`,
+        [job.workspace_id, input.jobId, `creative:${input.jobId}:release`],
+      );
+    }
+    if (input.state === "failed_definitive" && job.output_quota_key)
+      await tx.unsafe(
+        `INSERT INTO creative_outbox(workspace_id,job_id,kind,operation_key)
+       VALUES ($1,$2,'cleanup',$3) ON CONFLICT (operation_key) DO NOTHING`,
+        [
+          job.workspace_id,
+          input.jobId,
+          `creative:${input.jobId}:output-cleanup`,
+        ],
+      );
+  }
+
   return {
     async recordEvidence(
       input: GenerationReceiptInsert & { leaseToken: string },
     ) {
+      if (input.receiptType === "dispatch_intent") {
+        const providerKey = input.providerKey;
+        if (!providerKey || !/^[a-z][a-z0-9._-]{0,79}$/.test(providerKey))
+          throw new GenerationConflictError("Provider identity is invalid.");
+        const scope = await jobScope(input.jobId);
+        return inWorkspace(scope.workspace_id, scope.actor_id, async (tx) => {
+          const receipt = await appendCreativeGenerationReceipt(tx, input);
+          await persistProvider(
+            tx,
+            {
+              jobId: input.jobId,
+              leaseToken: input.leaseToken,
+              state: "submitting",
+              providerKey,
+            },
+            "queued",
+          );
+          return receipt;
+        });
+      }
       return inExistingEffect(
         input.jobId,
         input.leaseToken,
@@ -834,6 +946,11 @@ export function createPostgresGenerationRepository(
            version=version+1,updated_at=now()
           WHERE workspace_id=$1 AND actor_id=$2 AND id=$3 AND execution_state='queued'
             AND provider_external_id IS NULL AND (lease_token IS NULL OR lease_until<=now())
+            AND NOT EXISTS (
+              SELECT 1 FROM creative_generation_receipts d
+              WHERE d.workspace_id=creative_jobs.workspace_id AND d.job_id=creative_jobs.id
+                AND d.receipt_type='dispatch_intent'
+            )
           RETURNING id,reservation_id,to_jsonb(creative_jobs)->>'pilot_action_operation_id' AS pilot_action_operation_id,settlement_state`,
         [input.workspaceId, input.actorId, input.jobId],
       );
@@ -1040,6 +1157,18 @@ export function createPostgresGenerationRepository(
       ) => {
         const [row] = await tx.unsafe<JobRow>(
           `SELECT j.*,q.billing_quote_id,q.capability_version,
+              CASE WHEN j.execution_state='queued' AND j.settlement_state='reserved'
+                AND j.provider_external_id IS NULL THEN
+                (SELECT d.provider_key FROM creative_generation_receipts d
+                 WHERE d.workspace_id=j.workspace_id AND d.job_id=j.id
+                   AND d.receipt_type='dispatch_intent'
+                   AND d.claim_fence<j.claim_fence
+                   AND d.provider_client_ref=j.provider_client_ref
+                   AND d.payload->>'modelVersion'=q.capability_version
+                   AND d.payload->>'actorId'=j.actor_id::text
+                   AND d.payload->>'inputHash'=j.input_hash
+                   AND d.payload->>'operation'=j.operation)
+              END AS interrupted_dispatch_provider,
               EXISTS (SELECT 1 FROM creative_generation_receipts r WHERE r.workspace_id=j.workspace_id
                 AND r.job_id=j.id AND (r.receipt_type IN ('never_dispatched','output_rejected') OR
                   (r.receipt_type='provider_observation' AND r.payload->>'authenticated'='true'
@@ -1062,7 +1191,27 @@ export function createPostgresGenerationRepository(
             WHERE j.workspace_id=$1 AND j.actor_id=$2 AND j.id=$3 AND j.lease_token=$4 AND j.lease_until>now()`,
           [scope.workspace_id, scope.actor_id, input.jobId, input.leaseToken],
         );
-        return row ? { ...toJob(row), runnerAuthority } : null;
+        if (!row) return null;
+        const providerKey = row.interrupted_dispatch_provider;
+        if (providerKey) {
+          await persistProvider(
+            tx,
+            {
+              jobId: input.jobId,
+              leaseToken: input.leaseToken,
+              state: "reconciling",
+              providerKey,
+            },
+            "queued",
+          );
+          return {
+            ...toJob(row),
+            executionState: "reconciling",
+            providerKey,
+            runnerAuthority,
+          };
+        }
+        return { ...toJob(row), runnerAuthority };
       };
       try {
         return await inWorkspace(scope.workspace_id, scope.actor_id, (tx) =>
@@ -1209,93 +1358,10 @@ export function createPostgresGenerationRepository(
       )
         throw new GenerationConflictError("Provider identity is invalid.");
       const scope = await jobScope(input.jobId);
-      const persist = async (tx: CreativeSqlTransaction) => {
-        const [job] = await tx.unsafe<{
-          workspace_id: string;
-          reservation_id: string | null;
-          pilot_action_operation_id: string | null;
-          output_quota_key: string | null;
-          input_snapshot: Record<string, unknown>;
-        }>(
-          `UPDATE creative_jobs SET execution_state=$3::varchar(24),
-            provider_key=CASE WHEN $3::text='failed_definitive' THEN provider_key ELSE COALESCE(provider_key,$5::text,'replicate') END,
-            provider_external_id=COALESCE($4,provider_external_id),
-            error_code=CASE WHEN $3::text='failed_definitive' THEN 'PROVIDER_FAILED' ELSE error_code END,
-            settlement_state=CASE
-              WHEN $3::text='failed_definitive' AND (reservation_id IS NULL AND to_jsonb(creative_jobs)->>'pilot_action_operation_id' IS NULL) THEN 'none'
-              WHEN $3::text='failed_definitive' AND (reservation_id IS NOT NULL OR to_jsonb(creative_jobs)->>'pilot_action_operation_id' IS NOT NULL) THEN 'release_pending'
-              ELSE settlement_state END,
-            output_quota_state=CASE WHEN $3::text='failed_definitive' AND output_quota_key IS NOT NULL
-              AND output_quota_key NOT LIKE 'creative:pilot-output:%' THEN 'release_pending' ELSE output_quota_state END,
-            version=version+1,updated_at=now()
-            WHERE id=$1 AND lease_token=$2 AND lease_until>now()
-              AND ($5::text IS NULL OR provider_key IS NULL OR provider_key=$5::text)
-            RETURNING workspace_id,reservation_id,to_jsonb(creative_jobs)->>'pilot_action_operation_id' AS pilot_action_operation_id,output_quota_key,input_snapshot`,
-          [
-            input.jobId,
-            input.leaseToken,
-            input.state,
-            input.externalId ?? null,
-            input.providerKey ?? null,
-          ],
-        );
-        if (!job)
-          throw new GenerationConflictError("Job lease or state changed.");
-        if (typeof job.input_snapshot.variantId === "string") {
-          if (input.state === "submitting" || input.state === "running")
-            await tx.unsafe(
-              `UPDATE creative_variants SET lifecycle='running',version=version+1,updated_at=now()
-              WHERE workspace_id=$1 AND id=$2 AND lifecycle='queued' AND submitted_input IS NOT NULL`,
-              [job.workspace_id, job.input_snapshot.variantId],
-            );
-          else if (input.state === "failed_definitive")
-            await tx.unsafe(
-              `UPDATE creative_variants SET lifecycle='failed',version=version+1,updated_at=now()
-              WHERE workspace_id=$1 AND id=$2 AND lifecycle IN ('queued','running') AND submitted_input IS NOT NULL`,
-              [job.workspace_id, job.input_snapshot.variantId],
-            );
-        }
-        if (input.state === "failed_definitive")
-          await tx.audit?.({
-            action: "job.failed",
-            targetType: "job",
-            targetId: input.jobId,
-          });
-        else if (input.state === "submitting")
-          await tx.audit?.({
-            action: "job.submission_started",
-            targetType: "job",
-            targetId: input.jobId,
-          });
-        else if (input.state === "reconciling")
-          await tx.audit?.({
-            action: "job.reconciling",
-            targetType: "job",
-            targetId: input.jobId,
-          });
-        if (
-          input.state === "failed_definitive" &&
-          (job.reservation_id || job.pilot_action_operation_id)
-        ) {
-          await tx.unsafe(
-            `INSERT INTO creative_outbox(workspace_id,job_id,kind,operation_key)
-             VALUES ($1,$2,'release',$3) ON CONFLICT (operation_key) DO NOTHING`,
-            [job.workspace_id, input.jobId, `creative:${input.jobId}:release`],
-          );
-        }
-        if (input.state === "failed_definitive" && job.output_quota_key)
-          await tx.unsafe(
-            `INSERT INTO creative_outbox(workspace_id,job_id,kind,operation_key)
-           VALUES ($1,$2,'cleanup',$3) ON CONFLICT (operation_key) DO NOTHING`,
-            [
-              job.workspace_id,
-              input.jobId,
-              `creative:${input.jobId}:output-cleanup`,
-            ],
-          );
-      };
       if (input.state === "submitting")
-        await inWorkspace(scope.workspace_id, scope.actor_id, persist);
+        await inWorkspace(scope.workspace_id, scope.actor_id, (tx) =>
+          persistProvider(tx, input),
+        );
       else
         await inExistingEffect(
           input.jobId,
@@ -1303,7 +1369,7 @@ export function createPostgresGenerationRepository(
           input.state === "failed_definitive"
             ? "terminal_failure"
             : "provider_result",
-          persist,
+          (tx) => persistProvider(tx, input),
         );
     },
 

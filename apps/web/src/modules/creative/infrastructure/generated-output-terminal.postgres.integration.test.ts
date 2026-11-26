@@ -1379,10 +1379,16 @@ describe.skipIf(!target)(
       let acknowledged = false;
       const controlled = createControlledNativeRunner(f, {
         async acknowledgeDispatchIntent() {
-          const [receipt] = await f.connection`SELECT count(*)::int AS count
-            FROM creative_generation_receipts WHERE job_id=${f.job.id}
-            AND receipt_type='dispatch_intent'`;
-          expect(receipt.count).toBe(1);
+          const [receipt] =
+            await f.connection`SELECT j.execution_state,j.provider_key,
+            (SELECT count(*)::int FROM creative_generation_receipts
+             WHERE job_id=j.id AND receipt_type='dispatch_intent') AS count
+            FROM creative_jobs j WHERE j.id=${f.job.id}`;
+          expect(receipt).toEqual({
+            count: 1,
+            execution_state: "submitting",
+            provider_key: "replicate",
+          });
           await delay(Math.max(1, startedAt + 30_150 - performance.now()));
           acknowledged = true;
         },
@@ -1409,6 +1415,58 @@ describe.skipIf(!target)(
         held: "10485760",
       });
     }, 45_000);
+
+    it("reconciles a legacy queued job with an original dispatch receipt after membership revocation", async () => {
+      const f = await fixture();
+      if (!f.appSql.withServiceWorkspace)
+        throw new Error("Missing workspace adapter.");
+      await f.appSql.withServiceWorkspace(f.id, f.actor.userId, (tx) =>
+        appendCreativeGenerationReceipt(tx, {
+          workspaceId: f.id,
+          jobId: f.job.id,
+          leaseToken: f.leaseToken,
+          claimFence: f.job.claimFence,
+          receiptType: "dispatch_intent",
+          providerKey: "replicate",
+          providerClientRef: f.job.providerClientRef,
+          payload: jobReceiptPayload(f, {
+            model: f.job.inputSnapshot.model,
+            modelVersion: syntheticModelVersion,
+            clientReference: f.job.providerClientRef,
+          }),
+        }),
+      );
+      await f.repository.rescheduleWork({
+        workId: f.work.id,
+        leaseToken: f.leaseToken,
+        delayMs: 0,
+        errorCode: "native_interrupted_dispatch",
+      });
+      await expect(
+        f.database.transaction(async (tx) =>
+          f.repository.cancelQueuedJob({
+            tx: await asCreative(tx, f.actor, f.id),
+            workspaceId: f.id,
+            actorId: f.actor.userId,
+            jobId: f.job.id,
+          }),
+        ),
+      ).rejects.toThrow(/queued job can be canceled/);
+      await revokeWorkspaceMembership(f);
+      const controlled = createControlledNativeRunner(f);
+      await controlled.runner.runBatch(1);
+      const [job] =
+        await f.connection`SELECT execution_state,settlement_state,output_quota_state,provider_key
+        FROM creative_jobs WHERE id=${f.job.id}`;
+      expect(job).toEqual({
+        execution_state: "reconciling",
+        settlement_state: "reserved",
+        output_quota_state: "reserved",
+        provider_key: "replicate",
+      });
+      expect(controlled.providerRequests).toEqual([]);
+      expect(controlled.storageRequests).toEqual([]);
+    });
 
     it("excludes a queued generation and refunds its original credits when membership is revoked before dispatch", async () => {
       const f = await fixture();

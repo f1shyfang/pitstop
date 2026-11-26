@@ -300,6 +300,7 @@ export interface GenerationRepository {
     actorId: string;
     jobId: string;
   }): Promise<string | null>;
+  /** Dispatch intent also persists the job as submitting in the same transaction. */
   recordEvidence?(
     input: import("../infrastructure/generated-output-terminal-evidence").GenerationReceiptInsert & {
       leaseToken: string;
@@ -2148,6 +2149,14 @@ export function createGenerationRunner(dependencies: {
           );
         return;
       }
+      if (
+        dependencies.terminalSettlement &&
+        job.providerKey &&
+        provider.id !== job.providerKey
+      )
+        throw new GenerationUnavailableError(
+          "The original provider is unavailable.",
+        );
       const request = job.inputSnapshot;
       let referenceImage: ProviderReferenceImage | undefined;
       if (firstSubmission && referenceImageJob) {
@@ -2221,7 +2230,7 @@ export function createGenerationRunner(dependencies: {
           return;
         }
       }
-      if (firstSubmission) {
+      if (firstSubmission && dependencies.terminalSettlement) {
         await appendEvidence({
           receiptType: "dispatch_intent",
           providerKey: provider.id,
@@ -2231,6 +2240,7 @@ export function createGenerationRunner(dependencies: {
             modelVersion: job.capabilityVersion ?? "",
           },
         });
+      } else if (firstSubmission) {
         await dependencies.repository.markProvider({
           jobId: job.id,
           leaseToken: token,

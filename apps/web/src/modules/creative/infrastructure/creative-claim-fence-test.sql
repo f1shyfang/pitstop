@@ -7,6 +7,7 @@ CREATE TABLE creative_generation_receipts (
   workspace_id uuid NOT NULL,
   job_id uuid NOT NULL,
   receipt_type varchar(32) NOT NULL,
+  claim_fence bigint NOT NULL,
   provider_key varchar(80),
   provider_client_ref text,
   provider_external_id text,
