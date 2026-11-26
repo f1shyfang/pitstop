@@ -1,0 +1,284 @@
+import { randomUUID } from "node:crypto";
+import { expect, it, vi } from "vitest";
+import { PATCH as patchWorkspacePreferences } from "@/app/api/identity/workspaces/[workspaceId]/preferences/route";
+import { GET, POST } from "@/app/api/planning/[...segments]/route";
+import { POST as runJobs } from "@/app/api/planning/internal/run/route";
+import { requireActor } from "@/lib/auth/actor";
+import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
+import type { AppDb } from "@/lib/db";
+import {
+  beginPilotEnrollmentInTransaction,
+  PILOT_POLICY_HASH,
+  PILOT_POLICY_VERSION,
+} from "@/modules/billing/application/pilot-service";
+import { grantPilotWorkspaceInTransaction } from "@/modules/billing/infrastructure/pilot-repository";
+import { getPilotSummary } from "@/modules/billing/presentation/pilot-summary";
+import { createCreativePilotStorageOpeningCollector } from "@/modules/creative/infrastructure/media/pilot-storage-opening";
+import {
+  PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
+  recordPilotOwnerEnrollmentIntentInTransaction,
+} from "@/modules/identity/application/pilot-enrollment";
+import { openResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+
+const runtime = vi.hoisted(() => ({ db: null as AppDb | null, clerkId: "" }));
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: async () => ({
+    userId: runtime.clerkId,
+    sessionId: "owned-guido-admission",
+  }),
+}));
+vi.mock("@/lib/db", async (original) => ({
+  ...(await original<object>()),
+  getDb: () => {
+    if (!runtime.db)
+      throw new Error("Owned Guido admission database required.");
+    return runtime.db;
+  },
+}));
+
+const url = process.env.PLANNING_PILOT_SOURCE_TEST_DATABASE_URL;
+const origin = "http://localhost:3107";
+const token = "controlled-guido-planning-jobs-token-0123456789";
+
+it.skipIf(!url)(
+  "mounts general Guido admission, the final allowance race, and exact replay",
+  async () => {
+    if (!url) throw new Error("Explicit owned Planning database required.");
+    const fixture = await openResearchFixture(url, 36);
+    runtime.db = fixture.db;
+    try {
+      vi.stubEnv("APP_ORIGIN", origin);
+      vi.stubEnv(
+        "PLANNING_CURSOR_SECRET",
+        "controlled-guido-session-secret-0123456789",
+      );
+      vi.stubEnv(
+        "PLANNING_RELAY_GATEWAY_URL",
+        "https://owned-guido-gateway.invalid",
+      );
+      vi.stubEnv("PLANNING_RELAY_GATEWAY_MODEL", "controlled-model");
+      vi.stubEnv(
+        "PLANNING_RELAY_GATEWAY_TOKEN",
+        "controlled-guido-gateway-token-0123456789",
+      );
+      vi.stubEnv("INTERNAL_JOB_TOKEN", token);
+      vi.stubEnv("INTERNAL_JOB_SCOPES", "planning.jobs.run");
+      vi.stubEnv("PLANNING_RELAY_PILOT_ADMISSION_ENABLED", "false");
+      const remote = vi.fn(async () => {
+        throw new Error("Admission must not invoke a gateway.");
+      });
+      vi.stubGlobal("fetch", remote);
+      const userId = randomUUID();
+      const workspaceId = randomUUID();
+      runtime.clerkId = `owned-guido-admission-${randomUUID()}`;
+      await fixture.client.begin(async (tx) => {
+        await tx`INSERT INTO users(id,clerk_user_id) VALUES(${userId},${runtime.clerkId})`;
+        await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${workspaceId},'Owned Guido admission',${userId})`;
+        await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${userId})`;
+      });
+      const actor = await requireActor();
+      await fixture.db.transaction(async (tx) => {
+        const enrollment = await beginPilotEnrollmentInTransaction(tx, actor);
+        const owner = await requireWorkspaceInTransaction(
+          tx,
+          actor,
+          workspaceId,
+          "owner",
+        );
+        const operationId = randomUUID();
+        await recordPilotOwnerEnrollmentIntentInTransaction(
+          tx,
+          actor,
+          workspaceId,
+          operationId,
+          {
+            policyVersion: PILOT_POLICY_VERSION,
+            policyHash: PILOT_POLICY_HASH,
+            disclosureVersion: PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
+          },
+        );
+        await grantPilotWorkspaceInTransaction(
+          tx,
+          owner,
+          { source: "owner_enrollment", operationId },
+          enrollment,
+          {
+            "storage.bytes": createCreativePilotStorageOpeningCollector(),
+          },
+        );
+      });
+      const route = (path: string, body: unknown, key: string = randomUUID()) =>
+        POST(
+          new Request(
+            `${origin}/api/planning/${path}?workspaceId=${workspaceId}`,
+            {
+              method: "POST",
+              headers: {
+                origin,
+                "sec-fetch-site": "same-origin",
+                "content-type": "application/json",
+                "Idempotency-Key": key,
+              },
+              body: JSON.stringify(body),
+            },
+          ),
+        );
+      const threadResponse = await route("threads", {
+        title: "Guido allowance",
+      });
+      expect(threadResponse.status).toBe(200);
+      const threadId = (await threadResponse.json()).data.id;
+      const send = async (text: string, key: string = randomUUID()) => {
+        const response = await route(
+          `threads/${threadId}/messages`,
+          { text, intent: "general" },
+          key,
+        );
+        expect(response.status).toBe(202);
+        return (await response.json()).data.request;
+      };
+      const legacyKey = randomUUID();
+      const legacy = await send("Released integration behavior.", legacyKey);
+      expect(legacy.state).toBe("unavailable");
+      expect(
+        (await getPilotSummary(workspaceId)).summary.meters?.["planning.relay"]
+          .mutationBindingReady,
+      ).toBe(false);
+      await fixture.client`UPDATE planning_idempotency SET expires_at=now()-interval '1 day' WHERE workspace_id=${workspaceId} AND key=${legacyKey}`;
+      vi.stubEnv("PLANNING_RELAY_PILOT_ADMISSION_ENABLED", "true");
+      expect((await send("Released integration behavior.", legacyKey)).id).toBe(
+        legacy.id,
+      );
+      expect(
+        (await getPilotSummary(workspaceId)).summary.meters?.["planning.relay"]
+          .mutationBindingReady,
+      ).toBe(true);
+
+      vi.stubEnv("INTERNAL_JOB_SCOPES", "identity.jobs.run");
+      const originalKey = randomUUID();
+      const original = await send(
+        "Keep this request available for retry.",
+        originalKey.toUpperCase(),
+      );
+      expect(original).toMatchObject({
+        state: "unavailable",
+        error_code: "RUNNER_UNAVAILABLE",
+      });
+      vi.stubEnv("INTERNAL_JOB_SCOPES", "planning.jobs.run");
+      const preference = await patchWorkspacePreferences(
+        new Request(
+          `${origin}/api/identity/workspaces/${workspaceId}/preferences`,
+          {
+            method: "PATCH",
+            headers: {
+              origin,
+              "sec-fetch-site": "same-origin",
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ language: "French", workspaceVersion: 1 }),
+          },
+        ),
+      );
+      expect(preference.status).toBe(200);
+      const retryKey = randomUUID();
+      const retry = () =>
+        route(
+          `requests/${String(original.id).toUpperCase()}/retry`,
+          {},
+          retryKey.toUpperCase(),
+        );
+      const firstRetry = await retry();
+      expect(firstRetry.status).toBe(202);
+      const firstReceipt = (await firstRetry.json()).data;
+      expect(firstReceipt).toMatchObject({
+        id: original.id,
+        state: "pending",
+        attempt: 2,
+      });
+      const [prepared] =
+        await fixture.client`SELECT prompt_text::jsonb AS prompt
+        FROM planning_pilot_relay_operations WHERE workspace_id=${workspaceId} AND request_id=${original.id}`;
+      expect(prepared.prompt).toMatchObject({
+        writingLanguage: {
+          source: "workspace",
+          language: "French",
+          version: 1,
+        },
+      });
+      expect(
+        await send("Keep this request available for retry.", originalKey),
+      ).toEqual(original);
+
+      const run = () =>
+        runJobs(
+          new Request(`${origin}/api/planning/internal/run`, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${token}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ maxJobs: 1 }),
+          }),
+        );
+      // A scheduled dispatch remains deferred, including if the database
+      // clock has moved back behind the request's saved due time.
+      await fixture.client`UPDATE planning_requests
+        SET next_attempt_at=clock_timestamp()+interval '1 hour'
+        WHERE workspace_id=${workspaceId} AND id=${original.id}`;
+      const early = await run();
+      expect(early.status).toBe(200);
+      expect((await early.json()).data.pilot).toBeUndefined();
+      expect(remote).not.toHaveBeenCalled();
+
+      for (let size = 1; size < 99; size++) {
+        const queued = await send(`Plan the next step ${size}.`);
+        expect(queued.state).toBe("pending");
+      }
+      const lastKeys = [randomUUID(), randomUUID()];
+      const last = await Promise.all(
+        lastKeys.map((key, i) => send(`Final request ${i}.`, key)),
+      );
+      expect(last.map(({ state }) => state).sort()).toEqual([
+        "pending",
+        "unavailable",
+      ]);
+      const rejected = last.find(({ state }) => state === "unavailable");
+      expect(rejected.error_code).toBe("PILOT_RATE_LIMITED");
+      const usage = () =>
+        fixture.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${workspaceId} AND meter='planning.relay'`;
+      expect(await usage()).toEqual([{ used: "0", held: "100" }]);
+      const [operations] =
+        await fixture.client`SELECT count(*)::int AS count FROM planning_pilot_relay_operations WHERE workspace_id=${workspaceId}`;
+      expect(operations.count).toBe(100);
+      expect(await send("Final request 0.", lastKeys[0])).toEqual(last[0]);
+
+      vi.stubEnv("PLANNING_RELAY_GATEWAY_URL", undefined);
+      expect((await route(`requests/${original.id}/cancel`, {})).status).toBe(
+        202,
+      );
+      const runs = await Promise.all([run(), run()]);
+      const counts = await Promise.all(
+        runs.map(async (response) => {
+          expect(response.status).toBe(200);
+          return (await response.json()).data.pilot?.settled ?? 0;
+        }),
+      );
+      expect(counts.reduce((total, count) => total + count, 0)).toBe(1);
+      const status = await GET(
+        new Request(
+          `${origin}/api/planning/requests/${original.id}?workspaceId=${workspaceId}`,
+        ),
+      );
+      expect((await status.json()).data.state).toBe("cancelled");
+      expect(await usage()).toEqual([{ used: "0", held: "99" }]);
+      expect((await (await retry()).json()).data).toEqual(firstReceipt);
+      expect(remote).not.toHaveBeenCalled();
+    } finally {
+      runtime.db = null;
+      await fixture.close();
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  },
+  120_000,
+);

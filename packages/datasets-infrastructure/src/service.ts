@@ -24,7 +24,12 @@ import {
   searchSchema,
   uploadSchema,
 } from "@repo/datasets";
-import { type Database, eligibleSql, type Row } from "./db";
+import {
+  type Database,
+  eligibleKeywordDocumentSql,
+  eligibleSql,
+  type Row,
+} from "./db";
 import {
   generationEligibleSql,
   loadGenerationExamples,
@@ -872,11 +877,11 @@ export class DatasetService {
       "consumer",
       async (db) => {
         const rows = await db.query(
-          `WITH eligible AS (${generationEligibleSql}) SELECT e.*,to_tsvector('simple',coalesce(e.observed->>'author','')||' '||coalesce(e.observed->>'handle','')||' '||coalesce(e.observed->>'body','')||' '||e.patterns::text) @@ plainto_tsquery('simple',$3) AS keyword_match FROM eligible e
+          `WITH eligible AS (${generationEligibleSql}) SELECT e.*,${eligibleKeywordDocumentSql} @@ plainto_tsquery('simple',$3) AS keyword_match FROM eligible e
          WHERE e.workspace_id=$1 AND e.observed->>'platform'=$2
          AND ($5::uuid[] IS NULL OR e.id=ANY($5::uuid[]))
-         AND ($4::boolean OR to_tsvector('simple',coalesce(e.observed->>'author','')||' '||coalesce(e.observed->>'handle','')||' '||coalesce(e.observed->>'body','')||' '||e.patterns::text) @@ plainto_tsquery('simple',$3))
-         ORDER BY keyword_match DESC,ts_rank(to_tsvector('simple',coalesce(e.observed->>'author','')||' '||coalesce(e.observed->>'handle','')||' '||coalesce(e.observed->>'body','')||' '||e.patterns::text),plainto_tsquery('simple',$3)) DESC,e.id LIMIT 5`,
+         AND ($4::boolean OR ${eligibleKeywordDocumentSql} @@ plainto_tsquery('simple',$3))
+         ORDER BY keyword_match DESC,ts_rank(${eligibleKeywordDocumentSql},plainto_tsquery('simple',$3)) DESC,e.id LIMIT 5`,
           [
             data.workspaceId,
             data.platform,
@@ -1139,12 +1144,12 @@ export class DatasetService {
         data.filters.hook ?? null,
         data.filters.format ?? null,
       ];
-      const base = `WITH eligible AS (${eligibleSql}) SELECT e.*,ts_rank(to_tsvector('simple',coalesce(e.observed->>'author','')||' '||coalesce(e.observed->>'handle','')||' '||coalesce(e.observed->>'body','')||' '||e.patterns::text),plainto_tsquery('simple',$7)) AS keyword_rank FROM eligible e WHERE e.workspace_id=$1 AND ($2::text IS NULL OR e.observed->>'platform'=$2) AND ($3::text IS NULL OR e.patterns->>'topic'=$3) AND ($4::text IS NULL OR e.patterns->>'audience'=$4) AND ($5::text IS NULL OR e.patterns->>'hook'=$5) AND ($6::text IS NULL OR e.patterns->>'format'=$6)`;
+      const base = `WITH eligible AS (${eligibleSql}) SELECT e.*,ts_rank(${eligibleKeywordDocumentSql},plainto_tsquery('simple',$7)) AS keyword_rank FROM eligible e WHERE e.workspace_id=$1 AND ($2::text IS NULL OR e.observed->>'platform'=$2) AND ($3::text IS NULL OR e.patterns->>'topic'=$3) AND ($4::text IS NULL OR e.patterns->>'audience'=$4) AND ($5::text IS NULL OR e.patterns->>'hook'=$5) AND ($6::text IS NULL OR e.patterns->>'format'=$6)`;
       const keyword =
         data.mode === "semantic"
           ? []
           : await db.query(
-              `${base} AND ($7='' OR to_tsvector('simple',coalesce(e.observed->>'author','')||' '||coalesce(e.observed->>'handle','')||' '||coalesce(e.observed->>'body','')||' '||e.patterns::text) @@ plainto_tsquery('simple',$7)) ORDER BY keyword_rank DESC,e.id LIMIT 100`,
+              `${base} AND ($7='' OR ${eligibleKeywordDocumentSql} @@ plainto_tsquery('simple',$7)) ORDER BY keyword_rank DESC,e.id LIMIT 100`,
               [...filterParams, data.query],
             );
       const semantic = vector

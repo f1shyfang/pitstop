@@ -47,24 +47,146 @@ The presentation unit has22targeted component/shell passes, independent scoped s
 
 The usage summary recognizes the adopted Creative action bindings. Individual
 Creative formats still require their configured provider and storage runtime.
-Guido requests remain unavailable; public admission and the later worker are
-deferred from PR #119. The summary regression verifies the policy limits and
-confirms that reading the summary leaves the ledger unchanged.
-
-`planning/infrastructure/relay-runtime.ts` explicitly returns `billing: unavailableBilling`; its reserve returns unavailable and capture/release/reconciliation throw. The actual `/api/planning/internal/run` route loads that runtime. This confirms the default worker Billing binding is unfinished; the100 lifetime Guido-request policy remains unchanged. Planning and Advertising now have separate ten-campaign bindings for verified inventory and local campaign mutations. Preserve the separate unfinished Planning/Brand PR113 recovery manifest and original submitted effects; do not invent proof for unrecovered bytes.
+PR #119 deferred new Guido requests. The follow-up below adds opt-in
+admission and worker settlement. The usage summary regression verifies the
+100-request lifetime allowance and confirms that reading the summary leaves
+the ledger unchanged. Planning and Advertising have separate ten-campaign
+bindings for verified inventory and local campaign mutations. Preserve the
+Planning/Brand PR #113 recovery manifest and original submitted effects.
 
 `advertising/application/server-composition.ts` creates its production composition with `unavailableCredentials`, `planning: unavailablePolicy` and `billing: unavailablePolicy`. New activation therefore lacks its concrete default dependencies. The separately verified original cancellation/configured-pause units do not certify this new-activation path. Existing Meta scope/app-review prerequisites remain real boundaries; no extra grant, OAuth scope, financial funding, provider capability or submission proof may be fabricated to satisfy it.
 
 The missing Guido and Meta launch integrations are deferred from PR #119. Their follow-up still needs native and browser evidence through the default entry points.
 
-The saved Guido executor was rehearsed against the registered 28-migration
-chain in an owned namespace with its six candidate SQL files and the controlled
-prepared gateway. Eight cases passed, covering original completion, durable
-facts, lost acknowledgements, bounded retry and current-owner recovery. The
-first transfer run exposed an outdated fixture expectation for a removed
-member. The rerun expects the actual Identity `NOT_FOUND` result and retains
-the subsequent successor-owner and provider-count assertions. Default worker
-composition, mounted Guido context and a configured gateway remain open.
+### Guido runner and settlement
+
+Migration `0038_pilot_planning_relay` adds immutable records for the original
+request, gateway effects and observations. The internal route
+`POST /api/planning/internal/run` uses its existing service capability to
+take eligible Pilot work. It commits the original prepare and execute
+effects before the corresponding gateway requests. Lost acknowledgements
+are recovered through status or a permanent seal for the same preparation.
+An unresolved operation continues to hold its original unit. A confirmed
+completion consumes one unit. An expired worker claim with no prepare effect
+can release the hold locally. The runner waits for a live worker's lease
+before settling a saved completion independently, because the active worker
+can still attach the answer.
+
+Nine native cases exercised the registered migration and the controlled
+prepared gateway, including mounted dispatch, settlement after database
+contention, recovery before prepare, lost acknowledgements, funded retry,
+and current-owner recovery. The cases used the saved message and retry
+admission hooks in the fixture.
+
+Migration `0039_pilot_planning_relay_cancellation` connects cancellation to
+the existing Planning request endpoint. The command records a current
+workspace member's intent against the original operation, returns a pending
+receipt, and replays that receipt for the same key. The worker releases queued
+work without a gateway call once it has ruled out a committed prepare. After
+prepare, the original hold stays in place until the gateway confirms permanent
+non-execution or a completion. A completion still consumes one unit and the
+worker withholds its answer if cancellation preceded delivery. The
+worker's automatic gateway recovery still requires the initiating member.
+
+Four additional native cases covered queued cancellation, an active
+pre-prepare claim, and lost acknowledgements for prepare and completion.
+They used the mounted cancellation endpoint, the internal runner and the same
+controlled gateway fixture.
+
+After the initiator loses workspace access, the current workspace owner can
+call `POST /api/planning/requests/:requestId/pilot-recovery?workspaceId=:workspaceId`.
+The same-origin JSON request carries `expectedAttempt` from the request status
+and `mode` of `status` or `seal`. Live leases and stale attempt numbers are
+fenced. An unresolved read keeps the hold. A permanent non-execution receipt
+releases it, and a completion consumes one unit. The response contains the
+recovery status alone. The command uses the configured Planning runner scope
+and requires the original gateway configuration for any gateway call.
+Two native cases used the mounted route with controlled Clerk and gateway
+transports, the saved admission fixture, and real ownership transfer and
+membership removal. They verified original-only release and capture, including
+a completed receipt replay after gateway configuration was removed.
+
+Migration `0040_pilot_planning_relay_writing_language` binds the workspace's
+writing language and preference version to the hashed prompt. A missing row
+and a stored English preference have distinct receipts. New originals require
+the current receipt. If it changes before prepare, the worker releases the
+hold once it proves that prepare never started. A change between prepare and
+execute blocks execution and leaves the hold for original reconciliation.
+Originals admitted before the migration keep their recorded prompts.
+Four PostgreSQL cases used the mounted Identity preference command, saved
+Guido admission hooks, and the controlled gateway. They covered the outgoing
+French prompt, stale admission and phase checks, and a pre-migration
+original that retained its prompt through the upgrade.
+
+Guido's Dataset adapter resolves the current Identity binding and the
+actor's Dataset membership within the same application transaction. It uses
+the Dataset keyword ranking and model eligibility rules to collect up to
+five excerpts. Its receipt records the binding version, exact post revisions,
+supporting evidence and recording permission versions, and excerpt hashes.
+A current viewer can recheck that receipt against the same sources using
+their own Dataset membership. A PostgreSQL test exercised the adapter with
+real corpus admission, membership changes, recording permissions, revised
+posts and workspace rebinding.
+
+Migration `0041_pilot_planning_relay_dataset_lineage` binds direct Dataset
+receipts and the source operations inherited through selected assistant
+messages to each original. The private lineage stays in the hashed admission
+intent. The gateway receives the excerpts needed for the prompt. Native
+guards recheck source access at prepare, execute and answer insertion.
+Thread history, incremental message polling and request polling enforce the
+current viewer's access. A completion still consumes one unit if source
+access is lost before the answer can be attached.
+
+Recovery for protected prompts looks up the original preparation by status
+and seals a recorded preparation by hash. If the gateway has no preparation
+record and cannot supply a permanent seal, the hold remains unresolved.
+Four additional PostgreSQL cases used the mounted Planning handlers, saved
+admission hooks, actual Dataset permissions and a controlled gateway. They
+covered inherited access, revocation before delivery, hash-only sealing and
+an unresolved preparation. The native schema checks passed across all 34
+registered migrations.
+
+The Guido follow-up mounts general chat through the existing send and retry
+handlers. `PLANNING_RELAY_PILOT_ADMISSION_ENABLED=true` opts in to new work.
+Admission also requires a configured prepared gateway, the Planning runner
+scope, and an active Pilot grant. New admission holds one unit in the same
+transaction as the request, original prompt and audit. Retry reuses the
+original request, is limited to its initiating member, and requires permanent
+non-execution evidence for a previously funded attempt. Send and retry keep
+permanent acknowledgements. Missing configuration, unavailable inherited
+sources and exhausted capacity can produce a saved unavailable send with no
+hold. The test of the last unit used two mounted sends and recorded exactly
+100 holds. It also checked recovery of a previously unfunded request and
+release through mounted cancellation with no gateway calls.
+
+Migration `0042_pilot_planning_relay_dataset_selection` connects explicit
+Dataset search to the general chat send handler. An API caller can supply
+`datasetQuery` with up to 2,000 UTF-16 code units after trimming. The request
+and send key bind that query, and retry repeats it under current permissions.
+When the Dataset is unavailable or no eligible source matches, the send is
+recorded as unavailable and places no hold. A funded selection requires a
+direct source receipt validated against the bound Dataset. The existing
+lineage checks govern later execution and answer reads.
+
+Migration `0043_pilot_planning_relay_brand_context` adds the existing
+`brandRef` to opt-in Guido general chat. The request binds the expected
+current Brand revision. Guido can use its text facts, rules, and active
+product or service descriptions, with optional Dataset excerpts on the same
+request. The prompt excludes media, provenance, and promotions. Later turns
+inherit the revision of any Brand-derived answer in their selected history.
+After a Brand edit, pending work is fenced and answers derived from the old
+revision are withheld from thread history and request polling. Recovery
+uses the original preparation hash or status without resending Brand text.
+
+The worker can apply saved terminal evidence or settle a cancellation
+with proof that preparation never started even when the request's next
+gateway attempt is scheduled in the future. Dispatch and gateway
+reconciliation still follow the saved schedule. The mounted regression
+puts a request an hour ahead, verifies dispatch skips it, then verifies two
+concurrent workers settle its cancellation once with no gateway calls.
+
+Live gateway acceptance and the future proposal, attachment and export paths
+remain open. The chat composer does not expose the Dataset query field yet.
 
 ### Planning campaign capacity
 

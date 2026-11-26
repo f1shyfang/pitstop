@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
@@ -24,6 +24,8 @@ async function applyPlanningSchema(db: PGlite) {
       ADD COLUMN brand_snapshot_hash varchar(64),
       ADD COLUMN brand_knowledge_revision integer;
     ALTER TABLE planning_requests
+      ADD COLUMN pilot_protocol text,
+      ADD COLUMN pilot_operation_id uuid,
       ADD COLUMN brand_snapshot jsonb,
       ADD COLUMN brand_snapshot_hash varchar(64),
       ADD COLUMN brand_knowledge_revision integer;
@@ -517,6 +519,63 @@ describe("PlanningPostgresRepository with embedded PostgreSQL", () => {
       expect(cancelReplay.changed).toBe(false);
     } finally {
       databases.release(db);
+    }
+  });
+
+  it("records a Guido cancellation without ending an unresolved request", async () => {
+    const embedded = await databases.acquire();
+    try {
+      await applyPlanningSchema(embedded);
+      const workspaceId = randomUUID();
+      const actorId = randomUUID();
+      const requestId = randomUUID();
+      const operationId = randomUUID();
+      const idempotencyKey = randomUUID();
+      await embedded.query(
+        `INSERT INTO planning_requests
+           (id,workspace_id,actor_id,created_by,kind,state,input,input_hash,error_code,pilot_protocol,pilot_operation_id)
+         VALUES ($1,$2,$3,$3,'chat','failed','{}'::jsonb,$4,'OUTCOME_UNKNOWN','pilot_planning_relay_v1',$5)`,
+        [requestId, workspaceId, actorId, "a".repeat(64), operationId],
+      );
+      const db = drizzle(embedded);
+      const recordPilotCancellation = vi.fn(async (_operationId: string) => {});
+      const execute = () =>
+        db.transaction(async (tx) => {
+          const repo = new PlanningPostgresRepository(
+            createPlanningSqlConnection((statement) => tx.execute(statement)),
+          );
+          return repo.cancelRequest({
+            workspaceId,
+            actorId,
+            requestId,
+            idempotencyKey,
+            recordPilotCancellation,
+          });
+        });
+      const first = await execute();
+      expect(first).toMatchObject({
+        changed: true,
+        request: {
+          state: "failed",
+          errorCode: "OUTCOME_UNKNOWN",
+          cancellationPending: true,
+          canCancel: false,
+          canRetry: false,
+        },
+      });
+      const replay = await execute();
+      expect(replay.changed).toBe(false);
+      expect(replay.request).toEqual(JSON.parse(JSON.stringify(first.request)));
+      expect(recordPilotCancellation).toHaveBeenCalledExactlyOnceWith(
+        operationId,
+      );
+      const receipt = await embedded.query(
+        "SELECT expires_at='infinity'::timestamptz AS permanent FROM planning_idempotency WHERE key=$1",
+        [idempotencyKey],
+      );
+      expect(receipt.rows).toEqual([{ permanent: true }]);
+    } finally {
+      databases.release(embedded);
     }
   });
 

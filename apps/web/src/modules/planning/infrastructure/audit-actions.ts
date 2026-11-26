@@ -123,6 +123,10 @@ export function ensurePlanningAuditActionsRegistered(): void {
         },
       },
     },
+    "request.cancellation_requested": {
+      targetType: "request",
+      metadata: { operation_id: { kind: "uuid" } },
+    },
     "request.cancelled": {
       targetType: "request",
       metadata: { state: { kind: "enum", values: ["cancelled"] } },

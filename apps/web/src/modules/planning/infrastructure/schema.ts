@@ -15,10 +15,14 @@ import {
   unique as parityUnique,
   uniqueIndex as parityUniqueIndex,
   pgTable,
+  text,
   timestamp,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+import { billingPilotReservations } from "@/modules/billing/infrastructure/pilot-schema";
+import { identityAuditEvents } from "@/modules/identity/infrastructure/schema";
+import { users } from "@/modules/users/infrastructure/schema";
 
 const root = () => ({
   id: uuid("id").defaultRandom().notNull(),
@@ -478,6 +482,13 @@ export const planningRequests = pgTable(
     cancelRequestedAt: timestamp("cancel_requested_at", { withTimezone: true }),
     errorCode: varchar("error_code", { length: 64 }),
     providerOperationId: varchar("provider_operation_id", { length: 200 }),
+    pilotProtocol: text("pilot_protocol"),
+    pilotOperationId: uuid("pilot_operation_id"),
+    pilotBirthTransactionId: bigint("pilot_birth_transaction_id", {
+      mode: "bigint",
+    }),
+    pilotRequestKey: uuid("pilot_request_key"),
+    pilotRequestDigest: text("pilot_request_digest"),
   },
   (t): ParityExtraConfig[] => [
     parityCheck(
@@ -539,6 +550,29 @@ export const planningRequests = pgTable(
       paritySql.raw("created_at DESC"),
       paritySql.raw("id DESC"),
     ),
+    parityForeignKey({
+      name: "planning_requests_pilot_operation_fk",
+      columns: [t.pilotOperationId, t.workspaceId, t.id],
+      foreignColumns: [
+        planningPilotRelayOperations.id,
+        planningPilotRelayOperations.workspaceId,
+        planningPilotRelayOperations.requestId,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "planning_requests_pilot_tuple_ck",
+      paritySql.raw(
+        "(pilot_protocol IS NULL AND pilot_operation_id IS NULL AND pilot_birth_transaction_id IS NULL AND pilot_request_key IS NULL AND pilot_request_digest IS NULL OR pilot_protocol = 'pilot_planning_relay_v1'::text AND pilot_birth_transaction_id IS NOT NULL AND pilot_request_key IS NOT NULL AND pilot_request_digest IS NOT NULL AND pilot_request_digest ~ '^[0-9a-f]{64}$'::text AND pilot_request_digest = input_hash::text) IS TRUE",
+      ),
+    ),
+    parityUniqueIndex("planning_requests_pilot_original_key_uq").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("actor_id"),
+      paritySql.raw("pilot_request_key"),
+    ),
   ],
 );
 
@@ -558,6 +592,7 @@ export const planningMessages = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
+    pilotObservationId: uuid("pilot_observation_id"),
   },
   (t): ParityExtraConfig[] => [
     parityCheck(
@@ -610,6 +645,28 @@ export const planningMessages = pgTable(
       t.threadId,
       t.sequence,
     ),
+    parityForeignKey({
+      name: "planning_messages_pilot_observation_fk",
+      columns: [t.pilotObservationId, t.workspaceId],
+      foreignColumns: [
+        planningPilotRelayObservations.id,
+        planningPilotRelayObservations.workspaceId,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityIndex("planning_messages_pilot_observation_idx").using(
+      "btree",
+      paritySql.raw("pilot_observation_id"),
+      paritySql.raw("workspace_id"),
+    ),
+    parityUniqueIndex("planning_messages_pilot_one_answer_uq")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("request_id"),
+      )
+      .where(paritySql.raw("pilot_observation_id IS NOT NULL")),
   ],
 );
 
@@ -1120,5 +1177,406 @@ export const planningRecommendationReceipts = pgTable(
     parityUnique(
       "planning_recommendation_receipts_workspace_id_request_key_key",
     ).on(t.workspaceId, t.requestKey),
+  ],
+);
+
+export const planningPilotRelayOperations = pgTable(
+  "planning_pilot_relay_operations",
+  {
+    id: uuid("id").notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    requestId: uuid("request_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    actorUserId: uuid("actor_user_id").notNull(),
+    actorSessionHash: text("actor_session_hash").notNull(),
+    sessionKeyRef: text("session_key_ref").notNull(),
+    attemptId: uuid("attempt_id").notNull(),
+    preparationId: uuid("preparation_id").notNull(),
+    commandKind: text("command_kind").notNull(),
+    commandKey: uuid("command_key").notNull(),
+    commandDigest: text("command_digest").notNull(),
+    attemptOrdinal: integer("attempt_ordinal").notNull(),
+    previousOperationId: uuid("previous_operation_id"),
+    requestInputHash: text("request_input_hash").notNull(),
+    promptText: text("prompt_text").notNull(),
+    promptSha256: text("prompt_sha256").notNull(),
+    historyMessageIds: uuid("history_message_ids").array().notNull(),
+    gatewayConfigurationHash: text("gateway_configuration_hash").notNull(),
+    configuredModel: text("configured_model").notNull(),
+    grantId: uuid("grant_id").notNull(),
+    reservationId: uuid("reservation_id").notNull(),
+    policyHash: text("policy_hash").notNull(),
+    intentCanonical: text("intent_canonical").notNull(),
+    intentHash: text("intent_hash").notNull(),
+    auditEventId: uuid("audit_event_id").notNull(),
+    originalHash: text("original_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .default(paritySql.raw("clock_timestamp()"))
+      .notNull(),
+    creationTransactionId: bigint("creation_transaction_id", {
+      mode: "bigint",
+    }).notNull(),
+  },
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "planning_pilot_relay_operations_actor_user_id_fkey",
+      columns: [t.actorUserId],
+      foreignColumns: [users.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("planning_pilot_relay_operations_attempt_uq").on(
+      t.workspaceId,
+      t.attemptId,
+    ),
+    parityForeignKey({
+      name: "planning_pilot_relay_operations_audit_event_id_fkey",
+      columns: [t.auditEventId],
+      foreignColumns: [identityAuditEvents.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "planning_pilot_relay_operations_bounds_ck",
+      paritySql.raw(
+        "(attempt_ordinal >= 1 AND attempt_ordinal <= 3 AND (previous_operation_id IS NULL OR attempt_ordinal > 1) AND (command_kind = ANY (ARRAY['send'::text, 'retry'::text])) AND command_digest ~ '^[0-9a-f]{64}$'::text AND actor_session_hash ~ '^[0-9a-f]{64}$'::text AND session_key_ref ~ '^[0-9a-f]{64}$'::text AND request_input_hash ~ '^[0-9a-f]{64}$'::text AND prompt_sha256 ~ '^[0-9a-f]{64}$'::text AND gateway_configuration_hash ~ '^[0-9a-f]{64}$'::text AND policy_hash ~ '^[0-9a-f]{64}$'::text AND intent_hash ~ '^[0-9a-f]{64}$'::text AND original_hash ~ '^[0-9a-f]{64}$'::text AND octet_length(prompt_text) >= 1 AND octet_length(prompt_text) <= 262144 AND octet_length(intent_canonical) >= 1 AND octet_length(intent_canonical) <= 32768 AND cardinality(history_message_ids) >= 0 AND cardinality(history_message_ids) <= 20 AND length(configured_model) >= 1 AND length(configured_model) <= 120 AND configured_model ~ '^[A-Za-z0-9._:/-]+$'::text) IS TRUE",
+      ),
+    ),
+    parityUnique("planning_pilot_relay_operations_command_uq").on(
+      t.workspaceId,
+      t.requestId,
+      t.commandKind,
+      t.commandKey,
+    ),
+    parityForeignKey({
+      name: "planning_pilot_relay_operations_message_fk",
+      columns: [t.messageId, t.workspaceId],
+      foreignColumns: [planningMessages.id, planningMessages.workspaceId],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("planning_pilot_relay_operations_ordinal_uq").on(
+      t.workspaceId,
+      t.requestId,
+      t.attemptOrdinal,
+    ),
+    parityPrimaryKey({
+      name: "planning_pilot_relay_operations_pk",
+      columns: [t.id, t.workspaceId],
+    }),
+    parityUnique("planning_pilot_relay_operations_preparation_uq").on(
+      t.preparationId,
+    ),
+    parityForeignKey({
+      name: "planning_pilot_relay_operations_previous_fk",
+      columns: [t.previousOperationId, t.workspaceId],
+      foreignColumns: [
+        planningPilotRelayOperations.id,
+        planningPilotRelayOperations.workspaceId,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "planning_pilot_relay_operations_request_fk",
+      columns: [t.requestId, t.workspaceId],
+      foreignColumns: [planningRequests.id, planningRequests.workspaceId],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("planning_pilot_relay_operations_request_identity_uq").on(
+      t.id,
+      t.workspaceId,
+      t.requestId,
+    ),
+    parityForeignKey({
+      name: "planning_pilot_relay_operations_reservation_fk",
+      columns: [t.reservationId, t.workspaceId, t.grantId],
+      foreignColumns: [
+        billingPilotReservations.id,
+        billingPilotReservations.workspaceId,
+        billingPilotReservations.grantId,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("planning_pilot_relay_operations_reservation_uq").on(
+      t.reservationId,
+    ),
+    parityIndex("planning_pilot_relay_operations_message_idx").using(
+      "btree",
+      paritySql.raw("message_id"),
+      paritySql.raw("workspace_id"),
+    ),
+    parityIndex("planning_pilot_relay_operations_previous_idx").using(
+      "btree",
+      paritySql.raw("previous_operation_id"),
+      paritySql.raw("workspace_id"),
+    ),
+    parityIndex("planning_pilot_relay_operations_workspace_created_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("created_at"),
+      paritySql.raw("id"),
+    ),
+  ],
+);
+
+export const planningPilotRelayEffects = pgTable(
+  "planning_pilot_relay_effects",
+  {
+    id: uuid("id").notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    operationId: uuid("operation_id").notNull(),
+    attemptId: uuid("attempt_id").notNull(),
+    leaseToken: uuid("lease_token").notNull(),
+    kind: text("kind").notNull(),
+    observerUserId: uuid("observer_user_id"),
+    prepareEffectId: uuid("prepare_effect_id"),
+    preparedObservationId: uuid("prepared_observation_id"),
+    originalHash: text("original_hash").notNull(),
+    gatewayConfigurationHash: text("gateway_configuration_hash").notNull(),
+    capabilityBodyCanonical: text("capability_body_canonical").notNull(),
+    capabilityVersion: text("capability_version").notNull(),
+    originalDeadlineAt: timestamp("original_deadline_at", {
+      withTimezone: true,
+    }).notNull(),
+    requestDeadlineAt: timestamp("request_deadline_at", {
+      withTimezone: true,
+    }).notNull(),
+    auditEventId: uuid("audit_event_id").notNull(),
+    effectHash: text("effect_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .default(paritySql.raw("clock_timestamp()"))
+      .notNull(),
+    creationTransactionId: bigint("creation_transaction_id", {
+      mode: "bigint",
+    }).notNull(),
+  },
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "planning_pilot_relay_effects_attempt_fk",
+      columns: [t.attemptId, t.workspaceId],
+      foreignColumns: [planningAttempts.id, planningAttempts.workspaceId],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "planning_pilot_relay_effects_audit_event_id_fkey",
+      columns: [t.auditEventId],
+      foreignColumns: [identityAuditEvents.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "planning_pilot_relay_effects_bounds_ck",
+      paritySql.raw(
+        "((kind = ANY (ARRAY['prepare'::text, 'execute'::text, 'reconcile'::text, 'seal'::text])) AND (observer_user_id IS NULL OR (kind = ANY (ARRAY['reconcile'::text, 'seal'::text]))) AND original_hash ~ '^[0-9a-f]{64}$'::text AND gateway_configuration_hash ~ '^[0-9a-f]{64}$'::text AND capability_version ~ '^[0-9a-f]{64}$'::text AND effect_hash ~ '^[0-9a-f]{64}$'::text AND octet_length(capability_body_canonical) >= 1 AND octet_length(capability_body_canonical) <= 16384 AND (kind = 'prepare'::text AND prepare_effect_id IS NULL AND prepared_observation_id IS NULL OR kind = 'execute'::text AND prepare_effect_id IS NOT NULL AND prepared_observation_id IS NOT NULL OR (kind = ANY (ARRAY['reconcile'::text, 'seal'::text])) AND prepare_effect_id IS NOT NULL AND prepared_observation_id IS NULL)) IS TRUE",
+      ),
+    ),
+    parityUnique("planning_pilot_relay_effects_identity_uq").on(
+      t.id,
+      t.workspaceId,
+      t.operationId,
+    ),
+    parityForeignKey({
+      name: "planning_pilot_relay_effects_observation_fk",
+      columns: [t.preparedObservationId, t.workspaceId, t.operationId],
+      foreignColumns: [
+        planningPilotRelayObservations.id,
+        planningPilotRelayObservations.workspaceId,
+        planningPilotRelayObservations.operationId,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "planning_pilot_relay_effects_observer_user_id_fkey",
+      columns: [t.observerUserId],
+      foreignColumns: [users.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "planning_pilot_relay_effects_operation_fk",
+      columns: [t.operationId, t.workspaceId],
+      foreignColumns: [
+        planningPilotRelayOperations.id,
+        planningPilotRelayOperations.workspaceId,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "planning_pilot_relay_effects_parent_fk",
+      columns: [t.prepareEffectId, t.workspaceId, t.operationId],
+      foreignColumns: [
+        planningPilotRelayEffects.id,
+        planningPilotRelayEffects.workspaceId,
+        planningPilotRelayEffects.operationId,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityPrimaryKey({
+      name: "planning_pilot_relay_effects_pk",
+      columns: [t.id, t.workspaceId],
+    }),
+    parityIndex("planning_pilot_relay_effects_attempt_idx").using(
+      "btree",
+      paritySql.raw("attempt_id"),
+      paritySql.raw("workspace_id"),
+    ),
+    parityIndex("planning_pilot_relay_effects_observation_idx").using(
+      "btree",
+      paritySql.raw("prepared_observation_id"),
+      paritySql.raw("workspace_id"),
+      paritySql.raw("operation_id"),
+    ),
+    parityIndex("planning_pilot_relay_effects_observer_idx").using(
+      "btree",
+      paritySql.raw("observer_user_id"),
+    ),
+    parityUniqueIndex("planning_pilot_relay_effects_one_execute_uq")
+      .using(
+        "btree",
+        paritySql.raw("operation_id"),
+        paritySql.raw("workspace_id"),
+      )
+      .where(paritySql.raw("kind = 'execute'::text")),
+    parityUniqueIndex("planning_pilot_relay_effects_one_prepare_uq")
+      .using(
+        "btree",
+        paritySql.raw("operation_id"),
+        paritySql.raw("workspace_id"),
+      )
+      .where(paritySql.raw("kind = 'prepare'::text")),
+    parityIndex("planning_pilot_relay_effects_prepare_idx").using(
+      "btree",
+      paritySql.raw("prepare_effect_id"),
+      paritySql.raw("workspace_id"),
+      paritySql.raw("operation_id"),
+    ),
+  ],
+);
+
+export const planningPilotRelayObservations = pgTable(
+  "planning_pilot_relay_observations",
+  {
+    id: uuid("id").notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    operationId: uuid("operation_id").notNull(),
+    sourceEffectId: uuid("source_effect_id"),
+    sourceEffectHash: text("source_effect_hash"),
+    kind: text("kind").notNull(),
+    httpInvoked: boolean("http_invoked").notNull(),
+    facts: jsonb("facts"),
+    preparationBodyCanonical: text("preparation_body_canonical"),
+    statusBodyCanonical: text("status_body_canonical"),
+    factsHash: text("facts_hash"),
+    auditEventId: uuid("audit_event_id").notNull(),
+    observationHash: text("observation_hash").notNull(),
+    producerVersion: integer("producer_version").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .default(paritySql.raw("clock_timestamp()"))
+      .notNull(),
+    creationTransactionId: bigint("creation_transaction_id", {
+      mode: "bigint",
+    }).notNull(),
+  },
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "planning_pilot_relay_observations_audit_event_id_fkey",
+      columns: [t.auditEventId],
+      foreignColumns: [identityAuditEvents.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "planning_pilot_relay_observations_bounds_ck",
+      paritySql.raw(
+        "(producer_version > 0 AND observation_hash ~ '^[0-9a-f]{64}$'::text AND (source_effect_id IS NULL AND source_effect_hash IS NULL AND kind = 'local_no_execution'::text OR source_effect_id IS NOT NULL AND source_effect_hash ~ '^[0-9a-f]{64}$'::text) AND (kind = 'transport_unknown'::text AND http_invoked AND source_effect_id IS NOT NULL AND facts IS NULL AND preparation_body_canonical IS NULL AND status_body_canonical IS NULL AND facts_hash IS NULL OR kind = 'local_no_execution'::text AND NOT http_invoked AND facts IS NULL AND preparation_body_canonical IS NULL AND status_body_canonical IS NULL AND facts_hash IS NULL OR kind = 'prepared'::text AND http_invoked AND source_effect_id IS NOT NULL AND jsonb_typeof(facts) = 'object'::text AND preparation_body_canonical IS NOT NULL AND status_body_canonical IS NULL AND facts_hash ~ '^[0-9a-f]{64}$'::text OR kind = 'status'::text AND http_invoked AND source_effect_id IS NOT NULL AND jsonb_typeof(facts) = 'object'::text AND preparation_body_canonical IS NOT NULL AND status_body_canonical IS NOT NULL AND facts_hash ~ '^[0-9a-f]{64}$'::text) AND (facts IS NULL OR octet_length(facts::text) <= 131072) AND (preparation_body_canonical IS NULL OR octet_length(preparation_body_canonical) >= 1 AND octet_length(preparation_body_canonical) <= 32768) AND (status_body_canonical IS NULL OR octet_length(status_body_canonical) >= 1 AND octet_length(status_body_canonical) <= 131072)) IS TRUE",
+      ),
+    ),
+    parityForeignKey({
+      name: "planning_pilot_relay_observations_effect_fk",
+      columns: [t.sourceEffectId, t.workspaceId, t.operationId],
+      foreignColumns: [
+        planningPilotRelayEffects.id,
+        planningPilotRelayEffects.workspaceId,
+        planningPilotRelayEffects.operationId,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("planning_pilot_relay_observations_identity_uq").on(
+      t.id,
+      t.workspaceId,
+      t.operationId,
+    ),
+    parityForeignKey({
+      name: "planning_pilot_relay_observations_operation_fk",
+      columns: [t.operationId, t.workspaceId],
+      foreignColumns: [
+        planningPilotRelayOperations.id,
+        planningPilotRelayOperations.workspaceId,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityPrimaryKey({
+      name: "planning_pilot_relay_observations_pk",
+      columns: [t.id, t.workspaceId],
+    }),
+    parityUnique("planning_pilot_relay_observations_version_uq").on(
+      t.workspaceId,
+      t.operationId,
+      t.producerVersion,
+    ),
+    parityUniqueIndex("planning_pilot_relay_observations_one_local_effect_uq")
+      .using(
+        "btree",
+        paritySql.raw("source_effect_id"),
+        paritySql.raw("workspace_id"),
+      )
+      .where(
+        paritySql.raw(
+          "kind = 'local_no_execution'::text AND source_effect_id IS NOT NULL",
+        ),
+      ),
+    parityUniqueIndex("planning_pilot_relay_observations_one_local_original_uq")
+      .using(
+        "btree",
+        paritySql.raw("operation_id"),
+        paritySql.raw("workspace_id"),
+      )
+      .where(
+        paritySql.raw(
+          "kind = 'local_no_execution'::text AND source_effect_id IS NULL",
+        ),
+      ),
+    parityUniqueIndex("planning_pilot_relay_observations_one_response_uq")
+      .using(
+        "btree",
+        paritySql.raw("source_effect_id"),
+        paritySql.raw("workspace_id"),
+      )
+      .where(
+        paritySql.raw("kind = ANY (ARRAY['prepared'::text, 'status'::text])"),
+      ),
+    parityUniqueIndex("planning_pilot_relay_observations_one_unknown_uq")
+      .using(
+        "btree",
+        paritySql.raw("source_effect_id"),
+        paritySql.raw("workspace_id"),
+      )
+      .where(paritySql.raw("kind = 'transport_unknown'::text")),
+    parityIndex("planning_pilot_relay_observations_operation_idx").using(
+      "btree",
+      paritySql.raw("operation_id"),
+      paritySql.raw("workspace_id"),
+      paritySql.raw("created_at"),
+      paritySql.raw("id"),
+    ),
   ],
 );

@@ -46,6 +46,14 @@ import {
   type PlanningHttpCommand,
   type PlanningHttpPorts,
 } from "../presentation/http";
+import { preparePilotRelayAdmission } from "./pilot-relay-admission";
+import { createPilotRelayBudget } from "./pilot-relay-budget";
+import { pilotRelayAdmissionEnabled } from "./pilot-relay-configuration";
+import {
+  assertPilotRelayRequestVisibleInTransaction,
+  filterPilotRelayMessagesForViewerInTransaction,
+} from "./pilot-relay-lineage";
+import { withPilotRelayTransaction } from "./pilot-relay-transaction";
 import { createPlanningSqlConnection } from "./planning-sql-connection";
 import {
   PlanningPostgresRepository,
@@ -72,7 +80,7 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
       const workspaceId = requireUuid(
         new URL(request.url).searchParams.get("workspaceId"),
         "workspaceId",
-      );
+      ).toLowerCase();
       const required = capability === "planning.approve" ? "owner" : "member";
       const workspace = await requireWorkspace(actor, workspaceId, required);
       const capabilities = new Set<PlanningCapability>([
@@ -97,6 +105,12 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
       );
       const path = command.segments.join("/");
       const body = command.body ?? {};
+      const pilotSend =
+        command.method === "POST" &&
+        path.startsWith("threads/") &&
+        path.endsWith("/messages") &&
+        body.intent === "general" &&
+        (body.datasetQuery !== undefined || pilotRelayAdmissionEnabled());
       const mutationRole =
         path.endsWith("/approve") ||
         path === "audiences" ||
@@ -1240,15 +1254,27 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             afterSequence: after,
             limit: 50,
           });
-          return { data: page };
+          const items = await filterPilotRelayMessagesForViewerInTransaction(
+            tx,
+            actor,
+            workspaceId,
+            page.items,
+          );
+          return { data: { ...page, items } };
         }
         if (
           path.startsWith("threads/") &&
           path.endsWith("/messages") &&
           command.method === "POST"
         ) {
-          assertFields(body, ["text", "intent", "mediaIds", "brandRef"]);
-          const threadId = requireUuid(command.segments[1], "threadId");
+          assertFields(body, [
+            "text",
+            "intent",
+            "mediaIds",
+            "brandRef",
+            "datasetQuery",
+          ]);
+          const rawThreadId = requireUuid(command.segments[1], "threadId");
           const text = optionalText(body.text, 16000);
           if (!text)
             throw new PlanningError(
@@ -1273,10 +1299,36 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               "Message intent is invalid.",
               422,
             );
+          let datasetQuery: string | null = null;
+          if (body.datasetQuery !== undefined) {
+            if (!pilotSend)
+              throw new PlanningError(
+                "INVALID_INPUT",
+                "Dataset selection requires Guido Pilot general chat.",
+                422,
+              );
+            datasetQuery = requiredText(
+              body.datasetQuery,
+              2000,
+              "datasetQuery",
+            );
+            if (
+              datasetQuery.length > 2000 ||
+              datasetQuery.includes("\0") ||
+              !datasetQuery.isWellFormed()
+            )
+              throw new PlanningError(
+                "INVALID_INPUT",
+                "Dataset query is invalid.",
+                422,
+              );
+          }
           const brandReference =
             body.brandRef === undefined
               ? undefined
               : parseCurrentBrandKitReference(body.brandRef);
+          const threadId = pilotSend ? rawThreadId.toLowerCase() : rawThreadId;
+          const key = requireKey(command.idempotencyKey);
           const result = await repo.appendMessage({
             workspaceId,
             actorId: actor.userId,
@@ -1288,18 +1340,32 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               | "image"
               | "video"
               | "script",
-            idempotencyKey: requireKey(command.idempotencyKey),
+            idempotencyKey: key,
             executionAvailable: false,
-            brandReference,
-            captureBrandSnapshot: brandReference
-              ? () =>
-                  capturePlanningCampaignBrandSnapshot(
-                    tx,
-                    { workspaceId, actorId: actor.userId },
-                    brandReference,
-                    context,
-                  )
+            pilot: pilotSend
+              ? {
+                  datasetQuery,
+                  prepare: (source) =>
+                    preparePilotRelayAdmission(tx, context, {
+                      kind: "send",
+                      key,
+                      threadId,
+                      text,
+                      ...source,
+                    }),
+                }
               : undefined,
+            brandReference,
+            captureBrandSnapshot:
+              !pilotSend && brandReference
+                ? () =>
+                    capturePlanningCampaignBrandSnapshot(
+                      tx,
+                      { workspaceId, actorId: actor.userId },
+                      brandReference,
+                      context,
+                    )
+                : undefined,
           });
           const messageId = String(result.message.id);
           if (result.changed)
@@ -1346,6 +1412,12 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
           const request = await repo.getRequestStatus(workspaceId, requestId);
           if (!request)
             throw new PlanningError("NOT_FOUND", "Request not found.", 404);
+          await assertPilotRelayRequestVisibleInTransaction(
+            tx,
+            actor,
+            workspaceId,
+            requestId,
+          );
           return { data: request };
         }
         if (path.startsWith("requests/") && command.method === "POST") {
@@ -1358,8 +1430,18 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               requestId,
               actorId: actor.userId,
               idempotencyKey: requireKey(command.idempotencyKey),
+              recordPilotCancellation: (operationId) =>
+                recordAudit(
+                  tx,
+                  context.workspaceId,
+                  actor.userId,
+                  "request.cancellation_requested",
+                  "request",
+                  requestId,
+                  { operation_id: operationId },
+                ),
             });
-            if (result.changed)
+            if (result.changed && result.request.state === "cancelled")
               await recordAudit(
                 tx,
                 context.workspaceId,
@@ -1369,14 +1451,24 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
                 requestId,
                 { state: "cancelled" },
               );
-            return { data: result.request };
+            return {
+              data: result.request,
+              status: result.request.cancellationPending === true ? 202 : 200,
+            };
           }
           if (action === "retry") {
+            const key = requireKey(command.idempotencyKey);
             const result = await repo.retryRequest({
               workspaceId,
-              requestId,
+              requestId: requestId.toLowerCase(),
               actorId: actor.userId,
-              idempotencyKey: requireKey(command.idempotencyKey),
+              idempotencyKey: key,
+              preparePilotExecution: (original) =>
+                preparePilotRelayAdmission(tx, context, {
+                  ...original,
+                  kind: "retry",
+                  key,
+                }),
               authorization: "unavailable",
               executionAvailable: false,
             });
@@ -1503,6 +1595,7 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
         throw new PlanningError("NOT_FOUND", "Planning route not found.", 404);
       };
       if (
+        !pilotSend &&
         command.method === "POST" &&
         ((path.startsWith("threads/") && path.endsWith("/messages")) ||
           (path.startsWith("campaigns/") && path.endsWith("/review"))) &&
@@ -1520,6 +1613,29 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
           );
           return runMutation(tx, context);
         });
+      }
+      const pilotCommand =
+        pilotSend ||
+        (command.method === "POST" &&
+          path.startsWith("requests/") &&
+          path.endsWith("/retry"));
+      if (pilotCommand) {
+        const budget = createPilotRelayBudget(Date.now() + 10_000);
+        try {
+          return await withPilotRelayTransaction(getDb(), budget, async (tx) =>
+            runMutation(
+              tx,
+              await requireWorkspaceInTransaction(
+                tx,
+                actor,
+                workspaceId,
+                mutationRole,
+              ),
+            ),
+          );
+        } finally {
+          budget.dispose();
+        }
       }
       return withWorkspaceMutation(
         actor,

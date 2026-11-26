@@ -50,3 +50,6 @@ export const eligibleSql = `
  AND EXISTS (SELECT 1 FROM dataset_evidence e JOIN dataset_recordings s ON s.id=e.recording_id AND s.workspace_id=e.workspace_id WHERE e.post_id=p.id AND e.workspace_id=p.workspace_id AND s.deleted_at IS NULL)
  AND NOT EXISTS (SELECT 1 FROM dataset_evidence e JOIN dataset_recordings s ON s.id=e.recording_id AND s.workspace_id=e.workspace_id WHERE e.post_id=p.id AND e.workspace_id=p.workspace_id AND (s.deleted_at IS NOT NULL OR s.upload_state<>'ready' OR s.permissions->>'internalReview' IS DISTINCT FROM 'allowed' OR s.permissions->>'downstreamUse' IS DISTINCT FROM 'allowed'))
  AND NOT EXISTS (SELECT 1 FROM dataset_duplicates d WHERE d.workspace_id=p.workspace_id AND (d.left_id=p.id OR d.right_id=p.id) AND d.state='open')`;
+
+export const eligibleKeywordDocumentSql =
+  "to_tsvector('simple',coalesce(e.observed->>'author','')||' '||coalesce(e.observed->>'handle','')||' '||coalesce(e.observed->>'body','')||' '||e.patterns::text)";
