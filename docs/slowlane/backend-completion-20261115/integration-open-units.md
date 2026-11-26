@@ -41,6 +41,15 @@ reading the summary leaves the ledger unchanged.
 
 These are included integration work, not new deferrals. Actual bounded consumer/native/browser proof must close each unit before overall acceptance.
 
+The saved Guido executor was rehearsed against the registered 28-migration
+chain in an owned namespace with its six candidate SQL files and the controlled
+prepared gateway. Eight cases passed, covering original completion, durable
+facts, lost acknowledgements, bounded retry and current-owner recovery. The
+first transfer run exposed an outdated fixture expectation for a removed
+member. The rerun expects the actual Identity `NOT_FOUND` result and retains
+the subsequent successor-owner and provider-count assertions. Default worker
+composition, mounted Guido context and a configured gateway remain open.
+
 ### Creative integration verification on 26 November
 
 On PostgreSQL 17.12, the guarded CLI passed a fresh application and repeat,
@@ -78,6 +87,14 @@ and settlement code directly. The default cleanup worker rejected a captured
 job at its failed-output-only state check. Explicit retention-aware deletion
 admission and the captured-job cleanup worker path remain open, along with
 broader Creative family and legacy runtime acceptance.
+
+The isolated last-slot run exercised the mounted quote and approval handlers
+through all 50 static and 10 video holds. Each final pair produced one queued
+job and one `RATE_LIMITED` response. Each winner replayed its original job
+and both meters matched their exact limits. The test logged zero additional
+provider, storage or decoder calls during approval. An earlier run timed out
+and a subsequent run saw an unexpected pre-limit conflict. The conflict did
+not recur in the instrumented run and its cause remains unconfirmed.
 
 ## Local Advertising campaign capacity
 
