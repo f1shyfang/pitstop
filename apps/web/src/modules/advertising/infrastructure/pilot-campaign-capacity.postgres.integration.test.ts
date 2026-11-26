@@ -243,6 +243,39 @@ describe.skipIf(!databaseUrl)(
       expect(globalThis.fetch).not.toHaveBeenCalled();
     }, 60_000);
 
+    it("preserves capacity timestamps ahead of the database clock on draft and archive", async () => {
+      const future = "2099-01-01T00:00:00.123456Z";
+      await h.client`
+        UPDATE billing_pilot_usage
+        SET updated_at=${future}::timestamptz,version=version+1
+        WHERE workspace_id=${workspaceId} AND meter='advertising.campaigns'
+      `;
+      async function projection() {
+        const [row] = await h.client`
+          SELECT used::text,held::text,updated_at=${future}::timestamptz AS timestamp_preserved
+          FROM billing_pilot_usage
+          WHERE workspace_id=${workspaceId} AND meter='advertising.campaigns'
+        `;
+        return row;
+      }
+
+      const draft = await create("Clock rollback draft");
+      expect(draft.response.status).toBe(200);
+      expect(await projection()).toEqual({
+        used: "1",
+        held: "0",
+        timestamp_preserved: true,
+      });
+      const { id, revision, intentGeneration } = draft.result.data;
+      const archived = await archive(id, revision, intentGeneration);
+      expect(archived.response.status).toBe(200);
+      expect(await projection()).toEqual({
+        used: "0",
+        held: "0",
+        timestamp_preserved: true,
+      });
+    }, 60_000);
+
     it("admits exactly the tenth of two concurrent original local identities and never charges a replay or an extra submit slot", async () => {
       const originals = [];
       for (let i = 0; i < 9; i++) {

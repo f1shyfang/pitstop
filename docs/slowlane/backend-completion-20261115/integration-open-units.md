@@ -139,6 +139,12 @@ transfer. New schema application and rerun passed. An upgrade from 27 to 28
 preserved an existing draft and all preceding migration ledger rows. The full
 235-table schema and all 28 registered prefixes passed representable parity.
 
+The PostgreSQL clock regression reproduced a draft failure when the prior
+usage timestamp was ahead of the database clock. Holding, capturing and
+releasing Advertising capacity now preserve the stored timestamp in that
+case. The native scenario creates a draft and archives it, returning to
+zero used and zero held.
+
 The isolated Clerk browser created a local draft in Paid Advertising settings
 and archived it. The mounted Pilot API reported 10, then 9, then 10 remaining,
 and the campaign remained archived after reload. Provider configuration was

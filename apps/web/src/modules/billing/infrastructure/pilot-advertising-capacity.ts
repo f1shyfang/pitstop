@@ -394,7 +394,7 @@ async function prepareOriginal(
     live(scope);
     const heldRows = rowsFromExecution(
       await scope.tx.execute(
-        sql`UPDATE billing_pilot_usage SET held=held+1,known_held_lower_bound=known_held_lower_bound+1,version=version+1,updated_at=clock_timestamp() WHERE workspace_id=${scope.workspaceId}::uuid AND grant_id=${usage.id}::uuid AND meter='advertising.campaigns' AND version=${usage.version}::bigint AND totals_state='verified' AND used+held<10 RETURNING version`,
+        sql`UPDATE billing_pilot_usage SET held=held+1,known_held_lower_bound=known_held_lower_bound+1,version=version+1,updated_at=GREATEST(updated_at,clock_timestamp()) WHERE workspace_id=${scope.workspaceId}::uuid AND grant_id=${usage.id}::uuid AND meter='advertising.campaigns' AND version=${usage.version}::bigint AND totals_state='verified' AND used+held<10 RETURNING version`,
       ),
     );
     live(scope);
@@ -532,7 +532,7 @@ async function settleOriginal(scope: Scope, p: Preparation, auditId: string) {
   }
   const changed = rowsFromExecution(
     await scope.tx.execute(
-      sql`UPDATE billing_pilot_usage SET used=used+${create ? 1 : -1},held=held-${create ? 1 : 0},known_used_lower_bound=known_used_lower_bound+${create ? 1 : -1},known_held_lower_bound=known_held_lower_bound-${create ? 1 : 0},version=version+1,updated_at=clock_timestamp() WHERE workspace_id=${scope.workspaceId}::uuid AND grant_id=${p.grantId}::uuid AND meter='advertising.campaigns' AND totals_state='verified' AND version=${exactInteger(p.usageVersion) + (create ? BigInt(1) : BigInt(0))}::bigint AND used>=${create ? 0 : 1} AND held>=${create ? 1 : 0} RETURNING version`,
+      sql`UPDATE billing_pilot_usage SET used=used+${create ? 1 : -1},held=held-${create ? 1 : 0},known_used_lower_bound=known_used_lower_bound+${create ? 1 : -1},known_held_lower_bound=known_held_lower_bound-${create ? 1 : 0},version=version+1,updated_at=GREATEST(updated_at,clock_timestamp()) WHERE workspace_id=${scope.workspaceId}::uuid AND grant_id=${p.grantId}::uuid AND meter='advertising.campaigns' AND totals_state='verified' AND version=${exactInteger(p.usageVersion) + (create ? BigInt(1) : BigInt(0))}::bigint AND used>=${create ? 0 : 1} AND held>=${create ? 1 : 0} RETURNING version`,
     ),
   );
   live(scope);
