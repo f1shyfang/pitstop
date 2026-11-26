@@ -9,8 +9,8 @@ the original lifetime allowances of 50 `creative.static` and 10
 `creative.video` units. Migration `0034_pilot_creative_actions` installs
 admission, terminal settlement and output visibility together. The default
 runner settles the original action and exact output bytes. Existing paid
-quotes retain their original funding path. The populated scheduling browser
-fixture remains a paid-path test and does not verify free Studio generation.
+quotes retain their original funding path. The controlled Studio browser run
+verified a free video quote and approval with the mounted endpoints.
 
 On17November the user explicitly chose to keep persona training gated until its
 accounting rule is defined. Training produces a reusable model and has separate
@@ -55,9 +55,29 @@ The default-runner case passed against the registered migration chain and
 the integration source. One image and one video settled their original Pilot
 actions and exact storage bytes with zero paid Billing rows. Clerk, provider,
 storage and Sandbox transports were controlled. The fixture namespace was
-removed and the database server stopped. Studio browser verification,
-captured-output deletion, the original dispatch deadline, and broader family
-and legacy runtime acceptance remain open.
+removed and the database server stopped.
+
+An authenticated development Clerk session created its workspace through the
+UI, saved a Studio video draft and received an included one-video quote. Approval
+returned a queued job and moved verified video usage from zero held to one held.
+This run used controlled provider configuration and stopped before the worker.
+An independent populated Studio run passed private preview and workspace isolation.
+
+Two portable cases cover elapsed wall and monotonic time after dispatch
+persistence. The native generated-output suite passed 17 cases, including a real
+dispatch-intent commit whose acknowledgement was delayed past the original
+deadline. The runner made no provider or storage calls and retained the original
+holds for reconciliation.
+
+An isolated Pilot lifecycle proof generated an image and a video, then used the
+actual R2 SDK adapter with controlled transport and the original terminal
+settlement. The image delete acknowledgement released exactly its stored bytes.
+An unacknowledged video delete retained the charged bytes. Both lifetime units
+remained used. The test provisioned maintenance work and exercised the receipt
+and settlement code directly. The default cleanup worker rejected a captured
+job at its failed-output-only state check. Explicit retention-aware deletion
+admission and the captured-job cleanup worker path remain open, along with
+broader Creative family and legacy runtime acceptance.
 
 ## Remaining Intelligence default research and invalidation
 

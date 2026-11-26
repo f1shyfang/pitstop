@@ -1650,14 +1650,22 @@ export function createGenerationRunner(dependencies: {
     dependencies.createLeaseToken ?? (() => crypto.randomUUID());
   return {
     async runBatch(limit = 10) {
+      const wallDeadline = Date.now() + 30_000;
+      const monotonicDeadline = performance.now() + 30_000;
+      const remaining = () =>
+        Math.floor(
+          Math.min(
+            wallDeadline - Date.now(),
+            monotonicDeadline - performance.now(),
+          ),
+        );
       const due = await dependencies.repository.getDueWork(
         Math.max(1, Math.min(20, limit)),
       );
-      const deadline = Date.now() + 30_000;
       let completed = 0;
       let claimedCount = 0;
       for (const work of due) {
-        if (Date.now() >= deadline) break;
+        if (remaining() <= 0) break;
         const token = leaseToken();
         const claimed = await dependencies.repository.claimWork({
           workId: work.id,
@@ -1667,7 +1675,7 @@ export function createGenerationRunner(dependencies: {
         if (!claimed) continue;
         claimedCount += 1;
         try {
-          await processWork(work, token, deadline);
+          await processWork(work, token, remaining);
           await dependencies.repository.finishWork({
             workId: work.id,
             leaseToken: token,
@@ -1691,7 +1699,7 @@ export function createGenerationRunner(dependencies: {
   async function processWork(
     work: GenerationWorkItem,
     token: string,
-    deadlineAt: number,
+    remaining: () => number,
   ) {
     const job = dependencies.repository.getClaimedJob
       ? await dependencies.repository.getClaimedJob({
@@ -2199,7 +2207,7 @@ export function createGenerationRunner(dependencies: {
           string | number | boolean | null
         >,
         clientReference: job.providerClientRef,
-        timeoutMs: remainingProviderBudget(deadlineAt),
+        timeoutMs: remainingProviderBudget(remaining),
       };
       if (firstSubmission && dependencies.terminalSettlement) {
         const preflight = provider.preflight?.(submitInput);
@@ -2233,7 +2241,10 @@ export function createGenerationRunner(dependencies: {
       let snapshot: ProviderJobSnapshot;
       if (firstSubmission) {
         try {
-          snapshot = await provider.submit(submitInput);
+          snapshot = await provider.submit({
+            ...submitInput,
+            timeoutMs: remainingProviderBudget(remaining),
+          });
         } catch (error) {
           await dependencies.repository.markProvider({
             jobId: job.id,
@@ -2246,7 +2257,7 @@ export function createGenerationRunner(dependencies: {
         snapshot = await provider.get(
           job.providerClientRef,
           job.providerExternalId ?? undefined,
-          remainingProviderBudget(deadlineAt),
+          remainingProviderBudget(remaining),
           {
             model: String(request.model ?? ""),
             modelVersion: job.capabilityVersion ?? "",
@@ -2408,7 +2419,7 @@ export function createGenerationRunner(dependencies: {
           outputQuotaKey: job.outputQuotaKey!,
           maxOutputBytes: job.outputQuotaBytes ?? undefined,
           existingIntents: job.materializationIntents,
-          deadlineAt,
+          deadlineAt: Date.now() + remaining(),
           recordIntent: (index, intent) =>
             dependencies.repository.recordMaterializationIntent({
               jobId: job.id,
@@ -2752,12 +2763,12 @@ export function createGenerationRunner(dependencies: {
     );
   }
 
-  function remainingProviderBudget(deadlineAt: number) {
-    const remaining = deadlineAt - Date.now() - 2_000;
-    if (remaining < 1_000)
+  function remainingProviderBudget(remaining: () => number) {
+    const timeoutMs = remaining() - 2_000;
+    if (timeoutMs < 1_000)
       throw new GenerationUnavailableError(
         "Runner invocation is near its time limit.",
       );
-    return remaining;
+    return timeoutMs;
   }
 }

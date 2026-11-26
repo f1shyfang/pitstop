@@ -645,6 +645,7 @@ describe("Brand reference image dispatch", () => {
         brandContentHash: string;
       };
       revalidate?: () => Promise<boolean>;
+      beforeSubmit?: () => void;
       outputUrls?: string[];
       outputCount?: number;
       executionState?: string;
@@ -717,6 +718,7 @@ describe("Brand reference image dispatch", () => {
     }));
     const markProvider = vi.fn(async ({ state }: { state: string }) => {
       events.push(`provider:${state}`);
+      if (state === "submitting") options.beforeSubmit?.();
     });
     const verifyAndStore = vi.fn(async () => {
       events.push("materialize-output");
@@ -876,6 +878,34 @@ describe("Brand reference image dispatch", () => {
       expect.objectContaining({ state: "failed_definitive" }),
     );
   });
+
+  it.each(["wall clock", "monotonic clock"] as const)(
+    "does not submit after a dispatch write exhausts the %s budget",
+    async (clock) => {
+      const start = Date.now();
+      const wall = vi.spyOn(Date, "now").mockReturnValue(start);
+      const monotonic = vi.spyOn(performance, "now").mockReturnValue(0);
+      try {
+        const run = fixture({
+          beforeSubmit() {
+            if (clock === "wall clock") wall.mockReturnValue(start + 30_001);
+            else monotonic.mockReturnValue(30_001);
+          },
+        });
+        expect(await run.runner.runBatch()).toEqual({
+          claimed: 1,
+          completed: 0,
+        });
+        expect(run.submit).not.toHaveBeenCalled();
+        expect(run.markProvider).toHaveBeenLastCalledWith(
+          expect.objectContaining({ state: "reconciling" }),
+        );
+      } finally {
+        wall.mockRestore();
+        monotonic.mockRestore();
+      }
+    },
+  );
 
   it.each([
     { outputUrls: [], outputCount: 0 },

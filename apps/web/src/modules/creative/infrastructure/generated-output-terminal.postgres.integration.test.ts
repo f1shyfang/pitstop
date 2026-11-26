@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { Readable } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import type { S3ClientConfig } from "@aws-sdk/client-s3";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -481,6 +482,7 @@ describe.skipIf(!target)(
         interruptAfterTerminalFailureCommit?: boolean;
         interruptAfterDeleteConfirmationCommit?: boolean;
         interruptBeforeCaptureCommit?: boolean;
+        acknowledgeDispatchIntent?: () => Promise<void>;
       } = {},
     ) {
       const artifactBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -674,7 +676,8 @@ describe.skipIf(!target)(
               },
             }
           : {}),
-        ...(options.interruptAfterDeleteConfirmationCommit
+        ...(options.interruptAfterDeleteConfirmationCommit ||
+        options.acknowledgeDispatchIntent
           ? {
               async recordEvidence(
                 input: Parameters<
@@ -682,7 +685,12 @@ describe.skipIf(!target)(
                 >[0],
               ) {
                 const recorded = await f.repository.recordEvidence!(input);
-                if (input.receiptType === "output_delete_confirmed")
+                if (input.receiptType === "dispatch_intent")
+                  await options.acknowledgeDispatchIntent?.();
+                if (
+                  input.receiptType === "output_delete_confirmed" &&
+                  options.interruptAfterDeleteConfirmationCommit
+                )
                   throw Object.assign(
                     new Error(
                       "controlled crash after delete confirmation commit",
@@ -1358,6 +1366,49 @@ describe.skipIf(!target)(
         confirmed_deletes: 1,
       });
     });
+
+    it("retains the original holds when the committed dispatch intent is acknowledged after the deadline", async () => {
+      const f = await fixture();
+      await f.repository.rescheduleWork({
+        workId: f.work.id,
+        leaseToken: f.leaseToken,
+        delayMs: 0,
+        errorCode: "native_fixture_claim_released",
+      });
+      let startedAt = 0;
+      let acknowledged = false;
+      const controlled = createControlledNativeRunner(f, {
+        async acknowledgeDispatchIntent() {
+          const [receipt] = await f.connection`SELECT count(*)::int AS count
+            FROM creative_generation_receipts WHERE job_id=${f.job.id}
+            AND receipt_type='dispatch_intent'`;
+          expect(receipt.count).toBe(1);
+          await delay(Math.max(1, startedAt + 30_150 - performance.now()));
+          acknowledged = true;
+        },
+      });
+      startedAt = performance.now();
+      expect(await controlled.runner.runBatch(1)).toEqual({
+        claimed: 1,
+        completed: 0,
+      });
+      expect(acknowledged).toBe(true);
+      expect(controlled.providerRequests).toEqual([]);
+      expect(controlled.storageRequests).toEqual([]);
+      const [state] = await f.connection`SELECT j.execution_state,
+        o.state AS credit_state,a.state AS capacity_state,u.used::text,u.held::text
+        FROM creative_jobs j JOIN billing_operations o ON o.id::text=j.reservation_id
+        JOIN billing_pilot_generated_output_allocations a ON a.job_id=j.id
+        JOIN billing_pilot_usage u ON u.grant_id=a.grant_id AND u.meter='storage.bytes'
+        WHERE j.id=${f.job.id}`;
+      expect(state).toEqual({
+        execution_state: "reconciling",
+        credit_state: "reserved",
+        capacity_state: "held",
+        used: "0",
+        held: "10485760",
+      });
+    }, 45_000);
 
     it("excludes a queued generation and refunds its original credits when membership is revoked before dispatch", async () => {
       const f = await fixture();
