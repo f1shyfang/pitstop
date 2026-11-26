@@ -14,6 +14,7 @@ import type {
   CampaignFormat,
   CampaignPace,
 } from "../domain/model";
+import type { PlanningCampaignAuditRecorder } from "./audit-actions";
 
 /** Thin adapter target for the shared Identity AppTx. The caller owns BEGIN/COMMIT. */
 export interface PlanningSqlConnection {
@@ -96,7 +97,10 @@ function isActiveAngleNameConflict(error: unknown): boolean {
 }
 
 export class PlanningPostgresRepository {
-  constructor(private readonly connection: PlanningSqlConnection) {}
+  constructor(
+    private readonly connection: PlanningSqlConnection,
+    private readonly recordCampaignAudit?: PlanningCampaignAuditRecorder,
+  ) {}
 
   async getObjective(workspaceId: string): Promise<ObjectiveRow | null> {
     const result = await this.connection.query<ObjectiveRow>(
@@ -208,6 +212,7 @@ export class PlanningPostgresRepository {
     );
     const row = inserted.rows[0];
     if (!row) throw new Error("CAMPAIGN_INSERT_FAILED");
+    await this.recordCampaignAudit?.("created", row.id);
     await this.setIdempotencyResult(
       input.workspaceId,
       input.actorId,
@@ -250,6 +255,7 @@ export class PlanningPostgresRepository {
         [input.workspaceId, id, angleId, position],
       );
     }
+    await this.recordCampaignAudit?.("created", id);
     return { id };
   }
 
@@ -1050,6 +1056,7 @@ export class PlanningPostgresRepository {
           "Campaign changed. Reload before continuing.",
           409,
         );
+      await this.recordCampaignAudit?.("archived", result.id);
       await this.setIdempotencyResult(
         input.workspaceId,
         input.actorId,
@@ -1143,6 +1150,7 @@ export class PlanningPostgresRepository {
         "Campaign changed. Reload before continuing.",
         409,
       );
+    await this.recordCampaignAudit?.("revised", result.id);
     await this.setIdempotencyResult(
       input.workspaceId,
       input.actorId,

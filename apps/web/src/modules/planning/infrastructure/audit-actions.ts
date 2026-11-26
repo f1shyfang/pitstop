@@ -1,5 +1,29 @@
 import "server-only";
-import { registerAuditActions } from "@/lib/audit";
+import { appendAudit, registerAuditActions } from "@/lib/audit";
+import type { WorkspaceContext } from "@/lib/auth/workspace";
+import type { AppTx } from "@/lib/db";
+
+export type PlanningCampaignAuditRecorder = (
+  transition: "created" | "archived" | "revised",
+  campaignId: string,
+) => Promise<void>;
+
+export function createPlanningCampaignAuditRecorder(
+  tx: AppTx,
+  context: WorkspaceContext,
+): PlanningCampaignAuditRecorder {
+  ensurePlanningAuditActionsRegistered();
+  return (transition, campaignId) =>
+    appendAudit(tx, {
+      workspaceId: context.workspaceId,
+      actorUserId: context.actor.userId,
+      actorKind: "user",
+      action: `planning.campaign.${transition}`,
+      targetType: "campaign",
+      targetId: campaignId,
+      metadata: {},
+    });
+}
 
 let registered = false;
 

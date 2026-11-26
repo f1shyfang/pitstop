@@ -50,6 +50,24 @@ member. The rerun expects the actual Identity `NOT_FOUND` result and retains
 the subsequent successor-owner and provider-count assertions. Default worker
 composition, mounted Guido context and a configured gateway remain open.
 
+### Planning campaign capacity preparation
+
+Planning records one audit event for each committed create, revise or archive.
+The campaign routes and Performance handoff record that event in the same
+transaction as the campaign and its receipt. A retry returns the saved result
+without writing another audit event.
+
+The Planning opening collector scans actual campaigns within the workspace,
+counts every nonarchived campaign and leaves inconsistent archive records
+unresolved. A controlled PostgreSQL enrollment scanned 205 records across two
+pages. It preserved all 11 occupied slots, excluded 194 archived campaigns from
+occupancy and excluded the other workspace entirely. The default enrollment
+still leaves the Planning collector unbound. Binding it requires the native
+create and archive verification and allocation changes together, plus recovery
+for existing grants. Current workspace members can create campaigns and accept
+Performance recommendations. The current Billing effect verifier requires an
+owner, so the Planning verifier must preserve member authorization.
+
 ### Creative integration verification on 26 November
 
 On PostgreSQL 17.12, the guarded CLI passed a fresh application and repeat,
