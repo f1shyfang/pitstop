@@ -16,7 +16,7 @@ import {
   semanticReviewSchema,
 } from "../domain/schemas";
 
-export const OUTBOUND_PROMPT_VERSION = "outbound-grounded-en-v20";
+export const OUTBOUND_PROMPT_VERSION = "outbound-grounded-en-v21";
 // Retain the review identity when only the generation prompt changes.
 const REVIEW_PROMPT_VERSION = "outbound-grounded-en-v18";
 export const OUTBOUND_SCHEMA_VERSION = "outbound-json-v2-exact-slots";
@@ -115,7 +115,7 @@ const productAuthorshipBoundary =
 const evidenceAttributionBoundary =
   " Preserve the exact actor, ownership, activity and scope of every confirmed fact. An individual's work is not automatically their employer's or team's work. Use the actor stated in the fact's text rather than its broad metadata label: a fact about the recipient's team remains about that team even if stored under subject recipient. Individual, team and company activities must keep their original actors. A job title and employer establish professional context only; they do not establish that the employer or team owns, uses, publishes, maintains, operates or created the recipient's project or product. Mention the supplied company as the recipient's employer without transferring a separate work fact to it. Do not replace an individual publisher or maintainer with their company or team, including in possessive wording. Preserve timing, internal-pilot setting, sample size and other supplied qualifications when stating proof; a customer fact alone does not establish a particular product use, feature, endorsement or result. Preserve the existing allowance for ordinary first-person references to sender-supplied internal pilot or benchmark proof when no other owner is identified; that alone is not an actor change. When reviewing, block material actor, ownership or scope changes rather than accepting them as paraphrases.";
 const generatorProductBoundary =
-  " Never add or imply product capabilities, benefits, workflow, compatibility, integrations, automation, ease, performance, results or outcomes beyond exact wording stated in confirmed facts or the offer. Do not broaden a product description into a feature or benefit claim; the supplied product wording is the complete product evidence.";
+  ' Offering a product does not establish that the sender or their company owns it. Use the product name or a phrase like "the software I offer". Do not say "my software", "our tool" or otherwise use a possessive for the offered product without confirmed ownership. This rule is about the product, so a permitted first-person reference to a sender-supplied pilot remains valid. Never add or imply product capabilities, benefits, workflow, compatibility, integrations, automation, ease, performance, results or outcomes beyond exact wording stated in confirmed facts or the offer. Do not broaden a product description into a feature or benefit claim; the supplied product wording is the complete product evidence.';
 const trailingBoundary =
   " A URL is a label, not retrieved evidence. Do not infer a prior message was sent from preceding draft text.";
 const generationBoundary = `${commonBoundary}${productAuthorshipBoundary}${evidenceAttributionBoundary}${generatorProductBoundary}${trailingBoundary}`;

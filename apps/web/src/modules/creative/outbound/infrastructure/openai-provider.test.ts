@@ -200,13 +200,16 @@ describe("outbound strict provider boundary", () => {
       "check that any employer reference modifies the title unless the source ties that employer to the work",
     );
     expect(dispatched.system).toContain(
+      "a possessive for the offered product without confirmed ownership",
+    );
+    expect(dispatched.system).toContain(
       "Keep the call-to-action outcome intact",
     );
     expect(dispatched.system.endsWith("above.")).toBe(true);
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-grounded-en-v20:87aa77d3e92243471ee284584106225f",
+      "outbound-grounded-en-v21:6682dc312c9d06e6cd4e83cfde66904c",
     );
-    expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v20");
+    expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v21");
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
       "outbound-semantic-en-v9:1efb1c6e9e32a28689b296b59e4e0d38",
     );
@@ -293,7 +296,7 @@ describe("outbound strict provider boundary", () => {
       "Keep non-example calls to action intact",
     );
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toMatch(
-      /^outbound-grounded-en-v20:[a-f0-9]{32}$/,
+      /^outbound-grounded-en-v21:[a-f0-9]{32}$/,
     );
   });
   it.each(["initial", "follow_up_1", "follow_up_2"] as const)(
