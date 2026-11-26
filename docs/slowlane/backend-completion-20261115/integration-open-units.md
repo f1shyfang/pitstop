@@ -128,8 +128,26 @@ their own Dataset membership. A PostgreSQL test exercised the adapter with
 real corpus admission, membership changes, recording permissions, revised
 posts and workspace rebinding.
 
-Public admission, persisted source lineage and authorization on each result
-read, and live gateway configuration remain open.
+Migration `0041_pilot_planning_relay_dataset_lineage` binds direct Dataset
+receipts and the source operations inherited through selected assistant
+messages to each original. The private lineage stays in the hashed admission
+intent. The gateway receives the excerpts needed for the prompt. Native
+guards recheck source access at prepare, execute and answer insertion.
+Thread history, incremental message polling and request polling enforce the
+current viewer's access. A completion still consumes one unit if source
+access is lost before the answer can be attached.
+
+Recovery for protected prompts looks up the original preparation by status
+and seals a recorded preparation by hash. If the gateway has no preparation
+record and cannot supply a permanent seal, the hold remains unresolved.
+Four additional PostgreSQL cases used the mounted Planning handlers, saved
+admission hooks, actual Dataset permissions and a controlled gateway. They
+covered inherited access, revocation before delivery, hash-only sealing and
+an unresolved preparation. The native schema checks passed across all 34
+registered migrations.
+
+Public admission, Brand context, live gateway acceptance and the future
+proposal, attachment and export paths remain open.
 
 ### Planning campaign capacity
 

@@ -46,6 +46,10 @@ import {
   type PlanningHttpCommand,
   type PlanningHttpPorts,
 } from "../presentation/http";
+import {
+  assertPilotRelayRequestVisibleInTransaction,
+  filterPilotRelayMessagesForViewerInTransaction,
+} from "./pilot-relay-lineage";
 import { createPlanningSqlConnection } from "./planning-sql-connection";
 import {
   PlanningPostgresRepository,
@@ -1240,7 +1244,13 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             afterSequence: after,
             limit: 50,
           });
-          return { data: page };
+          const items = await filterPilotRelayMessagesForViewerInTransaction(
+            tx,
+            actor,
+            workspaceId,
+            page.items,
+          );
+          return { data: { ...page, items } };
         }
         if (
           path.startsWith("threads/") &&
@@ -1346,6 +1356,12 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
           const request = await repo.getRequestStatus(workspaceId, requestId);
           if (!request)
             throw new PlanningError("NOT_FOUND", "Request not found.", 404);
+          await assertPilotRelayRequestVisibleInTransaction(
+            tx,
+            actor,
+            workspaceId,
+            requestId,
+          );
           return { data: request };
         }
         if (path.startsWith("requests/") && command.method === "POST") {

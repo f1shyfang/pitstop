@@ -36,6 +36,10 @@ import {
   pilotRelaySessionSecret,
   readPilotRelayConfiguration,
 } from "./pilot-relay-configuration";
+import {
+  isPilotRelayDatasetScopeCurrent,
+  pilotDatasetContextEnabled,
+} from "./pilot-relay-lineage";
 import { withPilotRelayTransaction } from "./pilot-relay-transaction";
 import { assertPilotRelayWritingLanguageCurrent } from "./pilot-relay-writing-language";
 
@@ -91,6 +95,7 @@ const originalRow = z.object({
   request_input_hash: sha,
   original_hash: sha,
   prompt_text: z.string().min(1).max(262144),
+  intent_canonical: z.string(),
   prompt_sha256: sha,
   gateway_configuration_hash: sha,
   configured_model: z.string().min(1).max(120),
@@ -158,6 +163,11 @@ function unchanged(
     pilotRelaySessionSecret()?.keyRef !== claim.sessionKeyRef
   )
     throw new Error("planning_pilot_original_configuration_changed");
+}
+const privateIntentSchema = z.object({ datasetScope: z.unknown().optional() });
+function getDatasetScope(original: Original) {
+  return privateIntentSchema.parse(JSON.parse(original.intent_canonical))
+    .datasetScope;
 }
 /** Only the claimed original executor can save gateway observations. */
 export function createPilotPlanningRelayExecutor(
@@ -318,6 +328,8 @@ export function createPilotPlanningRelayExecutor(
         { workspaceId: o.workspace_id, initiatorUserId: o.actor_user_id },
         "member",
       );
+      if (getDatasetScope(o) !== undefined && !pilotDatasetContextEnabled())
+        throw new Error("planning_pilot_dataset_context_disabled");
       await assertPilotRelayWritingLanguageCurrent(
         tx,
         workspaceId(o.workspace_id),
@@ -363,6 +375,8 @@ export function createPilotPlanningRelayExecutor(
         { workspaceId: o.workspace_id, initiatorUserId: o.actor_user_id },
         "member",
       );
+      if (getDatasetScope(o) !== undefined && !pilotDatasetContextEnabled())
+        throw new Error("planning_pilot_dataset_context_disabled");
       await assertPilotRelayWritingLanguageCurrent(
         tx,
         workspaceId(o.workspace_id),
@@ -532,10 +546,13 @@ export function createPilotPlanningRelayExecutor(
         sql`SELECT id FROM planning_requests WHERE workspace_id=${original.workspace_id}::uuid AND id=${original.request_id}::uuid FOR UPDATE`,
       );
       const [rawParent] = rows(
-        await tx.execute(sql`SELECT id,effect_hash,capability_body_canonical,capability_version,
-        (floor(extract(epoch FROM original_deadline_at)*1000)::bigint)::text AS original_deadline_ms
-        FROM planning_pilot_relay_effects WHERE workspace_id=${original.workspace_id}::uuid AND operation_id=${original.id}::uuid AND kind='prepare'
-          AND effect_hash=planning_pilot_relay_effect_hash(planning_pilot_relay_effects)`),
+        await tx.execute(sql`SELECT p.id,p.effect_hash,p.capability_body_canonical,p.capability_version,
+        (floor(extract(epoch FROM p.original_deadline_at)*1000)::bigint)::text AS original_deadline_ms,
+        (SELECT r.facts->'preparation'->>'preparationHash' FROM planning_pilot_relay_observations r
+          WHERE r.workspace_id=p.workspace_id AND r.operation_id=p.operation_id AND r.kind IN ('prepared','status')
+          ORDER BY r.producer_version DESC LIMIT 1) AS preparation_hash
+        FROM planning_pilot_relay_effects p WHERE p.workspace_id=${original.workspace_id}::uuid AND p.operation_id=${original.id}::uuid AND p.kind='prepare'
+          AND p.effect_hash=planning_pilot_relay_effect_hash(p)`),
       );
       if (!rawParent) return null;
       const settings = readPilotRelayConfiguration(),
@@ -556,6 +573,7 @@ export function createPilotPlanningRelayExecutor(
           effect_hash: sha,
           capability_body_canonical: z.string(),
           capability_version: sha,
+          preparation_hash: sha.nullable(),
           original_deadline_ms: z.string().regex(/^[0-9]+$/u),
         })
         .parse(rawParent);
@@ -607,6 +625,7 @@ export function createPilotPlanningRelayExecutor(
           id: parent.id,
           effect_hash: parent.effect_hash,
         }),
+        preparationHash: parent.preparation_hash,
         originalDeadlineMs,
       });
     });
@@ -786,23 +805,35 @@ export function createPilotPlanningRelayExecutor(
             { workspaceId: o.workspace_id, initiatorUserId: o.actor_user_id },
             "member",
           );
-          const [sequenceRaw] = rows(
-            await tx.execute(sql`UPDATE planning_threads SET next_sequence=next_sequence+1,updated_at=clock_timestamp()
-            WHERE workspace_id=${o.workspace_id}::uuid AND id=${target.thread_id}::uuid RETURNING (next_sequence-1)::text AS sequence`),
-          );
-          const sequence = z
-            .object({ sequence: z.string().regex(/^[1-9][0-9]*$/u) })
-            .parse(sequenceRaw).sequence;
           let currentConfiguration = false;
           try {
             unchanged(capability, claim, claim.budget);
             currentConfiguration = true;
           } catch {}
-          if (currentConfiguration)
+          const scope = getDatasetScope(o);
+          if (
+            currentConfiguration &&
+            (scope === undefined ||
+              (scope !== null &&
+                (await isPilotRelayDatasetScopeCurrent(tx, {
+                  workspaceId: o.workspace_id,
+                  actorId: o.actor_user_id,
+                  scope,
+                  execution: true,
+                }))))
+          ) {
+            const [sequenceRaw] = rows(
+              await tx.execute(sql`UPDATE planning_threads SET next_sequence=next_sequence+1,updated_at=clock_timestamp()
+                WHERE workspace_id=${o.workspace_id}::uuid AND id=${target.thread_id}::uuid RETURNING (next_sequence-1)::text AS sequence`),
+            );
+            const sequence = z
+              .object({ sequence: z.string().regex(/^[1-9][0-9]*$/u) })
+              .parse(sequenceRaw).sequence;
             await tx.execute(sql`INSERT INTO planning_messages(workspace_id,thread_id,sequence,role,text,intent,request_id,created_by,pilot_observation_id)
-            VALUES(${o.workspace_id}::uuid,${target.thread_id}::uuid,${sequence}::bigint,'assistant',${output.text},'general',${o.request_id}::uuid,
-              ${o.actor_user_id}::uuid,${observation.id}::uuid)`);
-          attached = currentConfiguration;
+              VALUES(${o.workspace_id}::uuid,${target.thread_id}::uuid,${sequence}::bigint,'assistant',${output.text},'general',${o.request_id}::uuid,
+                ${o.actor_user_id}::uuid,${observation.id}::uuid)`);
+            attached = true;
+          }
         }
         const state = attached ? "succeeded" : "failed",
           code = attached
@@ -877,33 +908,44 @@ export function createPilotPlanningRelayExecutor(
       }
       reader = await claimOriginalRead(input, budget, asCurrentOwner);
       if (!reader) return { kind: "busy" as const };
+      const { claim, profile, originalDeadlineMs, preparationHash } = reader;
+      const o = claim.original;
+      // A source-bearing prompt may contain revoked text. Status can recover
+      // the hash of an existing preparation without sending that text again.
+      const protectedPrompt = getDatasetScope(o) !== undefined;
+      const seal =
+        input.mode === "seal" && (!protectedPrompt || preparationHash !== null);
       effect = await originalReadEffect(
         reader,
-        input.mode === "status" ? "reconcile" : "seal",
+        seal ? "seal" : "reconcile",
         budget,
       );
-      const { claim, profile, originalDeadlineMs } = reader,
-        o = claim.original;
-      const prepareIntent = {
-        protocol: "planning_relay_prepare_request_v1",
-        preparationId: o.preparation_id,
-        original: originalOf(o),
-        promptFormat: profile.promptFormat,
-        prompt: o.prompt_text,
-        promptSha256: o.prompt_sha256,
-        capabilityVersion: profile.capabilityVersion,
-        model: o.configured_model,
-        maximumInputTokens: 8192,
-        maximumOutputTokens: 2048,
-        maximumCompletions: 1,
-        deadlineAt: new Date(originalDeadlineMs).toISOString(),
-      };
+      const original = originalOf(o);
+      const sealBody = !seal
+        ? undefined
+        : protectedPrompt
+          ? { original, preparationHash }
+          : {
+              original,
+              preparationIntent: {
+                protocol: "planning_relay_prepare_request_v1",
+                preparationId: o.preparation_id,
+                original,
+                promptFormat: profile.promptFormat,
+                prompt: o.prompt_text,
+                promptSha256: o.prompt_sha256,
+                capabilityVersion: profile.capabilityVersion,
+                model: o.configured_model,
+                maximumInputTokens: 8192,
+                maximumOutputTokens: 2048,
+                maximumCompletions: 1,
+                deadlineAt: new Date(originalDeadlineMs).toISOString(),
+              },
+            };
       const response = await request(
         claim,
-        `/v1/relay/preparations/${o.preparation_id}${input.mode === "seal" ? "/seal" : ""}`,
-        input.mode === "seal"
-          ? { original: originalOf(o), preparationIntent: prepareIntent }
-          : undefined,
+        `/v1/relay/preparations/${o.preparation_id}${seal ? "/seal" : ""}`,
+        sealBody,
         budget,
         131072,
         () => {

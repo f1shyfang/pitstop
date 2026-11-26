@@ -19,6 +19,11 @@ import {
   type PilotRelayDatasetReceipt,
 } from "./pilot-relay-dataset-context";
 
+import {
+  collectPilotRelayDatasetLineageInTransaction,
+  isPilotRelayDatasetScopeCurrent,
+} from "./pilot-relay-lineage";
+
 const session = vi.hoisted(() => ({ clerkId: "" }));
 vi.mock("@clerk/nextjs/server", () => ({
   auth: async () => ({
@@ -72,7 +77,7 @@ it.skipIf(!url)(
   "collects approved Dataset source receipts and rechecks binding, membership, revision and model permissions",
   async () => {
     if (!url) throw new Error("Explicit owned source database required.");
-    const owned = await openResearchFixture(url, 33);
+    const owned = await openResearchFixture(url, 34);
     const scoped = new URL(url);
     scoped.searchParams.set(
       "options",
@@ -154,6 +159,29 @@ it.skipIf(!url)(
         );
       };
       const { context, receipt } = await collect(ownerClerk);
+      const lineage = await owned.db.transaction((tx) =>
+        collectPilotRelayDatasetLineageInTransaction(tx, owner, {
+          workspaceId,
+          historyMessageIds: [],
+          direct: receipt,
+        }),
+      );
+      expect(lineage).toEqual({
+        membershipVersion: 1,
+        direct: receipt,
+        ancestors: [],
+      });
+      const nativeAllows = (actorId: string, execution: boolean) =>
+        owned.db.transaction((tx) =>
+          isPilotRelayDatasetScopeCurrent(tx, {
+            workspaceId,
+            actorId,
+            scope: lineage,
+            execution,
+          }),
+        );
+      await expect(nativeAllows(ownerId, true)).resolves.toBe(true);
+      await expect(nativeAllows(viewerId, false)).resolves.toBe(false);
       expect(context).toHaveLength(1);
       expect(context[0]).toMatchObject({ kind: "library", text: body });
       expect(receipt).toMatchObject({
@@ -199,6 +227,7 @@ it.skipIf(!url)(
         membership,
       );
       await expect(verify(viewerClerk, receipt)).resolves.toBe(1);
+      await expect(nativeAllows(viewerId, false)).resolves.toBe(true);
       await updateMembership(
         datasets,
         ownerClerk,
@@ -224,6 +253,7 @@ it.skipIf(!url)(
         permissions: { ...permissions, externalModel: "denied" },
         reason: "Block use of this source by a model.",
       });
+      await expect(nativeAllows(ownerId, true)).resolves.toBe(false);
       await expect(collect(ownerClerk)).rejects.toMatchObject({
         code: "CONFLICT",
       });
