@@ -209,6 +209,27 @@ it.skipIf(!url)(
         await send("Keep this request available for retry.", originalKey),
       ).toEqual(original);
 
+      const run = () =>
+        runJobs(
+          new Request(`${origin}/api/planning/internal/run`, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${token}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ maxJobs: 1 }),
+          }),
+        );
+      // A scheduled dispatch remains deferred, including if the database
+      // clock has moved back behind the request's saved due time.
+      await fixture.client`UPDATE planning_requests
+        SET next_attempt_at=clock_timestamp()+interval '1 hour'
+        WHERE workspace_id=${workspaceId} AND id=${original.id}`;
+      const early = await run();
+      expect(early.status).toBe(200);
+      expect((await early.json()).data.pilot).toBeUndefined();
+      expect(remote).not.toHaveBeenCalled();
+
       for (let size = 1; size < 99; size++) {
         const queued = await send(`Plan the next step ${size}.`);
         expect(queued.state).toBe("pending");
@@ -235,17 +256,6 @@ it.skipIf(!url)(
       expect((await route(`requests/${original.id}/cancel`, {})).status).toBe(
         202,
       );
-      const run = () =>
-        runJobs(
-          new Request(`${origin}/api/planning/internal/run`, {
-            method: "POST",
-            headers: {
-              authorization: `Bearer ${token}`,
-              "content-type": "application/json",
-            },
-            body: JSON.stringify({ maxJobs: 1 }),
-          }),
-        );
       const runs = await Promise.all([run(), run()]);
       const counts = await Promise.all(
         runs.map(async (response) => {

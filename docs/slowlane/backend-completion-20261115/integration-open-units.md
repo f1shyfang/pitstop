@@ -178,6 +178,13 @@ After a Brand edit, pending work is fenced and answers derived from the old
 revision are withheld from thread history and request polling. Recovery
 uses the original preparation hash or status without resending Brand text.
 
+The worker can apply saved terminal evidence or settle a cancellation
+with proof that preparation never started even when the request's next
+gateway attempt is scheduled in the future. Dispatch and gateway
+reconciliation still follow the saved schedule. The mounted regression
+puts a request an hour ahead, verifies dispatch skips it, then verifies two
+concurrent workers settle its cancellation once with no gateway calls.
+
 Live gateway acceptance and the future proposal, attachment and export paths
 remain open. The chat composer does not expose the Dataset query field yet.
 

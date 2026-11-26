@@ -57,7 +57,9 @@ export async function runPilotRelayBatch(
           END AS action
         ) due
         WHERE q.pilot_protocol='pilot_planning_relay_v1' AND b.state='held'
-          AND q.next_attempt_at<=statement_timestamp() AND due.action IS NOT NULL
+          AND due.action IS NOT NULL
+          -- Only work that can call the gateway observes its retry schedule.
+          AND (due.action IN ('settle','unstarted') OR q.next_attempt_at<=statement_timestamp())
         ORDER BY CASE due.action WHEN 'settle' THEN 0 WHEN 'unstarted' THEN 1
           WHEN 'seal' THEN 2 WHEN 'status' THEN 2 ELSE 3 END,
           q.next_attempt_at,q.created_at,q.id
