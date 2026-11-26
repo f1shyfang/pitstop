@@ -2,6 +2,22 @@
 
 These are source-audit findings, not completed acceptance. They remain in the original112-obligation scope. Instagram V3's registered26 schema and conditional runtime are now integrated, with15 actual-main native passes; the controlled realClerk browser now passes14 driven cases plus one nested assertion, and current26 legacy proof is separately qualified. See [browser bounds](verification/instagram-browser-main26/README.md) and [legacy qualifications](verification/instagram-v3-legacy-main26/README.md). See [the qualified runtime record](verification/instagram-runtime-main/README.md). Inbox remains gated under the explicit user decision; that decision does not defer Instagram.
 
+## Merge scope for PR #119
+
+New Billing integrations are deferred. Public Guido request admission and
+new Meta campaign activation remain unavailable on the default runtime.
+Commercial payments and supplier purchasing remain deferred. The Pilot
+allowances, quota ledger, and settlement and recovery for already admitted
+work stay in scope.
+
+The release candidate includes the registered chain through
+`0037_pilot_planning_campaign_recovery`. The later Guido worker and
+cancellation work will be reviewed with its public admission and Billing
+bindings. The Planning/Brand consumer remains tracked in PR #113. Broader
+Creative cleanup, Intelligence research and invalidation, and live provider
+acceptance remain open in their respective domain issues. PR #119 is a
+partial delivery of the 112-obligation program.
+
 ## Free Pilot Creative action admission and settlement
 
 The integration branch now wires configured image and video generation to
@@ -39,7 +55,7 @@ reading the summary leaves the ledger unchanged.
 
 `advertising/application/server-composition.ts` creates its production composition with `unavailableCredentials`, `planning: unavailablePolicy` and `billing: unavailablePolicy`. New activation therefore lacks its concrete default dependencies. The separately verified original cancellation/configured-pause units do not certify this new-activation path. Existing Meta scope/app-review prerequisites remain real boundaries; no extra grant, OAuth scope, financial funding, provider capability or submission proof may be fabricated to satisfy it.
 
-These are included integration work, not new deferrals. Actual bounded consumer/native/browser proof must close each unit before overall acceptance.
+The missing Guido and Meta launch integrations are deferred from PR #119. Their follow-up still needs native and browser evidence through the default entry points.
 
 The saved Guido executor was rehearsed against the registered 28-migration
 chain in an owned namespace with its six candidate SQL files and the controlled
