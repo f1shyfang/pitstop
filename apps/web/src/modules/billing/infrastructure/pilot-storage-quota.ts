@@ -206,7 +206,7 @@ export function createBillingPilotStorageQuota(
     });
     if (result.totals.state !== "verified") fail("Storage totals unavailable");
     await tx.execute(
-      sql`update billing_pilot_usage set used=${result.totals.used},held=${result.totals.held},known_used_lower_bound=${result.totals.used},known_held_lower_bound=${result.totals.held},version=version+1,updated_at=clock_timestamp() where grant_id=${scope.grant_id} and meter='storage.bytes'`,
+      sql`update billing_pilot_usage set used=${result.totals.used},held=${result.totals.held},known_used_lower_bound=${result.totals.used},known_held_lower_bound=${result.totals.held},version=version+1,updated_at=GREATEST(updated_at,clock_timestamp()) where grant_id=${scope.grant_id} and meter='storage.bytes'`,
     );
   }
   async function effect(
