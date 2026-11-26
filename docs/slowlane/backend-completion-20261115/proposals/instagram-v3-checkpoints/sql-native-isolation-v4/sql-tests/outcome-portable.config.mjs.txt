@@ -1,0 +1,4 @@
+import {statSync,existsSync} from 'node:fs';
+import base,{candidate} from '../vitest.config.mjs';
+const overlay='/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web';
+export default {...base,plugins:[{name:'external-directory-entry-normalization',enforce:'pre',resolveId(source,importer){const resolved=candidate(source,importer);if(!resolved)return;if(statSync(resolved).isDirectory()){for(const extension of ['/index.ts','/index.tsx','/index.js'])if(existsSync(resolved+extension))return resolved+extension;throw new Error('external_directory_entry_missing');}return resolved;}},...base.plugins],test:{...base.test,include:[overlay+'/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts'],passWithNoTests:false}};

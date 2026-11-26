@@ -1,0 +1,17 @@
+{
+  "status": "ACTUAL_FRESH_MODEL_GENERATION_PASS_NOT_NATIVE_PARITY",
+  "tables": 232,
+  "snapshotSha256": "f4e6d5edc51a3855a32f2330dc57f54e80034b15af5f0770c8014d73e3384b55",
+  "sqlSha256": "302f041b161592b6129e59df2d44e2e567d2c74995505d2913c16631771bf05d",
+  "generatedTagNotCanonicalReservation": true,
+  "command": [
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+    "--require",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-model-generator-prototype-02/view/apps/web/scripts/drizzle-bigint-json.cjs",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-model-generator-prototype-02/view/apps/web/node_modules/drizzle-kit/bin.cjs",
+    "generate",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-model-generator-prototype-02/full-model-generation/drizzle.config.ts"
+  ],
+  "typedInputsUnchanged": true
+}

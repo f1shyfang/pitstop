@@ -1,0 +1,628 @@
+import { execFile } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdir, readFile } from "node:fs/promises";
+import { promisify } from "node:util";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { AppDb, AppTx } from "@/lib/db";
+import type { PublishingOwnerContext } from "@/modules/publishing/application/ports";
+
+const bound = vi.hoisted(() => {
+  const s = {
+    db: null as AppDb | null,
+    clerkId: "",
+    sessionId: "genuine-derived-native-session",
+    transport: null as typeof fetch | null,
+  };
+  vi.stubGlobal("fetch", (...args: Parameters<typeof fetch>) => {
+    if (!s.transport)
+      throw new Error("external_http_denied_before_controlled_transport");
+    return s.transport(...args);
+  });
+  return s;
+});
+vi.mock("@/lib/db", async (original) => ({
+  ...(await original<object>()),
+  getDb() {
+    if (!bound.db) throw new Error("owned_db_missing");
+    return bound.db;
+  },
+}));
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: async () => ({ userId: bound.clerkId, sessionId: bound.sessionId }),
+}));
+
+import { requireActor } from "@/lib/auth/actor";
+import { PILOT_POLICY } from "@/modules/billing/domain/pilot-policy";
+import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
+import { createAnnotationService } from "@/modules/creative/application/annotations";
+import {
+  createCreativeService,
+  hashCreativeInput,
+} from "@/modules/creative/application/creative-service";
+import { MAX_VIDEO_BYTES } from "@/modules/creative/application/media-service";
+import { createInstagramCopyHandler } from "@/modules/creative/infrastructure/instagram-copy";
+import { createInstagramCopyApprovalHandlers } from "@/modules/creative/infrastructure/instagram-copy-approval";
+import { createInstagramCopyBudget } from "@/modules/creative/infrastructure/instagram-copy-budget";
+import { createInstagramCopyIdentity } from "@/modules/creative/infrastructure/instagram-copy-identity";
+import {
+  listInstagramPublishingMediaOptionsInTransaction,
+  loadReadyInstagramCopyInTransaction,
+} from "@/modules/creative/infrastructure/instagram-derived-distribution";
+import { createPostgresMediaUploadRepository } from "@/modules/creative/infrastructure/media/postgres-media-repository";
+import { createRequestMediaQuota } from "@/modules/creative/infrastructure/media/request-media-quota";
+import { postgresAnnotationRepository } from "@/modules/creative/infrastructure/postgres-annotation-repository";
+import { createPostgresCreativeRepository } from "@/modules/creative/infrastructure/postgres-creative-repository";
+import { createMediaHandlers } from "@/modules/creative/presentation/media-handlers";
+import {
+  openResearchFixture,
+  type ResearchFixture,
+} from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+import { createControlledInstagramR2 } from "./test-support/controlled-r2";
+import { produceReadyVideo } from "./test-support/produce-generated-parent.mjs";
+
+const root = "/home/micha/dev/fastlane-backend-acceptance-20261115",
+  work =
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3",
+  origin = "https://derived-copy.test.invalid";
+const url = process.env.PILOT_CREATIVE_TEST_DATABASE_URL;
+if (!url) throw new Error("owned_native_url_required");
+function request(
+  wid: string,
+  path: string,
+  body?: unknown,
+  key = randomUUID(),
+) {
+  return new Request(`${origin}/api/workspaces/${wid}/creative/${path}`, {
+    method: body === undefined ? "GET" : "POST",
+    headers: {
+      origin,
+      "sec-fetch-site": "same-origin",
+      "content-type": "application/json",
+      "Idempotency-Key": key,
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}
+describe("actual generated parent to new compatible copy and distinct explicit approval", () => {
+  let h: ResearchFixture;
+  beforeAll(async () => {
+    h = await openResearchFixture(url!);
+    bound.db = h.db;
+    for (const f of [
+      "creative-instagram-v3.sql",
+      "creative-instagram-v3-derived.sql",
+    ])
+      await h.client.unsafe(await readFile(work + "/contracts/" + f, "utf8"));
+    vi.stubEnv("APP_ORIGIN", origin);
+    vi.stubEnv("PUBLISHING_KEYRING_ACTIVE_ID", "derived-native-key");
+    vi.stubEnv(
+      "PUBLISHING_KEYRING_KEYS",
+      JSON.stringify({
+        "derived-native-key": randomBytes(32).toString("base64"),
+      }),
+    );
+  }, 120000);
+  afterAll(async () => {
+    bound.db = null;
+    if (h) await h.close();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+  it("keeps a real produced parent and NEWcopy identities separate, requires current explicit copy approval and inherits genuine disclosures without job/quote relabeling", async () => {
+    const owner = await h.ownerFixture();
+    bound.clerkId = owner.actor.clerkUserId;
+    const actor = await requireActor();
+    expect(actor.userId).toBe(owner.actor.userId);
+    const identity = createInstagramCopyIdentity(
+      h.db,
+      owner.workspaceId,
+      createInstagramCopyBudget(),
+    );
+    const material = await identity.withWorkspaceMutation(
+      request(owner.workspaceId, "creatives", {}),
+      "member",
+      async (principal, tx) => {
+        const creatives = createCreativeService(
+          createPostgresCreativeRepository(),
+        );
+        const creative = await creatives.createCreative(tx, principal, {
+          title: "Genuine generated parent",
+          formatKey: "ai",
+          modeKey: "ai:video",
+          origin: { source: "controlled_actual_generation_prerequisites" },
+        });
+        const variant = await creatives.createVariant(
+          tx,
+          principal,
+          creative.id,
+          { input: {}, language: "en" },
+        );
+        await createAnnotationService(postgresAnnotationRepository).append(
+          tx,
+          principal,
+          variant.id,
+          {
+            expectedVersion: 1,
+            caption: "Approved generated parent #campaign",
+            feedback: null,
+          },
+        );
+        return { creativeId: creative.id, variantId: variant.id };
+      },
+    );
+    // Existing legacy generation-credit prerequisites are controlled setup only;
+    // the parent itself is produced by the actual factory/runner. No ready rows,
+    // captured quota/evidence, grant or copied approval is seeded.
+    const catalog = "derived-parent-" + randomUUID(),
+      action = {
+        feature: "creative_generation",
+        units: "7",
+        inputSchema: {
+          type: "object",
+          properties: {
+            inputHash: { type: "string", minLength: 64, maxLength: 64 },
+            capabilityVersion: { type: "string", minLength: 1, maxLength: 80 },
+            operation: { type: "string", minLength: 1, maxLength: 80 },
+          },
+          required: ["inputHash", "capabilityVersion", "operation"],
+          additionalProperties: false,
+        },
+        outputPolicy: { mode: "fixed", outputCount: 1 },
+      },
+      snapshot = {
+        features: { creative_generation: true },
+        generationActions: { "creative.video": action },
+      };
+    const [account] =
+      await h.client`INSERT INTO billing_accounts(owner_actor_id,state,financial_hold) VALUES(${actor.userId},'active',false) RETURNING id`;
+    await h.client`INSERT INTO billing_workspace_links(account_id,workspace_id,ownership_version,state) VALUES(${account.id},${owner.workspaceId},${actor.userId},'active')`;
+    await h.client`INSERT INTO billing_catalog_versions(version,snapshot,source_hash,approved_by,approved_at,enabled_at) VALUES(${catalog},${JSON.stringify(snapshot)}::jsonb,${hashCreativeInput(snapshot)},'controlled-original-generation',clock_timestamp(),clock_timestamp())`;
+    await h.client`INSERT INTO billing_subscriptions(account_id,provider,status,catalog_version,plan_key,paid_period_start,paid_period_end,cancel_at_end) VALUES(${account.id},'controlled_gen_fixture','active',${catalog},'controlled_gen_fixture',clock_timestamp()-interval '1 minute',clock_timestamp()+interval '1 day',false)`;
+    await h.client`INSERT INTO billing_credit_lots(account_id,origin_kind,origin_key,grant_period,units,available,reserved,captured,expired,revoked) VALUES(${account.id},'controlled_gen_fixture',${catalog},'controlled-original',100,100,0,0,0,0)`;
+    const dir = work + "/evidence/generated-parent-" + randomUUID();
+    await mkdir(dir, { recursive: true });
+    const filepath = dir + "/parent.mp4";
+    await promisify(execFile)("/usr/bin/ffmpeg", [
+      "-nostdin",
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "testsrc2=size=64x64:rate=24",
+      "-t",
+      "3.1",
+      "-c:v",
+      "libx264",
+      "-threads",
+      "1",
+      "-pix_fmt",
+      "yuv420p",
+      filepath,
+    ]);
+    const bytes = await readFile(filepath),
+      manifest = dir + "/actual-parent-storage.json";
+    const parent = await produceReadyVideo({
+      root,
+      database: h.db,
+      actor,
+      workspaceId: owner.workspaceId,
+      creativeId: material.creativeId,
+      variantId: material.variantId,
+      bytes,
+      filepath,
+      objectManifestPath: manifest,
+    });
+    const [before] =
+      await h.client`SELECT * FROM creative_media WHERE workspace_id=${owner.workspaceId} AND id=${parent.object.assetId}`;
+    expect(before.source_job_id).toBe(parent.jobId);
+    expect(before.quota_state).toBe("committed");
+    const backend = createControlledInstagramR2();
+    await backend.loadProducedObject(manifest);
+    bound.transport = backend.transport;
+    const copy = createInstagramCopyHandler({
+      db: h.db,
+      storageFactory: (budget) =>
+        backend.createStorage({
+          deadlineAtMs: Date.now() + budget.remaining(),
+          signal: budget.signal,
+        }),
+    });
+    const copyResponse = await copy(
+      request(owner.workspaceId, `media/${before.id}/instagram-copy`, {
+        expectedVersion: before.version,
+        sourceCreativeVersionId: material.variantId,
+        consent: "prepare_new_instagram_compatible_copy_v1",
+      }),
+    );
+    const copied = await copyResponse.json();
+    expect(copyResponse.status, JSON.stringify(copied)).toBe(200);
+    const media = copied.data.media;
+    expect(media.id).not.toBe(before.id);
+    const [stored] =
+      await h.client`SELECT source_job_id,reservation_id,quota_ledger_family,status FROM creative_media WHERE workspace_id=${owner.workspaceId} AND id=${media.id}`;
+    expect(stored.source_job_id).toBeNull();
+    expect(stored.quota_ledger_family).toBe("pilot");
+    expect(stored.status).toBe("ready");
+    const approvals = createInstagramCopyApprovalHandlers(h.db),
+      previewRequest = () =>
+        request(
+          owner.workspaceId,
+          `media/${media.id}/instagram-copy/approval?creativeVersionId=${material.variantId}`,
+        );
+    const preview = await approvals.GET(previewRequest()),
+      previewData = await preview.json();
+    expect(preview.status, JSON.stringify(previewData)).toBe(200);
+    const p = previewData.data;
+    expect(p.mandatoryDisclosures).toEqual(["synthetic_media"]);
+    const userContext = async <T>(
+      run: (
+        tx: AppTx,
+        context: Extract<PublishingOwnerContext, { kind: "user" }>,
+      ) => Promise<T>,
+    ) =>
+      createInstagramCopyIdentity(
+        h.db,
+        owner.workspaceId,
+        createInstagramCopyBudget(),
+      ).withWorkspaceRead(previewRequest(), async (_principal, tx) => {
+        if (!tx.appTx || !tx.workspaceContext)
+          throw new Error("real_app_tx_required");
+        return run(tx.appTx, {
+          kind: "user",
+          actor: tx.workspaceContext.actor,
+          workspace: tx.workspaceContext,
+        });
+      });
+    expect(
+      await userContext((tx, ctx) =>
+        listInstagramPublishingMediaOptionsInTransaction(tx, ctx, {
+          creativeVersionId: material.variantId,
+        }),
+      ),
+    ).toEqual([]);
+    const key = randomUUID(),
+      body = {
+        creativeVersionId: material.variantId,
+        expectedVariantVersion: p.variantVersion,
+        expectedAnnotationRevisionId: p.annotationRevisionId,
+        expectedAnnotationHeadVersion: p.annotationHeadVersion,
+        expectedSourceVersion: p.sourceVersion,
+        consent: "approve_instagram_derived_copy_v1",
+      };
+    const approved = await approvals.POST(
+        request(
+          owner.workspaceId,
+          `media/${media.id}/instagram-copy/approval`,
+          body,
+          key,
+        ),
+      ),
+      approvedData = await approved.json();
+    expect(approved.status, JSON.stringify(approvedData)).toBe(201);
+    const id = approvedData.data.approvalId;
+    expect(id).not.toBe(parent.quoteId);
+    const ready = await userContext((tx, ctx) =>
+      loadReadyInstagramCopyInTransaction(tx, ctx, {
+        creativeVersionId: material.variantId,
+        assetId: media.id,
+        assetVersion: String(media.version),
+        approvalId: id,
+      }),
+    );
+    expect(ready.distributionProtocol).toBe("creative_instagram_derived_v1");
+    expect(ready.executionApprovalId).toBe(id);
+    expect(ready.provenance.sourceId).toBe(copied.data.preparationId);
+    expect(ready.mandatoryDisclosures).toEqual(["synthetic_media"]);
+    expect(
+      await h.client`SELECT * FROM creative_jobs WHERE workspace_id=${owner.workspaceId}`,
+    ).toHaveLength(1);
+    const originalAfter =
+      await h.client`SELECT * FROM creative_media WHERE workspace_id=${owner.workspaceId} AND id=${before.id}`;
+    expect(originalAfter[0]).toEqual(before);
+    const usageBefore = JSON.stringify(
+        await h.client`SELECT * FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} ORDER BY meter`,
+      ),
+      calls = backend.calls.length;
+    const replay = await approvals.POST(
+      request(
+        owner.workspaceId,
+        `media/${media.id}/instagram-copy/approval`,
+        body,
+        key,
+      ),
+    );
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual(approvedData);
+    expect(backend.calls).toHaveLength(calls);
+    expect(
+      JSON.stringify(
+        await h.client`SELECT * FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} ORDER BY meter`,
+      ),
+    ).toBe(usageBefore);
+    await expect(
+      h.client`UPDATE creative_instagram_copy_approvals SET source_version=${"0".repeat(64)} WHERE id=${id}`,
+    ).rejects.toMatchObject({ code: "23514" });
+    // Real request/session/current-member and old-approval controls; no forged Actor.
+    bound.sessionId = "different-current-real-session";
+    expect(
+      (
+        await approvals.POST(
+          request(
+            owner.workspaceId,
+            `media/${media.id}/instagram-copy/approval`,
+            body,
+            key,
+          ),
+        )
+      ).status,
+    ).toBe(409);
+    bound.sessionId = "genuine-derived-native-session";
+    await expect(
+      userContext((tx, ctx) =>
+        loadReadyInstagramCopyInTransaction(tx, ctx, {
+          creativeVersionId: material.variantId,
+          assetId: media.id,
+          assetVersion: String(media.version),
+          approvalId: parent.quoteId,
+        }),
+      ),
+    ).rejects.toThrow();
+    const outsider = await h.ownerFixture();
+    bound.clerkId = outsider.actor.clerkUserId;
+    expect((await approvals.GET(previewRequest())).status).toBe(404);
+    bound.clerkId = owner.actor.clerkUserId;
+    // Current material hash is independent of session timezone; immutable birth
+    // timestamp changes cannot be used to rewrite permanent approval history.
+    const digestAt = async (zone: string) =>
+      h.client.begin(async (tx) => {
+        await tx`SELECT set_config('TimeZone',${zone},true)`;
+        const [a] =
+          await tx`SELECT creative_instagram_derived_approval_digest(a) AS digest FROM creative_instagram_copy_approvals a WHERE id=${id}`;
+        return a.digest;
+      });
+    expect(await digestAt("UTC")).toBe(await digestAt("Australia/Sydney"));
+    await expect(
+      h.client`UPDATE creative_instagram_copy_approvals SET created_at=created_at+interval '1 microsecond' WHERE id=${id}`,
+    ).rejects.toMatchObject({ code: "23514" });
+    // Editing through the real annotation producer invalidates old permission.
+    await createInstagramCopyIdentity(
+      h.db,
+      owner.workspaceId,
+      createInstagramCopyBudget(),
+    ).withWorkspaceMutation(previewRequest(), "member", (principal, tx) =>
+      createAnnotationService(postgresAnnotationRepository).append(
+        tx,
+        principal,
+        material.variantId,
+        {
+          expectedVersion: p.annotationHeadVersion,
+          caption: "Changed current annotation #campaign",
+          feedback: null,
+        },
+      ),
+    );
+    await expect(
+      userContext((tx, ctx) =>
+        loadReadyInstagramCopyInTransaction(tx, ctx, {
+          creativeVersionId: material.variantId,
+          assetId: media.id,
+          assetVersion: String(media.version),
+          approvalId: id,
+        }),
+      ),
+    ).rejects.toThrow();
+    expect(
+      await userContext((tx, ctx) =>
+        listInstagramPublishingMediaOptionsInTransaction(tx, ctx, {
+          creativeVersionId: material.variantId,
+        }),
+      ),
+    ).toEqual([]);
+    expect(
+      (
+        await approvals.POST(
+          request(
+            owner.workspaceId,
+            `media/${media.id}/instagram-copy/approval`,
+            body,
+            randomUUID(),
+          ),
+        )
+      ).status,
+    ).toBe(409);
+    // A permanent command replay remains its original safe receipt, not authority
+    // for the changed material. Rotation retains replay only with the old key.
+    const retainedKeys = JSON.parse(process.env.PUBLISHING_KEYRING_KEYS!);
+    vi.stubEnv("PUBLISHING_KEYRING_ACTIVE_ID", "rotated-derived-native");
+    vi.stubEnv(
+      "PUBLISHING_KEYRING_KEYS",
+      JSON.stringify({
+        ...retainedKeys,
+        "rotated-derived-native": randomBytes(32).toString("base64"),
+      }),
+    );
+    expect(
+      (
+        await approvals.POST(
+          request(
+            owner.workspaceId,
+            `media/${media.id}/instagram-copy/approval`,
+            body,
+            key,
+          ),
+        )
+      ).status,
+    ).toBe(200);
+    const refreshedPreview = await approvals.GET(previewRequest()),
+      fresh = (await refreshedPreview.json()).data;
+    expect(refreshedPreview.status).toBe(200);
+    expect(fresh.sourceVersion).not.toBe(p.sourceVersion);
+    const freshBody = {
+      ...body,
+      expectedVariantVersion: fresh.variantVersion,
+      expectedAnnotationRevisionId: fresh.annotationRevisionId,
+      expectedAnnotationHeadVersion: fresh.annotationHeadVersion,
+      expectedSourceVersion: fresh.sourceVersion,
+    };
+    const createdAgain = await approvals.POST(
+      request(
+        owner.workspaceId,
+        `media/${media.id}/instagram-copy/approval`,
+        freshBody,
+        randomUUID(),
+      ),
+    );
+    expect(createdAgain.status).toBe(201);
+    expect((await createdAgain.json()).data.approvalId).not.toBe(id);
+    expect(backend.calls).toHaveLength(calls);
+    expect(
+      JSON.stringify(
+        await h.client`SELECT * FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} ORDER BY meter`,
+      ),
+    ).toBe(usageBefore);
+
+    // The original preparation can commit while its client acknowledgment is
+    // delayed. Expiry must prevent the first subsequent storage/encoder action.
+    const delayedDb = new Proxy(h.db, {
+      get(target, property, receiver) {
+        if (property === "transaction")
+          return async (...args: unknown[]) => {
+            const committed = await Reflect.apply(
+              target.transaction,
+              target,
+              args,
+            );
+            await new Promise<void>((resolve) => setTimeout(resolve, 450));
+            return committed;
+          };
+        return Reflect.get(target, property, receiver);
+      },
+    });
+    const lateKey = randomUUID();
+    const late = await createInstagramCopyHandler({
+      db: delayedDb,
+      durationMs: 300,
+      storageFactory: (budget) =>
+        backend.createStorage({
+          deadlineAtMs: Date.now() + budget.remaining(),
+          signal: budget.signal,
+        }),
+    })(
+      request(
+        owner.workspaceId,
+        `media/${before.id}/instagram-copy`,
+        {
+          expectedVersion: before.version,
+          sourceCreativeVersionId: material.variantId,
+          consent: "prepare_new_instagram_compatible_copy_v1",
+        },
+        lateKey,
+      ),
+    );
+    expect(late.status).toBe(503);
+    expect(backend.calls).toHaveLength(calls);
+    const [latePreparation] =
+      await h.client`SELECT state,output_media_id,lease_until<=clock_timestamp() AS expired FROM creative_instagram_copy_preparations WHERE workspace_id=${owner.workspaceId} AND actor_id=${actor.userId} AND request_key=${lateKey}`;
+    expect(latePreparation).toMatchObject({ state: "encoding", expired: true });
+    expect(
+      await h.client`SELECT id FROM creative_media WHERE workspace_id=${owner.workspaceId} AND id=${latePreparation.output_media_id}`,
+    ).toHaveLength(0);
+    expect(
+      JSON.stringify(
+        await h.client`SELECT * FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} ORDER BY meter`,
+      ),
+    ).toBe(usageBefore);
+
+    // Real original upload admissions consume the remaining finite capacity;
+    // no usage/grant/reservation row is fabricated to create this boundary.
+    const uploadIdentity = createInstagramCopyIdentity(
+      h.db,
+      owner.workspaceId,
+      createInstagramCopyBudget(),
+    );
+    const billing = createBillingConsumerRuntime({});
+    const capacityHandlers = createMediaHandlers({
+      identity: uploadIdentity,
+      media: {
+        storage: backend.createStorage(),
+        probe: {
+          async inspect() {
+            throw new Error("unused_unfinalized_capacity_admission");
+          },
+        },
+      },
+      quotaForRequest: (request) =>
+        createRequestMediaQuota({ request, identity: uploadIdentity, billing }),
+      mediaRepository: createPostgresMediaUploadRepository,
+      setRepository: () => {
+        throw new Error("unused");
+      },
+      personaRepository: () => {
+        throw new Error("unused");
+      },
+    });
+    let admissionCount = 0;
+    for (;;) {
+      const [u] =
+        await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='storage.bytes'`;
+      const remaining =
+        BigInt(PILOT_POLICY.meters["storage.bytes"].limit) -
+        BigInt(u.used) -
+        BigInt(u.held);
+      if (remaining === BigInt(0)) break;
+      const admitted = await capacityHandlers.uploads.POST(
+        request(owner.workspaceId, "uploads", {
+          context: "library",
+          declaredBytes: Number(
+            remaining > BigInt(MAX_VIDEO_BYTES)
+              ? BigInt(MAX_VIDEO_BYTES)
+              : remaining,
+          ),
+        }),
+      );
+      expect(admitted.status, JSON.stringify(await admitted.json())).toBe(201);
+      admissionCount++;
+      expect(admissionCount).toBeLessThanOrEqual(
+        Math.ceil(
+          Number(PILOT_POLICY.meters["storage.bytes"].limit) / MAX_VIDEO_BYTES,
+        ),
+      );
+    }
+    expect(admissionCount).toBeGreaterThan(0);
+    const heldState = JSON.stringify(
+      await h.client`SELECT * FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} ORDER BY meter`,
+    );
+    const storageStarts = backend.calls.filter(
+      (c) => c.method === "POST",
+    ).length;
+    const deniedKey = randomUUID();
+    const overCapacity = await copy(
+      request(
+        owner.workspaceId,
+        `media/${before.id}/instagram-copy`,
+        {
+          expectedVersion: before.version,
+          sourceCreativeVersionId: material.variantId,
+          consent: "prepare_new_instagram_compatible_copy_v1",
+        },
+        deniedKey,
+      ),
+    );
+    expect(overCapacity.status).toBe(503);
+    expect(backend.calls.filter((c) => c.method === "POST")).toHaveLength(
+      storageStarts,
+    );
+    expect(
+      JSON.stringify(
+        await h.client`SELECT * FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} ORDER BY meter`,
+      ),
+    ).toBe(heldState);
+    const [deniedPreparation] =
+      await h.client`SELECT output_media_id,state FROM creative_instagram_copy_preparations WHERE workspace_id=${owner.workspaceId} AND actor_id=${actor.userId} AND request_key=${deniedKey}`;
+    expect(deniedPreparation.state).toBe("uploading");
+    expect(
+      await h.client`SELECT id FROM creative_media WHERE workspace_id=${owner.workspaceId} AND id=${deniedPreparation.output_media_id}`,
+    ).toHaveLength(0);
+  });
+});

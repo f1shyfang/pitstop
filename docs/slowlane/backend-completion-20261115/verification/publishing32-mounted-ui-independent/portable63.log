@@ -1,0 +1,72 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > calendar model > uses half-open timezone month bounds through leap, year, and DST boundaries 31ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > calendar model > computes Today in the display zone and keeps the highest placement revision 1ms
+ ✓ src/modules/publishing/client/tiktok-direct-review.test.tsx > TikTok current creator and explicit per-post consent > does not preselect audience/interactions/terms and emits only exact chosen consent 430ms
+ ✓ src/modules/publishing/client/tiktok-direct-review.test.tsx > TikTok current creator and explicit per-post consent > discards late creator data after workspace generation changes 38ms
+ ✓ src/modules/publishing/client/tiktok-direct-review.test.tsx > TikTok current creator and explicit per-post consent > requires fresh creator choices after media changes and blocks unavailable public privacy 34ms
+ ✓ src/modules/publishing/client/placement-editor.test.tsx > saved placement controller and mounted delivery presentation > loads saved context, obtains explicit current creator consent, then submits actual review and confirm command shapes 458ms
+ ✓ src/modules/publishing/client/placement-editor.test.tsx > saved placement controller and mounted delivery presentation > keeps cancellation available when edit dependencies are unavailable and reuses the exact command key after transport failure 79ms
+ ✓ src/modules/publishing/client/schedule-placement.test.tsx > SchedulePlacement > keeps TikTok Inbox visibly disabled with its accounting-rule reason 305ms
+ ✓ src/modules/publishing/client/placement-editor.test.tsx > saved placement controller and mounted delivery presentation > hides old private placement/media synchronously and ignores a late reload across workspace generations 34ms
+ ✓ src/modules/publishing/client/placement-editor.test.tsx > saved placement controller and mounted delivery presentation > renders all returned public-ID pages and clears a pending page after workspace change without a TikTok upload-resume action 67ms
+ ✓ src/modules/publishing/client/placement-editor.test.tsx > saved placement controller and mounted delivery presentation > discards a delayed review acknowledgement after the reviewed time changes 50ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > queries the calendar endpoint, groups by server date, and shows each server time and offset 625ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > loads a second page manually with the same scope and opaque cursor 63ms
+ ✓ src/modules/publishing/client/schedule-placement.test.tsx > SchedulePlacement > requires a fresh explicit acknowledgement of actual server risk and binds it only to review 243ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > does not claim an empty month before all cursor pages are exhausted 88ms
+ ✓ src/modules/publishing/client/schedule-placement.test.tsx > SchedulePlacement > clears duplicate-risk consent when the account or workspace generation changes 161ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > moves Today and the highlight in the display timezone across the UTC month boundary 140ms
+ ✓ src/modules/publishing/client/schedule-placement.test.tsx > SchedulePlacement > invalidates the loaded review when a field changes 123ms
+ ✓ src/modules/publishing/infrastructure/providers/tiktok-publication.test.ts > TikTok direct server-media PULL protocol (controlled transport) > queries actual latest creator facts with original token and no content request 42ms
+ ✓ src/modules/publishing/infrastructure/providers/tiktok-publication.test.ts > TikTok direct server-media PULL protocol (controlled transport) > uses exact approved URL pull, privacy, interactions, labels and commercial choices 4ms
+ ✓ src/modules/publishing/infrastructure/providers/tiktok-publication.test.ts > TikTok direct server-media PULL protocol (controlled transport) > rejects changed consent, unsupported disclosure and arbitrary source URL before HTTP 3ms
+ ✓ src/modules/publishing/infrastructure/providers/tiktok-publication.test.ts > TikTok direct server-media PULL protocol (controlled transport) > records known exact download processing without public or upload claims 4ms
+ ✓ src/modules/publishing/infrastructure/providers/tiktok-publication.test.ts > TikTok direct server-media PULL protocol (controlled transport) > preserves all64bit public IDs from literal JSON without rounding 3ms
+ ✓ src/modules/publishing/infrastructure/providers/tiktok-publication.test.ts > TikTok direct server-media PULL protocol (controlled transport) > keeps nonpublic/mismatched/failed observations distinct from public delivery 6ms
+ ✓ src/modules/publishing/client/schedule-placement.test.tsx > SchedulePlacement > leaves an unscheduled placement after server rejection 118ms
+ ✓ src/modules/publishing/client/schedule-placement.test.tsx > SchedulePlacement > ignores a deferred review after the workspace or selected variant changes 71ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > keeps the newest same-revision placement state across pages 140ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > retries the same failed page and preserves loaded rows 118ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > does not fetch while signed out or when no workspace is selected 25ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > discards delayed success and rejection after workspace generation changes 71ms
+ ✓ src/modules/publishing/client/schedule-placement.test.tsx > SchedulePlacement > ignores a deferred review after the workspace generation changes 79ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > discards a delayed rejection after actor changes 27ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > discards a delayed rejection after workspace changes 42ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > discards a delayed rejection after status changes 35ms
+ ✓ src/modules/publishing/client/schedule-placement.test.tsx > SchedulePlacement > reuses the review request key when the same payload is retried 116ms
+ ✓ src/modules/publishing/application/tiktok-publication-outcome.test.ts > closed TikTok PULL outcome/effect matrix > requires actual public IDs and the complete original receipt 7ms
+ ✓ src/modules/publishing/application/tiktok-publication-outcome.test.ts > closed TikTok PULL outcome/effect matrix > retains every actual anomalous public ID without settling it as one post 2ms
+ ✓ src/modules/publishing/application/tiktok-publication-outcome.test.ts > closed TikTok PULL outcome/effect matrix > does not treat pull initialization or download processing as public 6ms
+ ✓ src/modules/publishing/application/tiktok-publication-outcome.test.ts > closed TikTok PULL outcome/effect matrix > keeps definite nonsubmission separate from uncertain effects and local recovery 1ms
+ ✓ src/modules/publishing/application/tiktok-publication-outcome.test.ts > closed TikTok PULL outcome/effect matrix > recovers only exact known multi-ID attention rather than arbitrary unknown outcomes 2ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > discards a delayed rejection after month changes 43ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > discards a delayed rejection after timezone changes 51ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > aborts and ignores delayed success after actor changes 31ms
+ ✓ src/modules/publishing/client/schedule-placement.test.tsx > SchedulePlacement > rotates review keys after Review expired 199ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > aborts and ignores delayed success after workspace changes 34ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > aborts and ignores delayed success after generation changes 32ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > aborts and ignores delayed success after status changes 30ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > aborts and ignores delayed success after month changes 37ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > aborts and ignores delayed success after timezone changes 32ms
+ ✓ src/modules/publishing/client/schedule-placement.test.tsx > SchedulePlacement > rotates review keys after The reviewed account is stale 134ms
+ ✓ src/modules/publishing/application/tiktok-publication-contract.test.ts > TikTok direct explicit consent and exact read contracts > has no audience, interaction or terms defaults 10ms
+ ✓ src/modules/publishing/application/tiktok-publication-contract.test.ts > TikTok direct explicit consent and exact read contracts > requires actual creator public option, duration and interaction eligibility 6ms
+ ✓ src/modules/publishing/application/tiktok-publication-contract.test.ts > TikTok direct explicit consent and exact read contracts > binds genuine commercial choices and explicit branded-content acknowledgement 1ms
+ ✓ src/modules/publishing/application/tiktok-publication-contract.test.ts > TikTok direct explicit consent and exact read contracts > preserves all lossless public IDs and keeps absent public evidence distinct 2ms
+ ✓ src/modules/publishing/client/schedule-placement.test.tsx > SchedulePlacement > lets an expired review be replaced without changing its intended fields 102ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > hides verified old rows synchronously and fences a pending page on a scope change 113ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > uses request ordinals to ignore obsolete same-scope setup attempts 62ms
+ ✓ src/modules/publishing/client/calendar-client.test.tsx > Publishing calendar client > does not issue duplicate requests while one page is in flight 34ms
+ ✓ src/modules/publishing/client/schedule-placement.test.tsx > SchedulePlacement > keeps the confirmation key for a network retry 120ms
+ ✓ src/modules/publishing/client/tiktok-public-evidence.test.tsx > unmounted TikTok durable public evidence display > shows every supplied lossless ID and the original held accounting without offering content retry 139ms
+ ✓ src/modules/publishing/client/tiktok-public-evidence.test.tsx > unmounted TikTok durable public evidence display > keeps pagination explicit without claiming a partial page is all known evidence 27ms
+ ✓ src/modules/publishing/client/tiktok-public-evidence.test.tsx > unmounted TikTok durable public evidence display > does not round numeric IDs or invent the attention state of an invalid server projection 8ms
+ ✓ src/modules/publishing/client/tiktok-public-evidence.test.tsx > unmounted TikTok durable public evidence display > renders replacement facts directly and does not retain the prior operation's private IDs 9ms
+
+ Test Files  8 passed (8)
+      Tests  63 passed (63)
+   Start at  15:15:16
+   Duration  6.01s (transform 3.14s, setup 0ms, import 6.69s, tests 5.17s, environment 8.73s)
+

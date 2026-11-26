@@ -1,0 +1,11 @@
+[dotenv@17.2.2] injecting env (0) from .env.local,.env -- tip: 🔐 prevent committing .env to code: https://dotenvx.com/precommit
+PASS auth-bootstrap
+PASS workspace-create-rename
+PASS workspace-selection-both-entries
+PASS workspace-producer-baseline
+PASS studio-discovery
+PASS studio-draft-library
+FAIL studio-private-video-preview: expect(received).toBe(expected) // Object.is equality
+
+Expected: 302
+Received: 500

@@ -148,7 +148,7 @@ async function capture(name, targetPage = page, expectedBrand) {
         .first(),
       pronunciationSection = targetPage.locator("section").filter({
         has: targetPage.getByRole("heading", {
-          name: "How Relay says your names",
+          name: "How Guido says your names",
           exact: true,
         }),
       }),
@@ -401,7 +401,7 @@ try {
     await capture("brand-profile-saved-reloaded");
     const pronunciationSection = page.locator("section").filter({
       has: page.getByRole("heading", {
-        name: "How Relay says your names",
+        name: "How Guido says your names",
         exact: true,
       }),
     });
@@ -1063,6 +1063,24 @@ try {
     });
   }
 
+  if (process.env.VERIFY_BRAND_FIELDS === "1") {
+    await test("brand-field-controls", async () => {
+      if (!primaryId || !profilePath)
+        throw Error("Brand primary setup is missing");
+      await page.goto(`${state.url}/brand`);
+      const { verifyBrandFields } = await import("./brand-fields.mjs");
+      await verifyBrandFields({
+        page,
+        expect,
+        api,
+        action,
+        capture,
+        profilePath,
+        runId,
+        out,
+      });
+    });
+  }
   if (state.brand_refresh?.enabled) {
     await test("brand-website-refresh", async () => {
       await page.goto(`${state.url}/brand`);

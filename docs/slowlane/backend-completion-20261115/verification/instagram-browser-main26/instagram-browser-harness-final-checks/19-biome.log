@@ -1,0 +1,557 @@
+.cursor/skills/verify-slowlane/scripts/instagram/connect-through-ui.mjs:43:9 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    41 │       assert.equal(
+    42 │         url.searchParams.get("redirect_uri"),
+  > 43 │         origin.origin + "/api/publishing/connections/instagram/callback",
+       │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    44 │       );
+    45 │       assert.deepEqual(
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     41  41 │         assert.equal(
+     42  42 │           url.searchParams.get("redirect_uri"),
+     43     │ - ········origin.origin·+·"/api/publishing/connections/instagram/callback",
+         43 │ + ········`${origin.origin}/api/publishing/connections/instagram/callback`,
+     44  44 │         );
+     45  45 │         assert.deepEqual(
+  
+
+.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-attestation.mjs:27:15 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    25 │   ])
+    26 │     result[key] = createHash("sha256")
+  > 27 │       .update("verify-slowlane-controlled-fixture-only:" + key)
+       │               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    28 │       .digest("hex");
+    29 │   return result;
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     25  25 │     ])
+     26  26 │       result[key] = createHash("sha256")
+     27     │ - ······.update("verify-slowlane-controlled-fixture-only:"·+·key)
+         27 │ + ······.update(`verify-slowlane-controlled-fixture-only:${key}`)
+     28  28 │         .digest("hex");
+     29  29 │     return result;
+  
+
+.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-network.mjs:51:7 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    49 │     appendFileSync(
+    50 │       entry.eventFile,
+  > 51 │       JSON.stringify({
+       │       ^^^^^^^^^^^^^^^^
+  > 52 │         transport,
+        ...
+  > 56 │         disposition,
+  > 57 │       }) + "\n",
+       │       ^^^^^^^^^
+    58 │       { mode: 0o600 },
+    59 │     );
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     49  49 │       appendFileSync(
+     50  50 │         entry.eventFile,
+     51     │ - ······JSON.stringify({
+         51 │ + ······`${JSON.stringify({
+     52  52 │           transport,
+     53  53 │           hostname: host(hostname),
+    ······· │ 
+     55  55 │           method,
+     56  56 │           disposition,
+     57     │ - ······})·+·"\n",
+         57 │ + ······})}\n`,
+     58  58 │         { mode: 0o600 },
+     59  59 │       );
+  
+
+.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs:22:7 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    20 │     code: f.code,
+    21 │     redirect_uri:
+  > 22 │       options.origin + "/api/publishing/connections/instagram/callback",
+       │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    23 │   });
+    24 │   assert.deepEqual(
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     20  20 │       code: f.code,
+     21  21 │       redirect_uri:
+     22     │ - ······options.origin·+·"/api/publishing/connections/instagram/callback",
+         22 │ + ······`${options.origin}/api/publishing/connections/instagram/callback`,
+     23  23 │     });
+     24  24 │     assert.deepEqual(
+  
+
+.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs:26:11 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    24 │   assert.deepEqual(
+    25 │     await controlledMetaResponse(
+  > 26 │       url("oauth/access_token?" + q),
+       │           ^^^^^^^^^^^^^^^^^^^^^^^^^
+    27 │       {},
+    28 │       options,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     24  24 │     assert.deepEqual(
+     25  25 │       await controlledMetaResponse(
+     26     │ - ······url("oauth/access_token?"·+·q),
+         26 │ + ······url(`oauth/access_token?${q}`),
+     27  27 │         {},
+     28  28 │         options,
+  
+
+.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs:34:38 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    32 │   q.set("redirect_uri", "https://foreign.example/callback");
+    33 │   assert.throws(
+  > 34 │     () => controlledMetaResponse(url("oauth/access_token?" + q), {}, options),
+       │                                      ^^^^^^^^^^^^^^^^^^^^^^^^^
+    35 │     /code_exchange_binding/,
+    36 │   );
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     32  32 │     q.set("redirect_uri", "https://foreign.example/callback");
+     33  33 │     assert.throws(
+     34     │ - ····()·=>·controlledMetaResponse(url("oauth/access_token?"·+·q),·{},·options),
+         34 │ + ····()·=>·controlledMetaResponse(url(`oauth/access_token?${q}`),·{},·options),
+     35  35 │       /code_exchange_binding/,
+     36  36 │     );
+  
+
+.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs:59:9 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    57 │ test("declares remote quota separately and never supplies a public post fact", async () => {
+    58 │   const quota = await controlledMetaResponse(
+  > 59 │     url(f.professionalId + "/content_publishing_limit"),
+       │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    60 │     init,
+    61 │     options,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     57  57 │   test("declares remote quota separately and never supplies a public post fact", async () => {
+     58  58 │     const quota = await controlledMetaResponse(
+     59     │ - ····url(f.professionalId·+·"/content_publishing_limit"),
+         59 │ + ····url(`${f.professionalId}/content_publishing_limit`),
+     60  60 │       init,
+     61  61 │       options,
+  
+
+.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs:93:5 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    91 │   );
+    92 │   for (const path of [
+  > 93 │     f.professionalId + "/media",
+       │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    94 │     f.professionalId + "/media_publish",
+    95 │   ])
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     91  91 │     );
+     92  92 │     for (const path of [
+     93     │ - ····f.professionalId·+·"/media",
+         93 │ + ····`${f.professionalId}/media`,
+     94  94 │       f.professionalId + "/media_publish",
+     95  95 │     ])
+  
+
+.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs:94:5 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    92 │   for (const path of [
+    93 │     f.professionalId + "/media",
+  > 94 │     f.professionalId + "/media_publish",
+       │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    95 │   ])
+    96 │     assert.throws(
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     92  92 │     for (const path of [
+     93  93 │       f.professionalId + "/media",
+     94     │ - ····f.professionalId·+·"/media_publish",
+         94 │ + ····`${f.professionalId}/media_publish`,
+     95  95 │     ])
+     96  96 │       assert.throws(
+  
+
+.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs:103:34 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    101 │   assert.throws(
+    102 │     () =>
+  > 103 │       controlledMetaResponse(url(f.professionalId + "/media"), init, options),
+        │                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    104 │     /undeclared_path/,
+    105 │   );
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    101 101 │     assert.throws(
+    102 102 │       () =>
+    103     │ - ······controlledMetaResponse(url(f.professionalId·+·"/media"),·init,·options),
+        103 │ + ······controlledMetaResponse(url(`${f.professionalId}/media`),·init,·options),
+    104 104 │       /undeclared_path/,
+    105 105 │     );
+  
+
+.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-browser.mjs:129:40 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    127 │       if (
+    128 │         requestHeaders["if-match"] &&
+  > 129 │         requestHeaders["if-match"] !== '"' + expectedSha + '"'
+        │                                        ^^^^^^^^^^^^^^^^^^^^^^^
+    130 │       )
+    131 │         throw Error("Owned browser validator changed.");
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    127 127 │         if (
+    128 128 │           requestHeaders["if-match"] &&
+    129     │ - ········requestHeaders["if-match"]·!==·'"'·+·expectedSha·+·'"'
+        129 │ + ········requestHeaders["if-match"]·!==·`"${expectedSha}"`
+    130 130 │         )
+    131 131 │           throw Error("Owned browser validator changed.");
+  
+
+.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-browser.mjs:138:15 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    136 │         "content-length": String(bytes.length),
+    137 │         "accept-ranges": "bytes",
+  > 138 │         etag: '"' + expectedSha + '"',
+        │               ^^^^^^^^^^^^^^^^^^^^^^^
+    139 │         "access-control-allow-origin": origin,
+    140 │         "cache-control": "no-store",
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    136 136 │           "content-length": String(bytes.length),
+    137 137 │           "accept-ranges": "bytes",
+    138     │ - ········etag:·'"'·+·expectedSha·+·'"',
+        138 │ + ········etag:·`"${expectedSha}"`,
+    139 139 │           "access-control-allow-origin": origin,
+    140 140 │           "cache-control": "no-store",
+  
+
+.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-state.mjs:57:21 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    55 │ }
+    56 │ export function atomicFixtureJson(file, value) {
+  > 57 │   const temporary = file + "." + randomUUID() + ".tmp";
+       │                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    58 │   try {
+    59 │     writeFileSync(temporary, JSON.stringify(value) + "\n", {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     55  55 │   }
+     56  56 │   export function atomicFixtureJson(file, value) {
+     57     │ - ··const·temporary·=·file·+·"."·+·randomUUID()·+·".tmp";
+         57 │ + ··const·temporary·=·`${file}.${randomUUID()}.tmp`;
+     58  58 │     try {
+     59  59 │       writeFileSync(temporary, JSON.stringify(value) + "\n", {
+  
+
+.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-state.mjs:59:30 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    57 │   const temporary = file + "." + randomUUID() + ".tmp";
+    58 │   try {
+  > 59 │     writeFileSync(temporary, JSON.stringify(value) + "\n", {
+       │                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    60 │       flag: "wx",
+    61 │       mode: 0o600,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     57  57 │     const temporary = file + "." + randomUUID() + ".tmp";
+     58  58 │     try {
+     59     │ - ····writeFileSync(temporary,·JSON.stringify(value)·+·"\n",·{
+         59 │ + ····writeFileSync(temporary,·`${JSON.stringify(value)}\n`,·{
+     60  60 │         flag: "wx",
+     61  61 │         mode: 0o600,
+  
+
+.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-attestation.mjs:2:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × Sort these imports.
+  
+    1 │ /** Controlled verification boundary only, never an application capability. */
+  > 2 │ import { createHash } from "node:crypto";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  > 3 │ import { execFileSync } from "node:child_process";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    4 │ import { readFileSync, realpathSync } from "node:fs";
+    5 │ import path from "node:path";
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+      1   1 │   /** Controlled verification boundary only, never an application capability. */
+      2     │ - import·{·createHash·}·from·"node:crypto";
+      3     │ - import·{·execFileSync·}·from·"node:child_process";
+          2 │ + 
+          3 │ + import·{·execFileSync·}·from·"node:child_process";
+          4 │ + import·{·createHash·}·from·"node:crypto";
+      4   5 │   import { readFileSync, realpathSync } from "node:fs";
+      5   6 │   import path from "node:path";
+  
+
+.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-network.mjs:2:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × Some imports or exports are not organized.
+  
+     1 │ /** Optional isolated verification process only; no business authority is minted. */
+   > 2 │ import http from "node:http";
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   > 3 │ import https from "node:https";
+   > 4 │ import dns from "node:dns";
+        ...
+  > 13 │     .replace(/:\d+$/, "")
+  > 14 │     .replace(/[.]$/, "");
+       │     ^^^^^^^^^^^^^^^^^^^^^
+    15 │ export const isControlledMetaHost = (value) => {
+    16 │   const h = host(value);
+  
+  i Sort these imports.
+  
+    1 │ /** Optional isolated verification process only; no business authority is minted. */
+  > 2 │ import http from "node:http";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  > 3 │ import https from "node:https";
+  > 4 │ import dns from "node:dns";
+  > 5 │ import dnsPromises from "node:dns/promises";
+  > 6 │ import { appendFileSync } from "node:fs";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    7 │ import { syncBuiltinESMExports } from "node:module";
+    8 │ import { attestControlledInstagram } from "./controlled-instagram-attestation.mjs";
+  
+  i This statement must be preceded by a blank line. Add a newline before this statement.
+  
+     8 │ import { attestControlledInstagram } from "./controlled-instagram-attestation.mjs";
+     9 │ import { controlledMetaResponse } from "./controlled-meta.mjs";
+  > 10 │ const host = (value) =>
+       │ ^^^^^^^^^^^^^^^^^^^^^^^
+  > 11 │   String(value ?? "")
+  > 12 │     .toLowerCase()
+  > 13 │     .replace(/:\d+$/, "")
+  > 14 │     .replace(/[.]$/, "");
+       │     ^^^^^^^^^^^^^^^^^^^^^
+    15 │ export const isControlledMetaHost = (value) => {
+    16 │   const h = host(value);
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+      1   1 │   /** Optional isolated verification process only; no business authority is minted. */
+      2     │ - import·http·from·"node:http";
+      3     │ - import·https·from·"node:https";
+      4     │ - import·dns·from·"node:dns";
+      5     │ - import·dnsPromises·from·"node:dns/promises";
+      6     │ - import·{·appendFileSync·}·from·"node:fs";
+          2 │ + 
+          3 │ + import·dns·from·"node:dns";
+          4 │ + import·dnsPromises·from·"node:dns/promises";
+          5 │ + import·{·appendFileSync·}·from·"node:fs";
+          6 │ + import·http·from·"node:http";
+          7 │ + import·https·from·"node:https";
+      7   8 │   import { syncBuiltinESMExports } from "node:module";
+      8   9 │   import { attestControlledInstagram } from "./controlled-instagram-attestation.mjs";
+      9  10 │   import { controlledMetaResponse } from "./controlled-meta.mjs";
+         11 │ + 
+     10  12 │   const host = (value) =>
+     11  13 │     String(value ?? "")
+  
+
+.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-preload.mjs:4:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × This statement must be preceded by a blank line. Add a newline before this statement.
+  
+    2 │ import "./fixture-r2-network-guard.mjs";
+    3 │ import { installControlledInstagramNetwork } from "./controlled-instagram-network.mjs";
+  > 4 │ installControlledInstagramNetwork();
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    5 │ 
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+    2 2 │   import "./fixture-r2-network-guard.mjs";
+    3 3 │   import { installControlledInstagramNetwork } from "./controlled-instagram-network.mjs";
+      4 │ + 
+    4 5 │   installControlledInstagramNetwork();
+    5 6 │   
+  
+
+.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs:1:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × Some imports or exports are not organized.
+  
+  > 1 │ import { test } from "node:test";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  > 2 │ import assert from "node:assert/strict";
+  > 3 │ import {
+  > 4 │   controlledMetaResponse,
+  > 5 │   fixtureMeta as f,
+  > 6 │ } from "./controlled-meta.mjs";
+  > 7 │ const options = { origin: "http://127.0.0.1:54321" };
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    8 │ const init = { headers: { authorization: `Bearer ${f.userToken}` } };
+    9 │ const url = (p) => `https://graph.facebook.com/${f.version}/${p}`;
+  
+  i Sort these imports.
+  
+  > 1 │ import { test } from "node:test";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  > 2 │ import assert from "node:assert/strict";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    3 │ import {
+    4 │   controlledMetaResponse,
+  
+  i This statement must be preceded by a blank line. Add a newline before this statement.
+  
+    5 │   fixtureMeta as f,
+    6 │ } from "./controlled-meta.mjs";
+  > 7 │ const options = { origin: "http://127.0.0.1:54321" };
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    8 │ const init = { headers: { authorization: `Bearer ${f.userToken}` } };
+    9 │ const url = (p) => `https://graph.facebook.com/${f.version}/${p}`;
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+      1     │ - import·{·test·}·from·"node:test";
+      2     │ - import·assert·from·"node:assert/strict";
+          1 │ + import·assert·from·"node:assert/strict";
+          2 │ + import·{·test·}·from·"node:test";
+      3   3 │   import {
+      4   4 │     controlledMetaResponse,
+      5   5 │     fixtureMeta as f,
+      6   6 │   } from "./controlled-meta.mjs";
+          7 │ + 
+      7   8 │   const options = { origin: "http://127.0.0.1:54321" };
+      8   9 │   const init = { headers: { authorization: `Bearer ${f.userToken}` } };
+  
+
+.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-browser.mjs:1:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × Sort these imports.
+  
+  > 1 │ import { fixtureR2Paths, readFixtureObject } from "./fixture-r2-state.mjs";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  > 2 │ import { isAbsolute, sep } from "node:path";
+  > 3 │ import { realpathSync } from "node:fs";
+  > 4 │ import { createHash } from "node:crypto";
+  > 5 │ import { readFile } from "node:fs/promises";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    6 │ 
+    7 │ export const fixtureR2BrowserArgs = [
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+      1     │ - import·{·fixtureR2Paths,·readFixtureObject·}·from·"./fixture-r2-state.mjs";
+      2     │ - import·{·isAbsolute,·sep·}·from·"node:path";
+      3     │ - import·{·realpathSync·}·from·"node:fs";
+      4     │ - import·{·createHash·}·from·"node:crypto";
+      5     │ - import·{·readFile·}·from·"node:fs/promises";
+          1 │ + import·{·createHash·}·from·"node:crypto";
+          2 │ + import·{·realpathSync·}·from·"node:fs";
+          3 │ + import·{·readFile·}·from·"node:fs/promises";
+          4 │ + import·{·isAbsolute,·sep·}·from·"node:path";
+          5 │ + import·{·fixtureR2Paths,·readFixtureObject·}·from·"./fixture-r2-state.mjs";
+      6   6 │   
+      7   7 │   export const fixtureR2BrowserArgs = [
+  
+
+.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-network-guard.mjs:1:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × Sort these imports.
+  
+  > 1 │ import { fixtureR2PresignedPut } from "./fixture-r2-transport.mjs";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  > 2 │ import https from "node:https";
+  > 3 │ import { appendFileSync } from "node:fs";
+  > 4 │ import { syncBuiltinESMExports } from "node:module";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    5 │ 
+    6 │ // If the isolated SDK alias is absent or wrong, fail before contacting R2.
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+     1    │ - import·{·fixtureR2PresignedPut·}·from·"./fixture-r2-transport.mjs";
+        1 │ + import·{·appendFileSync·}·from·"node:fs";
+     2  2 │   import https from "node:https";
+     3    │ - import·{·appendFileSync·}·from·"node:fs";
+     4    │ - import·{·syncBuiltinESMExports·}·from·"node:module";
+        3 │ + import·{·syncBuiltinESMExports·}·from·"node:module";
+        4 │ + import·{·fixtureR2PresignedPut·}·from·"./fixture-r2-transport.mjs";
+     5  5 │   
+     6  6 │   // If the isolated SDK alias is absent or wrong, fail before contacting R2.
+  
+
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 37.
+Checked 19 files in 28ms. No fixes applied.
+Found 9 errors.
+Found 48 infos.
+check ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Some errors were emitted while running checks.
+  
+

@@ -1,0 +1,7 @@
+{
+  "scratch": "/tmp/slowlane-history25-recovery-20261116",
+  "durable": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/history-registered25-sequential",
+  "exitCode": 0,
+  "filesCopied": 76,
+  "qualification": "Unmodified audit uses its required disposable scratch path; completed artifacts copied to persistent cache after each prefix and at exit."
+}

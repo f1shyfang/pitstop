@@ -1,0 +1,24 @@
+{
+  "sourceHead": "6550a1abe0da010a8a310278a3b881ecd13ac376",
+  "checks": {
+    "lint": {
+      "exitCode": 0,
+      "seconds": 1.26
+    },
+    "typecheck": {
+      "exitCode": 0,
+      "seconds": 6.96
+    },
+    "test": {
+      "exitCode": 0,
+      "seconds": 138.51
+    },
+    "build": {
+      "exitCode": 0,
+      "seconds": 15.88
+    }
+  },
+  "sourceCount": 1502,
+  "changedSources": [],
+  "allChecksPassed": true
+}

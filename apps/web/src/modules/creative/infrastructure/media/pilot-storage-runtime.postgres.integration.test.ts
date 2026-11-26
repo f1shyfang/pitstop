@@ -675,6 +675,10 @@ describe.skipIf(!nativeUrl)(
     );
     it("recovers verified capture with fresh Identity and retains unknown-delete bytes after revocation", async () => {
       const scope = await workspace();
+      const storageUpdatedAt = "2099-01-01T00:00:00Z";
+      await client`UPDATE billing_pilot_usage
+        SET updated_at=${storageUpdatedAt}::timestamptz,version=version+1
+        WHERE workspace_id=${scope.id} AND meter='storage.bytes'`;
       const upload = await intent(scope);
       await client`UPDATE creative_media SET status='validating',quota_state='commit_pending',upload_state='quota_commit_pending',byte_size=10,mime='image/png',checksum_sha256=${"a".repeat(64)},storage_version='verified-object',multipart_state='complete' WHERE id=${upload.id}`;
       const runner = createMediaRecoveryRunner({
@@ -714,8 +718,10 @@ describe.skipIf(!nativeUrl)(
       });
       expect(await cleanup.run()).toMatchObject({ cleaned: 2 });
       expect(
-        await client`SELECT held::text,used::text FROM billing_pilot_usage WHERE workspace_id=${scope.id} AND meter='storage.bytes'`,
-      ).toEqual([{ held: "0", used: "10" }]);
+        await client`SELECT held::text,used::text,
+          updated_at=${storageUpdatedAt}::timestamptz AS timestamp_preserved
+          FROM billing_pilot_usage WHERE workspace_id=${scope.id} AND meter='storage.bytes'`,
+      ).toEqual([{ held: "0", used: "10", timestamp_preserved: true }]);
       expect(
         await client`SELECT requested::text,committed::text,held::text,released::text FROM billing_pilot_reservation_lines WHERE reservation_id=${committed.reservationId}`,
       ).toEqual([

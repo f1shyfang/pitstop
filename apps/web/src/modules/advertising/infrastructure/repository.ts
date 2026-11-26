@@ -194,7 +194,7 @@ async function requireDraftCampaign(
     )
     .limit(1);
   if (!campaign) throw notFound();
-  if (campaign.lifecycle !== "draft")
+  if (campaign.lifecycle !== "draft" || campaign.cancellationState !== "none")
     throw conflict("Only an unattached draft campaign can be changed.");
   return campaign;
 }
@@ -330,7 +330,7 @@ export async function getCampaign(
   };
 }
 
-export async function createCampaign(
+export async function resolveCampaignDraftMaterialInTransaction(
   tx: AppTx,
   workspaceId: string,
   input: CampaignDraftInput,
@@ -340,19 +340,30 @@ export async function createCampaign(
     ? (accounts.get(input.accountId) ?? null)
     : null;
   const budget = getBudgetValues(input, account);
+  return {
+    accountId: account?.id ?? null,
+    name: input.name.trim(),
+    objective: input.objective ?? null,
+    ...budget,
+    startsAt: dateOrNull(input.startsAt),
+    endsAt: dateOrNull(input.endsAt),
+    displayTimezone: input.timezone ?? account?.providerTimezone ?? null,
+  };
+}
+
+export async function createCampaign(
+  tx: AppTx,
+  workspaceId: string,
+  input: CampaignDraftInput,
+) {
+  const material = await resolveCampaignDraftMaterialInTransaction(
+    tx,
+    workspaceId,
+    input,
+  );
   const [campaign] = await tx
     .insert(advertisingCampaigns)
-    .values({
-      workspaceId,
-      accountId: account?.id ?? null,
-      name: input.name.trim(),
-      objective: input.objective ?? null,
-      lifecycle: "draft",
-      ...budget,
-      startsAt: dateOrNull(input.startsAt),
-      endsAt: dateOrNull(input.endsAt),
-      displayTimezone: input.timezone ?? account?.providerTimezone ?? null,
-    })
+    .values({ workspaceId, lifecycle: "draft", ...material })
     .returning();
   return campaign;
 }

@@ -1,8 +1,21 @@
+import type { LegacyCredentialPayload } from "../application/credential-payload";
+import {
+  hasYouTubePublicationGrant,
+  hasYouTubeReadGrant,
+} from "../domain/youtube-scopes";
 import "server-only";
 import { z } from "zod";
 import type { ConnectionProtocolPort } from "../application/ports";
+import {
+  captureLegacyCredentialPayload,
+  instagramFacebookLoginCredentialSchema,
+} from "./instagram-credential-codec";
 import type { ProviderName, ProviderTransport } from "./transport";
-import { assertSuccess, responseJson } from "./transport";
+import {
+  assertSuccess,
+  ProviderRequestNotStartedError,
+  responseJson,
+} from "./transport";
 
 export class OAuthExchangeError extends Error {
   constructor(readonly effect: "definite_no_effect" | "ambiguous") {
@@ -104,7 +117,8 @@ async function postForm(
       body: new URLSearchParams(fields),
       timeoutMs: 10_000,
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof ProviderRequestNotStartedError) throw error;
     throw new OAuthExchangeError("ambiguous");
   }
   if (response.status >= 400 && response.status < 500)
@@ -146,7 +160,8 @@ async function exchange(
         url: tokenUrl.toString(),
         timeoutMs: 10_000,
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof ProviderRequestNotStartedError) throw error;
       throw new OAuthExchangeError("ambiguous");
     }
     if (response.status >= 400 && response.status < 500)
@@ -194,7 +209,7 @@ function capabilities(
       };
     case "youtube":
       return {
-        youtube_shorts: has("https://www.googleapis.com/auth/youtube.upload"),
+        youtube_shorts: hasYouTubePublicationGrant(scopes),
       };
     case "linkedin":
       return {
@@ -207,16 +222,66 @@ export function createProviderOAuthProtocol(
   provider: ProviderName,
   transport: ProviderTransport,
 ): ConnectionProtocolPort {
+  const facebookExchanges = new WeakMap<
+    object,
+    Readonly<{
+      appId: string;
+      graphVersion: string;
+      credential: LegacyCredentialPayload;
+    }>
+  >();
   return {
     buildAuthorizationUrl: (input) => authorizeUrl(provider, input),
     exchangeCode: async (input) => {
-      return exchange(transport, provider, input.code, input.redirectUri);
+      const meta =
+        provider === "instagram"
+          ? {
+              appId: requiredEnv("META_APP_ID"),
+              graphVersion: requiredEnv("META_GRAPH_VERSION"),
+            }
+          : null;
+      const credential = await exchange(
+        transport,
+        provider,
+        input.code,
+        input.redirectUri,
+      );
+      if (meta)
+        facebookExchanges.set(
+          credential,
+          Object.freeze({
+            ...meta,
+            credential: captureLegacyCredentialPayload(credential),
+          }),
+        );
+      return credential;
     },
     discoverAccounts: async (credential): Promise<OAuthAccount[]> => {
-      const { accessToken } = credential;
+      const issued =
+        provider === "instagram"
+          ? facebookExchanges.get(credential)
+          : undefined;
+      let accessToken: string;
+      if (provider === "instagram") {
+        if (!issued)
+          throw new Error(
+            "A current original Facebook User exchange is required.",
+          );
+        const supplied = captureLegacyCredentialPayload(credential);
+        if (JSON.stringify(supplied) !== JSON.stringify(issued.credential))
+          throw new Error(
+            "A current original Facebook User exchange is required.",
+          );
+        accessToken = issued.credential.accessToken;
+      } else accessToken = credential.accessToken;
       if (provider === "tiktok") {
         const url = new URL("https://open.tiktokapis.com/v2/user/info/");
-        url.searchParams.set("fields", "open_id,display_name,username");
+        url.searchParams.set(
+          "fields",
+          credential.scopes.includes("user.info.profile")
+            ? "open_id,display_name,username"
+            : "open_id,display_name",
+        );
         const response = await transport.request(provider, {
           url: url.toString(),
           token: accessToken,
@@ -253,6 +318,10 @@ export function createProviderOAuthProtocol(
         ];
       }
       if (provider === "youtube") {
+        if (!hasYouTubeReadGrant(credential.scopes))
+          throw new Error(
+            "YouTube account discovery requires an actual read grant.",
+          );
         const url = new URL("https://www.googleapis.com/youtube/v3/channels");
         url.searchParams.set("part", "id,snippet");
         url.searchParams.set("mine", "true");
@@ -275,7 +344,7 @@ export function createProviderOAuthProtocol(
             ),
           })
           .safeParse(await responseJson(response));
-        if (!parsed.success || parsed.data.items.length === 0)
+        if (!parsed.success)
           throw new Error("Google did not return an authorized channel.");
         return parsed.data.items.map((item) => ({
           providerSubject: item.id,
@@ -291,7 +360,31 @@ export function createProviderOAuthProtocol(
         }));
       }
       if (provider === "instagram") {
-        const version = requiredEnv("META_GRAPH_VERSION");
+        const source = issued;
+        const sameExchange = () =>
+          source &&
+          source.appId === requiredEnv("META_APP_ID") &&
+          source.graphVersion === requiredEnv("META_GRAPH_VERSION");
+        if (!sameExchange() || !source)
+          throw new Error(
+            "A current original Facebook User exchange is required.",
+          );
+        const version = source.graphVersion;
+        const identityUrl = new URL(`https://graph.facebook.com/${version}/me`);
+        identityUrl.searchParams.set("fields", "id");
+        const identityResponse = await transport.request(provider, {
+          url: identityUrl.toString(),
+          token: accessToken,
+          timeoutMs: 10_000,
+        });
+        await assertSuccess(identityResponse);
+        const identity = z
+          .object({ id: z.string().regex(/^[1-9][0-9]{0,63}$/u) })
+          .safeParse(await responseJson(identityResponse));
+        if (!identity.success || !sameExchange())
+          throw new Error(
+            "Original Facebook User identity could not be verified.",
+          );
         const permissionsUrl = new URL(
           `https://graph.facebook.com/${version}/me/permissions`,
         );
@@ -321,7 +414,7 @@ export function createProviderOAuthProtocol(
         );
         url.searchParams.set(
           "fields",
-          "id,name,access_token,instagram_business_account{id,username}",
+          "id,name,access_token,tasks,instagram_business_account{id,username}",
         );
         const response = await transport.request(provider, {
           url: url.toString(),
@@ -333,8 +426,18 @@ export function createProviderOAuthProtocol(
           .object({
             data: z.array(
               z.object({
+                id: z.string().regex(/^[1-9][0-9]{0,63}$/u),
                 name: z.string().min(1).max(200),
                 access_token: z.string().min(1).max(16_384),
+                tasks: z
+                  .array(
+                    z
+                      .string()
+                      .min(1)
+                      .max(64)
+                      .regex(/^[A-Z][A-Z_]*$/u),
+                  )
+                  .max(64),
                 instagram_business_account: z
                   .object({
                     id: z.string().min(1).max(256),
@@ -347,6 +450,10 @@ export function createProviderOAuthProtocol(
           .safeParse(await responseJson(response));
         if (!parsed.success)
           throw new Error("Meta did not return verified Instagram accounts.");
+        if (!sameExchange())
+          throw new Error(
+            "Facebook Login configuration changed during discovery.",
+          );
         return parsed.data.data.flatMap((page) =>
           page.instagram_business_account
             ? [
@@ -359,7 +466,21 @@ export function createProviderOAuthProtocol(
                     accessToken: page.access_token,
                     refreshToken: null,
                     scopes: actualScopes,
-                    expiresAt: credential.expiresAt,
+                    expiresAt: source.credential.expiresAt,
+                    instagramFacebookLogin:
+                      instagramFacebookLoginCredentialSchema.parse({
+                        protocol: "instagram_facebook_login_v1",
+                        appId: source.appId,
+                        graphVersion: source.graphVersion,
+                        userAccessToken: accessToken,
+                        facebookUserId: identity.data.id,
+                        userExpiresAt: source.credential.expiresAt,
+                        pageId: page.id,
+                        pageTasks: page.tasks,
+                        professionalAccountId:
+                          page.instagram_business_account.id,
+                        observedAt: new Date().toISOString(),
+                      }),
                   },
                 },
               ]

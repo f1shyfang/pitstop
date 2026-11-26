@@ -32,5 +32,14 @@
     "parser": {
       "frontmatter": true
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "apps/web/drizzle/meta/*_snapshot.json",
+        "apps/web/drizzle-native-baseline.json"
+      ],
+      "formatter": { "enabled": false }
+    }
+  ]
 }

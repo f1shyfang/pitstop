@@ -538,6 +538,7 @@ export function createDistributionMediaPort(
         endExclusive: request.endExclusive,
         maxBytes: MAX_RANGE_BYTES,
         expectedChecksumSha256: prepared.checksum_sha256,
+        budget: request.budget,
       });
       if (
         result.start !== request.start ||

@@ -42,6 +42,20 @@ import {
   advertisingReviews,
 } from "./schema";
 
+/** Authority is evaluated after locks, using the database wall clock rather
+ * than a caller timestamp captured before an arbitrarily long lock wait. */
+async function databaseNow(tx: AppTx): Promise<Date> {
+  const [row] = await tx
+    .select({ observedAt: sql<string>`observed_at` })
+    .from(
+      sql`(select clock_timestamp()::text as observed_at) as authority_clock`,
+    );
+  const observed = new Date(String(row?.observedAt));
+  if (!Number.isFinite(observed.getTime()))
+    throw conflict("Database clock is unavailable.");
+  return observed;
+}
+
 function safeProviderEvidence(value: string | undefined) {
   if (!value) return null;
   return value
@@ -58,6 +72,9 @@ async function lockOperationParents(
   workspace: string,
   operationId: string,
 ) {
+  await tx.execute(
+    sql`select id from identity_workspaces where id = ${workspace} for update`,
+  );
   const [ref] = await tx
     .select({
       campaignId: advertisingOperations.campaignId,
@@ -104,7 +121,21 @@ async function lockOperationParents(
   await tx.execute(
     sql`select id from advertising_operations where workspace_id = ${workspace} and id = ${operationId} for update`,
   );
-  return ref;
+  const [intent] = await tx
+    .select({
+      intentGeneration: advertisingCampaigns.intentGeneration,
+      cancellationState: advertisingCampaigns.cancellationState,
+    })
+    .from(advertisingCampaigns)
+    .where(
+      and(
+        eq(advertisingCampaigns.workspaceId, workspace),
+        eq(advertisingCampaigns.id, ref.campaignId),
+      ),
+    )
+    .limit(1);
+  if (!intent) throw notFound();
+  return { ...ref, ...intent };
 }
 
 /**
@@ -127,7 +158,6 @@ export async function createAdvertisingReview(
     now?: Date;
   },
 ) {
-  const now = input.now ?? new Date();
   const [discovered] = await tx
     .select({ accountId: advertisingCampaigns.accountId })
     .from(advertisingCampaigns)
@@ -196,6 +226,7 @@ export async function createAdvertisingReview(
     .limit(1);
   if (!campaign || !lockedAccount || !connection) throw notFound();
   if (
+    campaign.cancellationState !== "none" ||
     campaign.lifecycle !== "draft" ||
     campaign.revision !== input.snapshot.campaign.revision ||
     campaign.accountId !== input.snapshot.account.id ||
@@ -403,6 +434,7 @@ export async function createAdvertisingReview(
     throw conflict(
       "Campaign content changed during preflight; review it again.",
     );
+  const now = await databaseNow(tx);
   if (existingReviews.length)
     await tx
       .update(advertisingReviews)
@@ -447,6 +479,7 @@ export async function createAdvertisingReview(
       kind: "create_paused",
       actorId: input.actor.userId,
       campaignRevision: review.campaignRevision,
+      intentGeneration: campaign.intentGeneration,
       canonicalSnapshot: review.snapshot as unknown as Record<string, unknown>,
       snapshotHash: review.snapshotHash,
       dependencyVersions: review.dependencyVersions,
@@ -490,7 +523,6 @@ export async function createAdvertisingActivationReview(
     now?: Date;
   },
 ) {
-  const now = input.now ?? new Date();
   const [campaignRef] = await tx
     .select({ accountId: advertisingCampaigns.accountId })
     .from(advertisingCampaigns)
@@ -554,6 +586,7 @@ export async function createAdvertisingActivationReview(
     .limit(1);
   if (!campaign || !account || !connection) throw notFound();
   if (
+    campaign.cancellationState !== "none" ||
     campaign.lifecycle !== "accepted" ||
     campaign.acceptedOperationId !== input.creationOperationId ||
     account.state !== "connected" ||
@@ -853,6 +886,7 @@ export async function createAdvertisingActivationReview(
     providerFingerprint: input.providerFingerprint,
     providerObservedAt: input.providerObservedAt.toISOString(),
   });
+  const now = await databaseNow(tx);
   const [created] = await tx
     .insert(advertisingReviews)
     .values({
@@ -863,6 +897,7 @@ export async function createAdvertisingActivationReview(
       creationOperationId: input.creationOperationId,
       actorId: input.actor.userId,
       campaignRevision: campaign.revision,
+      intentGeneration: campaign.intentGeneration,
       canonicalSnapshot: canonical,
       snapshotHash: boundHash,
       dependencyVersions: boundDependencies,
@@ -898,7 +933,6 @@ export async function enqueueAdvertisingOperation(
     now?: Date;
   },
 ) {
-  const now = input.now ?? new Date();
   const [reviewRef] = await tx
     .select()
     .from(advertisingReviews)
@@ -1069,6 +1103,14 @@ export async function enqueueAdvertisingOperation(
       );
     return prior;
   }
+  if (
+    campaign.cancellationState !== "none" ||
+    review.intentGeneration !== campaign.intentGeneration
+  )
+    throw conflict(
+      "This campaign execution was locally cancelled or superseded.",
+    );
+  let now = await databaseNow(tx);
   const confirmed = confirmOperation({
     review: reviewState,
     workspaceId: input.workspaceId,
@@ -1185,6 +1227,11 @@ export async function enqueueAdvertisingOperation(
       execution.providerSteps,
     );
   }
+  // Activation may acquire further original-operation locks above. Recheck
+  // expiry at the actual consumption boundary after those waits as well.
+  now = await databaseNow(tx);
+  if (review.expiresAt <= now)
+    throw conflict("Review expired; review the campaign again.");
   await tx
     .update(advertisingReviews)
     .set({ consumedAt: now })
@@ -1204,6 +1251,7 @@ export async function enqueueAdvertisingOperation(
       campaignId: confirmed.campaignId,
       reviewId: confirmed.reviewId,
       kind: confirmed.kind,
+      intentGeneration: campaign.intentGeneration,
       actorId: confirmed.actorId,
       creationOperationId: confirmed.creationOperationId,
       requestKey: confirmed.requestKey,
@@ -1320,6 +1368,11 @@ export async function getAdvertisingOperationStatus(
     .select({
       id: advertisingOperations.id,
       campaignId: advertisingOperations.campaignId,
+      intentGeneration: advertisingOperations.intentGeneration,
+      campaignIntentGeneration: advertisingCampaigns.intentGeneration,
+      cancellationState: advertisingCampaigns.cancellationState,
+      cancelledAt: advertisingCampaigns.cancelledAt,
+      remoteStopRequired: advertisingCampaigns.remoteStopRequired,
       kind: advertisingOperations.kind,
       state: advertisingOperations.state,
       createdAt: advertisingOperations.createdAt,
@@ -1342,7 +1395,11 @@ export async function getAdvertisingOperationStatus(
     )
     .limit(1);
   if (!operation) throw notFound();
-  if (!isOperationKind(operation.kind) || !isOperationState(operation.state))
+  if (
+    !isOperationKind(operation.kind) ||
+    !isOperationState(operation.state) ||
+    !["none", "local_cancelled"].includes(operation.cancellationState)
+  )
     throw progressUnavailable();
 
   const steps = await tx
@@ -1380,6 +1437,14 @@ export async function getAdvertisingOperationStatus(
   return {
     id: operation.id,
     campaignId: operation.campaignId,
+    intentGeneration: operation.intentGeneration,
+    campaignIntentGeneration: operation.campaignIntentGeneration,
+    cancellation: {
+      state: operation.cancellationState,
+      cancelledAt: operation.cancelledAt,
+      remoteStopRequired: operation.remoteStopRequired,
+      remotePauseConfirmed: false,
+    },
     kind: operation.kind,
     state: operation.state,
     createdAt: operation.createdAt,
@@ -1406,6 +1471,9 @@ export async function claimAdvertisingOperation(
     operationId?: string;
   },
 ): Promise<ClaimedOperation | null> {
+  await tx.execute(
+    sql`select id from identity_workspaces where id=${input.workspaceId} for update`,
+  );
   const [row] = await tx
     .select({
       id: advertisingOperations.id,
@@ -1433,6 +1501,11 @@ export async function claimAdvertisingOperation(
       and(
         eq(advertisingOperations.workspaceId, input.workspaceId),
         eq(advertisingOperations.state, "queued"),
+        eq(advertisingCampaigns.cancellationState, "none"),
+        eq(
+          advertisingOperations.intentGeneration,
+          advertisingCampaigns.intentGeneration,
+        ),
         ...(input.operationId
           ? [eq(advertisingOperations.id, input.operationId)]
           : []),
@@ -1484,7 +1557,27 @@ export async function claimAdvertisingOperation(
     )
     .limit(1);
   if (!operation || !review) return null;
-  const now = input.now;
+  const [intent] = await tx
+    .select({
+      generation: advertisingCampaigns.intentGeneration,
+      state: advertisingCampaigns.cancellationState,
+    })
+    .from(advertisingCampaigns)
+    .where(
+      and(
+        eq(advertisingCampaigns.workspaceId, input.workspaceId),
+        eq(advertisingCampaigns.id, row.campaignId),
+      ),
+    )
+    .limit(1);
+  if (
+    !intent ||
+    intent.state !== "none" ||
+    intent.generation !== operation.intentGeneration ||
+    review.intentGeneration !== operation.intentGeneration
+  )
+    return null;
+  const now = await databaseNow(tx);
   const [claimed] = await tx
     .update(advertisingOperations)
     .set({
@@ -1541,6 +1634,10 @@ export async function claimAdvertisingReconciliationOperation(
     operationId?: string;
   },
 ): Promise<(ClaimedOperation & { reconciliationOnly: true }) | null> {
+  await tx.execute(
+    sql`select id from identity_workspaces where id=${input.workspaceId} for update`,
+  );
+  let now = await databaseNow(tx);
   const [row] = await tx
     .select({
       id: advertisingOperations.id,
@@ -1568,7 +1665,12 @@ export async function claimAdvertisingReconciliationOperation(
       and(
         eq(advertisingOperations.workspaceId, input.workspaceId),
         eq(advertisingOperations.state, "reconciliation_required"),
-        lte(advertisingOperations.nextReconcileAt, input.now),
+        eq(advertisingCampaigns.cancellationState, "none"),
+        eq(
+          advertisingOperations.intentGeneration,
+          advertisingCampaigns.intentGeneration,
+        ),
+        lte(advertisingOperations.nextReconcileAt, now),
         ...(input.operationId
           ? [eq(advertisingOperations.id, input.operationId)]
           : []),
@@ -1606,7 +1708,7 @@ export async function claimAdvertisingReconciliationOperation(
         eq(advertisingOperations.workspaceId, input.workspaceId),
         eq(advertisingOperations.id, row.id),
         eq(advertisingOperations.state, "reconciliation_required"),
-        lte(advertisingOperations.nextReconcileAt, input.now),
+        lte(advertisingOperations.nextReconcileAt, now),
       ),
     )
     .limit(1);
@@ -1621,14 +1723,35 @@ export async function claimAdvertisingReconciliationOperation(
     )
     .limit(1);
   if (!operation || !review) return null;
+  const [intent] = await tx
+    .select({
+      generation: advertisingCampaigns.intentGeneration,
+      state: advertisingCampaigns.cancellationState,
+    })
+    .from(advertisingCampaigns)
+    .where(
+      and(
+        eq(advertisingCampaigns.workspaceId, input.workspaceId),
+        eq(advertisingCampaigns.id, row.campaignId),
+      ),
+    )
+    .limit(1);
+  if (
+    !intent ||
+    intent.state !== "none" ||
+    intent.generation !== operation.intentGeneration ||
+    review.intentGeneration !== operation.intentGeneration
+  )
+    return null;
+  now = await databaseNow(tx);
   const [claimed] = await tx
     .update(advertisingOperations)
     .set({
       state: "running",
       fence: operation.fence + 1,
       leaseOwner: input.workerId,
-      leaseExpiresAt: new Date(input.now.getTime() + input.leaseMs),
-      updatedAt: input.now,
+      leaseExpiresAt: new Date(now.getTime() + input.leaseMs),
+      updatedAt: now,
     })
     .where(
       and(
@@ -1652,7 +1775,7 @@ export async function claimAdvertisingReconciliationOperation(
     .orderBy(asc(advertisingOperationSteps.ordinal));
   await tx
     .update(advertisingOperationSteps)
-    .set({ fence: claimed.fence, updatedAt: input.now })
+    .set({ fence: claimed.fence, updatedAt: now })
     .where(
       and(
         eq(advertisingOperationSteps.workspaceId, input.workspaceId),
@@ -1775,6 +1898,7 @@ export async function reserveAdvertisingStep(
         )
         .limit(1)
     : [];
+  const now = await databaseNow(tx);
   if (!operation || !step || !review || !campaign || !account || !connection)
     throw notFound();
   if (
@@ -1782,7 +1906,7 @@ export async function reserveAdvertisingStep(
     operation.leaseOwner !== input.workerId ||
     operation.fence !== input.fence ||
     !operation.leaseExpiresAt ||
-    operation.leaseExpiresAt <= input.now ||
+    operation.leaseExpiresAt <= now ||
     step.state !== "prepared" ||
     step.fence !== input.fence
   )
@@ -1800,7 +1924,11 @@ export async function reserveAdvertisingStep(
         campaign.acceptedActivationOperationId === operation.id
       : campaign.lifecycle === "submitting";
   if (
+    parentRef.cancellationState !== "none" ||
+    operation.intentGeneration !== parentRef.intentGeneration ||
+    review.intentGeneration !== parentRef.intentGeneration ||
     review.invalidatedAt ||
+    review.expiresAt <= now ||
     review.campaignRevision !== campaign.revision ||
     review.snapshotHash !== operation.snapshotHash ||
     account.revision !== operation.accountRevision ||
@@ -1818,8 +1946,8 @@ export async function reserveAdvertisingStep(
     .update(advertisingOperationSteps)
     .set({
       state: "dispatching",
-      dispatchedAt: input.now,
-      updatedAt: input.now,
+      dispatchedAt: now,
+      updatedAt: now,
     })
     .where(
       and(
@@ -1835,8 +1963,8 @@ export async function reserveAdvertisingStep(
   await tx
     .update(advertisingOperations)
     .set({
-      dispatchStartedAt: operation.dispatchStartedAt ?? input.now,
-      updatedAt: input.now,
+      dispatchStartedAt: operation.dispatchStartedAt ?? now,
+      updatedAt: now,
     })
     .where(
       and(
@@ -1859,7 +1987,11 @@ export async function renewAdvertisingLease(
     leaseMs?: number;
   },
 ) {
-  await lockOperationParents(tx, input.workspaceId, input.operationId);
+  const parentRef = await lockOperationParents(
+    tx,
+    input.workspaceId,
+    input.operationId,
+  );
   const [operation] = await tx
     .select()
     .from(advertisingOperations)
@@ -1870,20 +2002,23 @@ export async function renewAdvertisingLease(
       ),
     )
     .limit(1);
+  const now = await databaseNow(tx);
   if (
     !operation ||
+    parentRef.cancellationState !== "none" ||
+    operation.intentGeneration !== parentRef.intentGeneration ||
     operation.state !== "running" ||
     operation.leaseOwner !== input.workerId ||
     operation.fence !== input.fence ||
     !operation.leaseExpiresAt ||
-    operation.leaseExpiresAt <= input.now
+    operation.leaseExpiresAt <= now
   )
     return false;
   const [renewed] = await tx
     .update(advertisingOperations)
     .set({
-      leaseExpiresAt: new Date(input.now.getTime() + (input.leaseMs ?? 60_000)),
-      updatedAt: input.now,
+      leaseExpiresAt: new Date(now.getTime() + (input.leaseMs ?? 60_000)),
+      updatedAt: now,
     })
     .where(
       and(
@@ -1916,7 +2051,11 @@ export async function recordAdvertisingStepResult(
     now: Date;
   },
 ) {
-  await lockOperationParents(tx, input.workspaceId, input.operationId);
+  const parentRef = await lockOperationParents(
+    tx,
+    input.workspaceId,
+    input.operationId,
+  );
   await tx.execute(
     sql`select id from advertising_operation_steps where workspace_id = ${input.workspaceId} and operation_id = ${input.operationId} and ordinal = ${input.ordinal} for update`,
   );
@@ -1941,14 +2080,17 @@ export async function recordAdvertisingStepResult(
       ),
     )
     .limit(1);
+  const now = await databaseNow(tx);
   if (!operation || !step) throw notFound();
   if (
+    parentRef.cancellationState !== "none" ||
+    operation.intentGeneration !== parentRef.intentGeneration ||
     operation.state !== "running" ||
     operation.leaseOwner !== input.workerId ||
     operation.fence !== input.fence ||
     step.fence !== input.fence ||
     !operation.leaseExpiresAt ||
-    operation.leaseExpiresAt <= input.now
+    operation.leaseExpiresAt <= now
   ) {
     await tx.insert(advertisingAuditEvents).values({
       workspaceId: input.workspaceId,
@@ -1958,14 +2100,17 @@ export async function recordAdvertisingStepResult(
       fence: input.fence,
       metadata: {
         ordinal: input.ordinal,
+        operationGeneration: operation.intentGeneration,
+        campaignGeneration: parentRef.intentGeneration,
+        locallyCancelled: parentRef.cancellationState !== "none",
         state: input.result.state,
-        receivedAt: input.now.toISOString(),
+        receivedAt: now.toISOString(),
         providerId: input.result.providerId ?? null,
         parentProviderId: input.result.parentProviderId ?? null,
         providerStatus: input.result.providerStatus?.slice(0, 40) ?? null,
         safeError: safeProviderEvidence(input.result.safeError),
       },
-      createdAt: input.now,
+      createdAt: now,
     });
     return { acceptedByFence: false, operation };
   }
@@ -1981,7 +2126,7 @@ export async function recordAdvertisingStepResult(
         status: input.result.providerStatus ?? null,
         error: input.result.safeError ?? null,
       },
-      updatedAt: input.now,
+      updatedAt: now,
     })
     .where(
       and(
@@ -2027,13 +2172,16 @@ export async function finishAdvertisingOperation(
       ),
     )
     .limit(1);
+  const now = await databaseNow(tx);
   if (!operation) throw notFound();
   if (
+    parentRef.cancellationState !== "none" ||
+    operation.intentGeneration !== parentRef.intentGeneration ||
     operation.state !== "running" ||
     operation.leaseOwner !== input.workerId ||
     operation.fence !== input.fence ||
     !operation.leaseExpiresAt ||
-    operation.leaseExpiresAt <= input.now
+    operation.leaseExpiresAt <= now
   )
     return false;
   await tx
@@ -2042,14 +2190,14 @@ export async function finishAdvertisingOperation(
       state: input.state,
       outcome: input.outcome,
       safeError: input.safeError?.slice(0, 300) ?? null,
-      acceptedAt: input.state === "accepted" ? input.now : null,
+      acceptedAt: input.state === "accepted" ? now : null,
       leaseOwner: null,
       leaseExpiresAt: null,
       nextReconcileAt:
         input.state === "reconciliation_required"
-          ? new Date(input.now.getTime() + (input.reconcileDelayMs ?? 30_000))
+          ? new Date(now.getTime() + (input.reconcileDelayMs ?? 30_000))
           : null,
-      updatedAt: input.now,
+      updatedAt: now,
     })
     .where(
       and(
@@ -2079,7 +2227,7 @@ export async function finishAdvertisingOperation(
         activationState,
         acceptedActivationOperationId:
           input.state === "rejected" ? null : operation.id,
-        updatedAt: input.now,
+        updatedAt: now,
       })
       .where(
         and(
@@ -2093,7 +2241,7 @@ export async function finishAdvertisingOperation(
       .set({
         lifecycle,
         acceptedOperationId: input.state === "accepted" ? operation.id : null,
-        updatedAt: input.now,
+        updatedAt: now,
       })
       .where(
         and(
@@ -2110,6 +2258,7 @@ export async function quarantineExpiredAdvertisingOperations(
   tx: AppTx,
   input: { workspaceId: string; now: Date; limit?: number },
 ) {
+  let now = await databaseNow(tx);
   const ids = await tx
     .select({
       id: advertisingOperations.id,
@@ -2120,7 +2269,7 @@ export async function quarantineExpiredAdvertisingOperations(
       and(
         eq(advertisingOperations.workspaceId, input.workspaceId),
         eq(advertisingOperations.state, "running"),
-        lt(advertisingOperations.leaseExpiresAt, input.now),
+        lt(advertisingOperations.leaseExpiresAt, now),
       ),
     )
     .orderBy(asc(advertisingOperations.id))
@@ -2140,11 +2289,12 @@ export async function quarantineExpiredAdvertisingOperations(
         ),
       )
       .limit(1);
+    now = await databaseNow(tx);
     if (
       !op ||
       op.state !== "running" ||
       !op.leaseExpiresAt ||
-      op.leaseExpiresAt > input.now
+      op.leaseExpiresAt > now
     )
       continue;
     await tx
@@ -2153,10 +2303,10 @@ export async function quarantineExpiredAdvertisingOperations(
         state: "reconciliation_required",
         leaseOwner: null,
         leaseExpiresAt: null,
-        nextReconcileAt: new Date(input.now.getTime() + 30_000),
+        nextReconcileAt: new Date(now.getTime() + 30_000),
         safeError:
           "Worker lease expired after dispatch ownership was established; outcome requires reconciliation.",
-        updatedAt: input.now,
+        updatedAt: now,
       })
       .where(
         and(
@@ -2165,12 +2315,17 @@ export async function quarantineExpiredAdvertisingOperations(
           eq(advertisingOperations.fence, op.fence),
         ),
       );
+    if (
+      parentRef.cancellationState !== "none" ||
+      op.intentGeneration !== parentRef.intentGeneration
+    )
+      continue;
     if (op.kind === "activate")
       await tx
         .update(advertisingCampaigns)
         .set({
           activationState: "reconciliation_required",
-          updatedAt: input.now,
+          updatedAt: now,
         })
         .where(
           and(
@@ -2181,7 +2336,7 @@ export async function quarantineExpiredAdvertisingOperations(
     else
       await tx
         .update(advertisingCampaigns)
-        .set({ lifecycle: "reconciliation_required", updatedAt: input.now })
+        .set({ lifecycle: "reconciliation_required", updatedAt: now })
         .where(
           and(
             eq(advertisingCampaigns.workspaceId, input.workspaceId),

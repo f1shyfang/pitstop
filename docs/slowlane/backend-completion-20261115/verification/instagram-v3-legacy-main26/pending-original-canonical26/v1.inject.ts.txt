@@ -1,0 +1,31 @@
+    it("ROOT actual registered26 preserves genuine pending V1 proofs and resumes original once", async () => {
+      const f=await owner(), reviewed=await review(f,3000), scheduled=await confirm(f,reviewed);
+      const run=createPilotPublicationRuntime(h.db),cap=serviceCapabilityForCli("publishing.jobs.run");
+      await due(scheduled.value.placementId);await run(cap,{maxJobs:1});
+      const [original]=await h.client`SELECT id,protocol,state,sealed_session IS NOT NULL AS has_session,reservation_id FROM publishing_pilot_post_operations WHERE workspace_id=${f.workspaceId}`;
+      expect(original).toMatchObject({protocol:"pilot_publishing_post_v1",state:"ready",has_session:true});
+      expect(await usage(f.workspaceId)).toEqual({used:"0",held:"1"});
+      const newFields:Record<string,string[]>={publishing_pilot_post_operations:['instagram_review_id','instagram_container_outcome_id','instagram_media_outcome_id'],publishing_pilot_post_phases:['observed_account_revision','observed_account_source_version','observed_credential_revision','observed_credential_fingerprint','instagram_intent_stage'],publishing_pilot_post_outcomes:['instagram_public_receipt_id'],publishing_placement_snapshots:['instagram_review_id']};
+      const tables=[...Object.keys(newFields),'publishing_jobs','publishing_placements','publishing_reviews','billing_pilot_reservations','billing_pilot_reservation_lines','billing_pilot_usage','identity_audit_events','creative_distribution_retentions'];
+      async function fingerprint(project:boolean){const result:Record<string,string[]>={};for(const table of tables){const fields=project?newFields[table]??[]:[];const expression=fields.length?"(to_jsonb(t)-ARRAY["+fields.map(field=>"'"+field+"'").join(',')+"]::text[])":"to_jsonb(t)";const rows=await h.client.unsafe(`SELECT ${expression}::text AS row FROM ${table} t WHERE workspace_id=$1 ORDER BY ${expression}::text`,[f.workspaceId]);result[table]=rows.map(row=>row.row)}return result}
+      const before=await fingerprint(false);
+      const beforeLedger=await h.client`SELECT id,hash,created_at FROM __drizzle_migrations ORDER BY id`;expect(beforeLedger).toHaveLength(25);
+      const oldHashes=await h.client`SELECT id,result_hash,publishing_post_outcome_hash(r) AS recomputed FROM publishing_pilot_post_outcomes r WHERE workspace_id=${f.workspaceId}`;
+      expect(oldHashes.length).toBeGreaterThan(0);for(const row of oldHashes)expect(row.result_hash).toBe(row.recomputed);
+      await h.upgrade(26);
+      const afterLedger=await h.client`SELECT id,hash,created_at FROM __drizzle_migrations ORDER BY id`;expect(afterLedger).toHaveLength(26);expect(afterLedger.slice(0,25)).toEqual(beforeLedger);expect(afterLedger.at(-1)?.hash).toBe("2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c");
+      expect(await fingerprint(true)).toEqual(before);
+      const afterHashes=await h.client`SELECT id,result_hash,publishing_post_outcome_hash(r) AS recomputed FROM publishing_pilot_post_outcomes r WHERE workspace_id=${f.workspaceId}`;
+      expect(afterHashes).toEqual(oldHashes);
+      for(const [table,fields] of Object.entries(newFields)) {const [row]=await h.client.unsafe(`SELECT bool_and(${fields.map(field=>field+' IS NULL').join(' AND ')}) AS valid FROM ${table} WHERE workspace_id=$1`,[f.workspaceId]);expect(row.valid).toBe(true)}
+      // Actual registered26 migrator rerun; no manual candidate SQL.
+      await h.upgrade(26);expect(await fingerprint(true)).toEqual(before);
+      expect(await h.client`SELECT id,result_hash,publishing_post_outcome_hash(r) AS recomputed FROM publishing_pilot_post_outcomes r WHERE workspace_id=${f.workspaceId}`).toEqual(oldHashes);
+      await drain(f,scheduled.value.placementId,2);expect(await usage(f.workspaceId)).toEqual({used:'1',held:'0'});
+      const [final]=await h.client`SELECT id,protocol,provider,state,remote_id,reservation_id,final_outcome_id FROM publishing_pilot_post_operations WHERE workspace_id=${f.workspaceId}`;
+      expect(final).toMatchObject({id:original.id,protocol:'pilot_publishing_post_v1',provider:'youtube',state:'published',remote_id:'original-video',reservation_id:original.reservation_id});
+      expect(await h.client`SELECT reservation_id FROM billing_pilot_settlement_evidence WHERE workspace_id=${f.workspaceId}`).toEqual([{reservation_id:original.reservation_id}]);
+      expect(calls.filter(c=>new URL(c.url).pathname==='/upload/youtube/v3/videos'&&c.method==='POST')).toHaveLength(1);
+      const count=calls.length;await run(cap,{maxJobs:1});expect(calls).toHaveLength(count);expect(await usage(f.workspaceId)).toEqual({used:'1',held:'0'});
+      console.log(JSON.stringify({scope:'ROOT actual canonical25→26 with genuine pending V1; predecessor runtime continuation',namespace:h.namespace,originalId:original.id,reservationId:original.reservation_id,oldProofRows:Object.fromEntries(Object.entries(before).map(([table,rows])=>[table,rows.length])),oldHashes,used:'1',held:'0',controlledInitializeCalls:1}));
+    },45000);

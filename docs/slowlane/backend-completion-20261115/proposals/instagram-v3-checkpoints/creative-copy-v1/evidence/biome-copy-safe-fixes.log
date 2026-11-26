@@ -1,0 +1,222 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/copy-native.test.ts:60:14 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    58 │ const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+    59 │ const origin = "https://creative-copy.test.invalid",
+  > 60 │   endpoint = "https://" + "a".repeat(32) + ".r2.cloudflarestorage.com";
+       │              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    61 │ const url = process.env.PILOT_CREATIVE_TEST_DATABASE_URL;
+    62 │ if (!url) throw new Error("owned_native_url_required");
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     58  58 │   const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+     59  59 │   const origin = "https://creative-copy.test.invalid",
+     60     │ - ··endpoint·=·"https://"·+·"a".repeat(32)·+·".r2.cloudflarestorage.com";
+         60 │ + ··endpoint·=·`https://${"a".repeat(32)}.r2.cloudflarestorage.com`;
+     61  61 │   const url = process.env.PILOT_CREATIVE_TEST_DATABASE_URL;
+     62  62 │   if (!url) throw new Error("owned_native_url_required");
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/copy-native.test.ts:116:23 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    114 │         let statusCode = 200,
+    115 │           headers: Record<string, string> = {
+  > 116 │             "cf-ray": "controlled-" + ++serial,
+        │                       ^^^^^^^^^^^^^^^^^^^^^^^^
+    117 │           },
+    118 │           body: Uint8Array | string = "";
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    114 114 │           let statusCode = 200,
+    115 115 │             headers: Record<string, string> = {
+    116     │ - ············"cf-ray":·"controlled-"·+·++serial,
+        116 │ + ············"cf-ray":·`controlled-${++serial}`,
+    117 117 │             },
+    118 118 │             body: Uint8Array | string = "";
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/copy-native.test.ts:120:22 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    118 │           body: Uint8Array | string = "";
+    119 │         if (r.method === "POST" && r.query && "uploads" in r.query) {
+  > 120 │           const id = "controlled-multipart-" + serial;
+        │                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    121 │           const meta = Object.fromEntries(
+    122 │             Object.entries(r.headers)
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    118 118 │             body: Uint8Array | string = "";
+    119 119 │           if (r.method === "POST" && r.query && "uploads" in r.query) {
+    120     │ - ··········const·id·=·"controlled-multipart-"·+·serial;
+        120 │ + ··········const·id·=·`controlled-multipart-${serial}`;
+    121 121 │             const meta = Object.fromEntries(
+    122 122 │               Object.entries(r.headers)
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/copy-native.test.ts:145:19 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    143 │             bytes,
+    144 │             meta: u.meta,
+  > 145 │             etag: '"controlled-object-' + serial + '"',
+        │                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    146 │           });
+    147 │           uploads.delete(r.query.uploadId);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    143 143 │               bytes,
+    144 144 │               meta: u.meta,
+    145     │ - ············etag:·'"controlled-object-'·+·serial·+·'"',
+        145 │ + ············etag:·`"controlled-object-${serial}"`,
+    146 146 │             });
+    147 147 │             uploads.delete(r.query.uploadId);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/copy-native.test.ts:158:23 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    156 │             headers.etag = object.etag;
+    157 │             for (const [k, v] of Object.entries(object.meta))
+  > 158 │               headers["x-amz-meta-" + k] = v;
+        │                       ^^^^^^^^^^^^^^^^^
+    159 │             if (r.method === "GET") {
+    160 │               const m = /^bytes=(\d+)-(\d+)$/.exec(r.headers.range ?? "");
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    156 156 │               headers.etag = object.etag;
+    157 157 │               for (const [k, v] of Object.entries(object.meta))
+    158     │ - ··············headers["x-amz-meta-"·+·k]·=·v;
+        158 │ + ··············headers[`x-amz-meta-${k}`]·=·v;
+    159 159 │               if (r.method === "GET") {
+    160 160 │                 const m = /^bytes=(\d+)-(\d+)$/.exec(r.headers.range ?? "");
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/copy-native.test.ts:170:32 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    168 │             }
+    169 │           }
+  > 170 │         } else throw new Error("uncontrolled_sdk_" + r.method);
+        │                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    171 │         return {
+    172 │           response: {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    168 168 │               }
+    169 169 │             }
+    170     │ - ········}·else·throw·new·Error("uncontrolled_sdk_"·+·r.method);
+        170 │ + ········}·else·throw·new·Error(`uncontrolled_sdk_${r.method}`);
+    171 171 │           return {
+    172 172 │             response: {
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/copy-native.test.ts:218:22 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    216 │     bound.db = h.db;
+    217 │     await h.client.unsafe(
+  > 218 │       await readFile(work + "/contracts/creative-instagram-v3.sql", "utf8"),
+        │                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    219 │     );
+    220 │     vi.stubEnv("APP_ORIGIN", origin);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    216 216 │       bound.db = h.db;
+    217 217 │       await h.client.unsafe(
+    218     │ - ······await·readFile(work·+·"/contracts/creative-instagram-v3.sql",·"utf8"),
+        218 │ + ······await·readFile(`${work}/contracts/creative-instagram-v3.sql`,·"utf8"),
+    219 219 │       );
+    220 220 │       vi.stubEnv("APP_ORIGIN", origin);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/copy-native.test.ts:215:35 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    213 │   let h: ResearchFixture;
+    214 │   beforeAll(async () => {
+  > 215 │     h = await openResearchFixture(url!);
+        │                                   ^^^^
+    216 │     bound.db = h.db;
+    217 │     await h.client.unsafe(
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-copy.ts:356:57 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    354 │         const probe = {
+    355 │           async inspect(bytes: Uint8Array) {
+  > 356 │             const proof = readNormalizedInstagramOutput(normalized!);
+        │                                                         ^^^^^^^^^^^
+    357 │             if (
+    358 │               sha(bytes) !== proof.facts.outputSha256 ||
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-distribution-media.ts:26:7 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    24 │     sql`SELECT r.id,r.technical_digest,r.technical_facts FROM creative_instagram_technical_receipts·...
+    25 │   );
+  > 26 │   if (!row || !row.technical_facts || typeof row.technical_facts !== "object")
+       │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    27 │     throw new DistributionMediaUnavailableError();
+    28 │   const facts = row.technical_facts as Record<string, unknown>;
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    24 24 │   ...e_checksum_sha256,r.checksum_sha256,r.byte_size)`,
+    25 25 │     );
+    26    │ - ··if·(!row·||·!row.technical_facts·||·typeof·row.technical_facts·!==·"object")
+       26 │ + ··if·(!row?.technical_facts·||·typeof·row.technical_facts·!==·"object")
+    27 27 │       throw new DistributionMediaUnavailableError();
+    28 28 │     const facts = row.technical_facts as Record<string, unknown>;
+  
+
+Skipped 23 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 8 files in 16ms. Fixed 4 files.
+Found 3 warnings.
+Found 7 infos.

@@ -1,0 +1,7 @@
+# Initial broader Pilot UI checks and preserved failures
+
+Production sourceff6e4507,1,504app/package inputs unchanged. Lint and typecheck pass. The first ordinary recursive test run failed six embedded PostgreSQL setup hooks before web tests. No timeout changed. A bounded2worker dataset-infrastructure run passes70with6gated skips. The complete recursive2worker run then passes88package and2,597web cases, with681web/6package skips and7todo; only two mounted signout fixture cases fail.
+
+The signout fixture treated every fetch as Identity bootstrap. The new legitimate sidebar Pilot GET incorrectly incremented that counter and consumed the held-bootstrap response. The repair routes only that exact read to an unenrolled synthetic UI DTO, retains all Identity signout/late-response assertions, adds separate Pilot-count assertions and rejects unexpected routes/methods. The four targeted files then pass24cases (`signout-fixture-fixed.log`). This is a test-only repair; production source is unchanged. A final complete validation is being run on the repaired test source, so these failed commands remain nonzero and are not relabeled green.
+
+HostedCI onff6e4507 did not start any of its three jobs. Exact runs/jobs and account payment/spending-limit annotations are retained in `hosted-ci*.json`; read-only gh API was used because the plugin wrapper omits annotations. No account settings changed.

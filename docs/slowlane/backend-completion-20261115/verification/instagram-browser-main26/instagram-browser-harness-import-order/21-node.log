@@ -1,0 +1,20 @@
+✔ delegates unrelated real authentication traffic without a provider fixture response (1.263982ms)
+✔ only exchanges the exact controlled code at the owned callback (26.284341ms)
+✔ retains controlled User and Page separation and the exact Page/professional pair (0.871264ms)
+✔ declares remote quota separately and never supplies a public post fact (0.698578ms)
+✔ requires a selected existing caption tag and rejects any mutation/publication path (0.505028ms)
+✔ portable owned-run attestation invokes psql-X and rejects identity/CWD/journal/helper/config loss (61.246398ms)
+✔ owned localhost origin keeps its exact port and rejects public hosts (31.339748ms)
+✔ controlled fetch serves only fixed code/read boundary; original Clerk delegation and direct Meta/DNS denials remain (129.290007ms)
+✔ combined browser DNS keeps original R2/no-proxy rules in one flag and is opt-in/idempotent (0.348824ms)
+✔ real SDK multipart/presign/HTTP roundtrip commits actual bytes, then exact immutable reads and owned abort (61.309819ms)
+✔ dynamic CDP guard serves only actual completed owned manifest objects and keeps DNS/proxy deny (19.955212ms)
+✔ preload allows only exact real-SDK-issued pending part PUT and never falls back to network (14.3921ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 304.181928

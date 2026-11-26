@@ -1,0 +1,209 @@
+"use client";
+import { useRef, useState } from "react";
+import { z } from "zod";
+import {
+  useWorkspace,
+  useWorkspaceApi,
+} from "@/modules/creative/client/workspace-client";
+const mediaSchema = z.object({
+  id: z.uuid(),
+  version: z.number().int().positive(),
+  mimeType: z.literal("video/mp4"),
+  bytes: z.number().int().positive(),
+  durationMs: z.number().positive(),
+});
+const previewSchema = z.object({
+  variantVersion: z.number().int().positive(),
+  annotationRevisionId: z.uuid(),
+  annotationHeadVersion: z.number().int().positive(),
+  sourceVersion: z.string().regex(/^[a-f0-9]{64}$/u),
+  caption: z.string().max(5000),
+});
+export type InstagramApprovedMedia = {
+  id: string;
+  assetVersion: string;
+  mime: "video/mp4";
+  byteSize: number;
+  durationMs: number;
+  derivedApprovalId: string;
+};
+/** Explicit new-copy consent, private preview and a distinct current approval.
+ * An API response never transfers the source asset's prior approval. */
+export function InstagramCopyReview({
+  creativeVersionId,
+  source,
+  onApproved,
+}: {
+  creativeVersionId: string;
+  source: { id: string; assetVersion: string };
+  onApproved: (media: InstagramApprovedMedia) => void;
+}) {
+  const api = useWorkspaceApi(),
+    workspace = useWorkspace();
+  const scope = `${workspace.status}:${workspace.actorId}:${workspace.id}:${workspace.generation}:${creativeVersionId}:${source.id}:${source.assetVersion}`;
+  const live = useRef(scope);
+  live.current = scope;
+  const keys = useRef({
+    scope,
+    prepare: crypto.randomUUID(),
+    approve: crypto.randomUUID(),
+  });
+  if (keys.current.scope !== scope)
+    keys.current = {
+      scope,
+      prepare: crypto.randomUUID(),
+      approve: crypto.randomUUID(),
+    };
+  const [state, setState] = useState<{
+      scope: string;
+      media: z.infer<typeof mediaSchema>;
+      preview: z.infer<typeof previewSchema>;
+    } | null>(null),
+    [busyScope, setBusyScope] = useState(""),
+    [failure, setFailure] = useState<{ scope: string; message: string } | null>(
+      null,
+    ),
+    [viewed, setViewed] = useState(false);
+  const busy = busyScope === scope,
+    error = failure?.scope === scope ? failure.message : "";
+  const setBusy = (value: boolean) => setBusyScope(value ? scope : "");
+  const setError = (message: string) => setFailure({ scope, message });
+  const current = state?.scope === scope ? state : null;
+  async function prepare() {
+    if (busy) return;
+    const original = scope,
+      valid = () => live.current === original && api.isCurrent?.() !== false;
+    setBusy(true);
+    setError("");
+    setViewed(false);
+    try {
+      const result = z
+        .object({ state: z.literal("ready"), media: mediaSchema })
+        .parse(
+          await api.request(
+            `/api/workspaces/:workspaceId/creative/media/${encodeURIComponent(source.id)}/instagram-copy`,
+            {
+              method: "POST",
+              headers: { "Idempotency-Key": keys.current.prepare },
+              body: JSON.stringify({
+                expectedVersion: Number(source.assetVersion),
+                sourceCreativeVersionId: creativeVersionId,
+                consent: "prepare_new_instagram_compatible_copy_v1",
+              }),
+            },
+          ),
+        );
+      if (!valid()) return;
+      const preview = previewSchema.parse(
+        await api.request(
+          `/api/workspaces/:workspaceId/creative/media/${encodeURIComponent(result.media.id)}/instagram-copy/approval?creativeVersionId=${encodeURIComponent(creativeVersionId)}`,
+        ),
+      );
+      if (valid()) setState({ scope: original, media: result.media, preview });
+    } catch (cause) {
+      if (valid())
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "The new copy is unavailable. Retry this original request.",
+        );
+    } finally {
+      if (valid()) setBusy(false);
+    }
+  }
+  async function approve() {
+    if (!current || !viewed || busy) return;
+    const original = scope,
+      valid = () => live.current === original && api.isCurrent?.() !== false;
+    setBusy(true);
+    setError("");
+    try {
+      const result = z
+        .object({ approvalId: z.uuid() })
+        .parse(
+          await api.request(
+            `/api/workspaces/:workspaceId/creative/media/${encodeURIComponent(current.media.id)}/instagram-copy/approval`,
+            {
+              method: "POST",
+              headers: { "Idempotency-Key": keys.current.approve },
+              body: JSON.stringify({
+                creativeVersionId,
+                expectedVariantVersion: current.preview.variantVersion,
+                expectedAnnotationRevisionId:
+                  current.preview.annotationRevisionId,
+                expectedAnnotationHeadVersion:
+                  current.preview.annotationHeadVersion,
+                expectedSourceVersion: current.preview.sourceVersion,
+                consent: "approve_instagram_derived_copy_v1",
+              }),
+            },
+          ),
+        );
+      if (valid())
+        onApproved({
+          id: current.media.id,
+          assetVersion: String(current.media.version),
+          mime: "video/mp4",
+          byteSize: current.media.bytes,
+          durationMs: current.media.durationMs,
+          derivedApprovalId: result.approvalId,
+        });
+    } catch (cause) {
+      if (valid())
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "The copy approval could not be completed. Reload its current details.",
+        );
+    } finally {
+      if (valid()) setBusy(false);
+    }
+  }
+  return (
+    <section aria-label="Instagram compatible copy">
+      <p>
+        Prepare a new Instagram-compatible copy. This uses storage allowance.
+        Review and approve the new video before scheduling; the source remains a
+        separate asset.
+      </p>
+      <button
+        type="button"
+        disabled={busy || workspace.status !== "ready"}
+        onClick={() => void prepare()}
+      >
+        {busy ? "Preparing…" : "Prepare new Instagram copy"}
+      </button>
+      {current && (
+        <>
+          <p>
+            New copy · {current.media.version} · {current.media.bytes} bytes
+          </p>
+          {/* biome-ignore lint/a11y/useMediaCaption: No independently authored caption track exists for this approved video. */}
+          <video
+            controls
+            aria-label="New Instagram copy"
+            src={`/api/workspaces/${encodeURIComponent(workspace.id ?? "")}/creative/media/${encodeURIComponent(current.media.id)}/preview?version=${current.media.version}`}
+          />
+          <p>{current.preview.caption}</p>
+          <label>
+            <input
+              type="checkbox"
+              checked={viewed}
+              onChange={(event) => setViewed(event.target.checked)}
+            />
+            I reviewed this new video and its caption and approve this exact
+            copy for Instagram.
+          </label>
+          <button
+            type="button"
+            disabled={busy || !viewed}
+            onClick={() => void approve()}
+          >
+            Approve and select new copy
+          </button>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </section>
+  );
+}

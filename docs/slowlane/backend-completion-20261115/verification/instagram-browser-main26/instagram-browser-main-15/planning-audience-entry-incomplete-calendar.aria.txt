@@ -1,0 +1,94 @@
+- alert: calendar · Pitstop
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Renamed 8e8432eb"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification 8e8432eb slowlane-verify-8e8432eb+clerk_test@example.com Renamed 8e8432eb Free Pilot · active":
+    - text: VE
+    - strong: Verification 8e8432eb
+    - text: slowlane-verify-8e8432eb+clerk_test@example.com Renamed 8e8432eb Free Pilot · active
+- main:
+  - heading "Strategy" [level=1]
+  - navigation "Page tabs":
+    - link "Campaigns":
+      - /url: /strategy
+    - link "Calendar":
+      - /url: /strategy/calendar
+  - heading "November 2026" [level=2]
+  - button "‹"
+  - button "Today"
+  - button "›"
+  - text: Display timezone
+  - combobox "Display timezone":
+    - option "Australia/Sydney" [selected]
+    - option "UTC"
+    - option "America/Los_Angeles"
+    - option "America/New_York"
+    - option "Europe/London"
+    - option "Europe/Paris"
+    - option "Asia/Kolkata"
+    - option "Asia/Tokyo"
+  - paragraph: Calendar days and times follow Australia/Sydney. Items show the server supplied local time and UTC offset.
+  - status: Loading your publishing calendar…
+  - text: Mon Tue Wed Thu Fri Sat Sun
+  - button "2026-11-01": "1"
+  - button "2026-11-02": "2"
+  - button "2026-11-03": "3"
+  - button "2026-11-04": "4"
+  - button "2026-11-05": "5"
+  - button "2026-11-06": "6"
+  - button "2026-11-07": "7"
+  - button "2026-11-08": "8"
+  - button "2026-11-09": "9"
+  - button "2026-11-10": "10"
+  - button "2026-11-11": "11"
+  - button "2026-11-12": "12"
+  - button "2026-11-13": "13"
+  - button "2026-11-14": "14"
+  - button "2026-11-15": "15"
+  - button "2026-11-16": "16"
+  - button "2026-11-17, Today":
+    - text: "17"
+    - strong: Today
+  - button "2026-11-18": "18"
+  - button "2026-11-19": "19"
+  - button "2026-11-20": "20"
+  - button "2026-11-21": "21"
+  - button "2026-11-22": "22"
+  - button "2026-11-23": "23"
+  - button "2026-11-24": "24"
+  - button "2026-11-25": "25"
+  - button "2026-11-26": "26"
+  - button "2026-11-27": "27"
+  - button "2026-11-28": "28"
+  - button "2026-11-29": "29"
+  - button "2026-11-30": "30"

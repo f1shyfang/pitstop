@@ -1,0 +1,30 @@
+{
+  "accounts": 0,
+  "consents": [
+    {
+      "enabled": false,
+      "generation": "2",
+      "workspaceId": "2b42d3eb-c024-4e20-b47b-bbf7c42f3631"
+    }
+  ],
+  "vaultRows": 0,
+  "oauthFlows": 0,
+  "pilotGrants": 2,
+  "commercialLinks": 0,
+  "connectionUsage": [
+    {
+      "held": "0",
+      "used": "0",
+      "state": "verified",
+      "workspaceId": "2b42d3eb-c024-4e20-b47b-bbf7c42f3631"
+    },
+    {
+      "held": "0",
+      "used": "0",
+      "state": "verified",
+      "workspaceId": "5a0fd63a-a987-4e21-9aee-0bd422914435"
+    }
+  ],
+  "commercialAccounts": 0,
+  "commercialSubscriptions": 0
+}

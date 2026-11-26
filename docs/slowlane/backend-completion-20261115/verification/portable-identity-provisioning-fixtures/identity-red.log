@@ -1,0 +1,67 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > preserves duplicate legacy emails without linking Clerk identities 4ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > enforces deferred owner membership and tenant preference relationships 5ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > rolls audit and business writes back together on mutation failure 5ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > enforces invitation state, pending-email, attempt-tenant and lease uniqueness 7ms
+ × src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > runs the application workspace operation idempotently on a real SQL adapter 30ms
+   → rows.slice is not a function or its return value is not iterable
+ × src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > records and verifies explicit owner enrollment intent in one SQL transaction 17ms
+   → rows.slice is not a function or its return value is not iterable
+ × src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > preserves a selected membership beyond the first hundred during bootstrap 14ms
+   → expected '20000000-0000-4000-8000-000000000001' to be 'ffffffff-ffff-4fff-bfff-00000000016e' // Object.is equality
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > paginates tied workspace timestamps and returns an authorized empty member page 6ms
+ × src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > paginates member tuples without truncating PostgreSQL microseconds 15ms
+   → rows.slice is not a function or its return value is not iterable
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > recovers expired leases while disabled and labels queued delivery unavailable 16ms
+ × src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > honors the runner batch limit while cancelling removed-requester jobs 18ms
+   → rows.slice is not a function or its return value is not iterable
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > dispatches one owner-authorized attempt and records provider evidence 13ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > records and verifies the exact permanent competitor recovery intent 13ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > runs the application workspace operation idempotently on a real SQL adapter
+ FAIL  src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > records and verifies explicit owner enrollment intent in one SQL transaction
+ FAIL  src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > paginates member tuples without truncating PostgreSQL microseconds
+ FAIL  src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > honors the runner batch limit while cancelling removed-requester jobs
+TypeError: rows.slice is not a function or its return value is not iterable
+ ❯ read src/modules/publishing/infrastructure/pilot-connection-opening.ts:35:26
+     33|   );
+     34|   const entries: PilotConnectionInventoryObservation[] = [];
+     35|   for (const row of rows.slice(0, 200)) {
+       |                          ^
+     36|     const source = row.source as Record<string, unknown>,
+     37|       id = String(source.id);
+ ❯ Object.readPageInTransaction src/modules/publishing/infrastructure/pilot-connection-opening.ts:224:20
+ ❯ runPilotOpeningScanInTransaction src/modules/billing/infrastructure/pilot-repository.ts:1672:23
+ ❯ collectOpeningMeter src/modules/billing/infrastructure/pilot-repository.ts:1580:20
+ ❯ grantPilotWorkspaceInTransaction src/modules/billing/infrastructure/pilot-repository.ts:3518:7
+ ❯ src/modules/identity/application/core.ts:321:5
+ ❯ ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/src/base.ts:514:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > preserves a selected membership beyond the first hundred during bootstrap
+AssertionError: expected '20000000-0000-4000-8000-000000000001' to be 'ffffffff-ffff-4fff-bfff-00000000016e' // Object.is equality
+
+Expected: "ffffffff-ffff-4fff-bfff-00000000016e"
+Received: "20000000-0000-4000-8000-000000000001"
+
+ ❯ src/modules/identity/infrastructure/pglite-migrations.test.ts:448:40
+    446|     });
+    447|     const result = await bootstrapWithDb(applicationDb, ownerActor);
+    448|     expect(result.selectedWorkspaceId).toBe(selected);
+       |                                        ^
+    449|     expect(result.preferenceVersion).toBe(7);
+    450|     expect(result.workspaces.some((row) => row.id === selected)).toBe(…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  5 failed | 8 passed (13)
+   Start at  15:39:28
+   Duration  3.99s (transform 634ms, setup 0ms, import 1.23s, tests 2.65s, environment 0ms)
+

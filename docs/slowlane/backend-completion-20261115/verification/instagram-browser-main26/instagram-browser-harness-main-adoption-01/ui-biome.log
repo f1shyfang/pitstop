@@ -1,0 +1,94 @@
+/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/instagram/connect-through-ui.mjs:40:9 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    38 │       assert.equal(
+    39 │         url.searchParams.get("redirect_uri"),
+  > 40 │         origin.origin + "/api/publishing/connections/instagram/callback",
+       │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    41 │       );
+    42 │       assert.deepEqual(
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     38  38 │         assert.equal(
+     39  39 │           url.searchParams.get("redirect_uri"),
+     40     │ - ········origin.origin·+·"/api/publishing/connections/instagram/callback",
+         40 │ + ········`${origin.origin}/api/publishing/connections/instagram/callback`,
+     41  41 │         );
+     42  42 │         assert.deepEqual(
+  
+
+/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/instagram/connect-through-ui.mjs:77:39 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    75 │     const capacity = page.waitForResponse(
+    76 │       (r) =>
+  > 77 │         new URL(r.url()).pathname === path + "/connection-capacity" &&
+       │                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    78 │         r.request().method() === "GET",
+    79 │     );
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     75  75 │       const capacity = page.waitForResponse(
+     76  76 │         (r) =>
+     77     │ - ········new·URL(r.url()).pathname·===·path·+·"/connection-capacity"·&&
+         77 │ + ········new·URL(r.url()).pathname·===·`${path}/connection-capacity`·&&
+     78  78 │           r.request().method() === "GET",
+     79  79 │       );
+  
+
+/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/instagram/connect-through-ui.mjs:80:21 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    78 │         r.request().method() === "GET",
+    79 │     );
+  > 80 │     await page.goto(origin.origin + "/settings/integrations");
+       │                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    81 │     const initial = await (await capacity).json();
+    82 │     assert(initial?.data);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     78  78 │           r.request().method() === "GET",
+     79  79 │       );
+     80     │ - ····await·page.goto(origin.origin·+·"/settings/integrations");
+         80 │ + ····await·page.goto(`${origin.origin}/settings/integrations`);
+     81  81 │       const initial = await (await capacity).json();
+     82  82 │       assert(initial?.data);
+  
+
+/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/instagram/connect-through-ui.mjs:106:39 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    104 │     const start = page.waitForResponse(
+    105 │       (r) =>
+  > 106 │         new URL(r.url()).pathname === path + "/connections/instagram" &&
+        │                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    107 │         r.request().method() === "POST",
+    108 │     );
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    104 104 │       const start = page.waitForResponse(
+    105 105 │         (r) =>
+    106     │ - ········new·URL(r.url()).pathname·===·path·+·"/connections/instagram"·&&
+        106 │ + ········new·URL(r.url()).pathname·===·`${path}/connections/instagram`·&&
+    107 107 │           r.request().method() === "POST",
+    108 108 │       );
+  
+
+Checked 4 files in 19ms. No fixes applied.
+Found 4 infos.

@@ -1,0 +1,17 @@
+2026-11-17 15:57:02.606 AEDT [104725] LOG:  starting PostgreSQL 17.12 (Ubuntu 17.12-1.pgdg24.04+1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+2026-11-17 15:57:02.606 AEDT [104725] LOG:  listening on IPv4 address "127.0.0.1", port 38215
+2026-11-17 15:57:02.608 AEDT [104725] LOG:  listening on Unix socket "/tmp/slowlane-verify-uk5fe74c/.s.PGSQL.38215"
+2026-11-17 15:57:02.612 AEDT [104728] LOG:  database system was shut down at 2026-11-17 15:57:02 AEDT
+2026-11-17 15:57:02.616 AEDT [104725] LOG:  database system is ready to accept connections
+2026-11-17 15:59:34.755 AEDT [105436] ERROR:  Instagram resolution original committed intent differs
+2026-11-17 15:59:34.755 AEDT [105436] DETAIL:  {"tag_matches": true, "attempt_found": true, "birth_matches": true, "intent_hash_matches": true, "observed_not_future": true, "different_transaction": true, "observed_after_prepare": false, "observed_before_deadline": true}
+2026-11-17 15:59:34.755 AEDT [105436] CONTEXT:  PL/pgSQL function publishing_instagram_hashtag_resolution_guard() line 6 at RAISE
+2026-11-17 15:59:34.755 AEDT [105436] STATEMENT:  INSERT INTO publishing_instagram_hashtag_resolutions(id,workspace_id,attempt_id,protocol,approved_hashtag,hashtag_id,app_id,professional_subject,graph_version,observed_at,audit_id,result_hash)
+	 VALUES($1::uuid,$2::uuid,$3::uuid,'instagram_hashtag_resolution_v1',$4,$5,$6,$7,'v27.0',clock_timestamp(),$8::uuid,$9)
+2026-11-17 15:59:36.534 AEDT [104725] LOG:  received fast shutdown request
+2026-11-17 15:59:36.536 AEDT [104725] LOG:  aborting any active transactions
+2026-11-17 15:59:36.538 AEDT [104725] LOG:  background worker "logical replication launcher" (PID 104731) exited with exit code 1
+2026-11-17 15:59:36.539 AEDT [104726] LOG:  shutting down
+2026-11-17 15:59:36.540 AEDT [104726] LOG:  checkpoint starting: shutdown immediate
+2026-11-17 15:59:36.831 AEDT [104726] LOG:  checkpoint complete: wrote 2368 buffers (14.5%); 0 WAL file(s) added, 0 removed, 1 recycled; write=0.081 s, sync=0.204 s, total=0.293 s; sync files=1538, longest=0.004 s, average=0.001 s; distance=16165 kB, estimate=16165 kB; lsn=0/24C7958, redo lsn=0/24C7958
+2026-11-17 15:59:36.840 AEDT [104725] LOG:  database system is shut down

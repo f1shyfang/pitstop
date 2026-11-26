@@ -1,3 +1,5 @@
+import { advertisingCampaignPublicView } from "../application/campaign-public-view";
+import { readAdvertisingCampaignCapacityActionInTransaction } from "../infrastructure/pilot-campaign-actions";
 import "server-only";
 import { z } from "zod";
 import { guardMutation, identityRoute } from "@/lib/api/route";
@@ -106,7 +108,11 @@ export const getCampaigns = identityRoute(async (request) => {
     "member",
     async (tx, ctx) => {
       const rows = await listCampaigns(tx, ctx.workspaceId);
-      return rows.map((row) => dto(row as unknown as Record<string, unknown>));
+      return rows.map((row) =>
+        advertisingCampaignPublicView(
+          row as unknown as Record<string, unknown>,
+        ),
+      );
     },
   );
 });
@@ -127,7 +133,9 @@ export const postCampaign = identityRoute(async (request) => {
         targetId: row.id,
         metadata: { unattached: row.accountId === null },
       });
-      return dto(row as unknown as Record<string, unknown>);
+      return advertisingCampaignPublicView(
+        row as unknown as Record<string, unknown>,
+      );
     } catch (error) {
       return advertisingHttpError(error);
     }
@@ -146,7 +154,15 @@ export const getCampaignRoute = identityRoute(async (request) => {
       try {
         const row = await getCampaign(tx, ctx.workspaceId, campaignId);
         return {
-          ...dto(row as unknown as Record<string, unknown>),
+          ...advertisingCampaignPublicView(
+            row as unknown as Record<string, unknown>,
+          ),
+          capacityLifecycle:
+            await readAdvertisingCampaignCapacityActionInTransaction(
+              tx,
+              ctx,
+              campaignId,
+            ),
           adSets: row.adSets.map((set) => ({
             ...dto(set as unknown as Record<string, unknown>),
             ads: set.ads.map((ad) =>
@@ -192,7 +208,9 @@ export const putCampaign = identityRoute(async (request) => {
           fields: ["account", "budget", "name", "objective", "schedule"],
         },
       });
-      return dto(row as unknown as Record<string, unknown>);
+      return advertisingCampaignPublicView(
+        row as unknown as Record<string, unknown>,
+      );
     } catch (error) {
       return advertisingHttpError(error);
     }
@@ -224,7 +242,9 @@ export const deleteCampaign = identityRoute(async (request) => {
         targetId: row.id,
         metadata: {},
       });
-      return dto(row as unknown as Record<string, unknown>);
+      return advertisingCampaignPublicView(
+        row as unknown as Record<string, unknown>,
+      );
     } catch (error) {
       return advertisingHttpError(error);
     }

@@ -11,6 +11,7 @@ import type {
   PilotResearchPorts,
 } from "../application/pilot-ports";
 import type { BillingPilotStorageQuota } from "../application/pilot-storage-quota";
+import type { PilotMeter } from "../domain/pilot-policy";
 import {
   createPilotResearchRepositoryPorts,
   grantPilotWorkspaceInTransaction,
@@ -29,6 +30,7 @@ export function createPilotRuntime(
   ownerCapacity: PilotOwnerCapacityRegistry = {},
   storageQuota?: BillingPilotStorageQuota,
   competitorRecoverySource?: PilotCompetitorRecoverySource,
+  boundMutations: readonly PilotMeter[] = [],
 ): PilotPorts {
   return {
     getPilotAccessInTransaction(tx, context) {
@@ -37,6 +39,7 @@ export function createPilotRuntime(
         context,
         ownerCapacity,
         storageQuota,
+        boundMutations,
       );
     },
     grantPilotWorkspaceInTransaction(tx, owner, source, enrollmentLock) {
@@ -48,6 +51,7 @@ export function createPilotRuntime(
         collectors,
         ownerCapacity,
         storageQuota,
+        boundMutations,
       );
     },
     recoverPilotCompetitorCapacityInTransaction(tx, owner, command) {
@@ -86,6 +90,7 @@ export function createPilotRuntime(
         context,
         ownerCapacity,
         storageQuota,
+        boundMutations,
       );
     },
   };

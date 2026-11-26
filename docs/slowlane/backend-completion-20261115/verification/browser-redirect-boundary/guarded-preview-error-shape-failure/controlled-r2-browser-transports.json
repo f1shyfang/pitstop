@@ -1,0 +1,11 @@
+[
+  {
+    "method": "GET",
+    "hostname": "00000000000000000000000000000000.r2.cloudflarestorage.com",
+    "path": "/slowlane-verify-fixture/creative/private/e229f554-8519-494b-886d-b7b8ed66ba79/generated-output/eb21341c01584cf3fdbbfd56ca42b07727de0bfbe16e750b69c7d2610ebdd72c",
+    "redirected": true,
+    "disposition": "fulfilled_owned_bytes",
+    "responseCode": 206,
+    "bytes": 2546
+  }
+]

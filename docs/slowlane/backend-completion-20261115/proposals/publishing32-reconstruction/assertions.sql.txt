@@ -1,0 +1,168 @@
+CREATE FUNCTION publishing_tiktok_creator_shape(v jsonb) RETURNS boolean LANGUAGE plpgsql IMMUTABLE AS $$
+BEGIN
+ RETURN (jsonb_typeof(v)='object' AND (SELECT count(*)=7 FROM jsonb_object_keys(v)) AND jsonb_typeof(v->'username')='string' AND length(v->>'username') BETWEEN 1 AND 128 AND jsonb_typeof(v->'nickname')='string' AND length(v->>'nickname') BETWEEN 1 AND 256 AND jsonb_typeof(v->'privacyLevelOptions')='array' AND jsonb_array_length(v->'privacyLevelOptions') BETWEEN 1 AND 8 AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v->'privacyLevelOptions') x WHERE jsonb_typeof(x)<>'string' OR length(x#>>'{}') NOT BETWEEN 1 AND 64) AND jsonb_typeof(v->'commentDisabled')='boolean' AND jsonb_typeof(v->'duetDisabled')='boolean' AND jsonb_typeof(v->'stitchDisabled')='boolean' AND jsonb_typeof(v->'maxVideoPostDurationSec')='number' AND v->>'maxVideoPostDurationSec' ~ '^[0-9]{1,4}$' AND (v->>'maxVideoPostDurationSec')::integer BETWEEN 1 AND 3600) IS TRUE;
+EXCEPTION WHEN OTHERS THEN RETURN false; END $$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_tiktok_creator_eligible(v jsonb,c jsonb,d bigint) RETURNS boolean LANGUAGE plpgsql IMMUTABLE AS $$
+BEGIN
+ RETURN (publishing_tiktok_creator_shape(v) AND jsonb_typeof(c)='object' AND (SELECT count(*)=11 FROM jsonb_object_keys(c)) AND c->>'creatorReceiptId' ~ '^[a-f0-9-]{36}$' AND c->>'creatorReceiptDigest' ~ '^[a-f0-9]{64}$' AND c->>'privacyLevel'='PUBLIC_TO_EVERYONE' AND v->'privacyLevelOptions' ? 'PUBLIC_TO_EVERYONE' AND d BETWEEN 1 AND (v->>'maxVideoPostDurationSec')::bigint*1000 AND jsonb_typeof(c->'allowComment')='boolean' AND jsonb_typeof(c->'allowDuet')='boolean' AND jsonb_typeof(c->'allowStitch')='boolean' AND (NOT (c->>'allowComment')::boolean OR NOT (v->>'commentDisabled')::boolean) AND (NOT (c->>'allowDuet')::boolean OR NOT (v->>'duetDisabled')::boolean) AND (NOT (c->>'allowStitch')::boolean OR NOT (v->>'stitchDisabled')::boolean) AND jsonb_typeof(c->'commercialContent')='boolean' AND jsonb_typeof(c->'brandOrganic')='boolean' AND jsonb_typeof(c->'brandContent')='boolean' AND (c->>'commercialContent')::boolean=((c->>'brandOrganic')::boolean OR (c->>'brandContent')::boolean) AND c->'musicUsageConfirmed'='true'::jsonb AND jsonb_typeof(c->'brandedContentTermsConfirmed')='boolean' AND (NOT (c->>'brandContent')::boolean OR (c->>'brandedContentTermsConfirmed')::boolean)) IS TRUE;
+EXCEPTION WHEN OTHERS THEN RETURN false; END $$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_tiktok_snapshot_context(v jsonb) RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS $$
+DECLARE c jsonb;
+BEGIN
+ c:=(v->>'_slowlane_tiktok_direct_v1')::jsonb;
+ IF (jsonb_typeof(c)='object' AND (SELECT count(*)=9 FROM jsonb_object_keys(c)) AND c->>'protocol'='tiktok_direct_snapshot_v1' AND c->>'creatorReceiptId'=c->'consent'->>'creatorReceiptId' AND c->>'creatorReceiptDigest'=c->'consent'->>'creatorReceiptDigest' AND c->>'auditRevision' ~ '^[a-f0-9]{64}$' AND c->>'urlPropertyRevision' ~ '^[a-f0-9]{64}$' AND c->>'schedulingRevision' ~ '^[a-f0-9]{64}$' AND jsonb_typeof(c->'durationMs')='number' AND c->>'durationMs' ~ '^[0-9]{1,7}$' AND publishing_tiktok_creator_eligible(c->'creator',c->'consent',(c->>'durationMs')::bigint) AND v->'disableComments'=to_jsonb(NOT (c->'consent'->>'allowComment')::boolean) AND v->'disableDuet'=to_jsonb(NOT (c->'consent'->>'allowDuet')::boolean) AND v->'disableStitch'=to_jsonb(NOT (c->'consent'->>'allowStitch')::boolean)) IS NOT TRUE THEN RETURN NULL; END IF;
+ RETURN c;
+EXCEPTION WHEN OTHERS THEN RETURN NULL; END $$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_tiktok_status_shape(v jsonb,bytes bigint) RETURNS boolean LANGUAGE plpgsql IMMUTABLE AS $$
+BEGIN
+ RETURN (jsonb_typeof(v)='object' AND (SELECT count(*)=7 FROM jsonb_object_keys(v)) AND v->>'protocol'='tiktok_direct_status_v1' AND jsonb_typeof(v->'publishId')='string' AND length(v->>'publishId') BETWEEN 1 AND 64 AND v->>'status' IN ('PROCESSING_UPLOAD','PROCESSING_DOWNLOAD','PUBLISH_COMPLETE','FAILED') AND jsonb_typeof(v->'publicIds')='array' AND jsonb_array_length(v->'publicIds')<=100 AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v->'publicIds') x WHERE jsonb_typeof(x)<>'string' OR x#>>'{}' !~ '^[0-9]{1,20}$') AND (SELECT count(*)=count(DISTINCT x) FROM jsonb_array_elements(v->'publicIds') x) AND (v->>'status'='PUBLISH_COMPLETE' OR jsonb_array_length(v->'publicIds')=0) AND ((v->>'status'='FAILED' AND jsonb_typeof(v->'failureReason')='string' AND length(v->>'failureReason') BETWEEN 1 AND 128) OR (v->>'status'<>'FAILED' AND v->'failureReason'='null'::jsonb)) AND (v->'uploadedBytes'='null'::jsonb OR (jsonb_typeof(v->'uploadedBytes')='number' AND v->>'uploadedBytes' ~ '^[0-9]{1,8}$' AND (v->>'uploadedBytes')::bigint BETWEEN 0 AND bytes)) AND (v->'downloadedBytes'='null'::jsonb OR (jsonb_typeof(v->'downloadedBytes')='number' AND v->>'downloadedBytes' ~ '^[0-9]{1,8}$' AND (v->>'downloadedBytes')::bigint BETWEEN 0 AND bytes))) IS TRUE;
+EXCEPTION WHEN OTHERS THEN RETURN false; END $$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_tiktok_creator_hash(r publishing_tiktok_creator_reviews) RETURNS text LANGUAGE sql IMMUTABLE STRICT AS $$
+ SELECT encode(digest(convert_to((to_jsonb(r)-'result_hash')::text,'UTF8'),'sha256'),'hex')
+$$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_tiktok_creator_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'Immutable actual creator review' USING ERRCODE='23514'; END IF;
+ IF NEW.creation_transaction_id<>txid_current() OR NOT publishing_tiktok_creator_shape(NEW.creator) OR NOT EXISTS(
+  SELECT 1 FROM identity_memberships m JOIN publishing_accounts a ON a.workspace_id=m.workspace_id AND a.id=NEW.account_id JOIN publishing_credential_vault v ON v.workspace_id=a.workspace_id AND v.id=a.credential_id JOIN identity_audit_events x ON x.workspace_id=a.workspace_id AND x.id=NEW.audit_id
+  WHERE m.workspace_id=NEW.workspace_id AND m.user_id=NEW.actor_user_id AND a.provider='tiktok' AND a.status='connected' AND a.revision=NEW.account_revision AND a.provider_subject=NEW.provider_subject AND a.credential_id=NEW.credential_id AND a.granted_scopes @> ARRAY['video.publish']::text[] AND v.provider='tiktok' AND v.purpose='publishing' AND v.subject_ref=a.id::text AND v.revision=NEW.credential_revision AND encode(digest(v.sealed_payload,'sha256'),'hex')=NEW.credential_fingerprint AND v.revoked_at IS NULL AND v.expires_at>clock_timestamp()+interval '60 seconds' AND x.actor_user_id=NEW.actor_user_id AND x.actor_kind='user' AND x.action='publishing.tiktok.creator_observed' AND x.target_type='tiktok_creator_review' AND x.target_id=NEW.id::text AND x.metadata='{}'::jsonb
+ ) THEN RAISE EXCEPTION 'Current actual creator/vault/audit binding unavailable' USING ERRCODE='23514'; END IF;
+ NEW.observed_at:=clock_timestamp();NEW.expires_at:=NEW.observed_at+interval '5 minutes';NEW.result_hash:=publishing_tiktok_creator_hash(NEW);RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER publishing_tiktok_creator_guard BEFORE INSERT OR UPDATE OR DELETE ON publishing_tiktok_creator_reviews FOR EACH ROW EXECUTE FUNCTION publishing_tiktok_creator_guard();
+--> statement-breakpoint
+CREATE FUNCTION publishing_post_has_operation_cardinality_anomaly(w uuid,op uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+ SELECT EXISTS(SELECT 1 FROM publishing_pilot_post_outcomes r JOIN publishing_pilot_post_operations o ON o.workspace_id=r.workspace_id AND o.id=r.operation_id WHERE r.workspace_id=w AND o.id=op AND o.protocol='pilot_publishing_post_v2' AND r.kind='unknown' AND r.reason='public_cardinality_unavailable') OR EXISTS(SELECT 1 FROM publishing_evidence_inbox e JOIN publishing_pilot_post_operations o ON o.workspace_id=e.workspace_id AND o.job_id=e.job_id WHERE o.workspace_id=w AND o.id=op AND o.protocol='pilot_publishing_post_v2' AND e.redacted_evidence->>'protocol'='pilot_publication_late_v2' AND e.redacted_evidence->>'operationId'=o.id::text AND e.redacted_evidence->'outcome'->>'kind'='unknown' AND e.redacted_evidence->'outcome'->>'reason'='public_cardinality_unavailable')
+$$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_post_has_cardinality_anomaly(w uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+ SELECT EXISTS(SELECT 1 FROM publishing_pilot_post_operations o WHERE o.workspace_id=w AND o.protocol='pilot_publishing_post_v2' AND publishing_post_has_operation_cardinality_anomaly(w,o.id))
+$$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_post_v2_check_phase(n publishing_pilot_post_phases) RETURNS publishing_pilot_post_phases LANGUAGE plpgsql AS $$
+DECLARE o publishing_pilot_post_operations;j publishing_jobs;prev publishing_pilot_post_outcomes;prior publishing_pilot_post_phases;last_ordinal integer;c jsonb;
+BEGIN
+ SELECT * INTO STRICT o FROM publishing_pilot_post_operations WHERE workspace_id=n.workspace_id AND id=n.operation_id;
+ SELECT * INTO STRICT j FROM publishing_jobs WHERE workspace_id=o.workspace_id AND id=o.job_id;
+ SELECT coalesce(max(ordinal),0) INTO last_ordinal FROM publishing_pilot_post_phases WHERE operation_id=o.id;
+ IF n.protocol<>o.protocol OR o.protocol<>'pilot_publishing_post_v2' OR NOT publishing_post_v2_assert_bound(o.workspace_id,o.id) OR o.final_outcome_id IS NOT NULL OR n.ordinal<>last_ordinal+1 OR n.operation_version<>o.version+1 OR j.status<>'leased' OR j.fence<>n.job_fence OR j.lease_until IS NULL OR j.lease_until<=clock_timestamp() OR j.effect_started_at IS NULL OR n.start_offset<>0 OR n.created_at<clock_timestamp()-interval '25 seconds' OR n.created_at>clock_timestamp()+interval '1 second' THEN RAISE EXCEPTION 'Unfenced original TikTok phase' USING ERRCODE='23514'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM identity_memberships m JOIN identity_workspaces w ON w.id=m.workspace_id WHERE m.workspace_id=o.workspace_id AND m.user_id=n.actor_user_id AND (n.actor_user_id=o.initiator_user_id OR (n.kind IN ('probe','verify','recover') AND n.actor_user_id=o.observer_user_id AND w.owner_user_id=n.actor_user_id))) THEN RAISE EXCEPTION 'Current original TikTok phase actor unavailable' USING ERRCODE='23514'; END IF;
+ IF n.kind IN ('creator_check','initialize') THEN
+  IF publishing_post_has_cardinality_anomaly(o.workspace_id) OR o.observer_user_id IS NOT NULL OR n.actor_user_id<>o.initiator_user_id OR o.provider_operation_id IS NOT NULL OR o.sealed_session IS NOT NULL OR o.remote_id IS NOT NULL OR EXISTS(SELECT 1 FROM publishing_pilot_post_phases WHERE operation_id=o.id AND kind<>'creator_check') OR NOT EXISTS(
+   SELECT 1 FROM publishing_accounts a JOIN publishing_credential_vault v ON v.workspace_id=a.workspace_id AND v.id=o.credential_id JOIN billing_pilot_grants g ON g.workspace_id=a.workspace_id AND g.id=o.grant_id JOIN publishing_placements pl ON pl.workspace_id=a.workspace_id AND pl.id=o.placement_id JOIN publishing_placement_snapshots s ON s.workspace_id=pl.workspace_id AND s.placement_id=pl.id AND s.revision=o.placement_revision JOIN creative_distribution_retentions t ON t.workspace_id=s.workspace_id AND t.placement_id=s.placement_id AND t.placement_revision=s.revision
+   WHERE a.workspace_id=o.workspace_id AND a.id=o.account_id AND a.provider='tiktok' AND a.status='connected' AND a.revision=o.account_revision AND a.provider_subject=o.provider_subject AND a.credential_id=o.credential_id AND a.granted_scopes @> ARRAY['video.publish']::text[] AND v.provider='tiktok' AND v.purpose='publishing' AND v.subject_ref=a.id::text AND v.revoked_at IS NULL AND v.expires_at>clock_timestamp()+interval '60 seconds' AND g.state='active' AND g.policy_hash=o.policy_hash AND pl.current_revision=o.placement_revision AND pl.approved_digest=o.snapshot_digest AND pl.state='scheduled' AND NOT pl.automation_requested AND s.scheduled_at<=clock_timestamp() AND j.execution_deadline>clock_timestamp() AND t.released_at IS NULL AND t.media_id=s.media_id AND t.media_version::text=s.asset_version AND t.object_version=s.immutable_object_version AND t.checksum_sha256=s.media_sha256 AND t.byte_size=s.media_bytes AND t.execution_approval_id=s.execution_approval_id
+  ) THEN RAISE EXCEPTION 'Current TikTok content/creator authority unavailable' USING ERRCODE='23514'; END IF;
+  IF n.kind='creator_check' AND (SELECT count(*) FROM publishing_pilot_post_phases WHERE operation_id=o.id AND kind='creator_check')>=3 THEN RAISE EXCEPTION 'Bounded creator metadata retries exhausted' USING ERRCODE='23514'; END IF;
+  IF n.kind='initialize' THEN
+   SELECT r.* INTO prev FROM publishing_pilot_post_outcomes r JOIN publishing_pilot_post_phases p ON p.workspace_id=r.workspace_id AND p.id=r.phase_id WHERE r.workspace_id=o.workspace_id AND r.operation_id=o.id AND p.id=o.current_phase_id AND p.kind='creator_check' AND r.kind='creator' AND r.created_at>clock_timestamp()-interval '5 minutes';
+   SELECT publishing_tiktok_snapshot_context(provider_options) INTO c FROM publishing_placement_snapshots WHERE workspace_id=o.workspace_id AND placement_id=o.placement_id AND revision=o.placement_revision;
+   IF o.state<>'ready' OR prev.id IS NULL OR prev.provider_receipt->'eligible'<>'true'::jsonb OR NOT publishing_tiktok_creator_eligible(prev.provider_receipt->'creator',c->'consent',(c->>'durationMs')::bigint) THEN RAISE EXCEPTION 'Initialize needs actual fresh original creator approval' USING ERRCODE='23514'; END IF;
+  END IF;
+ ELSIF n.kind IN ('probe','verify') THEN
+  IF o.provider_operation_id IS NULL OR o.sealed_session IS NULL THEN RAISE EXCEPTION 'Status lookup needs original publish locator' USING ERRCODE='23514'; END IF;
+ ELSIF n.kind='recover' THEN
+  IF NOT EXISTS(SELECT 1 FROM publishing_evidence_inbox e JOIN publishing_pilot_post_phases p ON p.workspace_id=e.workspace_id AND p.id::text=e.redacted_evidence->>'phaseId' AND p.operation_id=o.id WHERE e.id=n.recovery_evidence_id AND e.workspace_id=o.workspace_id AND e.job_id=o.job_id AND e.fence=p.job_fence AND e.fence<n.job_fence AND e.redacted_evidence->>'protocol'='pilot_publication_late_v2' AND e.redacted_evidence->>'operationId'=o.id::text AND NOT EXISTS(SELECT 1 FROM publishing_pilot_post_phases used WHERE used.recovery_evidence_id=e.id) AND ((p.kind='initialize' AND e.redacted_evidence->'outcome'->>'kind'='session' AND o.provider_operation_id IS NULL AND o.sealed_session IS NULL AND o.remote_id IS NULL) OR (p.kind IN ('probe','verify') AND e.redacted_evidence->'outcome'->>'kind' IN ('public','unknown') AND e.redacted_evidence->'outcome'->'providerReceipt'->>'publishId'=o.provider_operation_id))) THEN RAISE EXCEPTION 'Exact original late TikTok observation unavailable' USING ERRCODE='23514'; END IF;
+ ELSE RAISE EXCEPTION 'Unbound TikTok phase' USING ERRCODE='23514'; END IF;
+ n.request_digest:=encode(digest(convert_to(jsonb_build_object('protocol',n.protocol,'operationId',o.id,'snapshotDigest',o.snapshot_digest,'phaseId',n.id,'ordinal',n.ordinal,'version',n.operation_version,'fence',n.job_fence,'kind',n.kind,'actorId',n.actor_user_id,'recoveryEvidenceId',n.recovery_evidence_id,'fetchTokenHash',n.fetch_token_hash,'fetchExpiresAt',n.fetch_expires_at)::text,'UTF8'),'sha256'),'hex');
+ RETURN n;
+END $$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_post_v2_check_outcome(n publishing_pilot_post_outcomes) RETURNS publishing_pilot_post_outcomes LANGUAGE plpgsql AS $$
+DECLARE o publishing_pilot_post_operations;p publishing_pilot_post_phases;source_phase publishing_pilot_post_phases;j publishing_jobs;s publishing_placement_snapshots;c jsonb;known jsonb;
+BEGIN
+ SELECT * INTO STRICT o FROM publishing_pilot_post_operations WHERE workspace_id=n.workspace_id AND id=n.operation_id;
+ SELECT * INTO STRICT j FROM publishing_jobs WHERE workspace_id=o.workspace_id AND id=o.job_id;
+ SELECT * INTO STRICT s FROM publishing_placement_snapshots WHERE workspace_id=o.workspace_id AND placement_id=o.placement_id AND revision=o.placement_revision;
+ c:=publishing_tiktok_snapshot_context(s.provider_options);
+ IF n.protocol<>o.protocol OR o.protocol<>'pilot_publishing_post_v2' OR o.final_outcome_id IS NOT NULL OR n.producer_version<>o.version+1 OR NOT publishing_post_v2_assert_bound(o.workspace_id,o.id) THEN RAISE EXCEPTION 'Original TikTok outcome binding/version mismatch' USING ERRCODE='23514'; END IF;
+ IF n.kind IN ('cancelled','unsent') THEN
+  IF o.provider_operation_id IS NOT NULL OR o.sealed_session IS NOT NULL OR o.remote_id IS NOT NULL OR EXISTS(SELECT 1 FROM publishing_pilot_post_phases WHERE operation_id=o.id AND kind<>'creator_check') OR n.phase_id IS NOT NULL OR n.job_fence<>j.fence OR j.status<>'complete' OR j.lease_until IS NOT NULL OR (n.kind='cancelled' AND (n.reason<>'cancelled_before_content' OR j.reason IS NULL OR j.reason NOT IN ('cancelled_by_member','rescheduled_before_content') OR NOT EXISTS(SELECT 1 FROM identity_memberships WHERE workspace_id=o.workspace_id AND user_id=n.actor_user_id))) OR (n.kind='unsent' AND (n.actor_user_id IS NOT NULL OR j.reason IS DISTINCT FROM n.reason OR NOT ((n.reason='authority_revoked' AND NOT EXISTS(SELECT 1 FROM identity_memberships WHERE workspace_id=o.workspace_id AND user_id=o.initiator_user_id)) OR (n.reason='grant_revoked' AND EXISTS(SELECT 1 FROM billing_pilot_grants WHERE id=o.grant_id AND state='revoked')) OR (n.reason='schedule_overdue' AND j.execution_deadline<=clock_timestamp())))) THEN RAISE EXCEPTION 'TikTok cleanup cannot clear initialized/unknown content' USING ERRCODE='23514'; END IF;
+ ELSE
+  SELECT * INTO STRICT p FROM publishing_pilot_post_phases WHERE workspace_id=n.workspace_id AND operation_id=o.id AND id=n.phase_id;
+  IF o.current_phase_id IS DISTINCT FROM n.phase_id OR o.state<>'dispatched' OR p.protocol<>o.protocol OR p.operation_version<>o.version OR p.job_fence<>n.job_fence OR j.fence<>n.job_fence OR j.status<>'leased' OR j.lease_until IS NULL OR j.lease_until<=clock_timestamp() OR n.actor_user_id IS NOT NULL OR NOT ((p.kind='creator_check' AND n.kind IN ('creator','unknown','nonsubmitted')) OR (p.kind='initialize' AND n.kind IN ('session','unknown','nonsubmitted')) OR (p.kind IN ('probe','verify') AND n.kind IN ('processing','public','unknown','nonsubmitted')) OR (p.kind='recover' AND (n.kind IN ('session','public') OR (n.kind='unknown' AND n.reason='public_cardinality_unavailable')))) THEN RAISE EXCEPTION 'TikTok phase/outcome closed matrix mismatch' USING ERRCODE='23514'; END IF;
+  source_phase:=p;
+  IF p.kind='recover' THEN
+   SELECT e.redacted_evidence->'outcome' INTO known FROM publishing_evidence_inbox e WHERE e.id=p.recovery_evidence_id AND e.workspace_id=o.workspace_id;
+   SELECT q.* INTO STRICT source_phase FROM publishing_pilot_post_phases q JOIN publishing_evidence_inbox e ON e.workspace_id=q.workspace_id AND q.id::text=e.redacted_evidence->>'phaseId' WHERE e.id=p.recovery_evidence_id;
+   IF known->>'kind' IS DISTINCT FROM n.kind OR known->'providerReceipt' IS DISTINCT FROM n.provider_receipt OR (known->>'remoteId') IS DISTINCT FROM n.remote_id OR (known->>'evidenceHash') IS DISTINCT FROM n.evidence_hash OR (known->>'sessionKeyId') IS DISTINCT FROM n.session_key_id OR decode(known->>'sealedSession','hex') IS DISTINCT FROM n.sealed_session THEN RAISE EXCEPTION 'Late original TikTok receipt changed' USING ERRCODE='23514'; END IF;
+  END IF;
+  IF n.kind='creator' THEN
+   IF (SELECT count(*) FROM jsonb_object_keys(n.provider_receipt))<>3 OR NOT publishing_tiktok_creator_shape(n.provider_receipt->'creator') OR (n.provider_receipt->>'eligible')::boolean IS DISTINCT FROM publishing_tiktok_creator_eligible(n.provider_receipt->'creator',c->'consent',(c->>'durationMs')::bigint) OR EXISTS(SELECT 1 FROM publishing_pilot_post_phases WHERE operation_id=o.id AND kind='initialize') THEN RAISE EXCEPTION 'Actual latest creator eligibility mismatch' USING ERRCODE='23514'; END IF;
+  ELSIF n.kind='session' THEN
+   IF (SELECT count(*) FROM jsonb_object_keys(n.provider_receipt))<>4 OR o.provider_operation_id IS NOT NULL OR o.sealed_session IS NOT NULL OR o.remote_id IS NOT NULL OR source_phase.kind<>'initialize' OR n.provider_receipt->>'sourceTokenDigest' IS DISTINCT FROM source_phase.fetch_token_hash OR (n.provider_receipt->>'sourceExpiresAtMs')::bigint IS DISTINCT FROM (extract(epoch FROM source_phase.fetch_expires_at)*1000)::bigint THEN RAISE EXCEPTION 'Original accepted TikTok pull locator mismatch' USING ERRCODE='23514'; END IF;
+  ELSIF n.kind IN ('processing','public') OR (n.kind='unknown' AND n.reason='public_cardinality_unavailable') THEN
+   IF NOT publishing_tiktok_status_shape(n.provider_receipt,s.media_bytes) OR n.provider_receipt->>'publishId' IS DISTINCT FROM o.provider_operation_id THEN RAISE EXCEPTION 'Exact original TikTok status receipt mismatch' USING ERRCODE='23514'; END IF;
+   IF (n.kind='public' AND (jsonb_array_length(n.provider_receipt->'publicIds')<>1 OR publishing_post_has_operation_cardinality_anomaly(o.workspace_id,o.id))) OR (n.reason='public_cardinality_unavailable' AND (source_phase.kind NOT IN ('probe','verify') OR (jsonb_array_length(n.provider_receipt->'publicIds')<2 AND NOT publishing_post_has_operation_cardinality_anomaly(o.workspace_id,o.id)))) THEN RAISE EXCEPTION 'Known direct cardinality anomaly cannot capture one/drop IDs' USING ERRCODE='23514'; END IF;
+   IF n.kind='public' AND (n.remote_id IS DISTINCT FROM n.provider_receipt->'publicIds'->>0 OR n.evidence_hash IS DISTINCT FROM encode(digest(convert_to(n.provider_receipt::text,'UTF8'),'sha256'),'hex')) THEN RAISE EXCEPTION 'Actual public IDs/receipt digest mismatch' USING ERRCODE='23514'; END IF;
+  END IF;
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM identity_audit_events a WHERE a.id=n.audit_id AND a.workspace_id=n.workspace_id AND a.action='publishing.post.observed' AND a.target_type='publication_outcome' AND a.target_id=n.id::text AND a.metadata=jsonb_build_object('kind',n.kind) AND a.actor_user_id IS NOT DISTINCT FROM n.actor_user_id AND a.actor_kind=(CASE WHEN n.actor_user_id IS NULL THEN 'system' ELSE 'user' END)) THEN RAISE EXCEPTION 'Actual TikTok outcome audit missing' USING ERRCODE='23514'; END IF;
+ n.result_hash:=publishing_post_outcome_hash(n);RETURN n;
+END $$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_post_v2_check_operation(n publishing_pilot_post_operations,old_row publishing_pilot_post_operations,action text) RETURNS publishing_pilot_post_operations LANGUAGE plpgsql AS $$
+DECLARE r publishing_pilot_post_outcomes;p publishing_pilot_post_phases;terminal boolean;expected_state text;
+BEGIN
+ IF action='DELETE' THEN RAISE EXCEPTION 'Permanent TikTok original operation' USING ERRCODE='23514'; END IF;
+ IF action='INSERT' THEN
+  IF n.protocol<>'pilot_publishing_post_v2' OR n.provider<>'tiktok' OR n.version<>1 OR n.state<>'ready' OR n.current_phase_id IS NOT NULL OR n.final_outcome_id IS NOT NULL OR n.remote_id IS NOT NULL OR n.provider_operation_id IS NOT NULL OR n.sealed_session IS NOT NULL OR n.session_key_id IS NOT NULL OR n.next_offset<>0 OR n.observer_user_id IS NOT NULL OR n.creation_transaction_id<>txid_current() OR NOT publishing_post_v2_assert_admission(n.workspace_id,n.initiator_user_id,n.job_id,n.placement_id,n.placement_revision,n.snapshot_digest,n.audit_id) OR NOT EXISTS(SELECT 1 FROM publishing_accounts a JOIN publishing_placement_snapshots s ON s.workspace_id=a.workspace_id AND s.placement_id=n.placement_id AND s.revision=n.placement_revision WHERE a.workspace_id=n.workspace_id AND a.id=n.account_id AND a.provider='tiktok' AND a.revision=n.account_revision AND a.provider_subject=n.provider_subject AND a.credential_id=n.credential_id AND n.creator_receipt_id::text=publishing_tiktok_snapshot_context(s.provider_options)->>'creatorReceiptId') THEN RAISE EXCEPTION 'Invalid original TikTok admission' USING ERRCODE='23514'; END IF;
+  RETURN n;
+ END IF;
+ IF (to_jsonb(n)-ARRAY['version','state','current_phase_id','final_outcome_id','remote_id','sealed_session','session_key_id','observer_user_id','provider_operation_id','updated_at']) IS DISTINCT FROM (to_jsonb(old_row)-ARRAY['version','state','current_phase_id','final_outcome_id','remote_id','sealed_session','session_key_id','observer_user_id','provider_operation_id','updated_at']) OR old_row.final_outcome_id IS NOT NULL OR n.version<>old_row.version+1 THEN RAISE EXCEPTION 'Immutable original TikTok binding/version' USING ERRCODE='23514'; END IF;
+ IF n.observer_user_id IS DISTINCT FROM old_row.observer_user_id THEN
+  IF n.observer_user_id IS NULL OR n.state IS DISTINCT FROM old_row.state OR n.current_phase_id IS DISTINCT FROM old_row.current_phase_id OR n.final_outcome_id IS DISTINCT FROM old_row.final_outcome_id OR n.remote_id IS DISTINCT FROM old_row.remote_id OR n.provider_operation_id IS DISTINCT FROM old_row.provider_operation_id OR n.sealed_session IS DISTINCT FROM old_row.sealed_session OR n.session_key_id IS DISTINCT FROM old_row.session_key_id OR NOT EXISTS(SELECT 1 FROM identity_workspaces w JOIN identity_memberships m ON m.workspace_id=w.id AND m.user_id=w.owner_user_id JOIN identity_audit_events a ON a.workspace_id=w.id AND a.actor_user_id=w.owner_user_id AND a.action='publishing.post.adopted' AND a.target_type='publication_operation' AND a.target_id=n.id::text AND a.metadata='{}'::jsonb WHERE w.id=n.workspace_id AND w.owner_user_id=n.observer_user_id) THEN RAISE EXCEPTION 'Invalid observe-only TikTok adoption' USING ERRCODE='23514'; END IF;
+  RETURN n;
+ END IF;
+ IF n.current_phase_id IS DISTINCT FROM old_row.current_phase_id THEN
+  SELECT * INTO STRICT p FROM publishing_pilot_post_phases WHERE workspace_id=n.workspace_id AND operation_id=n.id AND id=n.current_phase_id;
+  IF p.protocol<>n.protocol OR p.operation_version<>n.version OR n.state<>'dispatched' OR n.final_outcome_id IS NOT NULL OR n.remote_id IS DISTINCT FROM old_row.remote_id OR n.provider_operation_id IS DISTINCT FROM old_row.provider_operation_id OR n.sealed_session IS DISTINCT FROM old_row.sealed_session OR n.session_key_id IS DISTINCT FROM old_row.session_key_id THEN RAISE EXCEPTION 'Invalid durable TikTok dispatch transition' USING ERRCODE='23514'; END IF;
+  RETURN n;
+ END IF;
+ SELECT * INTO STRICT r FROM publishing_pilot_post_outcomes WHERE workspace_id=n.workspace_id AND operation_id=n.id AND producer_version=n.version;
+ IF r.protocol<>n.protocol OR (r.kind NOT IN ('cancelled','unsent') AND r.phase_id IS DISTINCT FROM old_row.current_phase_id) THEN RAISE EXCEPTION 'Original TikTok outcome phase changed' USING ERRCODE='23514'; END IF;
+ terminal:=r.kind IN ('public','cancelled','unsent') OR (r.kind='creator' AND r.provider_receipt->>'eligible'='false') OR (r.kind='nonsubmitted' AND EXISTS(SELECT 1 FROM publishing_pilot_post_phases WHERE id=r.phase_id AND kind='initialize'));
+ expected_state:=CASE WHEN r.kind='public' THEN 'published' WHEN r.kind='cancelled' THEN 'cancelled' WHEN terminal THEN 'failed' WHEN r.kind IN ('creator','session','processing') THEN 'ready' ELSE 'unknown' END;
+ IF n.state<>expected_state OR n.final_outcome_id IS DISTINCT FROM (CASE WHEN terminal THEN r.id ELSE NULL END) OR n.remote_id IS DISTINCT FROM (CASE WHEN r.kind='public' THEN r.remote_id ELSE old_row.remote_id END) OR n.provider_operation_id IS DISTINCT FROM (CASE WHEN r.kind='session' THEN r.provider_receipt->>'publishId' ELSE old_row.provider_operation_id END) OR n.sealed_session IS DISTINCT FROM (CASE WHEN r.kind='session' THEN r.sealed_session ELSE old_row.sealed_session END) OR n.session_key_id IS DISTINCT FROM (CASE WHEN r.kind='session' THEN r.session_key_id ELSE old_row.session_key_id END) THEN RAISE EXCEPTION 'Closed TikTok outcome transition mismatch' USING ERRCODE='23514'; END IF;
+ RETURN n;
+END $$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_post_v2_assert_terminal(w uuid,op uuid,result uuid) RETURNS text LANGUAGE plpgsql STABLE AS $$
+DECLARE o publishing_pilot_post_operations;r publishing_pilot_post_outcomes;p publishing_pilot_post_phases;
+BEGIN
+ SELECT * INTO STRICT o FROM publishing_pilot_post_operations WHERE workspace_id=w AND id=op;
+ SELECT * INTO STRICT r FROM publishing_pilot_post_outcomes WHERE workspace_id=w AND operation_id=op AND id=result;
+ IF o.protocol<>'pilot_publishing_post_v2' OR r.protocol<>o.protocol OR NOT publishing_post_v2_assert_bound(w,op) OR o.final_outcome_id IS DISTINCT FROM result OR o.version<>r.producer_version OR r.result_hash<>publishing_post_outcome_hash(r) THEN RAISE EXCEPTION 'Original TikTok terminal proof mismatch' USING ERRCODE='23514'; END IF;
+ IF r.kind='public' AND o.state='published' AND r.remote_id=o.remote_id AND NOT publishing_post_has_operation_cardinality_anomaly(w,op) THEN
+  SELECT * INTO STRICT p FROM publishing_pilot_post_phases WHERE workspace_id=w AND operation_id=op AND id=r.phase_id;
+  IF p.kind IN ('probe','verify','recover') AND r.job_fence=p.job_fence AND r.producer_version=p.operation_version+1 AND r.provider_receipt->>'publishId'=o.provider_operation_id AND jsonb_array_length(r.provider_receipt->'publicIds')=1 THEN RETURN 'capture'; END IF;
+ ELSIF r.kind IN ('cancelled','unsent') AND o.state=(CASE WHEN r.kind='cancelled' THEN 'cancelled' ELSE 'failed' END) AND r.phase_id IS NULL AND o.provider_operation_id IS NULL AND o.sealed_session IS NULL AND o.remote_id IS NULL AND NOT EXISTS(SELECT 1 FROM publishing_pilot_post_phases WHERE operation_id=op AND kind<>'creator_check') THEN RETURN 'release';
+ ELSIF r.phase_id IS NOT NULL THEN
+  SELECT * INTO STRICT p FROM publishing_pilot_post_phases WHERE workspace_id=w AND operation_id=op AND id=r.phase_id;
+  IF o.state='failed' AND r.job_fence=p.job_fence AND r.producer_version=p.operation_version+1 AND o.provider_operation_id IS NULL AND o.sealed_session IS NULL AND o.remote_id IS NULL AND ((r.kind='creator' AND p.kind='creator_check' AND r.provider_receipt->>'eligible'='false' AND NOT EXISTS(SELECT 1 FROM publishing_pilot_post_phases WHERE operation_id=op AND kind='initialize')) OR (r.kind='nonsubmitted' AND p.kind='initialize' AND (SELECT count(*) FROM publishing_pilot_post_phases WHERE operation_id=op AND kind='initialize')=1 AND NOT EXISTS(SELECT 1 FROM publishing_pilot_post_phases WHERE operation_id=op AND kind NOT IN ('creator_check','initialize')))) THEN RETURN 'release'; END IF;
+ END IF;
+ RAISE EXCEPTION 'Unknown/accepted/nonpublic/multiple delivery remains held' USING ERRCODE='23514';
+END $$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_post_v2_check_late(n publishing_evidence_inbox) RETURNS publishing_evidence_inbox LANGUAGE plpgsql AS $$
+DECLARE o publishing_pilot_post_operations;p publishing_pilot_post_phases;s publishing_placement_snapshots;r jsonb;valid boolean;
+BEGIN
+ SELECT op.* INTO STRICT o FROM publishing_pilot_post_operations op WHERE op.workspace_id=n.workspace_id AND op.job_id=n.job_id AND op.id::text=n.redacted_evidence->>'operationId' AND op.protocol='pilot_publishing_post_v2';
+ SELECT * INTO STRICT p FROM publishing_pilot_post_phases WHERE workspace_id=o.workspace_id AND operation_id=o.id AND id::text=n.redacted_evidence->>'phaseId' AND job_fence=n.fence;
+ SELECT * INTO STRICT s FROM publishing_placement_snapshots WHERE workspace_id=o.workspace_id AND placement_id=o.placement_id AND revision=o.placement_revision;
+ r:=n.redacted_evidence->'outcome';
+ IF (SELECT count(*) FROM jsonb_object_keys(n.redacted_evidence))<>4 OR octet_length(n.redacted_evidence::text)>40000 OR (SELECT count(*) FROM publishing_evidence_inbox WHERE workspace_id=o.workspace_id AND job_id=o.job_id AND redacted_evidence->>'protocol'='pilot_publication_late_v2')>=100 THEN RAISE EXCEPTION 'Bounded original late TikTok observation required' USING ERRCODE='23514'; END IF;
+ valid:=false;
+ IF p.kind='initialize' AND r->>'kind'='session' THEN
+  valid:=(SELECT count(*)=4 FROM jsonb_object_keys(r)) AND r->>'sealedSession' ~ '^[a-f0-9]+$' AND length(r->>'sealedSession') BETWEEN 58 AND 32768 AND length(r->>'sealedSession')%2=0 AND r->>'sessionKeyId' ~ '^[A-Za-z0-9._-]{1,64}$' AND (SELECT count(*)=4 FROM jsonb_object_keys(r->'providerReceipt')) AND r->'providerReceipt'->>'protocol'='tiktok_direct_session_v1' AND length(r->'providerReceipt'->>'publishId') BETWEEN 1 AND 64 AND r->'providerReceipt'->>'sourceTokenDigest'=p.fetch_token_hash AND (r->'providerReceipt'->>'sourceExpiresAtMs')::bigint=(extract(epoch FROM p.fetch_expires_at)*1000)::bigint;
+ ELSIF p.kind IN ('probe','verify') AND r->>'kind' IN ('public','unknown') THEN
+  valid:=publishing_tiktok_status_shape(r->'providerReceipt',s.media_bytes) AND r->'providerReceipt'->>'publishId'=o.provider_operation_id AND r->'providerReceipt'->>'status'='PUBLISH_COMPLETE' AND ((r->>'kind'='public' AND (SELECT count(*)=4 FROM jsonb_object_keys(r)) AND jsonb_array_length(r->'providerReceipt'->'publicIds')=1 AND r->>'remoteId'=r->'providerReceipt'->'publicIds'->>0 AND r->>'evidenceHash'=encode(digest(convert_to((r->'providerReceipt')::text,'UTF8'),'sha256'),'hex')) OR (r->>'kind'='unknown' AND (SELECT count(*)=3 FROM jsonb_object_keys(r)) AND r->>'reason'='public_cardinality_unavailable' AND (jsonb_array_length(r->'providerReceipt'->'publicIds')>=2 OR publishing_post_has_operation_cardinality_anomaly(o.workspace_id,o.id))));
+ END IF;
+ IF valid IS NOT TRUE THEN RAISE EXCEPTION 'Late evidence does not belong to exact original TikTok phase' USING ERRCODE='23514'; END IF;
+ n.evidence_digest:=encode(digest(convert_to(n.redacted_evidence::text,'UTF8'),'sha256'),'hex');RETURN n;
+END $$;

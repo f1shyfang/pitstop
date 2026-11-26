@@ -1,0 +1,13 @@
+{
+  "apps/web/src/lib/auth/actor.ts": "23c29d382d9d44a436a8126ce0d95a8bf842f910ebf11960433d3df23a144f51",
+  "apps/web/src/lib/auth/actor-transaction.test.ts": "9d7f0c06901d4bd187f27eccbb75759423c9b72d953f62c4b0e8173aeee0ffea",
+  "apps/web/src/modules/creative/infrastructure/provider-fetch-runtime.ts": "e8e193e33b79280de5680bb739debb43bf9f104e931416c96cef9beb274c9a48",
+  "apps/web/src/modules/publishing/application/tiktok-publication-outcome.ts": "8c70cd3d5d77f4a79ffe153f329cde633248d4aa4a5de313914ad15a70521fd7",
+  "apps/web/src/modules/publishing/application/tiktok-publication-outcome.test.ts": "52faa9c3d72d45046a56eb652972f5f5eaed40a06be51397c14d5ae8c6b06f65",
+  "apps/web/src/modules/publishing/infrastructure/pilot-publication-recovery.ts": "fa93ba65265a17d315e9a78923e5cd7a814832085fd8b45d698bce35e62793ea",
+  "apps/web/src/modules/publishing/infrastructure/tiktok-creator-budget.ts": "1463c7c09d2fa8a1535c6c831145b4f81c45cf84e1ae0a90c1a29c9a26e8126f",
+  "apps/web/src/modules/publishing/infrastructure/tiktok-creator-reviews.ts": "744acfef4cb8b6f6c11588b18a693323f04059372976445e0aa8d7e9cc53142b",
+  "apps/web/src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts": "e84e82ff365a2370cf7ca15676f65dc57df7b303186a33fcef594250f5667be3",
+  "apps/web/src/modules/publishing/infrastructure/tiktok-publication-schema.postgres.integration.test.ts": "047623b215bddfa27b9981f38fddf6608d24327df20ece6e6c3f7ffb9c9cc2e1",
+  "apps/web/src/modules/publishing/infrastructure/staging/0032_provider_aware_publication_v2.sql": "7db8a8c07a9b632f6263e03addfe12eeccdc40e372f1bff15ed5fdf088d0e6a6"
+}

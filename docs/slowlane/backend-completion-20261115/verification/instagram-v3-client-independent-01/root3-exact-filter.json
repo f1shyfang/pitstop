@@ -1,0 +1,15 @@
+{
+  "exitCode": 0,
+  "loadedInputs": 5,
+  "changedLoadedInputs": [],
+  "changedAuthorInputs": [],
+  "scope": "Three root-authored actual-component portable cases across opaque identity replacement; no native/API/provider proof. Combined earlier collection failures preserved separately.",
+  "command": [
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-01/vitest.config.mjs",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-01/identity-transition.test.tsx"
+  ]
+}

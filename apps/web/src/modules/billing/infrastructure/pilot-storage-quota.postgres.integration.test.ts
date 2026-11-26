@@ -15,6 +15,10 @@ import {
   PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
   recordPilotOwnerEnrollmentIntentInTransaction,
 } from "@/modules/identity/application/pilot-enrollment";
+import {
+  assertNativeDatabaseIdentity,
+  nativeAllocationForUrl,
+} from "@/test/native-database-allocation";
 import type { PilotOpeningCollector } from "../application/pilot-ports";
 import { beginPilotEnrollmentInTransaction } from "../application/pilot-service";
 import {
@@ -54,11 +58,15 @@ suite("native fixed pilot storage with real Creative row evidence", () => {
     );
     vi.stubEnv("INTERNAL_JOB_SCOPES", "creative.jobs.run");
     const url = new URL(testUrl!);
+    const allocation = process.env.NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST
+      ? nativeAllocationForUrl(testUrl!)
+      : undefined;
     if (
-      !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
-      !/^\/(test_brand_pilot_(billing|storage|ci)|test_brand_kit_ci)$/.test(
-        url.pathname,
-      )
+      !allocation &&
+      (!["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
+        !/^\/(test_brand_pilot_(billing|storage|ci)|test_brand_kit_ci)$/.test(
+          url.pathname,
+        ))
     )
       throw new Error(
         "Only the assigned isolated Billing fixture database is allowed",
@@ -68,6 +76,19 @@ suite("native fixed pilot storage with real Creative row evidence", () => {
       connection: { search_path: `${schema},public` },
       onnotice: () => {},
     });
+    if (allocation) {
+      const [identity] =
+        await client`SELECT current_setting('data_directory') AS directory,current_setting('server_version_num') AS version,current_database() AS database,current_user AS role,host(inet_server_addr()) AS address,inet_server_port() AS port,(SELECT oid::text FROM pg_database WHERE datname=current_database()) AS oid`;
+      assertNativeDatabaseIdentity(allocation, {
+        directory: String(identity.directory),
+        version: String(identity.version),
+        database: String(identity.database),
+        role: String(identity.role),
+        address: String(identity.address),
+        port: Number(identity.port),
+        oid: String(identity.oid),
+      });
+    }
     await client.unsafe(`create schema ${schema}`);
     const folder = fileURLToPath(
       new URL("../../../../drizzle/", import.meta.url),

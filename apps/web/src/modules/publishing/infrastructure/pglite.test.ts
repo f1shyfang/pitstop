@@ -5,6 +5,7 @@ import { getTableConfig } from "drizzle-orm/pg-core";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AppTx } from "@/lib/db";
+import { applyPublishingConnectionComponentColumns } from "@/modules/publishing/infrastructure/component-connection-columns.test-fixture";
 import { PublishingRepository } from "./repository";
 import * as schema from "./schema";
 import { createDurableCredentialVault } from "./secrets";
@@ -27,6 +28,7 @@ async function database() {
     INSERT INTO users VALUES ('00000000-0000-4000-8000-000000000003');
   `);
   await db.exec(await readFile(migrationPath, "utf8"));
+  await applyPublishingConnectionComponentColumns(db);
   return db;
 }
 

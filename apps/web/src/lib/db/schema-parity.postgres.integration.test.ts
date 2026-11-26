@@ -28,6 +28,11 @@ import {
   reparseParityExpressions,
 } from "./schema-parity-probe";
 
+import {
+  copyParityRoutinePrerequisites,
+  verifyParityRoutinePrerequisites,
+} from "./schema-parity-routine-prerequisites";
+
 const canonicalUrl = process.env.SCHEMA_PARITY_CANONICAL_DATABASE_URL;
 function sourceGit(command: string[], cwd: string) {
   try {
@@ -159,16 +164,11 @@ describe.skipIf(!canonicalUrl || !modelUrl)(
         }
         await model.unsafe(`CREATE SCHEMA "${namespace}"`);
         created = true;
-        // Drizzle models CHECKs that call this routine, but cannot declare the
-        // routine itself. Copy this one explicit prerequisite, never all SQL-only
-        // objects: doing so could conceal missing representable model objects.
-        const prerequisites = await canonical`
-        SELECT pg_get_functiondef('public.planning_canonical_jsonb(jsonb)'::regprocedure) AS definition`;
-        await model.unsafe(
-          String(prerequisites[0].definition).replaceAll(
-            "public.",
-            `"${namespace}".`,
-          ),
+        const prerequisites = await copyParityRoutinePrerequisites(
+          canonical,
+          "public",
+          model,
+          namespace,
         );
         const statements = ddl
           .split(/-->\s*statement-breakpoint/gu)
@@ -238,17 +238,13 @@ describe.skipIf(!canonicalUrl || !modelUrl)(
         );
         const canReparse =
           !failedStatements.length && !foundationDifferences.length;
-        if (canReparse) {
-          const routine = (value: unknown) =>
-            (
-              value as { routines: Array<Record<string, unknown>> }
-            ).routines.filter((row) => row.name === "planning_canonical_jsonb");
-          assert.deepEqual(
-            routine(expected.unsupported),
-            routine(actual.unsupported),
-            "prerequisite function definition/volatility/configuration differs",
+        if (canReparse)
+          await verifyParityRoutinePrerequisites(
+            canonical,
+            "public",
+            model,
+            namespace,
           );
-        }
         const reparsed = canReparse
           ? await reparseParityExpressions(
               model,
@@ -330,13 +326,7 @@ describe.skipIf(!canonicalUrl || !modelUrl)(
               ),
             ).version,
           },
-          prerequisiteRoutines: prerequisites.map((row) => ({
-            signature: "public.planning_canonical_jsonb(jsonb)",
-            definition: row.definition,
-            sha256: createHash("sha256")
-              .update(String(row.definition))
-              .digest("hex"),
-          })),
+          prerequisiteRoutines: prerequisites,
           generation,
           executionAdjustment: reorder
             ? "Diagnostic only: CREATE INDEX statements precede ALTER TABLE FK statements; raw generator order is retained in parity-generated.sql and is not certified executable."
@@ -385,7 +375,10 @@ describe.skipIf(!canonicalUrl || !modelUrl)(
             ),
           }),
         );
-        expect(expected.catalog.relations).toHaveLength(203);
+        expect(expected.catalog.relations.length).toBeGreaterThan(0);
+        expect(actual.catalog.relations).toHaveLength(
+          expected.catalog.relations.length,
+        );
         expect(
           failedStatements.length,
           "model materialization incomplete; inspect failedStatements in the catalog report",

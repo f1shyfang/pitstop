@@ -1,0 +1,253 @@
+{
+  "results": [
+    {
+      "id": "auth-bootstrap",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-create-rename",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-selection-both-entries",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-producer-baseline",
+      "status": "passed"
+    },
+    {
+      "id": "instagram-owner-connection",
+      "status": "failed",
+      "error": "Owner UI connection start failed; inspect instagram-owner-start-result.json.\n\n409 !== 200\n"
+    },
+    {
+      "id": "pilot-usage",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "connections-service-http-auth",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "connections-pilot-empty",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "performance-pilot-consent",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "studio-discovery",
+      "status": "passed"
+    },
+    {
+      "id": "studio-draft-library",
+      "status": "passed"
+    },
+    {
+      "id": "studio-private-video-preview",
+      "status": "passed"
+    },
+    {
+      "id": "planning-create-audience-campaign",
+      "status": "passed"
+    },
+    {
+      "id": "planning-five-angles-persist",
+      "status": "passed"
+    },
+    {
+      "id": "planning-review-completion",
+      "status": "failed",
+      "error": "locator.check: Timeout 45000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('checkbox', { name: /controlled_browser/ })\u001b[22m\n"
+    },
+    {
+      "id": "planning-approval-availability",
+      "status": "blocked",
+      "error": "Approval cannot be driven because this run did not create an immutable brief. Inspect the preceding review failure; do not inject a review state or brief ID."
+    },
+    {
+      "id": "planning-audience-entry-incomplete-calendar",
+      "status": "failed",
+      "error": "expect(locator).toBeVisible() failed\n\nLocator: getByRole('heading', { name: 'Brief approved', exact: true })\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" getByRole('heading', { name: 'Brief approved', exact: true }) with timeout 5000ms\n  - waiting for getByRole('heading', { name: 'Brief approved', exact: true })\n"
+    },
+    {
+      "id": "instagram-compatible-copy-schedule",
+      "status": "failed",
+      "error": "The expression evaluated to a falsy value:\n\n  assert(producer?.accountId && producer.mediaId && producer.generationJobId)\n"
+    },
+    {
+      "id": "publishing-review-confirm-calendar",
+      "status": "not-run",
+      "reason": "Controlled Instagram profile drives the distinct actual Instagram UI journey; no synthetic YouTube account is supplied."
+    },
+    {
+      "id": "relay-home-send-reopen",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "relay-new-chat-stop",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    }
+  ],
+  "actions": [
+    {
+      "label": "empty Home Create a workspace",
+      "phase": "before",
+      "path": "/home"
+    },
+    {
+      "label": "empty Home Create a workspace",
+      "phase": "after",
+      "path": "/home"
+    },
+    {
+      "label": "Create workspace",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Create workspace",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save name",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save name",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Start Instagram connection through the owner UI",
+      "phase": "before",
+      "path": "/settings/integrations"
+    },
+    {
+      "label": "Start Instagram connection through the owner UI",
+      "phase": "after",
+      "path": "/settings/integrations"
+    },
+    {
+      "label": "Save draft",
+      "phase": "before",
+      "path": "/studio/create/ai"
+    },
+    {
+      "label": "Save draft",
+      "phase": "after",
+      "path": "/studio/create/ai"
+    },
+    {
+      "label": "Preview exact private video",
+      "phase": "before",
+      "path": "/studio/library"
+    },
+    {
+      "label": "Preview exact private video",
+      "phase": "after",
+      "path": "/studio/library"
+    },
+    {
+      "label": "Add audience",
+      "phase": "before",
+      "path": "/strategy/new"
+    },
+    {
+      "label": "Add audience",
+      "phase": "after",
+      "path": "/strategy/new"
+    },
+    {
+      "label": "Add angle 1",
+      "phase": "before",
+      "path": "/strategy/campaign/6ce0f3a6-1e6b-4c79-a8f2-6ae5feff8c51"
+    },
+    {
+      "label": "Add angle 1",
+      "phase": "after",
+      "path": "/strategy/campaign/6ce0f3a6-1e6b-4c79-a8f2-6ae5feff8c51"
+    },
+    {
+      "label": "Add angle 2",
+      "phase": "before",
+      "path": "/strategy/campaign/6ce0f3a6-1e6b-4c79-a8f2-6ae5feff8c51"
+    },
+    {
+      "label": "Add angle 2",
+      "phase": "after",
+      "path": "/strategy/campaign/6ce0f3a6-1e6b-4c79-a8f2-6ae5feff8c51"
+    },
+    {
+      "label": "Add angle 3",
+      "phase": "before",
+      "path": "/strategy/campaign/6ce0f3a6-1e6b-4c79-a8f2-6ae5feff8c51"
+    },
+    {
+      "label": "Add angle 3",
+      "phase": "after",
+      "path": "/strategy/campaign/6ce0f3a6-1e6b-4c79-a8f2-6ae5feff8c51"
+    },
+    {
+      "label": "Add angle 4",
+      "phase": "before",
+      "path": "/strategy/campaign/6ce0f3a6-1e6b-4c79-a8f2-6ae5feff8c51"
+    },
+    {
+      "label": "Add angle 4",
+      "phase": "after",
+      "path": "/strategy/campaign/6ce0f3a6-1e6b-4c79-a8f2-6ae5feff8c51"
+    },
+    {
+      "label": "Add angle 5",
+      "phase": "before",
+      "path": "/strategy/campaign/6ce0f3a6-1e6b-4c79-a8f2-6ae5feff8c51"
+    },
+    {
+      "label": "Add angle 5",
+      "phase": "after",
+      "path": "/strategy/campaign/6ce0f3a6-1e6b-4c79-a8f2-6ae5feff8c51"
+    },
+    {
+      "label": "Save and continue",
+      "phase": "before",
+      "path": "/strategy/campaign/6ce0f3a6-1e6b-4c79-a8f2-6ae5feff8c51"
+    },
+    {
+      "label": "Save and continue",
+      "phase": "after",
+      "path": "/strategy/campaign/6ce0f3a6-1e6b-4c79-a8f2-6ae5feff8c51"
+    },
+    {
+      "label": "Open planner",
+      "phase": "before",
+      "path": "/strategy/eecfe9c7-71f1-4219-b84a-c61796dd98f5/plan"
+    },
+    {
+      "label": "Open planner",
+      "phase": "after",
+      "path": "/strategy/eecfe9c7-71f1-4219-b84a-c61796dd98f5/plan"
+    }
+  ],
+  "externalBoundaries": {
+    "clerk": "real development instance; disposable fixture user; organization only when enabled",
+    "openai": "omitted",
+    "producers": "actual owner UI Instagram connection with controlled Meta consent/HTTP; synthetic paid Billing and genuine controlled generated parent, no free-Pilot generation claim",
+    "storage": "production R2 SDK serialization and private object claims with controlled PUT/HEAD/GET; isolated server and browser serve only owned fixture bytes; direct R2 network blocked",
+    "publishing": "durable future job only; no worker or live social dispatch"
+  },
+  "focus": "studio,planning,instagram",
+  "notRun": [
+    "external media generation/publication"
+  ]
+}

@@ -19,6 +19,7 @@ import type { TrustedWorkspace } from "../application/ports";
 import {
   canonicalScope,
   type IntelligenceBillingPort,
+  type ResearchCommand,
   type ResearchType,
   validateResearchCommand,
 } from "../application/research";
@@ -63,6 +64,26 @@ export type IntelligencePilotOwnerWorkflowPorts = Readonly<{
     proof: PilotSealedOwnerCapacityProof,
   ): Promise<Readonly<{ state: "released" }>>;
 }>;
+export interface IntelligencePilotSourceRuntime {
+  capabilities(): Record<
+    "customer_sources" | "trend_sources",
+    {
+      available: boolean;
+      unavailableReasons: string[];
+    }
+  >;
+  admit(
+    tx: AppTxExecutor,
+    current: WorkspaceContext,
+    command: ResearchCommand,
+    requestKey: string,
+  ): Promise<unknown>;
+  requestCancellation(
+    tx: AppTxExecutor,
+    current: WorkspaceContext,
+    jobId: string,
+  ): Promise<unknown | null>;
+}
 export interface IntelligenceRuntime {
   requireActor(request: Request): Promise<IntelligenceActor>;
   withWorkspace<T>(
@@ -82,6 +103,7 @@ export interface IntelligenceRuntime {
   ): Promise<T>;
   guardMutation(request: Request): void;
   repository: IntelligenceRepository;
+  pilotSources?: IntelligencePilotSourceRuntime;
   /** Null until the shared Billing service defines research reservation semantics. */
   billing?: IntelligenceBillingPort | null;
   researchConfigRevision?(type: ResearchType): string;
@@ -327,6 +349,17 @@ export function createIntelligenceHandlers(
             synthesisAvailable: runtime?.config.analysisReady ?? false,
           },
           research: {
+            sourceDiscovery: runtime?.pilotSources?.capabilities() ?? {
+              customer_sources: {
+                available: false,
+                unavailableReasons: ["pilot_research_unavailable"],
+              },
+              trend_sources: {
+                available: false,
+                unavailableReasons: ["pilot_research_unavailable"],
+              },
+            },
+            privateClaimSharing: false,
             meta: runtime?.config.metaReady ?? false,
             tavily: runtime?.config.tavilyReady ?? false,
             analysis: runtime?.config.analysisReady ?? false,
@@ -406,13 +439,31 @@ export function createIntelligenceHandlers(
           request,
           workspaceId,
           "owner",
-          async (ctx, tx, actor) => {
-            if (!repo || !runtime?.idempotencySecret)
+          async (ctx, tx, actor, current) => {
+            if (!repo || !runtime)
               throw new IntelligenceError(
                 "unavailable",
                 "intelligence_composition_incomplete",
               );
             const key = idempotencyKey(request);
+            if (runtime.pilotSources && current) {
+              if (!/^[\x21-\x7e]{16,128}$/u.test(key))
+                throw new IntelligenceError(
+                  "validation",
+                  "invalid_idempotency_key",
+                );
+              const result = await runtime.pilotSources.requestCancellation(
+                tx,
+                current,
+                jobId,
+              );
+              if (result !== null) return result;
+            }
+            if (!runtime.idempotencySecret)
+              throw new IntelligenceError(
+                "unavailable",
+                "idempotency_digest_key_unavailable",
+              );
             return executeIdempotently({
               store: createReceiptStore(repo, tx),
               key: {
@@ -464,12 +515,29 @@ export function createIntelligenceHandlers(
         request,
         workspaceId,
         "owner",
-        async (ctx, tx, actor) => {
+        async (ctx, tx, actor, current) => {
           if (!repo || !runtime)
             throw new IntelligenceError(
               "unavailable",
               "intelligence_composition_incomplete",
             );
+          if (
+            runtime.pilotSources &&
+            (command.type === "customer_sources" ||
+              command.type === "trend_sources")
+          ) {
+            if (!current)
+              throw new IntelligenceError(
+                "unavailable",
+                "pilot_owner_unavailable",
+              );
+            return runtime.pilotSources.admit(
+              tx,
+              current,
+              command,
+              idempotencyKey(request),
+            );
+          }
           if (!runtime.idempotencySecret)
             throw new IntelligenceError(
               "unavailable",

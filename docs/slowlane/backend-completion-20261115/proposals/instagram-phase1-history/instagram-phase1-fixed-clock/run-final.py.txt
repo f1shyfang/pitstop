@@ -1,0 +1,16 @@
+from pathlib import Path
+import os,json,hashlib,subprocess,datetime
+r=Path('/home/micha/dev/fastlane-backend-acceptance-20261115');b=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116');p=b/'proposals/instagram-phase1-fixed-clock';e=p/'evidence'
+sha=lambda x:hashlib.sha256(x.read_bytes()).hexdigest()
+inputs=list(p.glob('*.ts'))+list(p.glob('*.mts'))+[p/'tsconfig.json']+[r/'apps/web/src/modules/publishing/infrastructure/providers/instagram.ts',r/'apps/web/src/modules/publishing/infrastructure/transport.ts',r/'apps/web/src/modules/publishing/infrastructure/providers/contracts.ts']
+pre={str(x):sha(x)for x in inputs};(e/'final-source-before.json').write_text(json.dumps(pre,indent=2)+'\n')
+env=dict(os.environ);env['PATH']=str(b/'node_modules/node/bin')+':'+str(b/'node_modules/.bin')+':'+env['PATH'];env['INSTAGRAM_PHASE1_OVERLAY']='true'
+commands=[('final-green.log',['node',str(r/'apps/web/node_modules/vitest/vitest.mjs'),'run','--config',str(p/'vitest.config.mts'),'--reporter=verbose']),('final-typecheck.log',['node',str(r/'apps/web/node_modules/typescript/bin/tsc'),'-p',str(p/'tsconfig.json')]),('final-biome.log',[str(r/'node_modules/.bin/biome'),'check',*[str(x)for x in p.glob('*.ts')],*[str(x)for x in p.glob('*.mts')]])]
+results=[]
+for name,cmd in commands:
+ assert not(e/name).exists(),'retain prior attempt'
+ with(e/name).open('w')as f:res=subprocess.run(cmd,cwd=r,env=env,stdout=f,stderr=subprocess.STDOUT)
+ results.append({'log':name,'exitCode':res.returncode,'sha256':sha(e/name),'command':cmd})
+original=json.loads((e/'predecessors-before.json').read_text());assert all(sha(Path(path))==h for path,h in original.items()),'original phase1 must remain byte-exact';assert (p/'instagram-public-evidence.test.ts').read_bytes()==(p.with_name('instagram-phase1')/'instagram-public-evidence.test.ts').read_bytes();assert (p/'legacy-public-evidence.test.ts').read_bytes()==(p.with_name('instagram-phase1')/'legacy-public-evidence.test.ts').read_bytes();assert (p/'immutable-original.test.ts').read_bytes()==(p.with_name('instagram-phase1-fixed')/'immutable-original.test.ts').read_bytes();post={str(x):sha(x)for x in inputs};(e/'final-source-after.json').write_text(json.dumps(post,indent=2)+'\n')
+receipt={'atUtc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'scope':'External provider-only Instagram evidence prototype and Vite-only legacy helper replacement','sourceBeforeEqualsAfter':pre==post,'results':results,'sourcePins':pre,'repositoryJournalEntries':len(json.loads((r/'apps/web/drizzle/meta/_journal.json').read_text())['entries']),'mainProductionEdited':False,'liveProviderCalls':False,'nativeDatabaseTests':False,'appReviewApproved':False,'oauthCredentialChanges':False,'sqlChanges':False}
+(e/'final-run.json').write_text(json.dumps(receipt,indent=2)+'\n');print(json.dumps({'sourceBeforeEqualsAfter':pre==post,'results':[{'log':x['log'],'exitCode':x['exitCode']}for x in results]}));raise SystemExit(any(x['exitCode']for x in results)or pre!=post)

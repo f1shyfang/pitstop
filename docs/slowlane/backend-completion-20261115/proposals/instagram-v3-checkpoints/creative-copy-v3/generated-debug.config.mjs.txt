@@ -1,0 +1,3 @@
+import base from './generated-native.config.mjs';
+const target='/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-copy.ts';
+export default {...base,plugins:[...base.plugins,{name:'controlled-diagnostic-only',enforce:'pre',transform(code,id){if(id.split('?')[0]!==target)return;const needle='} catch (error) {';if(code.split(needle).length!==2)throw new Error('exact_outer_error_anchor_required');return code.replace(needle,needle+' console.error("CONTROLLED_COPY_ERROR",error);');}}]};

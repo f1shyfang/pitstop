@@ -1,0 +1,36 @@
+{
+  "scope": "Supplement to unchanged original RED review; original native source15 values are those verified against committed frozen result before/after RED run",
+  "reviewSha256": "b9f438eb4f45f8895489a23f79c8ed273dbf93df818533e046418d96f85868e8",
+  "frozenCommit": "d0843ddc",
+  "frozenResultPath": "docs/slowlane/backend-completion-20261115/verification/publishing32-cancellation-reconstruction/result.json",
+  "frozenResultSha256": "bda07453a4fa9e0b9c414a057371dfd364c29aad1d732983eb121e1d6f40e3aa",
+  "sourcePins15": {
+    "apps/web/src/modules/publishing/application/scheduling.ts": "9db85d51312bffb390e711111f2424cf1d7c594542085584b576c31f50528415",
+    "apps/web/src/modules/publishing/application/tiktok-publication-outcome.test.ts": "e69ebcf60888e223c03200314ff3c838940f350badcc092dac870144611613ee",
+    "apps/web/src/modules/publishing/application/tiktok-publication-outcome.ts": "a34c29d145f799fdccb1aae6d5116c26658a50936269f3f0541bf64760d50e94",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-cancellation.ts": "6432ac24692aa8ca347dc9707b278865b0801b8621ad6f708c220c917872510c",
+    "apps/web/src/modules/publishing/infrastructure/tiktok-publication-outcome.ts": "be54e2b41e101320dc6dccb4f4dc95b877384cfe48d918d8685d73f9e5ca1398",
+    "apps/web/src/modules/publishing/infrastructure/tiktok-publication-schema.postgres.integration.test.ts": "047623b215bddfa27b9981f38fddf6608d24327df20ece6e6c3f7ffb9c9cc2e1",
+    "apps/web/src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts": "111f4a6398a46fc070597e5247bf0c223b765f4958fbd7b302d594c31357926a",
+    "apps/web/src/modules/publishing/presentation/scheduling-handlers.ts": "e3a9c4e97ee0ced0ce1408b98258e4c8059b1ff0004989d773d2f6e74ad93f7a",
+    "apps/web/src/modules/publishing/scheduling-composition.ts": "b29f363b4b7ca37a59086f7b1cbec4c6a94b1ebfcb404474b3d17051cf551953",
+    "apps/web/src/modules/publishing/infrastructure/staging/0032_provider_aware_publication_v2.sql": "7db8a8c07a9b632f6263e03addfe12eeccdc40e372f1bff15ed5fdf088d0e6a6",
+    "docs/slowlane/backend-completion-20261115/proposals/publishing32-schema.ts.txt": "8c39a7cf0f17276acdd795077404c52076c9b2291e1460656a5357cbe517f1ff",
+    "docs/slowlane/backend-completion-20261115/proposals/publishing32-reconstruction/README.md": "ccb6bf55fd53285d2c597a71b4aef8cf4b6be3ed796b5e0f62d8e43649ed9c39",
+    "docs/slowlane/backend-completion-20261115/proposals/publishing32-reconstruction/assertions.sql.txt": "9c5c5c2f3bfc497e22aa278c862a91ece5e4d5e0eb9f4130c605a069b83bba5c",
+    "docs/slowlane/backend-completion-20261115/proposals/publishing32-reconstruction/build-model.py": "7ecb36adc72dad89db1ba12740c08c56a583d07abd28e9283fc4e8fb3dece566",
+    "docs/slowlane/backend-completion-20261115/proposals/publishing32-reconstruction/build.py": "670c8ca6732dc9aedac1e3b5548caa9b8c05bdddd3034113dcb99f57280ce169"
+  },
+  "dependency477Before": {
+    "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/tiktok32-independent/source-before.json",
+    "sha256": "d33ee04fe90d003751af51cf56dcd979deb5a58190218b27a760069b060febaf"
+  },
+  "dependency477After": {
+    "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/tiktok32-independent/source-after.json",
+    "sha256": "d33ee04fe90d003751af51cf56dcd979deb5a58190218b27a760069b060febaf"
+  },
+  "frozenProbe": {
+    "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/tiktok32-independent/tiktok32-independent.test.ts",
+    "sha256": "6ce3b99c88bb69b35ce0f1d414d94440fffc87ad643b5e87fdc3984ca93b3b9d"
+  }
+}

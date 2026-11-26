@@ -1,0 +1,49 @@
+{
+  "scope": "INDEPENDENT genuine same-tag repeat original-window boundary; controlled provider, no realClerk/providerquota/AppReview acceptance",
+  "exitCode": 0,
+  "seconds": 7.73,
+  "pinnedInputs": 1315,
+  "changed": [],
+  "observed": {
+    "scope": "Two real mounted reviews with genuine OAuth/Generation/NEWcopy/derived approval/Planning; native helper future boundary only, no timestamp mutation or provider quota claim",
+    "namespace": "research_foundation_0ccf675d7db14070896e9a5be278a73e",
+    "attempts": [
+      {
+        "id": "f5482809-ef53-4750-a89c-237ee8bb59e7",
+        "bucket_id": "4f17fed3-d697-40a4-b8fc-260af70d116d",
+        "prepared_at": "2026-11-16 22:04:23.978744+11",
+        "original_deadline_at": "2026-11-16 22:04:33.853+11",
+        "count_until": "2026-11-23 22:04:33.853+11"
+      },
+      {
+        "id": "d96b61a7-e442-4ef5-8c83-4e79ba7bcc95",
+        "bucket_id": "4f17fed3-d697-40a4-b8fc-260af70d116d",
+        "prepared_at": "2026-11-16 22:04:24.359001+11",
+        "original_deadline_at": "2026-11-16 22:04:34.251+11",
+        "count_until": "2026-11-23 22:04:33.853+11"
+      }
+    ],
+    "boundary": {
+      "first_end": "2026-11-23 22:04:33.853+11",
+      "last_end": "2026-11-23 22:04:33.853+11",
+      "after_first_end": 0
+    },
+    "usage": {
+      "used": "0",
+      "held": "0"
+    }
+  },
+  "probeSha256": "bd70e18b239acd07b2ad3f7c58a1ebfbb912a41eea5417d6692f52296029adb1",
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "env",
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/repeat-window.config.mjs"
+  ]
+}

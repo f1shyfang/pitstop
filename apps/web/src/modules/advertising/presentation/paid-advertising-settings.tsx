@@ -6,6 +6,11 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
 import { formatMinorUnits } from "../domain/advertising";
+import type { AdvertisingCampaignCapacityAction } from "../infrastructure/pilot-campaign-actions";
+import { CampaignCancelPanel } from "./campaign-cancel-panel";
+import { CampaignCapacityArchive } from "./campaign-capacity-archive";
+import { CampaignDraftCreate } from "./campaign-draft-create";
+import { CampaignRemoteStopPanel } from "./campaign-remote-stop-panel";
 import { MetaConnectionPanel } from "./meta-connection-panel";
 
 type AdvertisingAccount = {
@@ -29,6 +34,9 @@ type Campaign = {
   amountMinor: string | null;
   currency: string | null;
   activationState: string;
+  intentGeneration?: number;
+  cancellationState?: string;
+  remoteStopRequired?: boolean;
 };
 type Ad = {
   id: string;
@@ -56,6 +64,7 @@ type AdSet = {
   archivedAt: string | null;
 };
 type CampaignDetail = Campaign & {
+  capacityLifecycle?: AdvertisingCampaignCapacityAction;
   adSets: AdSet[];
   startsAt: string | null;
   endsAt: string | null;
@@ -210,7 +219,6 @@ export function PaidAdvertisingSettings() {
     workspace.status === "ready" &&
     workspace.selectedWorkspace?.role === "owner" &&
     Boolean(auth.isLoaded && auth.isSignedIn && auth.sessionId);
-  const [name, setName] = useState("");
   const [editedName, setEditedName] = useState("");
   const [adSetName, setAdSetName] = useState("");
   const [country, setCountry] = useState("US");
@@ -510,36 +518,6 @@ export function PaidAdvertisingSettings() {
           );
       });
   };
-
-  function createDraft(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const cleanName = name.trim();
-    if (!cleanName) return;
-    startTransition(async () => {
-      try {
-        const created = await requestRef.current<Campaign>(
-          "/api/advertising/:workspaceId/campaigns",
-          {
-            method: "POST",
-            body: JSON.stringify({ name: cleanName }),
-          },
-        );
-        setName("");
-        setCampaignId(created.id);
-        setMessage(
-          "Offline draft saved. No ad account or provider call was used.",
-        );
-        await refresh();
-      } catch (error) {
-        setCampaigns([]);
-        setMessage(
-          error instanceof ApiError
-            ? error.message
-            : "Draft could not be saved.",
-        );
-      }
-    });
-  }
 
   function saveCampaign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -893,19 +871,19 @@ export function PaidAdvertisingSettings() {
             setAccountResult({ scopeKey, rows });
         }}
       />
-      <form onSubmit={createDraft}>
-        <label htmlFor="advertising-campaign-name">New campaign draft</label>
-        <input
-          id="advertising-campaign-name"
-          maxLength={120}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder="Campaign name"
-        />
-        <button type="submit" disabled={pending || !name.trim()}>
-          {pending ? "Saving…" : "Create offline draft"}
-        </button>
-      </form>
+      <CampaignDraftCreate
+        identityKey={JSON.stringify({
+          actor: workspace.actor?.id ?? "",
+          workspace: workspace.selectedWorkspace?.id ?? "",
+        })}
+        scopeKey={accountScopeKey}
+        disabled={!isOwner || pending}
+        onStatus={setMessage}
+        onCreated={async (id) => {
+          setCampaignId(id);
+          await refresh();
+        }}
+      />
       {message && <p role="status">{message}</p>}
       <h3>Campaign drafts</h3>
       {visibleLoading ? (
@@ -956,6 +934,43 @@ export function PaidAdvertisingSettings() {
         campaignDataScope === accountScopeKey && (
           <div className="section-space">
             <h3>Draft details</h3>
+            <CampaignCancelPanel
+              campaign={detail}
+              owner={isOwner}
+              scopeKey={accountScopeKey}
+              notify={setMessage}
+              onChanged={async () => {
+                await reloadDetail();
+                await refresh();
+              }}
+            />
+            <CampaignRemoteStopPanel
+              campaign={detail}
+              owner={isOwner}
+              scopeKey={accountScopeKey}
+              notify={setMessage}
+              onChanged={async () => {
+                await reloadDetail();
+                await refresh();
+              }}
+            />
+            <CampaignCapacityArchive
+              campaignId={detail.id}
+              identityKey={JSON.stringify({
+                actor: workspace.actor?.id ?? "",
+                workspace: workspace.selectedWorkspace?.id ?? "",
+                campaign: detail.id,
+              })}
+              scopeKey={`${accountScopeKey}:${detail.id}:${detail.revision}:${detail.intentGeneration ?? ""}`}
+              disabled={!isOwner || pending}
+              action={detail.capacityLifecycle}
+              onStatus={setMessage}
+              onArchived={async () => {
+                await reloadDetail();
+                await refresh();
+              }}
+              onReload={reloadDetail}
+            />
             <form onSubmit={saveCampaign}>
               <label htmlFor="advertising-edit-name">Campaign name</label>
               <input

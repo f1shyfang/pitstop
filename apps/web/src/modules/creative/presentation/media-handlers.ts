@@ -1362,7 +1362,7 @@ export function createMediaHandlers(dependencies: {
               training: {
                 available: false,
                 reason:
-                  "Training is unavailable until a verified provider is configured.",
+                  "Training is gated because its accounting rule is undefined; a verified training provider must also be configured.",
               },
             });
           }
@@ -1382,7 +1382,7 @@ export function createMediaHandlers(dependencies: {
             training: {
               available: false,
               reason:
-                "Training is unavailable until a verified provider is configured.",
+                "Training is gated because its accounting rule is undefined; a verified training provider must also be configured.",
             },
           });
         });
@@ -1468,7 +1468,7 @@ export function createMediaHandlers(dependencies: {
             training: {
               available: false,
               reason:
-                "Training is unavailable until a verified provider is configured.",
+                "Training is gated because its accounting rule is undefined; a verified training provider must also be configured.",
             },
           });
         });

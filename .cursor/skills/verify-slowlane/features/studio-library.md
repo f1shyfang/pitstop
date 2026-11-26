@@ -38,3 +38,5 @@ Preconditions: real test session and selected UI-created workspace. The maintain
 - The public variants GET exposes the saved prompt at `variants[].input.prompt`; the client's `StudioVariant` type calls that property `draftInput`. Use the observed wire shape for API evidence.
 
 - `Schedule post` now opens a real scheduling form. A saved AI-image draft does not supply eligible ready video; the complete downstream proof uses the explicit synthetic external-producer baseline and [Publishing scheduling](publishing-scheduling.md). It does not certify video generation.
+
+- **Private video preview (populated producers).** In Media, click the exact ready video's Preview button. Require the real protected preview route's302/no-store response to the owned R2 object, actual browser metadata and advancing playback. Anonymous requests must return401 without a redirect; the same media ID through the other UI-created workspace must return400/NOT_READY without a URL. Switch workspace, reload and require the video/preview to disappear, then switch back. The isolated R2 SDK transport serves actual immutable fixture bytes; no live R2 request or provider acceptance is claimed.

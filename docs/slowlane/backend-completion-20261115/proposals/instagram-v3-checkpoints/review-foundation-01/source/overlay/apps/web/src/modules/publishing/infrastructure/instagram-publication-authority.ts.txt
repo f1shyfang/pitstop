@@ -1,0 +1,93 @@
+import "server-only";
+import { IdentityError } from "@/lib/api/errors";
+import type { AppTx } from "@/lib/db";
+import {
+  assertServiceCapability,
+  type ServiceCapability,
+} from "@/lib/jobs/service";
+import type { PublishingOwnerContext } from "../application/ports";
+import type { PublicationBudget } from "../application/pilot-publication-contract";
+
+export type PreparedInstagramInit = Readonly<{
+  kind: "instagram_prepared_init";
+}>;
+export type CommittedInstagramInit = Readonly<{
+  kind: "instagram_committed_init";
+}>;
+export type InstagramInitFacts = Readonly<{
+  workspaceId: string;
+  operationId: string;
+  phaseId: string;
+  jobId: string;
+  jobFence: number;
+  placementId: string;
+  placementRevision: number;
+  snapshotDigest: string;
+  accountId: string;
+  accountRevision: string;
+  professionalSubject: string;
+  credentialId: string;
+  creativeVersionId: string;
+  mediaId: string;
+  assetVersion: string;
+  objectVersion: string;
+  mediaSha256: string;
+  mediaBytes: number;
+  contentType: "video/mp4";
+  executionApprovalId: string;
+  provenanceDigest: string;
+  policyHash: string;
+  issuedAtMs: number;
+  fetchExpiresAtMs: number;
+  ownerContext: Extract<PublishingOwnerContext, { kind: "service" }>;
+  budget: PublicationBudget;
+}>;
+export type InstagramCommittedInitFacts = InstagramInitFacts &
+  Readonly<{ fetchTokenDigest: string; prepared: PreparedInstagramInit }>;
+type PreparedRecord = {
+  tx: AppTx;
+  capability: ServiceCapability;
+  facts: InstagramInitFacts;
+  active: boolean;
+};
+const preparedInits = new WeakMap<object, PreparedRecord>();
+const committedInits = new WeakMap<
+  object,
+  { capability: ServiceCapability; facts: InstagramCommittedInitFacts }
+>();
+const unavailable = () =>
+  new IdentityError(
+    "FORBIDDEN",
+    "A genuine original Instagram initialize phase is required.",
+  );
+/** Opaque locators/structural scopes never grant Creative storage or token
+ * authority. Only the real claim transaction can populate this private map. */
+export function readPreparedInstagramInitForCreative(
+  tx: AppTx,
+  handle: PreparedInstagramInit,
+) {
+  const original = preparedInits.get(handle);
+  if (!original || !original.active || original.tx !== tx) throw unavailable();
+  assertServiceCapability(original.capability, "publishing.jobs.run");
+  if (
+    original.facts.budget.signal?.aborted ||
+    Date.now() >= original.facts.budget.deadlineAtMs
+  )
+    throw unavailable();
+  return original.facts;
+}
+/** This registry is populated by the internally owned claim transaction only
+ * after actual COMMIT acknowledgement; there is no public mint/register API. */
+export function readCommittedInstagramInitForCreative(
+  receipt: CommittedInstagramInit,
+) {
+  const original = committedInits.get(receipt);
+  if (!original) throw unavailable();
+  assertServiceCapability(original.capability, "publishing.jobs.run");
+  if (
+    original.facts.budget.signal?.aborted ||
+    Date.now() >= original.facts.budget.deadlineAtMs
+  )
+    throw unavailable();
+  return original.facts;
+}

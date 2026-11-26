@@ -27,6 +27,7 @@ import {
   type AppTxExecutor,
   IntelligenceRepository,
 } from "./drizzle-repository";
+import { runPilotSourceResearchBatch } from "./pilot-research-worker";
 import { researchProviderConfigRevision } from "./provider-config";
 import { readCompetitorAds } from "./providers/meta-ad-library";
 import type { ProviderResult } from "./providers/shared";
@@ -158,6 +159,15 @@ function runWithCapability(
   return runWorker(
     {
       async runAuthorized(options) {
+        const pilot = overrides
+          ? {
+              jobsConsidered: 0,
+              jobsClaimed: 0,
+              jobsFinished: 0,
+              continuation: false,
+            }
+          : await runPilotSourceResearchBatch(capability, options);
+        const legacyLimit = options.maxJobs - pilot.jobsConsidered;
         const billing = overrides?.billing ?? getBillingPort();
         const consumer = getPrivacyConsumer();
         const schedulerEnabled =
@@ -358,26 +368,39 @@ function runWithCapability(
           } catch {}
         }
 
-        const candidates = await getDb().transaction((tx) =>
-          repository.runnableResearchJobs(
-            tx as unknown as AppTxExecutor,
-            options.maxJobs,
-          ),
-        );
+        const candidates =
+          legacyLimit > 0
+            ? await getDb().transaction((tx) =>
+                repository.runnableResearchJobs(
+                  tx as unknown as AppTxExecutor,
+                  legacyLimit,
+                ),
+              )
+            : [];
         if (!candidates.length)
           return {
-            jobsClaimed: 0,
-            jobsFinished: 0,
+            jobsClaimed: pilot.jobsClaimed,
+            jobsFinished: pilot.jobsFinished,
             outboxDelivered,
             outboxPending: outbox.length - outboxDelivered,
             continuation:
-              options.maxOutbox > 0 && outbox.length >= options.maxOutbox,
+              pilot.continuation ||
+              (options.maxOutbox > 0 && outbox.length >= options.maxOutbox),
           };
-        if (!billing || !schedulerEnabled)
+        if (!billing || !schedulerEnabled) {
+          if (!overrides)
+            return {
+              jobsClaimed: pilot.jobsClaimed,
+              jobsFinished: pilot.jobsFinished,
+              outboxDelivered,
+              outboxPending: outbox.length - outboxDelivered,
+              continuation: true,
+            };
           throw new IntelligenceError(
             "unavailable",
             "research_execution_dependencies_unavailable",
           );
+        }
 
         let jobsClaimed = 0;
         let jobsFinished = 0;
@@ -492,11 +515,12 @@ function runWithCapability(
           repository.runnableResearchJobs(tx as unknown as AppTxExecutor, 1),
         );
         return {
-          jobsClaimed,
-          jobsFinished,
+          jobsClaimed: jobsClaimed + pilot.jobsClaimed,
+          jobsFinished: jobsFinished + pilot.jobsFinished,
           outboxDelivered,
           outboxPending: outbox.length - outboxDelivered,
           continuation:
+            pilot.continuation ||
             remaining.length > 0 ||
             (options.maxOutbox > 0 && outbox.length >= options.maxOutbox),
         };

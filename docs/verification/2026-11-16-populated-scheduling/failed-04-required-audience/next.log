@@ -1,0 +1,772 @@
+▲ Next.js 16.4.2 (webpack)
+- Local:         http://127.0.0.1:50801
+- Network:       http://127.0.0.1:50801
+✓ Ready in 295ms
+✓ Running next.config.ts took 287ms
+
+Clerk - DEPRECATION WARNING: "createRouteMatcher" is deprecated and will be removed in the next major release.
+Use resource-based auth checks instead. Move auth checks into each page, layout, API route, or Server Function that accesses protected data. Middleware-based auth checks rely on path matching, which can diverge from how Next.js routes requests and leave protected resources reachable. For a migration guide, see: https://clerk.com/docs/guides/development/upgrading/upgrade-guides/migrate-from-create-route-matcher
+Attention: Clerk collects telemetry data from its SDKs when connected to development instances.
+The data collected is used to inform Clerk's product roadmap.
+To learn more, including how to opt-out from the telemetry program, visit: https://clerk.com/docs/telemetry.
+
+○ Compiling /page ...
+Clerk - DEPRECATION WARNING: "createRouteMatcher" is deprecated and will be removed in the next major release.
+Use resource-based auth checks instead. Move auth checks into each page, layout, API route, or Server Function that accesses protected data. Middleware-based auth checks rely on path matching, which can diverge from how Next.js routes requests and leave protected resources reachable. For a migration guide, see: https://clerk.com/docs/guides/development/upgrading/upgrade-guides/migrate-from-create-route-matcher
+ GET / 200 in 406ms (next.js: 55ms, proxy.ts: 167ms, application-code: 185ms)
+ GET / 200 in 37ms (next.js: 1.5ms, proxy.ts: 6ms, application-code: 29ms)
+ GET / 200 in 30ms (next.js: 1.7ms, proxy.ts: 6ms, application-code: 23ms)
+ GET /sign-in 200 in 927ms (next.js: 813ms, proxy.ts: 6ms, application-code: 108ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /sign-in/SignIn_clerk_catchall_check_1794814397683 200 in 52ms (next.js: 18ms, proxy.ts: 7ms, application-code: 27ms)
+ POST /sign-in/client-trust 200 in 44ms (next.js: 12ms, proxy.ts: 6ms, application-code: 27ms)
+  └─ ƒ invalidateCacheAction() in 3ms ../../../../../../home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@clerk+nextjs@7.9.19_next@16.4.2_@types+node@24.19.2_react-dom@19.3.1_react@19.3.1__rea_d3db3606bce0143f351e7e104a65212d/node_modules/@clerk/nextjs/dist/esm/app-router/server-actions.js
+ GET /sign-in/client-trust/SignIn_clerk_catchall_check_1794814402971 200 in 39ms (next.js: 3ms, proxy.ts: 7ms, application-code: 29ms)
+ GET /home/new 200 in 2.7s (next.js: 2.7s, proxy.ts: 9ms, application-code: 22ms)
+Clerk - DEPRECATION WARNING: "createRouteMatcher" is deprecated and will be removed in the next major release.
+Use resource-based auth checks instead. Move auth checks into each page, layout, API route, or Server Function that accesses protected data. Middleware-based auth checks rely on path matching, which can diverge from how Next.js routes requests and leave protected resources reachable. For a migration guide, see: https://clerk.com/docs/guides/development/upgrading/upgrade-guides/migrate-from-create-route-matcher
+ GET /home/new 200 in 2.0s (next.js: 1944ms, proxy.ts: 10ms, application-code: 79ms)
+ POST /api/identity/bootstrap 200 in 2.3s (next.js: 1834ms, proxy.ts: 10ms, application-code: 502ms)
+ GET /home 200 in 714ms (next.js: 3ms, proxy.ts: 446ms, application-code: 266ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ POST /api/identity/bootstrap 200 in 391ms (next.js: 3ms, proxy.ts: 12ms, application-code: 377ms)
+ GET /api/chats?workspace=No%20workspace 200 in 2.0s (next.js: 1867ms, proxy.ts: 13ms, application-code: 166ms)
+ GET /api/identity/workspaces 200 in 962ms (next.js: 546ms, proxy.ts: 285ms, application-code: 131ms)
+ GET /settings/workspaces 200 in 105ms (next.js: 69ms, proxy.ts: 7ms, application-code: 28ms)
+ GET /api/chats?workspace=No%20workspace 200 in 122ms (next.js: 17ms, proxy.ts: 11ms, application-code: 94ms)
+ GET /api/chats?workspace=No%20workspace 200 in 132ms (next.js: 103ms, proxy.ts: 12ms, application-code: 17ms)
+ POST /api/identity/workspaces 200 in 112ms (next.js: 1.8ms, proxy.ts: 6ms, application-code: 104ms)
+ POST /api/identity/bootstrap 200 in 289ms (next.js: 15ms, proxy.ts: 6ms, application-code: 268ms)
+ GET /api/chats?workspace=Verification%20d1bfb6b1 200 in 20ms (next.js: 1.4ms, proxy.ts: 8ms, application-code: 11ms)
+ GET /api/identity/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 1032ms (next.js: 976ms, proxy.ts: 6ms, application-code: 50ms)
+ PATCH /api/identity/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 39ms (next.js: 17ms, proxy.ts: 6ms, application-code: 16ms)
+ GET /api/chats?workspace=No%20workspace 200 in 54ms (next.js: 14ms, proxy.ts: 5ms, application-code: 35ms)
+ POST /api/identity/bootstrap 200 in 311ms (next.js: 11ms, proxy.ts: 6ms, application-code: 294ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 19ms (next.js: 1.7ms, proxy.ts: 10ms, application-code: 8ms)
+ GET /api/identity/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 22ms (next.js: 8ms, proxy.ts: 9ms, application-code: 6ms)
+ GET /settings/workspaces 200 in 199ms (next.js: 32ms, proxy.ts: 6ms, application-code: 161ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 18ms (next.js: 5ms, proxy.ts: 9ms, application-code: 5ms)
+ POST /api/identity/bootstrap 200 in 304ms (next.js: 2ms, proxy.ts: 8ms, application-code: 294ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 30ms (next.js: 1.2ms, proxy.ts: 8ms, application-code: 21ms)
+ GET /api/identity/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 33ms (next.js: 20ms, proxy.ts: 7ms, application-code: 6ms)
+ GET /api/identity/workspaces 200 in 24ms (next.js: 12ms, proxy.ts: 6ms, application-code: 6ms)
+ POST /api/identity/workspaces 200 in 87ms (next.js: 1.5ms, proxy.ts: 7ms, application-code: 79ms)
+ GET /api/chats?workspace=No%20workspace 200 in 14ms (next.js: 1.3ms, proxy.ts: 8ms, application-code: 5ms)
+ POST /api/identity/bootstrap 200 in 305ms (next.js: 2ms, proxy.ts: 17ms, application-code: 285ms)
+ GET /api/chats?workspace=Second%20d1bfb6b1 200 in 85ms (next.js: 8ms, proxy.ts: 59ms, application-code: 19ms)
+ PATCH /api/identity/me/preferences 200 in 804ms (next.js: 729ms, proxy.ts: 4ms, application-code: 71ms)
+ GET /api/identity/workspaces/484d2e2e-3938-4edc-828a-7fd0d5e965d1 200 in 36ms (next.js: 22ms, proxy.ts: 6ms, application-code: 8ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 20ms (next.js: 4ms, proxy.ts: 11ms, application-code: 4ms)
+ PATCH /api/identity/me/preferences 200 in 23ms (next.js: 2ms, proxy.ts: 10ms, application-code: 11ms)
+ GET /api/identity/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 14ms (next.js: 2ms, proxy.ts: 6ms, application-code: 6ms)
+ GET /settings/workspaces 200 in 43ms (next.js: 32ms, proxy.ts: 6ms, application-code: 5ms)
+ GET /api/chats?workspace=Second%20d1bfb6b1 200 in 31ms (next.js: 6ms, proxy.ts: 18ms, application-code: 7ms)
+ PATCH /api/identity/me/preferences 200 in 37ms (next.js: 3ms, proxy.ts: 17ms, application-code: 17ms)
+ GET /settings/workspaces 200 in 21ms (next.js: 4ms, proxy.ts: 7ms, application-code: 10ms)
+ GET /api/identity/workspaces/484d2e2e-3938-4edc-828a-7fd0d5e965d1 200 in 17ms (next.js: 2ms, proxy.ts: 9ms, application-code: 6ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 17ms (next.js: 4ms, proxy.ts: 9ms, application-code: 4ms)
+ PATCH /api/identity/me/preferences 200 in 21ms (next.js: 1.9ms, proxy.ts: 8ms, application-code: 11ms)
+ GET /api/identity/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 133ms (next.js: 19ms, proxy.ts: 6ms, application-code: 108ms)
+ GET /settings/workspaces 200 in 131ms (next.js: 4ms, proxy.ts: 24ms, application-code: 103ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 34ms (next.js: 22ms, proxy.ts: 8ms, application-code: 4ms)
+ POST /api/identity/bootstrap 200 in 326ms (next.js: 12ms, proxy.ts: 7ms, application-code: 307ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 45ms (next.js: 1.1ms, proxy.ts: 9ms, application-code: 35ms)
+ GET /api/identity/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 49ms (next.js: 20ms, proxy.ts: 8ms, application-code: 20ms)
+ GET /api/identity/workspaces 200 in 33ms (next.js: 10ms, proxy.ts: 17ms, application-code: 6ms)
+ GET /api/identity/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 29ms (next.js: 17ms, proxy.ts: 5ms, application-code: 6ms)
+ GET / 200 in 33ms (next.js: 4ms, proxy.ts: 5ms, application-code: 24ms)
+ GET /studio 200 in 50ms (next.js: 17ms, proxy.ts: 5ms, application-code: 29ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 17ms (next.js: 4ms, proxy.ts: 8ms, application-code: 6ms)
+ POST /api/identity/bootstrap 200 in 294ms (next.js: 1.7ms, proxy.ts: 7ms, application-code: 285ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 29ms (next.js: 3ms, proxy.ts: 14ms, application-code: 12ms)
+⚠ ./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+ GET /studio/create 200 in 238ms (next.js: 36ms, proxy.ts: 181ms, application-code: 21ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives?limit=24 200 in 2.6s (proxy.ts: 13ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/capabilities 200 in 2.6s (proxy.ts: 11ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 131ms (next.js: 21ms, proxy.ts: 12ms, application-code: 98ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 132ms (next.js: 108ms, proxy.ts: 13ms, application-code: 12ms)
+ GET /studio/create/ai?tab=images 200 in 23ms (next.js: 3ms, proxy.ts: 6ms, application-code: 15ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/capabilities 200 in 332ms (proxy.ts: 12ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives?limit=24 200 in 328ms (proxy.ts: 12ms)
+○ Compiling /api/workspaces/[workspaceId]/creative/creatives/route ...
+ GET /studio 200 in 144ms (next.js: 2ms, proxy.ts: 7ms, application-code: 134ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 29ms (next.js: 16ms, proxy.ts: 8ms, application-code: 5ms)
+ POST /api/identity/bootstrap 200 in 300ms (next.js: 13ms, proxy.ts: 7ms, application-code: 281ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 63ms (next.js: 3ms, proxy.ts: 16ms, application-code: 44ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/capabilities 200 in 69ms (next.js: 26ms, proxy.ts: 13ms, application-code: 30ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives?limit=24 200 in 73ms (next.js: 44ms, proxy.ts: 14ms, application-code: 15ms)
+ GET /studio/create/ai?tab=images 200 in 62ms (next.js: 20ms, proxy.ts: 6ms, application-code: 35ms)
+⚠ ./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 43ms (next.js: 4ms, proxy.ts: 19ms, application-code: 20ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 41ms (next.js: 7ms, proxy.ts: 18ms, application-code: 16ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/capabilities 200 in 56ms (next.js: 19ms, proxy.ts: 13ms, application-code: 24ms)
+⚠ ./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+ GET /studio/create/ai?tab=images 200 in 464ms (next.js: 37ms, proxy.ts: 318ms, application-code: 110ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives?limit=24 200 in 1505ms (next.js: 1153ms, proxy.ts: 17ms, application-code: 335ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/sets?limit=100 200 in 1506ms (proxy.ts: 12ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/media?limit=100 200 in 1506ms (proxy.ts: 11ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 60ms (next.js: 27ms, proxy.ts: 9ms, application-code: 25ms)
+ POST /api/identity/bootstrap 200 in 299ms (next.js: 11ms, proxy.ts: 8ms, application-code: 280ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 122ms (next.js: 1.6ms, proxy.ts: 11ms, application-code: 110ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/media?limit=100 200 in 132ms (next.js: 25ms, proxy.ts: 9ms, application-code: 98ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/sets?limit=100 200 in 137ms (next.js: 43ms, proxy.ts: 10ms, application-code: 84ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives?limit=24 200 in 142ms (next.js: 107ms, proxy.ts: 11ms, application-code: 23ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/capabilities 200 in 145ms (next.js: 83ms, proxy.ts: 10ms, application-code: 52ms)
+ POST /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives 201 in 22ms (next.js: 3ms, proxy.ts: 7ms, application-code: 12ms)
+⚠ ./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+⚠ ./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+ POST /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives/3a46f336-7cc9-4a20-973e-2e4cc2ab501b/variants 201 in 1577ms (next.js: 1433ms, proxy.ts: 6ms, application-code: 137ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives?limit=24 200 in 58ms (next.js: 40ms, proxy.ts: 6ms, application-code: 11ms)
+ GET /studio 200 in 141ms (next.js: 36ms, proxy.ts: 6ms, application-code: 98ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 52ms (next.js: 24ms, proxy.ts: 8ms, application-code: 20ms)
+ POST /api/identity/bootstrap 200 in 299ms (next.js: 12ms, proxy.ts: 7ms, application-code: 280ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 82ms (next.js: 2ms, proxy.ts: 10ms, application-code: 70ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/capabilities 200 in 90ms (next.js: 45ms, proxy.ts: 9ms, application-code: 36ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives?limit=24 200 in 94ms (next.js: 68ms, proxy.ts: 11ms, application-code: 16ms)
+ GET /studio/library 200 in 51ms (next.js: 27ms, proxy.ts: 7ms, application-code: 17ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 137ms (next.js: 5ms, proxy.ts: 22ms, application-code: 110ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 135ms (next.js: 104ms, proxy.ts: 20ms, application-code: 11ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/media?limit=100 200 in 157ms (next.js: 63ms, proxy.ts: 21ms, application-code: 73ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/sets?limit=100 200 in 161ms (next.js: 110ms, proxy.ts: 22ms, application-code: 28ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives?limit=24 200 in 164ms (next.js: 116ms, proxy.ts: 22ms, application-code: 26ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives?limit=24&kind=image&search=absent-d1bfb6b1 200 in 18ms (next.js: 1.9ms, proxy.ts: 9ms, application-code: 8ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives?limit=24&kind=image 200 in 34ms (next.js: 19ms, proxy.ts: 6ms, application-code: 9ms)
+⚠ ./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives/3a46f336-7cc9-4a20-973e-2e4cc2ab501b/variants 200 in 78ms (next.js: 20ms, proxy.ts: 11ms, application-code: 47ms)
+⚠ ./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+ GET /studio/library 200 in 197ms (next.js: 42ms, proxy.ts: 66ms, application-code: 89ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives/3a46f336-7cc9-4a20-973e-2e4cc2ab501b 200 in 1278ms (proxy.ts: 10ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 51ms (next.js: 22ms, proxy.ts: 9ms, application-code: 20ms)
+ POST /api/identity/bootstrap 200 in 309ms (next.js: 12ms, proxy.ts: 8ms, application-code: 289ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 138ms (next.js: 1.6ms, proxy.ts: 13ms, application-code: 124ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/media?limit=100 200 in 145ms (next.js: 44ms, proxy.ts: 11ms, application-code: 91ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/sets?limit=100 200 in 149ms (next.js: 83ms, proxy.ts: 11ms, application-code: 55ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives?limit=24 200 in 154ms (next.js: 122ms, proxy.ts: 12ms, application-code: 20ms)
+ GET /studio 200 in 165ms (next.js: 112ms, proxy.ts: 6ms, application-code: 47ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives/3a46f336-7cc9-4a20-973e-2e4cc2ab501b/variants 200 in 180ms (next.js: 92ms, proxy.ts: 13ms, application-code: 75ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives/3a46f336-7cc9-4a20-973e-2e4cc2ab501b 200 in 180ms (next.js: 27ms, proxy.ts: 12ms, application-code: 141ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 16ms (next.js: 4ms, proxy.ts: 8ms, application-code: 4ms)
+ POST /api/identity/bootstrap 200 in 319ms (next.js: 1.8ms, proxy.ts: 7ms, application-code: 310ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 87ms (next.js: 3ms, proxy.ts: 12ms, application-code: 73ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/capabilities 200 in 132ms (next.js: 48ms, proxy.ts: 11ms, application-code: 72ms)
+ GET /studio/library 200 in 46ms (next.js: 22ms, proxy.ts: 8ms, application-code: 16ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives?limit=24 200 in 137ms (next.js: 70ms, proxy.ts: 12ms, application-code: 56ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 95ms (next.js: 7ms, proxy.ts: 19ms, application-code: 70ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 94ms (next.js: 11ms, proxy.ts: 17ms, application-code: 65ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/media?limit=100 200 in 108ms (next.js: 49ms, proxy.ts: 15ms, application-code: 44ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/sets?limit=100 200 in 108ms (next.js: 70ms, proxy.ts: 17ms, application-code: 21ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives?limit=24 200 in 113ms (next.js: 73ms, proxy.ts: 18ms, application-code: 22ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives 200 in 20ms (next.js: 3ms, proxy.ts: 7ms, application-code: 10ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives/3a46f336-7cc9-4a20-973e-2e4cc2ab501b/variants 200 in 59ms (next.js: 22ms, proxy.ts: 6ms, application-code: 32ms)
+ GET /strategy 200 in 44ms (next.js: 3ms, proxy.ts: 6ms, application-code: 35ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 25ms (next.js: 5ms, proxy.ts: 13ms, application-code: 8ms)
+ POST /api/identity/bootstrap 200 in 262ms (next.js: 3ms, proxy.ts: 11ms, application-code: 248ms)
+⚠ ./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 27ms (next.js: 2.0ms, proxy.ts: 13ms, application-code: 13ms)
+⚠ ./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+ GET /api/planning/objective?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 1741ms (next.js: 1638ms, proxy.ts: 9ms, application-code: 94ms)
+ GET /api/planning/audiences?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 1746ms (next.js: 1637ms, proxy.ts: 10ms, application-code: 98ms)
+ GET /api/planning/campaigns?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 1749ms (next.js: 1635ms, proxy.ts: 12ms, application-code: 102ms)
+ PATCH /api/planning/objective?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 43ms (next.js: 20ms, proxy.ts: 6ms, application-code: 17ms)
+ GET /strategy/new 200 in 77ms (next.js: 55ms, proxy.ts: 7ms, application-code: 16ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 70ms (next.js: 13ms, proxy.ts: 17ms, application-code: 41ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 72ms (next.js: 39ms, proxy.ts: 17ms, application-code: 16ms)
+ GET /api/planning/objective?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 88ms (next.js: 12ms, proxy.ts: 10ms, application-code: 65ms)
+ GET /api/planning/audiences?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 95ms (next.js: 49ms, proxy.ts: 15ms, application-code: 31ms)
+ GET /api/planning/campaigns?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 100ms (next.js: 51ms, proxy.ts: 16ms, application-code: 33ms)
+ POST /api/planning/audiences?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 62ms (next.js: 20ms, proxy.ts: 21ms, application-code: 21ms)
+ POST /api/planning/campaigns?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 23ms (next.js: 1.8ms, proxy.ts: 6ms, application-code: 16ms)
+ GET /strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446 200 in 18ms (next.js: 2ms, proxy.ts: 5ms, application-code: 10ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 35ms (next.js: 5ms, proxy.ts: 15ms, application-code: 15ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 37ms (next.js: 3ms, proxy.ts: 14ms, application-code: 20ms)
+ GET /api/planning/campaigns/bfd58bfe-31df-45a7-95d9-9b72f8671446?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 50ms (next.js: 17ms, proxy.ts: 11ms, application-code: 22ms)
+ GET /api/planning/audiences?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 53ms (next.js: 17ms, proxy.ts: 12ms, application-code: 23ms)
+ GET /api/planning/objective?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 56ms (next.js: 20ms, proxy.ts: 13ms, application-code: 23ms)
+ GET /api/planning/angles?audienceId=e3026d53-f683-4e87-b4b5-75d4124810f3&workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 20ms (next.js: 1.9ms, proxy.ts: 6ms, application-code: 13ms)
+ GET /api/planning/campaigns?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 19ms (next.js: 1.9ms, proxy.ts: 6ms, application-code: 11ms)
+ GET /strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446 200 in 119ms (next.js: 20ms, proxy.ts: 6ms, application-code: 93ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 36ms (next.js: 24ms, proxy.ts: 7ms, application-code: 5ms)
+ POST /api/identity/bootstrap 200 in 288ms (next.js: 12ms, proxy.ts: 7ms, application-code: 269ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 43ms (next.js: 1.5ms, proxy.ts: 11ms, application-code: 31ms)
+ GET /api/planning/campaigns/bfd58bfe-31df-45a7-95d9-9b72f8671446?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 54ms (next.js: 25ms, proxy.ts: 9ms, application-code: 19ms)
+ GET /api/planning/audiences?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 58ms (next.js: 28ms, proxy.ts: 10ms, application-code: 20ms)
+ GET /api/planning/objective?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 61ms (next.js: 29ms, proxy.ts: 10ms, application-code: 21ms)
+ GET /api/planning/angles?audienceId=e3026d53-f683-4e87-b4b5-75d4124810f3&workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 22ms (next.js: 2ms, proxy.ts: 6ms, application-code: 13ms)
+ POST /api/planning/angles?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 25ms (next.js: 1.9ms, proxy.ts: 6ms, application-code: 17ms)
+ GET /api/planning/angles?audienceId=e3026d53-f683-4e87-b4b5-75d4124810f3&workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 20ms (next.js: 1.9ms, proxy.ts: 5ms, application-code: 13ms)
+ POST /api/planning/angles?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 22ms (next.js: 1.9ms, proxy.ts: 6ms, application-code: 15ms)
+ GET /api/planning/angles?audienceId=e3026d53-f683-4e87-b4b5-75d4124810f3&workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 20ms (next.js: 3ms, proxy.ts: 6ms, application-code: 12ms)
+ POST /api/planning/angles?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 22ms (next.js: 2.0ms, proxy.ts: 5ms, application-code: 14ms)
+ GET /api/planning/angles?audienceId=e3026d53-f683-4e87-b4b5-75d4124810f3&workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 39ms (next.js: 19ms, proxy.ts: 5ms, application-code: 14ms)
+ POST /api/planning/angles?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 22ms (next.js: 2.0ms, proxy.ts: 6ms, application-code: 14ms)
+ GET /api/planning/angles?audienceId=e3026d53-f683-4e87-b4b5-75d4124810f3&workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 20ms (next.js: 2ms, proxy.ts: 6ms, application-code: 12ms)
+ POST /api/planning/angles?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 43ms (next.js: 21ms, proxy.ts: 6ms, application-code: 15ms)
+ GET /api/planning/angles?audienceId=e3026d53-f683-4e87-b4b5-75d4124810f3&workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 34ms (next.js: 15ms, proxy.ts: 6ms, application-code: 13ms)
+ PATCH /api/planning/campaigns/bfd58bfe-31df-45a7-95d9-9b72f8671446?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 31ms (next.js: 3ms, proxy.ts: 7ms, application-code: 22ms)
+ GET /strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446 200 in 58ms (next.js: 22ms, proxy.ts: 5ms, application-code: 31ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 17ms (next.js: 1.0ms, proxy.ts: 11ms, application-code: 5ms)
+ POST /api/identity/bootstrap 200 in 241ms (next.js: 1.8ms, proxy.ts: 6ms, application-code: 234ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 41ms (next.js: 1.5ms, proxy.ts: 9ms, application-code: 30ms)
+ GET /api/planning/campaigns/bfd58bfe-31df-45a7-95d9-9b72f8671446?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 52ms (next.js: 26ms, proxy.ts: 6ms, application-code: 20ms)
+ GET /api/planning/audiences?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 56ms (next.js: 28ms, proxy.ts: 8ms, application-code: 20ms)
+ GET /api/planning/objective?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 59ms (next.js: 30ms, proxy.ts: 9ms, application-code: 21ms)
+ GET /api/planning/angles?audienceId=e3026d53-f683-4e87-b4b5-75d4124810f3&workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 18ms (next.js: 2.0ms, proxy.ts: 4ms, application-code: 12ms)
+ GET /api/planning/campaigns/bfd58bfe-31df-45a7-95d9-9b72f8671446?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 19ms (next.js: 1.9ms, proxy.ts: 5ms, application-code: 12ms)
+ GET /strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446 200 in 54ms (next.js: 20ms, proxy.ts: 6ms, application-code: 28ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 19ms (next.js: 7ms, proxy.ts: 8ms, application-code: 4ms)
+ POST /api/identity/bootstrap 200 in 270ms (next.js: 5ms, proxy.ts: 8ms, application-code: 258ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 45ms (next.js: 1.7ms, proxy.ts: 10ms, application-code: 33ms)
+ GET /api/planning/campaigns/bfd58bfe-31df-45a7-95d9-9b72f8671446?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 56ms (next.js: 27ms, proxy.ts: 8ms, application-code: 21ms)
+ GET /api/planning/audiences?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 60ms (next.js: 30ms, proxy.ts: 9ms, application-code: 21ms)
+ GET /api/planning/objective?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 63ms (next.js: 32ms, proxy.ts: 10ms, application-code: 21ms)
+ GET /api/planning/angles?audienceId=e3026d53-f683-4e87-b4b5-75d4124810f3&workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 19ms (next.js: 1.8ms, proxy.ts: 5ms, application-code: 12ms)
+ GET /api/planning/accounts?kind=organic&workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 50ms (next.js: 2ms, proxy.ts: 5ms, application-code: 42ms)
+ PATCH /api/planning/campaigns/bfd58bfe-31df-45a7-95d9-9b72f8671446?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 29ms (next.js: 3ms, proxy.ts: 6ms, application-code: 20ms)
+ PATCH /api/planning/campaigns/bfd58bfe-31df-45a7-95d9-9b72f8671446?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 31ms (next.js: 2.0ms, proxy.ts: 6ms, application-code: 24ms)
+ PATCH /api/planning/campaigns/bfd58bfe-31df-45a7-95d9-9b72f8671446?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 49ms (next.js: 21ms, proxy.ts: 6ms, application-code: 22ms)
+ GET /strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446 200 in 63ms (next.js: 22ms, proxy.ts: 9ms, application-code: 32ms)
+ PATCH /api/planning/campaigns/bfd58bfe-31df-45a7-95d9-9b72f8671446?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 69ms (next.js: 3ms, proxy.ts: 7ms, application-code: 58ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 16ms (next.js: 4ms, proxy.ts: 7ms, application-code: 5ms)
+ POST /api/identity/bootstrap 200 in 239ms (next.js: 2.0ms, proxy.ts: 8ms, application-code: 229ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 45ms (next.js: 1.5ms, proxy.ts: 10ms, application-code: 34ms)
+ GET /api/planning/campaigns/bfd58bfe-31df-45a7-95d9-9b72f8671446?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 63ms (next.js: 26ms, proxy.ts: 8ms, application-code: 29ms)
+ GET /api/planning/audiences?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 67ms (next.js: 29ms, proxy.ts: 9ms, application-code: 29ms)
+ GET /api/planning/objective?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 71ms (next.js: 31ms, proxy.ts: 10ms, application-code: 30ms)
+ GET /api/planning/angles?audienceId=e3026d53-f683-4e87-b4b5-75d4124810f3&workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 24ms (next.js: 3ms, proxy.ts: 7ms, application-code: 13ms)
+ GET /api/planning/accounts?kind=organic&workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 29ms (next.js: 5ms, proxy.ts: 8ms, application-code: 16ms)
+⚠ ./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+⚠ ./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+ GET /api/brand/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/profile 200 in 1157ms (next.js: 1072ms, proxy.ts: 5ms, application-code: 81ms)
+ PATCH /api/planning/campaigns/bfd58bfe-31df-45a7-95d9-9b72f8671446?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 67ms (next.js: 30ms, proxy.ts: 6ms, application-code: 32ms)
+ GET /api/brand/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/profile 200 in 37ms (next.js: 21ms, proxy.ts: 5ms, application-code: 11ms)
+ POST /api/planning/campaigns/bfd58bfe-31df-45a7-95d9-9b72f8671446/review?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 59ms (next.js: 2ms, proxy.ts: 6ms, application-code: 51ms)
+ GET /api/planning/briefs/ac5179e9-40b6-429b-80ba-d419e6532814?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 25ms (next.js: 4ms, proxy.ts: 7ms, application-code: 15ms)
+ GET /api/planning/campaigns/bfd58bfe-31df-45a7-95d9-9b72f8671446?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 27ms (next.js: 6ms, proxy.ts: 6ms, application-code: 15ms)
+ GET /strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446 200 in 152ms (next.js: 39ms, proxy.ts: 5ms, application-code: 108ms)
+ GET /api/planning/campaigns/bfd58bfe-31df-45a7-95d9-9b72f8671446?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 58ms (next.js: 21ms, proxy.ts: 6ms, application-code: 31ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 59ms (next.js: 27ms, proxy.ts: 8ms, application-code: 24ms)
+ POST /api/identity/bootstrap 200 in 273ms (next.js: 12ms, proxy.ts: 8ms, application-code: 254ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 44ms (next.js: 1.5ms, proxy.ts: 11ms, application-code: 31ms)
+ GET /api/planning/audiences?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 54ms (next.js: 29ms, proxy.ts: 10ms, application-code: 16ms)
+ GET /api/planning/campaigns/bfd58bfe-31df-45a7-95d9-9b72f8671446?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 59ms (next.js: 26ms, proxy.ts: 9ms, application-code: 24ms)
+ GET /api/planning/objective?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 62ms (next.js: 31ms, proxy.ts: 10ms, application-code: 21ms)
+ GET /api/planning/angles?audienceId=e3026d53-f683-4e87-b4b5-75d4124810f3&workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 31ms (next.js: 4ms, proxy.ts: 9ms, application-code: 18ms)
+ GET /api/planning/briefs/ac5179e9-40b6-429b-80ba-d419e6532814?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 34ms (next.js: 6ms, proxy.ts: 9ms, application-code: 19ms)
+ GET /api/planning/accounts?kind=organic&workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 40ms (next.js: 8ms, proxy.ts: 10ms, application-code: 22ms)
+ GET /strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446 200 in 75ms (next.js: 22ms, proxy.ts: 9ms, application-code: 44ms)
+ POST /api/planning/campaigns/bfd58bfe-31df-45a7-95d9-9b72f8671446/approve?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 82ms (next.js: 3ms, proxy.ts: 7ms, application-code: 72ms)
+ GET /api/planning/campaigns/bfd58bfe-31df-45a7-95d9-9b72f8671446?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 40ms (next.js: 22ms, proxy.ts: 6ms, application-code: 12ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /strategy/e3026d53-f683-4e87-b4b5-75d4124810f3/plan 200 in 61ms (next.js: 21ms, proxy.ts: 6ms, application-code: 33ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 21ms (next.js: 6ms, proxy.ts: 10ms, application-code: 5ms)
+ POST /api/identity/bootstrap 200 in 242ms (next.js: 3ms, proxy.ts: 9ms, application-code: 231ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 10ms (next.js: 1.0ms, proxy.ts: 5ms, application-code: 4ms)
+ POST /api/planning/campaigns?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 44ms (next.js: 22ms, proxy.ts: 5ms, application-code: 17ms)
+ GET /strategy/campaign/34abcc16-c5f6-48c7-a17b-5c762c6a360d 200 in 41ms (next.js: 22ms, proxy.ts: 6ms, application-code: 13ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 33ms (next.js: 3ms, proxy.ts: 14ms, application-code: 17ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 35ms (next.js: 6ms, proxy.ts: 14ms, application-code: 16ms)
+ GET /api/planning/campaigns/34abcc16-c5f6-48c7-a17b-5c762c6a360d?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 47ms (next.js: 14ms, proxy.ts: 12ms, application-code: 21ms)
+ GET /api/planning/audiences?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 51ms (next.js: 16ms, proxy.ts: 12ms, application-code: 23ms)
+ GET /api/planning/objective?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 54ms (next.js: 18ms, proxy.ts: 13ms, application-code: 23ms)
+ GET /api/planning/angles?audienceId=e3026d53-f683-4e87-b4b5-75d4124810f3&workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 22ms (next.js: 3ms, proxy.ts: 6ms, application-code: 13ms)
+ GET /strategy/campaign/34abcc16-c5f6-48c7-a17b-5c762c6a360d 200 in 43ms (next.js: 6ms, proxy.ts: 7ms, application-code: 29ms)
+ PATCH /api/planning/campaigns/34abcc16-c5f6-48c7-a17b-5c762c6a360d?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 58ms (next.js: 6ms, proxy.ts: 10ms, application-code: 42ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 17ms (next.js: 4ms, proxy.ts: 7ms, application-code: 5ms)
+ POST /api/identity/bootstrap 200 in 302ms (next.js: 1.7ms, proxy.ts: 7ms, application-code: 294ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 45ms (next.js: 1.6ms, proxy.ts: 11ms, application-code: 33ms)
+ GET /api/planning/campaigns/34abcc16-c5f6-48c7-a17b-5c762c6a360d?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 57ms (next.js: 26ms, proxy.ts: 9ms, application-code: 21ms)
+ GET /api/planning/audiences?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 60ms (next.js: 29ms, proxy.ts: 9ms, application-code: 21ms)
+ GET /api/planning/objective?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 64ms (next.js: 31ms, proxy.ts: 10ms, application-code: 22ms)
+ GET /api/planning/angles?audienceId=e3026d53-f683-4e87-b4b5-75d4124810f3&workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 20ms (next.js: 2ms, proxy.ts: 6ms, application-code: 12ms)
+ GET /strategy 200 in 68ms (next.js: 21ms, proxy.ts: 6ms, application-code: 41ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 17ms (next.js: 4ms, proxy.ts: 9ms, application-code: 4ms)
+ POST /api/identity/bootstrap 200 in 239ms (next.js: 1.9ms, proxy.ts: 8ms, application-code: 229ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 43ms (next.js: 3ms, proxy.ts: 9ms, application-code: 31ms)
+ GET /api/planning/objective?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 54ms (next.js: 28ms, proxy.ts: 8ms, application-code: 19ms)
+ GET /api/planning/audiences?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 58ms (next.js: 29ms, proxy.ts: 9ms, application-code: 19ms)
+ GET /api/planning/campaigns?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 60ms (next.js: 32ms, proxy.ts: 9ms, application-code: 20ms)
+ GET /strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446 200 in 41ms (next.js: 21ms, proxy.ts: 6ms, application-code: 13ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 36ms (next.js: 8ms, proxy.ts: 18ms, application-code: 10ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 44ms (next.js: 10ms, proxy.ts: 19ms, application-code: 15ms)
+ GET /api/planning/campaigns/bfd58bfe-31df-45a7-95d9-9b72f8671446?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 59ms (next.js: 15ms, proxy.ts: 10ms, application-code: 34ms)
+ GET /api/planning/audiences?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 58ms (next.js: 22ms, proxy.ts: 16ms, application-code: 21ms)
+ GET /api/planning/objective?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 61ms (next.js: 24ms, proxy.ts: 17ms, application-code: 21ms)
+ GET /api/planning/angles?audienceId=e3026d53-f683-4e87-b4b5-75d4124810f3&workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 33ms (next.js: 5ms, proxy.ts: 10ms, application-code: 19ms)
+ GET /api/planning/briefs/ac5179e9-40b6-429b-80ba-d419e6532814?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 37ms (next.js: 6ms, proxy.ts: 10ms, application-code: 20ms)
+ GET /api/planning/accounts?kind=organic&workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 77ms (next.js: 8ms, proxy.ts: 11ms, application-code: 58ms)
+ GET /strategy 200 in 42ms (next.js: 3ms, proxy.ts: 6ms, application-code: 33ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 18ms (next.js: 5ms, proxy.ts: 8ms, application-code: 5ms)
+ POST /api/identity/bootstrap 200 in 232ms (next.js: 3ms, proxy.ts: 6ms, application-code: 222ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 43ms (next.js: 1.4ms, proxy.ts: 10ms, application-code: 32ms)
+ GET /api/planning/objective?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 55ms (next.js: 27ms, proxy.ts: 9ms, application-code: 19ms)
+ GET /api/planning/audiences?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 59ms (next.js: 29ms, proxy.ts: 10ms, application-code: 20ms)
+ GET /api/planning/campaigns?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 61ms (next.js: 31ms, proxy.ts: 9ms, application-code: 20ms)
+ GET /strategy/calendar 200 in 44ms (next.js: 25ms, proxy.ts: 7ms, application-code: 13ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 30ms (next.js: 4ms, proxy.ts: 14ms, application-code: 12ms)
+⚠ ./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 38ms (next.js: 7ms, proxy.ts: 14ms, application-code: 17ms)
+ GET /api/planning/campaigns?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 64ms (next.js: 12ms, proxy.ts: 15ms, application-code: 37ms)
+⚠ ./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+ GET /api/planning/campaigns/bfd58bfe-31df-45a7-95d9-9b72f8671446?workspaceId=74b0a3d5-ea7a-40ba-87b7-921e986a26a6 200 in 156ms (next.js: 30ms, proxy.ts: 52ms, application-code: 74ms)
+ GET /studio/library 200 in 179ms (next.js: 55ms, proxy.ts: 6ms, application-code: 118ms)
+ GET /api/publishing/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/calendar?timezone=Australia%2FSydney&from=2026-10-31T13%3A00%3A00Z&to=2026-11-30T13%3A00%3A00Z&limit=50 200 in 1684ms (proxy.ts: 13ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 58ms (next.js: 25ms, proxy.ts: 8ms, application-code: 24ms)
+ POST /api/identity/bootstrap 200 in 275ms (next.js: 12ms, proxy.ts: 8ms, application-code: 256ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 216ms (next.js: 1.5ms, proxy.ts: 10ms, application-code: 205ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/sets?limit=100 200 in 225ms (next.js: 161ms, proxy.ts: 10ms, application-code: 54ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/media?limit=100 200 in 230ms (next.js: 47ms, proxy.ts: 8ms, application-code: 174ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives?limit=24 200 in 232ms (next.js: 201ms, proxy.ts: 9ms, application-code: 22ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives/ecb82da1-89c1-49fc-8908-8dd12f8e3e5b 200 in 166ms (next.js: 79ms, proxy.ts: 13ms, application-code: 74ms)
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/creatives/ecb82da1-89c1-49fc-8908-8dd12f8e3e5b/variants 200 in 178ms (next.js: 134ms, proxy.ts: 14ms, application-code: 30ms)
+⚠ ./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+⚠ ./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+⚠ ./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+ GET /api/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/creative/jobs/817a8a2f-46e7-4e6f-adf1-c2c3ef245aea 200 in 2.8s (next.js: 2.6s, proxy.ts: 15ms, application-code: 189ms)
+⚠ ./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+Should not import the named export 'policyId' (imported as 'policyId') from default-exporting module (only default export is available soon)
+
+Import trace for requested module:
+./src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.ts
+./src/modules/creative/infrastructure/media/configured-media-probe.ts
+./src/modules/creative/infrastructure/runtime.ts
+./src/app/api/workspaces/[workspaceId]/creative/capabilities/route.ts
+ GET /api/publishing/workspaces/74b0a3d5-ea7a-40ba-87b7-921e986a26a6/placements/options?creativeVersionId=2a191097-28d5-4722-9f4f-130bdb152709 200 in 2.1s (next.js: 1895ms, proxy.ts: 69ms, application-code: 120ms)
+ GET /api/chats?workspace=Renamed%20d1bfb6b1 200 in 38ms (next.js: 10ms, proxy.ts: 6ms, application-code: 22ms)
+[?25h

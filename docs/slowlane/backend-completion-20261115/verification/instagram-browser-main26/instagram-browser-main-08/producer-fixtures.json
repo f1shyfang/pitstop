@@ -1,0 +1,103 @@
+{
+  "status": "seeded",
+  "createdAt": "2026-11-17T04:21:06.239Z",
+  "workspaceId": "96965875-0ef2-44d0-b7d5-2ad9f2d0d957",
+  "actorId": "a568beb7-2b1b-40f0-bb08-15cae610c016",
+  "sessionVerification": {
+    "invalidSignatureRejected": true,
+    "wrongAuthorizedPartyRejected": true,
+    "realClerkBackendSessionVerified": true,
+    "productionRequireActorMinted": true,
+    "noSessionTokenRetained": true
+  },
+  "accountId": null,
+  "credentialId": null,
+  "creativeId": "df6ecbe0-4020-4582-8980-f38bac66fdd5",
+  "variantId": "680682a2-d9f3-4076-bef5-8bde1abfc542",
+  "mediaId": "ca0076e3-8e5d-5ea5-9edd-6baa66986de3",
+  "assetVersion": 1,
+  "storageVersion": "eyJwdXJwb3NlIjoiZ2VuZXJhdGVkLW91dHB1dCIsIndvcmtzcGFjZUlkIjoiOTY5NjU4NzUtMGVmMi00NGQwLWI3ZDUtMmFkOWYyZDBkOTU3Iiwiam9iSWQiOiJjNWE4YjVlMy01NDIzLTQ0YjItOGIwYy1mODVlYTEwNTRkYjMiLCJ3cml0ZUF0dGVtcHRLZXkiOiI4NGNjNGY1Ny03NjA3LTQzMTYtOTFjNC1mMzUyM2ZhZDNkNTMiLCJrZXkiOiJjcmVhdGl2ZS9wcml2YXRlLzk2OTY1ODc1LTBlZjItNDRkMC1iN2Q1LTJhZDlmMmQwZDk1Ny9nZW5lcmF0ZWQtb3V0cHV0L2NjMTc1ODJmYmMzNTRkODNjMjQzYWVjZjFmYjk4YTY4Njg0MTcyNmQyNDUxMTBjZTE0MjhjOWY2ZWM4OTYxMWEiLCJtaW1lIjoidmlkZW8vbXA0IiwiYnl0ZVNpemUiOjI1NDYsImNoZWNrc3VtU2hhMjU2IjoiNmM2YmIwNWQ3MWJmN2IwOTQ4YWY5NzE1YTE0MjhmNDljMWY2OWMxNmFhZmY1YjFmMjI4MzUyZTE0YmI1NDgyNSIsInJlcXVlc3RJZCI6ImZpeHR1cmUtcHV0LWM1YThiNWUzLTU0MjMtNDRiMi04YjBjLWY4NWVhMTA1NGRiMyJ9.sqV0smJMV-F9_8mLi6QaT00xy4CWYgZv-L3bJt1WAGs",
+  "title": "Synthetic producer output df6ecbe0",
+  "filepath": "/tmp/slowlane-verify-izr2b9hm/producer-fixtures/96965875-0ef2-44d0-b7d5-2ad9f2d0d957/2d504c28-1e56-401f-8a9f-97af6ca956fa.mp4",
+  "generationJobId": "c5a8b5e3-5423-44b2-8b0c-f85ea1054db3",
+  "annotationRevisionId": "130be287-9781-4ccd-afa5-edc357d54238",
+  "syntheticBillingAccountId": "f34180e2-9f8e-4c23-95f6-bc196d3e9b4e",
+  "billingBaseline": "synthetic external approved paid entitlement used by production publishing.requireEntitlement",
+  "media": {
+    "objectKey": "creative/private/96965875-0ef2-44d0-b7d5-2ad9f2d0d957/generated-output/cc17582fbc354d83c243aecf1fb98a686841726d245110ce1428c9f6ec89611a",
+    "filepath": "/tmp/slowlane-verify-izr2b9hm/producer-fixtures/96965875-0ef2-44d0-b7d5-2ad9f2d0d957/2d504c28-1e56-401f-8a9f-97af6ca956fa.mp4",
+    "mime": "video/mp4",
+    "byteSize": 2546,
+    "checksumSha256": "6c6bb05d71bf7b0948af9715a1428f49c1f69c16aaff5b1f228352e14bb54825",
+    "version": "eyJwdXJwb3NlIjoiZ2VuZXJhdGVkLW91dHB1dCIsIndvcmtzcGFjZUlkIjoiOTY5NjU4NzUtMGVmMi00NGQwLWI3ZDUtMmFkOWYyZDBkOTU3Iiwiam9iSWQiOiJjNWE4YjVlMy01NDIzLTQ0YjItOGIwYy1mODVlYTEwNTRkYjMiLCJ3cml0ZUF0dGVtcHRLZXkiOiI4NGNjNGY1Ny03NjA3LTQzMTYtOTFjNC1mMzUyM2ZhZDNkNTMiLCJrZXkiOiJjcmVhdGl2ZS9wcml2YXRlLzk2OTY1ODc1LTBlZjItNDRkMC1iN2Q1LTJhZDlmMmQwZDk1Ny9nZW5lcmF0ZWQtb3V0cHV0L2NjMTc1ODJmYmMzNTRkODNjMjQzYWVjZjFmYjk4YTY4Njg0MTcyNmQyNDUxMTBjZTE0MjhjOWY2ZWM4OTYxMWEiLCJtaW1lIjoidmlkZW8vbXA0IiwiYnl0ZVNpemUiOjI1NDYsImNoZWNrc3VtU2hhMjU2IjoiNmM2YmIwNWQ3MWJmN2IwOTQ4YWY5NzE1YTE0MjhmNDljMWY2OWMxNmFhZmY1YjFmMjI4MzUyZTE0YmI1NDgyNSIsInJlcXVlc3RJZCI6ImZpeHR1cmUtcHV0LWM1YThiNWUzLTU0MjMtNDRiMi04YjBjLWY4NWVhMTA1NGRiMyJ9.sqV0smJMV-F9_8mLi6QaT00xy4CWYgZv-L3bJt1WAGs",
+    "browserInterceptHost": "00000000000000000000000000000000.r2.cloudflarestorage.com"
+  },
+  "production": {
+    "jobId": "c5a8b5e3-5423-44b2-8b0c-f85ea1054db3",
+    "quoteId": "2f310273-0dfd-45ae-83f8-70c8712f422d",
+    "object": {
+      "mime": "video/mp4",
+      "width": 320,
+      "height": 568,
+      "assetId": "ca0076e3-8e5d-5ea5-9edd-6baa66986de3",
+      "byteSize": 2546,
+      "objectKey": "creative/private/96965875-0ef2-44d0-b7d5-2ad9f2d0d957/generated-output/cc17582fbc354d83c243aecf1fb98a686841726d245110ce1428c9f6ec89611a",
+      "durationMs": 1208,
+      "sourceJobId": "c5a8b5e3-5423-44b2-8b0c-f85ea1054db3",
+      "objectVersion": "eyJwdXJwb3NlIjoiZ2VuZXJhdGVkLW91dHB1dCIsIndvcmtzcGFjZUlkIjoiOTY5NjU4NzUtMGVmMi00NGQwLWI3ZDUtMmFkOWYyZDBkOTU3Iiwiam9iSWQiOiJjNWE4YjVlMy01NDIzLTQ0YjItOGIwYy1mODVlYTEwNTRkYjMiLCJ3cml0ZUF0dGVtcHRLZXkiOiI4NGNjNGY1Ny03NjA3LTQzMTYtOTFjNC1mMzUyM2ZhZDNkNTMiLCJrZXkiOiJjcmVhdGl2ZS9wcml2YXRlLzk2OTY1ODc1LTBlZjItNDRkMC1iN2Q1LTJhZDlmMmQwZDk1Ny9nZW5lcmF0ZWQtb3V0cHV0L2NjMTc1ODJmYmMzNTRkODNjMjQzYWVjZjFmYjk4YTY4Njg0MTcyNmQyNDUxMTBjZTE0MjhjOWY2ZWM4OTYxMWEiLCJtaW1lIjoidmlkZW8vbXA0IiwiYnl0ZVNpemUiOjI1NDYsImNoZWNrc3VtU2hhMjU2IjoiNmM2YmIwNWQ3MWJmN2IwOTQ4YWY5NzE1YTE0MjhmNDljMWY2OWMxNmFhZmY1YjFmMjI4MzUyZTE0YmI1NDgyNSIsInJlcXVlc3RJZCI6ImZpeHR1cmUtcHV0LWM1YThiNWUzLTU0MjMtNDRiMi04YjBjLWY4NWVhMTA1NGRiMyJ9.sqV0smJMV-F9_8mLi6QaT00xy4CWYgZv-L3bJt1WAGs",
+      "reservationId": "55adae0f-2e51-414d-a7be-e8d172bec3e5",
+      "checksumSha256": "6c6bb05d71bf7b0948af9715a1428f49c1f69c16aaff5b1f228352e14bb54825"
+    },
+    "runs": [
+      {
+        "claimed": 1,
+        "completed": 1
+      },
+      {
+        "claimed": 1,
+        "completed": 1
+      }
+    ],
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.replicate.com/v1/predictions"
+      },
+      {
+        "method": "GET",
+        "url": "https://fixture.replicate.delivery/c5a8b5e3-5423-44b2-8b0c-f85ea1054db3.mp4"
+      }
+    ],
+    "storageRequests": [
+      {
+        "method": "PUT",
+        "path": "/slowlane-verify-fixture/creative/private/96965875-0ef2-44d0-b7d5-2ad9f2d0d957/generated-output/cc17582fbc354d83c243aecf1fb98a686841726d245110ce1428c9f6ec89611a"
+      },
+      {
+        "method": "HEAD",
+        "path": "/slowlane-verify-fixture/creative/private/96965875-0ef2-44d0-b7d5-2ad9f2d0d957/generated-output/cc17582fbc354d83c243aecf1fb98a686841726d245110ce1428c9f6ec89611a"
+      },
+      {
+        "method": "GET",
+        "path": "/slowlane-verify-fixture/creative/private/96965875-0ef2-44d0-b7d5-2ad9f2d0d957/generated-output/cc17582fbc354d83c243aecf1fb98a686841726d245110ce1428c9f6ec89611a"
+      }
+    ],
+    "identity": "Actual browser JWT authenticated by Clerk Backend SDK, current session checked, production requireActor and membership used; standalone setup, separate from Next browser auth."
+  },
+  "producerBoundary": {
+    "identity": "Actual browser JWT authenticated by Clerk Backend SDK, current session checked, production requireActor and membership used; standalone setup, separate from Next browser auth.",
+    "setupSteps": [
+      "No social account or credential was seeded. Instagram connection must be created through the real owner UI with controlled external Meta consent/HTTP. The source caption contains #existing before generation.",
+      "Seeded a disclosed synthetic paid Billing/catalog/100-credit-lot baseline for standalone external-producer setup; this does not prove free-pilot generation admission or production pricing.",
+      "Ran actual Creative quote/approve/runner, original credit settlement, real Pilot storage.bytes hold/capture and immutable output receipts with controlled Replicate/R2 transports and locally decoded MP4; no ready/output/job/allocation rows are fabricated."
+    ],
+    "unverified": "These are synthetic external producer outputs. No real YouTube OAuth, purchase, provider generation, or object-store upload occurred. The authenticated browser journey must create campaign/planning/review/approval and publishing placement/snapshot/review/job records through the UI."
+  },
+  "isolation": {
+    "database": "slowlane_verify",
+    "loopback": "127.0.0.1",
+    "processId": 76485,
+    "scratch": "/tmp/slowlane-verify-izr2b9hm",
+    "manifest": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-browser-main-08/run.json"
+  }
+}

@@ -1,0 +1,153 @@
+{
+  "status": "INDEPENDENT_ROOT_SOURCE_FINDINGS_NOT_FINAL_ACCEPTANCE",
+  "sourceCheckpointManifestSha256": "1e5aeb9d3fff135123447da50d375861d30095d4e28fcbfb15d5819319889dab",
+  "pins": [
+    {
+      "path": "full-original-v3-01/sources/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-authority.ts.txt",
+      "sha256": "fda29b83dbb64d3df3f3fafb2820c45b9b642c26c386f9566f0529ae7511696d"
+    },
+    {
+      "path": "full-original-v3-01/sources/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-candidate.ts.txt",
+      "sha256": "75174d38edfccd1a25ba3dedddaae1b568b59a7428ae3e25a8a63fb0990bc48f"
+    },
+    {
+      "path": "full-original-v3-01/sources/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts.txt",
+      "sha256": "7db1e4e53bd6bd42c62fa522344fa3e7648c323be2e03f64fa52f154aebb61d5"
+    },
+    {
+      "path": "full-original-v3-01/sources/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-copy-review.tsx.txt",
+      "sha256": "486c24641418a945c3f6ce7271d23289f9d88507e5bedcee2d6db86cd6e1eea6"
+    },
+    {
+      "path": "full-original-v3-01/sources/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/schedule-placement.tsx.txt",
+      "sha256": "0acbede70bfda381b11db6857600abb09f9648c82845d302f1ad0ff64333485e"
+    },
+    {
+      "path": "full-original-v3-01/sources/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-runtime.ts.txt",
+      "sha256": "fde02eb852c8826287ad672b5dfbb690b5b38c12e91544375532b357f9009bf7"
+    },
+    {
+      "path": "full-original-v3-01/sources/instagram-v3-implementation/sql/08-v3-protocol-guards.sql.txt",
+      "sha256": "0eb5c775b5f447bc59142d3c7e99e7bd1dfc3797521eb804994524c26dc1e7f3"
+    }
+  ],
+  "findings": [
+    {
+      "id": "IG-ROOT-01",
+      "finding": "Regular discovery fills the entire limit before terminal retention discovery; a continuous regular queue can starve cleanup. A failed old terminal also needs bounded operational progress before consuming its release budget.",
+      "required": "Merge genuine regular/terminal candidates by existing due order before LIMIT; advance failed terminal operational retry metadata under the same aggregate bounded local budget.",
+      "proofRequired": "Two genuinely cancelled/unused original operations, limit1, first blocked retention then healthy cleanup; no seeded captures or quota facts.",
+      "status": "GENUINE_NATIVE_RED_AND_UNCHANGED_CALLBACK_GREEN_SCOPED_PASS",
+      "observedRed": "Three genuine confirmed originals; after genuine Identity transfer/member removal two original unused terminal cleanups were due. Real66seconds plus actual DB-due wait, maxJobs1 selected later regular work ahead of older cleanup. No seeded captures or timestamp/quota mutation;1256input hashes unchanged, owned namespace cleaned. Earlier setup failures are not fairness reproductions.",
+      "successorEvidence": "terminal-fairness-01/manifest.json",
+      "successorQualification": "Same callback: RED75.45s, GREEN75.31s, 1256 unchanged inputs. Failed oldest cleanup yields to healthy owned retention; regular original remains held. Read-only allocation/OID-checked cleanup audit. Setup failures and reconstructed-before-source provenance retained."
+    },
+    {
+      "id": "IG-ROOT-02",
+      "finding": "Preflight freshness had only lower timestamp bounds; a prior preflight in the database future can be treated as fresh after an actual observed wall-clock regression.",
+      "required": "Reject future created_at and observedAt using the same current database sample; retain original lower bounds and counters. Also fail closed on future historical first-dispatch/manual-window anchors.",
+      "proofRequired": "Actual SQL syntax/helper and genuine native path regressions. This is a source finding; no deterministic native clock-branch reproduction or timestamp mutation is claimed.",
+      "status": "ACKNOWLEDGED_CORRECTION_OR_VERIFICATION_IN_PROGRESS_NOT_ACCEPTED"
+    },
+    {
+      "id": "IG-ROOT-03",
+      "finding": "An unknown prior approval followed by refreshed preview can change the approval body while reusing its original permanent key.",
+      "required": "Own exact original approval body/key for unresolved retries. Permit explicit new preview/key only after a definite no-existing-key stale-material result, clearing consent. Existing-key mismatch and unknown remain original.",
+      "proofRequired": "Mounted unknown retry/exact-body and definite stale recovery tests plus actual server distinction.",
+      "status": "CLIENT_SOURCE_AND_PORTABLE_SUCCESSOR_PASS_BROADER_SERVER_OR_BROWSER_GATES_REMAIN",
+      "successorEvidence": "../../verification/instagram-v3-client-independent-02/receipt.json"
+    },
+    {
+      "id": "IG-ROOT-04",
+      "finding": "Copy-review completion checks workspace scope but lacks an unmount fence; a pending child approval may invoke the parent callback after close and same-scope reopen.",
+      "required": "Invalidate pending local callbacks on unmount/request generation changes; do not mutate new mounted selection from old completion.",
+      "proofRequired": "Pending approval, unmount/close, same-source reopen, old response resolved with no callback or selection change.",
+      "status": "CLIENT_SOURCE_AND_PORTABLE_SUCCESSOR_PASS_BROADER_SERVER_OR_BROWSER_GATES_REMAIN",
+      "successorEvidence": "../../verification/instagram-v3-client-independent-02/receipt.json"
+    },
+    {
+      "id": "IG-ROOT-05",
+      "finding": "Worker and review HTTP authorization read operator configuration inside a transaction, then dispatch after COMMIT acknowledgement without a synchronous current-configuration comparison.",
+      "required": "After blocking authorization/COMMIT waits, compare current reviewed-use/app/version and relevant retained key/expiry to the original immediately before physical fetch. Keep the original wall/physical budget.",
+      "proofRequired": "Controlled actual COMMIT acknowledgement removes configuration; zero further Graph calls, restoration positive control. Actual authorization factories retained.",
+      "status": "REVIEW_AND_WORKER_POST_COMMIT_NATIVE_CONTROLS_PASS_FINAL_BROWSER_REMAINS",
+      "observedRed": {
+        "probeSha256": "d60d4c47fdc3b2bc92969d2eb387c189a3ce897fdf63f6a0f34d19a5669e755d",
+        "inputs": 1330,
+        "inputsChanged": false,
+        "actual": "After actual reauthorization COMMIT acknowledgement removed process reviewed-use configuration, one controlled Graph GET was still invoked while it was absent. Route503; durableattempt1/receipts0/placements0/used0/held0.",
+        "qualification": "Author native reproduction of root source finding; no live Graph call or fabricated Actor/transaction. Latest correction suite remains incomplete."
+      },
+      "successorEvidence": "review-factory-ack-v1/manifest.json",
+      "successorQualification": "Same frozen probe, actual removal/evidence-change/keyring-loss all0Graph and unchanged positive control200. Four unique controls passed across a mixed three-pass/setup-failure batch and an unchanged isolated keyring rerun; no single-batch full-green claim. Root inspected the synchronous post-ACK gate; worker physical-expiry/native successor remains separate.",
+      "workerEvidence": "worker-dispatch-owned-01/manifest.json",
+      "terminalIntegrationEvidence": "../../verification/instagram-terminal-only-native-01/receipt.json"
+    },
+    {
+      "id": "IG-ROOT-06",
+      "finding": "Schedule UI labels the campaign optional for Instagram although the existing rule requires one.",
+      "required": "Label the requirement according to current mode, preserving the existing rule.",
+      "proofRequired": "Mounted accessible label and blocked-without-campaign behavior.",
+      "status": "CLIENT_SOURCE_AND_PORTABLE_SUCCESSOR_PASS_BROADER_SERVER_OR_BROWSER_GATES_REMAIN",
+      "successorEvidence": "../../verification/instagram-v3-client-independent-02/receipt.json"
+    },
+    {
+      "id": "IG-ROOT-07",
+      "finding": "A pending completion can revive after source A-B-A or opaque request-identity replacement if validation checks only the final material scope.",
+      "required": "Every scope or request-identity transition invalidates the local epoch, busy state and consent. Preserve the original server key/body for explicit retry; quarantine old callbacks.",
+      "status": "CLIENT_SOURCE_AND_PORTABLE_SUCCESSOR_PASS_BROWSER_GATES_REMAIN",
+      "successorEvidence": "../../verification/instagram-v3-client-independent-02/receipt.json",
+      "proof": "Author20 independently replayed plus root3 distinct same-material opaque identity replacement controls;23unique across two green runs. Earlier v2 collection failures remain archived."
+    },
+    {
+      "id": "IG-ROOT-08",
+      "finding": "SQL content authority lacks the original account/credential tuple mirror already enforced by runtime.",
+      "required": "Content-only original account revision and original IR credential ID/revision/fingerprint/User expiry; preserve read-only refresh and do not reapply five-minute confirmation expiry.",
+      "status": "SOURCE_CORRECTION_NATIVE_VERIFICATION_PENDING",
+      "qualification": "No actual default-dispatch bypass claimed. Real OAuth refresh replaces credential ID; no same-vault revision substitution claim."
+    },
+    {
+      "id": "IG-ROOT-09",
+      "finding": "SQL content authority permits a genuine manually rechecked job while reason is read_only_recheck.",
+      "required": "Content-only exclusion of read_only_recheck and read_only_recheck_complete; read-only authority preserved.",
+      "status": "NARROW_GENUINE_NATIVE_PREDICATE_RED_CORRECTION_PENDING_GREEN",
+      "qualification": "Actual genuine phase and metadata predicate consistency; no forged committed phase or default-dispatch bypass."
+    },
+    {
+      "id": "IG-ROOT-10",
+      "finding": "An ordinary dispatch observation projection shared mutable objects with its private owned evidence.",
+      "required": "Schema-parse an owned clone and recursively freeze normal observations; preserve opaque public-fact handle identity.",
+      "status": "SOURCE_CORRECTION_NONMUTATING_NATIVE_FREEZE_AND_PUBLIC_HANDLE_INTEGRATION_PASS",
+      "successorEvidence": "worker-dispatch-owned-01/manifest.json",
+      "independentSourceEvidence": "../../verification/instagram-dispatch-object-ownership-source/receipt.json",
+      "terminalIntegrationEvidence": "../../verification/instagram-terminal-only-native-01/receipt.json",
+      "qualification": "No provider-ID mutation probe was run. Native checks inspect recursive Object.isFrozen; genuine public path exercises the preserved opaque handle."
+    }
+  ],
+  "boundaries": "Candidate runtime remains external; original25 migrations/220 tables and original Pilot policy remain unchanged. Per-case author native passes do not close final source review, mounted browser, canonical migration parity, or all112 obligations.",
+  "ratifiedLocalCompletionException": {
+    "authority": "Explicit root coordination decision, reaffirmed to independent reviewer; this is not authority inferred from a source comment.",
+    "rule": "One aggregate at most2second evidence/accounting-only rescue per invocation after a genuinely already-observed or committed original phase when the parent budget expired. Includes exact committed late-receipt recovery/public facts. One deadline covers outcome, original settlement and retention across all hops.",
+    "prohibited": "No network, phase claim, unused setup renewal, fresh allowance, counter reset or separate fresh2seconds per hop.",
+    "retention": "If capture commits but its aggregate local deadline expires, queue only original owned retention for a later fresh bounded terminal-only invocation."
+  },
+  "nativeSchemaPrototype": {
+    "status": "PASS_REPRESENTABLE_CATALOG_NOT_REGISTRATION_OR_WHOLE_FEATURE_ACCEPTANCE",
+    "evidence": "../../verification/instagram-model-native-prototype-01/result.json",
+    "tables": 232,
+    "columns": 2869,
+    "constraints": 1546,
+    "indexes": 654,
+    "enums": 4,
+    "sequences": 1,
+    "representableDifferences": 0,
+    "physicalOrdinalDifferencesReported": 476,
+    "nativeExpressionParserReceipts": 144,
+    "sqlOnlyInventory": {
+      "deferredConstraints": 65,
+      "routines": 186,
+      "triggers": 209
+    },
+    "scope": "Real25prefix migrator plus11frozen externalSQL, actualfreshKit232model, six closed custom routines plus one explicitly verified pgcrypto runtime. Public catalogs and main/schema inputs unchanged; three owned namespaces cleaned. Normal guardedCLI26, canonical adoption/history and current application/legacy acceptance remain pending."
+  }
+}

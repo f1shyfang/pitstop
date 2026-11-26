@@ -1,0 +1,211 @@
+# Remaining integration units identified on 16 November
+
+These are source-audit findings, not completed acceptance. They remain in the original112-obligation scope. Instagram V3's registered26 schema and conditional runtime are now integrated, with15 actual-main native passes; the controlled realClerk browser now passes14 driven cases plus one nested assertion, and current26 legacy proof is separately qualified. See [browser bounds](verification/instagram-browser-main26/README.md) and [legacy qualifications](verification/instagram-v3-legacy-main26/README.md). See [the qualified runtime record](verification/instagram-runtime-main/README.md). Inbox remains gated under the explicit user decision; that decision does not defer Instagram.
+
+## Merge scope for PR #119
+
+New Billing integrations are deferred. Public Guido request admission and
+new Meta campaign activation remain unavailable on the default runtime.
+Commercial payments and supplier purchasing remain deferred. The Pilot
+allowances, quota ledger, and settlement and recovery for already admitted
+work stay in scope.
+
+The release candidate includes the registered chain through
+`0037_pilot_planning_campaign_recovery`. The later Guido worker and
+cancellation work will be reviewed with its public admission and Billing
+bindings. The Planning/Brand consumer remains tracked in PR #113. Broader
+Creative cleanup, Intelligence research and invalidation, and live provider
+acceptance remain open in their respective domain issues. PR #119 is a
+partial delivery of the 112-obligation program.
+
+## Free Pilot Creative action admission and settlement
+
+The integration branch now wires configured image and video generation to
+the original lifetime allowances of 50 `creative.static` and 10
+`creative.video` units. Migration `0034_pilot_creative_actions` installs
+admission, terminal settlement and output visibility together. The default
+runner settles the original action and exact output bytes. Existing paid
+quotes retain their original funding path. The controlled Studio browser run
+verified a free video quote and approval with the mounted endpoints.
+
+On17November the user explicitly chose to keep persona training gated until its
+accounting rule is defined. Training produces a reusable model and has separate
+approval from base generation; no static/video mapping or new allowance is
+authorized. Technical training lifecycle work remains included. Existing base
+generation,50static/10video limits and already-submitted obligations retain
+their own rules. This decision does not defer other Creative families.
+
+## Pilot status, remaining allowance and exhaustion UI
+
+The real Pilot summary API exists at `/api/billing/workspaces/:workspaceId/pilot`. Brand already mounts `PilotStoragePanel`, which reads that API and displays storage and competitor status/remaining/recovery/enrollment. The adopted account menu and Settings Pilot page now read persisted status and ten feature rows, replacing the old sidebar placeholder. Broad Pilot-G02 coverage still requires reconciliation across actual mutation bindings, resource lifecycles and exhaustion. Existing owners and unpublished Planning/Brand work must be preserved.
+
+These findings prevent a whole112-obligation acceptance claim even if the current Instagram and private-preview units pass. Commercial payments, supplier purchasing and advanced Identity remain deferred.
+
+The presentation unit has22targeted component/shell passes, independent scoped source review and10portable passes (7overlap author callbacks), plus a realClerk mounted browser5focused pass atff6e4507. All1,331copied inputs stayed unchanged and fixtures were cleaned. It corroborates actual producer storage versus a second workspace and refresh/switch/reload behavior. Whole-repository lint, typecheck, tests and build subsequently passed at3e5c0ba1 with2,687passes,687gated skips and7TODOs; see `verification/pilot-usage-ui` and `verification/pilot-status-whole-quality` for exact scope and retained failures. Remaining quota is a persisted read model. The full Pilot-G02 lifecycle matrix remains open.
+
+## Further default producer bindings confirmed by source audit
+
+The usage summary recognizes the adopted Creative action bindings. Individual
+Creative formats still require their configured provider and storage runtime.
+Guido requests remain unavailable while admission and settlement wiring is
+pending. The summary regression verifies the policy limits and confirms that
+reading the summary leaves the ledger unchanged.
+
+`planning/infrastructure/relay-runtime.ts` explicitly returns `billing: unavailableBilling`; its reserve returns unavailable and capture/release/reconciliation throw. The actual `/api/planning/internal/run` route loads that runtime. This confirms the default worker Billing binding is unfinished; the100 lifetime Guido-request policy remains unchanged. Planning and Advertising now have separate ten-campaign bindings for verified inventory and local campaign mutations. Preserve the separate unfinished Planning/Brand PR113 recovery manifest and original submitted effects; do not invent proof for unrecovered bytes.
+
+`advertising/application/server-composition.ts` creates its production composition with `unavailableCredentials`, `planning: unavailablePolicy` and `billing: unavailablePolicy`. New activation therefore lacks its concrete default dependencies. The separately verified original cancellation/configured-pause units do not certify this new-activation path. Existing Meta scope/app-review prerequisites remain real boundaries; no extra grant, OAuth scope, financial funding, provider capability or submission proof may be fabricated to satisfy it.
+
+The missing Guido and Meta launch integrations are deferred from PR #119. Their follow-up still needs native and browser evidence through the default entry points.
+
+The saved Guido executor was rehearsed against the registered 28-migration
+chain in an owned namespace with its six candidate SQL files and the controlled
+prepared gateway. Eight cases passed, covering original completion, durable
+facts, lost acknowledgements, bounded retry and current-owner recovery. The
+first transfer run exposed an outdated fixture expectation for a removed
+member. The rerun expects the actual Identity `NOT_FOUND` result and retains
+the subsequent successor-owner and provider-count assertions. Default worker
+composition, mounted Guido context and a configured gateway remain open.
+
+### Planning campaign capacity
+
+Migration `0036_pilot_planning_campaign_capacity` connects blank drafts,
+selected-audience drafts and the Performance handoff to the ten-campaign
+Planning allowance. Current workspace members retain their ability to create
+and archive. Each successful transition commits its original request, audit and
+capacity change together. Edits keep the occupied slot and archive releases it.
+An exact retry replays the original result even at capacity. Revocation denies
+new drafts and still allows the exact original archive.
+
+Default enrollment now scans the workspace's actual Planning campaigns. A
+205-row test crossed two pages, counted 11 occupied slots and excluded 194
+archived campaigns. An inconsistent archive made the baseline unavailable.
+Existing grants that recorded no Planning baseline can recover through
+`POST /api/billing/workspaces/:workspaceId/pilot/planning-recovery`. The current
+workspace owner sends a stable `operationId` UUID. Recovery records the current
+inventory on the same grant and keeps every other meter's snapshot. Retrying the
+same operation returns the original receipt. New drafts remain unavailable
+until recovery succeeds. An uncounted legacy campaign can still be archived
+before recovery without crediting a slot. An inconsistent archive blocks
+recovery. Guido execution remains a separate binding.
+
+The mounted PostgreSQL tests exercised the last-slot race, both original and
+opening-inventory archives, member and Performance admission, audit rollback,
+and replay. Recovery tests covered over-limit inventory, an empty workspace,
+concurrent archive and an ambiguous legacy record. Native schema parity passed
+for all 30 registered prefixes.
+
+### Creative integration verification on 26 November
+
+On PostgreSQL 17.12, the guarded CLI passed a fresh application and repeat,
+and an upgrade from 26 to 27 entries preserved a seeded legacy paid quote and
+all 26 preceding ledger hashes. The complete 233-table schema and all 27
+historical snapshots passed native representable parity with zero failed
+model statements or semantic differences. Guarded generation reported no
+changes. The two cyclic job/action foreign keys remain initially deferred in
+the registered SQL, with timing inventoried separately by native parity.
+
+The default-runner case passed against the registered migration chain and
+the integration source. One image and one video settled their original Pilot
+actions and exact storage bytes with zero paid Billing rows. Clerk, provider,
+storage and Sandbox transports were controlled. The fixture namespace was
+removed and the database server stopped.
+
+An authenticated development Clerk session created its workspace through the
+UI, saved a Studio video draft and received an included one-video quote. Approval
+returned a queued job and moved verified video usage from zero held to one held.
+This run used controlled provider configuration and stopped before the worker.
+An independent populated Studio run passed private preview and workspace isolation.
+
+Two portable cases cover elapsed wall and monotonic time after dispatch
+persistence. The native generated-output suite passed 17 cases, including a real
+dispatch-intent commit whose acknowledgement was delayed past the original
+deadline. The runner made no provider or storage calls and retained the original
+holds for reconciliation.
+
+The dispatch receipt now commits with the submitting state. A new claim
+recovers old queued jobs with a matching dispatch receipt into reconciliation,
+including after membership revocation. Local cancellation cannot close those
+jobs, and the runner checks the original provider before polling. Pilot
+action and generated-storage projection writes keep the last stored timestamp
+when the clock runs behind, while advancing the version and applying the
+original ledger transition. The native regression covers both storage hold
+and release with a persisted timestamp ahead of the database clock.
+
+An isolated Pilot lifecycle proof generated an image and a video, then used the
+actual R2 SDK adapter with controlled transport and the original terminal
+settlement. The image delete acknowledgement released exactly its stored bytes.
+An unacknowledged video delete retained the charged bytes. Both lifetime units
+remained used. The test provisioned maintenance work and exercised the receipt
+and settlement code directly. The default cleanup worker rejected a captured
+job at its failed-output-only state check. Explicit retention-aware deletion
+admission and the captured-job cleanup worker path remain open, along with
+broader Creative family and legacy runtime acceptance.
+
+The isolated last-slot run exercised the mounted quote and approval handlers
+through all 50 static and 10 video holds. Each final pair produced one queued
+job and one `RATE_LIMITED` response. Each winner replayed its original job
+and both meters matched their exact limits. The test logged zero additional
+provider, storage or decoder calls during approval. An earlier run timed out
+and a subsequent run saw an unexpected pre-limit conflict. The conflict did
+not recur in the instrumented run and its cause remains unconfirmed.
+
+## Local Advertising campaign capacity
+
+Migration `0035_pilot_advertising_campaign_capacity` connects the mounted
+owner draft and archive commands to the existing ten-campaign allowance.
+A normal edit or local cancellation keeps the original occupied slot. An
+archive with a verified original lifecycle releases it. Replaying either
+command returns the stored outcome. The Billing summary reports the local
+mutation binding when the grant's inventory is verified. Established grants
+whose inventory was previously unavailable still need a verified recovery path.
+
+The registered PostgreSQL suite passed five cases, including concurrent
+admission at the tenth slot, durable replay, rollback, revocation and owner
+transfer. New schema application and rerun passed. An upgrade from 27 to 28
+preserved an existing draft and all preceding migration ledger rows. The full
+235-table schema and all 28 registered prefixes passed representable parity.
+
+The PostgreSQL clock regression reproduced a draft failure when the prior
+usage timestamp was ahead of the database clock. Holding, capturing and
+releasing Advertising capacity now preserve the stored timestamp in that
+case. The native scenario creates a draft and archives it, returning to
+zero used and zero held.
+
+The isolated Clerk browser created a local draft in Paid Advertising settings
+and archived it. The mounted Pilot API reported 10, then 9, then 10 remaining,
+and the campaign remained archived after reload. Provider configuration was
+omitted and the development Clerk and local fixtures were removed. Account
+authority, paid Planning references, and Meta activation remain separate
+unfinished dependencies.
+
+## Remaining Intelligence default research and invalidation
+
+Root's current source audit distinguishes the working conditional Pilot source
+composition from the older unavailable branches. `pilot-research-composition.ts`
+binds customer-source and trend-source discovery to the actual lifetime20 research
+policy. Its configured public-source policy/provider prerequisites remain real.
+The other default branches still report `analysisReady: false`, `billingReady:
+false` and `privacyReady: false` in `infrastructure/runtime.ts`;
+`worker-runtime.ts` returns null for its legacy Billing and invalidation-consumer
+factories. This leaves competitor-ad research/analysis/default recovery and
+delivery of Planning invalidation outbox events unfinished. Manual evidence
+correction/redaction does persist its own mutation/outbox; it is not described
+as wholly unavailable.
+
+The existing policy explicitly defines20 lifetime research operations, ten
+competitor capacity, up to ten distinct current competitors per ad operation,
+and analysis bounded by ten evidence IDs,8,192 actual input tokens, one completion,
+2,048 output tokens and ten insights. No new accounting rule or allowance is
+needed. The existing research plan supports bounded competitor children, while
+its retained command helper currently accepts a single competitor and the
+default execution service admits only the two source-search types. Do not count
+a ten-target operation as ten arbitrary new units or bypass original-prefix
+uncertainty with an unbound legacy adapter.
+
+Root owns the separate external Intelligence successor; canonical source/schema
+remain unchanged pending genuine proofs. Migration owns the actual same-AppTx
+Planning invalidation consumer and source-lineage revocation receipt, coordinated
+with Root's dispatcher. No fake ACK or implicit data sharing is authorized.
+Creative currently rejects brief/inspiration adapters and has no authoritative
+Intelligence lineage; it must not claim a consumer until an actual consuming
+producer and lineage exist. These retained journeys remain included work.

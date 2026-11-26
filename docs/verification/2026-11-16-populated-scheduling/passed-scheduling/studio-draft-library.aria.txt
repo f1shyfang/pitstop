@@ -1,0 +1,73 @@
+- alert: library · Pitstop
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Renamed e95ae453"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification e95ae453 slowlane-verify-e95ae453+clerk_test@example.com Renamed e95ae453 FREE pilot Usage is not available here yet.":
+    - text: VE
+    - strong: Verification e95ae453
+    - text: slowlane-verify-e95ae453+clerk_test@example.com Renamed e95ae453 FREE pilot Usage is not available here yet.
+- main:
+  - heading "Studio" [level=1]
+  - navigation "Page tabs":
+    - link "Overview":
+      - /url: /studio
+    - link "Create":
+      - /url: /studio/create
+    - link "Library":
+      - /url: /studio/library
+    - link "Influencers":
+      - /url: /studio/influencers
+  - button "All formats" [pressed]
+  - button "Video"
+  - button "Slideshow"
+  - button "Image"
+  - searchbox "Search the Library"
+  - button "No generation job yet ai · Draft e95ae453 Saved · updated 11/16/2026, 6:38:12 PM"
+  - button "Verified output available ai · Synthetic producer output 1076725d Saved · updated 11/16/2026, 6:38:01 PM"
+  - heading "Media" [level=2]
+  - paragraph: Only verified workspace files can be selected for a draft.
+  - button "Refresh"
+  - group "Upload files":
+    - heading "Drop photos and videos here" [level=3]
+    - paragraph: "Photos: JPG, PNG or WebP up to 10 MB. Videos: MP4 or MOV up to 50 MB."
+    - text: Upload
+  - text: Verified video Media 2163b3c9-291c-5c80-888c-aa6553134381 video/mp4 · 2,546 bytes
+  - button "Preview"
+  - heading "Sets" [level=2]
+  - paragraph: Ordered groups of verified media for supported formats.
+  - button "New set"
+  - heading "No media sets" [level=2]
+  - paragraph: Create a set from verified files to select it in a supported builder.
+  - heading "Inspiration" [level=2]
+  - heading "Inspiration is unavailable" [level=2]
+  - paragraph: No authorized Intelligence sources are connected to this workspace.

@@ -1,3 +1,5 @@
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppTx } from "@/lib/db";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
@@ -44,6 +46,11 @@ function fakeSql(
     currentMember?: boolean;
     stale?: boolean;
     afterMediaLock?: () => void;
+    resultShape?: "array" | "rows";
+    retentionTable?: boolean;
+    retained?: boolean;
+    retentionResult?: unknown;
+    retainedResult?: unknown;
   } = {},
 ) {
   let queryInTransaction = 0;
@@ -76,20 +83,41 @@ function fakeSql(
       dbTransactions += 1;
       queryInTransaction = 0;
       const tx = {
-        async execute() {
+        async execute(statement: SQL) {
+          const query = new PgDialect().sqlToQuery(statement).sql;
+          const result = (rows: Record<string, unknown>[]) =>
+            input.resultShape === "rows" ? { rows } : rows;
+          if (
+            query.includes("to_regclass('creative_instagram_copy_retentions')")
+          )
+            return Object.hasOwn(input, "retentionResult")
+              ? input.retentionResult
+              : result([
+                  {
+                    available: input.retentionTable
+                      ? "creative_instagram_copy_retentions"
+                      : null,
+                  },
+                ]);
+          if (query.includes("FROM creative_instagram_copy_retentions"))
+            return Object.hasOwn(input, "retainedResult")
+              ? input.retainedResult
+              : result(input.retained ? [{ retained: 1 }] : []);
           queryInTransaction += 1;
-          if (queryInTransaction === 1) return [{ id: scope.workspaceId }];
+          if (queryInTransaction === 1)
+            return result([{ id: scope.workspaceId }]);
           if (queryInTransaction === 2) {
             input.afterMediaLock?.();
-            return [{ id: scope.uploadId }];
+            return result([{ id: scope.uploadId }]);
           }
-          if (queryInTransaction === 3) return input.stale ? [] : [media];
+          if (queryInTransaction === 3)
+            return result(input.stale ? [] : [media]);
           if (queryInTransaction === 4)
-            return input.currentMember === false
-              ? []
-              : [{ user_id: scope.actorId }];
-          if (queryInTransaction === 5) return [media];
-          return [];
+            return result(
+              input.currentMember === false ? [] : [{ user_id: scope.actorId }],
+            );
+          if (queryInTransaction === 5) return result([media]);
+          return result([]);
         },
       } as unknown as AppTx;
       return run(tx);
@@ -172,5 +200,63 @@ describe("narrow media recovery capability", () => {
     await expect(
       recovery.authorizeEffect({ ...scope, action: "lookup_quota" }),
     ).rejects.toThrow("Service purpose is disabled.");
+  });
+  it.each(["array", "rows"] as const)(
+    "preserves cleanup and retained-copy denial for %s driver results",
+    async (resultShape) => {
+      for (const retentionTable of [false, true]) {
+        const recovery = createAppMediaRecoverySql({
+          database: fakeSql({
+            currentMember: false,
+            resultShape,
+            retentionTable,
+          }).database,
+          authorizeCapability: authorizedCapability,
+        });
+        await expect(
+          recovery.authorizeEffect({ ...scope, action: "cleanup_storage" }),
+        ).resolves.toBe(false);
+      }
+      const retained = createAppMediaRecoverySql({
+        database: fakeSql({
+          currentMember: false,
+          resultShape,
+          retentionTable: true,
+          retained: true,
+        }).database,
+        authorizeCapability: authorizedCapability,
+      });
+      await expect(
+        retained.authorizeEffect({ ...scope, action: "cleanup_storage" }),
+      ).rejects.toThrow("remains retained");
+    },
+  );
+
+  it.each([undefined, null, {}, { rows: null }])(
+    "rejects unsupported optional-retention driver results without authorizing cleanup (%j)",
+    async (retentionResult) => {
+      const recovery = createAppMediaRecoverySql({
+        database: fakeSql({ retentionResult }).database,
+        authorizeCapability: authorizedCapability,
+      });
+      const effect = vi.fn();
+      await expect(
+        recovery.withEffect({ ...scope, action: "cleanup_storage" }, effect),
+      ).rejects.toThrow("unsupported database result shape");
+      expect(effect).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects a malformed retained-row result without authorizing cleanup", async () => {
+    const recovery = createAppMediaRecoverySql({
+      database: fakeSql({ retentionTable: true, retainedResult: undefined })
+        .database,
+      authorizeCapability: authorizedCapability,
+    });
+    const effect = vi.fn();
+    await expect(
+      recovery.withEffect({ ...scope, action: "cleanup_storage" }, effect),
+    ).rejects.toThrow("unsupported database result shape");
+    expect(effect).not.toHaveBeenCalled();
   });
 });

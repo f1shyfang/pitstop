@@ -1,0 +1,707 @@
+[
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/workspaces",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/workspaces",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/me/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/27cb389d-6c5f-4a77-9754-cbd5fc0f7b66",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/me/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/me/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/27cb389d-6c5f-4a77-9754-cbd5fc0f7b66",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/me/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/connection-flows",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/accounts",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/connection-capacity",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/connection-capacity",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/connection-flows",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/connection-flows",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/accounts",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/connection-capacity",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/connection-capacity",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/publishing/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/connections/youtube",
+    "status": 503
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/connection-flows",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/connection-capacity",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/connection-flows",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/connection-flows",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/accounts",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/connection-capacity",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/me/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/27cb389d-6c5f-4a77-9754-cbd5fc0f7b66/connection-flows",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/27cb389d-6c5f-4a77-9754-cbd5fc0f7b66/accounts",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/27cb389d-6c5f-4a77-9754-cbd5fc0f7b66/connection-capacity",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/27cb389d-6c5f-4a77-9754-cbd5fc0f7b66/connection-capacity",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/me/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/connection-flows",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/accounts",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/connection-capacity",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/publishing/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/connection-capacity",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/analytics",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/consent",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/conversions",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/learnings",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/decisions",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/consent",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/consent",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/conversions",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/analytics",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/decisions",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/learnings",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/consent",
+    "status": 200
+  },
+  {
+    "method": "PUT",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/consent",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/consent",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/consent",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/analytics",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/conversions",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/learnings",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/decisions",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/consent",
+    "status": 200
+  },
+  {
+    "method": "PUT",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/consent",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/consent",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/consent",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/analytics",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/conversions",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/learnings",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/decisions",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/consent",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/me/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/27cb389d-6c5f-4a77-9754-cbd5fc0f7b66/performance/conversions",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/27cb389d-6c5f-4a77-9754-cbd5fc0f7b66/performance/analytics",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/27cb389d-6c5f-4a77-9754-cbd5fc0f7b66/performance/learnings",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/27cb389d-6c5f-4a77-9754-cbd5fc0f7b66/performance/consent",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/27cb389d-6c5f-4a77-9754-cbd5fc0f7b66/performance/decisions",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/27cb389d-6c5f-4a77-9754-cbd5fc0f7b66/performance/consent",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/consent",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/me/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/conversions",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/consent",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/decisions",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/analytics",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/learnings",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/5672b227-e937-46d7-9e9c-a4aa6d77eb3f/performance/consent",
+    "status": 200
+  }
+]

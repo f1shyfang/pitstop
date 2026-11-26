@@ -1,0 +1,377 @@
+{
+  "scope": "Byte-preserved historical external proposals and author evidence, not active runtime; original baseline legacy provider from existing Git commit e97b29ff",
+  "versions": {
+    "instagram-phase1": "b570863338f4b07fceddf1cdb619f67cf8d056986802c82625ca910720cadfa4",
+    "instagram-phase1-fixed": "e9927db4e1bbc08fdaf0d1ade18990711c8be9df637cf6d664b77a21814b1b06",
+    "instagram-phase1-fixed-clock": "3013637d0186e974ebe3cac4f82767eb00c1b39eada1664fdd51abc9aa23ab71"
+  },
+  "files": [
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/README.md",
+      "archived": "instagram-phase1/README.md",
+      "sha256": "ab5f8e256c1dd95cbec56346a0e502bdd5943e28a2df4c03a2b5b2fbb7fb871e"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/biome-correction.log",
+      "archived": "instagram-phase1/evidence/biome-correction.log",
+      "sha256": "95c82cc05005ce250a9918993413ec6916d542b3b0565eff51acb75a22f3cf81"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/biome-frozen.log",
+      "archived": "instagram-phase1/evidence/biome-frozen.log",
+      "sha256": "d1f2bd9d7de4ab05c0bc76e0cc7717001684f29796b1c5da470e8115bb4e3ef1"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/final-biome.log",
+      "archived": "instagram-phase1/evidence/final-biome.log",
+      "sha256": "ae4a3667534db6ee7abbbf6d889af79362b4c27bce1411febed1f7038b30e463"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/final-green.log",
+      "archived": "instagram-phase1/evidence/final-green.log",
+      "sha256": "af09600cb90d8f615bac95ee6e848178fa68b9a91132a157ec92a07b540954ef"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/final-red-frozen.log",
+      "archived": "instagram-phase1/evidence/final-red-frozen.log",
+      "sha256": "7764c785030d0a19febb6493b3c6481437c4530aac115736830cd9c0331aff19"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/final-red-run.json",
+      "archived": "instagram-phase1/evidence/final-red-run.json",
+      "sha256": "578c7085644711caf8c28eeea91e1ccbe68dff16dad15cdc7c406176c674bb8c"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/final-run.json",
+      "archived": "instagram-phase1/evidence/final-run.json",
+      "sha256": "f92c3f163e95ae8d043eb3299ae4fe782be1410229bcb4fa2b44af4bb5ce2b7e"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/final-source-after.json",
+      "archived": "instagram-phase1/evidence/final-source-after.json",
+      "sha256": "0b940f28bb4fb5219674128c8518c387e9b5cb2aaec7f3e51aa7424a6c119fc3"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/final-source-before.json",
+      "archived": "instagram-phase1/evidence/final-source-before.json",
+      "sha256": "0b940f28bb4fb5219674128c8518c387e9b5cb2aaec7f3e51aa7424a6c119fc3"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/final-typecheck.log",
+      "archived": "instagram-phase1/evidence/final-typecheck.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/format-second.log",
+      "archived": "instagram-phase1/evidence/format-second.log",
+      "sha256": "da05b632cd9ec1f096674934f98c561535956f2b264995b1d48a605a3806478f"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/format.log",
+      "archived": "instagram-phase1/evidence/format.log",
+      "sha256": "f5737b608967c25291729e73a20cef3343dc8ddb59f80acc4641bfcbe9e45c2b"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/frozen-run.json",
+      "archived": "instagram-phase1/evidence/frozen-run.json",
+      "sha256": "9078452398d11788a90cff5ef1cebedb096890a0c2f0486790b9262511318217"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/frozen-source-after.json",
+      "archived": "instagram-phase1/evidence/frozen-source-after.json",
+      "sha256": "40e8cf1e6e2b69e9ae36164afe998c6517a6f77ce39f852ba78e6774ff432903"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/frozen-source-before.json",
+      "archived": "instagram-phase1/evidence/frozen-source-before.json",
+      "sha256": "40e8cf1e6e2b69e9ae36164afe998c6517a6f77ce39f852ba78e6774ff432903"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/green-first.log",
+      "archived": "instagram-phase1/evidence/green-first.log",
+      "sha256": "c30b0f6b78d4fb12f259f522bdefeaa2f859a9393c8b7dcbffa1c1cb0bd9ce01"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/green-frozen.log",
+      "archived": "instagram-phase1/evidence/green-frozen.log",
+      "sha256": "ca7782b56504c04fcc603d934076f4dfbc10d9e58a419b034708a95ba82783a3"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/green-second.log",
+      "archived": "instagram-phase1/evidence/green-second.log",
+      "sha256": "f9735cec4aae117136ba697dea2ae45e4182683733c2a95d5ab7fef7fb9b0e2a"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/legacy-red-attempt2.log",
+      "archived": "instagram-phase1/evidence/legacy-red-attempt2.log",
+      "sha256": "3a8492956707e2e4adc1e13852c2f055a758a870c80c0fa0bdbd2b31f34711f6"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/legacy-red.log",
+      "archived": "instagram-phase1/evidence/legacy-red.log",
+      "sha256": "b5aa18ec5c6e2f6c07e777f52ab2369eb274edb86660641a6d4f1cc69ee933b1"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/typecheck-first.log",
+      "archived": "instagram-phase1/evidence/typecheck-first.log",
+      "sha256": "95828c7d900e2cd372173e02fe648fae897b8ee55a1d95ff1fb961ad08f1ecbe"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/typecheck-frozen.log",
+      "archived": "instagram-phase1/evidence/typecheck-frozen.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/typecheck-second.log",
+      "archived": "instagram-phase1/evidence/typecheck-second.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/instagram-public-contract.ts",
+      "archived": "instagram-phase1/instagram-public-contract.ts.txt",
+      "sha256": "1d8506ee94f8613cbd325f2ea98236644a099dea37723957a95146d45c756c77"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/instagram-public-evidence.test.ts",
+      "archived": "instagram-phase1/instagram-public-evidence.test.ts.txt",
+      "sha256": "d81ec003ca6e65d6a500791479b2145be9049ecd18a55da83eb46a1f792094de"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/instagram-public-evidence.ts",
+      "archived": "instagram-phase1/instagram-public-evidence.ts.txt",
+      "sha256": "8652f1e703fff8fc16100bac7ca51b1212085ced4eb96303be53342a10face10"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/legacy-public-evidence.test.ts",
+      "archived": "instagram-phase1/legacy-public-evidence.test.ts.txt",
+      "sha256": "3cd932e8f735fd905ade7f6b9fa7acb1f16efe4bcd92406feda86077d26ce518"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/manifest.json",
+      "archived": "instagram-phase1/manifest.json",
+      "sha256": "b570863338f4b07fceddf1cdb619f67cf8d056986802c82625ca910720cadfa4"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/run-final.py",
+      "archived": "instagram-phase1/run-final.py.txt",
+      "sha256": "dea87742361b19f1db7260350efe94c312678a2d5b2ed8b859014f6fe5f1ab0f"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/tsconfig.json",
+      "archived": "instagram-phase1/tsconfig.json",
+      "sha256": "7a7713d2db62a420db35cce8dd656358785c7923f0c42d33787b924158710758"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/vitest.config.mts",
+      "archived": "instagram-phase1/vitest.config.mts",
+      "sha256": "cefaa16a8d1dae781b4b860a98bfbf2a395ad9c53c940e4a89e6061bbfdebfa2"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/README.md",
+      "archived": "instagram-phase1-fixed/README.md",
+      "sha256": "0c35804f05ff79a95130b4d7161d3335aa09bc6cdb36c08943cd97e75515c18f"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/evidence/final-biome.log",
+      "archived": "instagram-phase1-fixed/evidence/final-biome.log",
+      "sha256": "494e94f9594317ce5431848d7de3ea10c3bdbbbf0f12d201036795eb13e7d9fd"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/evidence/final-green.log",
+      "archived": "instagram-phase1-fixed/evidence/final-green.log",
+      "sha256": "da4feefaa522dac1c386a56309e62e3ef3005db94c31aab977b86bae93ccb7a5"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/evidence/final-run.json",
+      "archived": "instagram-phase1-fixed/evidence/final-run.json",
+      "sha256": "1ff91adb5c711313ebe49e68f745a5fb4d34aeaae48ad8487460472561302e28"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/evidence/final-source-after.json",
+      "archived": "instagram-phase1-fixed/evidence/final-source-after.json",
+      "sha256": "527a0d74018cc83c2c84fc891a06ef4ad3b7852863a0930a3c8aa6d926c5ca61"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/evidence/final-source-before.json",
+      "archived": "instagram-phase1-fixed/evidence/final-source-before.json",
+      "sha256": "527a0d74018cc83c2c84fc891a06ef4ad3b7852863a0930a3c8aa6d926c5ca61"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/evidence/final-typecheck.log",
+      "archived": "instagram-phase1-fixed/evidence/final-typecheck.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/evidence/format-regression.log",
+      "archived": "instagram-phase1-fixed/evidence/format-regression.log",
+      "sha256": "88cc2fabd02667ccf43bc1fb9b7b5d27f4268435bfe6e05b4d4fbc3cf21e99e6"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/evidence/format-repair.log",
+      "archived": "instagram-phase1-fixed/evidence/format-repair.log",
+      "sha256": "d74bee55b47e6941806accdca8abc3d2f847df6e87e49512a6efc4302a465362"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/evidence/original-phase1-before.json",
+      "archived": "instagram-phase1-fixed/evidence/original-phase1-before.json",
+      "sha256": "0dc2820c27816e90e5ae2660662ca5ceb791f7b83474cf09fb253e97e4e1c978"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/immutable-original.test.ts",
+      "archived": "instagram-phase1-fixed/immutable-original.test.ts.txt",
+      "sha256": "c67a258435ab5a3f0647c00b661e96232c3bc09223401f4bc214812213401e92"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/instagram-public-contract.ts",
+      "archived": "instagram-phase1-fixed/instagram-public-contract.ts.txt",
+      "sha256": "1d8506ee94f8613cbd325f2ea98236644a099dea37723957a95146d45c756c77"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/instagram-public-evidence.test.ts",
+      "archived": "instagram-phase1-fixed/instagram-public-evidence.test.ts.txt",
+      "sha256": "d81ec003ca6e65d6a500791479b2145be9049ecd18a55da83eb46a1f792094de"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/instagram-public-evidence.ts",
+      "archived": "instagram-phase1-fixed/instagram-public-evidence.ts.txt",
+      "sha256": "b15f6b54c2be1ec2738afbfd9d83a6da1613ccf8ee066b8574d5593649f77342"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/legacy-public-evidence.test.ts",
+      "archived": "instagram-phase1-fixed/legacy-public-evidence.test.ts.txt",
+      "sha256": "3cd932e8f735fd905ade7f6b9fa7acb1f16efe4bcd92406feda86077d26ce518"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/manifest.json",
+      "archived": "instagram-phase1-fixed/manifest.json",
+      "sha256": "e9927db4e1bbc08fdaf0d1ade18990711c8be9df637cf6d664b77a21814b1b06"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/repair.diff",
+      "archived": "instagram-phase1-fixed/repair.diff",
+      "sha256": "54b57f46a9e9a01c7866e26f8af007baef849bfa823ef4e9a3c102ec6f763b6b"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/run-final.py",
+      "archived": "instagram-phase1-fixed/run-final.py.txt",
+      "sha256": "6e34dfab4d2e1425aa661f5b33f65cabfe03737be0e72dc7fd0fdcdea1d2168b"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/tsconfig.json",
+      "archived": "instagram-phase1-fixed/tsconfig.json",
+      "sha256": "7a7713d2db62a420db35cce8dd656358785c7923f0c42d33787b924158710758"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/vitest.config.mts",
+      "archived": "instagram-phase1-fixed/vitest.config.mts",
+      "sha256": "026a26a221c083368b0a81e9a290df2c9bcef44c6002085c448bbd65cc51d7e2"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/README.md",
+      "archived": "instagram-phase1-fixed-clock/README.md",
+      "sha256": "4880d169d9dc2568fd45ea66dc1bcea46283ad9b7272545d5cb61d4414d176c5"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/evidence/final-biome.log",
+      "archived": "instagram-phase1-fixed-clock/evidence/final-biome.log",
+      "sha256": "a366dcbffc94ce363c8fe8f263fde74de30a322fa4253a9c335a8f8c14feeb9c"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/evidence/final-green.log",
+      "archived": "instagram-phase1-fixed-clock/evidence/final-green.log",
+      "sha256": "2c4bcc5dbb34ae39585cf6e65a73ac1e0c9abd99f4016040e4ec13cb9ca69d41"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/evidence/final-run.json",
+      "archived": "instagram-phase1-fixed-clock/evidence/final-run.json",
+      "sha256": "5216cc62583b3d97de39df013d21a56532e311a78a042efc3f6d2bd14abe2d19"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/evidence/final-source-after.json",
+      "archived": "instagram-phase1-fixed-clock/evidence/final-source-after.json",
+      "sha256": "ffb2d9669b15dfe0e5c3dabd38394815de01925f07c6a3662ee84ffe58761bb8"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/evidence/final-source-before.json",
+      "archived": "instagram-phase1-fixed-clock/evidence/final-source-before.json",
+      "sha256": "ffb2d9669b15dfe0e5c3dabd38394815de01925f07c6a3662ee84ffe58761bb8"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/evidence/final-typecheck.log",
+      "archived": "instagram-phase1-fixed-clock/evidence/final-typecheck.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/evidence/format-clock-test.log",
+      "archived": "instagram-phase1-fixed-clock/evidence/format-clock-test.log",
+      "sha256": "7ba4d2072aee365323e5420b6839b1e93ac7cb10c827b7cf955ee4dd4ded92e6"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/evidence/format-clock.log",
+      "archived": "instagram-phase1-fixed-clock/evidence/format-clock.log",
+      "sha256": "ccfebc79f7598bc69ce8a65c6d04b7de141f387ff15133e465919e3a807d10a4"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/evidence/predecessors-before.json",
+      "archived": "instagram-phase1-fixed-clock/evidence/predecessors-before.json",
+      "sha256": "03c8b785c1f7c67b3bdfec2f01e804b5227ab0c65847e75250bd8e5c508bd8e2"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/immutable-original.test.ts",
+      "archived": "instagram-phase1-fixed-clock/immutable-original.test.ts.txt",
+      "sha256": "c67a258435ab5a3f0647c00b661e96232c3bc09223401f4bc214812213401e92"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/instagram-public-contract.ts",
+      "archived": "instagram-phase1-fixed-clock/instagram-public-contract.ts.txt",
+      "sha256": "1d8506ee94f8613cbd325f2ea98236644a099dea37723957a95146d45c756c77"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/instagram-public-evidence.test.ts",
+      "archived": "instagram-phase1-fixed-clock/instagram-public-evidence.test.ts.txt",
+      "sha256": "d81ec003ca6e65d6a500791479b2145be9049ecd18a55da83eb46a1f792094de"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/instagram-public-evidence.ts",
+      "archived": "instagram-phase1-fixed-clock/instagram-public-evidence.ts.txt",
+      "sha256": "e347b6e10df18b8ffe2f3644519e29efd87d95ae278dc1ea6159adf473ea4015"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/legacy-public-evidence.test.ts",
+      "archived": "instagram-phase1-fixed-clock/legacy-public-evidence.test.ts.txt",
+      "sha256": "3cd932e8f735fd905ade7f6b9fa7acb1f16efe4bcd92406feda86077d26ce518"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/manifest.json",
+      "archived": "instagram-phase1-fixed-clock/manifest.json",
+      "sha256": "3013637d0186e974ebe3cac4f82767eb00c1b39eada1664fdd51abc9aa23ab71"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/physical-clock.test.ts",
+      "archived": "instagram-phase1-fixed-clock/physical-clock.test.ts.txt",
+      "sha256": "dde120fc41ffdbfa0b0207ba178369536f6782a7e8e756d02acd9be1cb008dc2"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/repair.diff",
+      "archived": "instagram-phase1-fixed-clock/repair.diff",
+      "sha256": "eb4cb3542e4bd230101adb2065e120481d42feb22730ecc1ccc01cc94a754798"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/run-final.py",
+      "archived": "instagram-phase1-fixed-clock/run-final.py.txt",
+      "sha256": "8443b75017b0201d9561b3fa4bb5b925a57f2ebed87883a5fac726629d688a0c"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/tsconfig.json",
+      "archived": "instagram-phase1-fixed-clock/tsconfig.json",
+      "sha256": "7a7713d2db62a420db35cce8dd656358785c7923f0c42d33787b924158710758"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/vitest.config.mts",
+      "archived": "instagram-phase1-fixed-clock/vitest.config.mts",
+      "sha256": "e64b58ef45335cd9e03a7e1bf30a19aa879fd92e681290d23023deca285ee783"
+    }
+  ],
+  "legacySourceSha256": "806827d8c49ff8c120139545b814c959df23727533895697246632ed4a362ae6",
+  "adoption": "Only reviewed final-clock declarations are relocated into actual source; archived predecessor defects are never activated"
+}

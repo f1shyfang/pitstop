@@ -1,0 +1,72 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ✓ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > checks the live lease and exact durable upload binding before allowing a member reconciliation 3ms
+ ✓ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > permits cleanup of a revoked creator's pending bytes but blocks multipart completion 2ms
+ ✓ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > rejects stale claim tokens and fences 1ms
+ ✓ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > rejects a caller object key that differs from the durable canonical key 0ms
+ ✓ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > reasserts service purpose after the media lock wait 0ms
+ ✓ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > preserves cleanup and retained-copy denial for array driver results 1ms
+ ✓ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > preserves cleanup and retained-copy denial for rows driver results 1ms
+ ✓ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > rejects unsupported optional-retention driver results without authorizing cleanup (undefined) 1ms
+ ✓ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > rejects unsupported optional-retention driver results without authorizing cleanup (null) 0ms
+ ✓ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > rejects unsupported optional-retention driver results without authorizing cleanup ({}) 0ms
+ ✓ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > rejects unsupported optional-retention driver results without authorizing cleanup ({"rows":null}) 0ms
+ ✓ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > rejects a malformed retained-row result without authorizing cleanup 0ms
+ ✓ src/modules/creative/infrastructure/media/media-recovery.test.ts > persisted media upload recovery > does not claim or expire an active multipart session while its owner is uploading 1462ms
+ ✓ src/modules/creative/infrastructure/media/media-recovery.test.ts > persisted media upload recovery > recovers completion plus quota commit from a fresh runner and repository 91ms
+ ✓ src/modules/creative/infrastructure/media/media-recovery.test.ts > persisted media upload recovery > holds an expired incomplete observation while a synthetic late completion resolves 149ms
+ ✓ src/modules/creative/infrastructure/media/media-recovery.test.ts > persisted media upload recovery > rolls back an eligible cleanup mutation and audit when the lease expires before the same-AppTx final fence 133ms
+ ✓ src/modules/creative/infrastructure/media/media-recovery.test.ts > persisted media upload recovery > holds a revoked creator's cleanup without a definitive provider receipt 158ms
+ ✓ src/modules/creative/infrastructure/media/media-recovery.test.ts > persisted media upload recovery > keeps committed quota held when no terminal deletion reconciler is supplied 124ms
+ ✓ src/modules/creative/infrastructure/media/media-recovery.test.ts > persisted media upload recovery > rolls back cleanup when a synthetic terminal reconciler does not settle quota 198ms
+ ✓ src/modules/creative/infrastructure/media/media-recovery.test.ts > persisted media upload recovery > leaves an ambiguous quota outcome pending without marking the row ready 89ms
+ ✓ src/modules/creative/infrastructure/media/media-recovery.test.ts > persisted media upload recovery > keeps a committed quota cleanup durable without deleting bytes or claiming completion 77ms
+ ✓ src/modules/creative/infrastructure/media/media-recovery.test.ts > persisted media upload recovery > uses the production selector and service claim to progress past invalid prefixes 193ms
+ ✓ src/modules/creative/infrastructure/media/media-recovery.test.ts > persisted media upload recovery > bounds final media claims at the safe fence and leaves stale eligibility untouched 128ms
+ ✓ src/modules/creative/infrastructure/media/media-recovery.test.ts > persisted media upload recovery > accepts canonical lexical UUIDs without RFC version or variant bits 114ms
+ ✓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (pglite) > reserves and commits as the genuine request actor; immutable replay and scope/byte mismatches are denied 93ms
+ ✓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (pglite) > composes request handlers through persisted begin and finalize with the real Billing facade 207ms
+ ✓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (pglite) > rolls back the intent and Billing hold when the real begin audit insert fails 22ms
+ ✓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (pglite) > rolls back Billing commit and ready state when the real finalize audit insert fails 63ms
+ ✓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (pglite) > rolls back recovery commit and ready state when its required audit fails 39ms
+ ✓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (pglite) > rolls back the Billing commit when the finalize lease expires after the quota mutation 64ms
+ ✓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (pglite) > replays a UUID upload idempotency key through the same MPU and rejects changed bindings 82ms
+ ✓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (pglite) > ends an expired intent only after provider cleanup and quota release are confirmed 110ms
+ ✓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (pglite) > does not start a second MPU while the first idempotent begin is initializing 28ms
+ ✓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (pglite) > denies cross-actor, cross-key, object-key and persisted byte binding substitutions 34ms
+ ✓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (pglite) > distinguishes absent from unknown and atomically attaches a legacy reservation before recovery 29ms
+ ✓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (pglite) > revocation blocks request and recovery commit, while only a matching durable cleanup receipt releases held bytes 58ms
+ ✓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (pglite) > uses nullable-version provider cleanup proof for held bytes and never substitutes a different reservation 67ms
+ ✓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (pglite) > rolls back terminal deletion accounting when its required audit fails 56ms
+ ✓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (pglite) > reconciles committed deletion exactly once and rejects replay against a different receipt 64ms
+ ✓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (pglite) > cleans held uploads without a decoder and defers multipart completion without touching its storage 171ms
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (pglite) > rechecks the volatile lease after a real PostgreSQL workspace lock wait
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (pglite) > observes a real workspace lock wait and rolls back final commit after lease expiry
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (pglite) > serializes request and service commits across PostgreSQL sessions without double charging
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (native) > reserves and commits as the genuine request actor; immutable replay and scope/byte mismatches are denied
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (native) > composes request handlers through persisted begin and finalize with the real Billing facade
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (native) > rolls back the intent and Billing hold when the real begin audit insert fails
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (native) > rolls back Billing commit and ready state when the real finalize audit insert fails
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (native) > rolls back recovery commit and ready state when its required audit fails
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (native) > rolls back the Billing commit when the finalize lease expires after the quota mutation
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (native) > replays a UUID upload idempotency key through the same MPU and rejects changed bindings
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (native) > ends an expired intent only after provider cleanup and quota release are confirmed
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (native) > does not start a second MPU while the first idempotent begin is initializing
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (native) > denies cross-actor, cross-key, object-key and persisted byte binding substitutions
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (native) > distinguishes absent from unknown and atomically attaches a legacy reservation before recovery
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (native) > revocation blocks request and recovery commit, while only a matching durable cleanup receipt releases held bytes
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (native) > uses nullable-version provider cleanup proof for held bytes and never substitutes a different reservation
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (native) > rolls back terminal deletion accounting when its required audit fails
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (native) > reconciles committed deletion exactly once and rejects replay against a different receipt
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (native) > cleans held uploads without a decoder and defers multipart completion without touching its storage
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (native) > rechecks the volatile lease after a real PostgreSQL workspace lock wait
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (native) > observes a real workspace lock wait and rolls back final commit after lease expiry
+ ↓ src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts > Creative request and recovery with real Billing (native) > serializes request and service commits across PostgreSQL sessions without double charging
+ ✓ src/modules/creative/infrastructure/media/media-effects-persistence.test.ts > persisted media external effect receipts > stores delete intent before receipt and binds the real request ID to the recovery fence 1452ms
+
+ Test Files  4 passed (4)
+      Tests  41 passed | 22 skipped (63)
+   Start at  14:36:17
+   Duration  10.02s (transform 704ms, setup 0ms, import 2.59s, tests 7.06s, environment 0ms)
+

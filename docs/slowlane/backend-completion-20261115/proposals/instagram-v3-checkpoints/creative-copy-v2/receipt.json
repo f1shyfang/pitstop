@@ -1,0 +1,61 @@
+{
+  "status": "PARTIAL_EXTERNAL_CREATIVE_V3_COMPONENT_CHECKPOINT_NOT_SOURCE_APPROVAL_OR_ADOPTION",
+  "createdAt": "2026-11-16T10:12:17.712325+00:00",
+  "gitHead": "aed1e2c52eede9e365d4652735c9b1af850f0028",
+  "sourceManifestSha256": "d6b5d86ee7f6dfbde31d2b6f47f2f273d5b2d322e12b40374e2b3b05c9dd1a0e",
+  "sourceFiles": 40,
+  "productionFiles": 22,
+  "candidateTables": 4,
+  "mainOrCanonicalEditsByThisAgent": false,
+  "scope": [
+    "Explicit trusted isolated encoder creates NEW immutable MP4 before approval; no old-byte relabeling.",
+    "Existing real media upload/Pilot storage.bytes capacity, request Actor/member/CSRF and exact AppTx preserved.",
+    "Genuine generated-parent provenance, distinct explicit current variant/annotation/Actor/session approval and separate retention declarations.",
+    "Distinct private IG fetch token prefix/AAD/24h local maximum; prepare returns digest only; URL requires actual opaque COMMIT-ACK receipt.",
+    "Inherited SDK/body budget uses original cancellation union and minimum deadline; new full-object ETag/hash checks before slicing."
+  ],
+  "results": {
+    "portableCurrentSnapshot": {
+      "passed": 7,
+      "skipped": 0,
+      "log": "evidence/portable-seven-v2.log",
+      "qualification": "actual local bwrap encode/decode2; crypto transport/forged-handle2 does NOT manufacture positive persisted V3 authority; real SDK transport/body budget3."
+    },
+    "genuineParentNativeProgress": {
+      "passed": 1,
+      "log": "evidence/generated-parent-plain-stable.log",
+      "durationSeconds": 5.45,
+      "actualCanonicalPrefix": 25,
+      "prototypeTables": 4,
+      "qualification": "Prior working component before subsequent privatefetch wiring/formatting. Exact current-v2 whole-native source pin was NOT rerun under root browser lease; this is progress evidence, not an exact-v2 fetch/retention claim. Real requireActor, real Creative services, actual GenerationService/Runner/original credit+Pilot bytes terminal, acknowledged controlled R2 parent, actual new encoder/upload, explicit derived approval and V3-only loadReady assertions. Controlled legacy generation catalog/credit prerequisites are not default Pilot-generation acceptance and do not grant Publishing entitlement."
+    },
+    "nativePrototypeSyntaxProgress": {
+      "passed": 1,
+      "log": "evidence/copy-four-table-first.log",
+      "qualification": "Four Creative table declarations+guards and physical uploaded-copy regression. Not full V3 original phase/fetch/retention certification."
+    },
+    "compositeTypecheck": {
+      "diagnostics": 1,
+      "ownCreativeDiagnostics": 0,
+      "log": "evidence/composite-types-v2.log",
+      "qualification": "One concurrent Domain instagram-response.test.ts HeadersInit union diagnostic; current source is external composite."
+    },
+    "biome": {
+      "errors": 0,
+      "warnings": 35,
+      "log": "evidence/biome-v2-safe.log"
+    }
+  },
+  "remaining": [
+    "Actual genuine V3 prepared initialize/COMMIT receipt positive must come from Domain factory; no public mint API or fabricated phase/grant/derived authority.",
+    "Mounted original GET/HEAD/range, exact-hash overwrite, late revocation/abort, retention/current-authority/forgery/rollback/native budget/COMMIT/uncertain multipart controls.",
+    "Independent source/native review, declarative model mirror, complete combined canonical registration/catalog/history/no-op and browser/live qualifications.",
+    "No live R2/Sandbox/Meta/paid-generation effects; all transport controlled deny-by-default."
+  ],
+  "failedRunQualifications": [
+    "Early native AnnotationRepository name and catalog provider varchar bound errors were fixture setup failures; no product defect claim.",
+    "Earlier generated-parent503 in in-progress draft lacked cause; diagnostic-only and plain subsequent component runs passed. No identified unchanged RED-to-GREEN repair is claimed.",
+    "Initial portable inherited-budget tests incorrectly required the outer AbortSignal to be fired even when the earlier SDK/body cutoff had already cancelled; corrected assertions observe actual SDK/body cancellation. Physical rollback test now changes clock BEFORE SDK start.",
+    "Initial composite package resolution failure was corrected by faithful importer resolution through actual main packages. Interrupted portable log is retained without completion claim."
+  ]
+}

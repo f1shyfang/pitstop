@@ -1,0 +1,36 @@
+{
+  "scope": "Verifier only waits actual reload response/new revision and updated rendered Country before original retry; stores retry request revision/status/body before assert. No application edit, source assertion removal, timestamp/idempotency rewrite or alternate API mutation. First failed instant cause unestablished without its request body.",
+  "checks": {
+    "0-syntax": {
+      "exitCode": 0,
+      "command": [
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+        "--check",
+        ".cursor/skills/verify-slowlane/scripts/brand.mjs"
+      ]
+    },
+    "1-syntax": {
+      "exitCode": 0,
+      "command": [
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+        "--check",
+        ".cursor/skills/verify-slowlane/scripts/brand-fields.mjs"
+      ]
+    },
+    "biome": {
+      "exitCode": 0,
+      "command": [
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+        "node_modules/@biomejs/biome/bin/biome",
+        "check",
+        ".cursor/skills/verify-slowlane/scripts/brand.mjs",
+        ".cursor/skills/verify-slowlane/scripts/brand-fields.mjs"
+      ]
+    }
+  },
+  "sourcePins": {
+    ".cursor/skills/verify-slowlane/scripts/brand.mjs": "c219783b7ae0b84390a54cc95e2f26426a24e901f3ec83abb14577d4f2452596",
+    ".cursor/skills/verify-slowlane/scripts/brand-fields.mjs": "dbe5b3efa2236f1f3bf589f8798197baffe7f542f8515a032dd6650f7ea3ccbd"
+  },
+  "matchActualBrowserRun": true
+}

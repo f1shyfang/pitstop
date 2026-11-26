@@ -9,6 +9,11 @@ type Consent = {
   changedAt: string | null;
 };
 export function AttributionConsent() {
+  const workspace = useWorkspace();
+  return <AttributionConsentControl key={workspace.generation} />;
+}
+
+function AttributionConsentControl() {
   const request = usePerformanceRequest();
   const workspace = useWorkspace();
   const requestRef = useRef(request);
@@ -18,6 +23,9 @@ export function AttributionConsent() {
   const [consent, setConsent] = useState<Consent | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const canManage =
+    workspace.status === "ready" &&
+    workspace.selectedWorkspace?.role === "owner";
   useEffect(() => {
     setConsent(null);
     setBusy(false);
@@ -44,6 +52,7 @@ export function AttributionConsent() {
     return () => controller.abort();
   }, [workspace.generation]);
   async function change(enabled: boolean) {
+    if (!canManage) return;
     const generation = workspace.generation;
     setBusy(true);
     setMessage("");
@@ -87,19 +96,26 @@ export function AttributionConsent() {
         <strong>
           {consent ? (consent.enabled ? "Enabled" : "Disabled") : "Loading"}
         </strong>
-        <button
-          className="button dark"
-          type="button"
-          disabled={!consent || busy}
-          onClick={() => void change(!consent?.enabled)}
-        >
-          {busy
-            ? "Saving…"
-            : consent?.enabled
-              ? "Disable attribution"
-              : "Enable attribution"}
-        </button>
+        {canManage && (
+          <button
+            className="button dark"
+            type="button"
+            disabled={!consent || busy}
+            onClick={() => void change(!consent?.enabled)}
+          >
+            {busy
+              ? "Saving…"
+              : consent?.enabled
+                ? "Disable attribution"
+                : "Enable attribution"}
+          </button>
+        )}
       </div>
+      {!canManage && (
+        <p className="muted">
+          Workspace owners can change attribution consent.
+        </p>
+      )}
       {consent && (
         <p className="muted">
           Consent generation {consent.generation}

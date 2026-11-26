@@ -1,0 +1,69 @@
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Brand primary 22664e1a"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification 22664e1a slowlane-verify-22664e1a+clerk_test@example.com Brand primary 22664e1a Free Pilot · active":
+    - text: VE
+    - strong: Verification 22664e1a
+    - text: slowlane-verify-22664e1a+clerk_test@example.com Brand primary 22664e1a Free Pilot · active
+- main:
+  - heading "Brand" [level=1]
+  - navigation "Page tabs":
+    - link "Profile":
+      - /url: /brand
+    - link "Products":
+      - /url: /brand/products
+    - link "Competitors":
+      - /url: /brand/competitors
+    - link "Demo videos":
+      - /url: /brand/demo-videos
+    - link "Photos and videos":
+      - /url: /brand/photos
+  - region "Free pilot storage":
+    - heading "Free pilot storage" [level=2]
+    - paragraph: Enrollment provides this workspace with 1 GiB of shared storage and permanently uses one of your two pilot workspace slots. Deleting the workspace, revoking pilot access, or transferring ownership does not restore that slot.
+    - paragraph: "Pilot storage is active. Limit: 1 GiB."
+    - paragraph: 0 bytes used and 0 bytes reserved. 1 GiB available.
+  - heading "What you sell" [level=2]
+  - button "Products"
+  - button "A service" [pressed]
+  - paragraph: Choose which saved offer knowledge applies to new content. Your products and service details remain saved when you switch.
+  - text: Describe your service
+  - textbox "Describe your service":
+    - /placeholder: What do you offer?
+    - text: Service text 22664e1a
+  - button "Save service details" [disabled]
+  - heading "Products" [level=2]
+  - paragraph: 0 products, up to 24
+  - button "Add product"
+  - paragraph: No products on file yet.
+- alert

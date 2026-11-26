@@ -323,6 +323,7 @@ export const settingsGroups = [
     items: [
       ["Workspaces", "Switch, rename or add a workspace.", "workspaces"],
       ["Members", "Invite and manage workspace access.", "members"],
+      ["Pilot usage", "Status, limits and remaining allowance.", "pilot"],
     ],
   },
   {

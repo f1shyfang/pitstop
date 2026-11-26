@@ -7,6 +7,7 @@ import { requireActor } from "@/lib/auth/actor";
 import { withWorkspaceMutation } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
 import { identityWorkspaces } from "@/lib/db/schema";
+import type { PilotAnalyticsPrincipal } from "@/modules/billing/application/pilot-analytics-access";
 import type {
   PerformanceActorContext,
   PerformanceSourceImportScope,
@@ -18,6 +19,7 @@ type Scope = {
   transaction: AppTx;
   context: PerformanceActorContext;
   sourceImport?: PerformanceSourceImportScope;
+  resolveEntitlement?: () => Promise<void>;
 };
 const active = new AsyncLocalStorage<Scope>();
 
@@ -34,9 +36,11 @@ export function runPerformanceHandlerInTransaction(
   transaction: AppTx,
   context: PerformanceActorContext,
   handler: (request: Request) => Promise<Response>,
+  resolveEntitlement?: () => Promise<void>,
 ): Promise<unknown> {
-  return active.run({ request, transaction, context }, async () =>
-    unwrapHandlerResponse(await handler(request)),
+  return active.run(
+    { request, transaction, context, resolveEntitlement },
+    async () => unwrapHandlerResponse(await handler(request)),
   );
 }
 
@@ -61,9 +65,7 @@ export function runPerformanceSourceImportInTransaction(
 
 export type PerformanceEntitlementPort = (input: {
   transaction: AppTx;
-  workspaceId: string;
-  userId: string;
-  serviceContext?: import("@/lib/jobs/service").ServiceWorkspaceContext;
+  principal: PilotAnalyticsPrincipal;
 }) => Promise<{
   decision: "allowed" | "denied" | "unavailable";
   reason: string;
@@ -151,13 +153,6 @@ export function createPerformanceWorkspaceRoute(input: {
           .limit(1);
         if (!workspaceRecord)
           throw new IdentityError("NOT_FOUND", "Workspace not found.");
-        const entitlement = await (
-          input.entitlement ?? performanceBillingEntitlement
-        )({
-          transaction,
-          workspaceId,
-          userId: String(actor.userId),
-        });
         const permissions = new Set<
           "performance:read" | "performance:write" | "performance:ingest"
         >(["performance:read"]);
@@ -168,11 +163,26 @@ export function createPerformanceWorkspaceRoute(input: {
           actorId: String(actor.userId),
           workspaceId: String(workspace.workspaceId),
           permissions,
-          analyticsEntitled: entitlement.decision === "allowed",
-          entitlementVersion: entitlement.policyVersion,
+          analyticsEntitled: false,
+          entitlementVersion: null,
           membershipVersion: workspaceRecord.version,
           transaction,
           workspaceContext: workspace,
+        };
+        // Defer commercial eligibility until the handler requests analytics.
+        // Consent reads and withdrawal retain Identity authority without Billing.
+        let entitlementResolution: Promise<void> | undefined;
+        const resolveEntitlement = () => {
+          entitlementResolution ??= (
+            input.entitlement ?? performanceBillingEntitlement
+          )({
+            transaction,
+            principal: { kind: "user", context: workspace },
+          }).then((entitlement) => {
+            context.analyticsEntitled = entitlement.decision === "allowed";
+            context.entitlementVersion = entitlement.policyVersion;
+          });
+          return entitlementResolution;
         };
         const scopedRequest = request;
         return runPerformanceHandlerInTransaction(
@@ -180,6 +190,7 @@ export function createPerformanceWorkspaceRoute(input: {
           transaction,
           context,
           (scoped) => input.handler(scoped, input.id),
+          resolveEntitlement,
         );
       },
     );
@@ -204,6 +215,7 @@ export const performanceIdentityPort = {
   async resolve(
     request: Request,
     permission: "performance:read" | "performance:write" | "performance:ingest",
+    access: "analytics" | "consent-recovery" = "analytics",
   ) {
     const scope = active.getStore();
     if (!scope || scope.request !== request)
@@ -213,6 +225,7 @@ export const performanceIdentityPort = {
       );
     if (!scope.context.permissions.has(permission))
       throw new IdentityError("FORBIDDEN", "Permission denied.");
+    if (access === "analytics") await scope.resolveEntitlement?.();
     return scope.context;
   },
 };

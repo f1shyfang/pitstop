@@ -1,0 +1,70 @@
+{
+  "primaryId": "2c4ab6f3-9afb-4349-806d-0c28b87fd53b",
+  "secondaryId": "8648ffd8-4340-4490-8b7f-bd0f1ab25004",
+  "profile": {
+    "workspaceId": "2c4ab6f3-9afb-4349-806d-0c28b87fd53b",
+    "revision": 18,
+    "website": null,
+    "fields": {
+      "name": {
+        "value": "Saved Brand 6eee8e2f",
+        "provenance": {
+          "source": "user",
+          "actorId": "a729b62c-60f9-46d1-a0d0-ccdf739c4ea6"
+        }
+      }
+    },
+    "sellingMode": "service",
+    "serviceDescription": {
+      "value": "Service text 6eee8e2f",
+      "provenance": {
+        "source": "user",
+        "actorId": "a729b62c-60f9-46d1-a0d0-ccdf739c4ea6"
+      }
+    },
+    "pronunciation": {
+      "text": {
+        "value": "zee-yah 6eee8e2f",
+        "provenance": {
+          "source": "user",
+          "actorId": "a729b62c-60f9-46d1-a0d0-ccdf739c4ea6"
+        }
+      },
+      "confirmedAt": null,
+      "confirmedBy": null,
+      "confirmedFingerprint": null
+    },
+    "rules": [
+      {
+        "id": "e26d446d-ad73-4b5a-aa77-6d9d974e8ee2",
+        "kind": "do",
+        "text": "Use short sentences 6eee8e2f",
+        "normalizedText": "use short sentences 6eee8e2f",
+        "ordinal": 0
+      }
+    ],
+    "promotion": null,
+    "products": [],
+    "updatedAt": "2026-11-17T06:31:27.236Z"
+  },
+  "primaryProducts": [],
+  "secondaryProfile": {
+    "workspaceId": "8648ffd8-4340-4490-8b7f-bd0f1ab25004",
+    "revision": 0,
+    "website": null,
+    "fields": {},
+    "sellingMode": "products",
+    "serviceDescription": null,
+    "pronunciation": {
+      "text": null,
+      "audio": null,
+      "confirmedFingerprint": null,
+      "confirmedBy": null,
+      "confirmedAt": null
+    },
+    "rules": [],
+    "promotion": null,
+    "products": [],
+    "updatedAt": null
+  }
+}

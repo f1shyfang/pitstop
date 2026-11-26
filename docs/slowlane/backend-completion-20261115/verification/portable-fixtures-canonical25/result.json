@@ -1,0 +1,92 @@
+{
+  "unit": "Portable PGlite canonical25 migration and Advertising metadata fixtures",
+  "status": "AUTHOR_VERIFIED_SOURCE_FROZEN",
+  "at": "2026-11-16T04:51:15.396409+00:00",
+  "sourcePins": {
+    "apps/web/src/test/advertising-cancellation-columns.ts": "53ab90dc72c347e13535e6960776f9304be90e3561eba5391b3cb1b8bfd48bc6",
+    "apps/web/src/test/pglite-canonical-migrations.ts": "2091ca71376621f64b9836360aff2aad3207e4dba48b94f1bd45f69655724507",
+    "apps/web/src/test/pglite-canonical-migrations.test.ts": "536ff2e3c58a725c8bc6dfab7b436ad551747721a43372e8c39dbbe157062e66",
+    "apps/web/src/lib/db/migrations.test.ts": "292fbf4eda51155f85be4e51ea52e3fc4baca15ae65dc8dfe3ea99b228ea71ff",
+    "apps/web/src/modules/billing/application/pilot-baseline-accounting.test.ts": "ed797ab7a0de364100bc3e4596ab5450a12a114769c4c2447c4e12e6717b9f66"
+  },
+  "productionChanges": false,
+  "canonicalSqlOrJournalChanges": false,
+  "redReproductions": [
+    {
+      "test": "Ads repository offline budget",
+      "code": "42703",
+      "cause": "Current typed Advertising31 model includes stop_state/current_stop_id; historical0008+0028-only fixture lacks those columns.",
+      "rawLog": "ads-one-red.log"
+    },
+    {
+      "test": "Upgrade original main history",
+      "code": "42601",
+      "cause": "Stock Drizzle PGlite migration prepares an entire0026 breakpoint chunk containing multiple SQL commands. PGlite rejects multiple commands in prepared protocol; nativeSQL itself remains valid.",
+      "rawLog": "migration-one-red.log"
+    },
+    {
+      "test": "Fresh migration fixture",
+      "cause": "Historical fixed18 journal index/tag expectation rejects actual25 before migration. Existing18 tag prefix remains checked after dynamic contiguous index repair."
+    }
+  ],
+  "boundedRepairs": {
+    "ads": "Shared historical fixture reads exact first2 registered0031 ALTER fragments for stop_state/current_stop_id canonical default+CHECK and nullable dispatch_reservation_id. It installs no stop records, imperative functions/triggers or foreign-key authority; actual native25 acceptance is separate.",
+    "migrations": "Test-only adapter uses official readMigrationFiles on unchanged canonical files for full-source hashes and real journal timestamps/breakpoint chunks. PGlite tx.exec executes complete scripts, including dollar-quoted bodies, without semicolon splitting or SQL rewriting. All pending DDL+bound ledger inserts share one real transaction.",
+    "existingLedger": "Known prefix validated by actual hash/timestamp order; unknown/mismatched ledger and a nonempty public schema without ledger are rejected before pending migrations.",
+    "fixtures": "Two old-history preservation scenarios now seed real registered SQL hashes instead of placeholder main-tag hashes. Chat/legacy job preservation assertions remain intact. Historical18 tag-name prefix retained; contiguous index expectation derived from actual journal.",
+    "billing": "Only canonical migration bootstrap import/call changed; all owner grant and same-transaction snapshot assertions retained."
+  },
+  "validation": {
+    "initialFocused": {
+      "files": 2,
+      "passed": 8,
+      "rawLog": "first-repairs.log"
+    },
+    "affectedBatch": {
+      "files": 9,
+      "passed": 51,
+      "failed": 0,
+      "durationSeconds": 16.98,
+      "rawLog": "affected-green-attempt.log",
+      "qualification": "Includes original2 adapter controls before adding explicit timestamp-mismatch negative; helper implementation unchanged afterward."
+    },
+    "finalAdapterControls": {
+      "files": 1,
+      "passed": 2,
+      "failed": 0,
+      "durationSeconds": 2.92,
+      "rawLog": "adapter-negative-final.log",
+      "controls": [
+        "Full multi-command script with internal PL/pgSQL semicolons and real SHA/when once after rerun",
+        "Actual missing-table execution failure rolls pending DDL back and preserves baseline+ledger",
+        "Corrected unapplied SQL retry commits exact hashes/timestamps and reruns once",
+        "Existing ledger timestamp mismatch rejected",
+        "Applied source hash mismatch rejected; original data preserved"
+      ]
+    },
+    "biome": {
+      "files": 5,
+      "errors": 0,
+      "fixes": 0
+    },
+    "all25CanonicalSqlAndJournalMatchPreRepairRegisteredNativeWorkflowPins": true,
+    "noNativeDatabaseCommands": true
+  },
+  "preservedNonResults": [
+    "adapter-negative-path-no-tests.log is an early wrong-working-directory invocation that found no tests; explicitly excluded from all success counts.",
+    "Preparation path errors had no DB/canonical effect; actual final adapter2 execution is the later web-root command with --passWithNoTests=false."
+  ],
+  "independentReview": "Performance/Privacy peer independently reviewed exact5 source freeze and unchanged25 canonical SQL/journal, no actionable finding; no duplicate portable run claimed. Parent owns separate independent receipt.",
+  "rawLogSha256": {
+    "ads-one-red.log": "b0cdb5ec6c3ea27a41545e095eb3bd33c62ba5f1ad12904f263fa4ff84706e1d",
+    "migration-one-red.log": "5dfcabc17e375a813784c4286836b45164c0a463b314c7af5098608e2bcf1739",
+    "affected-green-attempt.log": "e184a17cb9073be7a9731cf09db527656fd44c0c28848281545192e964cec274",
+    "adapter-negative-final.log": "62c48e339d581ee2b4a022e22e67e3f89c725a2e38ba51a832f7ea9f65131dd2"
+  },
+  "remainingBoundaries": [
+    "Full repository suite rerun is coordinator-owned after source freeze.",
+    "PGlite test-adapter evidence is not substituted for actual PG17 canonical25 fresh/upgrade/catalog/history proof.",
+    "Historical Ads fixture is declarative metadata-only and cannot establish remote-stop authority/quiescence.",
+    "No changes to production Actor/SQL guard/provider behavior, production migration wrapper, migration ledger adoption or provider calls."
+  ]
+}

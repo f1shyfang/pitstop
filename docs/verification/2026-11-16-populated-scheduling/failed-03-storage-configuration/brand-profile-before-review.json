@@ -1,0 +1,19 @@
+{
+  "workspaceId": "e6e4ada2-f4dc-4e0d-a947-445f28626bb8",
+  "revision": 0,
+  "website": null,
+  "fields": {},
+  "sellingMode": "products",
+  "serviceDescription": null,
+  "pronunciation": {
+    "text": null,
+    "audio": null,
+    "confirmedFingerprint": null,
+    "confirmedBy": null,
+    "confirmedAt": null
+  },
+  "rules": [],
+  "promotion": null,
+  "products": [],
+  "updatedAt": null
+}

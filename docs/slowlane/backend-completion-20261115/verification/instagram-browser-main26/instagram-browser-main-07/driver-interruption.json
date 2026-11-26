@@ -1,0 +1,6 @@
+{
+  "reason": "Controlled external navigation waits for an API body that CDP cannot supply during that navigation; fixture verifier stalled. No production source change. Exact owned driver terminated so existing outer finally recovers Clerk fixtures and local instance.",
+  "ownedPid": 75172,
+  "manifest": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-browser-main-07/run.json",
+  "signal": "SIGTERM"
+}

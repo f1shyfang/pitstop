@@ -1,0 +1,23 @@
+{
+  "items": [
+    {
+      "id": "79274821-9d64-4c4a-be95-8519b1c7a991",
+      "version": 1,
+      "state": "draft",
+      "audienceId": "72eff4f3-ffb5-4967-ad8b-6d833b797746",
+      "objectiveText": null,
+      "objectiveVersion": null,
+      "audienceSnapshot": {
+        "label": "Audience 8e8432eb",
+        "version": 1
+      },
+      "channel": null,
+      "format": null,
+      "pace": null,
+      "spokenCaptions": null,
+      "currentStep": 1,
+      "reviewBriefId": null
+    }
+  ],
+  "nextCursor": null
+}

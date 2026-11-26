@@ -1,0 +1,7 @@
+{
+  "qualification": "Test-only actual due predicate wait after >=61 seconds; no timestamp/production mutation; old failed logs preserved.",
+  "beforeSha256": "5870fc2000953bacd13516cc040f047f5111d279825819460d6228e5d304a6bd",
+  "afterSha256": "0cea61c040279f4edd97a85000ccb74b891bc37711319ba7388ea9b8bbd3aa4a",
+  "diagnosticLogSha256": "55def2ec789661ecfa4d1bb4aff1c7c3f468c83f59d4a977c7ea945bae916c0f",
+  "originalCopy": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-implementation/review-native-before-db-due-timing.ts.txt"
+}

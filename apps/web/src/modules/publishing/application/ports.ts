@@ -6,6 +6,7 @@ import type {
   ServiceWorkspaceContext,
 } from "@/lib/jobs/service";
 import type { PublishingMode } from "../contracts";
+import type { CredentialPayload } from "./credential-payload";
 
 export type PublishingOwnerContext =
   | Readonly<{
@@ -79,6 +80,7 @@ export type CreativePort = Readonly<{
       assetVersion: string;
       start: number;
       endExclusive: number;
+      budget?: Readonly<{ deadlineAtMs: number; signal?: AbortSignal }>;
     },
   ): Promise<
     Readonly<{
@@ -184,12 +186,7 @@ export type ConnectionProtocolPort = Readonly<{
       displayName: string;
       handle: string | null;
       capabilities: Readonly<Record<string, boolean>>;
-      credential: Readonly<{
-        accessToken: string;
-        refreshToken: string | null;
-        scopes: readonly string[];
-        expiresAt: string | null;
-      }>;
+      credential: CredentialPayload;
     }[]
   >;
   revoke(input: { token: string }): Promise<void>;

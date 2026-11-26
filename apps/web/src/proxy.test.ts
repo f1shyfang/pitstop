@@ -56,6 +56,46 @@ describe("Clerk proxy routing", () => {
 });
 
 describe("Clerk proxy authentication boundary", () => {
+  it.each(["GET", "HEAD"])(
+    "lets exact provider-media %s reach its encrypted capability check without Clerk",
+    async (method) => {
+      const auth = makeAuth(null, null);
+      const result = await handleProxyRequest(
+        auth,
+        new NextRequest(
+          "https://example.test/api/creative/provider-media?t=untrusted",
+          { method },
+        ),
+      );
+      expect(result).toBeUndefined();
+      expect(auth).not.toHaveBeenCalled();
+      expect(auth.protect).not.toHaveBeenCalled();
+    },
+  );
+  it.each([
+    ["POST", "/api/creative/provider-media"],
+    ["PUT", "/api/creative/provider-media"],
+    ["DELETE", "/api/creative/provider-media"],
+    ["OPTIONS", "/api/creative/provider-media"],
+    ["GET", "/api/creative/provider-media/extra"],
+    ["GET", "/api/creative/provider-media/"],
+    ["GET", "/api/creative/provider-media-other"],
+    ["GET", "/api/creative/provider-media%2fextra"],
+  ])(
+    "keeps Clerk protection for provider-media lookalike %s %s",
+    async (method, path) => {
+      const auth = makeAuth(null, null);
+      expect(
+        (
+          await handleProxyRequest(
+            auth,
+            new NextRequest(`https://example.test${path}`, { method }),
+          )
+        )?.status,
+      ).toBe(401);
+      expect(auth).toHaveBeenCalledOnce();
+    },
+  );
   it.each(["application/json", "text/html"])(
     "returns a JSON 401 for signed-out API requests accepting %s",
     async (accept) => {
@@ -112,7 +152,13 @@ describe("Clerk proxy authentication boundary", () => {
     "/sign-up",
     "/invitations/accept",
     "/api/internal/jobs/identity-invitations/run",
+    "/api/internal/jobs/publishing/oauth-expiry",
+    "/api/internal/jobs/publishing/run",
     "/api/billing/webhooks/stripe",
+    "/api/performance/jobs",
+    "/api/workspaces/10000000-0000-4000-8000-000000000001/performance/touchpoints/import",
+    "/api/workspaces/10000000-0000-4000-8000-000000000001/performance/conversions/import",
+    "/api/workspaces/10000000-0000-4000-8000-000000000001/performance/conversions/adjustments/import",
   ])("preserves the public or exact service exemption for %s", async (path) => {
     const auth = makeAuth(null, null);
 
@@ -123,6 +169,14 @@ describe("Clerk proxy authentication boundary", () => {
 
   it.each([
     "/api/internal/jobs/identity-invitations/run/extra",
+    "/api/internal/jobs/publishing/oauth-expiry/extra",
+    "/api/internal/jobs/publishing/run/extra",
+    "/api/performance/jobs/extra",
+    "/api/performance/touchpoints/import",
+    "/api/performance/conversions/import",
+    "/api/workspaces/not-a-uuid/performance/touchpoints/import",
+    "/api/workspaces/10000000-0000-4000-8000-000000000001/performance/consent",
+    "/api/workspaces/10000000-0000-4000-8000-000000000001/performance/conversions/adjustments/import/extra",
     "/blog-admin",
     "/apiary/identity/me",
     "/trpc-lookalike/call",

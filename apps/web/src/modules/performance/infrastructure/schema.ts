@@ -34,6 +34,15 @@ export const performanceSources = pgTable(
     id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     sourceKey: varchar("source_key", { length: 200 }).notNull(),
+    metricsConfigurationVersion: bigint("metrics_configuration_version", {
+      mode: "number",
+    })
+      .default(0)
+      .notNull(),
+    currentMetricsConfigurationRevision: bigint(
+      "current_metrics_configuration_revision",
+      { mode: "number" },
+    ),
     provider: varchar("provider", { length: 32 }).notNull(),
     upstreamAccountId: uuid("upstream_account_id"),
     tokenNamespaceId: uuid("token_namespace_id"),
@@ -51,6 +60,19 @@ export const performanceSources = pgTable(
     ...audit(),
   },
   (t): ParityExtraConfig[] => [
+    parityCheck(
+      "performance_sources_metrics_version_check",
+      sql`metrics_configuration_version >= 0 AND (current_metrics_configuration_revision IS NULL OR current_metrics_configuration_revision = metrics_configuration_version)`,
+    ),
+    parityForeignKey({
+      name: "performance_sources_current_metrics_configuration_fkey",
+      columns: [t.workspaceId, t.id, t.currentMetricsConfigurationRevision],
+      foreignColumns: [
+        performanceMetricsConfigurations.workspaceId,
+        performanceMetricsConfigurations.sourceId,
+        performanceMetricsConfigurations.revision,
+      ],
+    }),
     parityPrimaryKey({ name: "performance_sources_pkey", columns: [t.id] }),
     parityCheck(
       "performance_sources_state_check",
@@ -70,6 +92,116 @@ export const performanceSources = pgTable(
       "btree",
       paritySql.raw("workspace_id"),
       paritySql.raw("state"),
+    ),
+  ],
+);
+
+export const performanceMetricsConfigurations = pgTable(
+  "performance_metrics_configurations",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    sourceId: uuid("source_id").notNull(),
+    revision: bigint("revision", { mode: "number" }).notNull(),
+    state: varchar("state", { length: 16 }).notNull(),
+    provider: varchar("provider", { length: 32 }).notNull(),
+    upstreamKind: varchar("upstream_kind", { length: 32 }).notNull(),
+    upstreamAccountId: uuid("upstream_account_id").notNull(),
+    externalAccountId: varchar("external_account_id", {
+      length: 255,
+    }).notNull(),
+    upstreamBindingRevision: varchar("upstream_binding_revision", {
+      length: 255,
+    }).notNull(),
+    protocol: varchar("protocol", { length: 32 }).notNull(),
+    definitionVersion: varchar("definition_version", { length: 100 }).notNull(),
+    metadata: jsonb("metadata").notNull(),
+    apiVersion: varchar("api_version", { length: 32 }),
+    reportingTimeZone: varchar("reporting_time_zone", { length: 128 }),
+    configuredBy: uuid("configured_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "performance_metrics_configurations_pkey",
+      columns: [t.workspaceId, t.sourceId, t.revision],
+    }),
+    parityForeignKey({
+      name: "performance_metrics_configurations_workspace_id_source_id_fkey",
+      columns: [t.workspaceId, t.sourceId],
+      foreignColumns: [performanceSources.workspaceId, performanceSources.id],
+    }).onDelete("cascade"),
+    parityUnique("performance_metrics_configurations_binding_key").on(
+      t.workspaceId,
+      t.sourceId,
+      t.revision,
+      t.upstreamBindingRevision,
+    ),
+    parityCheck(
+      "performance_metrics_configurations_revision_check",
+      sql`revision > 0 AND revision <= 9007199254740991`,
+    ),
+    parityCheck(
+      "performance_metrics_configurations_state_check",
+      sql`state IN ('active','disabled')`,
+    ),
+    parityCheck(
+      "performance_metrics_configurations_external_account_id_check",
+      sql`length(external_account_id)>0`,
+    ),
+    parityCheck(
+      "performance_metrics_configurations_binding_revision_ck",
+      sql`length(upstream_binding_revision)>0`,
+    ),
+    parityCheck(
+      "performance_metrics_configurations_definition_version_check",
+      sql`length(definition_version)>0`,
+    ),
+    parityCheck(
+      "performance_metrics_configurations_protocol_check",
+      sql.raw(
+        `(((provider='youtube' AND upstream_kind='publishing_social' AND protocol='youtube_analytics_v2' AND api_version IS NULL AND reporting_time_zone IS NULL AND metadata='{"authority":"protocol","evidenceRevision":"youtube-analytics-v2"}'::jsonb AND definition_version='youtube-analytics-v2-channel-day-v1') OR (provider='meta' AND upstream_kind='advertising' AND protocol='meta_ads_insights' AND api_version='v26.0' AND length(reporting_time_zone)>0 AND reporting_time_zone ~ '^[A-Za-z][A-Za-z0-9._+-]*(/[A-Za-z0-9._+-]+)*$' AND definition_version='meta-marketing-insights-account-day-v1' AND jsonb_typeof(metadata)='object' AND metadata->>'authority'='meta_ad_account' AND length(metadata->>'verifiedAt')>0 AND length(metadata->>'evidenceRevision')>0 AND metadata-ARRAY['authority','verifiedAt','evidenceRevision']='{}'::jsonb)) IS TRUE)`,
+      ),
+    ),
+  ],
+);
+export const performanceMetricsConfigurationReceipts = pgTable(
+  "performance_metrics_configuration_receipts",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    actorId: varchar("actor_id", { length: 200 }).notNull(),
+    requestKey: varchar("request_key", { length: 200 }).notNull(),
+    commandHash: char("command_hash", { length: 64 }).notNull(),
+    sourceId: uuid("source_id").notNull(),
+    result: jsonb("result").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true })
+      .default(sql`now()+interval '374 days'`)
+      .notNull(),
+  },
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "performance_metrics_configuration_receipts_pkey",
+      columns: [t.workspaceId, t.actorId, t.requestKey],
+    }),
+    parityForeignKey({
+      name: "performance_metrics_configuration_receipts_source_fk",
+      columns: [t.workspaceId, t.sourceId],
+      foreignColumns: [performanceSources.workspaceId, performanceSources.id],
+    }).onDelete("cascade"),
+    parityCheck(
+      "performance_metrics_configuration_receipts_command_hash_check",
+      sql`command_hash ~ '^[0-9a-f]{64}$'`,
+    ),
+    parityCheck(
+      "performance_metrics_configuration_receipts_check",
+      sql`expires_at>=created_at+interval '374 days'`,
+    ),
+    parityIndex("performance_metrics_configuration_receipts_expiry_idx").on(
+      t.expiresAt,
     ),
   ],
 );
@@ -179,6 +311,8 @@ export const performanceMetricRevisions = pgTable(
     id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     sourceId: uuid("source_id").notNull(),
+    configurationRevision: bigint("configuration_revision", { mode: "number" }),
+    syncRunId: uuid("sync_run_id"),
     logicalKey: varchar("logical_key", { length: 300 }).notNull(),
     revisionKey: varchar("revision_key", { length: 200 }).notNull(),
     revisionOrder: bigint("revision_order", { mode: "number" }).notNull(),
@@ -207,6 +341,25 @@ export const performanceMetricRevisions = pgTable(
       .notNull(),
   },
   (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "performance_metric_revisions_configuration_run_fkey",
+      columns: [
+        t.workspaceId,
+        t.sourceId,
+        t.configurationRevision,
+        t.syncRunId,
+      ],
+      foreignColumns: [
+        performanceSyncRuns.workspaceId,
+        performanceSyncRuns.sourceId,
+        performanceSyncRuns.configurationRevision,
+        performanceSyncRuns.id,
+      ],
+    }),
+    parityCheck(
+      "performance_metric_revisions_configuration_pair_check",
+      sql`(configuration_revision IS NULL)=(sync_run_id IS NULL)`,
+    ),
     parityCheck(
       "performance_metric_revisions_check",
       paritySql.raw("interval_end > interval_start"),
@@ -297,6 +450,8 @@ export const performanceCoverageSegments = pgTable(
     id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     sourceId: uuid("source_id").notNull(),
+    configurationRevision: bigint("configuration_revision", { mode: "number" }),
+    syncRunId: uuid("sync_run_id"),
     metric: varchar("metric", { length: 80 }).notNull(),
     definitionVersion: varchar("definition_version", { length: 100 }).notNull(),
     dimensionsHash: char("dimensions_hash", { length: 64 }).notNull(),
@@ -313,6 +468,25 @@ export const performanceCoverageSegments = pgTable(
       .notNull(),
   },
   (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "performance_coverage_segments_configuration_run_fkey",
+      columns: [
+        t.workspaceId,
+        t.sourceId,
+        t.configurationRevision,
+        t.syncRunId,
+      ],
+      foreignColumns: [
+        performanceSyncRuns.workspaceId,
+        performanceSyncRuns.sourceId,
+        performanceSyncRuns.configurationRevision,
+        performanceSyncRuns.id,
+      ],
+    }),
+    parityCheck(
+      "performance_coverage_segments_configuration_pair_check",
+      sql`(configuration_revision IS NULL)=(sync_run_id IS NULL)`,
+    ),
     parityCheck(
       "performance_coverage_segments_check",
       paritySql.raw("interval_end > interval_start"),
@@ -350,6 +524,10 @@ export const performanceSyncRuns = pgTable(
     id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     sourceId: uuid("source_id").notNull(),
+    configurationRevision: bigint("configuration_revision", { mode: "number" }),
+    upstreamBindingRevision: varchar("upstream_binding_revision", {
+      length: 255,
+    }),
     requestKey: varchar("request_key", { length: 200 }).notNull(),
     initiatorUserId: varchar("initiator_user_id", { length: 200 }).notNull(),
     rangeStart: timestamp("range_start", { withTimezone: true }).notNull(),
@@ -367,6 +545,31 @@ export const performanceSyncRuns = pgTable(
     ...audit(),
   },
   (t): ParityExtraConfig[] => [
+    parityCheck(
+      "performance_sync_runs_configuration_pair_check",
+      sql`(configuration_revision IS NULL)=(upstream_binding_revision IS NULL)`,
+    ),
+    parityForeignKey({
+      name: "performance_sync_runs_configuration_fkey",
+      columns: [
+        t.workspaceId,
+        t.sourceId,
+        t.configurationRevision,
+        t.upstreamBindingRevision,
+      ],
+      foreignColumns: [
+        performanceMetricsConfigurations.workspaceId,
+        performanceMetricsConfigurations.sourceId,
+        performanceMetricsConfigurations.revision,
+        performanceMetricsConfigurations.upstreamBindingRevision,
+      ],
+    }),
+    parityUnique("performance_sync_runs_configuration_identity_key").on(
+      t.workspaceId,
+      t.sourceId,
+      t.configurationRevision,
+      t.id,
+    ),
     parityCheck(
       "performance_sync_runs_check",
       paritySql.raw("range_end > range_start"),
@@ -421,6 +624,7 @@ export const performanceSyncCoverageStaging = pgTable(
     workspaceId: uuid("workspace_id").notNull(),
     runId: uuid("run_id").notNull(),
     sourceId: uuid("source_id").notNull(),
+    configurationRevision: bigint("configuration_revision", { mode: "number" }),
     metric: varchar("metric", { length: 80 }).notNull(),
     definitionVersion: varchar("definition_version", { length: 100 }).notNull(),
     dimensionsHash: char("dimensions_hash", { length: 64 }).notNull(),
@@ -438,6 +642,16 @@ export const performanceSyncCoverageStaging = pgTable(
       .notNull(),
   },
   (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "performance_sync_coverage_staging_configuration_run_fkey",
+      columns: [t.workspaceId, t.sourceId, t.configurationRevision, t.runId],
+      foreignColumns: [
+        performanceSyncRuns.workspaceId,
+        performanceSyncRuns.sourceId,
+        performanceSyncRuns.configurationRevision,
+        performanceSyncRuns.id,
+      ],
+    }),
     parityPrimaryKey({
       name: "performance_sync_coverage_staging_pkey",
       columns: [

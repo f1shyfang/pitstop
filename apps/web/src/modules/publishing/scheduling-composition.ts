@@ -1,3 +1,26 @@
+import type {
+  InstagramReviewReceiptHandle,
+  InstagramReviewSelection,
+} from "./application/instagram-review-contract";
+import { instagramReviewedUseConfiguration } from "./infrastructure/instagram-publication-configuration";
+import {
+  assertInstagramReviewStillApproved,
+  attachInstagramReviewToSnapshot,
+  instagramReviewExpiry,
+  instagramReviewReceiptIdForSnapshot,
+} from "./infrastructure/instagram-review-factory";
+import { prepareInstagramMaterialInTransaction } from "./infrastructure/instagram-review-material";
+import {
+  assertDuplicateRiskStillApproved,
+  duplicateRiskWarningFromSnapshot,
+  prepareDuplicateRiskReview,
+} from "./infrastructure/pilot-publication-duplicate-risk";
+import { assertYouTubeSnapshot } from "./infrastructure/providers/youtube-publication";
+import { tiktokDirectReviewConfiguration } from "./infrastructure/tiktok-publication-configuration";
+import {
+  assertTikTokReviewStillApproved,
+  prepareTikTokDirectReview,
+} from "./infrastructure/tiktok-publication-context";
 import "server-only";
 import { sql } from "drizzle-orm";
 import { requireActor } from "@/lib/auth/actor";
@@ -8,6 +31,7 @@ import {
 import type { AppTx } from "@/lib/db";
 import { BillingError } from "@/modules/billing/domain/contracts";
 import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
+import { createPilotPublishingPostFactory } from "@/modules/billing/infrastructure/pilot-publishing-post-runtime";
 import { releasePublishingDistributionRetention } from "@/modules/creative/infrastructure/distribution-media";
 import {
   createPublishingMediaPort,
@@ -15,15 +39,25 @@ import {
 } from "@/modules/creative/infrastructure/publishing-media";
 import { createPlanningReviewReferences } from "@/modules/planning/infrastructure/campaign-review-references";
 import { rowsFromExecution } from "@/modules/planning/infrastructure/planning-sql-connection";
+import type { CreativePort } from "./application/ports";
 import {
   cancelSchedulingPlacement,
   createSchedulingService,
   expirePlacementReviews,
   type SchedulingAccount,
   type SchedulingCampaign,
+  validateCurrentDependencies,
 } from "./application/scheduling";
 import { listPlanningOrganicAccountsInTransaction } from "./composition";
 import { PublishingError } from "./domain/errors";
+import {
+  admitConfirmedPilotPost,
+  hasPilotPostGrant,
+} from "./infrastructure/pilot-publication-admission";
+import {
+  inspectUnusedTikTokPostJob,
+  releaseUnusedPilotPost,
+} from "./infrastructure/pilot-publication-cancellation";
 import { PublishingRepository } from "./infrastructure/repository";
 import type {
   PlacementCancelRequest,
@@ -49,6 +83,7 @@ async function accountsWithCapabilities(
   );
   return rows.map((row) => ({
     id: row.id,
+    revision: String(row.revision),
     provider: row.provider as SchedulingAccount["provider"],
     displayName: row.displayName,
     handle: row.handle,
@@ -56,7 +91,31 @@ async function accountsWithCapabilities(
     grantedScopes: row.grantedScopes,
     sourceVersion:
       options.items.find((item) => item.id === row.id)?.version ?? "",
-    capabilities: projectAccountCapabilities(row),
+    capabilities: projectAccountCapabilities(row).map((capability) =>
+      capability.mode === "youtube_shorts"
+        ? capability
+        : capability.mode === "tiktok_direct"
+          ? tiktokDirectReviewConfiguration()
+            ? capability
+            : {
+                ...capability,
+                available: false,
+                reason: "provider_unconfigured" as const,
+              }
+          : capability.mode === "instagram_reels"
+            ? instagramReviewedUseConfiguration()
+              ? capability
+              : {
+                  ...capability,
+                  available: false,
+                  reason: "provider_unconfigured" as const,
+                }
+            : {
+                ...capability,
+                available: false,
+                reason: "unsupported" as const,
+              },
+    ),
   }));
 }
 async function campaign(
@@ -105,14 +164,21 @@ async function campaign(
     accountIds: row.accounts.map((account) => account.id),
   };
 }
-const billing = createBillingConsumerRuntime({});
 async function requireEntitlement(tx: AppTx, context: WorkspaceContext) {
+  if (await hasPilotPostGrant(tx, context.workspaceId))
+    return createPilotPublishingPostFactory().requireAvailableInTransaction(
+      tx,
+      context,
+    );
   try {
-    return await billing.publishing.requireEntitlement(tx, {
-      kind: "identity",
-      actor: context.actor,
-      workspaceId: context.workspaceId,
-    });
+    return await createBillingConsumerRuntime({}).publishing.requireEntitlement(
+      tx,
+      {
+        kind: "identity",
+        actor: context.actor,
+        workspaceId: context.workspaceId,
+      },
+    );
   } catch (error) {
     if (error instanceof BillingError)
       throw new PublishingError(
@@ -122,20 +188,160 @@ async function requireEntitlement(tx: AppTx, context: WorkspaceContext) {
     throw error;
   }
 }
-function service() {
-  const creative = createPublishingMediaPort();
-  if (!creative)
+function configuredCreative() {
+  const value = createPublishingMediaPort();
+  if (!value)
     throw new PublishingError(
       "PROVIDER_UNAVAILABLE",
       "Private Creative media storage is not configured for scheduling.",
     );
+  return value;
+}
+// Resolve optional media configuration only when a new command actually reads
+// media. Permanent review/confirm replay precedes this dependency.
+const creative: CreativePort = {
+  loadReadyVersion: (...args) => configuredCreative().loadReadyVersion(...args),
+  retain: (...args) => configuredCreative().retain(...args),
+  release: releaseSchedulingMedia,
+  openMediaRange: (...args) => configuredCreative().openMediaRange(...args),
+};
+function creativeForMode(
+  mode: PlacementReviewRequest["mode"],
+  approvalId?: string,
+): CreativePort {
+  if (mode !== "instagram_reels") return creative;
+  const port = async () => {
+    const { createInstagramPublishingMediaPort } = await import(
+      "@/modules/creative/infrastructure/instagram-distribution-media"
+    );
+    return createInstagramPublishingMediaPort({ approvalId });
+  };
+  return {
+    loadReadyVersion: async (...args) =>
+      (await port()).loadReadyVersion(...args),
+    retain: async (...args) => (await port()).retain(...args),
+    release: async (...args) => (await port()).release(...args),
+    openMediaRange: async (...args) => (await port()).openMediaRange(...args),
+  };
+}
+async function releaseSchedulingMedia(
+  tx: AppTx,
+  context: Parameters<CreativePort["release"]>[1],
+  input: Parameters<CreativePort["release"]>[2],
+) {
+  const [snapshot] = rowsFromExecution<{
+    mode: string;
+    execution_approval_id: string | null;
+  }>(
+    await tx.execute(
+      sql`SELECT mode,execution_approval_id FROM publishing_placement_snapshots WHERE workspace_id=${context.workspace.workspaceId}::uuid AND placement_id=${input.placementId}::uuid AND revision=${input.revision}`,
+    ),
+  );
+  if (snapshot?.mode === "instagram_reels")
+    return creativeForMode(
+      "instagram_reels",
+      String(snapshot.execution_approval_id),
+    ).release(tx, context, input);
+  return releasePublishingDistributionRetention(tx, context, input);
+}
+function service() {
   return {
     creative,
     commands: createSchedulingService({
       creative,
+      creativeForMode,
       accounts: accountsWithCapabilities,
       campaign,
       requireEntitlement,
+      reserveConfirmedPost: admitConfirmedPilotPost,
+      releaseUnusedPost: releaseUnusedPilotPost,
+      inspectUnusedPostJob: inspectUnusedTikTokPostJob,
+      prepareReviewOptions: async (
+        tx,
+        current,
+        snapshot,
+        ack,
+        exclude,
+        tiktokConsent,
+        instagramReceipt,
+      ) => {
+        if (snapshot.mode === "instagram_reels")
+          return (
+            await attachInstagramReviewToSnapshot(
+              tx,
+              current,
+              snapshot,
+              instagramReceipt,
+              ack,
+              exclude,
+            )
+          ).providerOptions;
+        if (snapshot.mode === "tiktok_direct") {
+          const approved = await prepareTikTokDirectReview(
+            tx,
+            current,
+            snapshot,
+            tiktokConsent,
+          );
+          return (
+            await prepareDuplicateRiskReview(
+              tx,
+              current,
+              approved,
+              ack,
+              exclude,
+            )
+          ).providerOptions;
+        }
+        try {
+          assertYouTubeSnapshot(snapshot);
+        } catch {
+          throw new PublishingError(
+            "VALIDATION_ERROR",
+            "YouTube requires a nonempty first caption line of at most 100 characters, a description of at most 5,000 UTF-8 bytes, supported disclosures, and explicit audience/notification options.",
+          );
+        }
+        return (
+          await prepareDuplicateRiskReview(tx, current, snapshot, ack, exclude)
+        ).providerOptions;
+      },
+      assertReviewStillApproved: async (tx, current, snapshot, placementId) => {
+        if (snapshot.mode === "instagram_reels") {
+          await assertInstagramReviewStillApproved(tx, current, snapshot);
+          return assertDuplicateRiskStillApproved(
+            tx,
+            current,
+            snapshot,
+            placementId,
+          );
+        }
+        if (snapshot.mode === "tiktok_direct") {
+          await assertTikTokReviewStillApproved(tx, current, snapshot);
+          return assertDuplicateRiskStillApproved(
+            tx,
+            current,
+            snapshot,
+            placementId,
+          );
+        }
+        try {
+          assertYouTubeSnapshot(snapshot);
+        } catch {
+          throw new PublishingError(
+            "CONFLICT",
+            "The approved YouTube payload is no longer supported. Request a fresh review.",
+          );
+        }
+        await assertDuplicateRiskStillApproved(
+          tx,
+          current,
+          snapshot,
+          placementId,
+        );
+      },
+      reviewExpiry: instagramReviewExpiry,
+      reviewReceiptId: instagramReviewReceiptIdForSnapshot,
+      duplicateRiskWarning: duplicateRiskWarningFromSnapshot,
     }),
   };
 }
@@ -201,6 +407,16 @@ export async function placementSchedulingOptions(
           throw error;
         }
       }
+      const { listInstagramPublishingMediaOptionsInTransaction } = await import(
+        "@/modules/creative/infrastructure/instagram-distribution-media"
+      );
+      const instagramMedia =
+        await listInstagramPublishingMediaOptionsInTransaction(
+          tx,
+          { kind: "user", actor, workspace: context },
+          { creativeVersionId },
+        );
+      media.push(...instagramMedia);
       const campaigns = rowsFromExecution<{
         id: string;
         version: number;
@@ -225,7 +441,19 @@ export async function placementSchedulingOptions(
 export async function reviewPlacement(
   workspaceId: string,
   input: PlacementReviewRequest,
+  options: { signal?: AbortSignal } = {},
 ) {
+  if (input.mode === "instagram_reels") {
+    const { requestInstagramPlacementReview } = await import(
+      "./infrastructure/instagram-review-factory"
+    );
+    return requestInstagramPlacementReview(
+      workspaceId,
+      "create",
+      input,
+      options,
+    );
+  }
   const actor = await requireActor();
   return withWorkspaceMutation(actor, workspaceId, "member", (tx, context) =>
     service().commands.review(tx, context, input),
@@ -243,7 +471,19 @@ export async function confirmPlacement(
 export async function reviewPlacementReschedule(
   workspaceId: string,
   input: PlacementRescheduleReviewRequest,
+  options: { signal?: AbortSignal } = {},
 ) {
+  if (input.instagramReview) {
+    const { requestInstagramPlacementReview } = await import(
+      "./infrastructure/instagram-review-factory"
+    );
+    return requestInstagramPlacementReview(
+      workspaceId,
+      "reschedule",
+      input,
+      options,
+    );
+  }
   const actor = await requireActor();
   return withWorkspaceMutation(actor, workspaceId, "member", (tx, context) => {
     if (process.env.PUBLISHING_RESCHEDULE_ENABLED !== "true")
@@ -264,7 +504,97 @@ export async function cancelPlacement(
       tx,
       context,
       input,
-      releasePublishingDistributionRetention,
+      releaseSchedulingMedia,
+      releaseUnusedPilotPost,
+      inspectUnusedTikTokPostJob,
     ),
+  );
+}
+
+/** Read-only editor preflight with the actual Scheduling dependency bindings.
+ * Availability checks do not reserve or create any grant, unit or inventory. */
+export async function readPlacementEditorDependencies(
+  tx: AppTx,
+  context: WorkspaceContext,
+  snapshot: Parameters<typeof validateCurrentDependencies>[3],
+) {
+  return validateCurrentDependencies(
+    tx,
+    context,
+    {
+      creative,
+      creativeForMode,
+      accounts: accountsWithCapabilities,
+      campaign,
+      requireEntitlement,
+    },
+    snapshot,
+  );
+}
+
+/** Actual existing policy/dependency bindings; provider preparation happens only
+ * in the separate orchestrator after this transaction commits. */
+export async function inspectInstagramSchedulingMaterial(
+  tx: AppTx,
+  current: WorkspaceContext,
+  kind: "create" | "reschedule",
+  input: PlacementReviewRequest | PlacementRescheduleReviewRequest,
+  selection: InstagramReviewSelection,
+) {
+  if (!(await hasPilotPostGrant(tx, current.workspaceId)))
+    throw new PublishingError(
+      "PROVIDER_UNAVAILABLE",
+      "This Instagram publication path requires the original pilot post grant.",
+    );
+  const commands = service().commands;
+  let snapshot: Awaited<
+    | ReturnType<typeof commands.inspectReviewMaterial>
+    | ReturnType<typeof commands.inspectRescheduleMaterial>
+  >;
+  if (kind === "create" && "mode" in input)
+    snapshot = await commands.inspectReviewMaterial(tx, current, input);
+  else if (kind === "reschedule" && "placementId" in input) {
+    if (process.env.PUBLISHING_RESCHEDULE_ENABLED !== "true")
+      throw new PublishingError(
+        "FORBIDDEN",
+        "Placement rescheduling is not enabled for this workspace yet.",
+      );
+    snapshot = await commands.inspectRescheduleMaterial(tx, current, input);
+  } else
+    throw new PublishingError(
+      "VALIDATION_ERROR",
+      "Choose a valid Instagram review command.",
+    );
+  if (snapshot.campaignId) {
+    const actual = await campaign(tx, current, snapshot.campaignId);
+    if (!actual.accountIds.includes(snapshot.accountId))
+      throw new PublishingError(
+        "CONFLICT",
+        "The selected account is not part of the approved campaign.",
+      );
+  }
+  return prepareInstagramMaterialInTransaction(
+    tx,
+    current,
+    snapshot,
+    selection,
+    input.duplicateRiskAcknowledgement,
+    "placementId" in input ? input.placementId : undefined,
+  );
+}
+export async function writeInstagramSchedulingReview(
+  tx: AppTx,
+  current: WorkspaceContext,
+  kind: "create" | "reschedule",
+  input: PlacementReviewRequest | PlacementRescheduleReviewRequest,
+  receipt: InstagramReviewReceiptHandle,
+) {
+  if (kind === "create" && "mode" in input)
+    return service().commands.review(tx, current, input, receipt);
+  if (kind === "reschedule" && "placementId" in input)
+    return service().commands.reviewReschedule(tx, current, input, receipt);
+  throw new PublishingError(
+    "VALIDATION_ERROR",
+    "Choose a valid Instagram review command.",
   );
 }

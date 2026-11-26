@@ -9,8 +9,10 @@ import {
   withWorkspaceMutationInDb,
 } from "@/lib/auth/workspace";
 import type { AppDb, AppTx } from "@/lib/db";
+import { applyPublishingConnectionComponentColumns } from "@/modules/publishing/infrastructure/component-connection-columns.test-fixture";
 import { setupPgliteTestPool } from "@/test/pglite-pool";
 import { createSchedulingService } from "../application/scheduling";
+import { applyPublishingSnapshotComponentColumns } from "./component-publication-tables.test-fixture";
 
 const databases = setupPgliteTestPool();
 
@@ -209,8 +211,10 @@ beforeEach(async () => {
     INSERT INTO identity_memberships(workspace_id,user_id) VALUES ('${workspaceId}','${actorId}'), ('${workspaceId}','${memberId}');
   `);
   await engine.exec(await readFile(migrationPath, "utf8"));
+  await applyPublishingConnectionComponentColumns(engine);
   await engine.exec(await readFile(schedulingMigrationPath, "utf8"));
   await engine.exec(await readFile(authorMigrationPath, "utf8"));
+  await applyPublishingSnapshotComponentColumns(engine);
 });
 
 afterEach(async () => {

@@ -1,0 +1,59 @@
+/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/overlay/apps/web/src/modules/publishing/application/ports.ts:8:13 lint/correctness/noUnusedImports  FIXABLE  ━━━━━━━━━━
+
+  ! This import is unused.
+  
+     6 │   ServiceWorkspaceContext,
+     7 │ } from "@/lib/jobs/service";
+   > 8 │ import type { PublishingMode } from "../contracts";
+       │             ^^^^^^^^^^^^^^^^^^
+     9 │ import type { CredentialPayload } from "./credential-payload";
+    10 │ 
+  
+  i Unused imports might be the result of an incomplete refactoring.
+  
+  i Unsafe fix: Remove the unused imports.
+  
+      6   6 │     ServiceWorkspaceContext,
+      7   7 │   } from "@/lib/jobs/service";
+      8     │ - import·type·{·PublishingMode·}·from·"../contracts";
+      9   8 │   import type { CredentialPayload } from "./credential-payload";
+     10   9 │   
+  
+
+/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts:139:25 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    137 │       },
+    138 │     });
+  > 139 │     const enumeration = c.calls.find((v) => v.url.includes("/me/accounts"))!;
+        │                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    140 │     expect(new URL(enumeration.url).searchParams.get("fields")).toContain(
+    141 │       "tasks",
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-credential.ts:118:22 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    116 │       graphVersion: f.graphVersion,
+    117 │       observedAt: f.observedAt,
+  > 118 │       userExpiresAt: f.userExpiresAt!,
+        │                      ^^^^^^^^^^^^^^^^
+    119 │     });
+    120 │     return binding;
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+Skipped 1 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 9 files in 12ms. Fixed 1 file.
+Found 3 warnings.

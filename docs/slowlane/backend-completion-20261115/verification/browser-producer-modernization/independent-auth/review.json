@@ -1,0 +1,36 @@
+{
+  "unit": "Independent scoped source review of isolated producer browser harness",
+  "at": "2026-11-16T07:04:16.691433+00:00",
+  "verdict": "SCOPED_SOURCE_PASS_AFTER_DEFAULT_TOOLS_DIRECTORY_REPAIR",
+  "sourcePins": {
+    ".cursor/skills/verify-slowlane/scripts/produce-ready-video.mjs": "2fd834afeeb00ff265be62df46f33db3290caec58e2162d1431b0e28347c2423",
+    ".cursor/skills/verify-slowlane/scripts/producer-clerk-session.mjs": "35f0d86f5e1ae2d93950002a5793e333c4627bf4668b72935793f257a5fd663e",
+    ".cursor/skills/verify-slowlane/scripts/seed-producer-fixtures.mjs": "bd662bcbcf5a82065586804904b8a17482986abfc3a85307edea0586c1f8a88f",
+    ".cursor/skills/verify-slowlane/scripts/server-runtime.mjs": "2a9eb7d19766a353426d030e87d801cf7d6b51b816c8a8d621fa0f4e40f8704d",
+    ".cursor/skills/verify-slowlane/scripts/authenticated.mjs": "e3e79c9f427c1c51b65ddae71611d7a0960a33b3a0ab2d83bfb50667da5e5f4e"
+  },
+  "resolvedFinding": {
+    "original": "authenticated supports resolved fallback toolsDir but child adapter used undefined VERIFY_TOOLS_DIR directly, throwing ERR_INVALID_ARG_TYPE beforeSDK.",
+    "proof": "default-tools-dir-red.log",
+    "fix": "Child explicitly forwards resolved toolsDir; adapter independently resolves same repository-local fallback.",
+    "sameEnvironmentResult": {
+      "code": "MODULE_NOT_FOUND",
+      "message": "Cannot find module '@clerk/backend'\nRequire stack:\n- /home/micha/dev/fastlane-backend-acceptance-20261115/.slowlane/e2e-tools/package.json"
+    },
+    "qualification": "This checkout lacks the optional default SDK installation. New MODULE_NOT_FOUND is the correct independent dependency prerequisite, not an auth/network positive. No files/dependencies installed or realSDK calls by reviewer."
+  },
+  "reviewedBoundaries": [
+    "Browser-issued JWT only child environment; no token recorded in fixture evidence/command arguments.",
+    "RealClerkBackend authenticateRequest with exact authorizedParties and session_token, then active same-user unexpired session fetch. Actual production requireActor resolves local identity; its returned Actor flows to real workspace authorization and Billing/Generation paths. No raw fixture Actor manufacturing.",
+    "Global fetch allowlist permits only fixed Clerk GET jwks/session/user paths. Explicit controlled Replicate fetch and S3 request handler receive synthetic output. No provider generation/upload acceptance inferred.",
+    "RealGenerationService quote/approve, GenerationRunner, terminal settlement and storage admission persist actual credit/storage hold/capture/immutable outputs. No rawcapturedjob/quota result inserts remain.",
+    "Synthetic paidcatalog/100creditlot/model capability remain disclosed setup prerequisites. No freepilot generation/pricingclaim or change to actual UI grant.",
+    "Owned-loopback manifest/server identity attestation remains before seed. Cleanup closes DB, restoresfetch and deletes childJWT."
+  ],
+  "compatibility": "Standalone verified SDK auth adapter is explicit and separate from actual Next/browser authentication; root controls browser/session evidence.",
+  "remainingBounds": [
+    "Read-only source review and local missing-env import only; no browser/native job/provider/Clerk calls by reviewer.",
+    "Root author valid/invalid signature/authorized-party SDK probes and final browser positive are separate evidence, not rerun here.",
+    "Source PASS limited to current5hashes; not broad product/provider/MVP acceptance."
+  ]
+}

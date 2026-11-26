@@ -1,4 +1,5 @@
 import type { CreativeExistingEffect } from "../infrastructure/postgres-creative-repository";
+import { pilotExistingEffectIsEligible } from "./pilot-existing-effect-policy";
 
 export type ExistingEffectJob = {
   id: string;
@@ -7,6 +8,9 @@ export type ExistingEffectJob = {
   provider_key: string | null;
   provider_external_id: string | null;
   reservation_id: string | null;
+  generation_funding_protocol?: string | null;
+  pilot_action_operation_id?: string | null;
+  has_pilot_action_binding?: boolean;
   reserve_intent_at: Date | string | null;
   materialization_intents: Record<string, Record<string, unknown>>;
   output_quota_key?: string | null;
@@ -23,6 +27,11 @@ export function existingEffectIsEligible(
   work: ExistingEffectWork,
   effect: CreativeExistingEffect,
 ) {
+  if (
+    job.generation_funding_protocol != null ||
+    job.pilot_action_operation_id != null
+  )
+    return pilotExistingEffectIsEligible(job, work, effect);
   const operation = (name: string) =>
     work.operation_key === `creative:${job.id}:${name}`;
   const reconciliation = (name: string) =>

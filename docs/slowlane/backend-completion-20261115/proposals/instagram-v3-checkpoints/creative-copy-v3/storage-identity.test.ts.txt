@@ -1,0 +1,109 @@
+import { Readable } from "node:stream";
+import { describe, expect, it } from "vitest";
+import { createInstagramCopyBudget } from "@/modules/creative/infrastructure/instagram-copy-budget";
+import { createS3PrivateMediaStorage } from "@/modules/creative/infrastructure/media/s3-private-storage";
+import { S3Client } from "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/@aws-sdk/client-s3";
+
+const workspaceId = "00000000-0000-4000-8000-000000000001",
+  objectKey = `creative/private/${workspaceId}/uploads/00000000-0000-4000-8000-000000000002`,
+  objectVersion = Buffer.from(
+    JSON.stringify({ purpose: "object", workspaceId, key: objectKey }),
+  ).toString("base64url");
+function fixture(mode: "valid" | "overwrite" | "no_validator" | "oversize") {
+  const calls: Array<{ method: string; ifMatch?: string; range?: string }> = [],
+    original = createInstagramCopyBudget(undefined, 1000);
+  const client = new S3Client({
+    region: "auto",
+    endpoint: "https://" + "0".repeat(32) + ".r2.cloudflarestorage.com",
+    credentials: { accessKeyId: "controlled", secretAccessKey: "controlled" },
+    forcePathStyle: true,
+    maxAttempts: 1,
+    requestHandler: {
+      async handle(r: { method: string; headers: Record<string, string> }) {
+        calls.push({
+          method: r.method,
+          ifMatch: r.headers["if-match"],
+          range: r.headers.range,
+        });
+        const etag =
+          mode === "no_validator"
+            ? undefined
+            : r.method === "GET" && mode === "overwrite"
+              ? '"changed-object"'
+              : '"original-object"';
+        return {
+          response: {
+            statusCode: 200,
+            headers: {
+              "content-length": mode === "oversize" ? "52428801" : "4",
+              "content-type": "video/mp4",
+              "x-amz-meta-workspace": workspaceId,
+              ...(etag ? { etag } : {}),
+            },
+            body: Readable.from(
+              r.method === "HEAD" ? [] : [Buffer.from("real")],
+            ),
+          },
+        };
+      },
+    },
+  });
+  return {
+    calls,
+    storage: createS3PrivateMediaStorage({
+      provider: "r2",
+      bucket: "controlled",
+      region: "auto",
+      endpoint: "https://" + "0".repeat(32) + ".r2.cloudflarestorage.com",
+      sessionSecret: "s".repeat(32),
+      client,
+      operationBudget: {
+        deadlineAtMs: Date.now() + original.remaining(),
+        signal: original.signal,
+      },
+    }),
+  };
+}
+describe("IG inherited-budget full object identity, actual SDK transport boundary only", () => {
+  it("uses the real HEAD validator for whole-object conditional GET, with no range metadata pretending full proof", async () => {
+    const f = fixture("valid");
+    expect(
+      await f.storage.readImmutable({
+        workspaceId,
+        objectKey,
+        objectVersion,
+        maxBytes: 4,
+      }),
+    ).toEqual(Uint8Array.from(Buffer.from("real")));
+    expect(f.calls).toEqual([
+      { method: "HEAD", ifMatch: undefined, range: undefined },
+      { method: "GET", ifMatch: '"original-object"', range: undefined },
+    ]);
+  });
+  it("rejects a changed immutable validator even if workspace, declared length and content type are echoed", async () => {
+    const f = fixture("overwrite");
+    await expect(
+      f.storage.readImmutable({
+        workspaceId,
+        objectKey,
+        objectVersion,
+        maxBytes: 4,
+      }),
+    ).rejects.toThrow("Stored media changed");
+    expect(f.calls.map((c) => c.method)).toEqual(["HEAD", "GET"]);
+  });
+  it("rejects absent validator or more than the original bounded object before any GET/body allocation", async () => {
+    for (const mode of ["no_validator", "oversize"] as const) {
+      const f = fixture(mode);
+      await expect(
+        f.storage.readImmutable({
+          workspaceId,
+          objectKey,
+          objectVersion,
+          maxBytes: 52428800,
+        }),
+      ).rejects.toThrow();
+      expect(f.calls.map((c) => c.method)).toEqual(["HEAD"]);
+    }
+  });
+});

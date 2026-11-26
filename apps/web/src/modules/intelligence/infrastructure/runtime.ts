@@ -19,6 +19,7 @@ import {
   IntelligenceRepository,
 } from "./drizzle-repository";
 import { readIntelligencePilotCapacityEvidenceInTransaction } from "./pilot-capacity-evidence";
+import { createPilotSourceRuntime } from "./pilot-research-composition";
 import { researchProviderConfigRevision } from "./provider-config";
 
 registerAuditActions("intelligence", {
@@ -74,6 +75,10 @@ registerAuditActions("intelligence", {
     targetType: "research_job",
     metadata: { outcome: { kind: "enum", values: ["cancelled"] } },
   },
+  "research.cancel_requested": {
+    targetType: "research_job",
+    metadata: { outcome: { kind: "enum", values: ["requested"] } },
+  },
   "research.succeeded": {
     targetType: "research_job",
     metadata: { outcome: { kind: "enum", values: ["succeeded"] } },
@@ -123,6 +128,7 @@ export function getIntelligenceRuntime(): IntelligenceRuntime | null {
     },
     guardMutation,
     repository,
+    pilotSources: createPilotSourceRuntime(repository),
     withPilotOwnerCapacity(tx, current, run) {
       return withIntelligencePilotOwnerCapacityInTransaction(
         tx as unknown as AppTx,

@@ -1,0 +1,17 @@
+{
+  "items": [
+    {
+      "id": "6f1b0cbd-7041-4bd0-80b1-fe6871671b07",
+      "name": "Renamed ce4f4302",
+      "role": "owner",
+      "joinedAt": "2026-11-17T04:10:00.526Z"
+    },
+    {
+      "id": "33b5f32e-be36-4dab-b628-3fb7c7a74d53",
+      "name": "Second ce4f4302",
+      "role": "owner",
+      "joinedAt": "2026-11-17T04:10:05.311Z"
+    }
+  ],
+  "nextCursor": null
+}

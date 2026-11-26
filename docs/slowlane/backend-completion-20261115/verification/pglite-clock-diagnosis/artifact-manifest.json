@@ -1,0 +1,22 @@
+{
+  "append-rollback-probe.py": "d5d9c00f31ed2531844fcddd04b5d70c8744979d89e9343a12c1946ba1ed380c",
+  "clock-query-boundaries.json": "10cd027094b69a6a0693ac321ee406e6ebfdc76e3cee74153a425341c07cfba7",
+  "clock-query-boundaries.log": "d68cdc6d61d4222053b3f048c45fb11d6e8d306c4604bd1f5cc24f3b033b72f0",
+  "clock-query-boundaries.mjs": "b3c34e0dd46d3fb27fb3237d947df7461ba88cbb6016f7e821df7dfde663e91b",
+  "clock-sample.json": "cd2135c4c12c1822cd806c68ecc9252d71ac282a0f719b0f2000e7669efecdd1",
+  "clock-sample.log": "d0d1cc3179edf654e825a871e23e89e0a425ff2aad865b03fc69a0e21a650db8",
+  "clock-sample.mjs": "f1717e539ec57304c98471710b5af02c9cb6548851c1c70127e9e66b4aceb3cf",
+  "diagnostic.config.mjs": "aa6648a0a2f1487aa294dc9680297bbbfe7eed4bcc4e5aa7ec36ab7cef6421f8",
+  "helper-source.txt": "51953d6da4a7db90f1c4ed81ba06b6546861759686206fbb25b84baef796eae7",
+  "main-inputs-before-adoption.json": "6759db83ba85fecf1dff867a2f3d245f396aa2b7430bcd82f3d0555b8f2b7def",
+  "original-full-failure.log": "88e47e4aa0ca540ce3fc348f136a30883bf600e54d202317fe32b00cdca36095",
+  "original-test.ts": "aca45dae40827ef4ec8a2db37bcae46d50b395c7e76d3d0c2716ca636b380ca1",
+  "preload-retry-and-rollback-six.log": "ae4adc0daebde663c36ecd32e1db8fbda1e75c4035765eb1d6732c62f84d20f2",
+  "preload-retry-five.log": "6eecc52f3a8674f3c532819e4f6827663d1ae4495bd0548edce2413971153818",
+  "preparation.json": "b63f7bf7a5b565b93b7019a8c8474644e48fe693f0e0ed326121d01ea8a4962a",
+  "prepare-helper.py": "4eff3858b838029335033a2d79cc091e60b061f92fcca24257a231bd8497957a",
+  "proposed-test.ts": "821c2f8816aa0c97684d6629ab1aa160d2f8c3377bc9f2c3964589f4a7119a02",
+  "proposed.patch": "b4ceff500343da09e782be41aabb8951f5e56406d7e679d2c6e7d06579e63170",
+  "receipt.json": "051a97e64ae8c3c6c9fac76bba9d7148899806f493b97c837bf3729361c377fb",
+  "run-test.ts": "a796b864a4030f5d61fec680a5e601d7820c98ba87912c7a7b74e02eed89d707"
+}

@@ -1,0 +1,58 @@
+{
+  "status": "Source audit only; populated original V1/V2 upgrade and native equality proof still required",
+  "canonicalSqlPreserved": {
+    "0029": "83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a",
+    "0032": "aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4"
+  },
+  "oldV2NativeCompositeFields": [
+    "id",
+    "workspace_id",
+    "operation_id",
+    "phase_id",
+    "producer_version",
+    "job_fence",
+    "kind",
+    "reason",
+    "remote_id",
+    "next_offset",
+    "sealed_session",
+    "session_key_id",
+    "evidence_hash",
+    "actor_user_id",
+    "audit_id",
+    "protocol",
+    "provider_receipt"
+  ],
+  "newV3Fields": [
+    "id",
+    "workspace_id",
+    "operation_id",
+    "phase_id",
+    "producer_version",
+    "job_fence",
+    "kind",
+    "reason",
+    "remote_id",
+    "next_offset",
+    "sealed_session",
+    "session_key_id",
+    "evidence_hash",
+    "actor_user_id",
+    "audit_id",
+    "protocol",
+    "provider_receipt",
+    "instagram_public_receipt_id"
+  ],
+  "V1ExpressionByteExact": true,
+  "V1ExpressionSha256": "0743a5cecbce5daf02e86f8f8f1992247e103345599f795c2843548e92cf83bf",
+  "V2Rationale": "Original to_jsonb(row) minus result_hash/created_at serialized exactly these prior17 fields. New explicit object uses same typed values and native JSONB serialization, excludes appended V3 column. Bytea native JSON (\\x...) preserved rather than V1 hex encoding. Native prove required.",
+  "otherProofs": {
+    "snapshots": "Scheduling.toSnapshot explicitly lists existing immutable domain fields, excludes new DB-only instagramReviewId; keep this projection unchanged for V1/V2. Existing snapshotDigest uses that projection.",
+    "operations": "No whole-row digest found; existing reservation/intent JSON explicit original fields. New NULL columns protected by old immutable-comparison and new NULL matrix; no historical reproof.",
+    "phases": "V2 request_digest explicit protocol/operation/snapshot/phase/ordinal/version/fence/kind/actor/recovery/fetch hash-expiry list. New observed fields absent for V1/V2; V1 existing request digest stored, no body edits.",
+    "outcomes": "V1 explicit digest unchanged. V2 generic whole-row hash is confirmed structural hazard addressed by this additive explicit old-field dispatcher; no backfill of historical result_hash.",
+    "late": "Evidence inbox schema unchanged; old digest hashes exact redacted_evidence JSON only and old protocol writer unchanged.",
+    "tiktokCreator": "Creator table unchanged; its whole-row hash receives no new column.",
+    "otherTables": "Existing OAuth result/competitor hashes have typed unrelated tables; no columns added to them. Creative owner must separately audit any changed legacy composite types."
+  }
+}

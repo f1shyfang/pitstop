@@ -1,0 +1,13 @@
+ it('INDEPENDENT original tag window does not renew on a genuine same-tag repeat',async()=>{
+  const fixture=await createGenuineInstagramReviewFixture(h,bound);
+  async function reviewAgain(){const input=fixture.reviewInput('#campaign');const response=await reviewRoute(new Request(`${origin}/api/publishing/workspaces/${fixture.owner.workspaceId}/placements/review`,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(input)}));const body=await response.json();expect(response.status,JSON.stringify(body)).toBe(200);return body.data;}
+  await reviewAgain();await reviewAgain();
+  const rows=await h.client`SELECT id,bucket_id,prepared_at::text AS prepared_at,original_deadline_at::text AS original_deadline_at,count_until::text AS count_until FROM publishing_instagram_hashtag_attempts WHERE workspace_id=${fixture.owner.workspaceId} AND origin_kind='review' ORDER BY prepared_at,id`;
+  expect(rows).toHaveLength(2);expect(rows[0].bucket_id).toBe(rows[1].bucket_id);
+  const [boundary]=await h.client`SELECT min(count_until)::text AS first_end,max(count_until)::text AS last_end,publishing_instagram_active_tag_count(${rows[0].bucket_id}::uuid,min(count_until)+interval '1 microsecond') AS after_first_end FROM publishing_instagram_hashtag_attempts WHERE workspace_id=${fixture.owner.workspaceId} AND origin_kind='review'`;
+  const [usage]=await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${fixture.owner.workspaceId} AND meter='publishing.posts'`;
+  expect(usage).toEqual({used:'0',held:'0'});
+  const fact={scope:'Two real mounted reviews with genuine OAuth/Generation/NEWcopy/derived approval/Planning; native helper future boundary only, no timestamp mutation or provider quota claim',namespace:h.namespace,attempts:rows,boundary,usage};
+  saveWindowEvidence(process.env.V3_WINDOW_EVIDENCE_DIR+'/observed.json',JSON.stringify(fact,null,2)+'\n');console.log('GENUINE_REPEAT_WINDOW_OBSERVATION',JSON.stringify(fact));
+  expect(boundary.after_first_end).toBe(0);
+ },60000);

@@ -1,0 +1,14 @@
+apps/web/src/lib/auth/actor.ts
+apps/web/src/modules/creative/infrastructure/provider-fetch-runtime.ts
+apps/web/src/modules/publishing/application/tiktok-publication-outcome.test.ts
+apps/web/src/modules/publishing/application/tiktok-publication-outcome.ts
+apps/web/src/modules/publishing/infrastructure/pilot-publication-recovery.ts
+apps/web/src/modules/publishing/infrastructure/tiktok-creator-reviews.ts
+apps/web/src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts
+apps/web/src/lib/auth/actor-transaction.test.ts
+apps/web/src/modules/publishing/infrastructure/tiktok-creator-budget.ts
+docs/slowlane/backend-completion-20261115/verification/publishing32-four-fixes/four-fixes-frozen-native.log
+docs/slowlane/backend-completion-20261115/verification/publishing32-four-fixes/four-fixes-portable.log
+docs/slowlane/backend-completion-20261115/verification/publishing32-four-fixes/four-fixes-source-before.json
+docs/slowlane/backend-completion-20261115/verification/publishing32-four-fixes/four-fixes-typecheck.log
+docs/slowlane/backend-completion-20261115/verification/publishing32-four-fixes/result.json

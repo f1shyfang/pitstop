@@ -1057,11 +1057,114 @@ describe("Pilot generated-output hold on shared storage.bytes usage", () => {
     });
   });
 
+  async function holdSequentialPreloadWithClockRetry(
+    fixture: { id: string; owner: Actor },
+    jobId: string,
+    completed: number,
+  ) {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        return await hold(fixture, jobId);
+      } catch (error) {
+        let cause: unknown = error;
+        let exactGuardFailure = false;
+        for (
+          let depth = 0;
+          depth < 8 && cause && typeof cause === "object";
+          depth += 1
+        ) {
+          if (
+            "code" in cause &&
+            cause.code === "40001" &&
+            "message" in cause &&
+            cause.message ===
+              "pilot usage identity or compare-and-swap version changed"
+          )
+            exactGuardFailure = true;
+          cause = "cause" in cause ? cause.cause : null;
+        }
+        if (!exactGuardFailure || attempt === 2) throw error;
+        // hold() rejects only after the real driver has rolled its transaction back.
+        // Check the exact untouched original artifacts before any SQL-only retry.
+        const witness = (
+          await client.query<{
+            used: string;
+            held: string;
+            state: string;
+            reservation_id: string | null;
+            reservation_key: string | null;
+            reservation_bytes: string | null;
+            allocations: number;
+            effects: number;
+            reservations: number;
+            audits: number;
+            regressed: boolean;
+            committed_updated_at: string;
+            backend_now: string;
+          }>(
+            `WITH actual_clock AS MATERIALIZED (SELECT clock_timestamp() AS now)
+          SELECT u.used::text,u.held::text,j.output_quota_state AS state,
+            j.output_quota_reservation_id AS reservation_id,j.output_quota_key AS reservation_key,j.output_quota_bytes::text AS reservation_bytes,
+            (SELECT count(*)::int FROM billing_pilot_generated_output_allocations WHERE job_id=$2) AS allocations,
+            (SELECT count(*)::int FROM billing_pilot_generated_output_effects WHERE job_id=$2) AS effects,
+            (SELECT count(*)::int FROM billing_pilot_reservations WHERE workspace_id=$1 AND job_or_resource_id=$2::text) AS reservations,
+            (SELECT count(*)::int FROM identity_audit_events WHERE workspace_id=$1 AND target_id=$2::text AND action='billing.pilot.generated_output_transition') AS audits,
+            u.updated_at>actual_clock.now AS regressed,u.updated_at::text AS committed_updated_at,actual_clock.now::text AS backend_now
+          FROM billing_pilot_usage u JOIN creative_jobs j ON j.workspace_id=u.workspace_id AND j.id=$2
+          CROSS JOIN actual_clock WHERE u.workspace_id=$1 AND u.meter='storage.bytes'`,
+            [fixture.id, jobId],
+          )
+        ).rows[0];
+        if (!witness?.regressed) throw error;
+        expect(witness).toMatchObject({
+          used: "0",
+          held: String(BigInt(completed) * BigInt("10485760")),
+          state: "none",
+          reservation_id: null,
+          reservation_key: null,
+          reservation_bytes: null,
+          allocations: 0,
+          effects: 0,
+          reservations: 0,
+          audits: 0,
+        });
+        console.info(
+          "PGLITE_SEQUENTIAL_PRELOAD_CLOCK_ROLLBACK",
+          JSON.stringify({ attempt: attempt + 1, completed, witness }),
+        );
+        // Original concurrent holds below never use this helper. A rollback must
+        // also wait for the actual backend clock, bounded by real elapsed time.
+        const until = performance.now() + 3000;
+        let caughtUp = false;
+        while (performance.now() < until) {
+          const row = (
+            await client.query<{ ready: boolean }>(
+              `SELECT clock_timestamp()>=updated_at AS ready FROM billing_pilot_usage WHERE workspace_id=$1 AND meter='storage.bytes'`,
+              [fixture.id],
+            )
+          ).rows[0];
+          if (row?.ready) {
+            caughtUp = true;
+            break;
+          }
+          await new Promise<void>((resolve) =>
+            setTimeout(
+              resolve,
+              Math.min(25, Math.max(1, until - performance.now())),
+            ),
+          );
+        }
+        if (!caughtUp) throw error;
+      }
+    }
+    throw new Error("sequential preload retry exhausted");
+  }
+
   it("serializes near-cap holds so two simultaneous jobs cannot overbook Pilot storage", async () => {
     const fixture = await workspace();
     for (let index = 0; index < 101; index += 1) {
       const jobId = await job(fixture);
-      await hold(fixture, jobId);
+      await holdSequentialPreloadWithClockRetry(fixture, jobId, index);
     }
     const jobs = [await job(fixture), await job(fixture)];
     const results = await Promise.allSettled(

@@ -2,7 +2,7 @@ import "server-only";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { eq } from "drizzle-orm";
 import { IdentityError } from "@/lib/api/errors";
-import { getDb } from "@/lib/db";
+import { type AppTx, getDb } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { type UserId, userId } from "@/modules/identity/domain/ids";
 export type Actor = Readonly<{
@@ -11,11 +11,13 @@ export type Actor = Readonly<{
   sessionId: string;
   readonly __actor: unique symbol;
 }>;
-export async function requireActor(): Promise<Actor> {
+export async function requireActor(
+  options: { tx?: AppTx } = {},
+): Promise<Actor> {
   const session = await auth();
   if (!session.userId || !session.sessionId)
     throw new IdentityError("UNAUTHENTICATED", "Sign in to continue.");
-  const [user] = await getDb()
+  const [user] = await (options.tx ?? getDb())
     .select({ id: users.id })
     .from(users)
     .where(eq(users.clerkUserId, session.userId))

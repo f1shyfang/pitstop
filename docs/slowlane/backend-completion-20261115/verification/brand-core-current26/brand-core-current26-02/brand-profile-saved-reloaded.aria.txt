@@ -1,0 +1,112 @@
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Brand primary 000893a6"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification 000893a6 slowlane-verify-000893a6+clerk_test@example.com Brand primary 000893a6 Free Pilot · active":
+    - text: VE
+    - strong: Verification 000893a6
+    - text: slowlane-verify-000893a6+clerk_test@example.com Brand primary 000893a6 Free Pilot · active
+- main:
+  - heading "Brand" [level=1]
+  - navigation "Page tabs":
+    - link "Profile":
+      - /url: /brand
+    - link "Products":
+      - /url: /brand/products
+    - link "Competitors":
+      - /url: /brand/competitors
+    - link "Demo videos":
+      - /url: /brand/demo-videos
+    - link "Photos and videos":
+      - /url: /brand/photos
+  - region "Free pilot storage":
+    - heading "Free pilot storage" [level=2]
+    - paragraph: Enrollment provides this workspace with 1 GiB of shared storage and permanently uses one of your two pilot workspace slots. Deleting the workspace, revoking pilot access, or transferring ownership does not restore that slot.
+    - paragraph: "Pilot storage is active. Limit: 1 GiB."
+    - paragraph: 0 bytes used and 0 bytes reserved. 1 GiB available.
+  - paragraph: Guido reads these saved details before making anything. Empty fields are not used as facts.
+  - heading "Identity" [level=2]
+  - button "Name Saved Brand 000893a6"
+  - button "What you do Add what you do"
+  - button "Country Add country"
+  - heading "Offer" [level=2]
+  - button "What you sell Add what you sell"
+  - button "Price point Add price point"
+  - button "Why they choose you Add why they choose you"
+  - heading "Avatars" [level=2]
+  - button "Who buys Add who buys"
+  - button "Niche Add niche"
+  - heading "Proof" [level=2]
+  - paragraph: Add only real words and numbers you can stand behind. Empty fields stay empty.
+  - button "Reviews Add reviews"
+  - button "Figures Add figures"
+  - button "Stock and dates Add stock and dates"
+  - heading "Look" [level=2]
+  - button "Logo Add logo"
+  - button "Colours Add colours"
+  - button "Other links Add other links"
+  - button "Assets Add assets"
+  - heading "Tone and voice" [level=2]
+  - paragraph: Saved rules guide future copy.
+  - text: Do 0 of 10
+  - paragraph: None yet
+  - textbox "Add a do rule":
+    - /placeholder: Add a do, like Keep it casual
+  - button "Add" [disabled]
+  - text: Don't 0 of 10
+  - paragraph: None yet
+  - textbox "Add a dont rule":
+    - /placeholder: Add a don't, like No emojis
+  - button "Add" [disabled]
+  - heading "Current promotion" [level=2]
+  - paragraph: Guido uses your exact wording for eligible new content. Existing content is unchanged.
+  - paragraph: No promotion saved.
+  - text: Your current offer
+  - textbox "Your current offer"
+  - text: Last day, optional
+  - textbox "Last day, optional"
+  - button "Save offer" [disabled]
+  - button "No offer" [disabled]
+  - heading "How Guido says your names" [level=2]
+  - paragraph: Write the pronunciation you want used. There is no suggestion until you provide one.
+  - strong: Saved Brand 000893a6
+  - paragraph: No pronunciation saved.
+  - button "Yes, that’s right" [disabled]
+  - button "Edit"
+  - text: Choose audio recording
+  - heading "Website" [level=2]
+  - strong: No website saved
+  - paragraph: Save an HTTP or HTTPS website address, then review any sourced suggestions before they change your profile.
+  - button "Edit website"
+  - button "Refresh brand profile" [disabled]
+  - paragraph: Save a website before refreshing the profile.
+- alert

@@ -1,0 +1,11 @@
+      h = await openResearchFixture(url, 22);
+      // Independent bootstrap-only overlay: original17 assertion bodies unchanged.
+      const candidate32 = process.env.PILOT_PUBLISHING_V2_DRAFT_SQL;
+      if (!candidate32) throw new Error("explicit_frozen_candidate32_required");
+      const candidateSql = readFileSync(candidate32, "utf8");
+      const candidateHash = (await import("node:crypto")).createHash("sha256").update(candidateSql).digest("hex");
+      if (candidateHash !== "7db8a8c07a9b632f6263e03addfe12eeccdc40e372f1bff15ed5fdf088d0e6a6") throw new Error("frozen32_hash_changed");
+      await h.client.begin(async tx => {
+        for (const statement of candidateSql.split("--> statement-breakpoint").map(value=>value.trim()).filter(Boolean)) await tx.unsafe(statement.replaceAll("public.", `"${h.namespace}".`).replaceAll('"public".', `"${h.namespace}".`));
+      });
+      console.info("EXPLICIT_UNREGISTERED32_V1_COMPATIBILITY_OVERLAY", candidateHash);

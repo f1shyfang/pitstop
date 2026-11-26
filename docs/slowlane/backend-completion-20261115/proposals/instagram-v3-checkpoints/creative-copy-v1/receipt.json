@@ -1,0 +1,48 @@
+{
+  "status": "PARTIAL_EXTERNAL_COPY_PRODUCER_COMPONENT_PROOF_NOT_IG_PUBLISHING_ACCEPTANCE",
+  "createdAt": "2026-11-16T07:17:11.901891+00:00",
+  "gitHead": "ff2cd594f335848b1ec272a2f516e15dd55361bf",
+  "scope": {
+    "productionFiles": 7,
+    "candidateTables": 2,
+    "mainEdits": 0,
+    "canonicalEdits": 0
+  },
+  "manifestSha256": "517f7b510f9ca4f2625afc21103ffd6d2ab297385abcd71034436e7826cfbed9",
+  "candidateSqlSha256": "5541aeb6d1dcf5216e501a8ec4c44714dac18fc01cb5d77febec1213cdcbcd9d",
+  "results": {
+    "native": {
+      "passed": 1,
+      "skipped": 0,
+      "actualCanonicalPrefix": 25,
+      "candidateApplied": "owned Creative two tables only",
+      "log": "evidence/copy-v1-native-final.log",
+      "qualification": "real requireActor direct APIs/Identity/Pilot storage admission; controlled Clerk/db locator/provider HTTP; actual R2 SDK and actual local bwrap encoder. h.ownerFixture seeds controlled enrollment prerequisites using its historical actor casts; not real Clerk/browser acceptance. h.close asserts namespace absent."
+    },
+    "encoderPortable": {
+      "passed": 2,
+      "skipped": 0,
+      "log": "evidence/normalizer-v1-two-final.log"
+    },
+    "typecheck": {
+      "result": "PASS",
+      "log": "evidence/types-copy-v1-final.log",
+      "qualification": "explicit owned7 source closure against current main, no in-progress Publishing model overlay"
+    },
+    "biome": {
+      "errors": 0,
+      "warnings": 3,
+      "infos": 7,
+      "log": "evidence/biome-copy-safe-fixes.log"
+    }
+  },
+  "limits": [
+    "Current existing Publishing media adapter requires genuine generated job/consumed quote and result_manifest; new uploaded copy is NOT yet Publishing-eligible. Root approved a distinct explicit derived approval/retention protocol next; none fabricated.",
+    "Seven source files include a conservative technical facade that currently delegates existing Publishing authority and therefore denies this new uploaded copy until genuine derived approval support lands.",
+    "Native deadline/revocation/capacity/unknown-upload/forged evidence controls are pending.",
+    "Fetch token/route integration is work in progress, excluded from this frozen copy-v1 unit.",
+    "Prior initial native failures were test package Clerk resolution and a wrong usage-table query; retained logs. Initial encoder failed at nproc16 per-real-UID resource limit and missing /etc/alternatives mount, then sandbox-only corrections; no unsafe fallback.",
+    "One portable config accidentally included the new native test; collection failed for absent native module aliases. Both encoder tests passed; corrected explicit include rerun final2 passes.",
+    "No live Sandbox/R2/Meta/provider calls; local actual sandbox and controlled deny-by-default storage transport only."
+  ]
+}

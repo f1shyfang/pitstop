@@ -1,0 +1,5 @@
+{
+  "apps/web/src/modules/publishing/infrastructure/publication-cardinality.ts": "a3bb7770d751b76c2606bce246654586b0619194141bef8a553ff12661689a80",
+  "apps/web/src/modules/publishing/infrastructure/staging/0032_provider_aware_publication_v2.sql": "560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d",
+  "apps/web/src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts": "94396aa62004bbe37ec06f47f327786315eed7a18e53e0b5f6e0956532a83009"
+}

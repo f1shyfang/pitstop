@@ -1,0 +1,33 @@
+{
+  "status": "EXTERNAL_CREATIVE_COMPONENT_FREEZE_FOR_REVIEW_NOT_WHOLE_V3_APPROVAL",
+  "createdAt": "2026-11-16T14:15:46.225686+00:00",
+  "baseline": "../copy-v4",
+  "changedFromBaseline": [
+    "contracts/RECOVERY-BOUNDARIES.md",
+    "generated-parent-native.test.ts",
+    "WORKING-STATUS.md"
+  ],
+  "production23AndSqlUnchanged": true,
+  "native": {
+    "uniqueComponentsPassed": 4,
+    "skips": 0,
+    "qualification": "Generatedjourney1PASS14.19s thirdlog; physicalcopy1 and Identitybudget2 passed in firstbatch whose newgeneratedcase failed. Not a whollygreen firstbatch and not additive rerun counts.",
+    "newWitness": "Real controlled MPU created before SDK ackloss. Original mediaintent reserved, Billing reservationheld, exact normalizedbytes helddelta. Pending samekey replay202 exactDTO makes0newPOST evenfullcapacity, staysuploading; actual malformeduploadphysicaldelete+purpose recoveryfreesoriginalcapacity; explicitfreshcopy+approval works.",
+    "safeFields": "Native asserts capacityfresh_action field and stale-newkey approvalfresh_review field; existingkey mismatch no freshfield."
+  },
+  "fixtureCorrections": [
+    "Creative quota_state is reserved; original Billing reservation state held assertion retained.",
+    "Existing live replay contract is202 data.preparationId/state pending; full DTO asserted, noPOST/held-state assertions retained."
+  ],
+  "postNativeFormatting": "Exacttested source2648426054d5506f58c5e8836a06ea32edc753e909f4db6a366d5cfdd8194566 preserved. Formattedsourcebca0b0432382dc0ab281f9b3830537b29cfffb99610a5ef026b6ddb4ebd5bd72 has same TypeScript AST kind/flags/text/children; trailingcommas change rawtokenstream only.",
+  "types": {
+    "diagnostics": 0,
+    "externalFiles": 79
+  },
+  "limits": [
+    "No main/canonical adoption or new provider/paid calls.",
+    "Generatedparent legacycredit prerequisites are controlled; freePilotgeneration50/10 not bound by thisunit.",
+    "Genuine originalURL cache3/terminalactive proof remains separate sealed component with266sources/11SQL.",
+    "Final integrated terminalretentionrelease/publicV3 latestworker/fairness acceptance remains Publishingauthor+rootreview responsibility."
+  ]
+}

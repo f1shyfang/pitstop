@@ -43,6 +43,19 @@ const meta: MetricsSourceBinding = {
 };
 
 describe("performance source configuration identity", () => {
+  it("rejects fixed-offset Intl identifiers while retaining IANA aliases", () => {
+    for (const reportingTimeZone of ["+11:00", "-05:00", "11:00"]) {
+      expect(() =>
+        parseMetricsSourceBinding({ ...meta, reportingTimeZone }, policy),
+      ).toThrow("provider_timezone_invalid");
+    }
+    for (const reportingTimeZone of ["UTC", "Etc/GMT+11", "US/Pacific"]) {
+      expect(
+        parseMetricsSourceBinding({ ...meta, reportingTimeZone }, policy),
+      ).toMatchObject({ reportingTimeZone });
+    }
+  });
+
   it("accepts explicit active configuration while keeping state outside identity", () => {
     const active = assertMetricsSourceConfiguration(
       { ...youtube, state: "active" },

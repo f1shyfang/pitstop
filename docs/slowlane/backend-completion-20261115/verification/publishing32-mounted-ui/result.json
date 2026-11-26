@@ -1,0 +1,49 @@
+{
+  "status": "source checkpoint; final canonical25 native and independent review pending",
+  "sourcePins": {
+    "apps/web/src/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/editor/route.ts": "55fc14a7e390ad87c8d32fc2f1cbe433e8933ec9ac3aadb2b6de4ddcdb8a4da5",
+    "apps/web/src/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/delivery/evidence/route.ts": "0b5bce6abdaf48660137d3b4deacea97a0dd410d64332295f4d73c41a022c3bf",
+    "apps/web/src/modules/publishing/application/placement-editor-contract.ts": "cc44845d6ce6f9f791456854fb2db118d2f07cd0fa4bba81f195717adb92ee86",
+    "apps/web/src/modules/publishing/application/publication-evidence-view.ts": "f544f3bc87d1da1f2f1540307dca9162f22418dbb884fa1edc151fa65e6daa84",
+    "apps/web/src/modules/publishing/application/scheduling.ts": "3a3ba3e1c3fb63c0b2603f1acbd73983e607810c2113de58aa0d7732011ccdf3",
+    "apps/web/src/modules/publishing/client/calendar-client.tsx": "02180a6939207647e8dd40867605718fbfbd12a116cd15554ddbb3c28809e2af",
+    "apps/web/src/modules/publishing/client/calendar-client.test.tsx": "3ed1fab26e31c3b50f8493b1cde8b468e6035a40b3e274180662d5d8ebea8ab7",
+    "apps/web/src/modules/publishing/client/placement-editor.tsx": "a9261a94a6321c770a467dd6423991d7658b1268a7dfd814975defb0d9970ab4",
+    "apps/web/src/modules/publishing/client/placement-editor.test.tsx": "5dccac9217ea89b912174a29c0ff4ffcfc179dadc6ea8b4e906247d745d5daf7",
+    "apps/web/src/modules/publishing/client/publication-delivery.tsx": "f817483f6b589c65e79f7c0fdac19f687d4aea1d43e07b981b068ee7fd9f81e0",
+    "apps/web/src/modules/publishing/client/schedule-placement.tsx": "ba76847e5c3d7064800dc90411f93693df705a197653b858f66da7ef2122f42e",
+    "apps/web/src/modules/publishing/client/schedule-placement.test.tsx": "572521df39c80f833637c52bd2c3bbf61a48079d7e31fb1da90e1d919fc03a5b",
+    "apps/web/src/modules/publishing/client/tiktok-public-evidence.tsx": "b49a72e6673f236a920c45f1db3ee6b4bc60ba030d1a8e5f75eba1de68f27385",
+    "apps/web/src/modules/publishing/infrastructure/placement-editor-read.ts": "715d9007ac5ac745e185bd5a7fc21ecd1a01afc2abab09f61c3282f5b99cb283",
+    "apps/web/src/modules/publishing/infrastructure/publication-evidence-read.ts": "413429a8759f72745d0f2d2241bbb67947c38a8e2430a75011fa4daca2f62d70",
+    "apps/web/src/modules/publishing/presentation/placement-read-handlers.ts": "3c025f69a32ced5837aaf006675422180396924949434b0088014edd55f03374",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-recovery.ts": "445db3ce545d52967ecaa478aec94c4a41b54e3b3996129a49830fb1571621d9",
+    "apps/web/src/modules/publishing/scheduling-composition.ts": "04b80fc6165dbd69edbe0703bd768ec0ba1877977a1fd1a807adce82bcc5d75c"
+  },
+  "portable": {
+    "files": 8,
+    "passed": 96,
+    "skipped": 0
+  },
+  "webTypecheckExit": 0,
+  "biome": "no errors",
+  "applicationScheduling": "Exactly3 export keywords; implementations/commands byte-identical to HEAD",
+  "recheckAndResumeCommands": "Byte-identical from recheckPublication onward",
+  "frozenKernelPins": {
+    "apps/web/src/lib/auth/actor.ts": "23c29d382d9d44a436a8126ce0d95a8bf842f910ebf11960433d3df23a144f51",
+    "apps/web/src/modules/creative/infrastructure/provider-fetch-runtime.ts": "e8e193e33b79280de5680bb739debb43bf9f104e931416c96cef9beb274c9a48",
+    "apps/web/src/modules/publishing/application/tiktok-publication-outcome.ts": "8c70cd3d5d77f4a79ffe153f329cde633248d4aa4a5de313914ad15a70521fd7",
+    "apps/web/src/modules/publishing/infrastructure/tiktok-creator-budget.ts": "1463c7c09d2fa8a1535c6c831145b4f81c45cf84e1ae0a90c1a29c9a26e8126f",
+    "apps/web/src/modules/publishing/infrastructure/tiktok-creator-reviews.ts": "744acfef4cb8b6f6c11588b18a693323f04059372976445e0aa8d7e9cc53142b",
+    "apps/web/src/modules/publishing/infrastructure/staging/0032_provider_aware_publication_v2.sql": "7db8a8c07a9b632f6263e03addfe12eeccdc40e372f1bff15ed5fdf088d0e6a6"
+  },
+  "priorNative": "Earlier3 mounted controller cases passed explicit22+7db8; not current25 acceptance. See README qualification.",
+  "notClaimed": [
+    "current canonical25 native",
+    "independent Source pass",
+    "live provider or real browser acceptance",
+    "cross-single-receipt anomaly repair",
+    "Inbox accounting/default availability",
+    "wholePublishing/MVP completion"
+  ]
+}

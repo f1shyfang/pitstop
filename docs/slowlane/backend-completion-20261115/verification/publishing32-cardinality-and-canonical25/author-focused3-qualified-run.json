@@ -1,0 +1,56 @@
+{
+  "scope": "AUTHOR durable workflow focused3; actual existing main test file, explicit prefix22 plus fixed candidate32. No registered25 acceptance.",
+  "exitCode": 0,
+  "passed": 3,
+  "failed": 0,
+  "intentionallyFilteredOriginalCases": 13,
+  "workflowCasesTotal": 16,
+  "workflowPath": "apps/web/src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts",
+  "workflowSha256": "94396aa62004bbe37ec06f47f327786315eed7a18e53e0b5f6e0956532a83009",
+  "sourceCount": 532,
+  "sourceUnchanged": true,
+  "sourceBeforeSha256": "b481cf7ec87783e994216c124acd3afa57470398edc50891c9817cb216e8de0b",
+  "sourceAfterSha256": "b481cf7ec87783e994216c124acd3afa57470398edc50891c9817cb216e8de0b",
+  "stageSha256": "560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d",
+  "namespacesVerifiedAbsent": [
+    "research_foundation_ad3abf01829344329650bb2ba973fbcb",
+    "research_foundation_74d7a58813274366afa7c69501d3fb76",
+    "research_foundation_d8358a4c224547a18728fb1d282e8fe3"
+  ],
+  "durationSeconds": 36.61,
+  "rawLogSha256": "4ce8b15f67dc52d1f4e6c4ab2fd2dec71fd45c311a03c9c561fec6a43fbaa6e4",
+  "rawRunnerReceipt": "author-focused3-raw-run.json.txt",
+  "rawRunnerMetadataQualification": "Copied run-focused.py retains generic independent scope/probeSha256 labels from another runner. Those external-probe fields do not identify the executed focused tests. Actual execution is current main workflow via tiktok25-bootstrap/vitest.config.mts with -t cardinality:, established by raw log and source pin map; this qualified receipt states the real path/hash/count.",
+  "caseResults": [
+    {
+      "name": "same original, two distinct IDs across winner+late",
+      "operationAnomaly": true,
+      "workspaceAnomaly": true,
+      "applicationAnomaly": true,
+      "confirmationStatus": 409,
+      "contentInitializations": 1,
+      "originalUsed": "1",
+      "held": "0"
+    },
+    {
+      "name": "same public ID repeated across winner+late",
+      "operationAnomaly": false,
+      "workspaceAnomaly": false,
+      "applicationAnomaly": false,
+      "confirmationStatus": 200,
+      "contentInitializations": 2,
+      "used": "1",
+      "held": "1"
+    },
+    {
+      "name": "different single IDs on separate originals",
+      "operationAnomalies": [false, false],
+      "workspaceAnomaly": false,
+      "applicationAnomaly": false,
+      "thirdConfirmationStatus": 200,
+      "contentInitializations": 2,
+      "used": "2",
+      "held": "1"
+    }
+  ]
+}

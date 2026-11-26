@@ -33,11 +33,27 @@ describe("Publishing App Router inventory", () => {
 
     expect(sorted).toContain("/api/publishing/oauth/[workspaceId]/[flowId]");
     expect(sorted).toContain(
+      "/api/publishing/oauth/[workspaceId]/[flowId]/resume",
+    );
+    expect(sorted).toContain(
+      "/api/publishing/oauth/[workspaceId]/[flowId]/cancel",
+    );
+    expect(sorted).toContain(
+      "/api/publishing/workspaces/[workspaceId]/connection-flows",
+    );
+    expect(sorted).toContain(
+      "/api/publishing/workspaces/[workspaceId]/connection-capacity",
+    );
+    expect(sorted).toContain(
       "/api/publishing/workspaces/[workspaceId]/drafts/[draftId]",
     );
     expect(sorted).toContain(
       "/api/publishing/workspaces/[workspaceId]/placements/reschedule/review",
     );
+    for (const action of ["delivery", "recheck", "resume"])
+      expect(sorted).toContain(
+        `/api/publishing/workspaces/[workspaceId]/placements/[placementId]/${action}`,
+      );
     for (const provider of ["tiktok", "instagram", "youtube", "linkedin"]) {
       expect(sorted).toContain(
         `/api/publishing/connections/${provider}/callback`,

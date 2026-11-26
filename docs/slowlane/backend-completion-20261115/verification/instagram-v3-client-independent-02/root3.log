@@ -1,0 +1,9 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  02:34:29
+   Duration  1.17s (transform 188ms, setup 0ms, import 400ms, tests 191ms, environment 474ms)
+

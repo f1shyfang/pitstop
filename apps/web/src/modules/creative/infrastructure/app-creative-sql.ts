@@ -103,6 +103,9 @@ export function createAppCreativeSql(): CreativeSql {
           provider_key: string | null;
           provider_external_id: string | null;
           reservation_id: string | null;
+          generation_funding_protocol: string | null;
+          pilot_action_operation_id: string | null;
+          has_pilot_action_binding: boolean;
           reserve_intent_at: Date | string | null;
           materialization_intents: Record<string, Record<string, unknown>>;
           output_quota_key: string | null;
@@ -110,7 +113,10 @@ export function createAppCreativeSql(): CreativeSql {
           output_quota_state: string;
           has_terminal_failure_receipt: boolean;
         }>(
-          `SELECT id,workspace_id,actor_id,execution_state,settlement_state,provider_key,provider_external_id,reservation_id,reserve_intent_at,materialization_intents,output_quota_key,output_quota_reservation_id,output_quota_state,
+          `SELECT id,workspace_id,actor_id,execution_state,settlement_state,provider_key,provider_external_id,reservation_id,to_jsonb(creative_jobs)->>'pilot_action_operation_id' AS pilot_action_operation_id,
+              (SELECT to_jsonb(q)->>'generation_funding_protocol' FROM creative_quotes q WHERE q.workspace_id=creative_jobs.workspace_id AND q.id=creative_jobs.quote_id) AS generation_funding_protocol,
+              CASE WHEN to_jsonb(creative_jobs)->>'pilot_action_operation_id' IS NULL THEN false ELSE billing_pilot_creative_assert_bound(workspace_id,(to_jsonb(creative_jobs)->>'pilot_action_operation_id')::uuid) END AS has_pilot_action_binding,
+              reserve_intent_at,materialization_intents,output_quota_key,output_quota_reservation_id,output_quota_state,
               EXISTS (SELECT 1 FROM creative_generation_receipts r WHERE r.workspace_id=creative_jobs.workspace_id
                 AND r.job_id=creative_jobs.id AND (r.receipt_type IN ('never_dispatched','output_rejected') OR
                   (r.receipt_type='provider_observation' AND r.payload->>'authenticated'='true'
@@ -178,6 +184,9 @@ export function createAppCreativeSql(): CreativeSql {
           provider_key: string | null;
           provider_external_id: string | null;
           reservation_id: string | null;
+          generation_funding_protocol: string | null;
+          pilot_action_operation_id: string | null;
+          has_pilot_action_binding: boolean;
           lease_token: string | null;
           reserve_intent_at: Date | string | null;
           materialization_intents: Record<string, Record<string, unknown>>;
@@ -186,7 +195,10 @@ export function createAppCreativeSql(): CreativeSql {
           output_quota_state: string;
           has_terminal_failure_receipt: boolean;
         }>(
-          `SELECT id,execution_state,settlement_state,provider_key,provider_external_id,reservation_id,lease_token,reserve_intent_at,materialization_intents,output_quota_key,output_quota_reservation_id,output_quota_state,
+          `SELECT id,execution_state,settlement_state,provider_key,provider_external_id,reservation_id,to_jsonb(creative_jobs)->>'pilot_action_operation_id' AS pilot_action_operation_id,
+              (SELECT to_jsonb(q)->>'generation_funding_protocol' FROM creative_quotes q WHERE q.workspace_id=creative_jobs.workspace_id AND q.id=creative_jobs.quote_id) AS generation_funding_protocol,
+              CASE WHEN to_jsonb(creative_jobs)->>'pilot_action_operation_id' IS NULL THEN false ELSE billing_pilot_creative_assert_bound(workspace_id,(to_jsonb(creative_jobs)->>'pilot_action_operation_id')::uuid) END AS has_pilot_action_binding,
+              lease_token,reserve_intent_at,materialization_intents,output_quota_key,output_quota_reservation_id,output_quota_state,
               EXISTS (SELECT 1 FROM creative_generation_receipts r WHERE r.workspace_id=creative_jobs.workspace_id
                 AND r.job_id=creative_jobs.id AND (r.receipt_type IN ('never_dispatched','output_rejected') OR
                   (r.receipt_type='provider_observation' AND r.payload->>'authenticated'='true'

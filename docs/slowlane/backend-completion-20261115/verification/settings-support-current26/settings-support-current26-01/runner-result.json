@@ -1,0 +1,12 @@
+{
+  "scope": "Settings/support UI; real Clerk DEVELOPMENT; local feedback only; no paid/media/social/worker opt-ins",
+  "sourceCommit": "ec9eedfef2dde6947cbe5d6013c9240c0bf563cb",
+  "sourceCount": 1420,
+  "checks": {
+    "launch": 0,
+    "drive": 0,
+    "cleanup": 0
+  },
+  "runtimeInputsUnchanged": true,
+  "cleaned": true
+}

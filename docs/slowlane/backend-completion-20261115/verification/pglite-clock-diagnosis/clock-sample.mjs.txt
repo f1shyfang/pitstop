@@ -1,0 +1,11 @@
+import {PGlite} from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/@electric-sql/pglite/dist/index.js';
+import {writeFile} from 'node:fs/promises';
+const db=new PGlite();
+const result={scope:'Actual unmodified PGlite0.5.11 clock_timestamp samples; no Date/performance mocks, no nativePG/provider/authority claims',startedAt:new Date().toISOString(),batches:[]};
+try{
+ for(let batch=0;batch<5;batch++){
+  const r=await db.query(`WITH samples AS MATERIALIZED(SELECT i,clock_timestamp() AS t FROM generate_series(1,200000) i),compared AS(SELECT i,t,lag(t) OVER(ORDER BY i) AS previous FROM samples) SELECT count(*) FILTER(WHERE t<previous)::int AS backwards,min(extract(epoch FROM(t-previous))*1000000)::text AS minimum_delta_microseconds,(array_agg(jsonb_build_object('ordinal',i,'current',t::text,'previous',previous::text,'deltaMicroseconds',extract(epoch FROM(t-previous))*1000000)) FILTER(WHERE t<previous))[1:8] AS witnesses FROM compared`);
+  result.batches.push(r.rows[0]);
+ }
+}finally{await db.close();result.finishedAt=new Date().toISOString();await writeFile(new URL('./clock-sample.json',import.meta.url),JSON.stringify(result,null,2)+'\n');}
+console.log(JSON.stringify(result));

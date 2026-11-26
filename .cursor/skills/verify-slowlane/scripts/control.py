@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Isolated local Slowlane lifecycle. Evidence is never removed by cleanup."""
 import argparse
+import hashlib
 import json
 import os
 import secrets
@@ -121,6 +122,10 @@ def doctor(path):
 
 def launch(path):
     assert not path.exists(), 'Use a fresh evidence directory for each run'
+    verify_controlled_instagram = os.environ.get('VERIFY_CONTROLLED_INSTAGRAM') == '1'
+    if verify_controlled_instagram:
+        from controlled_instagram import validate_controlled_instagram_opt_in
+        validate_controlled_instagram_opt_in(os.environ)
     path.parent.mkdir(parents=True, exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix='slowlane-verify-'))
     pgbin = os.environ.get('VERIFY_PGBIN', '/opt/homebrew/opt/postgresql@17/bin')
@@ -161,6 +166,13 @@ def launch(path):
             webport = port()
         database = f'postgres://{os.environ["USER"]}@127.0.0.1:{pgport}/slowlane_verify'
         state.update(database=database, port=webport, url=f'http://127.0.0.1:{webport}', live_relay=bool(env.get('OPENAI_API_KEY')), producer_fixtures=os.environ.get('VERIFY_POPULATED_PRODUCERS') == '1')
+        if verify_controlled_instagram:
+            # Production OAuth permits plain HTTP only for literal localhost.
+            # Keep the actual listener/DB on127.0.0.1 and reject nonlocal DNS.
+            addresses = {entry[4][0] for entry in socket.getaddrinfo('localhost', webport, type=socket.SOCK_STREAM)}
+            if not addresses or '127.0.0.1' not in addresses or not addresses <= {'127.0.0.1', '::1'}:
+                raise RuntimeError('Controlled Instagram requires localhost to resolve only to the owned loopback listener')
+            state['url'] = f'http://localhost:{webport}'
         save(path, state)
         with (path.parent / 'database.log').open('w') as log:
             run([pgbin + '/initdb', '-D', scratch / 'pg', '-A', 'trust', '--no-locale', '-E', 'UTF8'], stdout=log, stderr=log)
@@ -183,15 +195,22 @@ def launch(path):
                 'PUBLISHING_KEYRING_KEYS': '{"slowlane-verify-fixture-v1":"WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo="}',
                 'GOOGLE_CLIENT_ID': 'slowlane-fixture-client-id',
                 'GOOGLE_CLIENT_SECRET': 'slowlane-fixture-client-secret',
-                'CREATIVE_MEDIA_STORAGE_PROVIDER': 's3',
-                'CREATIVE_MEDIA_S3_BUCKET': 'slowlane-verify-fixture',
-                'AWS_REGION': 'us-east-1',
+                'CREATIVE_MEDIA_STORAGE_PROVIDER': 'r2',
+                'CREATIVE_MEDIA_R2_ACCOUNT_ID': '0' * 32,
+                'CREATIVE_MEDIA_R2_BUCKET': 'slowlane-verify-fixture',
+                'CREATIVE_MEDIA_R2_ACCESS_KEY_ID': 'slowlane-fixture-access',
+                'CREATIVE_MEDIA_R2_SECRET_ACCESS_KEY': 'slowlane-fixture-secret',
                 'CREATIVE_MEDIA_SESSION_SECRET': 'slowlane-fixture-session-secret-0123456789',
-                'CREATIVE_MEDIA_S3_ENDPOINT': 'https://slowlane-fixture.invalid',
-                'AWS_ACCESS_KEY_ID': 'slowlane-fixture-access',
-                'AWS_SECRET_ACCESS_KEY': 'slowlane-fixture-secret',
             }
             env.update(fixture_env)
+            # Confirm's real private Pilot factory requires this purpose. No
+            # runner/cron is started and the secret never enters evidence.
+            publishing_token = refresh_token if verify_brand_refresh else secrets.token_urlsafe(48)
+            publishing_token_path = scratch / 'publishing-factory-token.txt'
+            publishing_token_path.write_text(publishing_token)
+            publishing_token_path.chmod(0o600)
+            env.update(INTERNAL_JOB_TOKEN=publishing_token, INTERNAL_JOB_SCOPES='publishing.jobs.run'+(',brand.jobs.run' if verify_brand_refresh else ''))
+            state['publishing_factory_scope'] = {'purpose': 'publishing.jobs.run', 'worker_started': False, 'secret_persisted_in_evidence': False}
             state['synthetic_producer_environment'] = fixture_env
             save(path, state)
         web = repo / 'apps/web'
@@ -200,7 +219,29 @@ def launch(path):
         config_source = config_path.read_text()
         marker = 'export default nextConfig;'
         assert marker in config_source, 'Review launcher cache scaffolding for the current Next config'
-        config_path.write_text(config_source.replace(marker, "const verificationWebpack = nextConfig.webpack;\nnextConfig.webpack = (config, context) => { const result = verificationWebpack ? verificationWebpack(config, context) : config; result.cache = false; return result; };\n" + marker))
+        alias_scaffold = ''
+        if state['producer_fixtures']:
+            actual_sdk = subprocess.check_output([node, '-e', "console.log(require.resolve('@aws-sdk/client-s3'))"], cwd=ROOT / 'apps/web', text=True).strip()
+            wrapper = scratch / 'fixture-client-s3.mjs'
+            transport = repo / '.cursor/skills/verify-slowlane/scripts/fixture-r2-transport.mjs'
+            wrapper.write_text('import { S3Client as ActualS3Client } from '+json.dumps(actual_sdk)+';\nexport * from '+json.dumps(actual_sdk)+';\nimport { fixtureR2Transport } from '+json.dumps(str(transport))+';\nexport class S3Client extends ActualS3Client { constructor(config) { super({...config, requestHandler: fixtureR2Transport(config)}); } }\n')
+            alias_scaffold = 'if (context.isServer) result.resolve.alias["@aws-sdk/client-s3$"] = '+json.dumps(str(wrapper))+'; '
+            env['VERIFY_R2_OBJECTS_PATH'] = str(scratch / 'producer-r2-objects.json')
+            env['NODE_OPTIONS'] = '--import='+str(repo / '.cursor/skills/verify-slowlane/scripts/fixture-r2-network-guard.mjs')
+            state['controlled_r2_transport'] = {'enabled': True, 'wrapper': str(wrapper), 'object_manifest': env['VERIFY_R2_OBJECTS_PATH'], 'live_network_guard': True, 'actual_sdk_entry': actual_sdk, 'actual_sdk_entry_sha256': hashlib.sha256(Path(actual_sdk).read_bytes()).hexdigest(), 'wrapper_sha256': hashlib.sha256(wrapper.read_bytes()).hexdigest()}
+            save(path, state)
+        if verify_controlled_instagram:
+            from controlled_instagram import prepare_controlled_instagram
+            alias_scaffold += prepare_controlled_instagram(repo, scratch, web, node, state, path, env, actual_sdk, wrapper)
+        scaffold = "const verificationWebpack = nextConfig.webpack;\nnextConfig.webpack = (config, context) => { const result = verificationWebpack ? verificationWebpack(config, context) : config; result.cache = false; "+alias_scaffold+"return result; };\n"
+        if state['producer_fixtures']:
+            # Next's default native externalization otherwise bypasses the
+            # isolated SDK alias. Bundle this one package only in the owned copy.
+            scaffold = "nextConfig.transpilePackages = [...new Set([...(nextConfig.transpilePackages ?? []), '@aws-sdk/client-s3'])];\n" + scaffold
+        if verify_controlled_instagram:
+            scaffold = "nextConfig.transpilePackages = [...new Set([...(nextConfig.transpilePackages ?? []), '@aws-sdk/s3-request-presigner'])];\n" + scaffold
+        state['webpack_scaffold'] = scaffold
+        config_path.write_text(config_source.replace(marker, scaffold + marker))
         state['webpack_disk_cache'] = False
         save(path, state)
         # Use the journal-aware production migrator without generating new migrations.
@@ -208,6 +249,10 @@ def launch(path):
         with (path.parent / 'migrate.log').open('w') as log:
             run([node, '--input-type=module', '-e', migrate], cwd=web, env=env, stdout=log, stderr=log)
         state['migrations'] = len(json.loads((web / 'drizzle/meta/_journal.json').read_text())['entries'])
+        if verify_controlled_instagram:
+            from controlled_instagram import activate_controlled_instagram_after_migration
+            activate_controlled_instagram_after_migration(state, path, web, env)
+            save(path, state)
         with (path.parent / 'next.log').open('w') as log:
             process = subprocess.Popen([node, str(ROOT / 'apps/web/node_modules/next/dist/bin/next'), 'dev', str(web), '--webpack', '--hostname', '127.0.0.1', '--port', str(webport)], cwd=web, env=env, stdout=log, stderr=log, start_new_session=True)
         state.update(pid=process.pid, started=stamp(process.pid))

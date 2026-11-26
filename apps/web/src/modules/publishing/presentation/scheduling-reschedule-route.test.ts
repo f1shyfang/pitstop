@@ -34,21 +34,21 @@ describe("Publishing reschedule review HTTP boundary", () => {
       accountLabel: "Studio account",
       state: "draft",
     });
+    const request = new Request(
+      `https://slowlane.example/api/publishing/workspaces/${workspaceId}/placements/reschedule/review`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      },
+    );
     await expect(
-      placementRescheduleReviewHandler(
-        new Request(
-          `https://slowlane.example/api/publishing/workspaces/${workspaceId}/placements/reschedule/review`,
-          {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(payload),
-          },
-        ),
-      ),
+      placementRescheduleReviewHandler(request),
     ).resolves.toMatchObject({ placementId, revision: 4, state: "draft" });
     expect(dependencies.reviewPlacementReschedule).toHaveBeenCalledWith(
       workspaceId,
       payload,
+      { signal: request.signal },
     );
   });
 

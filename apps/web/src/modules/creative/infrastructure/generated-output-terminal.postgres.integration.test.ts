@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { Readable } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import type { S3ClientConfig } from "@aws-sdk/client-s3";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -380,6 +381,7 @@ describe.skipIf(!target)(
     async function fixture(
       options: {
         recoverCompetitors?: boolean | "after-commit-revoked";
+        storageUpdatedAt?: string;
         brandReferenceImage?: boolean;
       } = {},
     ) {
@@ -560,6 +562,11 @@ describe.skipIf(!target)(
       });
       if ("preparationError" in quote)
         throw new Error("Test quote preparation failed");
+      if (options.storageUpdatedAt) {
+        await connection`UPDATE billing_pilot_usage
+          SET updated_at=${options.storageUpdatedAt}::timestamptz, version=version+1
+          WHERE workspace_id=${id} AND meter='storage.bytes'`;
+      }
       const approved = await database.transaction(async (tx) =>
         service.approve({
           tx: await asCreative(tx, actor, id),
@@ -730,6 +737,7 @@ describe.skipIf(!target)(
         interruptAfterTerminalFailureCommit?: boolean;
         interruptAfterDeleteConfirmationCommit?: boolean;
         interruptBeforeCaptureCommit?: boolean;
+        acknowledgeDispatchIntent?: () => Promise<void>;
         provider?: GenerationProvider;
         referenceImages?: GenerationReferenceImagePort;
         generatedOutputStorage?: GeneratedOutputStoragePort;
@@ -928,7 +936,8 @@ describe.skipIf(!target)(
               },
             }
           : {}),
-        ...(options.interruptAfterDeleteConfirmationCommit
+        ...(options.interruptAfterDeleteConfirmationCommit ||
+        options.acknowledgeDispatchIntent
           ? {
               async recordEvidence(
                 input: Parameters<
@@ -936,7 +945,12 @@ describe.skipIf(!target)(
                 >[0],
               ) {
                 const recorded = await f.repository.recordEvidence!(input);
-                if (input.receiptType === "output_delete_confirmed")
+                if (input.receiptType === "dispatch_intent")
+                  await options.acknowledgeDispatchIntent?.();
+                if (
+                  input.receiptType === "output_delete_confirmed" &&
+                  options.interruptAfterDeleteConfirmationCommit
+                )
                   throw Object.assign(
                     new Error(
                       "controlled crash after delete confirmation commit",
@@ -1996,6 +2010,107 @@ describe.skipIf(!target)(
       });
     });
 
+    it("retains the original holds when the committed dispatch intent is acknowledged after the deadline", async () => {
+      const f = await fixture();
+      await f.repository.rescheduleWork({
+        workId: f.work.id,
+        leaseToken: f.leaseToken,
+        delayMs: 0,
+        errorCode: "native_fixture_claim_released",
+      });
+      let startedAt = 0;
+      let acknowledged = false;
+      const controlled = createControlledNativeRunner(f, {
+        async acknowledgeDispatchIntent() {
+          const [receipt] =
+            await f.connection`SELECT j.execution_state,j.provider_key,
+            (SELECT count(*)::int FROM creative_generation_receipts
+             WHERE job_id=j.id AND receipt_type='dispatch_intent') AS count
+            FROM creative_jobs j WHERE j.id=${f.job.id}`;
+          expect(receipt).toEqual({
+            count: 1,
+            execution_state: "submitting",
+            provider_key: "replicate",
+          });
+          await delay(Math.max(1, startedAt + 30_150 - performance.now()));
+          acknowledged = true;
+        },
+      });
+      startedAt = performance.now();
+      expect(await controlled.runner.runBatch(1)).toEqual({
+        claimed: 1,
+        completed: 0,
+      });
+      expect(acknowledged).toBe(true);
+      expect(controlled.providerRequests).toEqual([]);
+      expect(controlled.storageRequests).toEqual([]);
+      const [state] = await f.connection`SELECT j.execution_state,
+        o.state AS credit_state,a.state AS capacity_state,u.used::text,u.held::text
+        FROM creative_jobs j JOIN billing_operations o ON o.id::text=j.reservation_id
+        JOIN billing_pilot_generated_output_allocations a ON a.job_id=j.id
+        JOIN billing_pilot_usage u ON u.grant_id=a.grant_id AND u.meter='storage.bytes'
+        WHERE j.id=${f.job.id}`;
+      expect(state).toEqual({
+        execution_state: "reconciling",
+        credit_state: "reserved",
+        capacity_state: "held",
+        used: "0",
+        held: "10485760",
+      });
+    }, 45_000);
+
+    it("reconciles a legacy queued job with an original dispatch receipt after membership revocation", async () => {
+      const f = await fixture();
+      if (!f.appSql.withServiceWorkspace)
+        throw new Error("Missing workspace adapter.");
+      await f.appSql.withServiceWorkspace(f.id, f.actor.userId, (tx) =>
+        appendCreativeGenerationReceipt(tx, {
+          workspaceId: f.id,
+          jobId: f.job.id,
+          leaseToken: f.leaseToken,
+          claimFence: f.job.claimFence,
+          receiptType: "dispatch_intent",
+          providerKey: "replicate",
+          providerClientRef: f.job.providerClientRef,
+          payload: jobReceiptPayload(f, {
+            model: f.job.inputSnapshot.model,
+            modelVersion: syntheticModelVersion,
+            clientReference: f.job.providerClientRef,
+          }),
+        }),
+      );
+      await f.repository.rescheduleWork({
+        workId: f.work.id,
+        leaseToken: f.leaseToken,
+        delayMs: 0,
+        errorCode: "native_interrupted_dispatch",
+      });
+      await expect(
+        f.database.transaction(async (tx) =>
+          f.repository.cancelQueuedJob({
+            tx: await asCreative(tx, f.actor, f.id),
+            workspaceId: f.id,
+            actorId: f.actor.userId,
+            jobId: f.job.id,
+          }),
+        ),
+      ).rejects.toThrow(/queued job can be canceled/);
+      await revokeWorkspaceMembership(f);
+      const controlled = createControlledNativeRunner(f);
+      await controlled.runner.runBatch(1);
+      const [job] =
+        await f.connection`SELECT execution_state,settlement_state,output_quota_state,provider_key
+        FROM creative_jobs WHERE id=${f.job.id}`;
+      expect(job).toEqual({
+        execution_state: "reconciling",
+        settlement_state: "reserved",
+        output_quota_state: "reserved",
+        provider_key: "replicate",
+      });
+      expect(controlled.providerRequests).toEqual([]);
+      expect(controlled.storageRequests).toEqual([]);
+    });
+
     it("excludes a queued generation and refunds its original credits when membership is revoked before dispatch", async () => {
       const f = await fixture();
       await f.repository.rescheduleWork({
@@ -2348,6 +2463,33 @@ describe.skipIf(!target)(
         state: "failed_definitive",
       });
     }
+
+    it("holds and releases generated-output usage when the current clock trails the persisted timestamp", async () => {
+      const storageUpdatedAt = "2099-01-01T00:00:00Z";
+      const f = await fixture({ storageUpdatedAt });
+      const readUsage = async () => {
+        const [usage] = await f.connection`SELECT held::text,version::text,
+          updated_at=${storageUpdatedAt}::timestamptz AS timestamp_preserved
+          FROM billing_pilot_usage WHERE workspace_id=${f.id} AND meter='storage.bytes'`;
+        return usage;
+      };
+      const reserved = await readUsage();
+      expect(reserved).toMatchObject({
+        held: "10485760",
+        timestamp_preserved: true,
+      });
+      await excludeDispatch(f);
+      await f.terminal.settlement.release({
+        job: f.job,
+        leaseToken: f.leaseToken,
+        claimFence: f.job.claimFence,
+      });
+      expect(await readUsage()).toEqual({
+        held: "0",
+        timestamp_preserved: true,
+        version: String(BigInt(reserved.version) + BigInt(1)),
+      });
+    });
 
     it("rolls both ledgers back when the credit ledger rejects after the byte transition", async () => {
       const f = await fixture();

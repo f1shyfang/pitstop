@@ -1,0 +1,25 @@
+{
+  "status": "pass",
+  "allocation": {
+    "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data",
+    "version": "170012",
+    "database": "test_backend_recovered22_20261116",
+    "role": "micha",
+    "address": "127.0.0.1",
+    "port": 55493,
+    "oid": "16389"
+  },
+  "actualGuardedCliPopulated22To23": true,
+  "actualGuardedCliRerun": true,
+  "originalLedgerRowsPreserved": 22,
+  "oldTablesCompared": 210,
+  "legacyPerformanceRows": 8,
+  "legacyPerformanceTables": 7,
+  "originalBigintAndMicrosecondJsonPreserved": true,
+  "exactNewFields": 9,
+  "newFieldsNullExceptSourceVersionZero": true,
+  "newMetadataAndConfigurationRows": 0,
+  "publicTables": 213,
+  "beforeSHA256": "7c0d3fb6c838de09c38d71d10e6900655fe00b9780a21d9bccdd6455b99834be",
+  "qualification": "Illustrative legacy migration preservation only; raw source fields never supply provider/configuration authority. New Identity fixture rows are direct valid native migration support, not authentication/provider acceptance. No guard disabled."
+}

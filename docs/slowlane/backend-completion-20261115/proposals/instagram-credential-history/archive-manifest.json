@@ -1,0 +1,887 @@
+{
+  "status": "historical bytes preserved, rejected original not active; fixed nine adopted exactly",
+  "files": [
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/PROPOSAL.md",
+      "archive": "original/PROPOSAL.md",
+      "sha256": "ede1bc6defea60915636bdd715b78202e2c743377f0315e3026028c15a96b142",
+      "bytes": 7650
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/allocation.json",
+      "archive": "original/allocation.json",
+      "sha256": "58b160ad0557bc887acf5ee28b1d9473f8c633b93ac6784b53d83ffb3482596f",
+      "bytes": 324
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/biome-first.log",
+      "archive": "original/biome-first.log",
+      "sha256": "764835578519a603f701dcad14c8813b8f1b3e8171e41230134393470a1e978c",
+      "bytes": 1170
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/biome-frozen.log",
+      "archive": "original/biome-frozen.log",
+      "sha256": "057be6817ec21cd80c4939537d37ce5c35c4cf4d6124543bca18b33af4ca391f",
+      "bytes": 2794
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/git-head.txt",
+      "archive": "original/git-head.txt",
+      "sha256": "26470bb3139bcc9d303555b2be4338ba4daf0e499d1ac2a9275bb11e1f6273d6",
+      "bytes": 41
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/main-source-after.json",
+      "archive": "original/main-source-after.json",
+      "sha256": "ad32936b972fba8cb33b9859163b591f89e09be2f7a0e2404cbf015fc4863e2b",
+      "bytes": 1842
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/native-final.log",
+      "archive": "original/native-final.log",
+      "sha256": "b3d53eb4ee5bffe9439e5b225e6bfe46ffd2233fc48109b11614e4d879e5f741",
+      "bytes": 10210
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/native-final2.log",
+      "archive": "original/native-final2.log",
+      "sha256": "96cef46500fd7f959b5ac23043b64808cd4438beb7e54ee1c508347ac575198c",
+      "bytes": 10210
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/native-first.log",
+      "archive": "original/native-first.log",
+      "sha256": "963a69af5de71f375399ea94561340d97797f85f69eddf1ce4d6a16b720204cc",
+      "bytes": 10933
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/native-frozen.log",
+      "archive": "original/native-frozen.log",
+      "sha256": "bf6429ea438d8d3d14a472269d6a1c8a50d8a03a088d104af7ebc8d04e5ff813",
+      "bytes": 10210
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/native.config.mjs",
+      "archive": "original/native.config.mjs.txt",
+      "sha256": "59cc1dec6980bc8a6e6e2e4386e39031624a4cb16f152df14d2b841aead56cea",
+      "bytes": 1064
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/native.inject.txt",
+      "archive": "original/native.inject.txt",
+      "sha256": "296c360d45bc4a5a10b3031368fb78fb85376cf4e00e81fe8654b3e1fe1f2664",
+      "bytes": 10425
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/original17-preserved.json",
+      "archive": "original/original17-preserved.json",
+      "sha256": "fd919408770da39d6758ad0b4259b7343c6a310d65ff6630f068f9fe32ac4c87",
+      "bytes": 3084
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/application/credential-payload.ts",
+      "archive": "original/overlay/apps/web/src/modules/publishing/application/credential-payload.ts.txt",
+      "sha256": "cd494e31a85545362e88d7e34ba582b498318fc005eabfb8dbac53d4d885db7b",
+      "bytes": 641
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/application/ports.ts",
+      "archive": "original/overlay/apps/web/src/modules/publishing/application/ports.ts.txt",
+      "sha256": "f5b1431e188e66433389e0954584badba70d1bcb411d4ad3fb63034a3b827232",
+      "bytes": 5612
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/credential-vault.ts",
+      "archive": "original/overlay/apps/web/src/modules/publishing/infrastructure/credential-vault.ts.txt",
+      "sha256": "534344d9c3b387289a3d0a77776868797a18cae93aef1179da42bbf2fcc32254",
+      "bytes": 12053
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential-codec.ts",
+      "archive": "original/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential-codec.ts.txt",
+      "sha256": "163c855f3907dbdedda9349361d93a2f90f6611fb0fb7d9ed33bfb276968704a",
+      "bytes": 4650
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts",
+      "archive": "original/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts.txt",
+      "sha256": "93f619c60398409b36282ef5d04e532a79109fcaaf4fd89a04caf479897396a1",
+      "bytes": 12460
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-credential.ts",
+      "archive": "original/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-credential.ts.txt",
+      "sha256": "097b63260bf7db9ff8f21208bcef989d42430e04796fb8112fb7a1a23124cea1",
+      "bytes": 8476
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts",
+      "archive": "original/overlay/apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts.txt",
+      "sha256": "be2017c48942e4eb279740fb8d5f21a306c4cbcd3d3142231cb1c8b03f4a3268",
+      "bytes": 21891
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/secrets.ts",
+      "archive": "original/overlay/apps/web/src/modules/publishing/infrastructure/secrets.ts.txt",
+      "sha256": "77288a8bae4f54b6febab022c8c3a6b048d1388d41bdcc004829c553cb0058bd",
+      "bytes": 18396
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/overlay-source-pins.json",
+      "archive": "original/overlay-source-pins.json",
+      "sha256": "705774dae229138cb64114214cc3e6db7c0adc5fb0c0cb6d251fc05675d121c4",
+      "bytes": 1142
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/portable-final-regression.log",
+      "archive": "original/portable-final-regression.log",
+      "sha256": "3b290bbf3da50acbe3a3040652ee591372e741b0118b43ad8492c245f1aff083",
+      "bytes": 7490
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/portable-final28.log",
+      "archive": "original/portable-final28.log",
+      "sha256": "aeec66194461709404abc706f44f87b19df2fbdc5e5eb7424b0140b553058531",
+      "bytes": 7490
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/portable-first.log",
+      "archive": "original/portable-first.log",
+      "sha256": "173077953c3dd701bef84832bab52694f65340daa7a12842aca74cd548274e7a",
+      "bytes": 20474
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/portable-frozen28.log",
+      "archive": "original/portable-frozen28.log",
+      "sha256": "e144bee2c2e31656156168fd37fe2ea63552dee81c578e7374d8588b82509241",
+      "bytes": 7490
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/portable-generic-boundary.log",
+      "archive": "original/portable-generic-boundary.log",
+      "sha256": "4e1a950fc1b0d360abf5aa091e5f1fb59851d6a5e067f541033b3ee403f87f72",
+      "bytes": 5725
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/portable-overlay-first.log",
+      "archive": "original/portable-overlay-first.log",
+      "sha256": "45318f5d22e2a5284e83d59b8d97a8d7442c93e83893078d3081862ba72d5615",
+      "bytes": 5391
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/portable-user-identity.log",
+      "archive": "original/portable-user-identity.log",
+      "sha256": "45577b5cff095b5308266df8f7f227c0281a4b48f782ad0aff645141c6e09911",
+      "bytes": 5391
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/primary-sources.json",
+      "archive": "original/primary-sources.json",
+      "sha256": "a6a0c78636c2286a5200a5724e49e8e6accc4122523e81d18269bbde09be40b8",
+      "bytes": 2551
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/proposal.config.mjs",
+      "archive": "original/proposal.config.mjs.txt",
+      "sha256": "6695ed2087c6edb068aa275b36e2d220de6b9f382e4b3f8e02ea45749a47e79b",
+      "bytes": 1326
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/proposal.patch",
+      "archive": "original/proposal.patch",
+      "sha256": "b85eb917a504cc6c2b7a5ee2668b461109cb76aa4383a65248d93c33accd7a2d",
+      "bytes": 41794
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/receipt.json",
+      "archive": "original/receipt.json",
+      "sha256": "2300724fa32adf867715cbc66a628e05a7b0e1cfcf9519d4d61cc048c3ef5772",
+      "bytes": 9941
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/regression.config.mjs",
+      "archive": "original/regression.config.mjs.txt",
+      "sha256": "17e67fa6a9e4d5d08cc927b5cace66b3641f94d08defbd9c9512df016cd29ae2",
+      "bytes": 230
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/source-before.json",
+      "archive": "original/source-before.json",
+      "sha256": "590fde3e4c8a2876847b2c93bc1db61a4ffe13a90ebf56c89b0dc1391d4e0c72",
+      "bytes": 1241
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/typecheck-final.log",
+      "archive": "original/typecheck-final.log",
+      "sha256": "bc1fa7b57a9eab39b62782d454ee8a629a4cf06047636b4c71f589f1cf05eb91",
+      "bytes": 73
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/typecheck-final8.log",
+      "archive": "original/typecheck-final8.log",
+      "sha256": "bc1fa7b57a9eab39b62782d454ee8a629a4cf06047636b4c71f589f1cf05eb91",
+      "bytes": 73
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/typecheck-first.log",
+      "archive": "original/typecheck-first.log",
+      "sha256": "d67c089155b79a945615a1740038a55794830640b61d620da881bbffa1c6e82a",
+      "bytes": 73
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/typecheck-frozen.log",
+      "archive": "original/typecheck-frozen.log",
+      "sha256": "bc1fa7b57a9eab39b62782d454ee8a629a4cf06047636b4c71f589f1cf05eb91",
+      "bytes": 73
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/typecheck.cjs",
+      "archive": "original/typecheck.cjs.txt",
+      "sha256": "2c176b81b4f0b591a0b6e3efac8599c212df3893aedc95258f54cf0f86136695",
+      "bytes": 1443
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/PROPOSAL.md",
+      "archive": "fixed/PROPOSAL.md",
+      "sha256": "7c092d8accc77e09fb010d0e539b2a6d1a19815e7c80c38c444e74bfbfb4a373",
+      "bytes": 4130
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/REPAIR.md",
+      "archive": "fixed/REPAIR.md",
+      "sha256": "804077d77a7aa3c571f52740acc299689fe6fffd5839b05e420ac3033cdf46a8",
+      "bytes": 1418
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/allocation.json",
+      "archive": "fixed/allocation.json",
+      "sha256": "58b160ad0557bc887acf5ee28b1d9473f8c633b93ac6784b53d83ffb3482596f",
+      "bytes": 324
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/biome-first.log",
+      "archive": "fixed/biome-first.log",
+      "sha256": "764835578519a603f701dcad14c8813b8f1b3e8171e41230134393470a1e978c",
+      "bytes": 1170
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/biome-frozen.log",
+      "archive": "fixed/biome-frozen.log",
+      "sha256": "057be6817ec21cd80c4939537d37ce5c35c4cf4d6124543bca18b33af4ca391f",
+      "bytes": 2794
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/biome-repair-format.log",
+      "archive": "fixed/biome-repair-format.log",
+      "sha256": "2ac262f97182f1f1af4c7c35c2bf34f421bf3152c55416ad4e610ee0e39371c7",
+      "bytes": 2874
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/biome-repair-format2.log",
+      "archive": "fixed/biome-repair-format2.log",
+      "sha256": "d4af8212845999f5dcb8edcdf0d8fbdd5ff29b31651f3d238389ae779afbfa0d",
+      "bytes": 2873
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/fixed-biome-readonly.log",
+      "archive": "fixed/fixed-biome-readonly.log",
+      "sha256": "f71d1d3f299f8d9ac6fa4ce64eab36c3cb2d2eccdc44888c4ef4e7d4cb7f706d",
+      "bytes": 2753
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/fixed-native4.log",
+      "archive": "fixed/fixed-native4.log",
+      "sha256": "c6dee36d249a8f6efd24fe71b8a736e2234d5b13cefd76db6b2af9dbeaf02e9b",
+      "bytes": 11584
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/fixed-portable29.log",
+      "archive": "fixed/fixed-portable29.log",
+      "sha256": "9c517f72a8f12a89a35f1b08dba3a802233befd49d55ae7eb435cfd75a17a91b",
+      "bytes": 8489
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/fixed-portable31-final.log",
+      "archive": "fixed/fixed-portable31-final.log",
+      "sha256": "2534febfb48061ac205768e48255a41b389070b6847792a5e8cba68cadacca7f",
+      "bytes": 8691
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/fixed-receipt.json",
+      "archive": "fixed/fixed-receipt.json",
+      "sha256": "3a6cb872e823caf3f41415bd28cf2af9c55c9d8543e68c4a41ba880f8e520ab1",
+      "bytes": 12255
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/fixed-shared-protocol.log",
+      "archive": "fixed/fixed-shared-protocol.log",
+      "sha256": "797337747900b5061a13f1b8a853902b87b49c19fcfe2597134a97a11994354d",
+      "bytes": 1540
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/fixed-snapshot2.log",
+      "archive": "fixed/fixed-snapshot2.log",
+      "sha256": "a4811791077c25c60dc5d98350565a90dbb39c00dd776e8c2881758e8f8a840b",
+      "bytes": 756
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/fixed-source-freeze.json",
+      "archive": "fixed/fixed-source-freeze.json",
+      "sha256": "0044251e86075ff9e1fa75925fd267428cfb78a1f7ae7b1eb4d2b31977e5881b",
+      "bytes": 1298
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/fixed-typecheck.log",
+      "archive": "fixed/fixed-typecheck.log",
+      "sha256": "f6e4752f194827bc8cb06a8053e36c9e8ce33592315856af828f43bf11c72f37",
+      "bytes": 614
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/fixed-typecheck2.log",
+      "archive": "fixed/fixed-typecheck2.log",
+      "sha256": "23ec16b489a9f0a1639fc33f33336c04d4cb589ea958f602c810df42fceee94e",
+      "bytes": 73
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/focused-repair.patch",
+      "archive": "fixed/focused-repair.patch",
+      "sha256": "91ca6cb644f9e6c0eb2c9fe96f67ce65331c0bb9c7aa0e0181f3c39d3b4c1b58",
+      "bytes": 17536
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/git-head.txt",
+      "archive": "fixed/git-head.txt",
+      "sha256": "26470bb3139bcc9d303555b2be4338ba4daf0e499d1ac2a9275bb11e1f6273d6",
+      "bytes": 41
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/main-source-after.json",
+      "archive": "fixed/main-source-after.json",
+      "sha256": "ad32936b972fba8cb33b9859163b591f89e09be2f7a0e2404cbf015fc4863e2b",
+      "bytes": 1842
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/main-source-unchanged.json",
+      "archive": "fixed/main-source-unchanged.json",
+      "sha256": "590fde3e4c8a2876847b2c93bc1db61a4ffe13a90ebf56c89b0dc1391d4e0c72",
+      "bytes": 1241
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/native-final.log",
+      "archive": "fixed/native-final.log",
+      "sha256": "b3d53eb4ee5bffe9439e5b225e6bfe46ffd2233fc48109b11614e4d879e5f741",
+      "bytes": 10210
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/native-final2.log",
+      "archive": "fixed/native-final2.log",
+      "sha256": "96cef46500fd7f959b5ac23043b64808cd4438beb7e54ee1c508347ac575198c",
+      "bytes": 10210
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/native-first.log",
+      "archive": "fixed/native-first.log",
+      "sha256": "963a69af5de71f375399ea94561340d97797f85f69eddf1ce4d6a16b720204cc",
+      "bytes": 10933
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/native-frozen.log",
+      "archive": "fixed/native-frozen.log",
+      "sha256": "bf6429ea438d8d3d14a472269d6a1c8a50d8a03a088d104af7ebc8d04e5ff813",
+      "bytes": 10210
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/native.config.mjs",
+      "archive": "fixed/native.config.mjs.txt",
+      "sha256": "6424d677f73d0e3cf36c11989c814f265d3cd17a42692f8573b71fba97c4bfde",
+      "bytes": 1070
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/native.inject.txt",
+      "archive": "fixed/native.inject.txt",
+      "sha256": "296c360d45bc4a5a10b3031368fb78fb85376cf4e00e81fe8654b3e1fe1f2664",
+      "bytes": 10425
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/original-packet-receipt.json",
+      "archive": "fixed/original-packet-receipt.json",
+      "sha256": "2300724fa32adf867715cbc66a628e05a7b0e1cfcf9519d4d61cc048c3ef5772",
+      "bytes": 9941
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/original17-preserved.json",
+      "archive": "fixed/original17-preserved.json",
+      "sha256": "fd919408770da39d6758ad0b4259b7343c6a310d65ff6630f068f9fe32ac4c87",
+      "bytes": 3084
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/overlay/apps/web/src/modules/publishing/application/credential-payload.ts",
+      "archive": "fixed/overlay/apps/web/src/modules/publishing/application/credential-payload.ts.txt",
+      "sha256": "cd494e31a85545362e88d7e34ba582b498318fc005eabfb8dbac53d4d885db7b",
+      "bytes": 641
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/overlay/apps/web/src/modules/publishing/application/ports.ts",
+      "archive": "fixed/overlay/apps/web/src/modules/publishing/application/ports.ts.txt",
+      "sha256": "f5b1431e188e66433389e0954584badba70d1bcb411d4ad3fb63034a3b827232",
+      "bytes": 5612
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/overlay/apps/web/src/modules/publishing/infrastructure/credential-vault.ts",
+      "archive": "fixed/overlay/apps/web/src/modules/publishing/infrastructure/credential-vault.ts.txt",
+      "sha256": "ecdc2ea1fe1906dc4535b6ece8e66cfe16c404bbdbe178e1645077f4946aba1d",
+      "bytes": 12132
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential-codec.ts",
+      "archive": "fixed/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential-codec.ts.txt",
+      "sha256": "713549d3e0f0025d2a98c4fed410c08aecfd6a693cf49f68281be863b4724864",
+      "bytes": 6371
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential-repair.test.ts",
+      "archive": "fixed/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential-repair.test.ts.txt",
+      "sha256": "d319fdc4ef03565efe969037beb18315fa18b460d88c0e51ca2ba4352dcba202",
+      "bytes": 1856
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts",
+      "archive": "fixed/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts.txt",
+      "sha256": "93f619c60398409b36282ef5d04e532a79109fcaaf4fd89a04caf479897396a1",
+      "bytes": 12460
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-credential.ts",
+      "archive": "fixed/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-credential.ts.txt",
+      "sha256": "f7ea002e8394bc8b9ac6d657eda2dd7132bd47468345940113e06e2090fdcfce",
+      "bytes": 5799
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/overlay/apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts",
+      "archive": "fixed/overlay/apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts.txt",
+      "sha256": "7958be865813a53c634919ceb4b00f7423095299576f197c7ead7a9a2286efdd",
+      "bytes": 22545
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/overlay/apps/web/src/modules/publishing/infrastructure/secrets.ts",
+      "archive": "fixed/overlay/apps/web/src/modules/publishing/infrastructure/secrets.ts.txt",
+      "sha256": "77288a8bae4f54b6febab022c8c3a6b048d1388d41bdcc004829c553cb0058bd",
+      "bytes": 18396
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/overlay-source-pins.json",
+      "archive": "fixed/overlay-source-pins.json",
+      "sha256": "705774dae229138cb64114214cc3e6db7c0adc5fb0c0cb6d251fc05675d121c4",
+      "bytes": 1142
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/portable-final-regression.log",
+      "archive": "fixed/portable-final-regression.log",
+      "sha256": "3b290bbf3da50acbe3a3040652ee591372e741b0118b43ad8492c245f1aff083",
+      "bytes": 7490
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/portable-final28.log",
+      "archive": "fixed/portable-final28.log",
+      "sha256": "aeec66194461709404abc706f44f87b19df2fbdc5e5eb7424b0140b553058531",
+      "bytes": 7490
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/portable-first.log",
+      "archive": "fixed/portable-first.log",
+      "sha256": "173077953c3dd701bef84832bab52694f65340daa7a12842aca74cd548274e7a",
+      "bytes": 20474
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/portable-frozen28.log",
+      "archive": "fixed/portable-frozen28.log",
+      "sha256": "e144bee2c2e31656156168fd37fe2ea63552dee81c578e7374d8588b82509241",
+      "bytes": 7490
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/portable-generic-boundary.log",
+      "archive": "fixed/portable-generic-boundary.log",
+      "sha256": "4e1a950fc1b0d360abf5aa091e5f1fb59851d6a5e067f541033b3ee403f87f72",
+      "bytes": 5725
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/portable-overlay-first.log",
+      "archive": "fixed/portable-overlay-first.log",
+      "sha256": "45318f5d22e2a5284e83d59b8d97a8d7442c93e83893078d3081862ba72d5615",
+      "bytes": 5391
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/portable-user-identity.log",
+      "archive": "fixed/portable-user-identity.log",
+      "sha256": "45577b5cff095b5308266df8f7f227c0281a4b48f782ad0aff645141c6e09911",
+      "bytes": 5391
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/primary-sources.json",
+      "archive": "fixed/primary-sources.json",
+      "sha256": "a6a0c78636c2286a5200a5724e49e8e6accc4122523e81d18269bbde09be40b8",
+      "bytes": 2551
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/proposal.config.mjs",
+      "archive": "fixed/proposal.config.mjs.txt",
+      "sha256": "ff169b80d536d991be5ddc23be4c61c32b4625a2030046a9847fc2623101b327",
+      "bytes": 1332
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/proposal.patch",
+      "archive": "fixed/proposal.patch",
+      "sha256": "dfb74dc507f0816d4f4ed251789a7e2bf4200c0a30212182973a5beb865d4883",
+      "bytes": 44000
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/regression.config.mjs",
+      "archive": "fixed/regression.config.mjs.txt",
+      "sha256": "17e67fa6a9e4d5d08cc927b5cace66b3641f94d08defbd9c9512df016cd29ae2",
+      "bytes": 230
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/reviewer-native.config.mjs",
+      "archive": "fixed/reviewer-native.config.mjs.txt",
+      "sha256": "4f3ffc05437ad3f38cfba60e38d82c4c768121745ff1c438ca440ac42881794e",
+      "bytes": 851
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/reviewer-portable.config.mjs",
+      "archive": "fixed/reviewer-portable.config.mjs.txt",
+      "sha256": "c08bb78a7e06be97fc5813bf65c7d60631a21a65a50d2eb8082af314423852ca",
+      "bytes": 419
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/shared-protocol.config.mjs",
+      "archive": "fixed/shared-protocol.config.mjs.txt",
+      "sha256": "46a4723fbba2e41a01dc356c4634915bf64d818cfabbb0a7d4bb6f08bb11b705",
+      "bytes": 219
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/snapshot-tests.config.mjs",
+      "archive": "fixed/snapshot-tests.config.mjs.txt",
+      "sha256": "be9365d39cd859ff27c22b3334a031f0a1163e21bbb5cf5bdbd92c3928db3951",
+      "bytes": 265
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/source-before.json",
+      "archive": "fixed/source-before.json",
+      "sha256": "590fde3e4c8a2876847b2c93bc1db61a4ffe13a90ebf56c89b0dc1391d4e0c72",
+      "bytes": 1241
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/typecheck-final.log",
+      "archive": "fixed/typecheck-final.log",
+      "sha256": "bc1fa7b57a9eab39b62782d454ee8a629a4cf06047636b4c71f589f1cf05eb91",
+      "bytes": 73
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/typecheck-final8.log",
+      "archive": "fixed/typecheck-final8.log",
+      "sha256": "bc1fa7b57a9eab39b62782d454ee8a629a4cf06047636b4c71f589f1cf05eb91",
+      "bytes": 73
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/typecheck-first.log",
+      "archive": "fixed/typecheck-first.log",
+      "sha256": "d67c089155b79a945615a1740038a55794830640b61d620da881bbffa1c6e82a",
+      "bytes": 73
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/typecheck-frozen.log",
+      "archive": "fixed/typecheck-frozen.log",
+      "sha256": "bc1fa7b57a9eab39b62782d454ee8a629a4cf06047636b4c71f589f1cf05eb91",
+      "bytes": 73
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/typecheck.cjs",
+      "archive": "fixed/typecheck.cjs.txt",
+      "sha256": "07de67fb5534a2d159c07e04d113389d3053ea9d584c02037851b6408ff7b9ae",
+      "bytes": 1449
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/actual-main-artifact-sha256.json",
+      "archive": "independent/actual-main-artifact-sha256.json",
+      "sha256": "bc0a80320b8bd289b5902d440492bc34956ae8eca9d26e06afe7e60da25a7d19",
+      "bytes": 1469
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/actual-main-review.json",
+      "archive": "independent/actual-main-review.json",
+      "sha256": "2c5d05370c1bacb0a471b79d59dbe95c84410eb1a720caabe522c5fd72867f89",
+      "bytes": 5894
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/exchange-provenance-v2.test.ts",
+      "archive": "independent/exchange-provenance-v2.test.ts.txt",
+      "sha256": "2422f19e380c08588bdd940a1eae60171c00beefd1d863557ea811c86454b406",
+      "bytes": 2409
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/exchange-provenance.test.ts",
+      "archive": "independent/exchange-provenance.test.ts.txt",
+      "sha256": "0748477935b556dd2e7a9a5e1e9ba8b325c39a4954cb71cdb56d0d5b2cb638fc",
+      "bytes": 2403
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/fixed-artifact-sha256.json",
+      "archive": "independent/fixed-artifact-sha256.json",
+      "sha256": "d486a7c478b291684b7452818b68f8888a7b40b3252a50d99fca9f18f4442c54",
+      "bytes": 1953
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/fixed-independent-native.log",
+      "archive": "independent/fixed-independent-native.log",
+      "sha256": "cb60dea0b4b46a26b3711f0ef2ec297f4ecafc6e1cbc8b06bc6b5d77fba5e1ba",
+      "bytes": 11877
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/fixed-independent-portable.log",
+      "archive": "independent/fixed-independent-portable.log",
+      "sha256": "ae2f765e0c4f0deec7e2be7d6781f66c517fb0392f59b9437f48c23d2121cab7",
+      "bytes": 9326
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/fixed-mutation-controls.test.ts",
+      "archive": "independent/fixed-mutation-controls.test.ts.txt",
+      "sha256": "0dbe3c594d2f45c90252192be59c38bb9d8088051f8a1de3156383b3fd7e8ae8",
+      "bytes": 3063
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/fixed-native.config.mjs",
+      "archive": "independent/fixed-native.config.mjs.txt",
+      "sha256": "2c54604177c784b81cc4e5b22c4014735f1daf4748e2be1812b87c81210d4145",
+      "bytes": 1005
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/fixed-portable.config.mjs",
+      "archive": "independent/fixed-portable.config.mjs.txt",
+      "sha256": "f045e31f751690437be01d9a3fbffbf05f9779b2343d99cd3e846fc2e876f88d",
+      "bytes": 645
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/fixed-review.json",
+      "archive": "independent/fixed-review.json",
+      "sha256": "335d145d30c8693f2234b9b1cf87cd6e936b856e1edf4a1e3d395b8c5ecc43cf",
+      "bytes": 7034
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/fixed-run.json",
+      "archive": "independent/fixed-run.json",
+      "sha256": "5c4280275b6641d5318eee96e8d93a0a87a997402f509fca778936eeb5128212",
+      "bytes": 3278
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/fixed-snapshot-native.inject.txt",
+      "archive": "independent/fixed-snapshot-native.inject.txt",
+      "sha256": "642c1d8518df37a0380e973ab9d3782b30e04d6a9411396046a6b32a92470fd2",
+      "bytes": 1573
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/fixed-source-after.json",
+      "archive": "independent/fixed-source-after.json",
+      "sha256": "242942927df06e02eba8044b17da1fcf5e149d746c1d916bb262ebee71d9b0e5",
+      "bytes": 236856
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/fixed-source-before.json",
+      "archive": "independent/fixed-source-before.json",
+      "sha256": "242942927df06e02eba8044b17da1fcf5e149d746c1d916bb262ebee71d9b0e5",
+      "bytes": 236856
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/generic-boundary.inject.txt",
+      "archive": "independent/generic-boundary.inject.txt",
+      "sha256": "adee98c86746006fb69a10a5ae3601069814b91b3f94b145d9c878ce45af36de",
+      "bytes": 3046
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/main-independent-native.log",
+      "archive": "independent/main-independent-native.log",
+      "sha256": "9749541232deb04bbbda7931cf963e6ee96fb8139c739c406d223087837edae1",
+      "bytes": 7518
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/main-independent-portable.log",
+      "archive": "independent/main-independent-portable.log",
+      "sha256": "a4593faab88893d39514ecc1ca9bc8c0f77fab410534db46183f2e5971b4c421",
+      "bytes": 7506
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/main-native.config.mjs",
+      "archive": "independent/main-native.config.mjs.txt",
+      "sha256": "8d3b70fd60f4523512eebdb8ab3da3e8f54eb27814f4229f2327a56ad16555b6",
+      "bytes": 1063
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/main-portable.config.mjs",
+      "archive": "independent/main-portable.config.mjs.txt",
+      "sha256": "51396a458227b08a51bbc13a922a359ff36122d404465a5a1fd51fd112ad3050",
+      "bytes": 714
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/main-run.json",
+      "archive": "independent/main-run.json",
+      "sha256": "451bbce66ee476a657eb3a1a28fb52c967e449ffaa9675f607bdda00a16feba3",
+      "bytes": 4008
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/main-source-after.json",
+      "archive": "independent/main-source-after.json",
+      "sha256": "e4623b18865507080690cc0216caeaf8fd79d9180f368f131be542ac12399fb5",
+      "bytes": 235689
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/main-source-before.json",
+      "archive": "independent/main-source-before.json",
+      "sha256": "e4623b18865507080690cc0216caeaf8fd79d9180f368f131be542ac12399fb5",
+      "bytes": 235689
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/native.config.mjs",
+      "archive": "independent/native.config.mjs.txt",
+      "sha256": "3364c150500bc1128d7262067552a9cebe0123366ebcbb2562277e28c791a1b2",
+      "bytes": 845
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/native.log",
+      "archive": "independent/native.log",
+      "sha256": "fcfd64470f57a0477abdefbe0dba82873cbe802b6b385bd62003c301fd5c5a3c",
+      "bytes": 12935
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/portable-run.json",
+      "archive": "independent/portable-run.json",
+      "sha256": "ed7b62166a372681d46d178f0590a2d3caa4c9a73922d3ce741ee4d979480a9b",
+      "bytes": 421
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/portable-source-after.json",
+      "archive": "independent/portable-source-after.json",
+      "sha256": "7b12cabd736f744f2a6aa6170c5726e291d98cf3bfc2e98ef7fcda419ade01ca",
+      "bytes": 235521
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/portable-source-before.json",
+      "archive": "independent/portable-source-before.json",
+      "sha256": "7b12cabd736f744f2a6aa6170c5726e291d98cf3bfc2e98ef7fcda419ade01ca",
+      "bytes": 235521
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/portable.config.mjs",
+      "archive": "independent/portable.config.mjs.txt",
+      "sha256": "f46bdae97566320a128bc8e43743803e2403324e5099c6173f01969ff03a54d1",
+      "bytes": 337
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/portable.log",
+      "archive": "independent/portable.log",
+      "sha256": "fbfe60b1ac79fa5dfd17e8ed1e1c8119a13478e751cdbd462613dcc3f96e602f",
+      "bytes": 8907
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/red-artifact-sha256.json",
+      "archive": "independent/red-artifact-sha256.json",
+      "sha256": "a2fef50ab87bc27a496c9f316f19697629a5fc5d1a44fbbe2b7cb9ea9dbbe6cf",
+      "bytes": 1466
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/red-review.json",
+      "archive": "independent/red-review.json",
+      "sha256": "ac1348aa81729b678b40c02c15383bfd3bc01e07b2217f7ba3d292fb9a7c1a7c",
+      "bytes": 6942
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/retained-v1-diagnostic-crash.log",
+      "archive": "independent/retained-v1-diagnostic-crash.log",
+      "sha256": "9c517f72a8f12a89a35f1b08dba3a802233befd49d55ae7eb435cfd75a17a91b",
+      "bytes": 8489
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/run-fixed.py",
+      "archive": "independent/run-fixed.py.txt",
+      "sha256": "6e07781357423cb6855cffd57374143a345b7c9d09dcce92c6a403cd95cc31fa",
+      "bytes": 3519
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/run-main.py",
+      "archive": "independent/run-main.py.txt",
+      "sha256": "d859d8a870c419a4f2ea22d7ad894686287a7f3ccc443707826d819af993aa54",
+      "bytes": 3768
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/run-portable.py",
+      "archive": "independent/run-portable.py.txt",
+      "sha256": "00b8b8f090fe01f5061dfa568460d231a3da1c452c97a02aaab1e3fd74c5617a",
+      "bytes": 2168
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/run-review.py",
+      "archive": "independent/run-review.py.txt",
+      "sha256": "7051969b8cb03901ef439da8a77777d22939c0555c9715ef71f1870b41945114",
+      "bytes": 2166
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/run.json",
+      "archive": "independent/run.json",
+      "sha256": "394e88023155ea4c7bee46878bc56465b1872f0ed768a415a59cf70a12fec50f",
+      "bytes": 591
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/seal-fixed.py",
+      "archive": "independent/seal-fixed.py.txt",
+      "sha256": "4ca191617fc184a72c3e732287c8a56995380cb6ff70cd14702ebe23cbb5c13a",
+      "bytes": 6457
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/seal-main.py",
+      "archive": "independent/seal-main.py.txt",
+      "sha256": "07644a47289518d05a62b0e413c4a27a496a3f779a2765b1450009fd087e7933",
+      "bytes": 4058
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/seal-red.py",
+      "archive": "independent/seal-red.py.txt",
+      "sha256": "f93239e66a69354a8c7e3720713a78a2ea00372d49408467fa63b244e8644fa0",
+      "bytes": 4989
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/source-after.json",
+      "archive": "independent/source-after.json",
+      "sha256": "1e5d78b65e2d67d1f1af73c9d5e407ec28b30d0b913ae4816a5974895009dd38",
+      "bytes": 235320
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/source-before.json",
+      "archive": "independent/source-before.json",
+      "sha256": "1e5d78b65e2d67d1f1af73c9d5e407ec28b30d0b913ae4816a5974895009dd38",
+      "bytes": 235320
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/v2-diagnostic-equivalence.json",
+      "archive": "independent/v2-diagnostic-equivalence.json",
+      "sha256": "c82062bd4fdf4432e4ca6495d28254556a807f226b2d81183906fa505c775b9b",
+      "bytes": 416
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/verify-v2.cjs",
+      "archive": "independent/verify-v2.cjs.txt",
+      "sha256": "4381fbef92acdb33deec70278c736a866935e3bfe117e35829348133183deb29",
+      "bytes": 1279
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent-source/fixed-review.json",
+      "archive": "independent-source/fixed-review.json",
+      "sha256": "e809c99ffdf17ffebfa6c56b44e8c1b1bf1a3ce098de2c6c4a4e8977145a1e59",
+      "bytes": 3971
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent-source/review.json",
+      "archive": "independent-source/review.json",
+      "sha256": "8d45d18f42e1fbad3cc5cef42e3a779a789836ecb7883db9532a87123ac88081",
+      "bytes": 6840
+    }
+  ]
+}

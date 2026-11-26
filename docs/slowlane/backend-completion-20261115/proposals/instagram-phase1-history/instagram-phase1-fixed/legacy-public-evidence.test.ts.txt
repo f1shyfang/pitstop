@@ -1,0 +1,29 @@
+import { expect, it } from "vitest";
+import { instagramPublicEvidence } from "@/modules/publishing/infrastructure/providers/instagram";
+import { createProviderTransport } from "@/modules/publishing/infrastructure/transport";
+
+it("an authenticated exact id and permalink without owner/product/label/public-only source is unknown", async () => {
+  const requests: string[] = [];
+  const transport = createProviderTransport(async (input, init) => {
+    const url = new URL(String(input));
+    requests.push(url.pathname);
+    expect(url.origin).toBe("https://graph.facebook.com");
+    expect(new Headers(init?.headers).get("authorization")).toBe(
+      "Bearer controlled-user-token",
+    );
+    return Response.json({
+      id: "17900000000000001",
+      permalink: "https://www.instagram.com/reel/controlled-original/",
+    });
+  });
+  const result = await instagramPublicEvidence(transport, {
+    version: "v27.0",
+    token: "controlled-user-token",
+    mediaId: "17900000000000001",
+  });
+  console.info(
+    "PERMALINK_ONLY_OBSERVATION",
+    JSON.stringify({ requests, kind: result.kind, public: result.public }),
+  );
+  expect(result).toMatchObject({ kind: "unknown", public: false });
+});

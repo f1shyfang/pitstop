@@ -1,0 +1,22 @@
+{
+  "scratch": "/tmp/slowlane-verify-fqtkvh0i",
+  "pgbin": "/home/micha/.cache/slowlane-backend-acceptance-20261116/pg-root/usr/lib/postgresql/17/bin",
+  "revision": "ec9eedfef2dde6947cbe5d6013c9240c0bf563cb",
+  "node_version": "v24.22.1",
+  "brand_refresh": {
+    "enabled": false,
+    "schedule_mode": null
+  },
+  "database": "postgres://micha@127.0.0.1:39809/slowlane_verify",
+  "port": 41157,
+  "url": "http://127.0.0.1:41157",
+  "live_relay": false,
+  "producer_fixtures": false,
+  "multi_member_verification": false,
+  "webpack_scaffold": "const verificationWebpack = nextConfig.webpack;\nnextConfig.webpack = (config, context) => { const result = verificationWebpack ? verificationWebpack(config, context) : config; result.cache = false; return result; };\n",
+  "webpack_disk_cache": false,
+  "migrations": 26,
+  "pid": 142777,
+  "started": "linux:c7e1cf42-136f-401f-b202-34a5fe53c297:1905448",
+  "cleaned": true
+}

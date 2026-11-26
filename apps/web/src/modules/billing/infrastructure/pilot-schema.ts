@@ -22,6 +22,7 @@ import {
   creativeJobs,
   creativeMedia,
   creativeMediaEffects,
+  creativeQuotes,
 } from "@/modules/creative/infrastructure/schema";
 import {
   identityAuditEvents,
@@ -619,6 +620,17 @@ export const billingPilotOpeningHeaders = pgTable(
         paritySql.raw("recovery_operation_id"),
       )
       .where(paritySql.raw("recovery_operation_id IS NOT NULL")),
+    parityUniqueIndex("billing_pilot_publishing_recovery_operation_uq")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("(provenance ->> 'operation_id'::text)"),
+      )
+      .where(
+        paritySql.raw(
+          "(provenance ->> 'protocol'::text) = 'mvp-current-publishing-connections-v1'::text",
+        ),
+      ),
   ],
 );
 
@@ -1077,19 +1089,14 @@ export const billingPilotCapacityEffects = pgTable(
     parityCheck(
       "billing_pilot_capacity_effects_domain_effect_check",
       paritySql.raw(
-        "effect::text = 'create'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying, 'planning.campaign.create'::character varying, 'advertising.campaign.create'::character varying]::text[])) OR effect::text = 'archive'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.archive'::character varying, 'planning.campaign.archive'::character varying, 'advertising.campaign.archive'::character varying]::text[])) OR effect::text = 'restore'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.restore'::character varying, 'planning.campaign.restore'::character varying, 'advertising.campaign.restore'::character varying]::text[]))",
+        "effect::text = 'create'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying, 'planning.campaign.create'::character varying, 'advertising.campaign.create'::character varying, 'publishing.connection.attach'::character varying]::text[])) OR effect::text = 'restore'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.restore'::character varying, 'planning.campaign.restore'::character varying, 'advertising.campaign.restore'::character varying, 'publishing.connection.restore'::character varying]::text[])) OR effect::text = 'archive'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.archive'::character varying, 'planning.campaign.archive'::character varying, 'advertising.campaign.archive'::character varying, 'publishing.connection.disconnect'::character varying]::text[])) OR effect::text = 'fail'::text AND domain_operation::text = 'publishing.connection.fail'::text OR effect::text = 'refresh'::text AND domain_operation::text = 'publishing.connection.refresh'::text",
       ),
     ),
     parityCheck(
       "billing_pilot_capacity_effects_effect_check",
       paritySql.raw(
-        "effect::text = 'create'::text AND before_state::text = 'held'::text AND after_state::text = 'used'::text AND previous_resource_version IS NULL OR effect::text = 'restore'::text AND before_state::text = 'held'::text AND after_state::text = 'used'::text AND previous_resource_version IS NOT NULL AND current_resource_version > previous_resource_version OR effect::text = 'archive'::text AND before_state::text = 'used'::text AND after_state::text = 'released'::text AND previous_resource_version IS NOT NULL AND current_resource_version > previous_resource_version",
+        "effect::text = 'create'::text AND before_state::text = 'held'::text AND after_state::text = 'used'::text AND previous_resource_version IS NULL OR effect::text = 'restore'::text AND before_state::text = 'held'::text AND after_state::text = 'used'::text AND previous_resource_version IS NOT NULL AND current_resource_version > previous_resource_version OR effect::text = 'archive'::text AND before_state::text = 'used'::text AND after_state::text = 'released'::text AND previous_resource_version IS NOT NULL AND current_resource_version > previous_resource_version OR meter::text = 'publishing.connections'::text AND producer::text = 'publishing'::text AND effect::text = 'fail'::text AND before_state::text = 'held'::text AND after_state::text = 'released'::text AND previous_resource_version IS NULL OR meter::text = 'publishing.connections'::text AND producer::text = 'publishing'::text AND effect::text = 'refresh'::text AND before_state::text = 'used'::text AND after_state::text = 'used'::text AND previous_resource_version IS NOT NULL AND current_resource_version > previous_resource_version",
       ),
-    ),
-    parityUnique("billing_pilot_capacity_effects_generation_effect_unique").on(
-      t.allocationId,
-      t.generation,
-      t.effect,
     ),
     parityForeignKey({
       name: "billing_pilot_capacity_effects_generation_fk",
@@ -1119,7 +1126,7 @@ export const billingPilotCapacityEffects = pgTable(
     parityCheck(
       "billing_pilot_capacity_effects_kind_check",
       paritySql.raw(
-        "meter::text = 'intelligence.competitors'::text AND producer::text = 'intelligence'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying, 'intelligence.competitor.archive'::character varying, 'intelligence.competitor.restore'::character varying]::text[])) OR meter::text = 'planning.campaigns'::text AND producer::text = 'planning'::text AND (domain_operation::text = ANY (ARRAY['planning.campaign.create'::character varying, 'planning.campaign.archive'::character varying, 'planning.campaign.restore'::character varying]::text[])) OR meter::text = 'advertising.campaigns'::text AND producer::text = 'advertising'::text AND (domain_operation::text = ANY (ARRAY['advertising.campaign.create'::character varying, 'advertising.campaign.archive'::character varying, 'advertising.campaign.restore'::character varying]::text[]))",
+        "meter::text = 'intelligence.competitors'::text AND producer::text = 'intelligence'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying, 'intelligence.competitor.archive'::character varying, 'intelligence.competitor.restore'::character varying]::text[])) OR meter::text = 'planning.campaigns'::text AND producer::text = 'planning'::text AND (domain_operation::text = ANY (ARRAY['planning.campaign.create'::character varying, 'planning.campaign.archive'::character varying, 'planning.campaign.restore'::character varying]::text[])) OR meter::text = 'advertising.campaigns'::text AND producer::text = 'advertising'::text AND (domain_operation::text = ANY (ARRAY['advertising.campaign.create'::character varying, 'advertising.campaign.archive'::character varying, 'advertising.campaign.restore'::character varying]::text[])) OR meter::text = 'publishing.connections'::text AND producer::text = 'publishing'::text AND (domain_operation::text = ANY (ARRAY['publishing.connection.attach'::character varying, 'publishing.connection.restore'::character varying, 'publishing.connection.fail'::character varying, 'publishing.connection.refresh'::character varying, 'publishing.connection.disconnect'::character varying]::text[]))",
       ),
     ),
     parityUnique("billing_pilot_capacity_effects_operation_unique").on(
@@ -1152,6 +1159,14 @@ export const billingPilotCapacityEffects = pgTable(
         "generation >= 1 AND generation <= '9000000000000000'::bigint AND current_resource_version >= 1 AND current_resource_version <= '9000000000000000'::bigint AND (previous_resource_version IS NULL OR previous_resource_version >= 1 AND previous_resource_version <= '9000000000000000'::bigint) AND units = 1",
       ),
     ),
+    parityUniqueIndex("billing_pilot_capacity_terminal_effect_uq")
+      .using(
+        "btree",
+        paritySql.raw("allocation_id"),
+        paritySql.raw("generation"),
+        paritySql.raw("effect"),
+      )
+      .where(paritySql.raw("effect::text <> 'refresh'::text")),
   ],
 );
 
@@ -1197,7 +1212,7 @@ export const billingPilotCapacityRequestBindings = pgTable(
     parityCheck(
       "billing_pilot_capacity_request_bindings_domain_check",
       paritySql.raw(
-        "domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying, 'intelligence.competitor.archive'::character varying, 'intelligence.competitor.restore'::character varying, 'planning.campaign.create'::character varying, 'planning.campaign.archive'::character varying, 'planning.campaign.restore'::character varying, 'advertising.campaign.create'::character varying, 'advertising.campaign.archive'::character varying, 'advertising.campaign.restore'::character varying]::text[])",
+        "domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying, 'intelligence.competitor.archive'::character varying, 'intelligence.competitor.restore'::character varying, 'planning.campaign.create'::character varying, 'planning.campaign.archive'::character varying, 'planning.campaign.restore'::character varying, 'advertising.campaign.create'::character varying, 'advertising.campaign.archive'::character varying, 'advertising.campaign.restore'::character varying, 'publishing.connection.attach'::character varying, 'publishing.connection.restore'::character varying, 'publishing.connection.fail'::character varying, 'publishing.connection.refresh'::character varying, 'publishing.connection.disconnect'::character varying]::text[])",
       ),
     ),
     parityForeignKey({
@@ -1628,6 +1643,143 @@ export const billingPilotGeneratedOutputEffects = pgTable(
         creativeGenerationReceipts.workspaceId,
         creativeGenerationReceipts.jobId,
         creativeGenerationReceipts.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+  ],
+);
+
+// The job link is initially deferred by the registered SQL. Drizzle models
+// the key and actions, while native parity records its SQL-only timing.
+export const billingPilotCreativeOperations = pgTable(
+  "billing_pilot_creative_operations",
+  {
+    id: uuid("id").notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    jobId: uuid("job_id").notNull(),
+    quoteId: uuid("quote_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    grantId: uuid("grant_id").notNull(),
+    reservationId: uuid("reservation_id").notNull(),
+    protocol: text("protocol").notNull(),
+    action: text("action").notNull(),
+    units: bigint("units", { mode: "bigint" }).notNull(),
+    inputHash: varchar("input_hash", { length: 64 }).notNull(),
+    capabilityVersion: text("capability_version").notNull(),
+    policyVersion: varchar("policy_version", { length: 80 }).notNull(),
+    policyHash: varchar("policy_hash", { length: 64 }).notNull(),
+    intentHash: varchar("intent_hash", { length: 64 }).notNull(),
+    auditId: uuid("audit_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .default(sql`clock_timestamp()`)
+      .notNull(),
+    creationTransactionId: bigint("creation_transaction_id", { mode: "bigint" })
+      .default(sql`txid_current()`)
+      .notNull(),
+  },
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "billing_pilot_creative_operations_action_check",
+      paritySql.raw(
+        "(action = ANY (ARRAY['creative.static'::text, 'creative.video'::text]))",
+      ),
+    ),
+    parityCheck(
+      "billing_pilot_creative_operations_capability_version_check",
+      paritySql.raw("(length(capability_version) > 0)"),
+    ),
+    parityCheck(
+      "billing_pilot_creative_operations_input_hash_check",
+      paritySql.raw("((input_hash)::text ~ '^[a-f0-9]{64}$'::text)"),
+    ),
+    parityCheck(
+      "billing_pilot_creative_operations_intent_hash_check",
+      paritySql.raw("((intent_hash)::text ~ '^[a-f0-9]{64}$'::text)"),
+    ),
+    parityCheck(
+      "billing_pilot_creative_operations_policy_hash_check",
+      paritySql.raw("((policy_hash)::text ~ '^[a-f0-9]{64}$'::text)"),
+    ),
+    parityCheck(
+      "billing_pilot_creative_operations_policy_version_check",
+      paritySql.raw("((policy_version)::text = 'mvp-free-pilot-v1'::text)"),
+    ),
+    parityCheck(
+      "billing_pilot_creative_operations_protocol_check",
+      paritySql.raw("(protocol = 'pilot_creative_v1'::text)"),
+    ),
+    parityCheck(
+      "billing_pilot_creative_operations_units_check",
+      paritySql.raw("(units = 1)"),
+    ),
+    parityUnique("billing_pilot_creative_operations_reservation_id_key").on(
+      t.reservationId,
+    ),
+    parityUnique("billing_pilot_creative_operations_workspace_id_id_key").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityUnique(
+      "billing_pilot_creative_operations_workspace_id_job_id_id_key",
+    ).on(t.workspaceId, t.jobId, t.id),
+    parityUnique(
+      "billing_pilot_creative_operations_workspace_id_job_id_key",
+    ).on(t.workspaceId, t.jobId),
+    parityUnique(
+      "billing_pilot_creative_operations_workspace_id_quote_id_key",
+    ).on(t.workspaceId, t.quoteId),
+    parityPrimaryKey({
+      name: "billing_pilot_creative_operations_pkey",
+      columns: [t.id],
+    }),
+    parityForeignKey({
+      name: "billing_pilot_creative_operations_actor_id_fkey",
+      columns: [t.actorId],
+      foreignColumns: [users.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "billing_pilot_creative_operations_audit_id_fkey",
+      columns: [t.auditId],
+      foreignColumns: [identityAuditEvents.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "billing_pilot_creative_operations_workspace_id_job_id_fkey",
+      columns: [t.workspaceId, t.jobId],
+      foreignColumns: [creativeJobs.workspaceId, creativeJobs.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "billing_pilot_creative_operations_workspace_id_quote_id_fkey",
+      columns: [t.workspaceId, t.quoteId],
+      foreignColumns: [creativeQuotes.workspaceId, creativeQuotes.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "billing_pilot_creative_operat_grant_id_workspace_id_policy_fkey",
+      columns: [t.grantId, t.workspaceId, t.policyVersion, t.policyHash],
+      foreignColumns: [
+        billingPilotGrants.id,
+        billingPilotGrants.workspaceId,
+        billingPilotGrants.policyVersion,
+        billingPilotGrants.policyHash,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "billing_pilot_creative_operat_reservation_id_workspace_id__fkey",
+      columns: [t.reservationId, t.workspaceId, t.grantId],
+      foreignColumns: [
+        billingPilotReservations.id,
+        billingPilotReservations.workspaceId,
+        billingPilotReservations.grantId,
       ],
     })
       .onDelete("restrict")

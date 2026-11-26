@@ -1,0 +1,357 @@
+// @vitest-environment jsdom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PlacementEditor } from "./placement-editor";
+import { PublicationDelivery } from "./publication-delivery";
+
+const state = vi.hoisted(() => ({
+  workspace: {
+    status: "ready",
+    actorId: "actor-a",
+    id: "78e172d1-d40a-462e-a817-f328960d2bc2",
+    generation: 1,
+  },
+  api: { request: vi.fn(), isCurrent: () => true },
+}));
+vi.mock("@/modules/creative/client/workspace-client", () => ({
+  useWorkspace: () => state.workspace,
+  useWorkspaceApi: () => state.api,
+}));
+const placementId = "d8556d7a-cf0c-466a-a0f3-a1095d5db68b",
+  accountId = "a4dc97ad-7328-4e75-8d9c-7704da134383",
+  mediaId = "9215c626-c42e-4741-b687-f8c289a45d83";
+function context() {
+  return {
+    workspaceId: state.workspace.id,
+    placementId,
+    revision: 1,
+    state: "scheduled",
+    caption: "Private original caption",
+    mode: "tiktok_direct",
+    audience: "public",
+    disclosures: ["synthetic_media"],
+    scheduledAt: new Date(Date.now() + 3600000).toISOString(),
+    timeZone: "UTC",
+    chosenOffset: "+00:00",
+    account: { id: accountId, label: "Original creator", revision: "1" },
+    media: {
+      id: mediaId,
+      assetVersion: "1",
+      durationMs: 12000,
+      previewPath: `/api/workspaces/${state.workspace.id}/creative/media/${mediaId}/preview?version=1`,
+    },
+    canCancel: true,
+    canReschedule: true,
+    reason: null,
+    tiktokChoices: {
+      allowComment: false,
+      allowDuet: false,
+      allowStitch: false,
+      commercialContent: false,
+      brandOrganic: false,
+      brandContent: false,
+    },
+  };
+}
+function creator() {
+  return {
+    receiptId: "6e50e42d-d48a-42b9-bcbd-0a557a231be2",
+    accountId,
+    accountRevision: "1",
+    digest: "b".repeat(64),
+    observedAt: new Date().toISOString().replace("Z", "000Z"),
+    expiresAt: new Date(Date.now() + 300000).toISOString().replace("Z", "000Z"),
+    creator: {
+      username: "real_creator",
+      nickname: "Original creator",
+      privacyLevelOptions: ["PUBLIC_TO_EVERYONE"],
+      commentDisabled: false,
+      duetDisabled: false,
+      stitchDisabled: false,
+      maxVideoPostDurationSec: 60,
+    },
+  };
+}
+beforeEach(() => {
+  state.api.request.mockReset();
+  state.workspace.id = "78e172d1-d40a-462e-a817-f328960d2bc2";
+  state.workspace.generation = 1;
+});
+afterEach(cleanup);
+describe("saved placement controller and mounted delivery presentation", () => {
+  it("loads saved context, obtains explicit current creator consent, then submits actual review and confirm command shapes", async () => {
+    const changed = vi.fn(),
+      saved = context();
+    state.api.request.mockImplementation(async (path: string) => {
+      if (path.endsWith("/editor")) return saved;
+      if (path.endsWith("/tiktok-creator-review")) return creator();
+      if (path.endsWith("/reschedule/review"))
+        return {
+          placementId,
+          revision: 2,
+          digest: "c".repeat(64),
+          expiresAt: new Date(Date.now() + 900000).toISOString(),
+          accountLabel: "Original creator",
+          snapshot: {
+            ...saved,
+            scheduledAt: new Date(Date.now() + 7200000).toISOString(),
+          },
+        };
+      if (path.endsWith("/confirm"))
+        return { placementId, revision: 2, state: "scheduled" };
+      throw new Error("unexpected_controller_call");
+    });
+    render(<PlacementEditor placementId={placementId} onChanged={changed} />);
+    fireEvent.click(screen.getByRole("button", { name: "Manage schedule" }));
+    await screen.findByText("Private original caption");
+    expect(
+      screen.getByLabelText("Approved saved video").getAttribute("src"),
+    ).toBe(saved.media.previewPath);
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Review new publishing time",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Read latest TikTok creator details",
+      }),
+    );
+    await screen.findByLabelText("TikTok privacy");
+    expect(
+      (screen.getByLabelText("TikTok privacy") as HTMLSelectElement).value,
+    ).toBe("");
+    fireEvent.change(screen.getByLabelText("TikTok privacy"), {
+      target: { value: "PUBLIC_TO_EVERYONE" },
+    });
+    fireEvent.click(screen.getByLabelText(/By posting, I agree/));
+    fireEvent.change(screen.getByLabelText("New local publishing time"), {
+      target: {
+        value: new Date(Date.now() + 7200000).toISOString().slice(0, 16),
+      },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Review new publishing time" }),
+    );
+    await screen.findByRole("button", { name: "Confirm new publishing time" });
+    const reviewCall = state.api.request.mock.calls.find(([path]) =>
+      String(path).endsWith("/reschedule/review"),
+    );
+    if (!reviewCall) throw new Error("actual_review_request_missing");
+    const body = JSON.parse(reviewCall[1].body);
+    expect(body).toMatchObject({
+      placementId,
+      expectedRevision: 1,
+      timeZone: "UTC",
+      chosenOffset: "+00:00",
+      tiktokDirectConsent: {
+        creatorReceiptId: creator().receiptId,
+        creatorReceiptDigest: "b".repeat(64),
+        musicUsageConfirmed: true,
+      },
+    });
+    expect(body.requestKey).toMatch(/^[a-f0-9-]{36}$/u);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirm new publishing time" }),
+    );
+    await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+    const confirm = state.api.request.mock.calls.find(([path]) =>
+      String(path).endsWith("/confirm"),
+    );
+    if (!confirm) throw new Error("actual_confirm_request_missing");
+    expect(JSON.parse(confirm[1].body)).toMatchObject({
+      placementId,
+      expectedRevision: 2,
+      reviewDigest: "c".repeat(64),
+    });
+  });
+  it("keeps cancellation available when edit dependencies are unavailable and reuses the exact command key after transport failure", async () => {
+    let attempts = 0;
+    state.api.request.mockImplementation(async (path: string) => {
+      if (path.endsWith("/editor"))
+        return {
+          ...context(),
+          canReschedule: false,
+          reason: "Media is unavailable.",
+        };
+      if (path.endsWith("/cancel")) {
+        if (++attempts === 1) throw new Error("response_lost");
+        return { state: "cancelled" };
+      }
+      throw new Error("unexpected");
+    });
+    render(<PlacementEditor placementId={placementId} />);
+    fireEvent.click(screen.getByRole("button", { name: "Manage schedule" }));
+    await screen.findByText("Media is unavailable.");
+    expect(
+      screen.queryByRole("button", { name: "Review new publishing time" }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cancel saved placement" }),
+    );
+    await screen.findByText("response_lost");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cancel saved placement" }),
+    );
+    await waitFor(() => expect(attempts).toBe(2));
+    const calls = state.api.request.mock.calls.filter(([p]) =>
+      String(p).endsWith("/cancel"),
+    );
+    expect(calls[0][1].body).toBe(calls[1][1].body);
+    expect(JSON.parse(calls[0][1].body)).toMatchObject({
+      expectedRevision: 1,
+      placementId,
+    });
+  });
+  it("hides old private placement/media synchronously and ignores a late reload across workspace generations", async () => {
+    let resolve!: (v: unknown) => void;
+    state.api.request.mockResolvedValueOnce(context()).mockImplementation(
+      () =>
+        new Promise((r) => {
+          resolve = r;
+        }),
+    );
+    const view = render(<PlacementEditor placementId={placementId} />);
+    fireEvent.click(screen.getByRole("button", { name: "Manage schedule" }));
+    await screen.findByText("Private original caption");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved placement" }),
+    );
+    state.workspace.id = "54b97d58-8e31-4cf4-bd2a-7337062dde4c";
+    state.workspace.generation++;
+    view.rerender(<PlacementEditor placementId={placementId} />);
+    expect(screen.queryByText("Private original caption")).toBeNull();
+    expect(screen.queryByLabelText("Approved saved video")).toBeNull();
+    await act(async () =>
+      resolve({ ...context(), caption: "Late private reply" }),
+    );
+    expect(screen.queryByText("Late private reply")).toBeNull();
+  });
+  it("renders all returned public-ID pages and clears a pending page after workspace change without a TikTok upload-resume action", async () => {
+    const page = {
+      protocol: "tiktok_public_evidence_view_v1",
+      operationId: "98329a20-bbee-4010-b409-bd8454e66dbe",
+      version: "9",
+      publicIds: ["9007199254740993"],
+      cardinalityAttention: true,
+      reservationState: "held",
+      hasMore: true,
+    };
+    let resolve!: (v: unknown) => void;
+    state.api.request.mockImplementation(async (path: string) => {
+      if (path.includes("/delivery/evidence?"))
+        return {
+          page: { ...page, publicIds: ["9007199254740995"], hasMore: false },
+          nextCursor: null,
+        };
+      return {
+        operationId: page.operationId,
+        version: "9",
+        state: "outcome_unknown",
+        externalId: null,
+        reason: "public_cardinality_unavailable",
+        canRecheck: true,
+        canResume: false,
+        accountingPending: false,
+        publicEvidence: { page, nextCursor: "opaque-position" },
+      };
+    });
+    const view = render(<PublicationDelivery placementId={placementId} />);
+    await screen.findByText("9007199254740993");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Load more known video IDs" }),
+    );
+    await screen.findByText("9007199254740995");
+    expect(screen.getByText("9007199254740993")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Continue approved upload" }),
+    ).toBeNull();
+    const delayed = new Promise((done) => {
+      resolve = done;
+    });
+    state.api.request
+      .mockImplementationOnce(() => delayed)
+      .mockResolvedValueOnce({
+        operationId: "43fba1aa-a8b7-477e-9b95-5157f356faca",
+        version: "1",
+        state: "scheduled",
+        externalId: null,
+        reason: null,
+        canRecheck: false,
+        canResume: false,
+        accountingPending: false,
+        publicEvidence: null,
+      });
+    fireEvent.click(screen.getByRole("button", { name: "Refresh delivery" }));
+    state.workspace.id = "54b97d58-8e31-4cf4-bd2a-7337062dde4c";
+    state.workspace.generation++;
+    view.rerender(<PublicationDelivery placementId={placementId} />);
+    expect(screen.queryByText("9007199254740993")).toBeNull();
+    await screen.findByText("Delivery: scheduled.");
+    await act(async () =>
+      resolve({
+        operationId: page.operationId,
+        version: "9",
+        state: "outcome_unknown",
+        externalId: null,
+        reason: null,
+        canRecheck: true,
+        canResume: false,
+        accountingPending: false,
+        publicEvidence: { page, nextCursor: null },
+      }),
+    );
+    expect(screen.queryByText("9007199254740995")).toBeNull();
+    expect(screen.queryByText("9007199254740993")).toBeNull();
+    expect(screen.getByText("Delivery: scheduled.")).toBeTruthy();
+  });
+  it("discards a delayed review acknowledgement after the reviewed time changes", async () => {
+    let resolve!: (value: unknown) => void;
+    const saved = { ...context(), mode: "youtube_shorts", tiktokChoices: null };
+    state.api.request.mockImplementation((path: string) =>
+      path.endsWith("/editor")
+        ? Promise.resolve(saved)
+        : new Promise((done) => {
+            resolve = done;
+          }),
+    );
+    render(<PlacementEditor placementId={placementId} />);
+    fireEvent.click(screen.getByRole("button", { name: "Manage schedule" }));
+    await screen.findByText("Private original caption");
+    fireEvent.change(screen.getByLabelText("New local publishing time"), {
+      target: {
+        value: new Date(Date.now() + 7200000).toISOString().slice(0, 16),
+      },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Review new publishing time" }),
+    );
+    fireEvent.change(screen.getByLabelText("New local publishing time"), {
+      target: {
+        value: new Date(Date.now() + 10800000).toISOString().slice(0, 16),
+      },
+    });
+    await act(async () =>
+      resolve({
+        placementId,
+        revision: 2,
+        digest: "c".repeat(64),
+        expiresAt: new Date(Date.now() + 900000).toISOString(),
+        accountLabel: "Original creator",
+        snapshot: saved,
+      }),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Confirm new publishing time" }),
+    ).toBeNull();
+  });
+});

@@ -1,0 +1,311 @@
+{
+  "status": "SOURCE_FROZEN_NATIVE_SEQUENTIAL_PASS",
+  "scope": {
+    "total_current_deferred_foreign_keys": 11,
+    "newly_proved": 9,
+    "previously_proved_elsewhere": [
+      "identity_workspaces_owner_membership_fk",
+      "publishing_accounts_credential_fk"
+    ],
+    "custom_constraint_trigger_count": 41,
+    "custom_triggers_individually_certified": false
+  },
+  "native": {
+    "companion": {
+      "passed": 14,
+      "skipped": 0,
+      "log": "/tmp/slowlane-evidence-20261115/parity-deferred-pilot-sequential-native.txt"
+    },
+    "existing_storage": {
+      "passed": 3,
+      "skipped": 0,
+      "log": "/tmp/slowlane-evidence-20261115/parity-deferred-storage-sequential-native.txt"
+    },
+    "existing_generated_output": {
+      "passed": 4,
+      "skipped": 0,
+      "log": "/tmp/slowlane-evidence-20261115/parity-deferred-generated-output-sequential-native.txt"
+    },
+    "sequential_total": 21,
+    "prior_overlap_failure": {
+      "log": "/tmp/slowlane-evidence-20261115/parity-deferred-pilot-final-native.txt",
+      "reason": "Concurrent cluster lock-table/shared-memory exhaustion; preserved as failure; not schema-defect or passing-proof claim"
+    }
+  },
+  "actual_database_identity": {
+    "directory": "/tmp/slowlane-runtime-20261115/native-data",
+    "version": "170012",
+    "database": "test_backend_connections_registered_20261115",
+    "role": "micha",
+    "address": "127.0.0.1",
+    "port": 55491,
+    "oid": "1025853"
+  },
+  "canonical_entries": 19,
+  "owned_namespace_cleaned": true,
+  "proof": "/tmp/slowlane-evidence-20261115/parity-deferred-pilot-proof.json",
+  "rows": [
+    {
+      "constraint": "billing_pilot_allocation_generations_current_effect_fk",
+      "catalog": {
+        "deferrable": true,
+        "initially_deferred": true
+      },
+      "classification": "BEFORE_PRODUCER_BARRIER",
+      "receipts": [
+        {
+          "constraint": "billing_pilot_allocation_generations_current_effect_fk",
+          "behavior": "missing effect rejected before pointer can become dangling",
+          "code": "23514",
+          "barrier": "billing_pilot_publishing_generation_guard",
+          "unchanged": true
+        },
+        {
+          "constraint": "billing_pilot_allocation_generations_current_effect_fk",
+          "behavior": "foreign actual effect rejected before pointer can change",
+          "code": "23514",
+          "barrier": "billing_pilot_publishing_generation_guard",
+          "unchanged": true
+        },
+        {
+          "constraint": "billing_pilot_allocation_generations_current_effect_fk",
+          "behavior": "real owner result/effect/request binding advances held generation to released; named FK validates and commit succeeds",
+          "legitimateTransition": true
+        }
+      ]
+    },
+    {
+      "constraint": "billing_pilot_allocation_generations_storage_effect_fk",
+      "catalog": {
+        "deferrable": true,
+        "initially_deferred": true
+      },
+      "classification": "BEFORE_PRODUCER_BARRIER",
+      "receipts": [
+        {
+          "constraint": "billing_pilot_allocation_generations_storage_effect_fk",
+          "behavior": "missing byte effect rejected by BEFORE guard",
+          "code": "23514",
+          "unchanged": true
+        },
+        {
+          "constraint": "billing_pilot_allocation_generations_storage_effect_fk",
+          "behavior": "mismatched actual byte effect rejected by BEFORE guard",
+          "code": "23514",
+          "unchanged": true
+        },
+        {
+          "constraint": "billing_pilot_allocation_generations_storage_effect_fk",
+          "behavior": "real Creative measured row -> storage capture effect -> guarded held-to-used pointer; named FK validates and commits",
+          "legitimateTransition": true
+        }
+      ]
+    },
+    {
+      "constraint": "billing_pilot_generated_output_current_effect_fk",
+      "catalog": {
+        "deferrable": true,
+        "initially_deferred": true
+      },
+      "classification": "BEFORE_PRODUCER_BARRIER",
+      "receipts": [
+        {
+          "constraint": "billing_pilot_generated_output_current_effect_fk",
+          "behavior": "missing terminal effect rejected by BEFORE guard",
+          "code": "23514",
+          "unchanged": true
+        },
+        {
+          "constraint": "billing_pilot_generated_output_current_effect_fk",
+          "behavior": "mismatched actual allocation effect rejected by BEFORE guard",
+          "code": "23514",
+          "unchanged": true
+        },
+        {
+          "constraint": "billing_pilot_generated_output_current_effect_fk",
+          "behavior": "real persisted Creative job admission inserted NULL/version0 then hold effect and guarded fixed pointer/version1; named FK validates",
+          "legitimateTransition": true
+        }
+      ]
+    },
+    {
+      "constraint": "billing_pilot_resource_allocations_current_generation_fk",
+      "catalog": {
+        "deferrable": true,
+        "initially_deferred": true
+      },
+      "classification": "TEMPORARY_TARGET_GAP",
+      "receipts": [
+        {
+          "constraint": "billing_pilot_resource_allocations_current_generation_fk",
+          "behavior": "real storage allocation precedes generation; named immediate23503; actual held generation/effect/projection commits",
+          "code": "23503",
+          "repaired": true
+        },
+        {
+          "constraint": "billing_pilot_resource_allocations_current_generation_fk",
+          "behavior": "real allocation insert accepted; named immediate23503 aborts before missing generation can commit",
+          "code": "23503",
+          "repaired": false
+        }
+      ]
+    },
+    {
+      "constraint": "billing_pilot_usage_opening_snapshot_fk",
+      "catalog": {
+        "deferrable": true,
+        "initially_deferred": true
+      },
+      "classification": "TEMPORARY_TARGET_GAP",
+      "receipts": [
+        {
+          "constraint": "billing_pilot_usage_opening_snapshot_fk",
+          "behavior": "real grant writes five usage references before snapshots; targeted immediate23503; real collector/header/snapshots repair and commit",
+          "code": "23503",
+          "repaired": true
+        },
+        {
+          "constraint": "billing_pilot_usage_opening_snapshot_fk",
+          "behavior": "named immediate23503 at real collector entry aborts enrollment, grant and Identity operation",
+          "code": "23503",
+          "repaired": false
+        }
+      ]
+    },
+    {
+      "constraint": "intelligence_pilot_research_final_revision_fk",
+      "catalog": {
+        "deferrable": true,
+        "initially_deferred": true
+      },
+      "classification": "TEMPORARY_TARGET_GAP",
+      "receipts": [
+        {
+          "constraint": "intelligence_pilot_research_final_revision_fk",
+          "behavior": "operation final pointer precedes aggregate; named immediate23503; real finality/aggregate/settlement repairs and commits",
+          "code": "23503",
+          "repaired": true
+        },
+        {
+          "constraint": "intelligence_pilot_research_final_revision_fk",
+          "behavior": "temporary final pointer accepted; named immediate23503 aborts and preserves original held family",
+          "code": "23503",
+          "repaired": false
+        }
+      ]
+    },
+    {
+      "constraint": "intelligence_pilot_research_reservation_fk",
+      "catalog": {
+        "deferrable": true,
+        "initially_deferred": true
+      },
+      "classification": "TEMPORARY_TARGET_GAP",
+      "receipts": [
+        {
+          "constraint": "intelligence_pilot_research_reservation_fk",
+          "behavior": "operation inserted before reservation; named immediate23503 in savepoint; real admission repairs and commits",
+          "code": "23503",
+          "repaired": true
+        },
+        {
+          "constraint": "intelligence_pilot_research_reservation_fk",
+          "behavior": "operation insert accepted; named immediate23503 aborts unrepaired transaction; no job/usage/ledger persists",
+          "code": "23503",
+          "repaired": false
+        }
+      ]
+    },
+    {
+      "constraint": "publishing_pilot_flow_result_fk",
+      "catalog": {
+        "deferrable": true,
+        "initially_deferred": true
+      },
+      "classification": "BEFORE_PRODUCER_BARRIER",
+      "receipts": [
+        {
+          "constraint": "publishing_pilot_flow_result_fk",
+          "behavior": "missing result rejected before terminal pointer can become dangling",
+          "code": "23514",
+          "barrier": "publishing_pilot_flow_guard",
+          "unchanged": true
+        },
+        {
+          "constraint": "publishing_pilot_flow_result_fk",
+          "behavior": "actual foreign flow result rejected before terminal pointer mutation",
+          "code": "23514",
+          "barrier": "publishing_pilot_flow_guard",
+          "unchanged": true
+        },
+        {
+          "constraint": "publishing_pilot_flow_result_fk",
+          "behavior": "real immutable result is written before terminal CAS; named FK validates and commits genuine closure",
+          "legitimateTransition": true
+        }
+      ]
+    },
+    {
+      "constraint": "publishing_pilot_result_effect_fk",
+      "catalog": {
+        "deferrable": true,
+        "initially_deferred": true
+      },
+      "classification": "TEMPORARY_TARGET_GAP",
+      "receipts": [
+        {
+          "constraint": "publishing_pilot_result_effect_fk",
+          "behavior": "immutable owner result precedes its fixed effect; named immediate23503; actual verify/apply creates effect and commits",
+          "code": "23503",
+          "repaired": true
+        },
+        {
+          "constraint": "publishing_pilot_result_effect_fk",
+          "behavior": "actual result insert accepted before target; named immediate23503 aborts result/audit and preserves pending original flow/hold",
+          "code": "23503",
+          "repaired": false
+        }
+      ]
+    }
+  ],
+  "checks": {
+    "full_typecheck": {
+      "exit": 0,
+      "log": "/tmp/slowlane-evidence-20261115/parity-deferred-pilot-typecheck.txt"
+    },
+    "biome": {
+      "exit": 0,
+      "warnings": 5,
+      "info": 1,
+      "log": "/tmp/slowlane-evidence-20261115/parity-deferred-pilot-biome.txt",
+      "note": "Legacy fixture non-null assertions plus one new guard-style assertion and template-string style info; no errors; no unrelated edits after source freeze"
+    }
+  },
+  "files": {
+    "apps/web/src/lib/db/schema-parity-deferred-pilot.postgres.integration.test.ts": {
+      "bytes": 38615,
+      "sha256": "3ab91ab7ea3eff0bbbd056159a91f2d01fb8af571a0abcc1cbe96afa7c47f08a"
+    },
+    "apps/web/src/modules/billing/infrastructure/pilot-storage-quota.postgres.integration.test.ts": {
+      "bytes": 18588,
+      "sha256": "59639822bcfac861c582c70798797b83cfca08ac45a096ad44da4818a7908f56"
+    },
+    "apps/web/src/modules/billing/infrastructure/pilot-generated-output-quota.postgres.integration.test.ts": {
+      "bytes": 28177,
+      "sha256": "f13b1b975781b0e67a56517863ddb39f7b3f3de7f50a8ac4f24a6ead56e53b43"
+    }
+  },
+  "changes": {
+    "production": false,
+    "schema": false,
+    "journal": false,
+    "parity_tools": false,
+    "four_new_publishing_fixtures": false,
+    "fixture_bridge": "Assigned identity-manifest URL and full server/database assertion before namespace mutation; preexisting local/CI rules retained"
+  },
+  "command_environment": {
+    "SCHEMA_PARITY_MODEL_DATABASE_URL": "postgres://micha@127.0.0.1:55491/test_backend_connections_registered_20261115",
+    "NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST": "/tmp/slowlane-evidence-20261115/connections-registered-allocation.json",
+    "SCHEMA_PARITY_DEFERRED_EVIDENCE_PATH": "/tmp/slowlane-evidence-20261115/parity-deferred-pilot-proof.json"
+  }
+}

@@ -1,0 +1,46 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ × src/modules/advertising/infrastructure/repository.test.ts > advertising repository on embedded PostgreSQL > saves and edits an explicit offline budget before a verified account exists 1565ms
+   → Failed query: insert into "advertising_campaigns" ("id", "workspace_id", "account_id", "planning_reference", "planning_version", "name", "objective", "lifecycle", "revision", "intent_generation", "cancellation_state", "cancelled_at", "remote_stop_required", "budget_mode", "amount_minor", "currency", "starts_at", "ends_at", "display_timezone", "accepted_operation_id", "activation_state", "accepted_activation_operation_id", "archived_at", "created_at", "updated_at", "stop_state", "current_stop_id") values (default, $1, $2, default, default, $3, $4, $5, default, default, default, default, default, $6, $7, $8, $9, $10, $11, default, default, default, default, default, default, default, default) returning "id", "workspace_id", "account_id", "planning_reference", "planning_version", "name", "objective", "lifecycle", "revision", "intent_generation", "cancellation_state", "cancelled_at", "remote_stop_required", "budget_mode", "amount_minor", "currency", "starts_at", "ends_at", "display_timezone", "accepted_operation_id", "activation_state", "accepted_activation_operation_id", "archived_at", "created_at", "updated_at", "stop_state", "current_stop_id"
+params: 00000000-0000-4000-8000-000000000001,,Unattached budget,,draft,daily,1234,USD,,,
+ ↓ src/modules/advertising/infrastructure/repository.test.ts > advertising repository on embedded PostgreSQL > persists and reloads unattached offline drafts without provider config
+ ↓ src/modules/advertising/infrastructure/repository.test.ts > advertising repository on embedded PostgreSQL > rejects combining a child from another workspace/campaign
+ ↓ src/modules/advertising/infrastructure/repository.test.ts > advertising repository on embedded PostgreSQL > increments revision on edits and archives without deleting child history
+ ↓ src/modules/advertising/infrastructure/repository.test.ts > advertising repository on embedded PostgreSQL > allows editing and detaching an old disconnected account without reopening dispatch
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/advertising/infrastructure/repository.test.ts > advertising repository on embedded PostgreSQL > saves and edits an explicit offline budget before a verified account exists
+Error: Failed query: insert into "advertising_campaigns" ("id", "workspace_id", "account_id", "planning_reference", "planning_version", "name", "objective", "lifecycle", "revision", "intent_generation", "cancellation_state", "cancelled_at", "remote_stop_required", "budget_mode", "amount_minor", "currency", "starts_at", "ends_at", "display_timezone", "accepted_operation_id", "activation_state", "accepted_activation_operation_id", "archived_at", "created_at", "updated_at", "stop_state", "current_stop_id") values (default, $1, $2, default, default, $3, $4, $5, default, default, default, default, default, $6, $7, $8, $9, $10, $11, default, default, default, default, default, default, default, default) returning "id", "workspace_id", "account_id", "planning_reference", "planning_version", "name", "objective", "lifecycle", "revision", "intent_generation", "cancellation_state", "cancelled_at", "remote_stop_required", "budget_mode", "amount_minor", "currency", "starts_at", "ends_at", "display_timezone", "accepted_operation_id", "activation_state", "accepted_activation_operation_id", "archived_at", "created_at", "updated_at", "stop_state", "current_stop_id"
+params: 00000000-0000-4000-8000-000000000001,,Unattached budget,,draft,daily,1234,USD,,,
+ ❯ PglitePreparedQuery.queryWithCache ../../node_modules/.pnpm/drizzle-orm@0.44.7_@electric-sql+pglite@0.5.11_postgres@3.4.9/node_modules/src/pg-core/session.ts:73:10
+ ❯ PglitePreparedQuery.execute ../../node_modules/.pnpm/drizzle-orm@0.44.7_@electric-sql+pglite@0.5.11_postgres@3.4.9/node_modules/src/pglite/session.ts:95:17
+ ❯ createCampaign src/modules/advertising/infrastructure/repository.ts:343:22
+    341|     : null;
+    342|   const budget = getBudgetValues(input, account);
+    343|   const [campaign] = await tx
+       |                      ^
+    344|     .insert(advertisingCampaigns)
+    345|     .values({
+ ❯ ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/src/base.ts:514:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { query: 'insert into "advertising_campaigns" ("id", "workspace_id", "account_id", "planning_reference", "planning_version", "name", "objective", "lifecycle", "revision", "intent_generation", "cancellation_state", "cancelled_at", "remote_stop_required", "budget_mode", "amount_minor", "currency", "starts_at", "ends_at", "display_timezone", "accepted_operation_id", "activation_state", "accepted_activation_operation_id", "archived_at", "created_at", "updated_at", "stop_state", "current_stop_id") values (default, $1, $2, default, default, $3, $4, $5, default, default, default, default, default, $6, $7, $8, $9, $10, $11, default, default, default, default, default, default, default, default) returning "id", "workspace_id", "account_id", "planning_reference", "planning_version", "name", "objective", "lifecycle", "revision", "intent_generation", "cancellation_state", "cancelled_at", "remote_stop_required", "budget_mode", "amount_minor", "currency", "starts_at", "ends_at", "display_timezone", "accepted_operation_id", "activation_state", "accepted_activation_operation_id", "archived_at", "created_at", "updated_at", "stop_state", "current_stop_id"', params: [ '00000000-0000-4000-8000-000000000001', null, 'Unattached budget', null, 'draft', 'daily', 1234n, 'USD', null, null, null ] }
+Caused by: error: column "stop_state" of relation "advertising_campaigns" does not exist
+ ❯ pe.Oe ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/dist/chunk-3OMHRXTA.js:1:18162
+ ❯ pe.tt ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/dist/chunk-3OMHRXTA.js:1:15548
+ ❯ pe.parse ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/dist/chunk-3OMHRXTA.js:1:14222
+ ❯ D.Ne ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/dist/index.js:5:1763
+ ❯ ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/dist/index.js:5:1155
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { length: 145, severity: 'ERROR', code: '42703', detail: undefined, hint: undefined, position: '456', internalPosition: undefined, internalQuery: undefined, where: undefined, schema: undefined, table: undefined, dataType: undefined, constraint: undefined, file: 'parse_target.c', routine: 'checkInsertTargets', query: 'insert into "advertising_campaigns" ("id", "workspace_id", "account_id", "planning_reference", "planning_version", "name", "objective", "lifecycle", "revision", "intent_generation", "cancellation_state", "cancelled_at", "remote_stop_required", "budget_mode", "amount_minor", "currency", "starts_at", "ends_at", "display_timezone", "accepted_operation_id", "activation_state", "accepted_activation_operation_id", "archived_at", "created_at", "updated_at", "stop_state", "current_stop_id") values (default, $1, $2, default, default, $3, $4, $5, default, default, default, default, default, $6, $7, $8, $9, $10, $11, default, default, default, default, default, default, default, default) returning "id", "workspace_id", "account_id", "planning_reference", "planning_version", "name", "objective", "lifecycle", "revision", "intent_generation", "cancellation_state", "cancelled_at", "remote_stop_required", "budget_mode", "amount_minor", "currency", "starts_at", "ends_at", "display_timezone", "accepted_operation_id", "activation_state", "accepted_activation_operation_id", "archived_at", "created_at", "updated_at", "stop_state", "current_stop_id"', params: [ '00000000-0000-4000-8000-000000000001', null, 'Unattached budget', null, 'draft', 'daily', 1234n, 'USD', null, null, null ], queryOptions: { rowMode: 'array', parsers: { '1082': 'Function<1082>', '1114': 'Function<1114>', '1115': 'Function<1115>', '1182': 'Function<1182>', '1184': 'Function<1184>', '1185': 'Function<1185>', '1186': 'Function<1186>', '1187': 'Function<1187>', '1231': 'Function<1231>' } } }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 4 skipped (5)
+   Start at  15:37:57
+   Duration  2.11s (transform 121ms, setup 0ms, import 453ms, tests 1.57s, environment 0ms)
+

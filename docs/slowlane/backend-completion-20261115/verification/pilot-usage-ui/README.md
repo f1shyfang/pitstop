@@ -1,0 +1,9 @@
+# Persisted Pilot usage UI: scoped proof
+
+Source:ff6e450732c6ff2ebf3fba64d7bd2a6f688b1ec9. Settings and the account menu expose Pilot usage; the sidebar now reads actual workspace status. The existing member-authorized summary GET supplies limits/used/held/remaining; there is no enrollment or quota mutation. Unknown totals, revoked access and unavailable mutation binding are distinguished. Delayed responses are fenced by current actor/workspace/generation/status and refresh revision.
+
+Author targeted22component/shell cases pass. Independent source review passes against11unchanged pins and independently executes10portable cases:7unchanged original plus3new actor/generation/contradictory-state controls. Counts overlap. The initial TypeScript diagnostic about discriminated/closure narrowing and a test reason literal is preserved; corrected typecheck passes.
+
+Actual isolated Clerk/browser5focused checks pass, including auth, two UI-created workspaces, genuine controlled producer setup and mounted Pilot usage. The page opens through the real account-menu link, displays the actual policy hash/version and ten rows, refreshes without changing the read DTO, and shows nonzero producer storage versus the second workspace’s verifiedzero. Workspace switch, reload and return preserve the selected workspace’s values. All1,331copied inputs remain unchanged and ownedClerk/Next/PostgreSQL fixtures are cleaned. Both retained workspace screenshots were visually inspected. The producer uses the existing synthetic paid credit setup and controlled provider/R2 transports; it does not prove free Pilot Creative action settlement.
+
+Broader repository validation on this source is running separately. This unit is presentation/read integration only; no full Pilot-G02 lifecycle matrix, free Creative action binding, provider readiness or112-obligation acceptance is claimed. See `../../integration-open-units.md`.

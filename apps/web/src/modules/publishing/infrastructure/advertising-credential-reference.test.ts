@@ -5,6 +5,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import type { AppDb, AppTx } from "@/lib/db";
+import { applyPublishingConnectionComponentColumns } from "@/modules/publishing/infrastructure/component-connection-columns.test-fixture";
 import { createAdvertisingCredentialReference } from "./advertising-credential-reference";
 import { createCredentialVault } from "./credential-vault";
 import * as schema from "./schema";
@@ -112,6 +113,7 @@ beforeEach(async () => {
     INSERT INTO identity_memberships(workspace_id,user_id) VALUES ('${otherWorkspaceId}','${outsiderId}');
   `);
   await engine.exec(await readFile(migrationPath, "utf8"));
+  await applyPublishingConnectionComponentColumns(engine);
 });
 
 afterEach(async () => {

@@ -1,0 +1,10 @@
+{
+  "scope": "actualprefix22+explicitunregistered32 isolated-multi",
+  "at": "2026-11-16T02:46:54.190034+00:00",
+  "exitCode": 0,
+  "sourceCount": 510,
+  "sourceUnchanged": true,
+  "changedDuringRun": [],
+  "original5ProbeSha256": "6ce3b99c88bb69b35ce0f1d414d94440fffc87ad643b5e87fdc3984ca93b3b9d",
+  "logSha256": "32dd536056a556da5083a157bca47a11db64e0eb865764b0f50dd624b571ac41"
+}

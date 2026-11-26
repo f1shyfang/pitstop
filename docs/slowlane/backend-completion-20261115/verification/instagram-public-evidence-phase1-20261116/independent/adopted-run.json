@@ -1,0 +1,42 @@
+{
+  "at": "2026-11-16T05:28:49.152727+00:00",
+  "scope": "Actual adopted main conditional Instagram reader; exact independent11 bodies via reader-import-only redirection",
+  "mainSourcePins": {
+    "apps/web/src/modules/publishing/application/instagram-public-contract.ts": "1d8506ee94f8613cbd325f2ea98236644a099dea37723957a95146d45c756c77",
+    "apps/web/src/modules/publishing/infrastructure/providers/instagram-public-evidence.ts": "3f9a56018c68cdf49dcc5aa943a9ee27ca1a3b66b58fc3f54f587a38fc59f149",
+    "apps/web/src/modules/publishing/infrastructure/providers/instagram.ts": "0a7fd5c790fce0933a44b5011cb978f541f4894edcf8e9100d4ce03dc655a9f2",
+    "apps/web/src/modules/publishing/infrastructure/providers/instagram-public-evidence.test.ts": "70fac30a183771c114abadd5d0f444ff784e5d4bf896a30376a0ac01ee0cf4f9",
+    "apps/web/src/modules/publishing/infrastructure/providers/instagram-public-evidence-immutable.test.ts": "c67a258435ab5a3f0647c00b661e96232c3bc09223401f4bc214812213401e92",
+    "apps/web/src/modules/publishing/infrastructure/providers/instagram-public-evidence-clock.test.ts": "dde120fc41ffdbfa0b0207ba178369536f6782a7e8e756d02acd9be1cb008dc2"
+  },
+  "sourceCount": 45,
+  "sourceUnchanged": true,
+  "original7Sha256": "8ade805a57d69c2a93523bb6bff4cec3e49a4e01f9bfbb30d18622e674f56c39",
+  "physicalClockSha256": "29cef730b1453721eae6c02ba6397a4327d9bec6f1985e5303356ea73a076557",
+  "results": [
+    {
+      "log": "adopted-declaration-equivalence.log",
+      "exitCode": 0,
+      "logSha256": "18eabe9fb158fd49c64628d4f4aad922c45305157e63f7b6b931310ab4a5a00d",
+      "command": [
+        "node",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-phase1-independent/verify-adopted-declarations.cjs"
+      ]
+    },
+    {
+      "log": "adopted-independent11.log",
+      "exitCode": 0,
+      "logSha256": "aec6a1ca05fb25fb4bcffea3454ec2e374016410a11331779ad1af3b83cfd418",
+      "command": [
+        "node",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+        "run",
+        "--config",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-phase1-independent/adopted-target.config.mts",
+        "--reporter=verbose"
+      ]
+    }
+  ],
+  "mainEditsByReviewer": false,
+  "liveOrDb": false
+}

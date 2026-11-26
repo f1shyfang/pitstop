@@ -1,0 +1,971 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { POST as jobs } from "@/app/api/performance/jobs/route";
+import { GET as analytics } from "@/app/api/workspaces/[workspaceId]/performance/analytics/route";
+import { PUT as configureSource } from "@/app/api/workspaces/[workspaceId]/performance/sources/[id]/configuration/route";
+import {
+  POST as createSource,
+  GET as listSources,
+} from "@/app/api/workspaces/[workspaceId]/performance/sources/route";
+import { POST as syncSource } from "@/app/api/workspaces/[workspaceId]/performance/sync/route";
+import type { Actor } from "@/lib/auth/actor";
+import { withWorkspaceMutationInDb } from "@/lib/auth/workspace";
+import type { AppDb } from "@/lib/db";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import {
+  openResearchFixture,
+  type ResearchFixture,
+} from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+import { createCredentialVault } from "@/modules/publishing/infrastructure/credential-vault";
+import {
+  defaultPerformanceConnections,
+  performanceJobAuthority,
+} from "../presentation/jobs";
+import { erasePerformanceWorkspace } from "./repository";
+import { runPerformanceJobsWithCapability } from "./worker";
+
+const boundary = vi.hoisted(() => {
+  const value = {
+    db: null as AppDb | null,
+    actor: null as Actor | null,
+    http: async (
+      _input: RequestInfo | URL,
+      _init?: RequestInit,
+    ): Promise<Response> => {
+      throw new Error("uncontrolled_metrics_HTTP_forbidden");
+    },
+  };
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    value.http(input, init),
+  );
+  return value;
+});
+vi.mock("@/lib/db", async (original) => ({
+  ...(await original<typeof import("@/lib/db")>()),
+  getDb: () => {
+    if (!boundary.db) throw new Error("fixture unavailable");
+    return boundary.db;
+  },
+}));
+vi.mock("@/lib/auth/actor", () => ({
+  requireActor: async () => {
+    if (!boundary.actor) throw new Error("actor unavailable");
+    return boundary.actor;
+  },
+}));
+const url = process.env.PERFORMANCE_PILOT_ANALYTICS_TEST_DATABASE_URL;
+const from = "2026-03-07T08:00:00.000Z",
+  to = "2026-03-10T07:00:00.000Z";
+describe.skipIf(!url)(
+  "configured Metrics actual default routes and worker",
+  () => {
+    let h: ResearchFixture;
+    let owner: Awaited<ReturnType<ResearchFixture["ownerFixture"]>>;
+    const scopes = [
+      "https://www.googleapis.com/auth/youtube.readonly",
+      "https://www.googleapis.com/auth/yt-analytics.readonly",
+    ];
+    const keyring = { getKey: async () => new Uint8Array(32).fill(19) };
+    beforeAll(async () => {
+      if (!url) throw new Error("explicit Metrics allocation required");
+      h = await openResearchFixture(url);
+      boundary.db = h.db;
+      const journal = JSON.parse(
+        readFileSync(
+          new URL("../../../../drizzle/meta/_journal.json", import.meta.url),
+          "utf8",
+        ),
+      ) as { entries: Array<{ tag: string }> };
+      const stage = readFileSync(
+        new URL(
+          "./staging/0030_performance_metrics_configuration.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      );
+      const registered = journal.entries.find((entry) =>
+        entry.tag.startsWith("0030_"),
+      );
+      const [existing] =
+        await h.client`SELECT count(*)::int AS count FROM pg_tables WHERE schemaname=${h.namespace} AND tablename IN ('performance_metrics_configurations','performance_metrics_configuration_receipts')`;
+      if (registered) {
+        if (
+          existing.count !== 2 ||
+          !readFileSync(
+            new URL(
+              `../../../../drizzle/${registered.tag}.sql`,
+              import.meta.url,
+            ),
+            "utf8",
+          ).includes(stage)
+        )
+          throw new Error("registered_performance_metrics_body_mismatch");
+      } else {
+        expect(journal.entries).toHaveLength(22);
+        if (existing.count !== 0)
+          throw new Error("unregistered_performance_metrics_already_present");
+        await h.client.unsafe(stage);
+      }
+    }, 120000);
+    afterAll(async () => {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      boundary.db = null;
+      boundary.actor = null;
+      if (h) await h.close();
+    });
+    beforeEach(async () => {
+      owner = await h.ownerFixture();
+      boundary.actor = owner.actor as Actor;
+      vi.stubEnv("APP_ORIGIN", "https://slowlane.invalid");
+      vi.stubEnv(
+        "INTERNAL_JOB_TOKEN",
+        "owned-metrics-internal-token-00000000000000",
+      );
+      vi.stubEnv(
+        "INTERNAL_JOB_SCOPES",
+        "performance.jobs.run,intelligence.jobs.run",
+      );
+      vi.stubEnv("PUBLISHING_KEYRING_ACTIVE_ID", "metrics-v1");
+      vi.stubEnv(
+        "PUBLISHING_KEYRING_KEYS",
+        JSON.stringify({
+          "metrics-v1": Buffer.alloc(32, 19).toString("base64"),
+        }),
+      );
+    });
+    function req(
+      path: string,
+      method = "GET",
+      body?: unknown,
+      key = randomUUID(),
+    ) {
+      return new Request(
+        `https://slowlane.invalid/api/workspaces/${owner.workspaceId}/performance/${path}`,
+        {
+          method,
+          headers: {
+            origin: "https://slowlane.invalid",
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "idempotency-key": key,
+          },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        },
+      );
+    }
+    const route = (id?: string) => ({
+      params: Promise.resolve({
+        workspaceId: owner.workspaceId,
+        ...(id ? { id } : {}),
+      }),
+    });
+    async function payload(response: Response) {
+      const body = await response.json();
+      expect(response.status, JSON.stringify(body)).toBeLessThan(300);
+      return body.data;
+    }
+    async function account(actualScopes = scopes) {
+      const accountId = randomUUID();
+      const stored = await h.db.transaction((tx) =>
+        createCredentialVault(keyring, {
+          activeKeyId: "metrics-v1",
+        }).withAuthorizedTransaction(
+          tx,
+          owner.owner.actor,
+          owner.workspaceId,
+          "owner",
+          ({ vault }) =>
+            vault.store(
+              {
+                provider: "youtube",
+                purpose: "publishing",
+                subjectRef: `private-${accountId}`,
+              },
+              {
+                accessToken: "controlled-metrics-token",
+                refreshToken: null,
+                scopes: actualScopes,
+                expiresAt: null,
+              },
+            ),
+        ),
+      );
+      await h.client`INSERT INTO publishing_accounts(id,workspace_id,provider,provider_subject,display_name,status,granted_scopes,credential_id) VALUES(${accountId},${owner.workspaceId},'youtube',${`UC${accountId.replaceAll("-", "").slice(0, 22)}`},'Controlled existing account','connected',${actualScopes},${stored.credentialRef})`;
+      return { accountId, stored };
+    }
+    async function configured() {
+      const a = await account();
+      const result = await payload(
+        await createSource(
+          req("sources", "POST", {
+            provider: "youtube",
+            upstreamAccountId: a.accountId,
+          }),
+          route(),
+        ),
+      );
+      return { ...a, ...result };
+    }
+    async function queued(sourceId: string, start = from, end = to) {
+      return payload(
+        await syncSource(
+          req("sync", "POST", { sourceId, from: start, to: end }),
+          route(),
+        ),
+      );
+    }
+    async function drain(id: string) {
+      return payload(
+        await jobs(
+          new Request("https://slowlane.invalid/api/performance/jobs", {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${process.env.INTERNAL_JOB_TOKEN}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ jobIds: [id] }),
+          }),
+        ),
+      );
+    }
+    function providerFetch(after?: () => Promise<void>) {
+      let calls = 0;
+      boundary.http = async (input: RequestInfo | URL) => {
+        const u = new URL(String(input));
+        expect(u.hostname).toBe("youtubeanalytics.googleapis.com");
+        calls++;
+        await after?.();
+        return Response.json({
+          kind: "youtubeAnalytics#resultTable",
+          columnHeaders: ["day", "views", "likes", "comments"].map((name) => ({
+            name,
+            dataType: name === "day" ? "STRING" : "INTEGER",
+            columnType: name === "day" ? "DIMENSION" : "METRIC",
+          })),
+          rows: [
+            ["2026-03-07", 5, 1, 0],
+            ["2026-03-08", 6, 0, 1],
+            ["2026-03-09", 7, 2, 0],
+          ],
+        });
+      };
+      return () => calls;
+    }
+    it("actual source→queue→default fetch→configured revisions/coverage across Pacific DST", async () => {
+      const x = await configured(),
+        run = await queued(x.sourceId),
+        calls = providerFetch();
+      const result = await drain(run.id);
+      expect(result.outcomes).toContainEqual(
+        expect.objectContaining({ runId: run.id, status: "succeeded" }),
+      );
+      expect(calls()).toBe(1);
+      const rows =
+        await h.client`SELECT configuration_revision,sync_run_id,interval_start,interval_end FROM performance_metric_revisions WHERE workspace_id=${owner.workspaceId}`;
+      expect(rows).toHaveLength(9);
+      expect(
+        rows.every(
+          (r) =>
+            Number(r.configuration_revision) === 1 && r.sync_run_id === run.id,
+        ),
+      ).toBe(true);
+      expect(
+        rows.some(
+          (r) =>
+            new Date(r.interval_end).getTime() -
+              new Date(r.interval_start).getTime() ===
+            23 * 3600000,
+        ),
+      ).toBe(true);
+      const [coverage] =
+        await h.client`SELECT count(*)::int AS n FROM performance_coverage_segments WHERE workspace_id=${owner.workspaceId} AND configuration_revision=1 AND sync_run_id=${run.id}`;
+      expect(coverage.n).toBe(9);
+    });
+    it("same command replays original receipt after disable; changed key intent conflicts; no secrets", async () => {
+      const a = await account(),
+        key = randomUUID(),
+        body = { provider: "youtube", upstreamAccountId: a.accountId };
+      const first = await payload(
+        await createSource(req("sources", "POST", body, key), route()),
+      );
+      const disabled = await payload(
+        await configureSource(
+          req(`sources/${first.sourceId}/configuration`, "PUT", {
+            state: "disabled",
+            expectedCurrentRevision: 1,
+          }),
+          route(first.sourceId),
+        ),
+      );
+      expect(disabled.configurationRevision).toBe(2);
+      expect(
+        await payload(
+          await createSource(req("sources", "POST", body, key), route()),
+        ),
+      ).toEqual(first);
+      expect(
+        (
+          await createSource(
+            req(
+              "sources",
+              "POST",
+              { ...body, upstreamAccountId: randomUUID() },
+              key,
+            ),
+            route(),
+          )
+        ).status,
+      ).toBe(409);
+      const records =
+        await h.client`SELECT to_jsonb(c)::text AS value FROM performance_metrics_configurations c WHERE workspace_id=${owner.workspaceId}`;
+      expect(JSON.stringify(records)).not.toMatch(
+        /controlled-metrics-token|private-|refreshToken|credentialRef/,
+      );
+    });
+    it("disable needs actual owner but no keys, policy or Analytics grant; legacy disable advances CAS", async () => {
+      const x = await configured();
+      vi.stubEnv("PUBLISHING_KEYRING_KEYS", "");
+      await h.client`UPDATE billing_pilot_grants SET state='revoked',revoked_at=now() WHERE workspace_id=${owner.workspaceId}`;
+      expect(
+        (
+          await configureSource(
+            req("configuration", "PUT", {
+              state: "disabled",
+              expectedCurrentRevision: 1,
+            }),
+            route(x.sourceId),
+          )
+        ).status,
+      ).toBe(200);
+      const legacy = randomUUID();
+      await h.client`INSERT INTO performance_sources(id,workspace_id,source_key,provider,state) VALUES(${legacy},${owner.workspaceId},${legacy},'youtube','active')`;
+      await payload(
+        await configureSource(
+          req("configuration", "PUT", {
+            state: "disabled",
+            expectedCurrentRevision: 0,
+          }),
+          route(legacy),
+        ),
+      );
+      expect(
+        (
+          await configureSource(
+            req("configuration", "PUT", {
+              state: "disabled",
+              expectedCurrentRevision: 0,
+            }),
+            route(legacy),
+          )
+        ).status,
+      ).toBe(409);
+      const [row] =
+        await h.client`SELECT metrics_configuration_version,current_metrics_configuration_revision FROM performance_sources WHERE id=${legacy}`;
+      expect(Number(row.metrics_configuration_version)).toBe(1);
+      expect(row.current_metrics_configuration_revision).toBeNull();
+    });
+    it("configuration change after GET discards page and retires heads without history resurrection", async () => {
+      const x = await configured(),
+        run = await queued(x.sourceId);
+      let changed = false;
+      const calls = providerFetch(async () => {
+        if (changed) return;
+        changed = true;
+        await payload(
+          await configureSource(
+            req("configuration", "PUT", {
+              state: "disabled",
+              expectedCurrentRevision: 1,
+            }),
+            route(x.sourceId),
+          ),
+        );
+      });
+      await drain(run.id);
+      expect(calls()).toBe(1);
+      const [r] =
+        await h.client`SELECT count(*)::int AS n FROM performance_metric_revisions WHERE workspace_id=${owner.workspaceId}`;
+      expect(r.n).toBe(0);
+    });
+    it("missing actual grants cannot configure; account id equality and legacy source never grant default credentials", async () => {
+      const a = await account([
+        "https://www.googleapis.com/auth/youtube.readonly",
+      ]);
+      expect(
+        (
+          await createSource(
+            req("sources", "POST", {
+              provider: "youtube",
+              upstreamAccountId: a.accountId,
+            }),
+            route(),
+          )
+        ).status,
+      ).toBe(503);
+      await h.client`INSERT INTO performance_sources(id,workspace_id,source_key,provider,upstream_account_id,state) VALUES(${a.accountId},${owner.workspaceId},${a.accountId},'youtube',${a.accountId},'active')`;
+      const calls = providerFetch();
+      expect(
+        (
+          await syncSource(
+            req("sync", "POST", { sourceId: a.accountId, from, to }),
+            route(),
+          )
+        ).status,
+      ).toBe(503);
+      expect(calls()).toBe(0);
+    });
+    it("foreign source/account and member writes denied; immutable configurations and cross-workspace pins rejected", async () => {
+      const x = await configured(),
+        other = await h.ownerFixture();
+      boundary.actor = other.actor as Actor;
+      expect(
+        (
+          await createSource(
+            req("sources", "POST", {
+              provider: "youtube",
+              upstreamAccountId: x.accountId,
+            }),
+            route(),
+          )
+        ).status,
+      ).toBe(404);
+      await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${owner.workspaceId},${other.actor.userId})`;
+      expect(
+        (
+          await configureSource(
+            req("configuration", "PUT", {
+              state: "disabled",
+              expectedCurrentRevision: 1,
+            }),
+            route(x.sourceId),
+          )
+        ).status,
+      ).toBe(403);
+      expect((await listSources(req("sources"), route())).status).toBe(200);
+      boundary.actor = owner.actor as Actor;
+      await expect(
+        h.client`UPDATE performance_metrics_configurations SET external_account_id='changed' WHERE workspace_id=${owner.workspaceId}`,
+      ).rejects.toMatchObject({ code: "23514" });
+      const run = await queued(x.sourceId);
+      await expect(
+        h.client`INSERT INTO performance_coverage_segments(workspace_id,source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,revision_epoch,verified_at,complete,configuration_revision,sync_run_id) VALUES(${owner.workspaceId},${x.sourceId},'views','v1',${"0".repeat(64)},now(),now()+interval '1 day',1,now(),true,2,${run.id})`,
+      ).rejects.toMatchObject({ code: "23514" });
+      expect((await listSources(req("sources"), route())).status).toBe(200);
+    });
+    it("actual200-row page plus empty terminal retains cumulative coverage without invented zero days", async () => {
+      const x = await configured(),
+        run = await queued(
+          x.sourceId,
+          "2026-01-01T08:00:00.000Z",
+          "2026-07-20T07:00:00.000Z",
+        );
+      let calls = 0;
+      boundary.http = async (input) => {
+        const u = new URL(String(input));
+        expect(u.hostname).toBe("youtubeanalytics.googleapis.com");
+        calls++;
+        const index = u.searchParams.get("startIndex");
+        expect(["1", "201"]).toContain(index);
+        return Response.json({
+          kind: "youtubeAnalytics#resultTable",
+          columnHeaders: ["day", "views", "likes", "comments"].map((name) => ({
+            name,
+            dataType: name === "day" ? "STRING" : "INTEGER",
+            columnType: name === "day" ? "DIMENSION" : "METRIC",
+          })),
+          rows:
+            index === "1"
+              ? Array.from({ length: 200 }, (_, i) => [
+                  new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
+                  i,
+                  0,
+                  0,
+                ])
+              : [],
+        });
+      };
+      const result = await drain(run.id);
+      expect(result.outcomes).toContainEqual(
+        expect.objectContaining({
+          runId: run.id,
+          status: "succeeded",
+          pages: 2,
+        }),
+      );
+      expect(calls).toBe(2);
+      const [row] =
+        await h.client`SELECT count(*)::int AS n FROM performance_metric_revisions WHERE workspace_id=${owner.workspaceId}`;
+      expect(row.n).toBe(600);
+    }, 30000);
+    it("concurrent successor commands compare one actual current revision", async () => {
+      const x = await configured();
+      const results = await Promise.all(
+        ["active", "disabled"].map((state) =>
+          configureSource(
+            req("configuration", "PUT", { state, expectedCurrentRevision: 1 }),
+            route(x.sourceId),
+          ),
+        ),
+      );
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      const [row] =
+        await h.client`SELECT count(*)::int AS n FROM performance_metrics_configurations WHERE workspace_id=${owner.workspaceId}`;
+      expect(row.n).toBe(2);
+    });
+    it("real workspace lock cannot outlive the single100ms worker budget or start HTTP", async () => {
+      const x = await configured(),
+        run = await queued(x.sourceId),
+        calls = providerFetch();
+      let release!: () => void, locked!: () => void;
+      const held = new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+        ready = new Promise<void>((resolve) => {
+          locked = resolve;
+        });
+      const blocker = h.client.begin(async (tx) => {
+        await tx`SELECT id FROM identity_workspaces WHERE id=${owner.workspaceId} FOR UPDATE`;
+        locked();
+        await held;
+      });
+      await ready;
+      let finished = false;
+      try {
+        const work = runPerformanceJobsWithCapability({
+          capability: serviceCapabilityForCli("performance.jobs.run"),
+          authority: performanceJobAuthority,
+          connections: defaultPerformanceConnections(),
+          jobIds: [run.id],
+          budgetMillis: 100,
+        }).then((value) => {
+          finished = true;
+          return value;
+        });
+        await Promise.race([
+          work,
+          new Promise((resolve) => setTimeout(resolve, 700)),
+        ]);
+        expect(finished).toBe(true);
+        expect(calls()).toBe(0);
+        await work;
+      } finally {
+        release();
+        await blocker;
+      }
+    });
+    it("actual claim COMMIT acknowledgement after budget never dispatches and leaves truthful running fence", async () => {
+      const x = await configured(),
+        run = await queued(x.sourceId),
+        calls = providerFetch();
+      let delayed = false;
+      const authority: typeof performanceJobAuthority = {
+        ...performanceJobAuthority,
+        async withWorkspace(capability, scope, execute, deadline) {
+          const result = await performanceJobAuthority.withWorkspace(
+            capability,
+            scope,
+            execute,
+            deadline,
+          );
+          if (!delayed) {
+            delayed = true;
+            await new Promise((resolve) => setTimeout(resolve, 140));
+          }
+          return result;
+        },
+      };
+      await runPerformanceJobsWithCapability({
+        capability: serviceCapabilityForCli("performance.jobs.run"),
+        authority,
+        connections: defaultPerformanceConnections(),
+        jobIds: [run.id],
+        budgetMillis: 100,
+      });
+      expect(calls()).toBe(0);
+      const [row] =
+        await h.client`SELECT status,lease_fence FROM performance_sync_runs WHERE id=${run.id}`;
+      expect(row.status).toBe("running");
+      expect(Number(row.lease_fence)).toBe(1);
+    });
+    it("actual Analytics read never labels an omitted partial final reporting day complete", async () => {
+      const x = await configured(),
+        run = await queued(x.sourceId);
+      providerFetch();
+      await drain(run.id);
+      const full = await payload(
+        await analytics(
+          req(
+            `analytics?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+          ),
+          route(),
+        ),
+      );
+      expect(
+        full.coverage.find((row: { metric: string }) => row.metric === "views")
+          .state,
+      ).toBe("complete");
+      const partial = await payload(
+        await analytics(
+          req(
+            `analytics?from=${encodeURIComponent(from)}&to=${encodeURIComponent("2026-03-10T06:00:00.000Z")}`,
+          ),
+          route(),
+        ),
+      );
+      expect(
+        partial.coverage.find(
+          (row: { metric: string }) => row.metric === "views",
+        ).state,
+      ).toBe("partial");
+    });
+
+    async function readViews() {
+      const value = await payload(
+        await analytics(
+          req(
+            `analytics?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+          ),
+          route(),
+        ),
+      );
+      return value.coverage.find(
+        (row: { metric: string }) => row.metric === "views",
+      ).state;
+    }
+    it("read-only views fence vault revocation without decrypting, while historical facts stay retained", async () => {
+      const x = await configured(),
+        run = await queued(x.sourceId);
+      providerFetch();
+      await drain(run.id);
+      expect(await readViews()).toBe("complete");
+      vi.stubEnv("PUBLISHING_KEYRING_KEYS", "");
+      expect(await readViews()).toBe("complete");
+      await h.db.transaction((tx) =>
+        createCredentialVault(keyring, {
+          activeKeyId: "metrics-v1",
+        }).withAuthorizedTransaction(
+          tx,
+          owner.owner.actor,
+          owner.workspaceId,
+          "owner",
+          ({ vault }) =>
+            vault.revoke(
+              {
+                provider: "youtube",
+                purpose: "publishing",
+                subjectRef: `private-${x.accountId}`,
+              },
+              x.stored.credentialRef,
+            ),
+        ),
+      );
+      expect(await readViews()).toBe("missing");
+      const [row] =
+        await h.client`SELECT count(*)::int AS n FROM performance_metric_revisions WHERE workspace_id=${owner.workspaceId}`;
+      expect(row.n).toBe(9);
+      expect(
+        (
+          await syncSource(
+            req("sync", "POST", { sourceId: x.sourceId, from, to }),
+            route(),
+          )
+        ).status,
+      ).toBe(503);
+    });
+    it("owner transfer fences old configuration on actual member reads, then genuine successor keeps same identity", async () => {
+      const x = await configured(),
+        run = await queued(x.sourceId);
+      providerFetch();
+      await drain(run.id);
+      const successor = await h.ownerFixture();
+      await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${owner.workspaceId},${successor.actor.userId})`;
+      await h.client`UPDATE identity_workspaces SET owner_user_id=${successor.actor.userId},version=version+1 WHERE id=${owner.workspaceId}`;
+      expect(await readViews()).toBe("missing");
+      boundary.actor = successor.actor as Actor;
+      const updated = await payload(
+        await configureSource(
+          req("configuration", "PUT", {
+            state: "active",
+            expectedCurrentRevision: 1,
+          }),
+          route(x.sourceId),
+        ),
+      );
+      expect(updated.configurationRevision).toBe(2);
+      const [row] =
+        await h.client`SELECT count(*)::int AS n FROM performance_metric_revisions WHERE workspace_id=${owner.workspaceId}`;
+      expect(row.n).toBe(9);
+      expect(await readViews()).toBe("partial");
+      const next = await queued(x.sourceId);
+      await drain(next.id);
+      expect(await readViews()).toBe("complete");
+    });
+    it("source configuration and real readonly fetch leave the pilot ledger byte-for-byte unchanged", async () => {
+      async function snapshot() {
+        const tables =
+          await h.client`SELECT tablename FROM pg_tables WHERE schemaname=${h.namespace} AND tablename LIKE 'billing_%' ORDER BY tablename`;
+        const result: Record<string, unknown> = {};
+        for (const { tablename } of tables) {
+          const [row] = await h.client.unsafe(
+            `SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb)::text AS value FROM "${tablename}" t`,
+          );
+          result[tablename] = row.value;
+        }
+        return result;
+      }
+      const before = await snapshot(),
+        x = await configured(),
+        run = await queued(x.sourceId);
+      providerFetch();
+      await drain(run.id);
+      expect(await snapshot()).toEqual(before);
+    });
+
+    it("native storage barriers reject mutable receipts/pins and null or foreign current provenance with rollback", async () => {
+      const x = await configured(),
+        run = await queued(x.sourceId);
+      await expect(
+        h.client`UPDATE performance_metrics_configuration_receipts SET result=result || '{"secret":"forbidden"}'::jsonb WHERE workspace_id=${owner.workspaceId}`,
+      ).rejects.toMatchObject({ code: "23514" });
+      await expect(
+        h.client`UPDATE performance_sync_runs SET upstream_binding_revision='forged' WHERE id=${run.id}`,
+      ).rejects.toMatchObject({ code: "23514" });
+      await expect(
+        h.client`INSERT INTO performance_sync_coverage_staging(workspace_id,run_id,source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,complete,baseline_available) VALUES(${owner.workspaceId},${run.id},${x.sourceId},'views','youtube-analytics-v2-channel-day-v1',${"0".repeat(64)},${from},${to},true,true)`,
+      ).rejects.toMatchObject({ code: "23514" });
+      await expect(
+        h.client`INSERT INTO performance_metric_revisions(workspace_id,source_id,logical_key,revision_key,revision_order,payload_hash,metric,definition_version,interval_start,interval_end,observation_kind,value,dimensions,provider_as_of,configuration_revision,sync_run_id) VALUES(${owner.workspaceId},${x.sourceId},'negative','fetch-2',2,${"0".repeat(64)},'views','youtube-analytics-v2-channel-day-v1',${from},${to},'interval',1,'{}',now(),2,${run.id})`,
+      ).rejects.toMatchObject({ code: "23503" });
+      await expect(
+        h.client.begin(async (tx) => {
+          const [row] =
+            await tx`INSERT INTO performance_metric_revisions(workspace_id,source_id,logical_key,revision_key,revision_order,payload_hash,metric,definition_version,interval_start,interval_end,observation_kind,value,dimensions,provider_as_of) VALUES(${owner.workspaceId},${x.sourceId},'negative','fetch-2',2,${"0".repeat(64)},'views','youtube-analytics-v2-channel-day-v1',${from},${to},'interval',1,'{}',now()) RETURNING id`;
+          await tx`INSERT INTO performance_metric_heads(workspace_id,source_id,logical_key,revision_id,revision_order) VALUES(${owner.workspaceId},${x.sourceId},'negative',${row.id},2)`;
+        }),
+      ).rejects.toMatchObject({ code: "23514" });
+      const [row] =
+        await h.client`SELECT count(*)::int AS n FROM performance_metric_revisions WHERE workspace_id=${owner.workspaceId}`;
+      expect(row.n).toBe(0);
+    });
+
+    it("immutable historical configuration and374day receipt cannot be deleted before parent erasure", async () => {
+      const x = await configured();
+      await payload(
+        await configureSource(
+          req("configuration", "PUT", {
+            state: "disabled",
+            expectedCurrentRevision: 1,
+          }),
+          route(x.sourceId),
+        ),
+      );
+      async function protectedByGuard(work: PromiseLike<unknown>) {
+        try {
+          await work;
+          return false;
+        } catch (error) {
+          return (error as { code?: string }).code === "23514";
+        }
+      }
+      const configurationProtected = await protectedByGuard(
+        h.client`DELETE FROM performance_metrics_configurations WHERE workspace_id=${owner.workspaceId} AND source_id=${x.sourceId} AND revision=1`,
+      );
+      const receiptProtected = await protectedByGuard(
+        h.client`DELETE FROM performance_metrics_configuration_receipts WHERE workspace_id=${owner.workspaceId}`,
+      );
+      console.info(
+        "Immutable Metrics deletion proof",
+        JSON.stringify({ configurationProtected, receiptProtected }),
+      );
+      expect({ configurationProtected, receiptProtected }).toEqual({
+        configurationProtected: true,
+        receiptProtected: true,
+      });
+    });
+
+    it("real workspace erasure removes configured history and receipts while foreign rows survive; expiry permits only old receipts", async () => {
+      const x = await configured(),
+        run = await queued(x.sourceId);
+      providerFetch();
+      await drain(run.id);
+      await h.client`INSERT INTO performance_metrics_configuration_receipts(workspace_id,actor_id,request_key,command_hash,source_id,result,created_at,expires_at) VALUES(${owner.workspaceId},${owner.actor.userId},'controlled-historical-expired-receipt',${"0".repeat(64)},${x.sourceId},'{}',now()-interval '400 days',now()-interval '25 days')`;
+      const deleted =
+        await h.client`DELETE FROM performance_metrics_configuration_receipts WHERE workspace_id=${owner.workspaceId} AND request_key='controlled-historical-expired-receipt' RETURNING request_key`;
+      expect(deleted).toHaveLength(1);
+      const foreign = await h.ownerFixture(),
+        foreignSource = randomUUID();
+      await h.client`INSERT INTO performance_sources(id,workspace_id,source_key,provider) VALUES(${foreignSource},${foreign.workspaceId},${foreignSource},'youtube')`;
+      await withWorkspaceMutationInDb(
+        h.db,
+        owner.owner.actor,
+        owner.workspaceId,
+        "owner",
+        (tx) => erasePerformanceWorkspace(tx, owner.workspaceId),
+      );
+      for (const table of [
+        "performance_sources",
+        "performance_metrics_configurations",
+        "performance_metrics_configuration_receipts",
+        "performance_metric_revisions",
+        "performance_metric_heads",
+        "performance_coverage_segments",
+        "performance_sync_coverage_staging",
+        "performance_sync_runs",
+      ]) {
+        const [row] = await h.client.unsafe(
+          `SELECT count(*)::int AS n FROM "${table}" WHERE workspace_id=$1`,
+          [owner.workspaceId],
+        );
+        expect(row.n, table).toBe(0);
+      }
+      expect(
+        await h.client`SELECT id FROM performance_sources WHERE workspace_id=${foreign.workspaceId} AND id=${foreignSource}`,
+      ).toHaveLength(1);
+    });
+
+    it("bulk truncation cannot bypass immutable configuration or374day receipt retention", async () => {
+      await configured();
+      async function protectedByGuard(work: PromiseLike<unknown>) {
+        try {
+          await work;
+          return false;
+        } catch (error) {
+          return (error as { code?: string }).code === "23514";
+        }
+      }
+      const receiptProtected = await protectedByGuard(
+        h.client`TRUNCATE performance_metrics_configuration_receipts`,
+      );
+      const configurationProtected = await protectedByGuard(
+        h.client`TRUNCATE performance_metrics_configurations CASCADE`,
+      );
+      console.info(
+        "Immutable Metrics truncation proof",
+        JSON.stringify({ configurationProtected, receiptProtected }),
+      );
+      expect({ configurationProtected, receiptProtected }).toEqual({
+        configurationProtected: true,
+        receiptProtected: true,
+      });
+    });
+
+    it("a blocked upstream account consumes only remaining deadline after the genuine workspace kernel", async () => {
+      const x = await configured(),
+        run = await queued(x.sourceId),
+        calls = providerFetch();
+      let release!: () => void, locked!: () => void;
+      const held = new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+        ready = new Promise<void>((resolve) => {
+          locked = resolve;
+        });
+      const blocker = h.client.begin(async (tx) => {
+        await tx`SELECT id FROM publishing_accounts WHERE workspace_id=${owner.workspaceId} AND id=${x.accountId} FOR UPDATE`;
+        locked();
+        await held;
+      });
+      await ready;
+      let phase = 0,
+        finished = false;
+      const started = performance.now();
+      const authority: typeof performanceJobAuthority = {
+        ...performanceJobAuthority,
+        withWorkspace(capability, scope, execute, deadline) {
+          phase++;
+          const currentPhase = phase;
+          return performanceJobAuthority.withWorkspace(
+            capability,
+            scope,
+            async (tx, context) => {
+              if (currentPhase === 2)
+                await new Promise((resolve) => setTimeout(resolve, 150));
+              return execute(tx, context);
+            },
+            deadline,
+          );
+        },
+      };
+      const work = runPerformanceJobsWithCapability({
+        capability: serviceCapabilityForCli("performance.jobs.run"),
+        authority,
+        connections: defaultPerformanceConnections(),
+        jobIds: [run.id],
+        budgetMillis: 200,
+      }).then((value) => {
+        finished = true;
+        return value;
+      });
+      try {
+        await Promise.race([
+          work,
+          new Promise((resolve) => setTimeout(resolve, 300)),
+        ]);
+        console.info(
+          "Upstream deadline proof",
+          JSON.stringify({
+            finishedBeforeUnlock: finished,
+            elapsedBeforeUnlock: performance.now() - started,
+          }),
+        );
+        expect(finished).toBe(true);
+        expect(calls()).toBe(0);
+      } finally {
+        release();
+        await blocker;
+        await work;
+      }
+    });
+
+    it("normalizes UUID selectors and workspace aliases before binding or command replay", async () => {
+      const x = await account(),
+        key = randomUUID();
+      const first = await payload(
+        await createSource(
+          req(
+            "sources",
+            "POST",
+            {
+              provider: "youtube",
+              upstreamAccountId: x.accountId.toUpperCase(),
+            },
+            key,
+          ),
+          {
+            params: Promise.resolve({
+              workspaceId: owner.workspaceId.toUpperCase(),
+            }),
+          },
+        ),
+      );
+      const replay = await payload(
+        await createSource(
+          req(
+            "sources",
+            "POST",
+            { provider: "youtube", upstreamAccountId: x.accountId },
+            key,
+          ),
+          route(),
+        ),
+      );
+      expect(replay).toEqual(first);
+      const run = await queued(first.sourceId);
+      providerFetch();
+      const result = await drain(run.id);
+      expect(result.outcomes).toContainEqual(
+        expect.objectContaining({ runId: run.id, status: "succeeded" }),
+      );
+    });
+  },
+);

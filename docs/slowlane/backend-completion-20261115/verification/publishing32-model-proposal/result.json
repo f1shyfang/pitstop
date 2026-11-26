@@ -1,0 +1,97 @@
+{
+  "unit": "Complete native-derived Publishing32 typed model proposal",
+  "status": "DRAFT_READY_FOR_ROOT_ADOPTION_AND_REAL_CLI25_PROOF",
+  "at": "2026-11-16T03:22:59.518020+00:00",
+  "productionSourceOrJournalEdits": false,
+  "proposal": {
+    "path": "docs/slowlane/backend-completion-20261115/proposals/publishing32-schema-complete.ts.txt",
+    "sha256": "81d7ff27871a2eed3fd02d9f7703fc41811ffb01f5eb5b971f8716ba3d64cd41",
+    "rawGeneratedSha256": "47b7a23a8e08adbc2917f9595518dce67ee3838b6b95c3317873f7986fe71028",
+    "completeModule": true,
+    "newExport": "publishingTikTokCreatorReviews",
+    "mainBeforeSha256": "db5849d18fa58c74ef03eeb4c4c7572dab5b3359402b1c6e7eb75b6320fe43c3",
+    "candidateSqlSha256": "7db8a8c07a9b632f6263e03addfe12eeccdc40e372f1bff15ed5fdf088d0e6a6"
+  },
+  "ledger": {
+    "path": "docs/slowlane/backend-completion-20261115/proposals/publishing32-schema-ledger.json",
+    "sha256": "0d0e461738fcbe795fa74f7a9bc3df22176d5e1768aa7f664cdec4f03b9c124e",
+    "rawNativeLedgerSha256": "b64f0d23476bf99b86a0fee4433aafc35959388246cf2e445af76a5a5e7dba58",
+    "normalization": "Repository JSON whitespace formatting only; parsed values equal exact raw native ledger. Native constraint/index expressions/definitions remain unchanged."
+  },
+  "nativeCapture": {
+    "passed": 1,
+    "durationSeconds": 2.44,
+    "registeredPrefix": 24,
+    "candidateOnly": 32,
+    "database": "test_backend_recovered22_20261116",
+    "port": 55493,
+    "oid": 16389,
+    "namespace": "research_foundation_cb007e1bd5ec4d3eb03541ae8083791a",
+    "cleanup": "verified absent",
+    "productTablesBefore": 219,
+    "productTablesAfter": 220,
+    "allNamespaceTablesBefore": 220,
+    "allNamespaceTablesAfter": 221,
+    "extraTable": "Fixture __drizzle_migrations ledger is included in raw catalog counts, excluded from product counts.",
+    "rawLogSha256": "c806aeb34a1fa6b6accc122545cf587cba932c565ffc8b522cabd5db3b720f16",
+    "beforeCatalog": {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/publishing32-model-proposal/native-catalog-before.json",
+      "sha256": "1827fba420ac1b0a9353ec4b0483ce6e5e178d4a8d374dc6c6b5c8b154e70aa9"
+    },
+    "afterCatalog": {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/publishing32-model-proposal/native-catalog-after.json",
+      "sha256": "060abcf3c144b45e0a0adc22745d4c744a64e3d9a39bc2a2dbc5ea456964abea"
+    },
+    "mutex": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "qualification": "Actual registered24 migrator fresh/rerun in owned namespace, then exact unregistered7db8 candidate SQL applied transactionally with only namespace retargeting. Public untouched. Initial shell PATH quoting setup failed before Node/DB; raw error retained separately."
+  },
+  "representableCoverage": {
+    "targetTables": 4,
+    "newTables": 1,
+    "newTableColumns": 17,
+    "addedExistingColumns": 8,
+    "allNewColumnContracts": 25,
+    "constraints": 47,
+    "constraintsByKind": {
+      "f": 23,
+      "c": 11,
+      "p": 4,
+      "u": 9
+    },
+    "standaloneIndexes": 2,
+    "nativeChecks": 11,
+    "changedOrNewConstraints": 12,
+    "changedOrNewIndexes": 2,
+    "discovery": "Full before/after native column/constraint/index metadata across entire owned namespace identifies exactly four target tables; no extra declarative changes ignored."
+  },
+  "verification": {
+    "structural": "24 unrelated table declarations and58 existing target column properties byte-identical after formatting; all25 new native type/null/default contracts verified.",
+    "realDrizzle": "Instantiated formatted full-module objects; all25 new columns,47constraints including11exactCHECKs and2indexes match native ledger names/columns/actions/defaults/expressions/predicates.",
+    "typeOverlay": {
+      "scope": "Full web TypeScript program with only Publishing schema replaced in memory; actual main file untouched.",
+      "diagnostics": 0
+    },
+    "mainAndCandidateBeforeAfter": "Native test explicitly checks exact main db5849 and candidate7db8 before and after; structural proof rechecks same main at seal.",
+    "sourceInputs": "source-inputs-at-seal.json pins actual reproduction sources at seal; not falsely labeled all-before/after or whole-repository frozen."
+  },
+  "unsupported": {
+    "newRoutines": 15,
+    "replacedRoutines": 8,
+    "newTriggers": 1,
+    "targetDeferredConstraints": 0,
+    "ledgerContains": "Exact changed routine signatures/volatility/strictness/native definitions+body hashes and trigger definition.",
+    "boundary": "Typed metadata is not a behavior proof for trigger/functions, original evidence/cancel/cardinality/release semantics. Existing independent SOURCE32 result and native17 compatibility remain separate."
+  },
+  "adoption": {
+    "owner": "root only",
+    "beforeHashRequired": "db5849d18fa58c74ef03eeb4c4c7572dab5b3359402b1c6e7eb75b6320fe43c3",
+    "candidateHashRequired": "7db8a8c07a9b632f6263e03addfe12eeccdc40e372f1bff15ed5fdf088d0e6a6",
+    "operation": "After review copy full proposal over only Publishing schema, then genuine normal CLI25 snapshot/journal registration and fresh/upgrade/current/fullhistory/no-op proofs. This proposal does not register25 or rewrite any prior SQL/snapshot."
+  },
+  "notClaimed": [
+    "Native materialization of generated model DDL or full current catalog semantic parity after adoption.",
+    "Actual CLI25 generation, canonical32 registration, migration history or populated upgrade.",
+    "Behavior acceptance of23new/replacedroutines and1newtrigger from typed metadata alone.",
+    "Live providers, domain/audit approval, browser/UI acceptance or whole MVP completion."
+  ]
+}

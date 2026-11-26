@@ -1,0 +1,18 @@
+{
+  "scope": "AUTHOR actual mounted V3 review / genuine Actor, parent producers and actual native COMMIT-ACK process-env change; no DB timestamp or authority mutation",
+  "mode": "unchanged",
+  "namespace": "research_foundation_42dfdb8a669242688e2ebf213464512e",
+  "status": 200,
+  "errorCode": null,
+  "changedAfterRealCommit": false,
+  "commitsWhilePrepared": 7,
+  "graphReads": 6,
+  "absentAtFetch": false,
+  "counts": {
+    "attempts": 1,
+    "receipts": 1,
+    "placements": 1,
+    "used": "0",
+    "held": "0"
+  }
+}
