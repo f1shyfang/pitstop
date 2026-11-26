@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { POST as recoverPlanning } from "@/app/api/billing/workspaces/[workspaceId]/pilot/planning-recovery/route";
+import { GET as readPilot } from "@/app/api/billing/workspaces/[workspaceId]/pilot/route";
 import { POST } from "@/app/api/planning/[...segments]/route";
 import { requireActor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
@@ -89,6 +91,25 @@ describe.skipIf(!databaseUrl)(
           },
         ),
       );
+      return { status: response.status, body: await response.json() };
+    }
+
+    async function recover(operationId = randomUUID()) {
+      const request = new Request(
+        `${origin}/api/billing/workspaces/${workspaceId}/pilot/planning-recovery`,
+        {
+          method: "POST",
+          headers: {
+            origin,
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ operationId }),
+        },
+      );
+      const response = await recoverPlanning(request, {
+        params: Promise.resolve({ workspaceId }),
+      });
       return { status: response.status, body: await response.json() };
     }
 
@@ -402,6 +423,138 @@ describe.skipIf(!databaseUrl)(
       ).toBe(200);
       expect(await planningUsage()).toEqual({ used: null, held: null });
       expect(await auditRows()).toHaveLength(2);
+    });
+
+    it("recovers an existing owner grant once and preserves occupied slots above the limit", async () => {
+      if (!fixture) throw new Error("Missing Planning fixture");
+      const initial = await fixture.client`
+        INSERT INTO planning_campaigns(workspace_id,created_by,state,archived_at)
+        SELECT ${workspaceId}::uuid,${actorId}::uuid,
+          CASE WHEN n<=11 THEN 'draft' ELSE 'archived' END,
+          CASE WHEN n<=11 THEN NULL ELSE clock_timestamp() END
+        FROM generate_series(1,12) AS numbers(n) RETURNING id,state
+      `;
+      const original = await enrollWithPlanningOpening(false);
+      expect(original.totals.state).toBe("unavailable");
+      const ledger = async () => {
+        if (!fixture) throw new Error("Missing Planning fixture");
+        return fixture.client`
+          SELECT
+            (SELECT to_jsonb(g) FROM billing_pilot_grants g WHERE workspace_id=${workspaceId}) AS grant,
+            (SELECT jsonb_agg(to_jsonb(u) ORDER BY meter) FROM billing_pilot_usage u
+              WHERE workspace_id=${workspaceId} AND meter<>'planning.campaigns') AS other_usage,
+            (SELECT to_jsonb(h) FROM billing_pilot_opening_headers h WHERE id=${original.openingHeaderId}) AS original_header
+        `;
+      };
+      const unchanged = await ledger();
+      const owner = bound.clerkUserId;
+      bound.clerkUserId = `planning-member-${randomUUID()}`;
+      const member = randomUUID();
+      await fixture.client.begin(async (tx) => {
+        await tx`INSERT INTO users(id,clerk_user_id) VALUES(${member},${bound.clerkUserId})`;
+        await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${member})`;
+      });
+      expect((await recover()).status).toBe(403);
+      expect(await planningUsage()).toEqual({ used: null, held: null });
+      bound.clerkUserId = owner;
+
+      const key = randomUUID();
+      const results = await Promise.all([recover(key), recover(key)]);
+      expect(results.map(({ status }) => status)).toEqual([200, 200]);
+      expect(results.map(({ body }) => body.data.replayed).sort()).toEqual([
+        false,
+        true,
+      ]);
+      const receipt = results[0].body.data;
+      expect(receipt).toMatchObject({
+        occupied: "11",
+        archived: 1,
+        snapshotSequence: "2",
+      });
+      expect(results[1].body.data.openingHeaderId).toBe(
+        receipt.openingHeaderId,
+      );
+      expect((await recover()).status).toBe(409);
+      expect(await ledger()).toEqual(unchanged);
+      expect(await planningUsage()).toEqual({ used: "11", held: "0" });
+      const summary = await readPilot(
+        new Request(`${origin}/api/billing/workspaces/${workspaceId}/pilot`),
+        { params: Promise.resolve({ workspaceId }) },
+      );
+      expect(summary.status).toBe(200);
+      expect(
+        (await summary.json()).data.meters["planning.campaigns"],
+      ).toMatchObject({
+        totals: { state: "verified", used: "11", held: "0" },
+        openingHeaderId: receipt.openingHeaderId,
+        overLimit: true,
+        remaining: "0",
+        mutationBindingReady: true,
+      });
+      expect((await post("campaigns", {})).status).toBe(429);
+      const [first, second] = initial.filter(({ state }) => state === "draft");
+      for (const campaign of [first, second]) {
+        expect(
+          (
+            await post(`campaigns/${campaign.id}/archive`, {
+              expectedVersion: 1,
+            })
+          ).status,
+        ).toBe(200);
+      }
+      expect(await planningUsage()).toEqual({ used: "9", held: "0" });
+      expect((await post("campaigns", {})).status).toBe(200);
+      expect(await planningUsage()).toEqual({ used: "10", held: "0" });
+      expect(await ledger()).toEqual(unchanged);
+      expect((await recover(key)).body.data).toEqual({
+        ...receipt,
+        replayed: true,
+      });
+    });
+
+    it("recovers an empty grant and reopens draft admission", async () => {
+      await enrollWithPlanningOpening(false);
+      expect(await recover()).toMatchObject({
+        status: 200,
+        body: { data: { occupied: "0", archived: 0, replayed: false } },
+      });
+      expect(await planningUsage()).toEqual({ used: "0", held: "0" });
+      expect((await post("campaigns", {})).status).toBe(200);
+      expect(await planningUsage()).toEqual({ used: "1", held: "0" });
+    });
+
+    it("serializes recovery and legacy archive on the same workspace", async () => {
+      const draft = await post("campaigns", {});
+      expect(draft.status).toBe(200);
+      await enrollWithPlanningOpening(false);
+      const [recovered, archived] = await Promise.all([
+        recover(),
+        post(`campaigns/${draft.body.data.id}/archive`, { expectedVersion: 1 }),
+      ]);
+      expect([recovered.status, archived.status]).toEqual([200, 200]);
+      expect(await planningUsage()).toEqual({ used: "0", held: "0" });
+    });
+
+    it("keeps an ambiguous legacy recovery attempt out of the ledger", async () => {
+      if (!fixture) throw new Error("Missing Planning fixture");
+      await fixture.client`
+        INSERT INTO planning_campaigns(workspace_id,created_by,state)
+        VALUES(${workspaceId},${actorId},'archived')
+      `;
+      await enrollWithPlanningOpening(false);
+      expect(await recover()).toMatchObject({
+        status: 503,
+        body: { error: { code: "PROVIDER_UNAVAILABLE" } },
+      });
+      expect(await planningUsage()).toEqual({ used: null, held: null });
+      const [counts] = await fixture.client`
+        SELECT
+          (SELECT count(*)::integer FROM billing_pilot_opening_headers WHERE workspace_id=${workspaceId}) AS headers,
+          (SELECT count(*)::integer FROM billing_pilot_resource_allocations WHERE workspace_id=${workspaceId} AND meter='planning.campaigns') AS allocations,
+          (SELECT count(*)::integer FROM identity_audit_events
+            WHERE workspace_id=${workspaceId} AND action='billing.pilot.opening_recorded') AS audits
+      `;
+      expect(counts).toEqual({ headers: 1, allocations: 0, audits: 1 });
     });
 
     it("preserves an over-limit opening inventory across pages without counting archived or other workspace campaigns", async () => {

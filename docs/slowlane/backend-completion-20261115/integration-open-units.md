@@ -63,13 +63,20 @@ new drafts and still allows the exact original archive.
 Default enrollment now scans the workspace's actual Planning campaigns. A
 205-row test crossed two pages, counted 11 occupied slots and excluded 194
 archived campaigns. An inconsistent archive made the baseline unavailable.
-Existing grants that recorded no Planning baseline still require recovery.
-Those grants deny new drafts while allowing an uncounted legacy campaign to be
-archived without crediting a slot. Guido execution remains a separate binding.
+Existing grants that recorded no Planning baseline can recover through
+`POST /api/billing/workspaces/:workspaceId/pilot/planning-recovery`. The current
+workspace owner sends a stable `operationId` UUID. Recovery records the current
+inventory on the same grant and keeps every other meter's snapshot. Retrying the
+same operation returns the original receipt. New drafts remain unavailable
+until recovery succeeds. An uncounted legacy campaign can still be archived
+before recovery without crediting a slot. An inconsistent archive blocks
+recovery. Guido execution remains a separate binding.
 
 The mounted PostgreSQL tests exercised the last-slot race, both original and
 opening-inventory archives, member and Performance admission, audit rollback,
-and replay. Native schema parity passed for all 29 registered prefixes.
+and replay. Recovery tests covered over-limit inventory, an empty workspace,
+concurrent archive and an ambiguous legacy record. Native schema parity passed
+for all 30 registered prefixes.
 
 ### Creative integration verification on 26 November
 

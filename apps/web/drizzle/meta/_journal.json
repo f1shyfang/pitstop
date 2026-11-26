@@ -204,6 +204,13 @@
       "when": 1795656055626,
       "tag": "0036_pilot_planning_campaign_capacity",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1795657173328,
+      "tag": "0037_pilot_planning_campaign_recovery",
+      "breakpoints": true
     }
   ]
 }
