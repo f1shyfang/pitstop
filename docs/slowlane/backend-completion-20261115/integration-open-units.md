@@ -87,12 +87,24 @@ prepare, the original hold stays in place until the gateway confirms permanent
 non-execution or a completion. A completion still consumes one unit and the
 worker withholds its answer if cancellation preceded delivery. The
 worker's automatic gateway recovery still requires the initiating member.
-A removed initiator's prepared request needs the current-owner recovery path.
 
 Four additional native cases covered queued cancellation, an active
 pre-prepare claim, and lost acknowledgements for prepare and completion.
 They used the mounted cancellation endpoint, the internal runner and the same
 controlled gateway fixture.
+
+After the initiator loses workspace access, the current workspace owner can
+call `POST /api/planning/requests/:requestId/pilot-recovery?workspaceId=:workspaceId`.
+The same-origin JSON request carries `expectedAttempt` from the request status
+and `mode` of `status` or `seal`. Live leases and stale attempt numbers are
+fenced. An unresolved read keeps the hold. A permanent non-execution receipt
+releases it, and a completion consumes one unit. The response contains the
+recovery status alone. The command uses the configured Planning runner scope
+and requires the original gateway configuration for any gateway call.
+Two native cases used the mounted route with controlled Clerk and gateway
+transports, the saved admission fixture, and real ownership transfer and
+membership removal. They verified original-only release and capture, including
+a completed receipt replay after gateway configuration was removed.
 
 Public admission, mounted context and per-result authorization, and live
 gateway configuration remain open.

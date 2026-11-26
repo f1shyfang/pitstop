@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
+import { conflict, IdentityError, notFound } from "@/lib/api/errors";
 import { appendAuditReturningId, registerAuditActions } from "@/lib/audit";
 import { requireActor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
@@ -69,6 +70,15 @@ registerAuditActions("planning", {
 const uuid = z.uuid(),
   sha = z.string().regex(/^[0-9a-f]{64}$/u),
   locator = z.strictObject({ workspaceId: uuid, operationId: uuid });
+const recoveryMode = z.enum(["status", "seal"]);
+export const pilotRelayOwnerRecoveryRequestSchema = z.strictObject({
+  expectedAttempt: z.number().int().min(1).max(3),
+  mode: recoveryMode,
+});
+const ownerRecoveryInput = pilotRelayOwnerRecoveryRequestSchema.extend({
+  workspaceId: uuid,
+  requestId: uuid,
+});
 const originalRow = z.object({
   id: uuid,
   workspace_id: uuid,
@@ -460,6 +470,18 @@ export function createPilotPlanningRelayExecutor(
 
     return Object.freeze(observation);
   }
+  async function requireRemovedInitiator(
+    tx: AppTx,
+    original: Pick<Original, "workspace_id" | "actor_user_id">,
+  ) {
+    const [member] = rows(
+      await tx.execute(sql`SELECT 1 FROM identity_memberships
+        WHERE workspace_id=${original.workspace_id}::uuid AND user_id=${original.actor_user_id}::uuid`),
+    );
+    if (member)
+      throw conflict("The initiating member still has workspace access.");
+  }
+
   async function claimOriginalRead(
     input: z.infer<typeof locator>,
     budget: PilotRelayBudget,
@@ -477,14 +499,15 @@ export function createPilotPlanningRelayExecutor(
       const ownerObserver = asCurrentOwner
         ? await requireActor({ tx })
         : undefined;
-      if (ownerObserver)
+      if (ownerObserver) {
         await requireWorkspaceInTransaction(
           tx,
           ownerObserver,
           original.workspace_id,
           "owner",
         );
-      else
+        await requireRemovedInitiator(tx, original);
+      } else
         await requireServiceWorkspaceInTransaction(
           tx,
           capability,
@@ -493,17 +516,6 @@ export function createPilotPlanningRelayExecutor(
             initiatorUserId: original.actor_user_id,
           },
           "member",
-        );
-      const settings = readPilotRelayConfiguration(),
-        session = pilotRelaySessionSecret();
-      if (
-        !settings ||
-        !session ||
-        settings.fingerprint !== original.gateway_configuration_hash ||
-        session.keyRef !== original.session_key_ref
-      )
-        throw new Error(
-          "planning_pilot_original_read_configuration_unavailable",
         );
       await tx.execute(
         sql`SELECT id FROM planning_requests WHERE workspace_id=${original.workspace_id}::uuid AND id=${original.request_id}::uuid FOR UPDATE`,
@@ -515,6 +527,18 @@ export function createPilotPlanningRelayExecutor(
           AND effect_hash=planning_pilot_relay_effect_hash(planning_pilot_relay_effects)`),
       );
       if (!rawParent) return null;
+      const settings = readPilotRelayConfiguration(),
+        session = pilotRelaySessionSecret();
+      if (
+        !settings ||
+        !session ||
+        settings.fingerprint !== original.gateway_configuration_hash ||
+        session.keyRef !== original.session_key_ref
+      )
+        throw new IdentityError(
+          "PROVIDER_UNAVAILABLE",
+          "The original Guido gateway configuration is unavailable.",
+        );
       const parent = z
         .object({
           id: uuid,
@@ -600,6 +624,7 @@ export function createPilotPlanningRelayExecutor(
           o.workspace_id,
           "owner",
         );
+        await requireRemovedInitiator(tx, o);
       } else
         await requireServiceWorkspaceInTransaction(
           tx,
@@ -790,9 +815,7 @@ export function createPilotPlanningRelayExecutor(
     asCurrentOwner = false,
   ) {
     assertServiceCapability(capability, "planning.jobs.run");
-    const input = locator
-        .extend({ mode: z.enum(["status", "seal"]) })
-        .parse(raw),
+    const input = locator.extend({ mode: recoveryMode }).parse(raw),
       duration = z.number().int().min(1).max(60000).parse(budgetMs),
       budget = createPilotRelayBudget(Date.now() + duration);
     let reader: Awaited<ReturnType<typeof claimOriginalRead>> = null,
@@ -1049,16 +1072,68 @@ export function createPilotPlanningRelayExecutor(
       }>,
       budgetMs = 10000,
     ) => reconcileOriginal(raw, budgetMs),
-    /** Current-owner observation is not original-initiator impersonation and
-     * never delivers or attaches an answer. Source-read authorization is separate. */
-    reconcileOriginalAsCurrentOwner: (
-      raw: Readonly<{
-        workspaceId: string;
-        operationId: string;
-        mode: "status" | "seal";
-      }>,
-      budgetMs = 10000,
-    ) => reconcileOriginal(raw, budgetMs, true),
+    /** Recovery is scoped to the current request attempt and accounts for
+     * the original without attaching its answer. */
+    async reconcileOriginalAsCurrentOwner(
+      raw: z.input<typeof ownerRecoveryInput>,
+    ) {
+      const input = ownerRecoveryInput.parse(raw);
+      const budget = createPilotRelayBudget(Date.now() + 2_000);
+      try {
+        const target = await withPilotRelayTransaction(
+          db,
+          budget,
+          async (tx) => {
+            const actor = await requireActor({ tx });
+            await requireWorkspaceInTransaction(
+              tx,
+              actor,
+              input.workspaceId,
+              "owner",
+            );
+            const [row] = rows(
+              await tx.execute(sql`SELECT o.id AS operation_id,o.actor_user_id,q.attempt,
+              COALESCE(q.state='running' AND q.lease_expires_at>clock_timestamp(),false) AS live
+              FROM planning_requests q JOIN planning_pilot_relay_operations o
+              ON o.workspace_id=q.workspace_id AND o.request_id=q.id AND o.id=q.pilot_operation_id
+              WHERE q.workspace_id=${input.workspaceId}::uuid AND q.id=${input.requestId}::uuid
+                AND q.pilot_protocol='pilot_planning_relay_v1' FOR UPDATE OF q`),
+            );
+            if (!row) throw notFound();
+            const current = z
+              .object({
+                operation_id: uuid,
+                actor_user_id: uuid,
+                attempt: z.number().int(),
+                live: z.boolean(),
+              })
+              .parse(row);
+            if (current.attempt !== input.expectedAttempt)
+              throw conflict(
+                "The original Guido attempt changed. Refresh and try again.",
+              );
+            if (current.live) return null;
+            await requireRemovedInitiator(tx, {
+              workspace_id: input.workspaceId,
+              actor_user_id: current.actor_user_id,
+            });
+            return current.operation_id;
+          },
+        );
+        if (!target) return { kind: "busy" as const };
+        return await reconcileOriginal(
+          {
+            workspaceId: input.workspaceId,
+            operationId: target,
+            mode: input.mode,
+          },
+          10_000,
+          true,
+        );
+      } finally {
+        budget.dispose();
+      }
+    },
 
     async run(
       raw: Readonly<{ workspaceId: string; operationId: string }>,
