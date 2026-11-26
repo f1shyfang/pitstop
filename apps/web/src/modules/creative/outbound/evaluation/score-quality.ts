@@ -367,6 +367,16 @@ function requireFrozenContext(
     );
 }
 
+function companyNameWords(value: string): string {
+  return (
+    value
+      .normalize("NFKC")
+      .toLowerCase()
+      .match(/[\p{L}\p{M}\p{N}]+/gu)
+      ?.join(" ") ?? ""
+  );
+}
+
 export function validateEvaluationInput(
   input: unknown,
   full: boolean,
@@ -569,6 +579,19 @@ export function validateEvaluationInput(
       const candidateId = String(row.candidate_id ?? row.candidateId ?? "");
       if (!candidateId || candidateIds.has(candidateId))
         throw new Error("Candidate identity is missing or duplicated.");
+      const candidateText = String(row.text ?? "");
+      const company = companyNameWords(
+        frozenGenerationContext(fixture).recipient.company,
+      );
+      if (
+        result.mode === "connection_request" &&
+        company &&
+        !` ${companyNameWords(candidateText)} `.includes(` ${company} `)
+      ) {
+        throw new Error(
+          `Connection note for ${fixture.id} trial ${result.trial} (${candidateId}) omits the supplied company.`,
+        );
+      }
       candidateIds.add(candidateId);
       candidates.push({
         candidateId,
@@ -579,7 +602,7 @@ export function validateEvaluationInput(
         trial: Number(result.trial),
         mode: String(result.mode),
         slot: String(row.slot),
-        candidateText: String(row.text ?? ""),
+        candidateText,
         context: {
           ...preparedContext,
         },

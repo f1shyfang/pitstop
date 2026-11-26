@@ -156,7 +156,7 @@ function fullInput() {
             ).map((slot, index) => ({
               candidateId: `${key}-${index}`,
               slot,
-              text: "Synthetic candidate",
+              text: `Synthetic candidate for ${fixture.recipient.company}.`,
             })),
           },
         };
@@ -437,6 +437,21 @@ describe("outbound independent quality scoring", () => {
   it("accepts the complete frozen inventory with cache replays bound to their original jobs", () => {
     expect(validateEvaluationInput(fullInput(), true).candidates).toHaveLength(
       540,
+    );
+  });
+
+  it("rejects a connection note that omits the frozen recipient company", () => {
+    const input = fullInput();
+    const note = first(
+      input.generationResults.filter(
+        (row) => row.mode === "connection_request",
+      ),
+    );
+    const draft = first(note.persisted.candidates);
+    draft.text = `Would a short overview be useful, ${note.contextForScoring.recipient.name}?`;
+
+    expect(() => validateEvaluationInput(input, true)).toThrow(
+      /Connection note .* omits the supplied company/,
     );
   });
 
