@@ -47,7 +47,7 @@ The presentation unit has22targeted component/shell passes, independent scoped s
 
 The usage summary recognizes the adopted Creative action bindings. Individual
 Creative formats still require their configured provider and storage runtime.
-New Guido requests remain unavailable in the public API. The summary
+New Guido requests remain unavailable in PR #119. The summary
 regression verifies the 100-request lifetime allowance and confirms that
 reading the summary leaves the ledger unchanged. Planning and Advertising
 have separate ten-campaign bindings for verified inventory and local
@@ -146,8 +146,21 @@ covered inherited access, revocation before delivery, hash-only sealing and
 an unresolved preparation. The native schema checks passed across all 34
 registered migrations.
 
-Public admission, Brand context, live gateway acceptance and the future
-proposal, attachment and export paths remain open.
+The Guido follow-up mounts general chat through the existing send and retry
+handlers. `PLANNING_RELAY_PILOT_ADMISSION_ENABLED=true` opts in to new work.
+Admission also requires a configured prepared gateway, the Planning runner
+scope, and an active Pilot grant. New admission holds one unit in the same
+transaction as the request, original prompt and audit. Retry reuses the
+original request, is limited to its initiating member, and requires permanent
+non-execution evidence for a previously funded attempt. Send and retry keep
+permanent acknowledgements. Missing configuration, unavailable inherited
+sources and exhausted capacity can produce a saved unavailable send with no
+hold. The test of the last unit used two mounted sends and recorded exactly
+100 holds. It also checked recovery of a previously unfunded request and
+release through mounted cancellation with no gateway calls.
+
+Explicit Dataset selection, Brand context, live gateway acceptance and the
+future proposal, attachment and export paths remain open.
 
 ### Planning campaign capacity
 

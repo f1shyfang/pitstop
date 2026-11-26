@@ -1,6 +1,8 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { IdentityError } from "@/lib/api/errors";
+import { requireConfiguredServiceCapability } from "@/lib/jobs/service";
 
 const schema = z.strictObject({
   endpoint: z.string().min(1).max(2048),
@@ -80,4 +82,21 @@ export function pilotRelaySessionSecret(): Readonly<{
       .update(secret, "utf8")
       .digest("hex"),
   });
+}
+
+export function pilotRelayAdmissionEnabled() {
+  return process.env.PLANNING_RELAY_PILOT_ADMISSION_ENABLED === "true";
+}
+
+export function readPilotRelayAdmissionConfiguration() {
+  if (!pilotRelayAdmissionEnabled()) return null;
+  try {
+    requireConfiguredServiceCapability("planning.jobs.run");
+  } catch (error) {
+    if (error instanceof IdentityError) return null;
+    throw error;
+  }
+  const settings = readPilotRelayConfiguration();
+  const session = pilotRelaySessionSecret();
+  return settings && session ? { settings, session } : null;
 }

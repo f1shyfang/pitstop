@@ -19,6 +19,8 @@ import type {
   PlanningCampaignCapacityCommand,
 } from "./audit-actions";
 
+import type { PilotRelayAdmission } from "./pilot-relay-admission";
+
 /** Thin adapter target for the shared Identity AppTx. The caller owns BEGIN/COMMIT. */
 export interface PlanningSqlConnection {
   /** Present only for connections composed directly from Identity's AppTx. */
@@ -1736,6 +1738,9 @@ export class PlanningPostgresRepository {
     intent: "general" | "campaign" | "image" | "video" | "script";
     idempotencyKey: string;
     executionAvailable?: boolean;
+    preparePilotExecution?: (
+      beforeSequence: string,
+    ) => Promise<PilotRelayAdmission>;
     brandReference?: CurrentBrandKitReference;
     captureBrandSnapshot?: () => Promise<BrandConsumerSnapshotV2>;
   }): Promise<{
@@ -1749,26 +1754,77 @@ export class PlanningPostgresRepository {
       intent: input.intent,
       brandReference: input.brandReference ?? null,
     });
-    const claimed = await this.claimIdempotency(
-      input.workspaceId,
-      input.actorId,
-      operation,
-      input.idempotencyKey,
-      digest,
-    );
-    if (!claimed) {
-      const prior = await this.findIdempotency(
+    if (input.preparePilotExecution) {
+      const [original] = (
+        await this.connection.query<{
+          thread_id: string;
+          pilot_request_digest: string;
+        }>(
+          `SELECT thread_id,pilot_request_digest FROM planning_requests
+         WHERE workspace_id=$1 AND actor_id=$2 AND pilot_protocol='pilot_planning_relay_v1' AND pilot_request_key=$3::uuid`,
+          [input.workspaceId, input.actorId, input.idempotencyKey],
+        )
+      ).rows;
+      if (
+        original &&
+        (original.thread_id !== input.threadId ||
+          original.pilot_request_digest !== digest)
+      )
+        throw new PlanningError(
+          "IDEMPOTENCY_CONFLICT",
+          "This send key was already used.",
+          409,
+        );
+    }
+    const known = input.preparePilotExecution
+      ? await this.findIdempotency(
+          input.workspaceId,
+          input.actorId,
+          operation,
+          input.idempotencyKey,
+          true,
+        )
+      : null;
+    const claimed =
+      !known &&
+      (await this.claimIdempotency(
         input.workspaceId,
         input.actorId,
         operation,
         input.idempotencyKey,
-      );
+        digest,
+      ));
+    if (!claimed) {
+      const prior =
+        known ??
+        (await this.findIdempotency(
+          input.workspaceId,
+          input.actorId,
+          operation,
+          input.idempotencyKey,
+        ));
       if (prior?.input_hash !== digest || !prior.result_id)
         throw new PlanningError(
           "IDEMPOTENCY_CONFLICT",
           "This send key was already used.",
           409,
         );
+      if (
+        prior.permanent &&
+        prior.result &&
+        typeof prior.result === "object" &&
+        "message" in prior.result &&
+        "request" in prior.result &&
+        typeof prior.result.message === "object" &&
+        prior.result.message &&
+        typeof prior.result.request === "object" &&
+        prior.result.request
+      )
+        return {
+          message: { ...prior.result.message },
+          request: { ...prior.result.request },
+          changed: false,
+        };
       const rows = await this.connection.query<Record<string, unknown>>(
         `SELECT m.id,m.workspace_id,m.thread_id,m.sequence,m.role,m.text,m.intent,m.request_id,m.created_at,r.state,r.error_code
          FROM planning_messages m JOIN planning_requests r ON r.workspace_id=m.workspace_id AND r.id=m.request_id
@@ -1812,15 +1868,25 @@ export class PlanningPostgresRepository {
     const unsupportedCreativeIntent = ["image", "video", "script"].includes(
       input.intent,
     );
-    const requestState =
-      unsupportedCreativeIntent || !input.executionAvailable
-        ? "unavailable"
-        : "pending";
+    const pilot =
+      !unsupportedCreativeIntent && !brandSnapshot
+        ? await input.preparePilotExecution?.(String(current.next_sequence))
+        : undefined;
+    const ready = pilot?.kind === "ready" ? pilot : undefined;
+    const requestState = (
+      pilot
+        ? ready !== undefined
+        : !unsupportedCreativeIntent && input.executionAvailable
+    )
+      ? "pending"
+      : "unavailable";
     const requestError = unsupportedCreativeIntent
       ? "CREATIVE_HANDOFF_UNAVAILABLE"
-      : input.executionAvailable
-        ? null
-        : "RUNNER_UNAVAILABLE";
+      : pilot?.kind === "unavailable"
+        ? pilot.code
+        : requestState === "pending"
+          ? null
+          : "RUNNER_UNAVAILABLE";
     const request = await this.connection.query<{
       id: string;
       state: string;
@@ -1829,7 +1895,11 @@ export class PlanningPostgresRepository {
       brand_snapshot_hash: string | null;
       brand_knowledge_revision: number | null;
     }>(
-      `INSERT INTO planning_requests(workspace_id,created_by,actor_id,kind,thread_id,state,input,input_hash,error_code,brand_snapshot,brand_snapshot_hash,brand_knowledge_revision)
+      pilot
+        ? `INSERT INTO planning_requests(workspace_id,created_by,actor_id,kind,thread_id,state,input,input_hash,error_code,pilot_protocol,pilot_operation_id,pilot_request_key,pilot_request_digest)
+           VALUES($1,$2,$2,'chat',$3,$4,$5::text::jsonb,$6,$7,'pilot_planning_relay_v1',$8::uuid,$9::uuid,$6)
+           RETURNING id,state,error_code,brand_snapshot,brand_snapshot_hash,brand_knowledge_revision`
+        : `INSERT INTO planning_requests(workspace_id,created_by,actor_id,kind,thread_id,state,input,input_hash,error_code,brand_snapshot,brand_snapshot_hash,brand_knowledge_revision)
        VALUES($1,$2,$2,'chat',$3,$4,$5::text::jsonb,$6,$7,$8::text::jsonb,$9,$10) RETURNING id,state,error_code,brand_snapshot,brand_snapshot_hash,brand_knowledge_revision`,
       [
         input.workspaceId,
@@ -1839,9 +1909,13 @@ export class PlanningPostgresRepository {
         JSON.stringify({ intent: input.intent }),
         digest,
         requestError,
-        brandSnapshot ? JSON.stringify(brandSnapshot) : null,
-        brandSnapshot?.contentHash ?? null,
-        brandSnapshot?.knowledgeRevision ?? null,
+        ...(pilot
+          ? [ready?.operationId ?? null, input.idempotencyKey]
+          : [
+              brandSnapshot ? JSON.stringify(brandSnapshot) : null,
+              brandSnapshot?.contentHash ?? null,
+              brandSnapshot?.knowledgeRevision ?? null,
+            ]),
       ],
     );
     const requestRow = request.rows[0];
@@ -1876,7 +1950,9 @@ export class PlanningPostgresRepository {
       input.idempotencyKey,
       digest,
       { message: messageRow, request: requestRow },
+      pilot !== undefined,
     );
+    await ready?.persist(requestRow.id);
     return { message: messageRow, request: requestRow, changed: true };
   }
 
@@ -2196,6 +2272,12 @@ export class PlanningPostgresRepository {
     idempotencyKey: string;
     authorization: "allowed" | "denied" | "unavailable";
     executionAvailable: boolean;
+    preparePilotExecution?: (original: {
+      threadId: string;
+      beforeSequence: string;
+      text: string;
+      previousOperationId: string | null;
+    }) => Promise<PilotRelayAdmission>;
   }): Promise<{ request: Record<string, unknown>; changed: boolean }> {
     const operation = `request.${input.requestId}.retry`;
     const digest = hash({ requestId: input.requestId });
@@ -2235,13 +2317,25 @@ export class PlanningPostgresRepository {
       state: string;
       attempt: number;
       error_code: string | null;
+      pilot_protocol?: string | null;
+      pilot_operation_id?: string | null;
+      actor_id?: string;
     }>(
-      "SELECT state,attempt,error_code FROM planning_requests WHERE workspace_id=$1 AND id=$2 FOR UPDATE",
+      input.preparePilotExecution
+        ? "SELECT state,attempt,error_code,pilot_protocol,pilot_operation_id,actor_id FROM planning_requests WHERE workspace_id=$1 AND id=$2 FOR UPDATE"
+        : "SELECT state,attempt,error_code FROM planning_requests WHERE workspace_id=$1 AND id=$2 FOR UPDATE",
       [input.workspaceId, input.requestId],
     );
     const current = locked.rows[0];
     if (!current)
       throw new PlanningError("NOT_FOUND", "Request not found.", 404);
+    const isPilot = current.pilot_protocol === "pilot_planning_relay_v1";
+    if (isPilot && current.actor_id !== input.actorId)
+      throw new PlanningError(
+        "FORBIDDEN",
+        "Only the original Guido member can retry this request.",
+        403,
+      );
     if (!["failed", "unavailable", "denied"].includes(current.state))
       throw new PlanningError(
         "INVALID_TRANSITION",
@@ -2273,23 +2367,87 @@ export class PlanningPostgresRepository {
         "A request that may have executed cannot be retried.",
         409,
       );
-    if (!input.executionAvailable || input.authorization === "unavailable")
-      throw new PlanningError(
-        "DEPENDENCY_UNAVAILABLE",
-        "The Guido runner and entitlement service are not available. The request was not retried.",
-        503,
-      );
-    if (input.authorization === "denied")
-      throw new PlanningError(
-        "FORBIDDEN",
-        "Guido access is not available for this workspace.",
-        403,
-      );
+    let ready: Extract<PilotRelayAdmission, { kind: "ready" }> | undefined;
+    if (isPilot && input.preparePilotExecution) {
+      const previousOperationId = current.pilot_operation_id ?? null;
+      if (previousOperationId) {
+        const [proof] = (
+          await this.connection.query<{ released: boolean }>(
+            "SELECT planning_pilot_relay_original_is_released($1::uuid,$2::uuid,$3::uuid) AS released",
+            [input.workspaceId, previousOperationId, input.requestId],
+          )
+        ).rows;
+        if (!proof?.released)
+          throw new PlanningError(
+            "INVALID_TRANSITION",
+            "This request needs confirmed non-execution before retry.",
+            409,
+          );
+      }
+      const [message] = (
+        await this.connection.query<{
+          thread_id: string;
+          sequence: string;
+          text: string;
+        }>(
+          `SELECT m.thread_id,m.sequence::text,m.text FROM planning_messages m
+         WHERE m.workspace_id=$1 AND m.request_id=$2 AND m.role='user' AND m.created_by=$3 AND m.intent='general'`,
+          [input.workspaceId, input.requestId, input.actorId],
+        )
+      ).rows;
+      if (!message)
+        throw new PlanningError(
+          "DEPENDENCY_UNAVAILABLE",
+          "The original Guido material is unavailable.",
+          503,
+        );
+      const choice = await input.preparePilotExecution({
+        threadId: message.thread_id,
+        beforeSequence: message.sequence,
+        text: message.text,
+        previousOperationId,
+      });
+      if (choice.kind === "unavailable")
+        throw choice.code === "PILOT_RATE_LIMITED"
+          ? new PlanningError(
+              "RATE_LIMITED",
+              "This workspace has reached its Guido Pilot allowance.",
+              429,
+            )
+          : new PlanningError(
+              "DEPENDENCY_UNAVAILABLE",
+              "Guido cannot retry this request with the current workspace access and configuration.",
+              503,
+            );
+      ready = choice;
+    } else {
+      if (!input.executionAvailable || input.authorization === "unavailable")
+        throw new PlanningError(
+          "DEPENDENCY_UNAVAILABLE",
+          "The Guido runner and entitlement service are not available. The request was not retried.",
+          503,
+        );
+      if (input.authorization === "denied")
+        throw new PlanningError(
+          "FORBIDDEN",
+          "Guido access is not available for this workspace.",
+          403,
+        );
+    }
     await this.connection.query(
-      `UPDATE planning_requests SET state='pending',attempt=attempt+1,error_code=NULL,next_attempt_at=now(),lease_token=NULL,lease_expires_at=NULL,cancel_requested_at=NULL,version=version+1,updated_at=now()
-       WHERE workspace_id=$1 AND id=$2`,
-      [input.workspaceId, input.requestId],
+      ready
+        ? `UPDATE planning_requests SET state='pending',attempt=attempt+1,error_code=NULL,next_attempt_at=now(),
+           lease_token=NULL,lease_expires_at=NULL,cancel_requested_at=NULL,version=version+1,updated_at=now(),
+           pilot_operation_id=$3::uuid,provider_operation_id=NULL WHERE workspace_id=$1 AND id=$2`
+        : `UPDATE planning_requests SET state='pending',attempt=attempt+1,error_code=NULL,next_attempt_at=now(),lease_token=NULL,lease_expires_at=NULL,cancel_requested_at=NULL,version=version+1,updated_at=now()
+           WHERE workspace_id=$1 AND id=$2`,
+      [
+        input.workspaceId,
+        input.requestId,
+        ...(ready ? [ready.operationId] : []),
+      ],
     );
+    await ready?.persist(input.requestId);
     const request = await this.getRequestStatus(
       input.workspaceId,
       input.requestId,
@@ -2303,6 +2461,7 @@ export class PlanningPostgresRepository {
       input.idempotencyKey,
       digest,
       request,
+      ready !== undefined,
     );
     return { request, changed: true };
   }
@@ -2312,17 +2471,20 @@ export class PlanningPostgresRepository {
     actorId: string,
     operation: string,
     key: string,
+    includeExpired = false,
   ): Promise<{
     input_hash: string;
     result_id: string | null;
     result: unknown;
+    permanent: boolean;
   } | null> {
     const result = await this.connection.query<{
       input_hash: string;
       result_id: string | null;
       result: unknown;
+      permanent: boolean;
     }>(
-      "SELECT input_hash,COALESCE(result->>'id',result->'message'->>'id') AS result_id,result FROM planning_idempotency WHERE workspace_id=$1 AND actor_id=$2 AND operation=$3 AND key=$4 AND expires_at>now()",
+      `SELECT input_hash,COALESCE(result->>'id',result->'message'->>'id') AS result_id,result,expires_at='infinity'::timestamptz AS permanent FROM planning_idempotency WHERE workspace_id=$1 AND actor_id=$2 AND operation=$3 AND key=$4 ${includeExpired ? "" : " AND expires_at>now()"}`,
       [workspaceId, actorId, operation, key],
     );
     return result.rows[0] ?? null;

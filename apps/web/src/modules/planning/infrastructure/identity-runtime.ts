@@ -46,10 +46,14 @@ import {
   type PlanningHttpCommand,
   type PlanningHttpPorts,
 } from "../presentation/http";
+import { preparePilotRelayAdmission } from "./pilot-relay-admission";
+import { createPilotRelayBudget } from "./pilot-relay-budget";
+import { pilotRelayAdmissionEnabled } from "./pilot-relay-configuration";
 import {
   assertPilotRelayRequestVisibleInTransaction,
   filterPilotRelayMessagesForViewerInTransaction,
 } from "./pilot-relay-lineage";
+import { withPilotRelayTransaction } from "./pilot-relay-transaction";
 import { createPlanningSqlConnection } from "./planning-sql-connection";
 import {
   PlanningPostgresRepository,
@@ -76,7 +80,7 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
       const workspaceId = requireUuid(
         new URL(request.url).searchParams.get("workspaceId"),
         "workspaceId",
-      );
+      ).toLowerCase();
       const required = capability === "planning.approve" ? "owner" : "member";
       const workspace = await requireWorkspace(actor, workspaceId, required);
       const capabilities = new Set<PlanningCapability>([
@@ -101,6 +105,13 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
       );
       const path = command.segments.join("/");
       const body = command.body ?? {};
+      const pilotSend =
+        command.method === "POST" &&
+        path.startsWith("threads/") &&
+        path.endsWith("/messages") &&
+        body.intent === "general" &&
+        body.brandRef === undefined &&
+        pilotRelayAdmissionEnabled();
       const mutationRole =
         path.endsWith("/approve") ||
         path === "audiences" ||
@@ -1258,7 +1269,7 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
           command.method === "POST"
         ) {
           assertFields(body, ["text", "intent", "mediaIds", "brandRef"]);
-          const threadId = requireUuid(command.segments[1], "threadId");
+          const rawThreadId = requireUuid(command.segments[1], "threadId");
           const text = optionalText(body.text, 16000);
           if (!text)
             throw new PlanningError(
@@ -1287,6 +1298,8 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             body.brandRef === undefined
               ? undefined
               : parseCurrentBrandKitReference(body.brandRef);
+          const threadId = pilotSend ? rawThreadId.toLowerCase() : rawThreadId;
+          const key = requireKey(command.idempotencyKey);
           const result = await repo.appendMessage({
             workspaceId,
             actorId: actor.userId,
@@ -1298,8 +1311,18 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               | "image"
               | "video"
               | "script",
-            idempotencyKey: requireKey(command.idempotencyKey),
+            idempotencyKey: key,
             executionAvailable: false,
+            preparePilotExecution: pilotSend
+              ? (beforeSequence) =>
+                  preparePilotRelayAdmission(tx, context, {
+                    kind: "send",
+                    key,
+                    threadId,
+                    beforeSequence,
+                    text,
+                  })
+              : undefined,
             brandReference,
             captureBrandSnapshot: brandReference
               ? () =>
@@ -1401,11 +1424,18 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             };
           }
           if (action === "retry") {
+            const key = requireKey(command.idempotencyKey);
             const result = await repo.retryRequest({
               workspaceId,
-              requestId,
+              requestId: requestId.toLowerCase(),
               actorId: actor.userId,
-              idempotencyKey: requireKey(command.idempotencyKey),
+              idempotencyKey: key,
+              preparePilotExecution: (original) =>
+                preparePilotRelayAdmission(tx, context, {
+                  ...original,
+                  kind: "retry",
+                  key,
+                }),
               authorization: "unavailable",
               executionAvailable: false,
             });
@@ -1549,6 +1579,29 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
           );
           return runMutation(tx, context);
         });
+      }
+      const pilotCommand =
+        pilotSend ||
+        (command.method === "POST" &&
+          path.startsWith("requests/") &&
+          path.endsWith("/retry"));
+      if (pilotCommand) {
+        const budget = createPilotRelayBudget(Date.now() + 10_000);
+        try {
+          return await withPilotRelayTransaction(getDb(), budget, async (tx) =>
+            runMutation(
+              tx,
+              await requireWorkspaceInTransaction(
+                tx,
+                actor,
+                workspaceId,
+                mutationRole,
+              ),
+            ),
+          );
+        } finally {
+          budget.dispose();
+        }
       }
       return withWorkspaceMutation(
         actor,
