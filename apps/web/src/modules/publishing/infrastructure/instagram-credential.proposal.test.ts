@@ -22,11 +22,11 @@ const scopes = [
   "pages_read_engagement",
   "ads_read",
 ];
-const legacy = () => ({
+const legacy = (expiresAt = new Date(Date.now() + 3600000).toISOString()) => ({
   accessToken: "page-token",
   refreshToken: null,
   scopes: [...scopes],
-  expiresAt: new Date(Date.now() + 3600000).toISOString(),
+  expiresAt,
 });
 const rich = () => {
   const base = legacy();
@@ -304,7 +304,9 @@ describe("PROPOSAL closed Facebook Login credential variant", () => {
   });
   it("keeps the generic legacy readonly projection free of nested User material and rejects generic enriched writes", () => {
     const payload = rich();
-    expect(legacyCredentialProjection(payload)).toEqual(legacy());
+    expect(legacyCredentialProjection(payload)).toEqual(
+      legacy(payload.expiresAt),
+    );
     expect(legacyCredentialProjection(payload)).not.toHaveProperty(
       "instagramFacebookLogin",
     );
