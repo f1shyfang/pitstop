@@ -118,8 +118,18 @@ Guido admission hooks, and the controlled gateway. They covered the outgoing
 French prompt, stale admission and phase checks, and a pre-migration
 original that retained its prompt through the upgrade.
 
-Public admission, source receipts and per-result authorization, and live
-gateway configuration remain open.
+Guido's Dataset adapter resolves the current Identity binding and the
+actor's Dataset membership within the same application transaction. It uses
+the Dataset keyword ranking and model eligibility rules to collect up to
+five excerpts. Its receipt records the binding version, exact post revisions,
+supporting evidence and recording permission versions, and excerpt hashes.
+A current viewer can recheck that receipt against the same sources using
+their own Dataset membership. A PostgreSQL test exercised the adapter with
+real corpus admission, membership changes, recording permissions, revised
+posts and workspace rebinding.
+
+Public admission, persisted source lineage and authorization on each result
+read, and live gateway configuration remain open.
 
 ### Planning campaign capacity
 
