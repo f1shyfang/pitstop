@@ -625,7 +625,7 @@ export function createBillingPilotGeneratedOutputQuota(
         UPDATE billing_pilot_usage
         SET used=${used.toString()},held=${held.toString()},
             known_used_lower_bound=${used.toString()},known_held_lower_bound=${held.toString()},
-            version=version+1,updated_at=clock_timestamp()
+            version=version+1,updated_at=GREATEST(updated_at,clock_timestamp())
         WHERE grant_id=${scope.grantId} AND workspace_id=${facts.workspaceId}
           AND meter='storage.bytes' AND totals_state='verified'
           AND used=${scope.used.toString()} AND held=${scope.held.toString()}
@@ -783,7 +783,7 @@ export function createBillingPilotGeneratedOutputQuota(
         );
         const updated = rows(
           await tx.execute(
-            sql`UPDATE billing_pilot_usage SET used=${scope.used.toString()},held=${(scope.held + requested).toString()},known_used_lower_bound=${scope.used.toString()},known_held_lower_bound=${(scope.held + requested).toString()},version=version+1,updated_at=clock_timestamp() WHERE grant_id=${scope.grantId} AND workspace_id=${facts.workspaceId} AND meter='storage.bytes' AND totals_state='verified' AND used=${scope.used.toString()} AND held=${scope.held.toString()} RETURNING grant_id`,
+            sql`UPDATE billing_pilot_usage SET used=${scope.used.toString()},held=${(scope.held + requested).toString()},known_used_lower_bound=${scope.used.toString()},known_held_lower_bound=${(scope.held + requested).toString()},version=version+1,updated_at=GREATEST(updated_at,clock_timestamp()) WHERE grant_id=${scope.grantId} AND workspace_id=${facts.workspaceId} AND meter='storage.bytes' AND totals_state='verified' AND used=${scope.used.toString()} AND held=${scope.held.toString()} RETURNING grant_id`,
           ),
         );
         if (updated.length !== 1)

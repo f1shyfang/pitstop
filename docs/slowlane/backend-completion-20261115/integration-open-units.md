@@ -78,6 +78,15 @@ dispatch-intent commit whose acknowledgement was delayed past the original
 deadline. The runner made no provider or storage calls and retained the original
 holds for reconciliation.
 
+The dispatch receipt now commits with the submitting state. A new claim
+recovers old queued jobs with a matching dispatch receipt into reconciliation,
+including after membership revocation. Local cancellation cannot close those
+jobs, and the runner checks the original provider before polling. Pilot
+action and generated-storage projection writes keep the last stored timestamp
+when the clock runs behind, while advancing the version and applying the
+original ledger transition. The native regression covers both storage hold
+and release with a persisted timestamp ahead of the database clock.
+
 An isolated Pilot lifecycle proof generated an image and a video, then used the
 actual R2 SDK adapter with controlled transport and the original terminal
 settlement. The image delete acknowledgement released exactly its stored bytes.

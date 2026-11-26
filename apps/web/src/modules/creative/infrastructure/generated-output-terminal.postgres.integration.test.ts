@@ -173,7 +173,10 @@ describe.skipIf(!target)(
     });
 
     async function fixture(
-      options: { recoverCompetitors?: boolean | "after-commit-revoked" } = {},
+      options: {
+        recoverCompetitors?: boolean | "after-commit-revoked";
+        storageUpdatedAt?: string;
+      } = {},
     ) {
       if (!client || !bound.database)
         throw new Error("Owned native database is missing");
@@ -318,6 +321,11 @@ describe.skipIf(!target)(
       });
       if ("preparationError" in quote)
         throw new Error("Test quote preparation failed");
+      if (options.storageUpdatedAt) {
+        await connection`UPDATE billing_pilot_usage
+          SET updated_at=${options.storageUpdatedAt}::timestamptz, version=version+1
+          WHERE workspace_id=${id} AND meter='storage.bytes'`;
+      }
       const approved = await database.transaction(async (tx) =>
         service.approve({
           tx: await asCreative(tx, actor, id),
@@ -1820,6 +1828,33 @@ describe.skipIf(!target)(
         state: "failed_definitive",
       });
     }
+
+    it("holds and releases generated-output usage when the current clock trails the persisted timestamp", async () => {
+      const storageUpdatedAt = "2099-01-01T00:00:00Z";
+      const f = await fixture({ storageUpdatedAt });
+      const readUsage = async () => {
+        const [usage] = await f.connection`SELECT held::text,version::text,
+          updated_at=${storageUpdatedAt}::timestamptz AS timestamp_preserved
+          FROM billing_pilot_usage WHERE workspace_id=${f.id} AND meter='storage.bytes'`;
+        return usage;
+      };
+      const reserved = await readUsage();
+      expect(reserved).toMatchObject({
+        held: "10485760",
+        timestamp_preserved: true,
+      });
+      await excludeDispatch(f);
+      await f.terminal.settlement.release({
+        job: f.job,
+        leaseToken: f.leaseToken,
+        claimFence: f.job.claimFence,
+      });
+      expect(await readUsage()).toEqual({
+        held: "0",
+        timestamp_preserved: true,
+        version: String(BigInt(reserved.version) + BigInt(1)),
+      });
+    });
 
     it("rolls both ledgers back when the credit ledger rejects after the byte transition", async () => {
       const f = await fixture();

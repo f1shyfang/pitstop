@@ -4653,7 +4653,7 @@ async function commitPilotReservation(
         held: sql`${billingPilotUsage.held} + ${BigInt(line.units)}`,
         knownHeldLowerBound: sql`${billingPilotUsage.knownHeldLowerBound} + ${BigInt(line.units)}`,
         version: sql`${billingPilotUsage.version} + 1`,
-        updatedAt: new Date(),
+        updatedAt: sql`GREATEST(${billingPilotUsage.updatedAt}, clock_timestamp())`,
       })
       .where(
         and(
@@ -5219,7 +5219,7 @@ async function settleWithPilotPrefix(
         knownUsedLowerBound: BigInt(usage.used),
         knownHeldLowerBound: BigInt(usage.held),
         version: sql`${billingPilotUsage.version} + 1`,
-        updatedAt: new Date(),
+        updatedAt: sql`GREATEST(${billingPilotUsage.updatedAt}, clock_timestamp())`,
       })
       .where(
         and(
