@@ -44,7 +44,7 @@ it.skipIf(!url)(
   "mounts general Guido admission, the final allowance race, and exact replay",
   async () => {
     if (!url) throw new Error("Explicit owned Planning database required.");
-    const fixture = await openResearchFixture(url, 34);
+    const fixture = await openResearchFixture(url, 35);
     runtime.db = fixture.db;
     try {
       vi.stubEnv("APP_ORIGIN", origin);

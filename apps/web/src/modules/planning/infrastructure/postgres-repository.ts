@@ -1738,9 +1738,13 @@ export class PlanningPostgresRepository {
     intent: "general" | "campaign" | "image" | "video" | "script";
     idempotencyKey: string;
     executionAvailable?: boolean;
-    preparePilotExecution?: (
-      beforeSequence: string,
-    ) => Promise<PilotRelayAdmission>;
+    pilot?: {
+      datasetQuery: string | null;
+      prepare(input: {
+        beforeSequence: string;
+        datasetQuery: string | null;
+      }): Promise<PilotRelayAdmission>;
+    };
     brandReference?: CurrentBrandKitReference;
     captureBrandSnapshot?: () => Promise<BrandConsumerSnapshotV2>;
   }): Promise<{
@@ -1749,12 +1753,17 @@ export class PlanningPostgresRepository {
     changed: boolean;
   }> {
     const operation = `thread.${input.threadId}.message.create`;
+    const datasetQuery = input.pilot?.datasetQuery ?? null;
+    const requestInput = {
+      intent: input.intent,
+      ...(datasetQuery === null ? {} : { datasetQuery }),
+    };
     const digest = hash({
       text: input.text,
-      intent: input.intent,
+      ...requestInput,
       brandReference: input.brandReference ?? null,
     });
-    if (input.preparePilotExecution) {
+    if (input.pilot) {
       const [original] = (
         await this.connection.query<{
           thread_id: string;
@@ -1776,7 +1785,7 @@ export class PlanningPostgresRepository {
           409,
         );
     }
-    const known = input.preparePilotExecution
+    const known = input.pilot
       ? await this.findIdempotency(
           input.workspaceId,
           input.actorId,
@@ -1870,7 +1879,10 @@ export class PlanningPostgresRepository {
     );
     const pilot =
       !unsupportedCreativeIntent && !brandSnapshot
-        ? await input.preparePilotExecution?.(String(current.next_sequence))
+        ? await input.pilot?.prepare({
+            beforeSequence: String(current.next_sequence),
+            datasetQuery,
+          })
         : undefined;
     const ready = pilot?.kind === "ready" ? pilot : undefined;
     const requestState = (
@@ -1906,7 +1918,7 @@ export class PlanningPostgresRepository {
         input.actorId,
         input.threadId,
         requestState,
-        JSON.stringify({ intent: input.intent }),
+        JSON.stringify(requestInput),
         digest,
         requestError,
         ...(pilot
@@ -1936,8 +1948,8 @@ export class PlanningPostgresRepository {
     const messageRow = message.rows[0];
     if (!messageRow) throw new Error("MESSAGE_INSERT_FAILED");
     await this.connection.query(
-      "UPDATE planning_requests SET input=jsonb_build_object('messageId',$3::text,'intent',$4::text) WHERE workspace_id=$1 AND id=$2",
-      [input.workspaceId, requestRow.id, String(messageRow.id), input.intent],
+      "UPDATE planning_requests SET input=input || jsonb_build_object('messageId',$3::text) WHERE workspace_id=$1 AND id=$2",
+      [input.workspaceId, requestRow.id, String(messageRow.id)],
     );
     await this.connection.query(
       "UPDATE planning_threads SET next_sequence=next_sequence+1,version=version+1,updated_at=now() WHERE workspace_id=$1 AND id=$2",
@@ -2276,6 +2288,7 @@ export class PlanningPostgresRepository {
       threadId: string;
       beforeSequence: string;
       text: string;
+      datasetQuery: string | null;
       previousOperationId: string | null;
     }) => Promise<PilotRelayAdmission>;
   }): Promise<{ request: Record<string, unknown>; changed: boolean }> {
@@ -2389,8 +2402,10 @@ export class PlanningPostgresRepository {
           thread_id: string;
           sequence: string;
           text: string;
+          dataset_query: string | null;
         }>(
-          `SELECT m.thread_id,m.sequence::text,m.text FROM planning_messages m
+          `SELECT m.thread_id,m.sequence::text,m.text,q.input->>'datasetQuery' AS dataset_query
+         FROM planning_messages m JOIN planning_requests q ON q.workspace_id=m.workspace_id AND q.id=m.request_id
          WHERE m.workspace_id=$1 AND m.request_id=$2 AND m.role='user' AND m.created_by=$3 AND m.intent='general'`,
           [input.workspaceId, input.requestId, input.actorId],
         )
@@ -2405,6 +2420,7 @@ export class PlanningPostgresRepository {
         threadId: message.thread_id,
         beforeSequence: message.sequence,
         text: message.text,
+        datasetQuery: message.dataset_query,
         previousOperationId,
       });
       if (choice.kind === "unavailable")

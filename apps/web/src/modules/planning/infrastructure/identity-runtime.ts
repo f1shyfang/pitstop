@@ -111,7 +111,7 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
         path.endsWith("/messages") &&
         body.intent === "general" &&
         body.brandRef === undefined &&
-        pilotRelayAdmissionEnabled();
+        (body.datasetQuery !== undefined || pilotRelayAdmissionEnabled());
       const mutationRole =
         path.endsWith("/approve") ||
         path === "audiences" ||
@@ -1268,7 +1268,13 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
           path.endsWith("/messages") &&
           command.method === "POST"
         ) {
-          assertFields(body, ["text", "intent", "mediaIds", "brandRef"]);
+          assertFields(body, [
+            "text",
+            "intent",
+            "mediaIds",
+            "brandRef",
+            "datasetQuery",
+          ]);
           const rawThreadId = requireUuid(command.segments[1], "threadId");
           const text = optionalText(body.text, 16000);
           if (!text)
@@ -1294,6 +1300,30 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               "Message intent is invalid.",
               422,
             );
+          let datasetQuery: string | null = null;
+          if (body.datasetQuery !== undefined) {
+            if (!pilotSend)
+              throw new PlanningError(
+                "INVALID_INPUT",
+                "Dataset selection requires general chat without a Brand reference.",
+                422,
+              );
+            datasetQuery = requiredText(
+              body.datasetQuery,
+              2000,
+              "datasetQuery",
+            );
+            if (
+              datasetQuery.length > 2000 ||
+              datasetQuery.includes("\0") ||
+              !datasetQuery.isWellFormed()
+            )
+              throw new PlanningError(
+                "INVALID_INPUT",
+                "Dataset query is invalid.",
+                422,
+              );
+          }
           const brandReference =
             body.brandRef === undefined
               ? undefined
@@ -1313,15 +1343,18 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               | "script",
             idempotencyKey: key,
             executionAvailable: false,
-            preparePilotExecution: pilotSend
-              ? (beforeSequence) =>
-                  preparePilotRelayAdmission(tx, context, {
-                    kind: "send",
-                    key,
-                    threadId,
-                    beforeSequence,
-                    text,
-                  })
+            pilot: pilotSend
+              ? {
+                  datasetQuery,
+                  prepare: (source) =>
+                    preparePilotRelayAdmission(tx, context, {
+                      kind: "send",
+                      key,
+                      threadId,
+                      text,
+                      ...source,
+                    }),
+                }
               : undefined,
             brandReference,
             captureBrandSnapshot: brandReference

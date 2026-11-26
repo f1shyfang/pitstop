@@ -159,8 +159,18 @@ hold. The test of the last unit used two mounted sends and recorded exactly
 100 holds. It also checked recovery of a previously unfunded request and
 release through mounted cancellation with no gateway calls.
 
-Explicit Dataset selection, Brand context, live gateway acceptance and the
-future proposal, attachment and export paths remain open.
+Migration `0042_pilot_planning_relay_dataset_selection` connects explicit
+Dataset search to the general chat send handler. An API caller can supply
+`datasetQuery` with up to 2,000 UTF-16 code units after trimming. The request
+and send key bind that query, and retry repeats it under current permissions.
+When the Dataset is unavailable or no eligible source matches, the send is
+recorded as unavailable and places no hold. A funded selection requires a
+direct source receipt validated against the bound Dataset. The existing
+lineage checks govern later execution and answer reads.
+
+Brand context, live gateway acceptance and the future proposal, attachment
+and export paths remain open. The chat composer does not expose the Dataset
+query field yet.
 
 ### Planning campaign capacity
 

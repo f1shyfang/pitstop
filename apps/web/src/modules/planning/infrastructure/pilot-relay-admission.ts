@@ -14,6 +14,7 @@ import {
 } from "@/modules/billing/infrastructure/pilot-repository";
 import { renderPilotRelayPrompt } from "../application/pilot-relay-contract";
 import { readPilotRelayAdmissionConfiguration } from "./pilot-relay-configuration";
+import { collectPilotRelayDatasetContextInTransaction } from "./pilot-relay-dataset-context";
 import { collectPilotRelayDatasetLineageInTransaction } from "./pilot-relay-lineage";
 import { readPilotRelayWritingLanguage } from "./pilot-relay-writing-language";
 
@@ -44,6 +45,7 @@ type Candidate = {
   threadId: string;
   beforeSequence: string;
   text: string;
+  datasetQuery: string | null;
 } & ({ kind: "send" } | { kind: "retry"; previousOperationId: string | null });
 
 const system =
@@ -106,20 +108,27 @@ export async function preparePilotRelayAdmission(
       tx,
       workspaceId,
     );
+    const selected =
+      input.datasetQuery === null
+        ? null
+        : await collectPilotRelayDatasetContextInTransaction(tx, actor, {
+            workspaceId,
+            query: input.datasetQuery,
+          });
     datasetScope = await collectPilotRelayDatasetLineageInTransaction(
       tx,
       actor,
       {
         workspaceId,
         historyMessageIds,
-        direct: null,
+        direct: selected?.receipt ?? null,
       },
     );
     prompt = renderPilotRelayPrompt({
       writingLanguage,
       system,
       history: history.map(({ role, text }) => ({ role, text })),
-      context: [],
+      context: selected?.context ?? [],
       user: input.text,
     });
   } catch (error) {

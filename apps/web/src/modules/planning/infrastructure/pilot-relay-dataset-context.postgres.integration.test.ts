@@ -10,8 +10,22 @@ import {
   updateMembership,
 } from "@repo/datasets-infrastructure";
 import { expect, it, vi } from "vitest";
+import { POST } from "@/app/api/planning/[...segments]/route";
 import { requireActor } from "@/lib/auth/actor";
+import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
+import type { AppDb } from "@/lib/db";
+import {
+  beginPilotEnrollmentInTransaction,
+  PILOT_POLICY_HASH,
+  PILOT_POLICY_VERSION,
+} from "@/modules/billing/application/pilot-service";
+import { grantPilotWorkspaceInTransaction } from "@/modules/billing/infrastructure/pilot-repository";
+import { createCreativePilotStorageOpeningCollector } from "@/modules/creative/infrastructure/media/pilot-storage-opening";
 import { bindDatasetWorkspaceWithDb } from "@/modules/identity/application/dataset-bindings";
+import {
+  PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
+  recordPilotOwnerEnrollmentIntentInTransaction,
+} from "@/modules/identity/application/pilot-enrollment";
 import { openResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
 import {
   assertPilotRelayDatasetSourcesCurrentInTransaction,
@@ -24,12 +38,23 @@ import {
   isPilotRelayDatasetScopeCurrent,
 } from "./pilot-relay-lineage";
 
-const session = vi.hoisted(() => ({ clerkId: "" }));
+const session = vi.hoisted(() => ({
+  clerkId: "",
+  db: null as AppDb | null,
+}));
 vi.mock("@clerk/nextjs/server", () => ({
   auth: async () => ({
     userId: session.clerkId,
     sessionId: "owned-guido-source",
   }),
+}));
+
+vi.mock("@/lib/db", async (original) => ({
+  ...(await original<object>()),
+  getDb: () => {
+    if (!session.db) throw new Error("Owned Guido source database required.");
+    return session.db;
+  },
 }));
 
 const url = process.env.PLANNING_PILOT_SOURCE_TEST_DATABASE_URL;
@@ -74,10 +99,11 @@ const sample = {
 };
 
 it.skipIf(!url)(
-  "collects approved Dataset source receipts and rechecks binding, membership, revision and model permissions",
+  "admits explicit Dataset selection through send and retry and rechecks current source access",
   async () => {
     if (!url) throw new Error("Explicit owned source database required.");
-    const owned = await openResearchFixture(url, 34);
+    const owned = await openResearchFixture(url, 35);
+    session.db = owned.db;
     const scoped = new URL(url);
     scoped.searchParams.set(
       "options",
@@ -102,7 +128,29 @@ it.skipIf(!url)(
         "",
         0,
       );
+      const origin = "http://localhost:3107";
+      vi.stubEnv("APP_ORIGIN", origin);
+      vi.stubEnv(
+        "PLANNING_CURSOR_SECRET",
+        "controlled-guido-source-session-key-0123456789",
+      );
+      vi.stubEnv(
+        "PLANNING_RELAY_GATEWAY_URL",
+        "https://owned-guido-source.invalid",
+      );
+      vi.stubEnv("PLANNING_RELAY_GATEWAY_MODEL", "controlled-model");
+      vi.stubEnv(
+        "PLANNING_RELAY_GATEWAY_TOKEN",
+        "controlled-guido-source-token-0123456789",
+      );
+      vi.stubEnv(
+        "INTERNAL_JOB_TOKEN",
+        "controlled-guido-source-runner-0123456789",
+      );
+      vi.stubEnv("INTERNAL_JOB_SCOPES", "planning.jobs.run");
+      vi.stubEnv("PLANNING_RELAY_PILOT_ADMISSION_ENABLED", "false");
       vi.stubEnv("DATASETS_ENABLED", "true");
+      vi.stubGlobal("fetch", provider);
       const workspaceId = randomUUID();
       const datasetWorkspaceId = randomUUID();
       const otherDatasetId = randomUUID();
@@ -122,6 +170,104 @@ it.skipIf(!url)(
       const owner = await owned.db.transaction((tx) => requireActor({ tx }));
       const input = { datasetWorkspaceId, expectedVersion: 0, enabled: true };
       await bindDatasetWorkspaceWithDb(owned.db, owner, workspaceId, input);
+      await owned.db.transaction(async (tx) => {
+        const enrollment = await beginPilotEnrollmentInTransaction(tx, owner);
+        const workspace = await requireWorkspaceInTransaction(
+          tx,
+          owner,
+          workspaceId,
+          "owner",
+        );
+        const operationId = randomUUID();
+        await recordPilotOwnerEnrollmentIntentInTransaction(
+          tx,
+          owner,
+          workspaceId,
+          operationId,
+          {
+            policyVersion: PILOT_POLICY_VERSION,
+            policyHash: PILOT_POLICY_HASH,
+            disclosureVersion: PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
+          },
+        );
+        await grantPilotWorkspaceInTransaction(
+          tx,
+          workspace,
+          { source: "owner_enrollment", operationId },
+          enrollment,
+          { "storage.bytes": createCreativePilotStorageOpeningCollector() },
+        );
+      });
+      const route = (path: string, body: unknown, key: string = randomUUID()) =>
+        POST(
+          new Request(
+            `${origin}/api/planning/${path}?workspaceId=${workspaceId}`,
+            {
+              method: "POST",
+              headers: {
+                origin,
+                "sec-fetch-site": "same-origin",
+                "content-type": "application/json",
+                "Idempotency-Key": key,
+              },
+              body: JSON.stringify(body),
+            },
+          ),
+        );
+      const created = await route("threads", {
+        title: "Selected Dataset sources",
+      });
+      expect(created.status).toBe(200);
+      const threadId = (await created.json()).data.id;
+      const selection = {
+        text: "Explain the technique in the matching source.",
+        intent: "general",
+        datasetQuery: "  writing lesson  ",
+      };
+      const send = (body: unknown, key?: string) =>
+        route(`threads/${threadId}/messages`, body, key);
+      const key = randomUUID();
+      const disabled = await send(selection, key);
+      expect(disabled.status).toBe(202);
+      const saved = (await disabled.json()).data;
+      expect(saved.request).toMatchObject({
+        state: "unavailable",
+        error_code: "RUNNER_UNAVAILABLE",
+      });
+
+      vi.stubEnv("PLANNING_RELAY_PILOT_ADMISSION_ENABLED", "true");
+      expect((await send({ ...selection, intent: "campaign" })).status).toBe(
+        422,
+      );
+      expect((await send({ ...selection, brandRef: {} })).status).toBe(422);
+      for (const invalid of [null, " ", "a".repeat(2001), "a\0b", "\ud800"]) {
+        expect(
+          (await send({ ...selection, datasetQuery: invalid })).status,
+        ).toBe(422);
+      }
+      const usage = () =>
+        owned.client`SELECT used::text,held::text FROM billing_pilot_usage
+          WHERE workspace_id=${workspaceId} AND meter='planning.relay'`;
+      const retryKey = randomUUID();
+      const retry = () =>
+        route(`requests/${saved.request.id}/retry`, {}, retryKey);
+      expect((await retry()).status).toBe(503);
+      const empty = await send(selection);
+      expect(empty.status).toBe(202);
+      expect((await empty.json()).data.request).toMatchObject({
+        state: "unavailable",
+        error_code: "PILOT_CONTEXT_UNAVAILABLE",
+      });
+      expect(await usage()).toEqual([{ used: "0", held: "0" }]);
+      expect(
+        (await send({ ...selection, datasetQuery: "unmatched" }, key)).status,
+      ).toBe(409);
+      const replay = await send(
+        { ...selection, datasetQuery: "writing lesson" },
+        key,
+      );
+      expect((await replay.json()).data).toEqual({ ...saved, changed: false });
+
       const corpus = {
         key: "controlled-writing-examples",
         sourceRef: "fixture:owned-generation-source",
@@ -171,6 +317,47 @@ it.skipIf(!url)(
         direct: receipt,
         ancestors: [],
       });
+      const retried = await retry();
+      expect(retried.status).toBe(202);
+      const acknowledgement = (await retried.json()).data;
+      expect(acknowledgement).toMatchObject({
+        id: saved.request.id,
+        state: "pending",
+        attempt: 2,
+      });
+      expect((await (await retry()).json()).data).toEqual(acknowledgement);
+      const [original] =
+        await owned.client`SELECT q.input,o.prompt_text::jsonb AS prompt,
+        o.intent_canonical::jsonb->'datasetScope' AS scope
+        FROM planning_requests q JOIN planning_pilot_relay_operations o
+          ON o.workspace_id=q.workspace_id AND o.request_id=q.id
+        WHERE q.workspace_id=${workspaceId} AND q.id=${saved.request.id}`;
+      expect(original.input).toEqual({
+        intent: "general",
+        messageId: saved.message.id,
+        datasetQuery: "writing lesson",
+      });
+      expect(original.prompt).toMatchObject({ user: selection.text, context });
+      expect(original.scope).toEqual(lineage);
+      await expect(
+        owned.client`UPDATE planning_requests SET input=input || '{"datasetQuery":"forged"}'::jsonb
+         WHERE workspace_id=${workspaceId} AND id=${saved.request.id}`,
+      ).rejects.toThrow("planning_pilot_request_original_immutable");
+      expect(await usage()).toEqual([{ used: "0", held: "1" }]);
+      session.clerkId = viewerClerk;
+      const denied = await send(selection);
+      expect(denied.status).toBe(202);
+      expect((await denied.json()).data.request).toMatchObject({
+        state: "unavailable",
+        error_code: "PILOT_CONTEXT_UNAVAILABLE",
+      });
+      expect(await usage()).toEqual([{ used: "0", held: "1" }]);
+      session.clerkId = ownerClerk;
+      const accepted = await send(selection);
+      expect(accepted.status).toBe(202);
+      expect((await accepted.json()).data.request.state).toBe("pending");
+      expect(await usage()).toEqual([{ used: "0", held: "2" }]);
+
       const nativeAllows = (actorId: string, execution: boolean) =>
         owned.db.transaction((tx) =>
           isPilotRelayDatasetScopeCurrent(tx, {
@@ -328,6 +515,8 @@ it.skipIf(!url)(
       });
       expect(provider).not.toHaveBeenCalled();
     } finally {
+      session.db = null;
+      vi.unstubAllGlobals();
       await connection.close();
       if (directory) await rm(directory, { recursive: true, force: true });
       await owned.close();
