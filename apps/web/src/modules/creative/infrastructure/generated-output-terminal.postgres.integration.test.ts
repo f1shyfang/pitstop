@@ -18,6 +18,7 @@ import {
   PILOT_POLICY_HASH,
   PILOT_POLICY_VERSION,
 } from "@/modules/billing/domain/pilot-policy";
+import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
 import { createBillingIdentityRuntime } from "@/modules/billing/infrastructure/identity-runtime";
 import {
   grantPilotWorkspaceInTransaction,
@@ -51,6 +52,7 @@ import {
 } from "../application/generation-jobs";
 import type { PrivateObjectStoragePort } from "../application/media-service";
 import type { CreativeTransaction } from "../domain/contracts";
+import { createMediaHandlers } from "../presentation/media-handlers";
 import { createAppCreativeSql } from "./app-creative-sql";
 import { appendCreativeAudit } from "./audit";
 import { createBrandReferenceImageMaterializer } from "./brand-reference-image-materializer";
@@ -61,7 +63,9 @@ import { createGenerationBillingAdapter } from "./generation-billing-adapter";
 import { createGenerationTerminalRuntime } from "./generation-terminal-runtime";
 import { createS3GeneratedOutputStorage } from "./media/generated-output-storage";
 import { createCreativePilotStorageOpeningCollector } from "./media/pilot-storage-opening";
+import { createPostgresMediaUploadRepository } from "./media/postgres-media-repository";
 import { createR2GeneratedOutputStorage } from "./media/r2-generated-output-storage";
+import { createRequestMediaQuota } from "./media/request-media-quota";
 import { createPrivateOutputMaterializer } from "./output-materializer";
 import { createPostgresGenerationRepository } from "./postgres-generation-repository";
 import type { GenerationProvider } from "./providers/contracts";
@@ -72,6 +76,7 @@ import {
 } from "./providers/openai-brand-image-reference";
 import { OpenAIGenerationProvider } from "./providers/openai-provider";
 import { ReplicateGenerationProvider } from "./providers/replicate-provider";
+import { sharedCreativeIdentity } from "./shared-identity";
 
 const syntheticModelVersion = "c".repeat(64);
 const nativeBrandReferenceBytes = Buffer.from(
@@ -79,7 +84,19 @@ const nativeBrandReferenceBytes = Buffer.from(
   "base64",
 );
 
-const bound = vi.hoisted(() => ({ database: undefined as AppDb | undefined }));
+const uploadOrigin = "https://brand-terminal.test.invalid";
+const brandReferenceObjectVersion = "native-brand-reference-v1";
+
+const bound = vi.hoisted(() => ({
+  database: undefined as AppDb | undefined,
+  clerkUserId: "",
+}));
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: async () => ({
+    userId: bound.clerkUserId,
+    sessionId: "owned-terminal-native",
+  }),
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -200,6 +217,7 @@ describe.skipIf(!target)(
         "brand-terminal-owned-native-token-000000000000",
       );
       vi.stubEnv("INTERNAL_JOB_SCOPES", "creative.jobs.run");
+      vi.stubEnv("APP_ORIGIN", uploadOrigin);
     }, 30000);
 
     afterAll(async () => {
@@ -213,6 +231,151 @@ describe.skipIf(!target)(
         vi.unstubAllEnvs();
       }
     });
+
+    async function uploadBrandReference(
+      connection: NonNullable<typeof client>,
+      actor: Actor,
+      id: ReturnType<typeof workspaceId>,
+    ) {
+      bound.clerkUserId = actor.clerkUserId;
+      const billing = createBillingConsumerRuntime({});
+      const unused = async (): Promise<never> => {
+        throw new Error("Unused Brand reference storage operation");
+      };
+      const uploadToken = "native-brand-reference-upload-token";
+      const objectKey = (uploadId: string) =>
+        `creative/private/${id}/uploads/${uploadId}`;
+      const handlers = createMediaHandlers({
+        identity: sharedCreativeIdentity,
+        quotaForRequest: (request) =>
+          createRequestMediaQuota({
+            request,
+            identity: sharedCreativeIdentity,
+            billing,
+          }),
+        mediaRepository: createPostgresMediaUploadRepository,
+        setRepository: () => {
+          throw new Error("Unused media set repository");
+        },
+        personaRepository: () => {
+          throw new Error("Unused persona repository");
+        },
+        logError(error) {
+          throw error;
+        },
+        media: {
+          storage: {
+            issueRead: unused,
+            putImmutable: unused,
+            immutableKey: () => {
+              throw new Error("Unused immutable key");
+            },
+            readImmutable: unused,
+            readRange: unused,
+            readRangeImmutable: unused,
+            recoverMultipart: unused,
+            remove: unused,
+            uploadKey: ({ uploadId }) => objectKey(uploadId),
+            async begin({ uploadId }) {
+              return {
+                objectKey: objectKey(uploadId),
+                multipartUploadId: "native-brand-reference-multipart",
+                partSize: 8_388_608,
+                expectedParts: 1,
+                parts: [
+                  {
+                    partNumber: 1,
+                    url: "https://storage.test.invalid/part",
+                    headers: {},
+                  },
+                ],
+                storageOrigin: "https://storage.test.invalid",
+                uploadToken,
+                uploadTokenHash: createHash("sha256")
+                  .update(uploadToken)
+                  .digest("hex"),
+              };
+            },
+            async sealAndReadForVerification() {
+              return {
+                bytes: nativeBrandReferenceBytes,
+                objectVersion: brandReferenceObjectVersion,
+              };
+            },
+          },
+          probe: {
+            async inspect() {
+              return { kind: "image", mime: "image/png", width: 1, height: 1 };
+            },
+          },
+        },
+      });
+      function request(path: string, body: unknown) {
+        return new Request(
+          `${uploadOrigin}/api/workspaces/${id}/creative/${path}`,
+          {
+            method: "POST",
+            headers: {
+              origin: uploadOrigin,
+              "sec-fetch-site": "same-origin",
+              "content-type": "application/json",
+              "Idempotency-Key": randomUUID(),
+            },
+            body: JSON.stringify(body),
+          },
+        );
+      }
+      const begin = await handlers.uploads.POST(
+        request("uploads", {
+          context: "library",
+          declaredBytes: nativeBrandReferenceBytes.byteLength,
+        }),
+      );
+      expect(begin.status, JSON.stringify(await begin.clone().json())).toBe(
+        201,
+      );
+      const session: { uploadId: string; uploadToken: string } = (
+        await begin.json()
+      ).data;
+      const finalized = await handlers.finalize.POST(
+        request(`media/${session.uploadId}/finalize`, {
+          uploadToken: session.uploadToken,
+          parts: [{ partNumber: 1, etag: "fixture-etag-0123456789" }],
+        }),
+        { params: Promise.resolve({ mediaId: session.uploadId }) },
+      );
+      expect(
+        finalized.status,
+        JSON.stringify(await finalized.clone().json()),
+      ).toBe(200);
+      const [asset] = await connection`
+        SELECT version::text, object_key, storage_version FROM creative_media
+        WHERE workspace_id=${id} AND id=${session.uploadId} AND status='ready'
+      `;
+      if (!asset)
+        throw new Error("Brand reference upload did not become ready");
+      expect(asset).toMatchObject({
+        object_key: objectKey(session.uploadId),
+        storage_version: brandReferenceObjectVersion,
+      });
+      const [profile] = await connection`
+        INSERT INTO brand_profiles(workspace_id,revision,fields)
+        VALUES(${id},1,${JSON.stringify({
+          name: {
+            value: "Terminal Acme",
+            provenance: { source: "user", actorId: actor.userId },
+          },
+        })}::jsonb)
+        RETURNING id`;
+      await connection`
+        INSERT INTO brand_media_links(workspace_id,profile_id,asset_id,asset_version,usage,ordinal)
+        VALUES(${id},${profile.id},${session.uploadId},${asset.version},'general_photo',0)`;
+      return {
+        assetId: session.uploadId,
+        version: String(asset.version),
+        objectKey: objectKey(session.uploadId),
+      };
+    }
 
     async function fixture(
       options: {
@@ -235,38 +398,6 @@ describe.skipIf(!target)(
         await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${id},'Owned terminal test',${actor.userId})`;
         await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${id},${actor.userId})`;
       });
-      let brandReferenceAssetId: string | undefined;
-      if (options.brandReferenceImage) {
-        brandReferenceAssetId = randomUUID();
-        const checksum = createHash("sha256")
-          .update(nativeBrandReferenceBytes)
-          .digest("hex");
-        const [profile] = await connection`
-          INSERT INTO brand_profiles(workspace_id,revision,fields)
-          VALUES(${id},1,${JSON.stringify({
-            name: {
-              value: "Terminal Acme",
-              provenance: { source: "user", actorId: actor.userId },
-            },
-          })}::jsonb)
-          RETURNING id`;
-        await connection`
-          INSERT INTO creative_media(
-            id,workspace_id,created_by,object_key,storage_version,context,
-            declared_bytes,byte_size,mime,checksum_sha256,width,height,status,
-            upload_state,quota_state,expires_at
-          ) VALUES(
-            ${brandReferenceAssetId},${id},${actor.userId},
-            ${`fixture/private/${brandReferenceAssetId}`},'native-brand-reference-v1',
-            'custom',${nativeBrandReferenceBytes.byteLength},
-            ${nativeBrandReferenceBytes.byteLength},'image/png',${checksum},1,1,
-            'ready','complete','committed',now()+interval '1 day'
-          )`;
-        await connection`
-          INSERT INTO brand_media_links(
-            workspace_id,profile_id,asset_id,asset_version,usage,ordinal
-          ) VALUES(${id},${profile.id},${brandReferenceAssetId},'1','general_photo',0)`;
-      }
       await database.transaction(async (tx) => {
         const enrollment = await beginPilotEnrollmentInTransaction(tx, actor);
         const context = await requireWorkspaceInTransaction(
@@ -295,6 +426,11 @@ describe.skipIf(!target)(
           { "storage.bytes": createCreativePilotStorageOpeningCollector() },
         );
       });
+      // Enroll while storage is empty, then charge the reference bytes through
+      // the normal Pilot upload path so output capture shares a real balance.
+      const brandReference = options.brandReferenceImage
+        ? await uploadBrandReference(connection, actor, id)
+        : undefined;
       let recovery: PilotCompetitorRecoveryResult | undefined;
       const recover = async () => {
         const competitorId = randomUUID();
@@ -481,7 +617,7 @@ describe.skipIf(!target)(
         leaseToken,
         job,
         recovery,
-        brandReferenceAssetId,
+        brandReference,
         brandReferenceBytes: options.brandReferenceImage
           ? nativeBrandReferenceBytes
           : undefined,
@@ -897,7 +1033,7 @@ describe.skipIf(!target)(
     it("captures Brand, submits its private reference through OpenAI, and settles the output", async () => {
       const f = await fixture({ brandReferenceImage: true });
       const referenceBytes = f.brandReferenceBytes;
-      if (!f.brandReferenceAssetId || !referenceBytes)
+      if (!f.brandReference || !referenceBytes)
         throw new Error("Controlled Brand reference fixture was not created");
       // Synthetic JPEG bytes and controlled probes/HTTP exercise the adapter
       // wiring; they do not establish live provider, decoder, or storage acceptance.
@@ -1047,8 +1183,8 @@ describe.skipIf(!target)(
 
       expect(f.brandReferenceRead).toHaveBeenCalledWith({
         workspaceId: f.id,
-        objectKey: `fixture/private/${f.brandReferenceAssetId}`,
-        objectVersion: "native-brand-reference-v1",
+        objectKey: f.brandReference.objectKey,
+        objectVersion: brandReferenceObjectVersion,
         maxBytes: expect.any(Number),
       });
       expect(providerRequests.map(({ method }) => method)).toEqual([
@@ -1161,8 +1297,8 @@ describe.skipIf(!target)(
         completeness: "complete",
         assets: [
           {
-            assetId: f.brandReferenceAssetId,
-            version: "1",
+            assetId: f.brandReference.assetId,
+            version: f.brandReference.version,
             usage: "general_photo",
           },
         ],
@@ -1186,7 +1322,7 @@ describe.skipIf(!target)(
         "data:image/",
       );
       expect(JSON.stringify(persisted.input_snapshot)).not.toContain(
-        `fixture/private/${f.brandReferenceAssetId}`,
+        f.brandReference.objectKey,
       );
       const [receipts] = await f.connection`
         SELECT count(*) FILTER (WHERE receipt_type='dispatch_intent')::int AS dispatches,
