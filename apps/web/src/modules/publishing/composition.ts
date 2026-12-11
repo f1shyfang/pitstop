@@ -10,6 +10,11 @@ import {
   encodeAccountListCursor,
 } from "./application/account-list";
 import {
+  createLinkedDraft,
+  editLinkedDraft,
+} from "./application/linked-drafts";
+import type { CreativePort } from "./application/ports";
+import {
   YOUTUBE_READ_SCOPE_ALTERNATIVES,
   YOUTUBE_UPLOAD_SCOPE_ALTERNATIVES,
 } from "./domain/youtube-scopes";
@@ -559,6 +564,21 @@ export async function savePolicy(
   );
 }
 
+const linkedDraftCreative: Pick<CreativePort, "loadReadyVersion"> = {
+  async loadReadyVersion(...args) {
+    const { createPublishingMediaPort } = await import(
+      "@/modules/creative/infrastructure/publishing-media"
+    );
+    const port = createPublishingMediaPort();
+    if (!port)
+      throw new PublishingError(
+        "PROVIDER_UNAVAILABLE",
+        "Private Creative media storage is not configured for linked drafts.",
+      );
+    return port.loadReadyVersion(...args);
+  },
+};
+
 export async function createDraft(
   workspaceId: string,
   input: {
@@ -566,20 +586,39 @@ export async function createDraft(
     caption: string;
     creativeVersionId: string | null;
     mediaId: string | null;
+    assetVersion?: string;
   },
 ) {
   ensurePublishingAuditActionsRegistered();
-  if (input.mediaId || input.creativeVersionId)
-    throw new PublishingError(
-      "PROVIDER_UNAVAILABLE",
-      "Creative media ownership validation is unavailable; save an unlinked draft and try again after Creative is integrated.",
-    );
   const actor = await requireActor();
   return withWorkspaceMutation(
     actor,
     workspaceId,
     "member",
     async (tx, context) => {
+      if (
+        input.creativeVersionId !== null ||
+        input.mediaId !== null ||
+        input.assetVersion !== undefined
+      ) {
+        if (!input.creativeVersionId || !input.mediaId || !input.assetVersion)
+          throw new PublishingError(
+            "VALIDATION_ERROR",
+            "A linked draft requires its exact generated source and asset version.",
+          );
+        return createLinkedDraft(
+          tx,
+          context,
+          {
+            requestKey: input.requestKey,
+            caption: input.caption,
+            creativeVersionId: input.creativeVersionId,
+            mediaId: input.mediaId,
+            assetVersion: input.assetVersion,
+          },
+          linkedDraftCreative,
+        );
+      }
       const draftPayload = {
         caption: input.caption,
         creativeVersionId: input.creativeVersionId,
@@ -625,11 +664,6 @@ export async function editDraft(
   draftId: string,
   input: DraftEditRequest,
 ): Promise<DraftEditResult> {
-  if (input.creativeVersionId !== null || input.mediaId !== null)
-    throw new PublishingError(
-      "VALIDATION_ERROR",
-      "Draft edits cannot include media references.",
-    );
   const actor = await requireActor();
   const intent: DraftEditIntent = {
     requestKey: input.requestKey,
@@ -637,9 +671,34 @@ export async function editDraft(
     expectedRevision: input.expectedRevision,
     caption: input.caption,
   };
-  return withWorkspaceMutation(actor, workspaceId, "member", (tx, context) =>
-    editUnscheduledDraft(tx, context, intent),
-  );
+  return withWorkspaceMutation(actor, workspaceId, "member", (tx, context) => {
+    if (
+      input.creativeVersionId !== null ||
+      input.mediaId !== null ||
+      input.assetVersion !== undefined
+    ) {
+      if (!input.creativeVersionId || !input.mediaId || !input.assetVersion)
+        throw new PublishingError(
+          "VALIDATION_ERROR",
+          "A linked draft requires its exact generated source and asset version.",
+        );
+      return editLinkedDraft(
+        tx,
+        context,
+        draftId,
+        input.expectedRevision,
+        {
+          requestKey: input.requestKey,
+          caption: input.caption,
+          creativeVersionId: input.creativeVersionId,
+          mediaId: input.mediaId,
+          assetVersion: input.assetVersion,
+        },
+        linkedDraftCreative,
+      );
+    }
+    return editUnscheduledDraft(tx, context, intent);
+  });
 }
 
 export async function createPlatformRequest(

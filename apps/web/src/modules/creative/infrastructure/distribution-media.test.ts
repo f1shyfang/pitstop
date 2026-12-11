@@ -123,7 +123,13 @@ function provenanceTx() {
     if (/FROM creative_media/.test(query)) return [media];
     if (/FROM creative_variants/.test(query)) return [provenance];
     if (/FROM creative_annotation_revisions/.test(query))
-      return [{ id: annotationRevisionId, revision: 2 }];
+      return [
+        {
+          id: annotationRevisionId,
+          revision: 2,
+          caption: "Original quoted caption",
+        },
+      ];
     return [];
   });
 }
@@ -151,6 +157,7 @@ describe("Publishing CreativePort media adapter", () => {
       byteLength: 1024,
       contentType: "video/mp4",
       sourceRevision: 2,
+      originalCaption: "Original quoted caption",
       mandatoryDisclosures: ["Synthetic media"],
       disclosurePolicyRevision: 4,
       executionApprovalId: quoteId,

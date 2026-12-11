@@ -112,12 +112,19 @@ export type PublishingCalendarPage = Readonly<{
   nextCursor: string | null;
 }>;
 
+export type DraftSource = Readonly<{
+  creativeVersionId: string;
+  mediaId: string;
+  assetVersion: string;
+}>;
+
 export type DraftEditRequest = Readonly<{
   requestKey: string;
   expectedRevision: number;
   caption: string;
-  creativeVersionId: null;
-  mediaId: null;
+  creativeVersionId: string | null;
+  mediaId: string | null;
+  assetVersion?: string;
 }>;
 
 export type DraftEditResult = Readonly<{
@@ -132,6 +139,7 @@ export type DraftDetail = Readonly<{
   revision: number;
   caption: string;
   updatedAt: string;
+  source?: DraftSource | null;
 }>;
 
 export type DraftListItem = Readonly<{

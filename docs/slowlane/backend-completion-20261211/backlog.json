@@ -11870,5 +11870,20 @@
     ],
     "scope": "Keyed source erasure/CAS, associated-query scrub and known-content reingestion/late-result suppression only. Missing historical coverage fails new content closed without invented backfill; current active-key further erasure and content-free original financial reconciliation remain available under the reviewed contract. No operational key custody, backups, new sharing or whole-W03 acceptance.",
     "whole_obligation_accepted": false
+  },
+  "w06_linked_draft_candidate": {
+    "state": "implemented; bounded78portable/6native/types/build and independent production review passed; final package review and hosted CI pending",
+    "source_parent": "95027cd0629752d8506e944ffb00d60f3558eb71",
+    "acceptance": "w06-linked-draft-acceptance.md",
+    "evidence_directory": "evidence/w06-linked-draft",
+    "scope": "Actual generated original-caption source -> saved linked draft -> source replacement CAS -> same-identity review -> existing confirmation/default publication worker",
+    "whole_workflow_accepted": false,
+    "remaining": [
+      "Caption DistributionContentRevision and Custom handoff",
+      "Undated Planning queue and owner automation bridge",
+      "Review cleanup",
+      "Mounted saved-draft browser experience and authorized live provider verification"
+    ],
+    "deferrals": "Existing agreed commercial, supplier and advanced Identity deferrals unchanged"
   }
 }
