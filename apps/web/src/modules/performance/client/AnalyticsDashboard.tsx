@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
+import type { PerformancePlanningDestination } from "../domain/contracts";
 import {
   type AnalyticsSummary,
   defaultRange,
@@ -34,7 +35,7 @@ type Learning = {
   numerator: string | null;
   denominator: string | null;
 };
-type Decision = {
+type Decision = PerformancePlanningDestination & {
   id: string;
   state: string;
   version: number;
@@ -63,6 +64,14 @@ export function AnalyticsDashboard() {
   const workspace = useWorkspace();
   const requestRef = useRef(request);
   requestRef.current = request;
+  const scopeKey = [
+    workspace.actor?.id,
+    workspace.selectedWorkspace?.id,
+    workspace.status,
+    workspace.generation,
+  ].join("\u0000");
+  const scopeRef = useRef(scopeKey);
+  scopeRef.current = scopeKey;
   const generation = workspace.generation;
   const generationRef = useRef(generation);
   generationRef.current = generation;
@@ -72,6 +81,11 @@ export function AnalyticsDashboard() {
   const [conversions, setConversions] = useState<Conversion[] | null>(null);
   const [learnings, setLearnings] = useState<Learning[] | null>(null);
   const [decisions, setDecisions] = useState<Decision[] | null>(null);
+  const [decisionScope, setDecisionScope] = useState("");
+  const visibleDecisions =
+    decisionScope === scopeKey && workspace.status === "ready"
+      ? decisions
+      : null;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState("");
@@ -111,7 +125,12 @@ export function AnalyticsDashboard() {
               { signal },
             ),
           ]);
-        if (generationRef.current !== generation) return;
+        if (
+          signal?.aborted ||
+          generationRef.current !== generation ||
+          scopeRef.current !== scopeKey
+        )
+          return;
         setSummary(nextSummary);
         setSelectedSourceId((current) =>
           current && nextSummary.sources.some((source) => source.id === current)
@@ -122,19 +141,29 @@ export function AnalyticsDashboard() {
         setConversions(nextConversions);
         setLearnings(nextLearnings);
         setDecisions(nextDecisions);
+        setDecisionScope(scopeKey);
       } catch (reason) {
-        if (signal?.aborted || generationRef.current !== generation) return;
+        if (
+          signal?.aborted ||
+          generationRef.current !== generation ||
+          scopeRef.current !== scopeKey
+        )
+          return;
         setError(
           reason instanceof Error
             ? reason.message
             : "Analytics could not be loaded",
         );
       } finally {
-        if (generationRef.current === generation && !signal?.aborted)
+        if (
+          generationRef.current === generation &&
+          scopeRef.current === scopeKey &&
+          !signal?.aborted
+        )
           setLoading(false);
       }
     },
-    [days, platform, generation],
+    [days, platform, generation, scopeKey],
   );
 
   useEffect(() => {
@@ -291,6 +320,7 @@ export function AnalyticsDashboard() {
 
   async function decide(decision: Decision, state: "accepted" | "dismissed") {
     const generationAtStart = generation;
+    const scopeAtStart = scopeKey;
     setBusy(true);
     setActionMessage("");
     try {
@@ -301,7 +331,10 @@ export function AnalyticsDashboard() {
           body: JSON.stringify({ state, expectedVersion: decision.version }),
         },
       );
-      if (generationRef.current === generationAtStart) {
+      if (
+        generationRef.current === generationAtStart &&
+        scopeRef.current === scopeAtStart
+      ) {
         setActionMessage(
           state === "accepted"
             ? "Recommendation acknowledged."
@@ -310,12 +343,19 @@ export function AnalyticsDashboard() {
         await load();
       }
     } catch (reason) {
-      if (generationRef.current === generationAtStart)
+      if (
+        generationRef.current === generationAtStart &&
+        scopeRef.current === scopeAtStart
+      )
         setActionMessage(
           reason instanceof Error ? reason.message : "Decision update failed",
         );
     } finally {
-      if (generationRef.current === generationAtStart) setBusy(false);
+      if (
+        generationRef.current === generationAtStart &&
+        scopeRef.current === scopeAtStart
+      )
+        setBusy(false);
     }
   }
 
@@ -590,8 +630,8 @@ export function AnalyticsDashboard() {
         aria-labelledby="performance-decisions-title"
       >
         <h2 id="performance-decisions-title">Planning proposals</h2>
-        {decisions?.length ? (
-          decisions.map((decision) => (
+        {visibleDecisions?.length ? (
+          visibleDecisions.map((decision) => (
             <div className="split-heading" key={decision.id}>
               <div>
                 <p>
@@ -606,6 +646,14 @@ export function AnalyticsDashboard() {
                   {decision.denominator ?? "unknown"}
                 </p>
               </div>
+              {decision.state === "accepted" && decision.planningCampaignId && (
+                <a
+                  className="button"
+                  href={`/strategy/campaign/${encodeURIComponent(decision.planningCampaignId)}`}
+                >
+                  Open draft
+                </a>
+              )}
               {decision.state === "proposed" && (
                 <span className="inline">
                   <button
@@ -628,7 +676,7 @@ export function AnalyticsDashboard() {
               )}
             </div>
           ))
-        ) : decisions !== null ? (
+        ) : visibleDecisions !== null ? (
           <p className="muted">No proposals.</p>
         ) : (
           <p className="muted">Loading proposals…</p>

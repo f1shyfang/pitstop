@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   afterAll,
@@ -10,7 +10,14 @@ import {
   vi,
 } from "vitest";
 import { POST as jobs } from "@/app/api/performance/jobs/route";
+import { GET as readPlanning } from "@/app/api/planning/[...segments]/route";
 import { GET as analytics } from "@/app/api/workspaces/[workspaceId]/performance/analytics/route";
+import { PATCH as acceptDecision } from "@/app/api/workspaces/[workspaceId]/performance/decisions/[id]/route";
+import {
+  GET as listDecisions,
+  POST as proposeDecision,
+} from "@/app/api/workspaces/[workspaceId]/performance/decisions/route";
+import { POST as calculateLearning } from "@/app/api/workspaces/[workspaceId]/performance/learnings/route";
 import { PUT as configureSource } from "@/app/api/workspaces/[workspaceId]/performance/sources/[id]/configuration/route";
 import {
   POST as createSource,
@@ -30,6 +37,10 @@ import {
   defaultPerformanceConnections,
   performanceJobAuthority,
 } from "../presentation/jobs";
+import {
+  concreteProviderAdapters,
+  type ProviderObservation,
+} from "./provider-adapter";
 import { erasePerformanceWorkspace } from "./repository";
 import { runPerformanceJobsWithCapability } from "./worker";
 
@@ -291,6 +302,179 @@ describe.skipIf(!url)(
         await h.client`SELECT count(*)::int AS n FROM performance_coverage_segments WHERE workspace_id=${owner.workspaceId} AND configuration_revision=1 AND sync_run_id=${run.id}`;
       expect(coverage.n).toBe(9);
     });
+    it("opens and reloads the one Planning draft from a genuine accepted learning", async () => {
+      owner = await h.ownerFixture({ includePlanning: true });
+      boundary.actor = owner.actor as Actor;
+      const source = await configured();
+      const run = await queued(source.sourceId);
+      const firstCohort = randomUUID();
+      const secondCohort = randomUUID();
+      const adapter = concreteProviderAdapters.find(
+        (item) => item.platform === "youtube",
+      );
+      if (!adapter) throw new Error("YouTube adapter unavailable");
+      // Cohort observations stand in for output from an external normalized
+      // provider. The configured source, sync lease, metric/coverage writes,
+      // learning, decision and Planning draft use their real owning paths.
+      const fetchPage = vi
+        .spyOn(adapter, "fetchPage")
+        .mockImplementation(async ({ generation }) => {
+          const observation = (
+            dimensions: Record<string, string>,
+            metric: ProviderObservation["metric"],
+            value: number,
+          ): ProviderObservation => {
+            const normalized = {
+              logicalKey: `${metric}:${dimensions.campaignId ?? "channel"}:${from}`,
+              metric,
+              definitionVersion: `${metric}-controlled-cohort-v1`,
+              intervalStart: from,
+              intervalEnd: to,
+              kind: "interval" as const,
+              value: String(value),
+              amountMinor: null,
+              currency: null,
+              dimensions,
+            };
+            return {
+              ...normalized,
+              revisionKey: String(generation),
+              revisionOrder: generation,
+              payloadHash: createHash("sha256")
+                .update(JSON.stringify(normalized))
+                .digest("hex"),
+              providerAsOf: new Date().toISOString(),
+            };
+          };
+          const observations = [
+            observation({ campaignId: firstCohort }, "impressions", 2000),
+            observation({ campaignId: firstCohort }, "likes", 90),
+            observation({ campaignId: firstCohort }, "comments", 10),
+            observation({ campaignId: secondCohort }, "impressions", 2000),
+            observation({ campaignId: secondCohort }, "likes", 35),
+            observation({ campaignId: secondCohort }, "comments", 5),
+            observation({}, "views", 1350),
+            observation({}, "likes", 125),
+            observation({}, "comments", 15),
+          ];
+          return {
+            observations,
+            coverage: observations.map(
+              ({ metric, definitionVersion, dimensions }) => ({
+                metric,
+                definitionVersion,
+                dimensions,
+                start: from,
+                end: to,
+                complete: true,
+                baselineAvailable: true,
+              }),
+            ),
+            cursor: null,
+            rangeComplete: true,
+            completeThrough: to,
+          };
+        });
+      try {
+        await drain(run.id);
+        expect(fetchPage).toHaveBeenCalledTimes(1);
+      } finally {
+        fetchPage.mockRestore();
+      }
+
+      const learning = await payload(
+        await calculateLearning(
+          req("learnings", "POST", {
+            from,
+            to,
+            platform: "youtube",
+            dimension: "campaignId",
+          }),
+          route(),
+        ),
+      );
+      expect(learning).toMatchObject({
+        status: "ready",
+        evidence: { winner: firstCohort },
+      });
+      const decision = await payload(
+        await proposeDecision(
+          req("decisions", "POST", { learningId: learning.id }),
+          route(),
+        ),
+      );
+      expect(decision.state).toBe("proposed");
+      const path = `decisions/${decision.id}`;
+      const command = { expectedVersion: decision.version, state: "accepted" };
+      const accepted = await payload(
+        await acceptDecision(req(path, "PATCH", command), route(decision.id)),
+      );
+      const receipts = await h.client`
+        SELECT r.id,r.campaign_id,o.evidence_hash
+        FROM planning_recommendation_receipts r
+        JOIN performance_handoff_outbox o
+          ON o.workspace_id=r.workspace_id AND o.acknowledgment_id=r.id::text
+        WHERE r.workspace_id=${owner.workspaceId} AND r.request_key=${decision.id}
+      `;
+      expect(receipts).toHaveLength(1);
+      const receipt = receipts[0];
+      expect(receipt.campaign_id).not.toBe(receipt.id);
+      expect(receipt.evidence_hash).toBe(learning.evidence_hash);
+      expect(accepted).toMatchObject({
+        state: "handed_off",
+        planningCampaignId: receipt.campaign_id,
+      });
+
+      const reloaded = await payload(
+        await listDecisions(req("decisions", "GET"), route()),
+      );
+      expect(reloaded).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: decision.id,
+            state: "handed_off",
+            planningCampaignId: receipt.campaign_id,
+          }),
+        ]),
+      );
+      const campaignUrl = `https://slowlane.invalid/api/planning/campaigns/${receipt.campaign_id}?workspaceId=${owner.workspaceId}`;
+      const campaign = await payload(
+        await readPlanning(new Request(campaignUrl)),
+      );
+      expect(campaign).toMatchObject({
+        id: receipt.campaign_id,
+        state: "draft",
+        objectiveText: expect.stringContaining(firstCohort),
+      });
+      expect(
+        await payload(await readPlanning(new Request(campaignUrl))),
+      ).toEqual(campaign);
+
+      const repeated = await acceptDecision(
+        req(path, "PATCH", command),
+        route(decision.id),
+      );
+      expect(repeated.status).toBe(409);
+      const [counts] = await h.client`
+        SELECT
+          (SELECT count(*)::int FROM planning_recommendation_receipts WHERE workspace_id=${owner.workspaceId}) AS receipts,
+          (SELECT count(*)::int FROM planning_campaigns WHERE workspace_id=${owner.workspaceId}) AS campaigns
+      `;
+      expect(counts).toMatchObject({ receipts: 1, campaigns: 1 });
+      expect(
+        await h.client`
+        SELECT used::text,held::text FROM billing_pilot_usage
+        WHERE workspace_id=${owner.workspaceId} AND meter='planning.campaigns'
+      `,
+      ).toEqual([{ used: "1", held: "0" }]);
+
+      const foreign = await h.ownerFixture();
+      boundary.actor = foreign.actor as Actor;
+      expect(
+        (await listDecisions(req("decisions", "GET"), route())).status,
+      ).toBe(404);
+      expect((await readPlanning(new Request(campaignUrl))).status).toBe(404);
+    }, 120000);
     it("same command replays original receipt after disable; changed key intent conflicts; no secrets", async () => {
       const a = await account(),
         key = randomUUID(),

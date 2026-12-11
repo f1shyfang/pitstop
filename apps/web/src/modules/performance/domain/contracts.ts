@@ -5,6 +5,11 @@ import type {
   PlanningRecommendationCommand,
 } from "@/modules/planning/application/accept-recommendation";
 
+/** Server-resolved receipt destination; null preserves unmatched legacy decisions. */
+export type PerformancePlanningDestination = Readonly<{
+  planningCampaignId: string | null;
+}>;
+
 export type PerformancePermission =
   | "performance:read"
   | "performance:write"

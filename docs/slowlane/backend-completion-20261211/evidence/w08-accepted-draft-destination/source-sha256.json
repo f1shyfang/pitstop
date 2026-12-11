@@ -1,0 +1,9 @@
+{
+  ".github/workflows/brand-kit-native.yml": "13479d205f70617c29ac691e7fc69b1c9476fa1021dc19e3290e3d07c7e2d477",
+  "apps/web/src/modules/performance/client/AnalyticsDashboard.test.tsx": "8613cddb900bf1af02d85acadcd50692eea08fcc65dc606909e2728108a21e3b",
+  "apps/web/src/modules/performance/client/AnalyticsDashboard.tsx": "2bb29d5346303ce51b18f08b12788555dca1a1cc3e9cffb5dfdefb669e13b219",
+  "apps/web/src/modules/performance/domain/contracts.ts": "d6bf6aca860c0c5dae29de1785c37d8159345d597dae2254ee159b3ebd2e319f",
+  "apps/web/src/modules/performance/infrastructure/metrics-configuration.postgres.integration.test.ts": "a59f04dc9c8d636f6f47b7dbe8dd6651d7e99e47e0a7f133d5dc8c98f060242d",
+  "apps/web/src/modules/performance/infrastructure/planning-draft-destination.test.ts": "85ff1c88b12c5ab6bd5a235cad8555d84e1223940eafeaf154810acbe5575459",
+  "apps/web/src/modules/performance/infrastructure/repository.ts": "a500e6a7876edfa0c5a25837b45a4852d0621369a62f9d1b27021a9664b0f62f"
+}
