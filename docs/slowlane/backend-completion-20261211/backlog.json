@@ -1098,15 +1098,16 @@
         ],
         "external_limits_to_verify": [],
         "candidate_delta": {
-          "candidate": "d7dd756c integrated uncommitted onto main2b883ab0",
-          "status": "source_integration_under_verification",
+          "candidate": "PR123 merged main195a850c90d67e41c58228a627a6cf7b992dbf2b",
+          "status": "merged_verified_bounded",
           "seams": [
             "audience opportunity repository/service/HTTP",
             "campaign research lineage/review bindings",
             "same-AppTx service-capability invalidation receipt/ACK",
             "Publishing current-research checks"
           ],
-          "limits": "0044 idx30 additive chain; root94 native passes/all31 prefix parity/current240-table parity/guarded generation no-op/typesPASS now recorded with bounds. Default readiness/resolver/delivery remains unbound; broader portable/build/browser/provider and actualPR-headCI/review remain separate gates."
+          "limits": "0044 idx30 additive chain; root94 native passes/all31 prefix parity/current240-table parity/guarded generation no-op/typesPASS now recorded with bounds. Default readiness/resolver/delivery remains unbound; broader portable/build/browser/provider and actualPR-headCI/review remain separate gates.",
+          "merge_evidence": "candidate_verification_checkpoint.merge; exact-head CI3/3PASS and independent review"
         },
         "accepted": false,
         "acceptance_qualification": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group.",
@@ -1411,15 +1412,16 @@
           "Actual public-source/Meta/analysis provider and policy prerequisites as used; preserve existing20-research policy."
         ],
         "candidate_delta": {
-          "candidate": "d7dd756c integrated uncommitted onto main2b883ab0",
-          "status": "source_integration_under_verification",
+          "candidate": "PR123 merged main195a850c90d67e41c58228a627a6cf7b992dbf2b",
+          "status": "merged_verified_bounded",
           "seams": [
             "audience opportunity repository/service/HTTP",
             "campaign research lineage/review bindings",
             "same-AppTx service-capability invalidation receipt/ACK",
             "Publishing current-research checks"
           ],
-          "limits": "0044 idx30 additive chain; root94 native passes/all31 prefix parity/current240-table parity/guarded generation no-op/typesPASS now recorded with bounds. Default readiness/resolver/delivery remains unbound; broader portable/build/browser/provider and actualPR-headCI/review remain separate gates."
+          "limits": "0044 idx30 additive chain; root94 native passes/all31 prefix parity/current240-table parity/guarded generation no-op/typesPASS now recorded with bounds. Default readiness/resolver/delivery remains unbound; broader portable/build/browser/provider and actualPR-headCI/review remain separate gates.",
+          "merge_evidence": "candidate_verification_checkpoint.merge; exact-head CI3/3PASS and independent review"
         },
         "accepted": false,
         "acceptance_qualification": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group.",
@@ -1532,15 +1534,16 @@
           "Backup/retention disclosure and lawful provider rights/config needed before live customer evidence/discovery activation."
         ],
         "candidate_delta": {
-          "candidate": "d7dd756c integrated uncommitted onto main2b883ab0",
-          "status": "source_integration_under_verification",
+          "candidate": "PR123 merged main195a850c90d67e41c58228a627a6cf7b992dbf2b",
+          "status": "merged_verified_bounded",
           "seams": [
             "audience opportunity repository/service/HTTP",
             "campaign research lineage/review bindings",
             "same-AppTx service-capability invalidation receipt/ACK",
             "Publishing current-research checks"
           ],
-          "limits": "0044 idx30 additive chain; root94 native passes/all31 prefix parity/current240-table parity/guarded generation no-op/typesPASS now recorded with bounds. Default readiness/resolver/delivery remains unbound; broader portable/build/browser/provider and actualPR-headCI/review remain separate gates."
+          "limits": "0044 idx30 additive chain; root94 native passes/all31 prefix parity/current240-table parity/guarded generation no-op/typesPASS now recorded with bounds. Default readiness/resolver/delivery remains unbound; broader portable/build/browser/provider and actualPR-headCI/review remain separate gates.",
+          "merge_evidence": "candidate_verification_checkpoint.merge; exact-head CI3/3PASS and independent review"
         },
         "accepted": false,
         "acceptance_qualification": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group.",
@@ -1637,15 +1640,16 @@
           "Actual public-source/Meta/analysis provider and policy prerequisites as used; preserve existing20-research policy."
         ],
         "candidate_delta": {
-          "candidate": "d7dd756c integrated uncommitted onto main2b883ab0",
-          "status": "source_integration_under_verification",
+          "candidate": "PR123 merged main195a850c90d67e41c58228a627a6cf7b992dbf2b",
+          "status": "merged_verified_bounded",
           "seams": [
             "audience opportunity repository/service/HTTP",
             "campaign research lineage/review bindings",
             "same-AppTx service-capability invalidation receipt/ACK",
             "Publishing current-research checks"
           ],
-          "limits": "0044 idx30 additive chain; root94 native passes/all31 prefix parity/current240-table parity/guarded generation no-op/typesPASS now recorded with bounds. Default readiness/resolver/delivery remains unbound; broader portable/build/browser/provider and actualPR-headCI/review remain separate gates."
+          "limits": "0044 idx30 additive chain; root94 native passes/all31 prefix parity/current240-table parity/guarded generation no-op/typesPASS now recorded with bounds. Default readiness/resolver/delivery remains unbound; broader portable/build/browser/provider and actualPR-headCI/review remain separate gates.",
+          "merge_evidence": "candidate_verification_checkpoint.merge; exact-head CI3/3PASS and independent review"
         },
         "accepted": false,
         "acceptance_qualification": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group.",
@@ -1848,15 +1852,16 @@
         ],
         "external_limits_to_verify": [],
         "candidate_delta": {
-          "candidate": "d7dd756c integrated uncommitted onto main2b883ab0",
-          "status": "source_integration_under_verification",
+          "candidate": "PR123 merged main195a850c90d67e41c58228a627a6cf7b992dbf2b",
+          "status": "merged_verified_bounded",
           "seams": [
             "audience opportunity repository/service/HTTP",
             "campaign research lineage/review bindings",
             "same-AppTx service-capability invalidation receipt/ACK",
             "Publishing current-research checks"
           ],
-          "limits": "0044 idx30 additive chain; root94 native passes/all31 prefix parity/current240-table parity/guarded generation no-op/typesPASS now recorded with bounds. Default readiness/resolver/delivery remains unbound; broader portable/build/browser/provider and actualPR-headCI/review remain separate gates."
+          "limits": "0044 idx30 additive chain; root94 native passes/all31 prefix parity/current240-table parity/guarded generation no-op/typesPASS now recorded with bounds. Default readiness/resolver/delivery remains unbound; broader portable/build/browser/provider and actualPR-headCI/review remain separate gates.",
+          "merge_evidence": "candidate_verification_checkpoint.merge; exact-head CI3/3PASS and independent review"
         },
         "accepted": false,
         "acceptance_qualification": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group.",
@@ -2016,15 +2021,16 @@
         ],
         "external_limits_to_verify": [],
         "candidate_delta": {
-          "candidate": "d7dd756c integrated uncommitted onto main2b883ab0",
-          "status": "source_integration_under_verification",
+          "candidate": "PR123 merged main195a850c90d67e41c58228a627a6cf7b992dbf2b",
+          "status": "merged_verified_bounded",
           "seams": [
             "audience opportunity repository/service/HTTP",
             "campaign research lineage/review bindings",
             "same-AppTx service-capability invalidation receipt/ACK",
             "Publishing current-research checks"
           ],
-          "limits": "0044 idx30 additive chain; root94 native passes/all31 prefix parity/current240-table parity/guarded generation no-op/typesPASS now recorded with bounds. Default readiness/resolver/delivery remains unbound; broader portable/build/browser/provider and actualPR-headCI/review remain separate gates."
+          "limits": "0044 idx30 additive chain; root94 native passes/all31 prefix parity/current240-table parity/guarded generation no-op/typesPASS now recorded with bounds. Default readiness/resolver/delivery remains unbound; broader portable/build/browser/provider and actualPR-headCI/review remain separate gates.",
+          "merge_evidence": "candidate_verification_checkpoint.merge; exact-head CI3/3PASS and independent review"
         },
         "accepted": false,
         "acceptance_qualification": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group.",
@@ -2371,15 +2377,16 @@
         ],
         "external_limits_to_verify": [],
         "candidate_delta": {
-          "candidate": "d7dd756c integrated uncommitted onto main2b883ab0",
-          "status": "source_integration_under_verification",
+          "candidate": "PR123 merged main195a850c90d67e41c58228a627a6cf7b992dbf2b",
+          "status": "merged_verified_bounded",
           "seams": [
             "audience opportunity repository/service/HTTP",
             "campaign research lineage/review bindings",
             "same-AppTx service-capability invalidation receipt/ACK",
             "Publishing current-research checks"
           ],
-          "limits": "0044 idx30 additive chain; root94 native passes/all31 prefix parity/current240-table parity/guarded generation no-op/typesPASS now recorded with bounds. Default readiness/resolver/delivery remains unbound; broader portable/build/browser/provider and actualPR-headCI/review remain separate gates."
+          "limits": "0044 idx30 additive chain; root94 native passes/all31 prefix parity/current240-table parity/guarded generation no-op/typesPASS now recorded with bounds. Default readiness/resolver/delivery remains unbound; broader portable/build/browser/provider and actualPR-headCI/review remain separate gates.",
+          "merge_evidence": "candidate_verification_checkpoint.merge; exact-head CI3/3PASS and independent review"
         },
         "accepted": false,
         "acceptance_qualification": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group.",
@@ -2458,15 +2465,16 @@
         ],
         "external_limits_to_verify": [],
         "candidate_delta": {
-          "candidate": "d7dd756c integrated uncommitted onto main2b883ab0",
-          "status": "source_integration_under_verification",
+          "candidate": "PR123 merged main195a850c90d67e41c58228a627a6cf7b992dbf2b",
+          "status": "merged_verified_bounded",
           "seams": [
             "audience opportunity repository/service/HTTP",
             "campaign research lineage/review bindings",
             "same-AppTx service-capability invalidation receipt/ACK",
             "Publishing current-research checks"
           ],
-          "limits": "0044 idx30 additive chain; root94 native passes/all31 prefix parity/current240-table parity/guarded generation no-op/typesPASS now recorded with bounds. Default readiness/resolver/delivery remains unbound; broader portable/build/browser/provider and actualPR-headCI/review remain separate gates."
+          "limits": "0044 idx30 additive chain; root94 native passes/all31 prefix parity/current240-table parity/guarded generation no-op/typesPASS now recorded with bounds. Default readiness/resolver/delivery remains unbound; broader portable/build/browser/provider and actualPR-headCI/review remain separate gates.",
+          "merge_evidence": "candidate_verification_checkpoint.merge; exact-head CI3/3PASS and independent review"
         },
         "accepted": false,
         "acceptance_qualification": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group.",
@@ -2567,15 +2575,16 @@
         ],
         "external_limits_to_verify": [],
         "candidate_delta": {
-          "candidate": "d7dd756c integrated uncommitted onto main2b883ab0",
-          "status": "source_integration_under_verification",
+          "candidate": "PR123 merged main195a850c90d67e41c58228a627a6cf7b992dbf2b",
+          "status": "merged_verified_bounded",
           "seams": [
             "audience opportunity repository/service/HTTP",
             "campaign research lineage/review bindings",
             "same-AppTx service-capability invalidation receipt/ACK",
             "Publishing current-research checks"
           ],
-          "limits": "0044 idx30 additive chain; root94 native passes/all31 prefix parity/current240-table parity/guarded generation no-op/typesPASS now recorded with bounds. Default readiness/resolver/delivery remains unbound; broader portable/build/browser/provider and actualPR-headCI/review remain separate gates."
+          "limits": "0044 idx30 additive chain; root94 native passes/all31 prefix parity/current240-table parity/guarded generation no-op/typesPASS now recorded with bounds. Default readiness/resolver/delivery remains unbound; broader portable/build/browser/provider and actualPR-headCI/review remain separate gates.",
+          "merge_evidence": "candidate_verification_checkpoint.merge; exact-head CI3/3PASS and independent review"
         },
         "accepted": false,
         "acceptance_qualification": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group.",
@@ -3433,7 +3442,19 @@
         "accepted": false,
         "acceptance_qualification": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group.",
         "bounded_verification_evidence_refs": ["instagram_browser"],
-        "bounded_verification_qualification": "Only explicitly named evidence subsets at their original pins; source-audit cross-references are not execution proof. Missing all-clause/current-source proof remains incomplete."
+        "bounded_verification_qualification": "Only explicitly named evidence subsets at their original pins; source-audit cross-references are not execution proof. Missing all-clause/current-source proof remains incomplete.",
+        "captured_output_deletion_increment": {
+          "status": "implemented_verified_bounded_pending_final_head_CI",
+          "implementation": "Member-authorized immutable admission, exact retention checks, default captured cleanup, genuine byte-only release and current job/media read denial. Original capture/action usage preserved.",
+          "evidence": "creative-deletion-verification.json and linked independent review/native/upgrade evidence",
+          "limits": [
+            "Controlled provider/storage/auth/decoder boundaries; no live-provider/browser proof.",
+            "Only set/persona native hold races executed; other actual hold predicates have portable SQL and source review.",
+            "Preauthorized in-flight reads and prior URLs retain the existing cutoff/lifetime.",
+            "Final committed-head attestation and CI remain pending."
+          ],
+          "whole_obligation_accepted": false
+        }
       }
     },
     {
@@ -3509,7 +3530,19 @@
         "accepted": false,
         "acceptance_qualification": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group.",
         "bounded_verification_evidence_refs": ["post119"],
-        "bounded_verification_qualification": "Only explicitly named evidence subsets at their original pins; source-audit cross-references are not execution proof. Missing all-clause/current-source proof remains incomplete."
+        "bounded_verification_qualification": "Only explicitly named evidence subsets at their original pins; source-audit cross-references are not execution proof. Missing all-clause/current-source proof remains incomplete.",
+        "captured_output_deletion_increment": {
+          "status": "implemented_verified_bounded_pending_final_head_CI",
+          "implementation": "Member-authorized immutable admission, exact retention checks, default captured cleanup, genuine byte-only release and current job/media read denial. Original capture/action usage preserved.",
+          "evidence": "creative-deletion-verification.json and linked independent review/native/upgrade evidence",
+          "limits": [
+            "Controlled provider/storage/auth/decoder boundaries; no live-provider/browser proof.",
+            "Only set/persona native hold races executed; other actual hold predicates have portable SQL and source review.",
+            "Preauthorized in-flight reads and prior URLs retain the existing cutoff/lifetime.",
+            "Final committed-head attestation and CI remain pending."
+          ],
+          "whole_obligation_accepted": false
+        }
       }
     },
     {
@@ -9813,7 +9846,7 @@
       "dependencies": "W01 pilot admission, W02 Brand context, Intelligence stable IDs/citation invalidation.",
       "next": "Bind actual research budget/readiness/terminal ports; build missing evidence/insight UI; verify existing P05 before replacement. Preserve manual controls and immutable brief.",
       "current_order": 1,
-      "current_next": "Finish user-prioritized research\u2192Planning source increment/open/review/merge: preserve mainPilot accounting/lineage. Root94 native cases, all31 prefixes, current240-table parity, guarded no-op generation and types now pass with bounded evidence; complete remaining portable/build/review and require fresh actualPR-headCI before merge. Production readiness/resolver/delivery remains unbound; remaining original research/insight UI/manual wizard/brief leaves stay incomplete.",
+      "current_next": "User-prioritized research-to-Planning increment merged as PR123 main195a850c after exact-head CI3/3PASS and independent review. Bounded94 native/946 portable/31-prefix240-table parity/types/lint/build evidence retained. Production readiness/resolver/delivery remains unbound; reconcile the smallest coherent default-port binding next. Original research/insight UI/manual wizard/brief leaves remain incomplete.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -9842,7 +9875,7 @@
       "dependencies": "W01 + real storage/decoder + quota + source revision/context.",
       "next": "Audit merged Brand/Creative changes; open54/60/52/46 historical drafts overlap same files, never overlay stale whole hooks. Complete upload/reload/private preview/recovery and durable real extractor.",
       "current_order": 2,
-      "current_next": "First known follow-up source gap: authenticated retention-aware captured-output deletion\u2192actual default cleanup worker\u2192exact storage-only decommit; keep lifetime used action. Complete Brand real upload/private preview/audio/photo order/refresh/context workflow while reusing implemented text controls and bounded evidence.",
+      "current_next": "Captured-output deletion increment in progress: actual member admission/default cleanup/storage-only decommit while lifetime used action persists. Root/agents reproduced and repaired SQL admission and finalizer ordering defects; native current-head proof pending. Continue remaining Brand media/context workflow after backlog reprioritization; do not count this increment as whole W02 acceptance.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -10256,7 +10289,7 @@
       "Relevant passing portable/native/schema/types/build checks with bounded execution evidence",
       "Fresh CI on actual PR head and review pass"
     ],
-    "current_ci_limit": "Current-main hosted annotations identify payment/spend gate: jobs did not start. This is infrastructure execution block, not failing app tests or CI pass. Fresh actualPR-headCI required before merge.",
+    "current_ci_limit": "Resolved for PR123: native-postgres, quality (lint/types/tests/build), and Dataset worker image all completed SUCCESS on9a93ebcfbd102fb6f4c0153f574d0c4b26246791. Earlier main payment-gated run remains historical failure, not a current blocker.",
     "no_waiver": "Old green head/zero-step run/native skip/mock/source review cannot substitute for required exact-head execution."
   },
   "open_pr_overlays": [
@@ -10276,7 +10309,7 @@
     }
   ],
   "candidate_verification_checkpoint": {
-    "status": "verified_bounded_not_whole_obligation_acceptance",
+    "status": "merged_verified_bounded_not_whole_obligation_acceptance",
     "evidence_refs": [
       "candidate_native_delta_review",
       "candidate_native",
@@ -10295,7 +10328,11 @@
       "semantic_differences": 0,
       "failed_model_statements": 0,
       "guarded_generation": "no_changes",
-      "typescript": "pass"
+      "typescript": "pass",
+      "portable_passed": 946,
+      "portable_skipped": 272,
+      "production_build": "pass",
+      "lint": "pass with998warnings90infos"
     },
     "retained_failures": [
       "Original current-producer native suite historical18 fixture produced3 failures before current31 adaptation; final94 passes do not erase first logs.",
@@ -10303,12 +10340,20 @@
       "Exploratory PostgreSQL18 metadata/prerequisite mismatch is not counted as pass."
     ],
     "still_open": [
-      "Broader portable/fullquality completion (running at checkpoint)",
-      "Production build and relevant exact-source mounted browser/provider proofs",
-      "Genuine production research readiness/resolver/default delivery",
-      "Fresh actualPR-headCI and final review before merge"
+      "Exact-source mounted browser/live-provider proof remains unavailable for this increment",
+      "Genuine production research readiness/resolver/default delivery remains unbound"
     ],
     "whole_obligations_accepted": 0,
-    "final_result": "verification.json"
+    "final_result": "verification.json",
+    "merge": {
+      "pr": 123,
+      "url": "https://github.com/f1shyfang/pitstop/pull/123",
+      "reviewed_head": "9a93ebcfbd102fb6f4c0153f574d0c4b26246791",
+      "main_commit": "195a850c90d67e41c58228a627a6cf7b992dbf2b",
+      "workflow_runs": [48734056939, 48734056958, 48734056991],
+      "all_checks": "SUCCESS",
+      "unresolved_review_threads": 0,
+      "independent_review": "planning-final-head-review.md"
+    }
   }
 }

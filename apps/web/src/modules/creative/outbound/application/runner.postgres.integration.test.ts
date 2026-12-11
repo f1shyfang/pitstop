@@ -50,7 +50,7 @@ suite("outbound runner crash recovery on isolated native PostgreSQL", () => {
     second = postgres(connectionString, options);
     const source = await readFile(
       new URL(
-        "../../../../../drizzle/0045_linkedin_outbound.sql",
+        "../../../../../drizzle/0046_linkedin_outbound.sql",
         import.meta.url,
       ),
       "utf8",

@@ -1,0 +1,114 @@
+{
+  "creative-deletion-portable-fixed.log": {
+    "original_sha256": "1eec0d82c4b32f7896f56e8bd8511e5a4172745bc95a5adb9bada1d65292d11e",
+    "raw_archive": "raw/creative-deletion-portable-fixed.log.gz"
+  },
+  "creative-deletion-historical-planning-fixed.log": {
+    "original_sha256": "9806197e77cfeccec9a28d441f6f6dfad54da74df935e8088e22df26747e80c8",
+    "raw_archive": "raw/creative-deletion-historical-planning-fixed.log.gz"
+  },
+  "creative-deletion-history-final32.log": {
+    "original_sha256": "738a71a5cf19d180f9fb3898b08ed6b6e3221474ec18d8baabc9a7663e6a101a",
+    "raw_archive": "raw/creative-deletion-history-final32.log.gz"
+  },
+  "creative-populated-upgrade-biome.log": {
+    "original_sha256": "7172ef1ad73ebe2e0dabb449c6209588fc53938964b7fc7c18b068388e1da193",
+    "raw_archive": "raw/creative-populated-upgrade-biome.log.gz"
+  },
+  "creative-deletion-final-parity32.log": {
+    "original_sha256": "8bf1976a281a9bc0d36b838caae10ab8f17a0da145c2ad3794a416f10f8c83f3",
+    "raw_archive": "raw/creative-deletion-final-parity32.log.gz"
+  },
+  "creative-deletion-build.log": {
+    "original_sha256": "f6058679e437a4429c7b9bd9d1840e42d8da24d8a4aeed2ddd1b058ad9410a8f",
+    "raw_archive": "raw/creative-deletion-build.log.gz"
+  },
+  "creative-deletion-portable-reader-final.log": {
+    "original_sha256": "c51bb8c3e9650b7c91bc39fb02900d27c69425b9b46fe0075257b6fd841b2f71",
+    "raw_archive": "raw/creative-deletion-portable-reader-final.log.gz"
+  },
+  "creative-deletion-native-half-admission-guard.log": {
+    "original_sha256": "30a20453934b785d52db10783c3bfad5c82eab14b9ab9f60979e4c276550e23b",
+    "raw_archive": "raw/creative-deletion-native-half-admission-guard.log.gz"
+  },
+  "creative-deletion-final-fresh32.log": {
+    "original_sha256": "56efd1f6beb2b4345305e7f6decec17975a99c423f820e154ff28f5111139515",
+    "raw_archive": "raw/creative-deletion-final-fresh32.log.gz"
+  },
+  "creative-deletion-terminal-regression.log": {
+    "original_sha256": "4cb7aa01f1f41442dc76535d4bbdd95373b53cda8b1afa78b5ed5b4a35380067",
+    "raw_archive": "raw/creative-deletion-terminal-regression.log.gz"
+  },
+  "creative-deletion-current-prefix-red.log": {
+    "original_sha256": "a7dc219433c2ca11a5e0caf75106ff77387c722438c0ea0686d579c81387e1b5",
+    "raw_archive": "raw/creative-deletion-current-prefix-red.log.gz"
+  },
+  "creative-deletion-lint-fixed.log": {
+    "original_sha256": "821a85c40c5aafa298504ab5f917c172b7e4486a8c6c097d209ebdc6265ef676",
+    "raw_archive": "raw/creative-deletion-lint-fixed.log.gz"
+  },
+  "creative-populated-upgrade-final.log": {
+    "original_sha256": "580cd4c4bb73a6734a17f90ad853d28d2e7c3010c05f27f999b9de6bcbfcdfa9",
+    "raw_archive": "raw/creative-populated-upgrade-final.log.gz"
+  },
+  "creative-deletion-native-reader-guards-green.log": {
+    "original_sha256": "044344770aade120633149c6067cb26b5bfee19ffb90d7e49a09652fbb01db82",
+    "raw_archive": "raw/creative-deletion-native-reader-guards-green.log.gz"
+  },
+  "creative-deletion-native-isolated-matrix.log": {
+    "original_sha256": "74f8cf6f75f448cd617a9a4a74c6dbb7ebd7c08ff4dc0977332fc2d26c9b421f",
+    "raw_archive": "raw/creative-deletion-native-isolated-matrix.log.gz"
+  },
+  "creative-populated-upgrade-first.log": {
+    "original_sha256": "292722adef5a745d9ed3933958c030f9af2bafa59ddcee93438b8e7315c096d1",
+    "raw_archive": "raw/creative-populated-upgrade-first.log.gz"
+  },
+  "creative-deletion-final-rerun32.log": {
+    "original_sha256": "300e63b6bf05a04e5caca2e6718efb89ac7d6e01159cf90c3a4966d39d116995",
+    "raw_archive": "raw/creative-deletion-final-rerun32.log.gz"
+  },
+  "creative-deletion-build-final.log": {
+    "original_sha256": "b9f43d20c520c9c79977ba280fc8eb89b5a43dc6f8590cb6b8dd38fc83d10836",
+    "raw_archive": "raw/creative-deletion-build-final.log.gz"
+  },
+  "creative-deletion-lint-final.log": {
+    "original_sha256": "dc4c4d0a5f4d2aaed47fd3831048b392c9518116b8dd76d459f8d9b6d022734e",
+    "raw_archive": "raw/creative-deletion-lint-final.log.gz"
+  },
+  "creative-deletion-native-job-read-red.log": {
+    "original_sha256": "e95b128b32a6ac0a118c813c565f82879cde2d3587272c15635c7dce50011342",
+    "raw_archive": "raw/creative-deletion-native-job-read-red.log.gz"
+  },
+  "creative-deletion-native-account-fixed.log": {
+    "original_sha256": "22b55cdb71af1add5526bb90f5d5e959df733e4312b60266f96f25c057822a3d",
+    "raw_archive": "raw/creative-deletion-native-account-fixed.log.gz"
+  },
+  "creative-deletion-final-generation-noop.log": {
+    "original_sha256": "974791e147efb193af5fe707073a09cc6d783c906024c061324d743a96131ac5",
+    "raw_archive": "raw/creative-deletion-final-generation-noop.log.gz"
+  },
+  "creative-populated-upgrade-types.log": {
+    "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "raw_archive": "raw/creative-populated-upgrade-types.log.gz"
+  },
+  "creative-populated-upgrade-attested-final.log": {
+    "original_sha256": "d48328dc8d3fd8012a4e8598ce0ab86d627817c8dc32bebcec8e9fd937b0edd4",
+    "raw_archive": "raw/creative-populated-upgrade-attested-final.log.gz"
+  },
+  "creative-deletion-research-regression.log": {
+    "original_sha256": "6a065ff8390700510117677aef5c2aa29a64aae8f0391dbe2c29fa4492d7faf4",
+    "raw_archive": "raw/creative-deletion-research-regression.log.gz"
+  },
+  "creative-deletion-current-prefix-fixed.log": {
+    "original_sha256": "6b595a7b8ade962d98def9c4527a6f6b99373e014470b2ecb2e296e0869cf366",
+    "raw_archive": "raw/creative-deletion-current-prefix-fixed.log.gz"
+  },
+  "creative-populated-upgrade-test.patch": {
+    "original_sha256": "13d88e3c0683fece18db64e038c07425b63d71796d584faa678fb20600721e60",
+    "raw_archive": "raw/creative-populated-upgrade-test.patch.gz"
+  },
+  "creative-deletion-portable-all.log": {
+    "original_sha256": "88ef73ebd22e65e3ab32fe466dea53592e53cd1bad9b0e2994f1010fb84319ef",
+    "raw_archive": "raw/creative-deletion-portable-all.log.gz"
+  }
+}

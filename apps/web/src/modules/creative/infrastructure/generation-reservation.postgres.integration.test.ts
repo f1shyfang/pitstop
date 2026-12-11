@@ -198,6 +198,10 @@ describe.skipIf(!enabled)(
         await connection.unsafe(isolatedMigration);
       }
       await connection.unsafe(await readFile(claimFenceFixturePath, "utf8"));
+      // This legacy reservation fixture has no captured-deletion admission schema.
+      // Keep that authority unavailable; canonical0045 tests own affirmative proof.
+      await connection.unsafe(`CREATE FUNCTION creative_generated_output_deletion_is_bound(uuid,uuid)
+        RETURNS boolean LANGUAGE sql IMMUTABLE AS $$ SELECT false $$`);
       appDb = drizzle(connection, { schema: dbSchema }) as unknown as AppDb;
       const brandDb = drizzle(connection, {
         schema: {

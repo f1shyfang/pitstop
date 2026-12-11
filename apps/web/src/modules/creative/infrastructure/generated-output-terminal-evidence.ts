@@ -1691,7 +1691,9 @@ export async function finalizeCreativeGeneratedOutputTerminalInTransaction(
         AND source_job_id=${proof.claim.jobId} AND reservation_id=${proof.intent.reservationId}
         AND quota_ledger_family='generated' AND object_key=${proof.object.objectKey}
         AND storage_version=${proof.object.objectVersion} AND checksum_sha256=${proof.object.checksumSha256}
-        AND byte_size=${Number(proof.object.byteSize)} AND status='ready' RETURNING id`),
+        AND byte_size=${Number(proof.object.byteSize)} AND quota_state='committed'
+        AND (status='ready' OR (status='archived'
+          AND creative_generated_output_deletion_is_bound(workspace_id,source_job_id))) RETURNING id`),
   );
   if (!media) {
     const [alreadyDeleted] = rows<{ id: string }>(

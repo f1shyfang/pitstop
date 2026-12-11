@@ -41,6 +41,7 @@ type JobRow = {
   output_quota_state?: string;
   claim_fence: number | string;
   has_terminal_failure_receipt?: boolean;
+  output_read_allowed?: boolean;
   interrupted_dispatch_provider?: string | null;
 };
 
@@ -72,6 +73,7 @@ function toJob(row: JobRow): GenerationJob {
     outputQuotaState: row.output_quota_state ?? "none",
     claimFence: Number(row.claim_fence),
     hasTerminalFailureReceipt: row.has_terminal_failure_receipt === true,
+    outputReadAllowed: row.output_read_allowed === true,
   };
 }
 
@@ -926,7 +928,25 @@ export function createPostgresGenerationRepository(
 
     async getJobForWorkspace(input) {
       const [row] = await input.tx.unsafe<JobRow>(
-        `SELECT j.*,q.billing_quote_id,q.capability_version FROM creative_jobs j
+        `SELECT j.*,q.billing_quote_id,q.capability_version,
+            CASE WHEN jsonb_typeof(j.result_manifest->'objects')='array' THEN
+              jsonb_array_length(j.result_manifest->'objects')>0
+              AND NOT EXISTS (SELECT 1 FROM creative_generated_output_deletions d
+                WHERE d.workspace_id=j.workspace_id AND d.source_job_id=j.id)
+              AND NOT EXISTS (
+                SELECT 1 FROM jsonb_array_elements(j.result_manifest->'objects') entry(value)
+                LEFT JOIN creative_media m ON m.workspace_id=j.workspace_id AND m.id::text=entry.value->>'assetId'
+                WHERE m.id IS NULL OR jsonb_typeof(entry.value) IS DISTINCT FROM 'object'
+                  OR m.source_job_id IS DISTINCT FROM j.id
+                  OR m.status IS DISTINCT FROM 'ready' OR m.quota_state IS DISTINCT FROM 'committed'
+                  OR m.upload_state IS DISTINCT FROM 'complete' OR m.storage_version IS NULL
+                  OR m.object_key IS DISTINCT FROM entry.value->>'objectKey'
+                  OR m.storage_version IS DISTINCT FROM entry.value->>'objectVersion'
+                  OR m.checksum_sha256 IS DISTINCT FROM entry.value->>'checksumSha256'
+                  OR m.byte_size::text IS DISTINCT FROM entry.value->>'byteSize'
+                  OR m.mime IS DISTINCT FROM entry.value->>'mime')
+            ELSE false END AS output_read_allowed
+          FROM creative_jobs j
           JOIN creative_quotes q ON q.workspace_id=j.workspace_id AND q.id=j.quote_id
           WHERE j.workspace_id=$1 AND j.actor_id=$2 AND j.id=$3`,
         [input.workspaceId, input.actorId, input.jobId],
@@ -1013,6 +1033,14 @@ export function createPostgresGenerationRepository(
           }>(
             `SELECT id,workspace_id,job_id FROM creative_outbox
             WHERE id=$1 AND workspace_id=$2 AND next_attempt_at<=now() AND (status='pending' OR (status='leased' AND lease_until<=now()))
+              AND (kind<>'cleanup' OR NOT EXISTS (
+                SELECT 1 FROM creative_jobs j WHERE j.workspace_id=creative_outbox.workspace_id
+                  AND j.id=creative_outbox.job_id AND j.settlement_state='captured'
+              ) OR (operation_key='creative:' || job_id::text || ':output-cleanup'
+                AND creative_generated_output_deletion_is_bound(workspace_id,job_id)
+                AND EXISTS (SELECT 1 FROM creative_jobs j
+                  WHERE j.workspace_id=creative_outbox.workspace_id AND j.id=creative_outbox.job_id
+                    AND j.materialization_intents->'0'->>'cleanupState' IN ('pending','complete'))))
             FOR UPDATE SKIP LOCKED`,
             [input.workId, scope.workspace_id],
           );
@@ -1064,6 +1092,14 @@ export function createPostgresGenerationRepository(
           }>(
             `UPDATE creative_outbox SET status='done',lease_token=NULL,lease_until=NULL,updated_at=now()
             WHERE id=$1 AND workspace_id=$3 AND status='leased' AND lease_token=$2 AND lease_until>now()
+              AND (kind<>'cleanup' OR NOT EXISTS (
+                SELECT 1 FROM creative_jobs j WHERE j.workspace_id=creative_outbox.workspace_id
+                  AND j.id=creative_outbox.job_id AND j.settlement_state='captured'
+              ) OR (operation_key='creative:' || job_id::text || ':output-cleanup'
+                AND creative_generated_output_deletion_is_bound(workspace_id,job_id)
+                AND EXISTS (SELECT 1 FROM creative_jobs j
+                  WHERE j.workspace_id=creative_outbox.workspace_id AND j.id=creative_outbox.job_id
+                    AND j.materialization_intents->'0'->>'cleanupState' IN ('pending','complete'))))
             RETURNING workspace_id,job_id`,
             [input.workId, input.leaseToken, scope.workspace_id],
           );
@@ -1527,7 +1563,10 @@ export function createPostgresGenerationRepository(
                   version=version+1,updated_at=now()
             WHERE id=$1 AND lease_token=$2 AND lease_until>now()
               AND ((execution_state IN ('running','submitting','materializing','reconciling') AND $5::text IS NULL)
-                OR (execution_state IN ('failed_definitive','cancelled_confirmed') AND $5::text IN ('pending','complete')))
+                OR (execution_state IN ('failed_definitive','cancelled_confirmed') AND $5::text IN ('pending','complete'))
+                OR (execution_state='output_verified' AND settlement_state='captured'
+                  AND $3::text='0' AND $5::text IN ('pending','complete')
+                  AND creative_generated_output_deletion_is_bound(workspace_id,id)))
             RETURNING workspace_id`,
             [
               input.jobId,

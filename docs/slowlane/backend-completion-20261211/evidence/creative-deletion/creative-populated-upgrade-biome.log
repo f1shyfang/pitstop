@@ -1,0 +1,170 @@
+apps/web/src/modules/creative/infrastructure/generated-output-upgrade.rehearsal.ts:255:9 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+
+    253 │       await writeFile(
+    254 │         join(directory, "creative-populated-31-to32-upgrade.json"),
+  > 255 │         JSON.stringify(report, null, 2) + "\n",
+        │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    256 │       );
+    257 │       console.info(
+
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+
+  i Unsafe fix: Use a template literal.
+
+    253 253 │         await writeFile(
+    254 254 │           join(directory, "creative-populated-31-to32-upgrade.json"),
+    255     │ - ········JSON.stringify(report,·null,·2)·+·"\n",
+        255 │ + ········`${JSON.stringify(report,·null,·2)}\n`,
+    256 256 │         );
+    257 257 │         console.info(
+
+
+apps/web/src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts:942:25 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+
+    940 │               ) {
+    941 │                 const recorded =
+  > 942 │                   await f.repository.recordTerminalFailure!(input);
+        │                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    943 │                 throw Object.assign(
+    944 │                   new Error("controlled crash after terminal decision commit"),
+
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+
+     940  940 │                 ) {
+     941  941 │                   const recorded =
+     942      │ - ··················await·f.repository.recordTerminalFailure!(input);
+          942 │ + ··················await·f.repository.recordTerminalFailure?.(input);
+     943  943 │                   throw Object.assign(
+     944  944 │                     new Error("controlled crash after terminal decision commit"),
+
+
+apps/web/src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts:958:40 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+
+    956 │                 >[0],
+    957 │               ) {
+  > 958 │                 const recorded = await f.repository.recordEvidence!(input);
+        │                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    959 │                 if (input.receiptType === "dispatch_intent")
+    960 │                   await options.acknowledgeDispatchIntent?.();
+
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+
+     956  956 │                   >[0],
+     957  957 │                 ) {
+     958      │ - ················const·recorded·=·await·f.repository.recordEvidence!(input);
+          958 │ + ················const·recorded·=·await·f.repository.recordEvidence?.(input);
+     959  959 │                   if (input.receiptType === "dispatch_intent")
+     960  960 │                     await options.acknowledgeDispatchIntent?.();
+
+
+apps/web/src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts:987:19 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+
+    985 │           : {}),
+    986 │         createLeaseToken: options.leaseToken
+  > 987 │           ? () => options.leaseToken!
+        │                   ^^^^^^^^^^^^^^^^^^^
+    988 │           : randomUUID,
+    989 │       });
+
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+
+
+apps/web/src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts:2308:16 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+
+    2306 │         expect(afterCapture).toEqual([
+    2307 │           {
+  > 2308 │             ...beforeTerminal[0]!,
+         │                ^^^^^^^^^^^^^^^^^^
+    2309 │             storage_used: "128",
+    2310 │             storage_held: "0",
+
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+
+
+apps/web/src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts:2390:16 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+
+    2388 │         expect(await openingLineage()).toEqual([
+    2389 │           {
+  > 2390 │             ...beforeTerminal[0]!,
+         │                ^^^^^^^^^^^^^^^^^^
+    2391 │             storage_used: "0",
+    2392 │             storage_held: "0",
+
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+
+
+apps/web/src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts:2:8 lint/correctness/noUnusedImports  FIXABLE  ━━━━━━━━━━
+
+  ! This import is unused.
+
+    1 │ import { createHash, randomUUID } from "node:crypto";
+  > 2 │ import { readFile } from "node:fs/promises";
+      │        ^^^^^^^^^^^^
+    3 │ import { Readable } from "node:stream";
+    4 │ import { setTimeout as delay } from "node:timers/promises";
+
+  i Unused imports might be the result of an incomplete refactoring.
+
+  i Unsafe fix: Remove the unused imports.
+
+       1    1 │   import { createHash, randomUUID } from "node:crypto";
+       2      │ - import·{·readFile·}·from·"node:fs/promises";
+       3    2 │   import { Readable } from "node:stream";
+       4    3 │   import { setTimeout as delay } from "node:timers/promises";
+
+
+apps/web/src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts:1917:13 lint/correctness/noUnusedVariables  FIXABLE  ━━━━━━━━━━
+
+  ! This variable confirmed is unused.
+
+    1915 │       ).rejects.toThrow(/claim is stale/);
+    1916 │
+  > 1917 │       const confirmed = await appendReceipt(f, {
+         │             ^^^^^^^^^
+    1918 │         workspaceId: f.id,
+    1919 │         jobId: f.job.id,
+
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+
+  i Unsafe fix: If this is intentional, prepend confirmed with an underscore.
+
+    1915 1915 │         ).rejects.toThrow(/claim is stale/);
+    1916 1916 │
+    1917      │ - ······const·confirmed·=·await·appendReceipt(f,·{
+         1917 │ + ······const·_confirmed·=·await·appendReceipt(f,·{
+    1918 1918 │           workspaceId: f.id,
+    1919 1919 │           jobId: f.job.id,
+
+
+Skipped 11 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 2 files in 62ms. Fixed 2 files.
+Found 7 warnings.
+Found 1 info.

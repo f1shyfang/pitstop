@@ -1,0 +1,291 @@
+/** One-time historical-source rehearsal helper, not production code. */
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { drizzle } from "drizzle-orm/postgres-js";
+import { migrate } from "drizzle-orm/postgres-js/migrator";
+import postgres from "postgres";
+import {
+  readRegisteredMigrations,
+  runRegisteredMigrations,
+} from "@/lib/db/schema-parity-migration-ledger";
+import {
+  assertNativeDatabaseIdentity,
+  nativeAllocationForUrl,
+} from "@/test/native-database-allocation";
+
+const digest = (value: string) =>
+  createHash("sha256").update(value).digest("hex");
+export async function openHistoricalUpgrade(
+  client: postgres.Sql,
+  url: string,
+  namespace: string,
+  baseline: string,
+) {
+  const allocation = nativeAllocationForUrl(url);
+  assert(allocation, "Owned allocation manifest required");
+  const [identity] =
+    await client`SELECT current_setting('data_directory') AS directory,current_setting('server_version_num') AS version,current_database() AS database,current_user AS role,host(inet_server_addr()) AS address,inet_server_port() AS port,(SELECT oid::text FROM pg_database WHERE datname=current_database()) AS oid`;
+  assertNativeDatabaseIdentity(allocation, identity as typeof allocation);
+  const extensions =
+    await client`SELECT e.extname,e.extversion,n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname IN('pgcrypto','vector') ORDER BY e.extname`;
+  assert.deepEqual(
+    extensions.map((e) => ({ ...e })),
+    [
+      { extname: "pgcrypto", extversion: "1.3", nspname: "public" },
+      { extname: "vector", extversion: "0.8.7", nspname: "public" },
+    ],
+  );
+  assert.equal(identity.database, "test_creative_upgrade_20261211");
+  assert.equal(identity.oid, "1027333");
+  assert(/^creative_terminal_[a-f0-9]{32}$/.test(namespace));
+  await client.unsafe(`CREATE SCHEMA "${namespace}"`);
+  const sourceJournal = JSON.parse(
+    await readFile(join(baseline, "meta/_journal.json"), "utf8"),
+  );
+  assert.equal(sourceJournal.entries.length, 31);
+  const folder = await mkdtemp(join(tmpdir(), "creative-populated-upgrade-"));
+  const ledger = `${namespace}_ledger`;
+  const reader = postgres(url, {
+    max: 1,
+    prepare: false,
+    connection: {
+      default_transaction_read_only: true,
+      search_path: `${namespace},public`,
+    },
+    onnotice() {},
+  });
+  const adapt = (sql: string) =>
+    sql
+      .replace(
+        /CREATE EXTENSION IF NOT EXISTS (?:vector|pgcrypto);/g,
+        "-- Existing public extension independently attested; no extension writes.",
+      )
+      .replaceAll('"public".', `"${namespace}".`)
+      .replaceAll("public.", `${namespace}.`);
+  const originalSql: Array<{ tag: string; hash: string }> = [];
+  await mkdir(join(folder, "meta"));
+  await writeFile(
+    join(folder, "meta/_journal.json"),
+    JSON.stringify(sourceJournal),
+  );
+  for (const e of sourceJournal.entries) {
+    const text = await readFile(join(baseline, `${e.tag}.sql`), "utf8");
+    originalSql.push({ tag: e.tag, hash: digest(text) });
+    await writeFile(join(folder, `${e.tag}.sql`), adapt(text));
+  }
+  const options = { migrationsSchema: ledger, applicationSchemas: [namespace] };
+  const apply = async () =>
+    runRegisteredMigrations(
+      reader,
+      readRegisteredMigrations(folder),
+      options,
+      async () => {
+        await migrate(drizzle(client), {
+          migrationsFolder: folder,
+          migrationsSchema: ledger,
+        });
+      },
+    );
+  await apply();
+  const beforeLedger =
+    await client`SELECT id,hash,created_at::text AS created_at FROM ${client(ledger)}.__drizzle_migrations ORDER BY id`;
+  assert.equal(beforeLedger.length, 31);
+  return {
+    folder,
+    ledger,
+    identity,
+    extensions,
+    originalSql,
+    async upgrade(required: {
+      paidJob: string;
+      pilotJob: string;
+      unknownJob: string;
+      setId: string;
+      personaId: string;
+    }) {
+      const directory =
+        process.env.CREATIVE_UPGRADE_REHEARSAL_EVIDENCE_DIRECTORY;
+      assert(directory, "Persistent evidence folder required");
+      const current = process.env.CREATIVE_UPGRADE_CURRENT_DRIZZLE;
+      assert(current, "Exact final migration folder required");
+      const newJournal = JSON.parse(
+        await readFile(join(current, "meta/_journal.json"), "utf8"),
+      );
+      assert.equal(newJournal.entries.length, 32);
+      assert.deepEqual(newJournal.entries.slice(0, 31), sourceJournal.entries);
+      for (const item of originalSql)
+        assert.equal(
+          digest(await readFile(join(current, `${item.tag}.sql`), "utf8")),
+          item.hash,
+          `Old registered SQL changed ${item.tag}`,
+        );
+      const sql = await readFile(
+        join(current, "0045_creative_generated_output_deletion.sql"),
+        "utf8",
+      );
+      assert.equal(digest(sql), process.env.CREATIVE_UPGRADE_EXPECTED_SQL_HASH);
+      const facts =
+        await client`SELECT j.id,j.execution_state,j.settlement_state,j.output_quota_state,j.reservation_id,q.generation_funding_protocol,a.state AS allocation_state,
+    (SELECT count(*)::int FROM creative_generation_receipts r WHERE r.workspace_id=j.workspace_id AND r.job_id=j.id AND r.receipt_type='dispatch_intent') AS dispatches
+    FROM ${client(namespace)}.creative_jobs j JOIN ${client(namespace)}.creative_quotes q ON q.workspace_id=j.workspace_id AND q.id=j.quote_id JOIN ${client(namespace)}.billing_pilot_generated_output_allocations a ON a.workspace_id=j.workspace_id AND a.job_id=j.id WHERE j.id IN(${required.paidJob},${required.pilotJob},${required.unknownJob}) ORDER BY j.id`;
+      assert.equal(facts.length, 3);
+      const paid = facts.find((f) => f.id === required.paidJob),
+        pilot = facts.find((f) => f.id === required.pilotJob),
+        unknown = facts.find((f) => f.id === required.unknownJob);
+      assert(
+        paid?.generation_funding_protocol === null &&
+          paid.reservation_id &&
+          paid.settlement_state === "captured" &&
+          paid.allocation_state === "used",
+      );
+      assert(
+        pilot?.generation_funding_protocol === "pilot_creative_v1" &&
+          pilot.reservation_id === null &&
+          pilot.settlement_state === "captured" &&
+          pilot.allocation_state === "used",
+      );
+      assert(
+        unknown?.execution_state === "reconciling" &&
+          unknown.settlement_state === "reserved" &&
+          unknown.allocation_state === "held" &&
+          unknown.dispatches === 1,
+      );
+      const [financial] = await client`SELECT
+        (SELECT o.state FROM billing_operations o JOIN creative_jobs j ON o.id::text=j.reservation_id WHERE j.id=${required.paidJob}) AS paid_state,
+        (SELECT o.units::text FROM billing_operations o JOIN creative_jobs j ON o.id::text=j.reservation_id WHERE j.id=${required.paidJob}) AS paid_units,
+        (SELECT r.state FROM billing_pilot_creative_operations o JOIN billing_pilot_reservations r ON r.id=o.reservation_id WHERE o.job_id=${required.pilotJob}) AS pilot_state,
+        (SELECT o.units::text FROM billing_pilot_creative_operations o WHERE o.job_id=${required.pilotJob}) AS pilot_units,
+        (SELECT count(*)::int FROM billing_operations o JOIN creative_jobs j ON o.workspace_id=j.workspace_id::text WHERE j.id=${required.pilotJob}) AS pilot_paid_operations`;
+      assert.deepEqual(
+        { ...financial },
+        {
+          paid_state: "captured",
+          paid_units: "7",
+          pilot_state: "captured",
+          pilot_units: "1",
+          pilot_paid_operations: 0,
+        },
+      );
+      const [holds] =
+        await client`SELECT (SELECT count(*)::int FROM creative_set_members WHERE set_id=${required.setId}) AS set_members,(SELECT count(*)::int FROM creative_personas WHERE id=${required.personaId} AND base_media_id IS NOT NULL AND base_reviewed_at IS NOT NULL AND archived_at IS NULL) AS personas`;
+      assert.equal(holds.set_members, 1);
+      assert.equal(holds.personas, 1);
+      const snapshot = async () => {
+        const tables =
+          await client`SELECT tablename FROM pg_tables WHERE schemaname=${namespace} ORDER BY tablename`;
+        const rows: Record<string, { body: string; count: number }> = {};
+        for (const t of tables) {
+          const [row] =
+            await client`SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb)::text AS body,count(*)::int AS count FROM ${client(namespace)}.${client(String(t.tablename))} t`;
+          rows[String(t.tablename)] = {
+            body: String(row.body),
+            count: Number(row.count),
+          };
+        }
+        return rows;
+      };
+      const before = await snapshot();
+      assert.equal(Object.keys(before).length, 240);
+      await writeFile(
+        join(folder, "0045_creative_generated_output_deletion.sql"),
+        adapt(sql),
+      );
+      await writeFile(
+        join(folder, "meta/_journal.json"),
+        JSON.stringify(newJournal),
+      );
+      const upgrade = await apply();
+      assert.equal(upgrade.applied, 32);
+      const after = await snapshot();
+      assert.equal(Object.keys(after).length, 241);
+      assert.equal(after.creative_generated_output_deletions.count, 0);
+      for (const [table, record] of Object.entries(before))
+        assert.deepEqual(
+          after[table],
+          record,
+          `Historical rows changed ${table}`,
+        );
+      const rerun = await apply();
+      assert.equal(rerun.applied, 32);
+      const afterRerun = await snapshot();
+      assert.deepEqual(afterRerun, after);
+      const ledgerRows =
+        await client`SELECT id,hash,created_at::text AS created_at FROM ${client(ledger)}.__drizzle_migrations ORDER BY id`;
+      assert.equal(ledgerRows.length, 32);
+      assert.deepEqual(
+        Array.from(ledgerRows.slice(0, 31)),
+        Array.from(beforeLedger),
+      );
+      const [retained] =
+        await client`SELECT creative_generated_output_deletion_has_holds(m.workspace_id,m.id,m.version) AS held FROM creative_media m WHERE m.source_job_id=${required.paidJob} AND m.status='ready'`;
+      assert.equal(retained.held, true);
+      // Force actual deferred current visibility triggers, then roll every probe back.
+      const rollback = new Error("owned rollback-only visibility probe");
+      let validated = false;
+      try {
+        await client.begin(async (tx) => {
+          const checked =
+            await tx`UPDATE creative_media SET version=version WHERE source_job_id IN(${required.paidJob},${required.pilotJob}) AND status='ready' RETURNING id`;
+          assert.equal(checked.length, 2);
+          await tx.unsafe("SET CONSTRAINTS ALL IMMEDIATE");
+          validated = true;
+          throw rollback;
+        });
+      } catch (error) {
+        if (error !== rollback) throw error;
+      }
+      assert(validated);
+      assert.deepEqual(await snapshot(), after);
+      const report = {
+        status: "populated-historical-31-to32-preserved",
+        baselineCommit: "195a850c90d67e41c58228a627a6cf7b992dbf2b",
+        identity,
+        extensions,
+        required,
+        facts,
+        holds,
+        financial,
+        oldTableCount: 240,
+        newTableCount: 241,
+        oldLedgerEntries: 31,
+        newLedgerEntries: 32,
+        priorLedgerPreserved: true,
+        rerunNoop: true,
+        rollbackVisibilityValidation: true,
+        sourceSql: originalSql,
+        newSourceHash: digest(sql),
+        adaptedLedgerHashes: ledgerRows.map((r) => ({ ...r })),
+        tables: Object.fromEntries(
+          Object.entries(before).map(([table, r]) => [
+            table,
+            { count: r.count, sha256: digest(r.body) },
+          ]),
+        ),
+        bounds:
+          "Actual old production producers; controlled transports. Namespace-adapted migration source uses real guarded Drizzle ledger. Root separately verifies unmodified canonical CLI. No live provider/storage/auth/browser claim.",
+      };
+      await writeFile(
+        join(directory, "creative-populated-31-to32-upgrade.json"),
+        `${JSON.stringify(report, null, 2)}\n`,
+      );
+      console.info(
+        "PASS POPULATED 31->32",
+        JSON.stringify({
+          required,
+          oldTables: 240,
+          newTables: 241,
+          oldLedger: 31,
+          newLedger: 32,
+        }),
+      );
+    },
+    async close() {
+      await reader.end({ timeout: 5 });
+      await client.unsafe(`DROP SCHEMA IF EXISTS "${ledger}" CASCADE`);
+      await rm(folder, { recursive: true, force: true });
+    },
+  };
+}

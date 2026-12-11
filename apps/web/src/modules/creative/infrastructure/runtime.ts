@@ -7,6 +7,10 @@ import {
 import { createAnnotationService } from "../application/annotations";
 import { createCreativeService } from "../application/creative-service";
 import {
+  createGeneratedOutputDeletionService,
+  GeneratedOutputDeletionError,
+} from "../application/generated-output-deletion";
+import {
   createGenerationRunner,
   createGenerationService,
   type GenerationAccessPort,
@@ -34,11 +38,13 @@ import {
   createCreativeCollectionHandlers,
   createCreativeVariantHandler,
 } from "../presentation/creative-handlers";
+import { createGeneratedOutputDeletionHandler } from "../presentation/generated-output-deletion-handlers";
 import { createGenerationHandlers } from "../presentation/generation-handlers";
 import { createCreativeRunnerHandler } from "../presentation/runner-handler";
 import { createScriptHandlers } from "../presentation/script-handlers";
 import { createAppCreativeSql } from "./app-creative-sql";
 import { createBrandReferenceImageMaterializer } from "./brand-reference-image-materializer";
+import { createGeneratedOutputDeletionRepository } from "./generated-output-deletion-repository";
 import { createPostgresGenerationAccess } from "./generation-access";
 import { createGenerationBillingAdapter } from "./generation-billing-adapter";
 import { createGenerationFundingQuotePort } from "./generation-funding-quote";
@@ -72,6 +78,9 @@ export type CreativeRuntime = {
   collections: ReturnType<typeof createCreativeCollectionHandlers>;
   variants: ReturnType<typeof createCreativeVariantHandler>;
   generation: ReturnType<typeof createGenerationHandlers>;
+  generatedOutputDeletion: ReturnType<
+    typeof createGeneratedOutputDeletionHandler
+  >;
   annotations: ReturnType<typeof createAnnotationHandlers>;
   scripts: ReturnType<typeof createScriptHandlers>;
   runner: ReturnType<typeof createCreativeRunnerHandler>;
@@ -93,6 +102,9 @@ export function createCreativeRuntime(input: {
   pilotActions?: Parameters<typeof createGenerationService>[0]["pilotActions"];
   outputAdmission?: GenerationOutputAdmissionPort;
   terminalSettlement?: GenerationTerminalSettlementPort;
+  admitGeneratedOutputDeletion?: Parameters<
+    typeof createGeneratedOutputDeletionHandler
+  >[0]["admit"];
   providerFor: (input: {
     operation: string;
     model: string;
@@ -149,6 +161,18 @@ export function createCreativeRuntime(input: {
     generation: createGenerationHandlers({
       identity: input.identity,
       service: generationService,
+      logError: input.logError,
+    }),
+    generatedOutputDeletion: createGeneratedOutputDeletionHandler({
+      identity: input.identity,
+      admit:
+        input.admitGeneratedOutputDeletion ??
+        (async () => {
+          throw new GeneratedOutputDeletionError(
+            "PROVIDER_UNAVAILABLE",
+            "Media deletion is not configured.",
+          );
+        }),
       logError: input.logError,
     }),
     annotations: createAnnotationHandlers({
@@ -302,6 +326,10 @@ export function getCreativeRuntime() {
     };
     activeRuntime = createCreativeRuntime({
       identity: sharedCreativeIdentity,
+      admitGeneratedOutputDeletion: (tx, principal, input) =>
+        createGeneratedOutputDeletionService(
+          createGeneratedOutputDeletionRepository(tx),
+        ).admit(principal, input),
       creativeRepository: createPostgresCreativeRepository(),
       generationRepository: createPostgresGenerationRepository(sql),
       access: createPostgresGenerationAccess(sql),

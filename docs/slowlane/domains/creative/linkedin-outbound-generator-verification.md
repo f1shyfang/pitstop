@@ -1,6 +1,6 @@
 # LinkedIn outbound verification — 11 December 2026
 
-PR #26 implements persisted workspace-scoped briefs, prospects, immutable context/draft revisions, durable generation, real Identity/Billing authorities, semantic review, explicit acceptance and exact approved export. Main `195a850c` is integrated. The migration appends `0045_linkedin_outbound` after the preserved 31-entry journal and migration history; its index is 31. Earlier migration/source pins below are historical checkpoints.
+PR #26 implements persisted workspace-scoped briefs, prospects, immutable context/draft revisions, durable generation, real Identity/Billing authorities, semantic review, explicit acceptance and exact approved export. Main `e66d7a9f` is integrated. The migration appends `0046_linkedin_outbound` after the preserved 32-entry journal and migration history; its index is 32. Earlier migration/source pins below are historical checkpoints.
 
 ## Current release gate
 
@@ -20,7 +20,9 @@ The earlier v18 application cohort at `755eeb4c` completed all 180 generations/5
 
 Acceptance still requires one fresh complete 180-generation/540-text, 120-validation, 70-context-cache and 120-validation-cache cohort; independent factual review and grading of every candidate; `accepted=true` from the unchanged normal full scorer; then final-head CI. Existing weak grades, negative cohorts and unknown requests are never rerolled or relabelled as passing. Fixtures, rubric, graders/settings and thresholds remain frozen. Brand Kit #24 and restored historical branches stay separate.
 
-Current-main database integration passed fresh install, populated 31-to-32 upgrade, rerun, catalog equivalence, all 32 historical prefix profiles and guarded generation no-op. All 62 main SQL/snapshot files remain byte-identical and all 31 journal entries remain exact. Outbound native tests pass 332 cases with one explicit live opt-in skip, research native tests pass 40 cases, and TypeScript passes. See `current-main195-migration-dec11/` for exact native evidence. This does not substitute for the model gate.
+The earlier main-195 database integration passed fresh install, populated 31-to-32 upgrade, rerun, catalog equivalence, all 32 historical prefix profiles and guarded generation no-op. All 62 main SQL/snapshot files remain byte-identical and all 31 journal entries remain exact. Outbound native tests pass 332 cases with one explicit live opt-in skip, research native tests pass 40 cases, and TypeScript passes. See `current-main195-migration-dec11/` for exact native evidence. This does not substitute for the model gate.
+
+Current main-e66 integration passed fresh 33-entry install, populated 32-to-33 upgrade, rerun, current catalog parity, all 33 historical prefix profiles and guarded generation no-op. Main’s 32-entry prefix and all 64 registered SQL/snapshot files remain exact. Outbound native tests pass 369 cases with one live opt-in skip; research native tests pass 40; incoming Creative deletion/shared-worker tests pass 57; TypeScript and scoped lint pass. Provider/guard/reviewer/Identity/Billing source relevant to outbound remains unchanged from the frozen model tuple. See `current-main-e66-migration-dec11/` for source pins, shared-seam review and exact native evidence.
 
 ## Completed verification
 

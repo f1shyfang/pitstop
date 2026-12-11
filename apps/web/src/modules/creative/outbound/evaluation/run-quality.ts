@@ -459,7 +459,7 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
       await readFile(new URL("meta/_journal.json", migrationDirectory), "utf8"),
     ) as { entries: { tag: string }[] };
     for (const { tag } of journal.entries.filter(
-      (entry) => entry.tag !== "0045_linkedin_outbound",
+      (entry) => entry.tag !== "0046_linkedin_outbound",
     ))
       await migrate(
         await readFile(new URL(`${tag}.sql`, migrationDirectory), "utf8"),
@@ -479,7 +479,7 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
     });
     await migrate(
       await readFile(
-        new URL("0045_linkedin_outbound.sql", migrationDirectory),
+        new URL("0046_linkedin_outbound.sql", migrationDirectory),
         "utf8",
       ),
     );
