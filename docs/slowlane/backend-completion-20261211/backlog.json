@@ -11870,5 +11870,23 @@
     ],
     "scope": "Keyed source erasure/CAS, associated-query scrub and known-content reingestion/late-result suppression only. Missing historical coverage fails new content closed without invented backfill; current active-key further erasure and content-free original financial reconciliation remain available under the reviewed contract. No operational key custody, backups, new sharing or whole-W03 acceptance.",
     "whole_obligation_accepted": false
+  },
+  "w03_content_retention_candidate": {
+    "state": "implemented and bounded verified; independent package review and hosted CI pending",
+    "scope": "Conservative oldest retained evidence capture and insight creation365-day ceiling; exact12 ordinary receipt cleanup; original financial reconciliation preserved under erasure key loss",
+    "source_parent": "95027cd0629752d8506e944ffb00d60f3558eb71",
+    "acceptance": "w03-content-retention-acceptance.md",
+    "evidence_directory": "evidence/w03-content-retention",
+    "native": "145PASS12files108.05s; failures preserved, overlapping subsets not summed",
+    "portable": "51PASS4files6.07s",
+    "types_build": "PASS",
+    "whole_workflow_accepted": false,
+    "remaining_limits": [
+      "Actual earlier licensing policy inputs",
+      "Deployed scheduling/key custody/old-key availability",
+      "Backup restore suppression proof",
+      "Other retained W03 acceptance clauses"
+    ],
+    "deferrals": "Original agreed commercial payments, supplier purchasing and advanced Identity deferrals unchanged"
   }
 }

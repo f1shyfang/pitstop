@@ -1,3 +1,4 @@
+import { parseErasureKeyring } from "../application/erasure";
 import { createIntelligenceErasurePort } from "./erasure-repository";
 import "server-only";
 import { appendAudit, registerAuditActions } from "@/lib/audit";
@@ -41,6 +42,18 @@ import {
 } from "./research-terminal";
 
 registerAuditActions("intelligence", {
+  "evidence.content_expired": {
+    targetType: "evidence",
+    metadata: { outcome: { kind: "enum", values: ["redacted"] } },
+  },
+  "insight.content_expired": {
+    targetType: "insight",
+    metadata: { outcome: { kind: "enum", values: ["redacted"] } },
+  },
+  "receipt.expired": {
+    targetType: "workspace",
+    metadata: { outcome: { kind: "enum", values: ["cleared"] } },
+  },
   "research.query_scrubbed": {
     targetType: "research_job",
     metadata: { outcome: { kind: "enum", values: ["cleared"] } },
@@ -180,6 +193,63 @@ function runWithCapability(
           );
           assertServiceCapability(capability, "intelligence.jobs.run");
           return count;
+        });
+        let canExpireEvidence = true;
+        try {
+          parseErasureKeyring(process.env.INTELLIGENCE_ERASURE_HMAC_KEYRING);
+        } catch (error) {
+          if (
+            !(error instanceof IntelligenceError) ||
+            error.code !== "unavailable" ||
+            error.reason !== "erasure_keyring_unavailable"
+          )
+            throw error;
+          // Missing privacy configuration cannot obstruct original content-free financial reconciliation.
+          canExpireEvidence = false;
+        }
+        const retention = await getDb().transaction(async (tx) => {
+          const executor = tx as unknown as AppTxExecutor;
+          const shouldContinue = () => {
+            assertServiceCapability(capability, "intelligence.jobs.run");
+            return !options.signal.aborted && Date.now() < options.deadline;
+          };
+          assertServiceCapability(capability, "intelligence.jobs.run");
+          const content = await repository.expireRetainedContent(executor, {
+            canExpireEvidence,
+            shouldContinue,
+            async onExpired(workspaceId, id, kind) {
+              assertServiceCapability(capability, "intelligence.jobs.run");
+              await appendAudit(tx, {
+                workspaceId: workspaceId as never,
+                actorUserId: null,
+                actorKind: "system",
+                action: `intelligence.${kind}.content_expired`,
+                targetType: kind,
+                targetId: id,
+                metadata: { outcome: "redacted" },
+              });
+              assertServiceCapability(capability, "intelligence.jobs.run");
+            },
+          });
+          const ordinaryReceiptsCleared =
+            await repository.clearExpiredOrdinaryReceipts(executor, {
+              shouldContinue,
+              async onCleared(workspaceId) {
+                assertServiceCapability(capability, "intelligence.jobs.run");
+                await appendAudit(tx, {
+                  workspaceId: workspaceId as never,
+                  actorUserId: null,
+                  actorKind: "system",
+                  action: "intelligence.receipt.expired",
+                  targetType: "workspace",
+                  targetId: workspaceId,
+                  metadata: { outcome: "cleared" },
+                });
+                assertServiceCapability(capability, "intelligence.jobs.run");
+              },
+            });
+          assertServiceCapability(capability, "intelligence.jobs.run");
+          return { ...content, ordinaryReceiptsCleared };
         });
         const pilot = overrides
           ? {
@@ -328,7 +398,20 @@ function runWithCapability(
                 tx as unknown as AppTxExecutor,
               );
             assertServiceCapability(capability, "intelligence.jobs.run");
-            return { ...result, terminalQueriesPending };
+            const content = await repository.expiredRetainedContentSummary(
+              tx as unknown as AppTxExecutor,
+            );
+            const expiredOrdinaryReceiptsPending =
+              await repository.expiredOrdinaryReceiptCount(
+                tx as unknown as AppTxExecutor,
+              );
+            assertServiceCapability(capability, "intelligence.jobs.run");
+            return {
+              ...result,
+              terminalQueriesPending,
+              ...content,
+              expiredOrdinaryReceiptsPending,
+            };
           });
           if (summary.overdue > 0)
             console.warn("intelligence.invalidation_pending_overdue", {
@@ -338,6 +421,11 @@ function runWithCapability(
             });
           return {
             ...work,
+            ...retention,
+            expiredEvidencePending: summary.expiredEvidencePending,
+            expiredInsightsPending: summary.expiredInsightsPending,
+            expiredOrdinaryReceiptsPending:
+              summary.expiredOrdinaryReceiptsPending,
             terminalQueriesCleared,
             terminalQueriesPending: summary.terminalQueriesPending,
             outboxDelivered,
@@ -348,7 +436,10 @@ function runWithCapability(
             continuation:
               work.continuation ||
               summary.pending > 0 ||
-              summary.terminalQueriesPending > 0,
+              summary.terminalQueriesPending > 0 ||
+              summary.expiredEvidencePending > 0 ||
+              summary.expiredInsightsPending > 0 ||
+              summary.expiredOrdinaryReceiptsPending > 0,
           };
         }
 
