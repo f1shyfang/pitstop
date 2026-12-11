@@ -99,6 +99,7 @@ export async function loadPostSnapshot(
     campaignId: row.campaignId,
     campaignVersion: row.campaignVersion,
     campaignBriefId: row.campaignBriefId,
+    ...(row.distributionRevisionId ? { distributionRevisionId: row.distributionRevisionId, distributionContentDigest: row.distributionContentDigest! } : {}),
   };
   if (
     snapshotDigest(value) !== operation.snapshot_digest ||

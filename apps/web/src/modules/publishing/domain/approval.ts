@@ -33,6 +33,13 @@ export function canonicalSnapshot(snapshot: PlacementSnapshot): string {
     campaignId: snapshot.campaignId,
     campaignVersion: snapshot.campaignVersion,
     campaignBriefId: snapshot.campaignBriefId,
+    ...(snapshot.distributionRevisionId !== undefined ||
+    snapshot.distributionContentDigest !== undefined
+      ? {
+          distributionRevisionId: snapshot.distributionRevisionId,
+          distributionContentDigest: snapshot.distributionContentDigest,
+        }
+      : {}),
   });
 }
 
