@@ -945,5 +945,129 @@ export const intelligenceInvalidationOutbox = pgTable(
   ],
 );
 
+export const intelligenceEvidenceErasures = pgTable(
+  "intelligence_evidence_erasures",
+  {
+    workspaceId: tenantId(),
+    evidenceId: uuid("evidence_id").notNull(),
+    keyId: varchar("key_id", { length: 64 }).notNull(),
+    protocol: varchar("protocol", { length: 32 })
+      .default("intelligence-erasure-v1")
+      .notNull(),
+    reason: varchar("reason", { length: 24 }).default("redacted").notNull(),
+    createdAt: created(),
+  },
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "intelligence_evidence_erasures_pkey",
+      columns: [t.workspaceId, t.evidenceId],
+    }),
+    parityUnique("intelligence_erasure_key_binding_uq").on(
+      t.workspaceId,
+      t.evidenceId,
+      t.keyId,
+    ),
+    parityForeignKey({
+      name: "intelligence_erasure_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    }).onDelete("cascade"),
+    parityForeignKey({
+      name: "intelligence_erasure_evidence_fk",
+      columns: [t.workspaceId, t.evidenceId],
+      foreignColumns: [
+        intelligenceEvidence.workspaceId,
+        intelligenceEvidence.id,
+      ],
+    }).onDelete("cascade"),
+    parityCheck(
+      "intelligence_erasure_key_check",
+      paritySql.raw("key_id ~ '^[0-9a-f]{64}$'"),
+    ),
+    parityCheck(
+      "intelligence_erasure_protocol_check",
+      paritySql.raw("protocol = 'intelligence-erasure-v1'"),
+    ),
+    parityCheck(
+      "intelligence_erasure_reason_check",
+      paritySql.raw("reason = 'redacted'"),
+    ),
+    parityIndex("intelligence_erasure_required_keys_idx").on(
+      t.workspaceId,
+      t.keyId,
+    ),
+  ],
+);
+
+export const intelligenceErasureTombstones = pgTable(
+  "intelligence_erasure_tombstones",
+  {
+    workspaceId: tenantId(),
+    evidenceId: uuid("evidence_id").notNull(),
+    keyId: varchar("key_id", { length: 64 }).notNull(),
+    tokenKind: varchar("token_kind", { length: 24 }).notNull(),
+    provider: varchar("provider", { length: 48 }).default("").notNull(),
+    providerVersion: varchar("provider_version", { length: 64 })
+      .default("")
+      .notNull(),
+    digest: varchar("digest", { length: 64 }).notNull(),
+    createdAt: created(),
+  },
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "intelligence_erasure_tombstones_pkey",
+      columns: [
+        t.workspaceId,
+        t.evidenceId,
+        t.tokenKind,
+        t.provider,
+        t.providerVersion,
+        t.digest,
+      ],
+    }),
+    parityForeignKey({
+      name: "intelligence_tombstone_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    }).onDelete("cascade"),
+    parityForeignKey({
+      name: "intelligence_tombstone_coverage_fk",
+      columns: [t.workspaceId, t.evidenceId, t.keyId],
+      foreignColumns: [
+        intelligenceEvidenceErasures.workspaceId,
+        intelligenceEvidenceErasures.evidenceId,
+        intelligenceEvidenceErasures.keyId,
+      ],
+    }).onDelete("cascade"),
+    parityCheck(
+      "intelligence_tombstone_key_check",
+      paritySql.raw("key_id ~ '^[0-9a-f]{64}$'"),
+    ),
+    parityCheck(
+      "intelligence_tombstone_digest_check",
+      paritySql.raw("digest ~ '^[0-9a-f]{64}$'"),
+    ),
+    parityCheck(
+      "intelligence_tombstone_kind_check",
+      paritySql.raw(
+        "token_kind IN ('external_id','source_url','excerpt','content')",
+      ),
+    ),
+    parityCheck(
+      "intelligence_tombstone_scope_check",
+      paritySql.raw(
+        "(token_kind = 'external_id' AND length(provider) > 0) OR (token_kind <> 'external_id' AND provider = '' AND provider_version = '')",
+      ),
+    ),
+    parityIndex("intelligence_tombstone_lookup_idx").on(
+      t.workspaceId,
+      t.keyId,
+      t.tokenKind,
+      t.provider,
+      t.digest,
+    ),
+  ],
+);
+
 export * from "./audience-opportunity-schema";
 export * from "./pilot-research-schema";

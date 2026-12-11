@@ -27,6 +27,7 @@ const testDbRef = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock("@/lib/db", () => ({ getDb: () => testDbRef.current }));
 
 const previousEnv = {
+  erasure: process.env.INTELLIGENCE_ERASURE_HMAC_KEYRING,
   scopes: process.env.INTERNAL_JOB_SCOPES,
   token: process.env.INTERNAL_JOB_TOKEN,
   apiVersion: process.env.META_AD_LIBRARY_API_VERSION,
@@ -249,6 +250,24 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
         "utf8",
       ),
     );
+    await client.exec(
+      await readFile(
+        resolve(
+          process.cwd(),
+          "drizzle/0047_intelligence_erasure_suppression.sql",
+        ),
+        "utf8",
+      ),
+    );
+    // This legacy protocol fixture has no Pilot deliveries; retain an empty
+    // locator relation for source-erasure graph discovery, never positive proof.
+    await client.exec(
+      "CREATE TABLE intelligence_research_deliveries(workspace_id uuid,job_id uuid,evidence_id uuid)",
+    );
+    process.env.INTELLIGENCE_ERASURE_HMAC_KEYRING = JSON.stringify({
+      active: Buffer.alloc(32, 21).toString("base64url"),
+      retained: [],
+    });
     process.env.INTERNAL_JOB_SCOPES = "intelligence.jobs.run";
     process.env.INTERNAL_JOB_TOKEN =
       "pglite-worker-fixture-service-token-123456789";
@@ -275,6 +294,9 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
   afterAll(async () => {
     await client.close();
     testDbRef.current = null;
+    if (previousEnv.erasure === undefined)
+      delete process.env.INTELLIGENCE_ERASURE_HMAC_KEYRING;
+    else process.env.INTELLIGENCE_ERASURE_HMAC_KEYRING = previousEnv.erasure;
     if (previousEnv.scopes === undefined)
       delete process.env.INTERNAL_JOB_SCOPES;
     else process.env.INTERNAL_JOB_SCOPES = previousEnv.scopes;
@@ -809,7 +831,7 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
     const { result, billing } = runWorker({ discover });
     await started;
     await db.transaction((tx) =>
-      repository.scrubEvidence(tx as never, fixture.workspaceId, evidenceId),
+      repository.scrubEvidence(tx as never, fixture.workspaceId, evidenceId, 1),
     );
     releaseProvider();
     await result;

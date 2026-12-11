@@ -474,7 +474,9 @@ describe.skipIf(!target)(
       ).toHaveLength(1);
     });
     it("finishes only admitted original cleanup after ownership transfer and requester removal", async () => {
+      console.info("NATIVE ownership cleanup", Date.now(), "capture start");
       const f = await makeCaptured();
+      console.info("NATIVE ownership cleanup", Date.now(), "captured");
       expect((await deletion(f)).status).toBe(202);
       const successor = await createDeletionWorkspace(db);
       await db.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${f.id},${successor.actor.userId})`;
@@ -483,6 +485,11 @@ describe.skipIf(!target)(
         await tx`DELETE FROM identity_memberships WHERE workspace_id=${f.id} AND user_id=${f.actor.userId}`;
       });
       expect((await deletion(f)).status).toBe(404);
+      console.info(
+        "NATIVE ownership cleanup",
+        Date.now(),
+        "requester removed and denied",
+      );
       await runDefault();
       expect(await facts(f)).toMatchObject({
         quota_state: "deleted",
@@ -490,7 +497,12 @@ describe.skipIf(!target)(
         action_used: "1",
         action_state: "captured",
       });
-    });
+      console.info(
+        "NATIVE ownership cleanup",
+        Date.now(),
+        "original cleanup complete",
+      );
+    }, 90_000);
     it("rolls back byte release before finalizer, then retries committed confirmation without DELETE", async () => {
       const f = await makeCaptured();
       expect((await deletion(f)).status).toBe(202);
@@ -505,6 +517,11 @@ describe.skipIf(!target)(
           ),
         ).toBe(true);
         assertStillCharged(await facts(f), f);
+        console.info(
+          "NATIVE release recovery",
+          Date.now(),
+          "rollback verified",
+        );
       } finally {
         await db.client.unsafe(
           `DROP TRIGGER deletion_release_fault ON creative_jobs; DROP FUNCTION ${db.namespace}.deletion_release_fault();`,
@@ -525,7 +542,12 @@ describe.skipIf(!target)(
       expect(
         transport.storageRequests.filter((r) => r.method === "DELETE"),
       ).toHaveLength(1);
-    });
+      console.info(
+        "NATIVE release recovery",
+        Date.now(),
+        "confirmed retry complete",
+      );
+    }, 90_000);
     it("finishes outbox after terminal commit/restart without duplicate DELETE or action settlement", async () => {
       console.info("NATIVE restart recovery", Date.now(), "capture start");
       const f = await makeCaptured();

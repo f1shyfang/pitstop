@@ -232,6 +232,13 @@
       "when": 1796979126881,
       "tag": "0046_intelligence_invalidation_retry",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796982587388,
+      "tag": "0047_intelligence_erasure_suppression",
+      "breakpoints": true
     }
   ]
 }

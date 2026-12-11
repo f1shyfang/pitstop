@@ -13,7 +13,7 @@ it("reports committed local scrub and recomputes pending destinations on the sam
   let receipt: Receipt | null = null;
   let destinations = ["planning"];
   const tx = {};
-  const scrubEvidence = vi.fn();
+  const scrubEvidence = vi.fn(async () => ({ version: 2 }));
   const pendingEvidenceInvalidationDestinations = vi.fn(
     async (actualTx, ws, id) => {
       expect(actualTx).toBe(tx);

@@ -8,9 +8,20 @@ import {
 
 const workspaceId = "10000000-0000-4000-8000-000000000001";
 const id = "10000000-0000-4000-8000-000000000002";
-const repository = new IntelligenceRepository(async () => {
-  throw new Error("supplied tx only");
-});
+// This unit suite isolates source classification/dedup SQL. Real erasure
+// matching and canonical authority are proved by the dedicated adapter/native suites.
+const repository = new IntelligenceRepository(
+  async () => {
+    throw new Error("supplied tx only");
+  },
+  {
+    requireContentAvailable: async () => {},
+    suppressedContentIndices: async () => new Set<number>(),
+    recordEvidenceErasure: async () => {
+      throw Error("Unexpected redaction in classification unit fixture");
+    },
+  },
+);
 const dialect = new PgDialect();
 function fixture(
   options: {

@@ -171,6 +171,8 @@ jobs:
             src/modules/intelligence/infrastructure/planning-default-delivery.postgres.integration.test.ts \
             src/modules/intelligence/infrastructure/planning-invalidation-failure-lock.postgres.integration.test.ts \
             src/modules/intelligence/infrastructure/planning-invalidation-retry.postgres.integration.test.ts \
+            src/modules/intelligence/infrastructure/terminal-query-retention.postgres.integration.test.ts \
+            src/modules/intelligence/infrastructure/erasure-suppression.postgres.integration.test.ts \
             src/modules/billing/infrastructure/pilot-research-scopes.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
       - name: Existing-account OAuth, recovery, shared capacity, and Metrics readiness

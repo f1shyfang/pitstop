@@ -384,6 +384,7 @@ native("persisted invalidation retry and truthful redaction reporting", () => {
         executor(tx),
         redacted.workspaceId,
         redacted.evidence,
+        1,
       ),
     );
     const unsupported = randomUUID();

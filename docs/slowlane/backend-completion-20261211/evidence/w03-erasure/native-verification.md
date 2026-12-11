@@ -1,0 +1,35 @@
+# W03 erasure suppression native verification — 2026-12-11
+
+Final frozen execution: **132/132 PASS, 11 files, 97.54s**, serial direct Node24/Vitest against the manifest-attested owned PG17 database. Raw log: `/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-native-frozen-green.log`. No production/schema edits by this native owner.
+
+## Frozen source and execution
+
+Exact ten owned files and SHA256 values are recorded in `w03-erasure-native-final-10-source-hashes.json` and `w03-erasure-native-final-10-source-sha256.txt` in the same verification directory. The nine previously frozen hashes remain exact; the tenth is the actual owning-redaction repair in pilot-research-execution.postgres.integration.test.ts, SHA256 a4f7d82e196b237c2149beeea4f1b7a576ce5fd3ca07688a95aa33ff89e2ea79.
+
+Working directory: `/Users/mf/.codex/worktrees/research-erasure-suppression-20261211/fastlane-proj/apps/web`. Invocation used `/opt/homebrew/opt/node@24/bin/node node_modules/vitest/vitest.mjs run --maxWorkers=1 --no-file-parallelism --silent=false` with these Intelligence infrastructure paths: erasure-suppression, terminal-query-retention, planning-invalidation-retry, planning-invalidation-failure-lock, planning-default-delivery, planning-research-workflow, pilot-research-protocol, pilot-research-admission, pilot-research-route, pilot-research-execution, and legacy-research-protocol-isolation, each suffixed `.postgres.integration.test.ts`. Environment: PILOT_RESEARCH_PROTOCOL_TEST_DATABASE_URL=postgresql://backend_test@127.0.0.1:55486/test_creative_final_20261211, PILOT_RESEARCH_NATIVE_REQUIRED=true, NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST=/Users/mf/.codex/verification/backend-planning-20261211/allocation17.json, W03_ERASURE_EVIDENCE_DIRECTORY=/Users/mf/.codex/verification/backend-planning-20261211. Only synthetic local HMAC configuration and controlled provider transports were used.
+
+## Meaningful RED and bounded GREEN
+
+`w03-erasure-native-all-three-red.log` preserves genuine stale-version redaction acceptance, associated raw-query persistence after erasure, and fresh-generation/new-idempotency same-source reingestion failures. `w03-erasure-native-old-generation-baseline.log` separately preserves the already-working late old-generation suppression. Initial `w03-erasure-native-red.log` also retains an invalid fixture attempt rejected as provider_evidence_is_append_only; it is not a product defect.
+
+The new sixteen native cases verify real Pilot producers and actual mounted erasure/CAS, provider/manual suppression, external-ID/URL/content identity and revisions, tenant isolation, dedicated-key rotation/history availability, active-key further erasure while old history is unavailable, missing-active-config rejection, content-free known-result financial reconciliation, exact graph query scrubbing, coverage-before-wipe rollback, replay, immutable/paired ledger constraints, and both real producer/redactor lock orders. Actual observed provider result counts/dispatch receipts remain intact when persisted usable content is suppressed. Financial capture/held/settlement facts are asserted rather than manufactured.
+
+`w03-erasure-native-expanded-first.log` retained two fixture failures: wrong delivery-column assertion and preexisting parent-purge owner block. `w03-erasure-native-expanded-second.log` then passed16. The first broad regression (`w03-erasure-native-final-regression.log`) passed131/132: an old execution fixture's raw redacted_at marker correctly failed the new atomic-erasure guard. With root approval it now uses actual current-owner AppTx, Identity prefix, and scrubEvidence with queried current version, preserving all original delivery/accounting assertions. Its isolated21-case GREEN is `w03-erasure-execution-actual-redaction-green.log`; the final frozen132-case run includes this repair. Direct full tsc passed (`w03-erasure-native-types.log`); scoped new-file Biome passed.
+
+## Populated upgrade and historical boundary
+
+`w03-erasure-populated33to34.json` records actual captured/current/unknown-held producer data, all241 old application-table row digests and33 registered ledger identities/timestamps preserved by exact0047 application, two new empty tables/current243, and no-op rerun. Migration SHA256:64ddf55bd91af7cebd4be20b730478ad806daafb72dbcbef755c99bd27e4e218. Already-redacted historical sources have no fabricated/backfilled coverage and block new content after upgrade. Further current-source erasure with a valid active key remains possible.
+
+The shared fixture's pre0047 port is allowed only for a declared registered prefix<=33 plus actual applied prefix<=33 and absence of BOTH new tables; current34 always uses the actual adapter. This narrowly constructs historical business/financial data under prior absence, never positive privacy/HMAC evidence. Actual old32→33 assertions remain unchanged and passed (`w03-erasure-historical32to33-compat.log`). The legacy database.integration opt-in caller received a compile-time CAS-argument adaptation only; its obsolete standalone0004 fixture was not executed or accepted as modern native coverage.
+
+## Explicit limits
+
+The bare unfunded parent-workspace DELETE is blocked by existing0044 owner guard on both actual33 and34. `w03-erasure-purge-pre0047-owner-block.log` establishes the baseline; final34 asserts rollback/source+ledger preservation. No trigger disabling, financial-history deletion, or positive full-purge claim. Account/workspace purge is outside the retained MVP (Identity specs54/134); consent purge is a distinct requirement. New-DDL positive parent cascade remains unsupported/unverified through this owner boundary.
+
+Namespace migration/populated proofs do not replace root's separate unmodified canonical CLI,243-table parity and34-prefix history evidence. This suite does not certify deployed operational key custody, backups, generic receipt retention, live providers, new sharing, whole privacy acceptance, or any whole112-obligation closure.
+
+## Ancillary requested Creative checks and lease cleanup
+
+Under separately coordinated same exclusive lease, root-owned query checkout's frozen Creative suite SHA2565d1f7ae553802a8efbfd9e1962b2ca2ee93c2afb512d6938f7aea95303d4910a passed ownership departure37.84s and requested byte-release rollback/retry39.68s (40.96s total). Logs: `w03-query-creative-ownership-budget90-local.log`, `w03-query-creative-release-rollback-budget90-local.log`. Both use approved90s test budgets without assertion/product-limit changes. Earlier actual33 image/video representative2PASS and unmodified restart1PASS logs remain separately qualified; local timing does not establish the hosted timeout's definitive cause.
+
+Final `w03-erasure-native-final-cleanup.json` reattests exact data17/PG170012/OID620256/rolebackend_test, public pgcrypto1.3/vector0.8.7, zero owned research/Creative namespaces and zero other all-server client backends. Own read-only connection closed in finally. Exclusive lease returned to root; server left running; no further erasure native effects.

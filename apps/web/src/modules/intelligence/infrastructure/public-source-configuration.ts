@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import { parseErasureKeyring } from "../application/erasure";
 import {
   parseResearchKeyring,
   type ResearchKeyring,
@@ -19,6 +20,11 @@ export function readPublicSourceConfiguration(type: PublicSourceType) {
     keyring = parseResearchKeyring(
       process.env.INTELLIGENCE_RESEARCH_HMAC_KEYRING,
     );
+  } catch {}
+  let erasureConfigured = false;
+  try {
+    parseErasureKeyring(process.env.INTELLIGENCE_ERASURE_HMAC_KEYRING);
+    erasureConfigured = true;
   } catch {}
   const policy = process.env.INTELLIGENCE_PUBLIC_SOURCE_POLICY_SHA256;
   const policyReady = Boolean(policy && /^[0-9a-f]{64}$/u.test(policy));
@@ -42,6 +48,7 @@ export function readPublicSourceConfiguration(type: PublicSourceType) {
   };
   const unavailableReasons = [
     ...(!keyring ? ["research_keyring_unavailable"] : []),
+    ...(!erasureConfigured ? ["erasure_keyring_unavailable"] : []),
     ...(!digestReady ? ["research_digest_unavailable"] : []),
     ...(!config.tavilyReady ? ["tavily_not_configured"] : []),
     ...(!config.workerReady ? ["durable_worker_not_configured"] : []),

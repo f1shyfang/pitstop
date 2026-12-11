@@ -1,0 +1,11 @@
+# Historical pre0047 fixture adaptation — bounded source PASS
+
+Read-only review of pilot-research-protocol.test-fixture.ts SHA2564d2ce9191471df8ebd4de667b7a5ce07b46344678621c4a4e74f9d9a15bac7fd. No native effects/tests.
+
+The fixture-local adapter allows historical no-erasure behavior only when the originally declared registered prefix is<=33, the actual namespace migration ledger has applied count between selectedLength and33 inclusive, and BOTH0047 tables are absent. It re-queries those facts on EVERY port call. Partial table presence, selected current34 without tables, applied34 without tables and tables without applied34 fail assertions. Once an original32/33 fixture upgrades to34 with both tables, all methods delegate to the real keyed adapter. No catch of missing-table errors silently disables enforcement.
+
+The fixture itself uses actual registered sequential journal entries and real namespaced migrations/fresh/rerun/upgrade. Its table checks explicitly qualify the owned namespace; ledger query qualifies the same namespace. The synthetic deterministic environment key is local test material, not operational custody. Current34 invokes real key parsing, coverage/history lookup, token checks and source-bound recording.
+
+The added historical behavior changes only the erasure port: availability returns, suppression returns empty and record returns an unused evidence locator without inserting coverage. That emulates the prior absent feature to construct historical migration data. Existing actor/workspace authorization, Pilot grants/reservations, original verifier/accounting/terminal ports and financial producer code are untouched. Repository CAS remains real, but no old-prefix privacy/HMAC/coverage claim is justified by this stand-in.
+
+Approve this narrow historical-data setup, qualified explicitly as migration preservation evidence. It is not a frozen historical producer implementation or privacy proof. Native current34 privacy cases must always use real adapter/keys; historical accounting/data snapshots and actual guarded upgrade/rerun remain mandatory. The comment correctly states prior-feature absence and disclaims privacy/financial authority from the erasure stand-in. Final evidence must retain that distinction.
