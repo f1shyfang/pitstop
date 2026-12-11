@@ -1,11 +1,11 @@
 {
   "schema": "mvp-backend-current-overlay/20261211",
-  "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
+  "source_pin": "a413e2cab50e16c20556f728d0daa49d9783f949",
   "backlog_source_pin": "d6633fbc (artifact inventory implementation evidence itself pins40bf2b62)",
   "manifest_source_pin": "d6633fbc:docs/slowlane/recovery/mvp-journey-manifest-20261029.json",
   "scope_authority": "Original approved finite112-obligation MVP inventory with later agreed deferrals. Current work follows the retained ordered MVP workflows; merged bounded increments do not establish new obligations or whole-obligation acceptance.",
-  "source_delta": "Root-confirmed main79a4f26d includes merged PR123 research-to-Planning lineage, PR124 captured-output deletion and PR125 default existing Planning invalidation delivery. PR126 retry/age/local-status reporting remains open; terminal-query retention is a separate local candidate. PR113/122 remain open and retain their separate ownership. No whole-obligation acceptance follows.",
-  "method": "Scoped current-main reconciliation against root-confirmed79a4f26d and merged PR123/124/125 source/evidence. Historical evidence/source pins and original112 obligations remain unchanged. Current overlays distinguish merged bounded implementation from open PR126 and local terminal-query candidate evidence; no historical test totals are promoted to a current full-tree pass. candidate_delta retains the historical PR123 checkpoint and its activation limits.",
+  "source_delta": "Root-confirmed maina413e2ca includes merged PR123 research-to-Planning lineage, PR124 captured-output deletion, PR125 default existing Planning invalidation delivery and PR126 persisted retry/age/local-redaction status. Query127 terminal-query retention and erasure suppression remain separate local candidates. PR113/122 retain their separate open ownership. No whole-obligation acceptance follows.",
+  "method": "Scoped current-main reconciliation against root-confirmeda413e2ca and merged PR123/124/125/126 source/evidence. Historical evidence/source pins and original112 obligations remain unchanged. Current overlays distinguish merged bounded implementation from separate local query127 and erasure candidates; no historical test totals are promoted to a current full-tree pass. candidate_delta retains the historical PR123 checkpoint and its activation limits.",
   "counts": {
     "original_included_groups": 90,
     "supplemental_leaves": 13,
@@ -1702,7 +1702,7 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
+        "source_pin": "a413e2cab50e16c20556f728d0daa49d9783f949",
         "statuses": [
           "implemented",
           "verified_bounded",
@@ -1710,8 +1710,8 @@
           "externally_limited"
         ],
         "implementation_scope": "Identified seams/subsets only; group incomplete until every original retained clause passes.",
-        "implemented_source": "Manual evidence correction/redaction and content-free outbox are implemented. Merged PR123 supplies owning Planning use invalidation/receipt verification; merged PR125 binds the actual default worker coordinator with bounded destination selection, safe pending failure handling and original service-capability receipt/ACK/audit transaction.",
-        "remaining_acceptance": "Complete the retained local erasure and known-identity resurrection-prevention workflow, including keyed tombstones/new-key and late-result suppression, plus broader exact-source manual evidence/citation journeys. PR126 retry/age/local-status reporting and terminal-query retention remain separately tracked candidates, not main acceptance. Operational retention/backup/restore prerequisites and new-sharing readiness remain unresolved; no unsupported Creative consumer is implied.",
+        "implemented_source": "Manual evidence correction/redaction and content-free outbox are implemented. Merged PR123 supplies owning Planning use invalidation/receipt verification; merged PR125 binds the actual default worker coordinator with bounded destination selection, safe pending failure handling and original service-capability receipt/ACK/audit transaction. Merged PR126 adds persisted retry scheduling, truthful due/all-pending/overdue age reporting and fresh/replayed local redaction pending-destination status.",
+        "remaining_acceptance": "Complete the retained local erasure and known-identity resurrection-prevention workflow plus broader exact-source manual evidence/citation journeys. Query127 terminal-query retention and erasure suppression are separately tracked local candidates, not main acceptance. PR126 retry/age/local-status reporting is merged bounded work. Operational content/receipt retention, backup/restore prerequisites and new-sharing readiness remain unresolved; no unsupported Creative consumer is implied.",
         "evidence_refs": [
           "scope_audit",
           "post119",
@@ -1772,9 +1772,30 @@
         "whole_obligation_accepted": false
       },
       "outbox_retry_increment": {
-        "status": "implemented_verified_bounded_pending_head_CI",
+        "status": "merged_verified_bounded",
         "evidence": "w03-retry-verification.json",
-        "whole_obligation_accepted": false
+        "whole_obligation_accepted": false,
+        "merge": {
+          "pr": 126,
+          "url": "https://github.com/f1shyfang/pitstop/pull/126",
+          "reviewed_head": "a4c686054a98b8d759534ccbfbe0a20fe5b3cace",
+          "main_commit": "a413e2cab50e16c20556f728d0daa49d9783f949",
+          "workflow_runs": [
+            48758383146,
+            48758383007,
+            48758383026
+          ],
+          "all_checks": "SUCCESS",
+          "unresolved_review_threads": 0,
+          "reviewed_tree_matches_merge": true,
+          "confirmation": "Root verified the actual GitHub merge/current main and exact reviewed-head/squash tree equality; this metadata does not promote historical test totals to a current full-tree pass.",
+          "evidence_refs": [
+            "w03-retry-verification.json",
+            "w03-retry-source-manifest.json"
+          ],
+          "scope": "Existing Planning invalidation retry scheduling, age/overdue reporting and local redaction completion status only; no new sharing, erasure-key activation or whole-workflow acceptance.",
+          "whole_obligation_accepted": false
+        }
       }
     },
     {
@@ -2936,9 +2957,30 @@
         "whole_obligation_accepted": false
       },
       "outbox_retry_increment": {
-        "status": "implemented_verified_bounded_pending_head_CI",
+        "status": "merged_verified_bounded",
         "evidence": "w03-retry-verification.json",
-        "whole_obligation_accepted": false
+        "whole_obligation_accepted": false,
+        "merge": {
+          "pr": 126,
+          "url": "https://github.com/f1shyfang/pitstop/pull/126",
+          "reviewed_head": "a4c686054a98b8d759534ccbfbe0a20fe5b3cace",
+          "main_commit": "a413e2cab50e16c20556f728d0daa49d9783f949",
+          "workflow_runs": [
+            48758383146,
+            48758383007,
+            48758383026
+          ],
+          "all_checks": "SUCCESS",
+          "unresolved_review_threads": 0,
+          "reviewed_tree_matches_merge": true,
+          "confirmation": "Root verified the actual GitHub merge/current main and exact reviewed-head/squash tree equality; this metadata does not promote historical test totals to a current full-tree pass.",
+          "evidence_refs": [
+            "w03-retry-verification.json",
+            "w03-retry-source-manifest.json"
+          ],
+          "scope": "Existing Planning invalidation retry scheduling, age/overdue reporting and local redaction completion status only; no new sharing, erasure-key activation or whole-workflow acceptance.",
+          "whole_obligation_accepted": false
+        }
       }
     },
     {
@@ -11078,7 +11120,7 @@
       "dependencies": "W01 pilot admission, W02 Brand context, Intelligence stable IDs/citation invalidation.",
       "next": "Bind actual research budget/readiness/terminal ports; build missing evidence/insight UI; verify existing P05 before replacement. Preserve manual controls and immutable brief.",
       "current_order": 1,
-      "current_next": "Main79a4f26d contains merged PR123 lineage and PR125 default existing-event delivery; PR124 captured-output deletion is also merged. Open PR126 retry/age/local-status reporting and local terminal-query24h cleanup retain their separately pinned bounded evidence and require their own merge gates. Next coherent I08 workflow is local erasure-to-known-identity re-ingestion suppression under the existing approved tombstone/key-retention contract; identify genuine missing root dependencies before implementation. Keep new sharing unavailable and whole W03 incomplete.",
+      "current_next": "Maina413e2ca contains merged PR123 lineage, PR125 default existing-event delivery and PR126 persisted retry/age/local-redaction status; PR124 captured-output deletion is also merged. Query127 terminal-query24h cleanup and local erasure suppression remain separate candidates with their own evidence/review/CI/merge gates. Content/receipt retention, actual backup/restore operations and new-sharing activation remain unfinished. Keep new sharing unavailable and whole W03 incomplete.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11499,8 +11541,29 @@
     },
     "w03_retry_reporting": {
       "path": "w03-retry-verification.json",
-      "status": "implemented_verified_bounded_pending_head_CI",
-      "scope": "Existing invalidation retry scheduling/age and local redaction status; sharing/retention/wholeworkflow remain incomplete."
+      "status": "merged_verified_bounded",
+      "scope": "Existing invalidation retry scheduling/age and local redaction status; sharing/retention/wholeworkflow remain incomplete.",
+      "merge": {
+        "pr": 126,
+        "url": "https://github.com/f1shyfang/pitstop/pull/126",
+        "reviewed_head": "a4c686054a98b8d759534ccbfbe0a20fe5b3cace",
+        "main_commit": "a413e2cab50e16c20556f728d0daa49d9783f949",
+        "workflow_runs": [
+          48758383146,
+          48758383007,
+          48758383026
+        ],
+        "all_checks": "SUCCESS",
+        "unresolved_review_threads": 0,
+        "reviewed_tree_matches_merge": true,
+        "confirmation": "Root verified the actual GitHub merge/current main and exact reviewed-head/squash tree equality; this metadata does not promote historical test totals to a current full-tree pass.",
+        "evidence_refs": [
+          "w03-retry-verification.json",
+          "w03-retry-source-manifest.json"
+        ],
+        "scope": "Existing Planning invalidation retry scheduling, age/overdue reporting and local redaction completion status only; no new sharing, erasure-key activation or whole-workflow acceptance.",
+        "whole_obligation_accepted": false
+      }
     }
   },
   "deferral_layers": {
@@ -11656,5 +11719,26 @@
     "unresolved_review_threads": 0,
     "independent_attestation": "evidence/w03-retry/backend-w03-e038-final-head-attestation-20261211.md",
     "resolved_finding": "Actual40P01 deadlock reproduced and fixed with workspace/state-before-event lock order; native11PASS before exactheadCI."
+  },
+  "w03_retry_reporting_merge": {
+    "pr": 126,
+    "url": "https://github.com/f1shyfang/pitstop/pull/126",
+    "reviewed_head": "a4c686054a98b8d759534ccbfbe0a20fe5b3cace",
+    "main_commit": "a413e2cab50e16c20556f728d0daa49d9783f949",
+    "workflow_runs": [
+      48758383146,
+      48758383007,
+      48758383026
+    ],
+    "all_checks": "SUCCESS",
+    "unresolved_review_threads": 0,
+    "reviewed_tree_matches_merge": true,
+    "confirmation": "Root verified the actual GitHub merge/current main and exact reviewed-head/squash tree equality; this metadata does not promote historical test totals to a current full-tree pass.",
+    "evidence_refs": [
+      "w03-retry-verification.json",
+      "w03-retry-source-manifest.json"
+    ],
+    "scope": "Existing Planning invalidation retry scheduling, age/overdue reporting and local redaction completion status only; no new sharing, erasure-key activation or whole-workflow acceptance.",
+    "whole_obligation_accepted": false
   }
 }
