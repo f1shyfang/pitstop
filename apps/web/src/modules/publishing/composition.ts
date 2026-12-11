@@ -26,7 +26,7 @@ import {
   withWorkspaceMutation,
 } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
-import { readActorTimeZonePreference } from "@/modules/identity/application/preferences";
+import { readActorTimeZonePreference } from "@/modules/identity/application/actor-timezone";
 import {
   encodePublishingCalendarCursor,
   normalizePublishingCalendarTimeZone,
