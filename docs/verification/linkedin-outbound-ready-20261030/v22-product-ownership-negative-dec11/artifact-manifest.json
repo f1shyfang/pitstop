@@ -1,0 +1,54 @@
+{
+  "kind": "v22-product-ownership-negative-archive",
+  "sourceCommit": "6e7a4a89ec98ad72435b6718eb2b773b805c43b6",
+  "sourceTreeSha256": "68cde017b3cee4575f1b95d57c4349fe98d51e53a56b2f79329d83aa6e0ccb3b",
+  "archive": "v22-product-ownership-negative-dec11.tar.gz",
+  "archiveSha256": "6b7b491dc2ed6b51ff3e2bb8b4d6e205b53cc103c1e04bfd200955dad8a22c24",
+  "archiveBytes": 53396,
+  "membersVerified": 8,
+  "envPathsRead": 0,
+  "secretPatternFindings": 0,
+  "releaseAcceptanceClaimed": false,
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 1224,
+      "sha256": "7428909fe0adf5f2426cfad0c6f777d9295cc296d6a48cb14355b8f4085d533a"
+    },
+    {
+      "path": "factual-review-6e7a4a89-A.json",
+      "bytes": 97849,
+      "sha256": "b1218fe00bf8503df2c9d81ff61d840e7df29efb2fd5edf6da2e613e2cfbf392"
+    },
+    {
+      "path": "logs/quality-full-6e7a4a89-dec11.log",
+      "bytes": 17403,
+      "sha256": "8960351e34af21e3736022e934541ee93d46de3fd8770819d8b5001278fe5556"
+    },
+    {
+      "path": "quality-full-6e7a4a89-dec11.json",
+      "bytes": 210430,
+      "sha256": "b709b7bff5c4b61c24a6ba93d7f2e48248e38c654520126189a9bd9e54085c5f"
+    },
+    {
+      "path": "run-frozen-6e7a4a89.mjs",
+      "bytes": 1145,
+      "sha256": "2314cdf7f00aaa4ced22e67668ff1b600bfcb73d41a9a8605daaf0ffb7eb6011"
+    },
+    {
+      "path": "source/openai-provider.ts",
+      "bytes": 39956,
+      "sha256": "8e433e0b22ad84cb3ff3158c3c8abe4ee3afea1765fe29a79295120602281d09"
+    },
+    {
+      "path": "v22-stop-jobs-dec11.json",
+      "bytes": 141,
+      "sha256": "32a8c12600a684c6a53eada03822fc42cf33027727f58ddf56895221b71eab08"
+    },
+    {
+      "path": "v22-stop-recovery-dec11.json",
+      "bytes": 43496,
+      "sha256": "00a3787b2186a4e407654ac7d8339b8f14ce578514087e5895e67453112773d5"
+    }
+  ]
+}

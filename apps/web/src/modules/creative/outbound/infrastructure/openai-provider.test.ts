@@ -207,9 +207,9 @@ describe("outbound strict provider boundary", () => {
     );
     expect(dispatched.system.endsWith("above.")).toBe(true);
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-grounded-en-v22:320e0bd837a9e22dbced9ea807eac2b1",
+      "outbound-grounded-en-v23:8f74d4a26ed5c8d26064c1089cdb03cd",
     );
-    expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v22");
+    expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v23");
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
       "outbound-semantic-en-v9:1efb1c6e9e32a28689b296b59e4e0d38",
     );
@@ -286,6 +286,88 @@ describe("outbound strict provider boundary", () => {
       );
       expect(dispatched.system).toContain(
         "check every note alternative, initial message, follow-up and selective slot for this scope link",
+      );
+    },
+  );
+  it.each([
+    { mode: "connection_request", slots: ["note", "note", "note"] },
+    { mode: "connection_request", slots: ["note"] },
+    {
+      mode: "existing_connection",
+      slots: ["initial", "follow_up_1", "follow_up_2"],
+    },
+    { mode: "existing_connection", slots: ["initial"] },
+  ] as const)(
+    "uses neutral offer constructions without adding ownership evidence for $mode $slots",
+    async ({ mode, slots }) => {
+      const input = request();
+      input.context.brief.sender = "Alex Chen, founder";
+      input.context.brief.offer = "shift handover checklist software";
+      input.context.brief.audience = "operations lead";
+      input.context.brief.cta = "ask permission to share a checklist example";
+      input.context.prospect = {
+        name: "Theo",
+        role: "operations lead",
+        company: "North Jetty Logistics",
+        facts: [],
+      };
+      const facts = [
+        {
+          id: randomUUID(),
+          subject: "sender",
+          text: "Alex Chen, founder",
+          classification: "confirmed" as const,
+        },
+        {
+          id: randomUUID(),
+          subject: "offer",
+          text: "shift handover checklist software",
+          classification: "confirmed" as const,
+        },
+        {
+          id: randomUUID(),
+          subject: "recipient",
+          text: "Theo is operations lead at North Jetty Logistics.",
+          classification: "confirmed" as const,
+        },
+      ];
+      input.context.facts = facts;
+      generate.mockResolvedValue({
+        output: {
+          candidates: slots.map((slot) => ({
+            slot,
+            text:
+              slot === "note"
+                ? "Given your role as operations lead at North Jetty Logistics, may I share an example of shift handover checklist software?"
+                : "I offer shift handover checklist software. Given your role as operations lead at North Jetty Logistics, may I share a checklist example?",
+            factIds: facts.map((fact) => fact.id),
+          })),
+          conflicts: [],
+        },
+        response: { id: "neutral-offer-request" },
+      });
+      const result = await adapter().generator.generate({
+        ...input,
+        mode,
+        slots: [...slots],
+      });
+      expect(result.ok).toBe(true);
+      const dispatched = generate.mock.calls[0][0];
+      expect(JSON.parse(dispatched.prompt).context.facts).toEqual(facts);
+      expect(dispatched.system).toContain(
+        'construct the wording as "I offer [supplied offer]" or "the [supplied product] I offer" unless confirmed facts explicitly establish product ownership',
+      );
+      expect(dispatched.system).toContain(
+        'valid wording is "I offer shift handover checklist software"; invalid wording is "my shift handover checklist software" or "our shift handover checklist software"',
+      );
+      expect(dispatched.system).toContain(
+        '"I thought", "might be relevant" and other hedging do not support a product possessive',
+      );
+      expect(dispatched.system).toContain(
+        "Before returning every note alternative, initial, follow-up and selective draft, check for unsupported product possessives",
+      );
+      expect(dispatched.system).toContain(
+        "Preserve ordinary first-person references to sender-supplied internal pilot or benchmark proof and explicit confirmed product ownership",
       );
     },
   );
@@ -369,7 +451,7 @@ describe("outbound strict provider boundary", () => {
       "Keep non-example calls to action intact",
     );
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toMatch(
-      /^outbound-grounded-en-v22:[a-f0-9]{32}$/,
+      /^outbound-grounded-en-v23:[a-f0-9]{32}$/,
     );
   });
   it.each(["initial", "follow_up_1", "follow_up_2"] as const)(
