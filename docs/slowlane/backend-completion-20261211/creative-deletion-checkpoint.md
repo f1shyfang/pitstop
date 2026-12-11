@@ -27,3 +27,7 @@ Historical rehearsal checkout: `/Users/mf/.codex/worktrees/creative-upgrade-rehe
 After the Creative merge, return to MVP-W03. The next finite independent workflow is default delivery of existing Planning invalidations, with supported destination selection before LIMIT and actual receipt/ACK rollback/replay/removed-owner/budget tests. Keep new sharing unavailable until its genuine existing readiness contract is satisfied; invent no policy token or approval framework. See `w03-retention-dependency.md` and `w03-next-binding-audit.md`. Reconcile open PR113/122 overlaps before editing shared composition files.
 
 Earlier failures, repairs and ownership history are preserved in `creative-deletion-execution-journal.md` and the linked evidence; successful reruns do not erase them.
+
+## PR124 CI follow-up
+
+GitHub main was re-fetched at195a850c; no newer completed work. PR124 head526e731e passed independent attestation but native CI failed with PostgreSQL42883 in the old reservation fixture. A four-line fixture-only false predicate restores its unavailable deletion authority. All five affected native cases pass, with no skips; types and independent review pass. Exact logs and qualification are under evidence/creative-deletion-ci-followup/. Production and migration hashes remain unchanged. New-head hosted CI is required before merge.
