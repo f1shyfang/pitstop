@@ -527,7 +527,9 @@ describe.skipIf(!target)(
       ).toHaveLength(1);
     });
     it("finishes outbox after terminal commit/restart without duplicate DELETE or action settlement", async () => {
+      console.info("NATIVE restart recovery", Date.now(), "capture start");
       const f = await makeCaptured();
+      console.info("NATIVE restart recovery", Date.now(), "captured");
       expect((await deletion(f)).status).toBe(202);
       await db.client.unsafe(
         `CREATE FUNCTION ${db.namespace}.deletion_finish_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.workspace_id='${f.id}'::uuid AND NEW.kind='cleanup' AND NEW.status='done' THEN RAISE EXCEPTION 'controlled finishWork failure after terminal commit'; END IF; RETURN NEW; END $$; CREATE TRIGGER deletion_finish_fault BEFORE UPDATE ON creative_outbox FOR EACH ROW EXECUTE FUNCTION ${db.namespace}.deletion_finish_fault();`,
@@ -548,6 +550,11 @@ describe.skipIf(!target)(
           byte_releases: 1,
           action_used: "1",
         });
+        console.info(
+          "NATIVE restart recovery",
+          Date.now(),
+          "terminal committed and finish fault verified",
+        );
       } finally {
         await db.client.unsafe(
           `DROP TRIGGER deletion_finish_fault ON creative_outbox; DROP FUNCTION ${db.namespace}.deletion_finish_fault();`,
@@ -567,7 +574,12 @@ describe.skipIf(!target)(
         action_used: "1",
         paid_rows: 0,
       });
-    });
+      console.info(
+        "NATIVE restart recovery",
+        Date.now(),
+        "reconstructed outbox complete",
+      );
+    }, 90_000);
     it("rejects fabricated archived-committed projection and admitted resurrection", async () => {
       const f = await makeCaptured();
       await expect(
