@@ -1319,6 +1319,7 @@ export class IntelligenceRepository
       currentConfigRevision !== undefined &&
       job.config_revision !== currentConfigRevision
     ) {
+    // Match the coordinator's lock order before the row trigger takes this prefix.
       await tx.execute(
         sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='config_changed',finished_at=now(),fencing_token=NULL,lease_until=NULL WHERE accounting_protocol='legacy' AND workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid AND state='queued'`,
       );
