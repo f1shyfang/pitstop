@@ -222,6 +222,24 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
     await client.exec(
       "ALTER TABLE intelligence_research_jobs ADD COLUMN accounting_protocol text NOT NULL DEFAULT 'legacy'",
     );
+    // Exact canonical Intelligence DDL dependencies of the real producer. This
+    // legacy worker fixture intentionally does not install Planning/accounting
+    // birth guards: its marked pilot rows only test protocol isolation. Native
+    // canonical suites exercise the full 0044 guards and populated workflow.
+    const planningUse = await readFile(
+      resolve(process.cwd(), "drizzle/0044_research_planning_use.sql"),
+      "utf8",
+    );
+    const producerStatements = planningUse
+      .split("--> statement-breakpoint")
+      .map((statement) => statement.trim())
+      .filter((statement) =>
+        /^CREATE TABLE "intelligence_audience_opportunities"|^ALTER TABLE "intelligence_audience_opportunities" ADD CONSTRAINT |^ALTER TABLE "intelligence_invalidation_outbox"|^CREATE UNIQUE INDEX "(?:intelligence_opportunity_active_pair_uq|intelligence_outbox_tenant_event_uq)"|ALTER TABLE intelligence_invalidation_outbox ALTER COLUMN event_protocol SET DEFAULT/u.test(
+          statement,
+        ),
+      );
+    expect(producerStatements).toHaveLength(18);
+    for (const statement of producerStatements) await client.exec(statement);
     process.env.INTERNAL_JOB_SCOPES = "intelligence.jobs.run";
     process.env.INTERNAL_JOB_TOKEN =
       "pglite-worker-fixture-service-token-123456789";
@@ -786,6 +804,25 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
     );
     releaseProvider();
     await result;
+    expect(
+      rows(
+        await db.execute(sql`
+      SELECT event_protocol,event_type,evidence_id,insight_id,audience_id,opportunity_id,destination
+      FROM intelligence_invalidation_outbox
+      WHERE workspace_id=${fixture.workspaceId} AND evidence_id=${evidenceId}
+    `),
+      ),
+    ).toEqual([
+      {
+        event_protocol: "research_use_v1",
+        event_type: "redacted",
+        evidence_id: evidenceId,
+        insight_id: null,
+        audience_id: null,
+        opportunity_id: null,
+        destination: "planning",
+      },
+    ]);
     expect(await researchJob(fixture.jobId)).toMatchObject({
       state: "cancelled",
       safe_reason: "inputs_changed",

@@ -33,16 +33,16 @@ async function rejected(run: () => Promise<unknown>, code = "23514") {
 native("canonical research protocol with actual registered verifier", () => {
   let h: ResearchFixture;
   beforeAll(async () => {
-    h = await openResearchFixture(requiredUrl(), 18);
+    h = await openResearchFixture(requiredUrl());
   }, 120000);
   afterAll(async () => {
     if (h) await h.close();
   });
-  it("installs 18 migrations, reruns unchanged and models required deferred relationships", async () => {
+  it("installs 31 migrations, reruns unchanged and models required deferred relationships", async () => {
     const before = await h.client.unsafe(
       `SELECT * FROM "${h.namespace}".__drizzle_migrations ORDER BY id`,
     );
-    expect(before).toHaveLength(18);
+    expect(before).toHaveLength(31);
     const catalog = async () => ({
       relations:
         await h.client`SELECT relname,relkind FROM pg_class WHERE relnamespace=${h.namespace}::regnamespace ORDER BY relname`,
@@ -54,7 +54,7 @@ native("canonical research protocol with actual registered verifier", () => {
         await h.client`SELECT c.relname,t.tgname,pg_get_triggerdef(t.oid) AS definition FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid WHERE c.relnamespace=${h.namespace}::regnamespace ORDER BY c.relname,t.tgname`,
     });
     const beforeCatalog = await catalog();
-    await h.upgrade(18);
+    await h.upgrade();
     expect(await catalog()).toEqual(beforeCatalog);
     expect(
       await h.client.unsafe(
