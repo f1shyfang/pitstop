@@ -1,0 +1,14 @@
+{
+  "relay-policy-mounted-owner-red.log": {
+    "raw": "872a66b84a992fbda5a4fec8209697c331687b91e2eb1e1cb8dda8637a8a66f5",
+    "gzip": "68de2919aa4860e687c4306d64c74e643c619e8d1de6ddc24b8f910cebb50def"
+  },
+  "relay-policy-mounted-expanded-boundaries.log": {
+    "raw": "0cdde6fa2ce9c3045d9a218cfa2d4dfde6bfcf1a5b7eb95fef7146fe6d5f20f3",
+    "gzip": "a578654a3c8a0028dd655c2050ee46c474e8868ad886808379bbc968c713624a"
+  },
+  "relay-policy-mounted-owner-green.log": {
+    "raw": "0e5cadc042c3229e804e79e04fdef55c089e08a0520e343df7fae0968ae08f17",
+    "gzip": "3e533908cce1d78eb701576a57be4c783533d55aec2cdee7facafbfeec75cf4d"
+  }
+}
