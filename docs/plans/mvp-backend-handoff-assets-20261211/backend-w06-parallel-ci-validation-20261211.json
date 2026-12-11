@@ -1,9 +1,0 @@
-{
-  "status": "PASS",
-  "existingJobUnchanged": true,
-  "servicePreserved": true,
-  "requiredNative": true,
-  "jobMinutes": 20,
-  "suiteMinutes": 12,
-  "canonicalPreflightAndMigrate": true
-}
