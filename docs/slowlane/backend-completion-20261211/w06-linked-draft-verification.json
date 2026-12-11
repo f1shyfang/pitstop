@@ -1,10 +1,7 @@
 {
   "scope": "Bounded original-caption generated-source linked draft through default dated publication; not whole W06 acceptance",
-  "base_main": "547c5932373d206103337f816db2b46bbc10cf55",
-  "unmerged_dependencies": [
-    "PR129 capacity validator routing",
-    "PR130 account history pagination"
-  ],
+  "base_main": "4827ac70aafaf04f8029d83e1bfcf807a02a6c43",
+  "unmerged_dependencies": [],
   "portable": {
     "files": 7,
     "passed": 78,
@@ -33,5 +30,6 @@
     "Existing provider gates and user MVP deferrals preserved"
   ],
   "merge_gate": "All actual current-head required checks, including both native workflow jobs, and independent final review; actual main reconciliation before merge",
-  "source_parent": "95027cd0629752d8506e944ffb00d60f3558eb71"
+  "source_parent": "95027cd0629752d8506e944ffb00d60f3558eb71",
+  "integration": "Actual main4827 entire tree equals inherited950; ancestry-only merge preserves entire independently reviewed5f58 tree. Subsequent edits are completion metadata only."
 }

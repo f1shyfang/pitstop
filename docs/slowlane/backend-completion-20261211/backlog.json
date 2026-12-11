@@ -1,10 +1,10 @@
 {
   "schema": "mvp-backend-current-overlay/20261211",
-  "source_pin": "547c5932373d206103337f816db2b46bbc10cf55",
+  "source_pin": "4827ac70aafaf04f8029d83e1bfcf807a02a6c43",
   "backlog_source_pin": "d6633fbc (artifact inventory implementation evidence itself pins40bf2b62)",
   "manifest_source_pin": "d6633fbc:docs/slowlane/recovery/mvp-journey-manifest-20261029.json",
   "scope_authority": "Original approved finite112-obligation MVP inventory with later agreed deferrals. Current work follows the retained ordered MVP workflows; merged bounded increments do not establish new obligations or whole-obligation acceptance.",
-  "source_delta": "Root-confirmed main547c5932 includes merged PR123 research-to-Planning lineage, PR124 captured-output deletion, PR125 default existing Planning invalidation delivery, PR126 persisted retry/age/local-redaction status, PR127 terminal-query24h cleanup and PR128 keyed erasure/reingestion suppression. PR128 merged after reviewed6f9 exact-head CI3SUCCESS and zero unresolved threads; its entire merge tree equals6f9. Separate PR129 capacity-routing repair still requires final-head CI/main retarget; root proved6f9 ancestry and ancestry-only integration preserving the entire reviewed860 tree. Account-list pagination remains another unmerged candidate with52 native/71 portable passes and bounded review PASS. PR113/122 retain separate open ownership. No whole-obligation acceptance follows.",
+  "source_delta": "Actual GitHub main4827ac70 includes merged PR123 through130. PR129 restored capacity validator routing; PR130 adds account history pagination and stale-response guards. PR131 linked drafts remains an independently verified candidate pending final current-head CI. Whole-obligation acceptance and agreed deferrals unchanged.",
   "method": "Scoped current-main reconciliation against root-confirmed547c5932 and merged PR123/124/125/126/127/128 source/evidence. Historical evidence/source pins, original112 obligations and prior candidate checkpoints remain unchanged. Current metadata distinguishes merged bounded erasure suppression from pending PR129 capacity routing and the separate unmerged pagination candidate; no historical test totals are promoted to a current full-tree pass. candidate_delta retains the historical PR123 checkpoint and its activation limits.",
   "counts": {
     "original_included_groups": 90,
@@ -11702,7 +11702,7 @@
     ]
   },
   "merge_gate": {
-    "priority": "Research-to-Planning PR123 and subsequent bounded PR124/125/126/127/128 increments are merged. Finish pending PR129 capacity-routing exact final-head CI/main retarget gates, then the separate pagination candidate gates in retained workflow order; no whole-workflow closure follows.",
+    "priority": "PR123 through130 merged with bounded evidence; finish PR131 current-head CI and review, then continue retained finite MVP backlog. Whole workflows remain incomplete.",
     "required": [
       "Independent exact-source review",
       "Relevant passing portable/native/schema/types/build checks with bounded execution evidence",
@@ -11872,7 +11872,7 @@
     "whole_obligation_accepted": false
   },
   "w06_linked_draft_candidate": {
-    "state": "implemented; bounded78portable/6native/types/build and independent production review passed; final package review and hosted CI pending",
+    "state": "draft PR131; bounded verification and independent review passed; actual130 main integrated with entire reviewed source tree preserved; final current-head CI required",
     "source_parent": "95027cd0629752d8506e944ffb00d60f3558eb71",
     "acceptance": "w06-linked-draft-acceptance.md",
     "evidence_directory": "evidence/w06-linked-draft",
@@ -11885,5 +11885,31 @@
       "Mounted saved-draft browser experience and authorized live provider verification"
     ],
     "deferrals": "Existing agreed commercial, supplier and advanced Identity deferrals unchanged"
+  },
+  "w04_capacity_routing_merge": {
+    "pr": 129,
+    "reviewed_head": "f92b03b5a1963915268ea07b5e75a4c85d10ff23",
+    "main_commit": "708dbcff3f67e20c3352a8dff489c1231c0d1976",
+    "workflow_runs": [
+      48773388061,
+      48773388119,
+      48773388072
+    ],
+    "all_checks": "SUCCESS",
+    "unresolved_review_threads": 0,
+    "reviewed_tree_matches_merge": true
+  },
+  "w04_account_pagination_merge": {
+    "pr": 130,
+    "reviewed_head": "194dac1cbf1e274465f8cd9928f99dbd2b3afa3c",
+    "main_commit": "4827ac70aafaf04f8029d83e1bfcf807a02a6c43",
+    "workflow_runs": [
+      48776859973,
+      48776860078,
+      48776859978
+    ],
+    "all_checks": "SUCCESS",
+    "unresolved_review_threads": 0,
+    "reviewed_tree_matches_merge": true
   }
 }
