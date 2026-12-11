@@ -10,7 +10,7 @@ import {
   withWorkspaceMutation,
 } from "@/lib/auth/workspace";
 import { type AppTx, getDb } from "@/lib/db";
-import { readActorTimeZonePreference } from "@/modules/identity/application/preferences";
+import { readActorTimeZonePreference } from "@/modules/identity/application/actor-timezone";
 import type { UserId, WorkspaceId } from "@/modules/identity/domain/ids";
 import { IntelligenceError } from "@/modules/intelligence/domain/errors";
 import {
