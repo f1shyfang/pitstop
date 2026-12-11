@@ -14,6 +14,7 @@ import {
 import {
   type PerformanceActorContext,
   PerformanceError,
+  type PerformancePlanningDestination,
   type PlanningHandoffPort,
 } from "../domain/contracts";
 import { cumulativeBoundaryDelta } from "../domain/cumulative";
@@ -2660,10 +2661,19 @@ export async function listLearnings(context: PerformanceActorContext) {
 export async function listDecisions(context: PerformanceActorContext) {
   return withPerformanceTx(context.transaction, async (sql) => {
     const rows =
-      await sql`SELECT d.id,d.learning_id,d.state,d.version,d.created_at,d.updated_at,l.canonical_query AS learning_query,l.evidence_hash,l.numerator::text,l.denominator::text,l.status AS learning_status,l.evidence_revision_ids,o.status AS handoff_status,o.acknowledgment_id,o.sanitized_error FROM performance_decisions d LEFT JOIN performance_handoff_outbox o ON o.workspace_id=d.workspace_id AND o.decision_id=d.id JOIN performance_learnings l ON l.workspace_id=d.workspace_id AND l.id=d.learning_id WHERE d.workspace_id=${context.workspaceId} ORDER BY d.updated_at DESC LIMIT 100`;
+      await sql`SELECT d.id,d.learning_id,d.state,d.version,d.created_at,d.updated_at,l.canonical_query AS learning_query,l.evidence_hash,l.numerator::text,l.denominator::text,l.status AS learning_status,l.evidence_revision_ids,o.status AS handoff_status,o.acknowledgment_id,o.sanitized_error,c.id AS planning_campaign_id
+      FROM performance_decisions d
+      LEFT JOIN performance_handoff_outbox o ON o.workspace_id=d.workspace_id AND o.decision_id=d.id
+      LEFT JOIN planning_recommendation_receipts r ON r.workspace_id=d.workspace_id
+        AND d.state='handed_off' AND o.status='acknowledged'
+        AND r.id::text=o.acknowledgment_id AND r.request_key::text=o.request_key
+        AND r.recommendation_id=d.id AND r.source_version=o.evidence_hash
+      LEFT JOIN planning_campaigns c ON c.workspace_id=r.workspace_id AND c.id=r.campaign_id
+      JOIN performance_learnings l ON l.workspace_id=d.workspace_id AND l.id=d.learning_id
+      WHERE d.workspace_id=${context.workspaceId} ORDER BY d.updated_at DESC LIMIT 100`;
     const result = [];
     for (const row of rows) {
-      const { evidence_revision_ids, ...dto } = row;
+      const { evidence_revision_ids, planning_campaign_id, ...dto } = row;
       if (
         !(await currentLearningEvidence(
           context,
@@ -2674,7 +2684,13 @@ export async function listDecisions(context: PerformanceActorContext) {
         if (dto.state === "proposed" || dto.state === "accepted")
           dto.state = "blocked";
       }
-      result.push(dto);
+      const destination: PerformancePlanningDestination = {
+        planningCampaignId:
+          typeof planning_campaign_id === "string"
+            ? planning_campaign_id
+            : null,
+      };
+      result.push({ ...dto, ...destination });
     }
     return result;
   });
@@ -2723,7 +2739,7 @@ export async function transitionDecision(
   expectedVersion: number,
   nextState: "accepted" | "dismissed",
   planningHandoff?: PlanningHandoffPort,
-) {
+): Promise<Record<string, unknown> & PerformancePlanningDestination> {
   return withPerformanceTx(context.transaction, async (sql) => {
     const [evidence] =
       await sql`SELECT l.evidence_revision_ids,l.canonical_query,l.status
@@ -2781,7 +2797,7 @@ export async function transitionDecision(
           targetId: decisionId,
           metadata: { to: "dismissed" },
         });
-      return row;
+      return { ...row, planningCampaignId: null };
     }
     if (
       decision.learning_status !== "ready" ||
@@ -2890,8 +2906,26 @@ export async function transitionDecision(
         targetId: decisionId,
         metadata: { to: "handed_off" },
       });
+    // Resolve the real receipt in the same AppTx. Acknowledgment IDs identify
+    // receipts, and legacy unmatched acknowledgments never become draft IDs.
+    const [destinationRow] = await sql`SELECT c.id AS planning_campaign_id
+      FROM performance_decisions d
+      JOIN performance_handoff_outbox o ON o.workspace_id=d.workspace_id AND o.decision_id=d.id
+      JOIN planning_recommendation_receipts r ON r.workspace_id=d.workspace_id
+        AND r.id::text=o.acknowledgment_id AND r.request_key::text=o.request_key
+        AND r.recommendation_id=d.id AND r.source_version=o.evidence_hash
+      JOIN planning_campaigns c ON c.workspace_id=r.workspace_id AND c.id=r.campaign_id
+      WHERE d.workspace_id=${context.workspaceId} AND d.id=${decisionId}
+        AND d.state='handed_off' AND o.status='acknowledged'`;
+    const destination: PerformancePlanningDestination = {
+      planningCampaignId:
+        typeof destinationRow?.planning_campaign_id === "string"
+          ? destinationRow.planning_campaign_id
+          : null,
+    };
     return {
       ...row,
+      ...destination,
       acknowledgmentId: ack.acknowledgmentId,
       replayed: ack.replayed,
     };
