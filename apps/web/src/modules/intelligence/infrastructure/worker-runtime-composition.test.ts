@@ -5,6 +5,8 @@ const harness = vi.hoisted(() => ({
   capability: {} as ServiceCapability,
   transaction: vi.fn(),
   pilot: vi.fn(),
+  clearExpiredTerminalQueries: vi.fn(),
+  expiredTerminalQueryCount: vi.fn(),
   pendingInvalidations: vi.fn(),
   pendingInvalidationCount: vi.fn(),
   pendingInvalidationSummary: vi.fn(),
@@ -14,7 +16,10 @@ const harness = vi.hoisted(() => ({
   runnableResearchJobs: vi.fn(),
   assertCapability: vi.fn(),
 }));
-vi.mock("@/lib/audit", () => ({ appendAudit: vi.fn() }));
+vi.mock("@/lib/audit", () => ({
+  appendAudit: vi.fn(),
+  registerAuditActions: vi.fn(),
+}));
 vi.mock("@/lib/db", () => ({
   getDb: () => ({ transaction: harness.transaction }),
 }));
@@ -28,6 +33,8 @@ vi.mock("@/lib/jobs/service", () => ({
 }));
 vi.mock("./drizzle-repository", () => ({
   IntelligenceRepository: class {
+    clearExpiredTerminalQueries = harness.clearExpiredTerminalQueries;
+    expiredTerminalQueryCount = harness.expiredTerminalQueryCount;
     pendingInvalidations = harness.pendingInvalidations;
     pendingInvalidationCount = harness.pendingInvalidationCount;
     pendingInvalidationSummary = harness.pendingInvalidationSummary;
@@ -74,6 +81,8 @@ beforeEach(() => {
     jobsFinished: 1,
     continuation: true,
   });
+  harness.clearExpiredTerminalQueries.mockResolvedValue(0);
+  harness.expiredTerminalQueryCount.mockResolvedValue(0);
   harness.pendingInvalidations.mockResolvedValue([
     { id: "event", workspace_id: "workspace", destination: "planning" },
   ]);
@@ -91,6 +100,8 @@ beforeEach(() => {
 
 it("preserves the default Pilot batch, remaining legacy budget, and delivers existing Planning work by default", async () => {
   await expect(runIntelligenceWorkerFromCli(options)).resolves.toEqual({
+    terminalQueriesCleared: 0,
+    terminalQueriesPending: 0,
     jobsClaimed: 1,
     jobsFinished: 1,
     outboxDelivered: 1,
@@ -352,4 +363,45 @@ it("reports overdue backlog and emits only aggregate content-free warning fields
   } finally {
     warning.mockRestore();
   }
+});
+
+it("clears terminal query text before Pilot/provider work without consuming research budgets", async () => {
+  const order: string[] = [];
+  harness.clearExpiredTerminalQueries.mockImplementationOnce(async () => {
+    order.push("retention");
+    return 2;
+  });
+  harness.pilot.mockImplementationOnce(async () => {
+    order.push("pilot");
+    return {
+      jobsConsidered: 2,
+      jobsClaimed: 1,
+      jobsFinished: 1,
+      continuation: false,
+    };
+  });
+  harness.expiredTerminalQueryCount.mockResolvedValue(3);
+  expect(await runIntelligenceWorkerFromCli(options)).toMatchObject({
+    terminalQueriesCleared: 2,
+    terminalQueriesPending: 3,
+    jobsClaimed: 1,
+    jobsFinished: 1,
+    continuation: true,
+  });
+  expect(order).toEqual(["retention", "pilot"]);
+  expect(harness.runnableResearchJobs).toHaveBeenCalledWith(
+    expect.anything(),
+    1,
+  );
+});
+
+it("rolls maintenance failure back before any provider batch and does not report a false cleared count", async () => {
+  harness.clearExpiredTerminalQueries.mockRejectedValueOnce(
+    Error("controlled same-transaction scrub audit failure"),
+  );
+  await expect(runIntelligenceWorkerFromCli(options)).rejects.toThrow(
+    "controlled same-transaction scrub audit failure",
+  );
+  expect(harness.pilot).not.toHaveBeenCalled();
+  expect(harness.planningInvalidation).not.toHaveBeenCalled();
 });

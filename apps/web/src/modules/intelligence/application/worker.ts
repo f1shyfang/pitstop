@@ -9,6 +9,8 @@ export const workerRequestSchema = z
   .strict();
 export type WorkerRequest = z.infer<typeof workerRequestSchema>;
 export type WorkerResult = {
+  terminalQueriesCleared: number;
+  terminalQueriesPending: number;
   jobsClaimed: number;
   jobsFinished: number;
   outboxDelivered: number;

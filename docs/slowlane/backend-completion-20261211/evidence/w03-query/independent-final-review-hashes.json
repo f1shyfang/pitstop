@@ -1,0 +1,122 @@
+{
+  "phase": "query frozen working-tree source/evidence; final committed head and actual PR126 main integration pending",
+  "sources": [
+    {
+      "path": "apps/web/src/modules/intelligence/application/worker.ts",
+      "sha256": "769540b6dc05efb6591a665d55bd8c5797cfed4c041fed372babe8fdaada6516"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts",
+      "sha256": "e6de07c533967b2e84f6b0f371d3957afb0fb6f1da9cba20512dc0bd3183e62e"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/worker-runtime.ts",
+      "sha256": "0d87910c13d3cca2e8bddde85c6aae3d6087b1c53e8c6e7041a68d879ea943fe"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/worker-runtime-composition.test.ts",
+      "sha256": "2bb6b81c092571891aa7e7b7787e0ef06932dae3339a36d1c9626bde02d24186"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/terminal-query-retention.pglite.test.ts",
+      "sha256": "8cc979075df54941c71cf6a88fdb8ef33cb6f8d964234dca4e75427f6c4978bb"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/terminal-query-retention.postgres.integration.test.ts",
+      "sha256": "3fde35cbfb15600b291dd2924a77eee444c277cabea3175cd0a8e45c27d882e2"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/terminal-query-retention.test-fixture.ts",
+      "sha256": "5e2232302dfa898f9a78b031ba3c95569ace9ed1ce69f74173b8e3e223c4b828"
+    },
+    {
+      "path": ".github/workflows/brand-kit-native.yml",
+      "sha256": "56190dab3a609d1fe9e3ce56daf16d72a415edc7a3e9c33be0543aed3dc56af4"
+    }
+  ],
+  "rawArtifacts": [
+    {
+      "path": "/Users/mf/.codex/worktrees/research-terminal-query-retention-20261211/fastlane-proj/docs/slowlane/backend-completion-20261211/evidence/w03-query/w03-query-native-red.log.gz",
+      "sha256": "1d78a7eaf4963d9695b78e9e6089cd5c153362b3b9b8f39a787f52894bb52f5a",
+      "originalSha256": "67d2b9ae177640db9c1a9b4b470f311f6e2ce8f8f1f0b03922907ee32a5c6b80"
+    },
+    {
+      "path": "/Users/mf/.codex/worktrees/research-terminal-query-retention-20261211/fastlane-proj/docs/slowlane/backend-completion-20261211/evidence/w03-query/w03-query-native-first-matrix.log.gz",
+      "sha256": "655424bfa6e385d18423d423d10ce600b049091eef2c93779942ab22cc8e049b",
+      "originalSha256": "0dc3692937f2886dfd8755d27c1681cc4d0cafbd557d23165b1be2b2e172ddf6"
+    },
+    {
+      "path": "/Users/mf/.codex/worktrees/research-terminal-query-retention-20261211/fastlane-proj/docs/slowlane/backend-completion-20261211/evidence/w03-query/w03-query-native-final-regression.log.gz",
+      "sha256": "fadfb9d69e7a28f74d6558df8f7dcd8d70ccf79ac971bb18ec48761a8e32c29c",
+      "originalSha256": "6a1d6a457336224f10ae83963b0e937b3460ea7c71677cf0a53a41284f5fbda2"
+    },
+    {
+      "path": "/Users/mf/.codex/worktrees/research-terminal-query-retention-20261211/fastlane-proj/docs/slowlane/backend-completion-20261211/evidence/w03-query/w03-query-native-biome.log.gz",
+      "sha256": "4ae01e68b2d2addc6f91f0359b74322dcb9fe4e9c0a4415159ca8df6e9d272f5",
+      "originalSha256": "eb42aa912a448e21e8bf2a3bef83f5fefc7a68194e32c40416ab92bfd4edafdc"
+    },
+    {
+      "path": "/Users/mf/.codex/worktrees/research-terminal-query-retention-20261211/fastlane-proj/docs/slowlane/backend-completion-20261211/evidence/w03-query/w03-query-native-cleanup.json.gz",
+      "sha256": "145a44a81c157886e87795e8068de8e5ef83ff276e07e39987cac17ef45af02e",
+      "originalSha256": "5895a087d7d0155eb90222c55595dca5c671fcb79a928bbb86fc5552aa33820f"
+    },
+    {
+      "path": "/Users/mf/.codex/worktrees/research-terminal-query-retention-20261211/fastlane-proj/docs/slowlane/backend-completion-20261211/evidence/w03-query/w03-query-native-source-sha256.txt.gz",
+      "sha256": "88139c6780ec86223bbe358a76fc1b4e83a2112ec118935dc6a7797c6a9bf1d6",
+      "originalSha256": "3970b0f9d7cf4bce7f59ac5fb5ec6ae4b703c3bb7f0b4b00dedc03c301552910"
+    },
+    {
+      "path": "/Users/mf/.codex/worktrees/research-terminal-query-retention-20261211/fastlane-proj/docs/slowlane/backend-completion-20261211/evidence/w03-query/w03-terminal-query-portable-red-20261211.log.gz",
+      "sha256": "d072689200771a3f89a3dc3c5397ebb82d79561933343d94f57c3e33c861ab4a",
+      "originalSha256": "f5367705b4b7ef26dd3504c7a07b30d03bbaca2b126d2103f33e90bcf77ede2b"
+    },
+    {
+      "path": "/Users/mf/.codex/worktrees/research-terminal-query-retention-20261211/fastlane-proj/docs/slowlane/backend-completion-20261211/evidence/w03-query/w03-terminal-query-portable-final-20261211.log.gz",
+      "sha256": "8dc09fbf1094784157dd761a30e44ad2e7b452f87f833f90db857741d8c02c26",
+      "originalSha256": "46a17fa4fb23b9086927924181018ce9899efaedf809d87cf03732e5501a6e54"
+    },
+    {
+      "path": "/Users/mf/.codex/worktrees/research-terminal-query-retention-20261211/fastlane-proj/docs/slowlane/backend-completion-20261211/evidence/w03-query/w03-terminal-query-types-final-20261211.log.gz",
+      "sha256": "228b806617800d369b90ac8226aacb21e304f92465e882014328ff4da1dd1ecf",
+      "originalSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Users/mf/.codex/worktrees/research-terminal-query-retention-20261211/fastlane-proj/docs/slowlane/backend-completion-20261211/evidence/w03-query/w03-query-next-build-20261211.log.gz",
+      "sha256": "f2425690366967eee86ef3168a9e5bf4a15a5d4f918d63675d734c7323f3ea4e",
+      "originalSha256": "9c49e97f6c0333de93cfb5e96912b3a6e8d1f41b5c728e5e2d3f85ba1a6fa0d6"
+    },
+    {
+      "path": "/Users/mf/.codex/worktrees/research-terminal-query-retention-20261211/fastlane-proj/docs/slowlane/backend-completion-20261211/evidence/w03-query/w03-query-types-native-final-20261211.log.gz",
+      "sha256": "4083256169578f0fac60501b997f8475ec00a550540da6f3a624a54debc852fe",
+      "originalSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Users/mf/.codex/worktrees/research-terminal-query-retention-20261211/fastlane-proj/docs/slowlane/backend-completion-20261211/evidence/w03-query/w03-query-root-portable-20261211.log.gz",
+      "sha256": "68637bfd949fd2223436cd43e9a49e8c92b3424a8074f0048f960c9e3071f8af",
+      "originalSha256": "4387e57dc0a44c0a6f715e743b15e37a3f6508347fb6db3bb00648ef71f07958"
+    },
+    {
+      "path": "/Users/mf/.codex/worktrees/research-terminal-query-retention-20261211/fastlane-proj/docs/slowlane/backend-completion-20261211/evidence/w03-query/w03-query-native-invocation.json.gz",
+      "sha256": "1d28ece95b9c9f2adc39167e917b4b8119bd7ad9515ba6c0c4b87a14b4f75c13",
+      "originalSha256": "f7083ff5940aedc6fdd8e3238aee88b7326a03db42d472b0db7e4dd18aeef0d6"
+    },
+    {
+      "path": "/Users/mf/.codex/worktrees/research-terminal-query-retention-20261211/fastlane-proj/docs/slowlane/backend-completion-20261211/evidence/w03-query/w03-query-native-final-sha256.txt.gz",
+      "sha256": "5e94f30e1af4ad713bf718d2eb44b2642f13624f7af92c2b0d9c66bf29a64e1f",
+      "originalSha256": "3970b0f9d7cf4bce7f59ac5fb5ec6ae4b703c3bb7f0b4b00dedc03c301552910"
+    },
+    {
+      "path": "/Users/mf/.codex/worktrees/research-terminal-query-retention-20261211/fastlane-proj/docs/slowlane/backend-completion-20261211/evidence/w03-query/w03-query-native-cleanup-attest.mts.gz",
+      "sha256": "ecd4538bd355816ca44b4b888df954588753c7a18a060e03079709387e9cb052",
+      "originalSha256": "055778c0208f9c51a152ae140f600e8109a853b9161d2eadc6be3a79cc6249eb"
+    },
+    {
+      "path": "/Users/mf/.codex/worktrees/research-terminal-query-retention-20261211/fastlane-proj/docs/slowlane/backend-completion-20261211/evidence/w03-query/w03-query-root-biome-20261211.log.gz",
+      "sha256": "f77e44e7d973128b872458887d6a3ea01429a69f78bd489b8f0fa78902f97f1b",
+      "originalSha256": "bc7a8bf1294ae305a69129a55644e91b0ee6d43c2416ead719ab00431ca2ea15"
+    }
+  ],
+  "priorSqlSnapshotFilesUnchanged": 77,
+  "journalEntries": 33,
+  "schemaAndBaselineUnchanged": true
+}

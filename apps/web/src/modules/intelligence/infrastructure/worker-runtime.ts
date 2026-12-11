@@ -1,5 +1,5 @@
 import "server-only";
-import { appendAudit } from "@/lib/audit";
+import { appendAudit, registerAuditActions } from "@/lib/audit";
 import { type AppTx, getDb } from "@/lib/db";
 import {
   assertServiceCapability,
@@ -38,6 +38,13 @@ import {
   commitResearchTerminal,
   expireResearchTerminal,
 } from "./research-terminal";
+
+registerAuditActions("intelligence", {
+  "research.query_scrubbed": {
+    targetType: "research_job",
+    metadata: { outcome: { kind: "enum", values: ["cleared"] } },
+  },
+});
 
 const repository = new IntelligenceRepository(async () => {
   throw new Error("worker_requires_trusted_service_transaction");
@@ -146,6 +153,33 @@ function runWithCapability(
   return runWorker(
     {
       async runAuthorized(options) {
+        const terminalQueriesCleared = await getDb().transaction(async (tx) => {
+          assertServiceCapability(capability, "intelligence.jobs.run");
+          const count = await repository.clearExpiredTerminalQueries(
+            tx as unknown as AppTxExecutor,
+            {
+              shouldContinue() {
+                assertServiceCapability(capability, "intelligence.jobs.run");
+                return !options.signal.aborted && Date.now() < options.deadline;
+              },
+              async onCleared(workspaceId, jobId) {
+                assertServiceCapability(capability, "intelligence.jobs.run");
+                await appendAudit(tx, {
+                  workspaceId: workspaceId as never,
+                  actorUserId: null,
+                  actorKind: "system",
+                  action: "intelligence.research.query_scrubbed",
+                  targetType: "research_job",
+                  targetId: jobId,
+                  metadata: { outcome: "cleared" },
+                });
+                assertServiceCapability(capability, "intelligence.jobs.run");
+              },
+            },
+          );
+          assertServiceCapability(capability, "intelligence.jobs.run");
+          return count;
+        });
         const pilot = overrides
           ? {
               jobsConsidered: 0,
@@ -288,8 +322,12 @@ function runWithCapability(
             const result = await repository.pendingInvalidationSummary(
               tx as unknown as AppTxExecutor,
             );
+            const terminalQueriesPending =
+              await repository.expiredTerminalQueryCount(
+                tx as unknown as AppTxExecutor,
+              );
             assertServiceCapability(capability, "intelligence.jobs.run");
-            return result;
+            return { ...result, terminalQueriesPending };
           });
           if (summary.overdue > 0)
             console.warn("intelligence.invalidation_pending_overdue", {
@@ -299,12 +337,17 @@ function runWithCapability(
             });
           return {
             ...work,
+            terminalQueriesCleared,
+            terminalQueriesPending: summary.terminalQueriesPending,
             outboxDelivered,
             outboxPending: summary.pending,
             outboxDue: summary.due,
             outboxOverdue: summary.overdue,
             outboxOldestPendingAgeSeconds: summary.oldestPendingAgeSeconds,
-            continuation: work.continuation || summary.pending > 0,
+            continuation:
+              work.continuation ||
+              summary.pending > 0 ||
+              summary.terminalQueriesPending > 0,
           };
         }
 
