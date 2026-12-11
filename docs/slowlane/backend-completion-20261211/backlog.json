@@ -1753,8 +1753,27 @@
         "bounded_verification_qualification": "Only explicitly named evidence subsets at their original pins; source-audit cross-references are not execution proof. Missing all-clause/current-source proof remains incomplete."
       },
       "default_delivery_increment": {
+        "status": "merged_verified_bounded",
+        "merge": {
+          "pr": 125,
+          "url": "https://github.com/f1shyfang/pitstop/pull/125",
+          "reviewed_head": "e03890e547fed55c2fcd7a312524fb303c49ecdd",
+          "main_commit": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
+          "workflow_runs": [
+            48749997020,
+            48749997019,
+            48749997056
+          ],
+          "all_checks": "SUCCESS",
+          "unresolved_review_threads": 0,
+          "independent_attestation": "evidence/w03-retry/backend-w03-e038-final-head-attestation-20261211.md",
+          "resolved_finding": "Actual40P01 deadlock reproduced and fixed with workspace/state-before-event lock order; native11PASS before exactheadCI."
+        },
+        "whole_obligation_accepted": false
+      },
+      "outbox_retry_increment": {
         "status": "implemented_verified_bounded_pending_head_CI",
-        "evidence": "w03-default-delivery-verification.json",
+        "evidence": "w03-retry-verification.json",
         "whole_obligation_accepted": false
       }
     },
@@ -2898,8 +2917,27 @@
         "bounded_verification_qualification": "Only explicitly named evidence subsets at their original pins; source-audit cross-references are not execution proof. Missing all-clause/current-source proof remains incomplete."
       },
       "default_delivery_increment": {
+        "status": "merged_verified_bounded",
+        "merge": {
+          "pr": 125,
+          "url": "https://github.com/f1shyfang/pitstop/pull/125",
+          "reviewed_head": "e03890e547fed55c2fcd7a312524fb303c49ecdd",
+          "main_commit": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
+          "workflow_runs": [
+            48749997020,
+            48749997019,
+            48749997056
+          ],
+          "all_checks": "SUCCESS",
+          "unresolved_review_threads": 0,
+          "independent_attestation": "evidence/w03-retry/backend-w03-e038-final-head-attestation-20261211.md",
+          "resolved_finding": "Actual40P01 deadlock reproduced and fixed with workspace/state-before-event lock order; native11PASS before exactheadCI."
+        },
+        "whole_obligation_accepted": false
+      },
+      "outbox_retry_increment": {
         "status": "implemented_verified_bounded_pending_head_CI",
-        "evidence": "w03-default-delivery-verification.json",
+        "evidence": "w03-retry-verification.json",
         "whole_obligation_accepted": false
       }
     },
@@ -11040,7 +11078,7 @@
       "dependencies": "W01 pilot admission, W02 Brand context, Intelligence stable IDs/citation invalidation.",
       "next": "Bind actual research budget/readiness/terminal ports; build missing evidence/insight UI; verify existing P05 before replacement. Preserve manual controls and immutable brief.",
       "current_order": 1,
-      "current_next": "PR123 lineage already merged. Actual default existing-event delivery now implemented and independently verified:10 native/37focused portable/481broader portablePASS;140explicit gatedskips. Committed-headCI/merge pending. Then complete remaining approved retry/age/privacy/source workflow prerequisites without enabling unproved newsharing or displacing unfinished complete workflows.",
+      "current_next": "PR123lineage andPR125defaultdelivery nowmerged. Retry/age/localredactionstatus increment locallyverified52native/50focusedportable/487broaderportablePASS(152gatedskips), fresh/repeat33migration/current241table/all33prefixparity andindependentreview; its ownPR/headCI pending. Nextapproved independentprivacy leaf terminalquery24h cleanup, then reassess remaining completeworkflow/retentionreadiness/manualsource journey. WholeW03notaccepted.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11441,8 +11479,28 @@
     },
     "w03_default_delivery": {
       "path": "w03-default-delivery-verification.json",
-      "status": "implemented_verified_bounded_pending_committed_head_CI",
-      "scope": "Existing persisted Planning invalidation recovery only; no new sharing activation or whole workflow acceptance."
+      "status": "merged_verified_bounded",
+      "scope": "Existing persisted Planning invalidation recovery only; no new sharing activation or whole workflow acceptance.",
+      "merge": {
+        "pr": 125,
+        "url": "https://github.com/f1shyfang/pitstop/pull/125",
+        "reviewed_head": "e03890e547fed55c2fcd7a312524fb303c49ecdd",
+        "main_commit": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
+        "workflow_runs": [
+          48749997020,
+          48749997019,
+          48749997056
+        ],
+        "all_checks": "SUCCESS",
+        "unresolved_review_threads": 0,
+        "independent_attestation": "evidence/w03-retry/backend-w03-e038-final-head-attestation-20261211.md",
+        "resolved_finding": "Actual40P01 deadlock reproduced and fixed with workspace/state-before-event lock order; native11PASS before exactheadCI."
+      }
+    },
+    "w03_retry_reporting": {
+      "path": "w03-retry-verification.json",
+      "status": "implemented_verified_bounded_pending_head_CI",
+      "scope": "Existing invalidation retry scheduling/age and local redaction status; sharing/retention/wholeworkflow remain incomplete."
     }
   },
   "deferral_layers": {
@@ -11583,5 +11641,20 @@
     "all_checks": "SUCCESS",
     "unresolved_review_threads": 0,
     "independent_attestation": "evidence/w03-default-delivery/backend-creative-dc38-final-head-attestation-20261211.md"
+  },
+  "w03_default_delivery_merge": {
+    "pr": 125,
+    "url": "https://github.com/f1shyfang/pitstop/pull/125",
+    "reviewed_head": "e03890e547fed55c2fcd7a312524fb303c49ecdd",
+    "main_commit": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
+    "workflow_runs": [
+      48749997020,
+      48749997019,
+      48749997056
+    ],
+    "all_checks": "SUCCESS",
+    "unresolved_review_threads": 0,
+    "independent_attestation": "evidence/w03-retry/backend-w03-e038-final-head-attestation-20261211.md",
+    "resolved_finding": "Actual40P01 deadlock reproduced and fixed with workspace/state-before-event lock order; native11PASS before exactheadCI."
   }
 }

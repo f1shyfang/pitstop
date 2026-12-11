@@ -1,6 +1,6 @@
 {
-  "phase": "pre main125 squash integration; revalidate after merge",
-  "base": "760f9e14c212230d51ac28b8bb45a8491767f3e4",
+  "base": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
+  "phase": "Actual125main integrated; all tested candidate source bytes preserved exactly",
   "files": [
     {
       "path": ".github/workflows/brand-kit-native.yml",
@@ -45,10 +45,6 @@
     {
       "path": "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-dispatch.pglite.test.ts",
       "sha256": "acf2756bb1d9594da6718bc603dece22bb0e9b4e130d2f8b9b14d318f32c9a6d"
-    },
-    {
-      "path": "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-failure-lock.postgres.integration.test.ts",
-      "sha256": "a68d19d928bfc316f88257f92cfd719a3f8ecea0f8fd0cb3b80c046e5b49ca2e"
     },
     {
       "path": "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-retry.postgres.integration.test.ts",
