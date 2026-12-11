@@ -30,5 +30,14 @@
     "Backup TTL/restore suppression and new-sharing activation unproved",
     "Workspace-prefix fairness tested; independently busy deeper rows may leave page unproductive with honest pending/continuation"
   ],
-  "merge_gate": "Final integrated committed-head attestation and CI pending"
+  "merge_gate": "Repaired final committed-head independent attestation and all3 freshCI required",
+  "creative_ci_repair": {
+    "failed_head": "5377cc36ccf2b1153af3594188f31c16b685af39",
+    "failed_native_run": 48760851906,
+    "observed": "12PASS/1ownership test60s timeout; wall62013ms. Rollback recovery passed61246ms.",
+    "change": "Only ownership and rollback cases use90s plus fixed phase timestamps; all assertions/production and SQL bounds unchanged.",
+    "local_affected_cases": "Both actual native cases PASS individually; 12 notselected per targeted run, not full13pass.",
+    "independent_diff_review": "PASS SHA5d1f7ae553802a8efbfd9e1962b2ca2ee93c2afb512d6938f7aea95303d4910a; evidence/w03-query/independent-creative-budget-review.md",
+    "limits": "No exact hardware cause inferred. Full13 hosted native suite required at freshhead."
+  }
 }

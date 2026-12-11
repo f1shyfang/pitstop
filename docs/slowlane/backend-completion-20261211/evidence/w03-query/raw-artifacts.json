@@ -94,5 +94,23 @@
     "original": "/tmp/w03-query-root-biome-20261211.log",
     "sha256": "bc7a8bf1294ae305a69129a55644e91b0ee6d43c2416ead719ab00431ca2ea15",
     "bytes": 43
+  },
+  {
+    "file": "pr127-first-final-native-ci-failure.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/pr127-first-final-native-ci-failure.json",
+    "sha256": "5a365974b5b248bd20d29364965d6da4fe9a25bec2dd074fb03e252421a1baee",
+    "bytes": 202529
+  },
+  {
+    "file": "w03-query-creative-ownership-budget90-local.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-query-creative-ownership-budget90-local.log",
+    "sha256": "7a331b71ffdef3e3b4083fc0f46554de180fa181fd2e14a418d1e34bb3eca765",
+    "bytes": 293
+  },
+  {
+    "file": "w03-query-creative-release-rollback-budget90-local.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-query-creative-release-rollback-budget90-local.log",
+    "sha256": "1fc18dfc332a7ea6dd4a3235cc66a037d573324ce14f4385c1dffb4c646de62f",
+    "bytes": 293
   }
 ]
