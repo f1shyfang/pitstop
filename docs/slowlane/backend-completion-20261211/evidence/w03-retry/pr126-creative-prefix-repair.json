@@ -1,0 +1,16 @@
+{
+  "previous_head": "1572ca044600f644e4b93e0a7275f391dcfcd9df",
+  "failed_native_run": 48752988484,
+  "failure": "Creative fixture asserts previous32-entry journal; actual33",
+  "repair": "Exact current chain assertion33 and lasttag0046; historical32 upgrade assertion retained",
+  "fixture_sha256": "70a4386aa35d9d854ca49a2bf0113d4b72fe1315d24923b21ed6d45eb2e5e977",
+  "local_native": {
+    "passed": 2,
+    "not_selected": 11,
+    "scope": "actual image and video deletion paths against current33 canonical namespace",
+    "seconds": 65.0
+  },
+  "independent_review": "pr126-creative-prefix-fixture-review.md",
+  "checks": "scoped Biome and git diff --check pass",
+  "limit": "Full13 hosted native and all fresh-head CI must pass before merge; no production change"
+}

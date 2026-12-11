@@ -1,0 +1,11 @@
+# Independent PR126 Creative current-prefix fixture correction
+
+Bounded SOURCE PASS. Read-only review in research-outbox-retry-reporting-20261211; no edits, tests, database/provider/browser effects or Git mutations. Exact changed fixture SHA25670a4386aa35d9d854ca49a2bf0113d4b72fe1315d24923b21ed6d45eb2e5e977.
+
+The entire source delta is two assertion values in createDeletionNativeDatabase: current registered journal length32→33 and finaltag0045_creative_generated_output_deletion→0046_intelligence_invalidation_retry. PR126’s admitted additive0046 changes the real current registered chain; the old fixture refuses before executing any deletion scenario. Root supplied hosted run48752988484 failure at the old length assertion. This correction follows that genuine fixture regression rather than weakening the expected chain.
+
+The fixture continues to require exact current33-entry chain/finaltag and execute every registered migration in its existing isolated namespace. Actual allocation/server/database/role/OID/extension attestations, public-extension no-write behavior, original proof/cleanup/readiness guards, real adapter/default worker and all behavioral assertions are unchanged. No production/model/migration source or test skip is modified. It does not fabricate affirmative delete/ACK authority or waive any canonical proof.
+
+Read-only current-prefix scan found no other concrete stale32 assertion in configured fixture callers. The remaining migration32 expectation is deliberately inside the populated32→33 test: openResearchFixture(url,32), priorledger32, then upgrade33 and preserve original32 entries. It must remain historical. Keyring toHaveLength32 checks actual cryptographic bytes, not migration count. Explicit0045 PGlite test references extract the deliberately targeted deletion functions, not the latest chain, so should remain0045.
+
+Approve this narrow fixture correction for commit and new-head verification. Actual affected Creative native execution, finaltypes/diagnostics and exact-head hosted CI are separate execution-owner gates. Existing PR126 source/schema/native integrity attestation remains historical for1572ca04; next head must bind this independently reviewed extra test-path hash and follow-up retained evidence. Terminal-query retention review continues in its separate checkout and is not part of this repair.
