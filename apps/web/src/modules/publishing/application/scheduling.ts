@@ -206,7 +206,12 @@ function assertSameMedia(
     snapshot.disclosurePolicyRevision !== media.disclosurePolicyRevision ||
     snapshot.executionApprovalId !== media.executionApprovalId ||
     snapshot.provenanceSourceId !== media.provenance.sourceId ||
-    snapshot.provenanceApprovalDigest !== media.provenance.approvalDigest
+    snapshot.provenanceApprovalDigest !== media.provenance.approvalDigest ||
+    (media.distributionRevision !== undefined &&
+      snapshot.caption !== media.distributionRevision.caption) ||
+    snapshot.distributionRevisionId !== media.distributionRevision?.id ||
+    snapshot.distributionContentDigest !==
+      media.distributionRevision?.contentDigest
   )
     throw new PublishingError(
       "CONFLICT",
@@ -302,6 +307,12 @@ export function toSnapshot(
     campaignId: row.campaignId,
     campaignVersion: row.campaignVersion,
     campaignBriefId: row.campaignBriefId,
+    ...(row.distributionRevisionId
+      ? {
+          distributionRevisionId: row.distributionRevisionId,
+          distributionContentDigest: row.distributionContentDigest!,
+        }
+      : {}),
   };
 }
 
@@ -512,6 +523,9 @@ export async function validateCurrentDependencies(
     ) ?? dependencies.creative
   ).loadReadyVersion(tx, ownerContext(context), {
     creativeVersionId: snapshot.creativeVersionId,
+    ...(snapshot.distributionRevisionId
+      ? { distributionRevisionId: snapshot.distributionRevisionId }
+      : {}),
     assetId: snapshot.mediaId,
     assetVersion: snapshot.assetVersion,
     requiredUsage: "publishing_video",
@@ -528,6 +542,11 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
     context: WorkspaceContext,
     input: PlacementReviewRequest,
   ) {
+    if (input.distributionRevisionId && input.mode !== "youtube_shorts")
+      throw new PublishingError(
+        "PROVIDER_UNAVAILABLE",
+        "Distribution content revisions are available only for YouTube Shorts.",
+      );
     const now = await databaseNow(tx);
     const chosen = chooseLocalInstant(
       input.localDateTime,
@@ -557,12 +576,24 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
       ) ?? dependencies.creative
     ).loadReadyVersion(tx, ownerContext(context), {
       creativeVersionId: input.creativeVersionId,
+      ...(input.distributionRevisionId
+        ? { distributionRevisionId: input.distributionRevisionId }
+        : {}),
       assetId: input.mediaId,
       assetVersion: input.assetVersion,
       requiredUsage: "publishing_video",
     });
     if (media.workspaceId !== context.workspaceId)
       throw new PublishingError("NOT_FOUND", "Media not found.");
+    if (
+      input.distributionRevisionId !== media.distributionRevision?.id ||
+      (media.distributionRevision &&
+        input.caption !== media.distributionRevision.caption)
+    )
+      throw new PublishingError(
+        "CONFLICT",
+        "The selected distribution content changed.",
+      );
     const campaign = input.campaignId
       ? await dependencies.campaign(tx, context, input.campaignId)
       : null;
@@ -601,6 +632,12 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
       campaignId: campaign?.id ?? null,
       campaignVersion: campaign?.version ?? null,
       campaignBriefId: campaign?.briefId ?? null,
+      ...(media.distributionRevision
+        ? {
+            distributionRevisionId: media.distributionRevision.id,
+            distributionContentDigest: media.distributionRevision.contentDigest,
+          }
+        : {}),
     };
     return { account, media, campaign, proposedSnapshot };
   }
@@ -793,7 +830,8 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
         (saved.payload.creativeVersionId !== input.creativeVersionId ||
           saved.payload.mediaId !== input.mediaId ||
           saved.payload.assetVersion !== input.assetVersion ||
-          saved.payload.caption !== input.caption)
+          saved.payload.caption !== input.caption ||
+          saved.payload.distributionRevisionId !== input.distributionRevisionId)
       )
         throw new PublishingError(
           "CONFLICT",
@@ -1257,6 +1295,9 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
             mediaId: snapshot.mediaId,
             assetVersion: snapshot.assetVersion,
             caption: snapshot.caption,
+            ...(snapshot.distributionRevisionId
+              ? { distributionRevisionId: snapshot.distributionRevisionId }
+              : {}),
           },
           media,
         );

@@ -153,10 +153,10 @@ native(
       expect(binding.state).toBe("committed");
       return { effect, binding };
     }
-    it("uses real35 producers while forged meter/producer/domain routes and immutable crossdomain changes fail closed", async () => {
+    it("uses current canonical producers while forged meter/producer/domain routes and immutable crossdomain changes fail closed", async () => {
       await open();
       expect(await h.client`SELECT id FROM __drizzle_migrations`).toHaveLength(
-        35,
+        36,
       );
       const p = await producer();
       const actual = await attach(p);
