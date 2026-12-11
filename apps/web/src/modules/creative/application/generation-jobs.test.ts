@@ -1294,3 +1294,121 @@ describe("member generation approval and Billing reservation", () => {
     expect(fixture.reserveForApproval).not.toHaveBeenCalled();
   });
 });
+
+describe("captured cleanup runner", () => {
+  function fixture(terminalConfigured: boolean) {
+    const job: GenerationJob = {
+      id: "captured-job",
+      workspaceId,
+      actorId,
+      quoteId: "original-quote",
+      billingQuoteId: null,
+      operation: "image",
+      inputSnapshot: {},
+      inputHash: "a".repeat(64),
+      providerKey: "provider",
+      providerClientRef: "original-client",
+      providerExternalId: "original-provider-job",
+      resultManifest: { objects: [] },
+      executionState: "output_verified",
+      settlementState: "captured",
+      pilotActionOperationId: "original-action",
+      reservationId: null,
+      claimFence: 9,
+      materializationIntents: { "0": { cleanupState: "pending" } },
+      outputQuotaState: "committed",
+    };
+    const repository = {
+      getDueWork: vi.fn(async () => [
+        { id: "cleanup", jobId: job.id, kind: "cleanup" },
+      ]),
+      claimWork: vi.fn(async () => true),
+      getClaimedJob: vi.fn(async () => job),
+      finishWork: vi.fn(async () => {}),
+      rescheduleWork: vi.fn(async () => {}),
+    };
+    const cleanup = vi.fn(async () => {});
+    const release = vi.fn(async () => {});
+    const billing = {
+      quote: vi.fn(),
+      reserve: vi.fn(),
+      capture: vi.fn(),
+      release: vi.fn(),
+      lookup: vi.fn(),
+    };
+    const providerFor = vi.fn(() => null);
+    const materialize = vi.fn();
+    const runner = createGenerationRunner({
+      repository: repository as unknown as GenerationRepository,
+      billing,
+      access: {
+        resolveAndAuthorize: vi.fn(),
+        revalidateBeforeDispatch: vi.fn(),
+      },
+      providerFor,
+      materializer: { verifyAndStore: materialize, cleanup },
+      ...(terminalConfigured
+        ? {
+            terminalSettlement: {
+              assertHeld: vi.fn(),
+              capture: vi.fn(),
+              release,
+            },
+          }
+        : {}),
+      createLeaseToken: () => "lease",
+    });
+    return {
+      runner,
+      job,
+      repository,
+      cleanup,
+      release,
+      billing,
+      providerFor,
+      materialize,
+    };
+  }
+  it("uses storage terminal coordination before completing captured cleanup without releasing the action", async () => {
+    const f = fixture(true);
+    await expect(f.runner.runBatch()).resolves.toEqual({
+      claimed: 1,
+      completed: 1,
+    });
+    expect(f.cleanup).toHaveBeenCalledOnce();
+    expect(f.release).toHaveBeenCalledWith({
+      job: f.job,
+      leaseToken: "lease",
+      claimFence: 9,
+    });
+    expect(f.repository.finishWork).toHaveBeenCalledOnce();
+    expect(f.billing.release).not.toHaveBeenCalled();
+    expect(f.billing.capture).not.toHaveBeenCalled();
+    expect(f.providerFor).not.toHaveBeenCalled();
+    expect(f.materialize).not.toHaveBeenCalled();
+  });
+  it("leaves captured action and storage settlement pending when deletion remains unknown", async () => {
+    const f = fixture(true);
+    f.cleanup.mockRejectedValue(new Error("OUTPUT_DELETE_OUTCOME_UNKNOWN"));
+    await expect(f.runner.runBatch()).resolves.toEqual({
+      claimed: 1,
+      completed: 0,
+    });
+    expect(f.release).not.toHaveBeenCalled();
+    expect(f.repository.finishWork).not.toHaveBeenCalled();
+    expect(f.repository.rescheduleWork).toHaveBeenCalledOnce();
+    expect(f.billing.release).not.toHaveBeenCalled();
+    expect(f.job.settlementState).toBe("captured");
+  });
+  it("keeps captured cleanup pending before any storage effect when terminal coordination is unavailable", async () => {
+    const f = fixture(false);
+    await expect(f.runner.runBatch()).resolves.toEqual({
+      claimed: 1,
+      completed: 0,
+    });
+    expect(f.cleanup).not.toHaveBeenCalled();
+    expect(f.repository.finishWork).not.toHaveBeenCalled();
+    expect(f.repository.rescheduleWork).toHaveBeenCalledOnce();
+    expect(f.billing.release).not.toHaveBeenCalled();
+  });
+});

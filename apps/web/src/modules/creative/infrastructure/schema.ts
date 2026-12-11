@@ -368,7 +368,7 @@ export const creativeMedia = pgTable(
     parityCheck(
       "creative_media_generated_output_check",
       paritySql.raw(
-        "context::text <> 'generated_output'::text OR source_job_id IS NOT NULL AND reservation_id IS NOT NULL AND (quota_state::text = 'committed'::text AND status::text = 'ready'::text OR quota_state::text = 'deleted'::text AND status::text = 'archived'::text)",
+        "context::text <> 'generated_output'::text OR source_job_id IS NOT NULL AND reservation_id IS NOT NULL AND (quota_state::text = 'committed'::text AND status::text = ANY (ARRAY['ready'::text, 'archived'::text]) OR quota_state::text = 'deleted'::text AND status::text = 'archived'::text)",
       ),
     ),
     parityCheck(
@@ -1339,4 +1339,6 @@ export const creativeDistributionRetentions = pgTable(
       .where(paritySql.raw("released_at IS NULL")),
   ],
 );
+
+export * from "./generated-output-deletion-schema";
 export * from "./instagram-schema";

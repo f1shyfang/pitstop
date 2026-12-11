@@ -1,0 +1,23 @@
+Migration ledger accepted: 32 registered, 0 pending.
+No config path provided, using default 'drizzle.config.ts'
+Reading config file '/Users/mf/.codex/worktrees/creative-captured-output-deletion-20261211/fastlane-proj/apps/web/drizzle.config.ts'
+Using 'postgres' driver for database querying
+[⣷] applying migrations...[2K[1G[⣯] applying migrations...{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42P06',
+  message: 'schema "drizzle" already exists, skipping',
+  file: 'schemacmds.c',
+  line: '135',
+  routine: 'CreateSchemaCommand'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42P07',
+  message: 'relation "__drizzle_migrations" already exists, skipping',
+  file: 'parse_utilcmd.c',
+  line: '210',
+  routine: 'transformCreateStmt'
+}
+[2K[1G[✓] migrations applied successfully!Migration ledger postflight verified: complete registered prefix applied.

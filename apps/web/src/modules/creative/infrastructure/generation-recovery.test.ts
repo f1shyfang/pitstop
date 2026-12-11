@@ -32,6 +32,10 @@ async function createDb() {
   const db = new PGlite();
   await db.exec(await readFile(migrationPath, "utf8"));
   await db.exec(await readFile(claimFenceFixturePath, "utf8"));
+  // This legacy recovery fixture has no captured-deletion admission schema.
+  // Keep that authority unavailable; canonical0045 tests own affirmative proof.
+  await db.exec(`CREATE FUNCTION creative_generated_output_deletion_is_bound(uuid,uuid)
+    RETURNS boolean LANGUAGE sql IMMUTABLE AS $$ SELECT false $$`);
   const sql: CreativeSql = {
     async unsafe<T extends Record<string, unknown>>(
       query: string,

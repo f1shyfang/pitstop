@@ -1,0 +1,8 @@
+
+ RUN  v4.1.12 /Users/mf/.codex/worktrees/creative-upgrade-rehearsal-20261211/fastlane-proj/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  22 passed (22)
+   Start at  19:25:00
+   Duration  47.58s (transform 640ms, setup 0ms, import 1.09s, tests 46.41s, environment 0ms)

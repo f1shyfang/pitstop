@@ -136,6 +136,22 @@ jobs:
           src/modules/creative/infrastructure/media/brand-ready-media-native.postgres.integration.test.ts
           src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts
           --no-file-parallelism
+      - name: Captured Creative deletion through actual routes and default worker
+        timeout-minutes: 10
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          CREATIVE_DELETION_NATIVE_REQUIRED: "true"
+          CREATIVE_DELETION_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          CREATIVE_DELETION_CI_MAPPED_PORT: ${{ job.services.postgres.ports['5432'] }}
+        shell: bash
+        run: |
+          export CREATIVE_DELETION_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS pgcrypto;'
+          export CREATIVE_DELETION_CI_SERVER_IDENTITY="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_build_object('directory',current_setting('data_directory'),'version',current_setting('server_version_num'),'database',current_database(),'role',current_user,'port',current_setting('port')::int,'oid',(SELECT oid::text FROM pg_database WHERE datname=current_database()))")"
+          export CREATIVE_DELETION_CI_EXTENSION_VERSIONS="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_object_agg(e.extname,e.extversion) FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname IN ('vector','pgcrypto') AND n.nspname='public'")"
+          pnpm --filter @repo/web exec vitest run \
+            src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts \
+            --no-file-parallelism --disableConsoleIntercept
       - name: Research canonical upgrade, evidence verifier, and Billing scope regressions
         timeout-minutes: 5
         env:

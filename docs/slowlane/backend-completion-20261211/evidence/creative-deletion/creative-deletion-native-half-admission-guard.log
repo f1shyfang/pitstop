@@ -1,0 +1,8 @@
+
+ RUN  v4.1.12 /Users/mf/.codex/worktrees/creative-captured-output-deletion-20261211/fastlane-proj/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 12 skipped (13)
+   Start at  19:06:35
+   Duration  12.86s (transform 697ms, setup 0ms, import 936ms, tests 11.84s, environment 0ms)

@@ -576,6 +576,8 @@ export type GenerationJob = {
   outputQuotaBytes?: number | null;
   outputQuotaState?: string;
   hasTerminalFailureReceipt?: boolean;
+  /** Current asset readiness at the authenticated workspace read fence; never API input. */
+  outputReadAllowed?: boolean;
   /** Monotonically increases for each successful claim/reclaim. */
   claimFence: number;
 };
@@ -1466,6 +1468,7 @@ export function createGenerationService(dependencies: {
       if (
         job.executionState !== "output_verified" ||
         job.settlementState !== "captured" ||
+        job.outputReadAllowed !== true ||
         !job.resultManifest ||
         !dependencies.outputMaterializer?.issueRead
       )
@@ -1811,6 +1814,13 @@ export function createGenerationRunner(dependencies: {
       });
     };
     if (work.kind === "cleanup") {
+      if (
+        job.settlementState === "captured" &&
+        !dependencies.terminalSettlement
+      )
+        throw new GenerationUnavailableError(
+          "Captured output cleanup requires original terminal coordination.",
+        );
       if (!dependencies.materializer.cleanup)
         throw new GenerationUnavailableError(
           "Creative output cleanup is not configured.",
