@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { WorkspaceContext } from "@/lib/auth/workspace";
 import type {
@@ -9,6 +10,11 @@ import type {
   PilotSealedOwnerCapacityProof,
 } from "@/modules/billing/application/pilot-ports";
 import { canonicalJson } from "@/modules/billing/domain/pilot-policy";
+import {
+  createAudienceOpportunityService,
+  type OpportunityReadiness,
+  type OpportunityReference,
+} from "../application/audience-opportunities";
 import {
   addPreparedCompetitor,
   type CompetitorInput,
@@ -24,6 +30,7 @@ import {
   validateResearchCommand,
 } from "../application/research";
 import { IntelligenceError } from "../domain/errors";
+import { createOpportunityRepository } from "../infrastructure/audience-opportunity-repository";
 import type {
   AppTxExecutor,
   IntelligenceRepository,
@@ -102,6 +109,8 @@ export interface IntelligenceRuntime {
     run: (ports: IntelligencePilotOwnerWorkflowPorts) => Promise<T>,
   ): Promise<T>;
   guardMutation(request: Request): void;
+  /** Unbound until a genuine Planning consumer is composed. */
+  opportunityReadiness?: OpportunityReadiness;
   repository: IntelligenceRepository;
   pilotSources?: IntelligencePilotSourceRuntime;
   /** Null until the shared Billing service defines research reservation semantics. */
@@ -190,6 +199,28 @@ const audienceInput = z
       .max(50),
   })
   .strict();
+const opportunityInput = z
+  .object({
+    audienceId: z.string().uuid(),
+    expectedAudienceVersion: z.number().int().positive(),
+    insightId: z.string().uuid(),
+    expectedInsightVersion: z.number().int().positive(),
+  })
+  .strict();
+const opportunityPatch = z.discriminatedUnion("action", [
+  opportunityInput
+    .extend({
+      action: z.literal("revalidate"),
+      expectedVersion: z.number().int().positive(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("archive"),
+      expectedVersion: z.number().int().positive(),
+    })
+    .strict(),
+]);
 const evidenceInput = z
   .object({
     excerpt: z.string().trim().min(1).max(10_000),
@@ -334,6 +365,138 @@ export function createIntelligenceHandlers(
 ) {
   const repo = runtime?.repository;
   return {
+    async opportunities(
+      request: Request,
+      workspaceId: string,
+      opportunityId?: string,
+    ) {
+      if (
+        request.method !== "GET" &&
+        request.method !== "POST" &&
+        request.method !== "PATCH"
+      )
+        return failure("NOT_FOUND", "Not found.", requestId(request), 404);
+      let input:
+        | z.infer<typeof opportunityInput>
+        | z.infer<typeof opportunityPatch>
+        | undefined;
+      if (request.method !== "GET") {
+        try {
+          input =
+            request.method === "POST"
+              ? await strictJson(request, opportunityInput)
+              : await strictJson(request, opportunityPatch);
+        } catch (error) {
+          return toFailure(error, requestId(request));
+        }
+      }
+      return authenticated(
+        runtime,
+        request,
+        workspaceId,
+        request.method === "GET" ? "member" : "owner",
+        async (ctx, tx, actor, current) => {
+          if (!repo || !runtime || !current)
+            throw new IntelligenceError(
+              "unavailable",
+              "intelligence_composition_incomplete",
+            );
+          const opportunities = createAudienceOpportunityService(
+            createOpportunityRepository(repo),
+            runtime.opportunityReadiness,
+          );
+          if (request.method === "GET")
+            return opportunityId
+              ? opportunities.read(tx, current, opportunityId)
+              : opportunities.list(tx, current);
+          if (!runtime.idempotencySecret || !input)
+            throw new IntelligenceError(
+              "unavailable",
+              "intelligence_composition_incomplete",
+            );
+          if (request.method === "PATCH" && !opportunityId)
+            throw new IntelligenceError("not_found");
+          await repo.lockWorkspace(ctx.workspaceId, tx);
+          const body = input;
+          const action = "action" in body ? body.action : "create";
+          return executeIdempotently({
+            store: createReceiptStore(repo, tx),
+            key: {
+              workspaceId: ctx.workspaceId,
+              actorId: actor.userId,
+              operation: `opportunity.${action}`,
+              key: idempotencyKey(request),
+            },
+            body: { opportunityId: opportunityId ?? null, ...body },
+            digestKey: runtime.idempotencySecret,
+            execute: async (innerTx) => {
+              let result: OpportunityReference;
+              if (!("action" in body))
+                result = await opportunities.linkAudienceOpportunity(
+                  innerTx,
+                  current,
+                  body,
+                );
+              else {
+                if (!opportunityId) throw new IntelligenceError("not_found");
+                result =
+                  body.action === "archive"
+                    ? await opportunities.archiveAudienceOpportunity(
+                        innerTx,
+                        current,
+                        {
+                          opportunityId,
+                          expectedVersion: body.expectedVersion,
+                        },
+                      )
+                    : await opportunities.revalidateAudienceOpportunity(
+                        innerTx,
+                        current,
+                        { ...body, opportunityId },
+                      );
+              }
+              const outcome =
+                action === "create"
+                  ? "created"
+                  : action === "archive"
+                    ? "archived"
+                    : "updated";
+              await runtime.appendAudit(innerTx, {
+                workspaceId: ctx.workspaceId,
+                actorUserId: actor.userId,
+                action: `opportunity.${outcome}`,
+                targetType: "audience_opportunity",
+                targetId: result.id,
+                outcome,
+              });
+              const sources =
+                action === "archive"
+                  ? []
+                  : (
+                      await repo.raw(
+                        innerTx,
+                        sql`SELECT evidence_id FROM intelligence_insight_sources WHERE workspace_id=${ctx.workspaceId}::uuid AND insight_id=${result.insightId}::uuid`,
+                      )
+                    ).map((source) => String(source.evidence_id));
+              return {
+                result,
+                receiptMetadata: {
+                  id: result.id,
+                  version: result.version,
+                  outcome,
+                },
+                receiptSources: sources,
+              };
+            },
+            saveSources: (innerTx, key, sources) =>
+              repo.saveReceiptSources(innerTx, key, sources),
+            replay: (innerTx, metadata) =>
+              opportunities.read(innerTx, current, String(metadata.id)),
+          });
+        },
+        request.method === "POST" ? 201 : 200,
+      );
+    },
     async capabilities(request: Request, workspaceId: string) {
       return authenticated(
         runtime,

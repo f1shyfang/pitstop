@@ -1,0 +1,414 @@
+apps/web/src/modules/intelligence/presentation/handlers.ts:1127:29 lint/complexity/noUselessTernary  FIXABLE  ━━━━━━━━━━
+
+  i Unnecessary use of boolean literals in conditional expression.
+  
+    1125 │                   id: retained.id,
+    1126 │                   version: retained.version,
+  > 1127 │                   archived: !retained.archivedAt ? false : true,
+         │                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    1128 │                 },
+    1129 │               } satisfies PilotOwnerTransactionResult<{
+  
+  i Simplify your code by directly assigning the result without using a ternary operator.
+  
+  i If your goal is negation, you may use the logical NOT (!) or double NOT (!!) operator for clearer and concise code.
+     Check for more details about NOT operator.
+  
+  i Unsafe fix: Remove the conditional expression with
+  
+    1125 1125 │                     id: retained.id,
+    1126 1126 │                     version: retained.version,
+    1127      │ - ··················archived:·!retained.archivedAt·?·false·:·true,
+         1127 │ + ··················archived:·!!retained.archivedAt,
+    1128 1128 │                   },
+    1129 1129 │                 } satisfies PilotOwnerTransactionResult<{
+  
+
+apps/web/src/modules/planning/infrastructure/campaign-research.test.ts:71:9 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    69 │         };
+    70 │       if (q.sql.includes("UPDATE planning_idempotency"))
+  > 71 │         receipt!.result = JSON.parse(String(q.params[0]));
+       │         ^^^^^^^^
+    72 │       if (q.sql.includes("SET is_current=false")) row.use_version = null;
+    73 │       if (q.sql.includes("INSERT INTO planning_campaign_research_uses"))
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+apps/web/src/modules/planning/infrastructure/campaign-research.ts:120:28 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    118 │         : {
+    119 │             version: Number(row.use_version),
+  > 120 │             opportunityId: row.opportunity_id!,
+        │                            ^^^^^^^^^^^^^^^^^^^
+    121 │             opportunityVersion: Number(row.opportunity_version),
+    122 │             insightId: row.insight_id!,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+apps/web/src/modules/planning/infrastructure/campaign-research.ts:122:24 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    120 │             opportunityId: row.opportunity_id!,
+    121 │             opportunityVersion: Number(row.opportunity_version),
+  > 122 │             insightId: row.insight_id!,
+        │                        ^^^^^^^^^^^^^^^
+    123 │             insightVersion: Number(row.insight_version),
+    124 │             audienceId: row.use_audience_id!,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+apps/web/src/modules/planning/infrastructure/campaign-research.ts:124:25 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    122 │             insightId: row.insight_id!,
+    123 │             insightVersion: Number(row.insight_version),
+  > 124 │             audienceId: row.use_audience_id!,
+        │                         ^^^^^^^^^^^^^^^^^^^^
+    125 │             audienceVersion: Number(row.audience_version),
+    126 │             state: row.state!,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+apps/web/src/modules/planning/infrastructure/campaign-research.ts:126:20 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    124 │             audienceId: row.use_audience_id!,
+    125 │             audienceVersion: Number(row.audience_version),
+  > 126 │             state: row.state!,
+        │                    ^^^^^^^^^^
+    127 │             available,
+    128 │           },
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+apps/web/src/modules/planning/infrastructure/campaign-research.ts:168:19 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    166 │             context,
+    167 │             {
+  > 168 │               id: row.opportunity_id!,
+        │                   ^^^^^^^^^^^^^^^^^^^
+    169 │               version: Number(row.opportunity_version),
+    170 │               destination: "planning",
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+apps/web/src/modules/planning/infrastructure/intelligence-invalidation.ts:49:7 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    47 │   );
+    48 │   const event = result.rows[0];
+  > 49 │   if (!event || event.destination !== "planning") throw unavailable();
+       │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    50 │   return event;
+    51 │ }
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+     47  47 │     );
+     48  48 │     const event = result.rows[0];
+     49     │ - ··if·(!event·||·event.destination·!==·"planning")·throw·unavailable();
+         49 │ + ··if·(event?.destination·!==·"planning")·throw·unavailable();
+     50  50 │     return event;
+     51  51 │   }
+  
+
+apps/web/src/modules/planning/infrastructure/postgres-repository.test.ts:601:26 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    599 │         });
+    600 │         expect(result.angle).not.toBeNull();
+  > 601 │         savedAngles.push(result.angle!);
+        │                          ^^^^^^^^^^^^^
+    602 │       }
+    603 │       await db.query(
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+apps/web/src/modules/planning/infrastructure/postgres-repository.test.ts:610:11 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    608 │          END WHERE id=ANY($3::uuid[])`,
+    609 │         [
+  > 610 │           savedAngles[0]!.id,
+        │           ^^^^^^^^^^^^^^^
+    611 │           savedAngles[1]!.id,
+    612 │           savedAngles.map((angle) => angle!.id),
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     608  608 │            END WHERE id=ANY($3::uuid[])`,
+     609  609 │           [
+     610      │ - ··········savedAngles[0]!.id,
+          610 │ + ··········savedAngles[0]?.id,
+     611  611 │             savedAngles[1]!.id,
+     612  612 │             savedAngles.map((angle) => angle!.id),
+  
+
+apps/web/src/modules/planning/infrastructure/postgres-repository.test.ts:611:11 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    609 │         [
+    610 │           savedAngles[0]!.id,
+  > 611 │           savedAngles[1]!.id,
+        │           ^^^^^^^^^^^^^^^
+    612 │           savedAngles.map((angle) => angle!.id),
+    613 │         ],
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     609  609 │           [
+     610  610 │             savedAngles[0]!.id,
+     611      │ - ··········savedAngles[1]!.id,
+          611 │ + ··········savedAngles[1]?.id,
+     612  612 │             savedAngles.map((angle) => angle!.id),
+     613  613 │           ],
+  
+
+apps/web/src/modules/planning/infrastructure/postgres-repository.test.ts:612:38 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    610 │           savedAngles[0]!.id,
+    611 │           savedAngles[1]!.id,
+  > 612 │           savedAngles.map((angle) => angle!.id),
+        │                                      ^^^^^^
+    613 │         ],
+    614 │       );
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     610  610 │             savedAngles[0]!.id,
+     611  611 │             savedAngles[1]!.id,
+     612      │ - ··········savedAngles.map((angle)·=>·angle!.id),
+          612 │ + ··········savedAngles.map((angle)·=>·angle?.id),
+     613  613 │           ],
+     614  614 │         );
+  
+
+apps/web/src/modules/planning/infrastructure/postgres-repository.test.ts:616:37 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    614 │       );
+    615 │       const firstPage = await repo.listAngles(workspaceId, audienceId, null, 1);
+  > 616 │       expect(firstPage[0]?.id).toBe(savedAngles[1]!.id);
+        │                                     ^^^^^^^^^^^^^^^
+    617 │       expect(firstPage[0]?.created_at).toMatch(/\.000002\+00/u);
+    618 │       const secondPage = await repo.listAngles(
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     614  614 │         );
+     615  615 │         const firstPage = await repo.listAngles(workspaceId, audienceId, null, 1);
+     616      │ - ······expect(firstPage[0]?.id).toBe(savedAngles[1]!.id);
+          616 │ + ······expect(firstPage[0]?.id).toBe(savedAngles[1]?.id);
+     617  617 │         expect(firstPage[0]?.created_at).toMatch(/\.000002\+00/u);
+     618  618 │         const secondPage = await repo.listAngles(
+  
+
+apps/web/src/modules/planning/infrastructure/postgres-repository.test.ts:621:22 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    619 │         workspaceId,
+    620 │         audienceId,
+  > 621 │         { createdAt: firstPage[0]!.created_at, id: firstPage[0]!.id },
+        │                      ^^^^^^^^^^^^^
+    622 │         1,
+    623 │       );
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     619  619 │           workspaceId,
+     620  620 │           audienceId,
+     621      │ - ········{·createdAt:·firstPage[0]!.created_at,·id:·firstPage[0]!.id·},
+          621 │ + ········{·createdAt:·firstPage[0]?.created_at,·id:·firstPage[0]!.id·},
+     622  622 │           1,
+     623  623 │         );
+  
+
+apps/web/src/modules/planning/infrastructure/postgres-repository.test.ts:621:52 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    619 │         workspaceId,
+    620 │         audienceId,
+  > 621 │         { createdAt: firstPage[0]!.created_at, id: firstPage[0]!.id },
+        │                                                    ^^^^^^^^^^^^^
+    622 │         1,
+    623 │       );
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     619  619 │           workspaceId,
+     620  620 │           audienceId,
+     621      │ - ········{·createdAt:·firstPage[0]!.created_at,·id:·firstPage[0]!.id·},
+          621 │ + ········{·createdAt:·firstPage[0]!.created_at,·id:·firstPage[0]?.id·},
+     622  622 │           1,
+     623  623 │         );
+  
+
+apps/web/src/modules/planning/infrastructure/postgres-repository.test.ts:624:38 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    622 │         1,
+    623 │       );
+  > 624 │       expect(secondPage[0]?.id).toBe(savedAngles[0]!.id);
+        │                                      ^^^^^^^^^^^^^^^
+    625 │ 
+    626 │       const duplicate = await repo.insertManualAngle({
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     622  622 │           1,
+     623  623 │         );
+     624      │ - ······expect(secondPage[0]?.id).toBe(savedAngles[0]!.id);
+          624 │ + ······expect(secondPage[0]?.id).toBe(savedAngles[0]?.id);
+     625  625 │   
+     626  626 │         const duplicate = await repo.insertManualAngle({
+  
+
+apps/web/src/modules/planning/infrastructure/postgres-repository.test.ts:636:26 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    634 │       expect(duplicate).toEqual({
+    635 │         angle: null,
+  > 636 │         existingAngleId: savedAngles[0]!.id,
+        │                          ^^^^^^^^^^^^^^^
+    637 │       });
+    638 │ 
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     634  634 │         expect(duplicate).toEqual({
+     635  635 │           angle: null,
+     636      │ - ········existingAngleId:·savedAngles[0]!.id,
+          636 │ + ········existingAngleId:·savedAngles[0]?.id,
+     637  637 │         });
+     638  638 │   
+  
+
+apps/web/src/modules/planning/infrastructure/postgres-repository.test.ts:664:65 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    662 │         current_step: 1,
+    663 │       });
+  > 664 │       const fourAngles = savedAngles.slice(0, 4).map((angle) => angle!.id);
+        │                                                                 ^^^^^^
+    665 │       const partial = await repo.patchCampaign({
+    666 │         workspaceId,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     662  662 │           current_step: 1,
+     663  663 │         });
+     664      │ - ······const·fourAngles·=·savedAngles.slice(0,·4).map((angle)·=>·angle!.id);
+          664 │ + ······const·fourAngles·=·savedAngles.slice(0,·4).map((angle)·=>·angle?.id);
+     665  665 │         const partial = await repo.patchCampaign({
+     666  666 │           workspaceId,
+  
+
+apps/web/src/modules/planning/infrastructure/postgres-repository.test.ts:691:65 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    689 │         }),
+    690 │       ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+  > 691 │       const fiveAngles = savedAngles.slice(0, 5).map((angle) => angle!.id);
+        │                                                                 ^^^^^^
+    692 │       const progressed = await repo.patchCampaign({
+    693 │         workspaceId,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     689  689 │           }),
+     690  690 │         ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+     691      │ - ······const·fiveAngles·=·savedAngles.slice(0,·5).map((angle)·=>·angle!.id);
+          691 │ + ······const·fiveAngles·=·savedAngles.slice(0,·5).map((angle)·=>·angle?.id);
+     692  692 │         const progressed = await repo.patchCampaign({
+     693  693 │           workspaceId,
+  
+
+Checked 39 files in 109ms. No fixes applied.
+Found 18 warnings.
+Found 1 info.

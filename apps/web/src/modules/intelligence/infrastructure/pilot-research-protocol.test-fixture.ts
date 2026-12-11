@@ -49,6 +49,8 @@ import {
 } from "@/modules/intelligence/application/pilot-research-plan";
 import { IntelligenceRepository } from "@/modules/intelligence/infrastructure/drizzle-repository";
 import { createIntelligencePilotResearchEvidenceVerifier } from "@/modules/intelligence/infrastructure/pilot-research-evidence";
+import { createPlanningPilotCampaignOpeningCollector } from "@/modules/planning/infrastructure/pilot-campaign-opening";
+import planningOpeningSource from "@/modules/planning/infrastructure/pilot-campaign-opening-source.json";
 import {
   assertNativeDatabaseIdentity,
   nativeAllocationForUrl,
@@ -238,7 +240,15 @@ export async function openResearchFixture(
     );
     vi.stubEnv("INTERNAL_JOB_SCOPES", "intelligence.jobs.run");
     await db.transaction((tx: AppTx) => installPilotPolicyInTransaction(tx));
-    async function ownerFixture() {
+    async function ownerFixture(options: { includePlanning?: boolean } = {}) {
+      if (options.includePlanning)
+        assert.equal(
+          createHash("sha256")
+            .update(readFileSync(`${root}/${planningOpeningSource.path}`))
+            .digest("hex"),
+          planningOpeningSource.sha256,
+          "Planning opening collector differs from its registered source pin",
+        );
       const actor = {
           userId: randomUUID(),
           clerkUserId: `native-research-${randomUUID()}`,
@@ -279,7 +289,17 @@ export async function openResearchFixture(
           owner,
           { source: "owner_enrollment", operationId },
           enrollment,
-          { "storage.bytes": createCreativePilotStorageOpeningCollector() },
+          {
+            "storage.bytes": createCreativePilotStorageOpeningCollector(),
+            ...(options.includePlanning
+              ? {
+                  "planning.campaigns":
+                    createPlanningPilotCampaignOpeningCollector(
+                      planningOpeningSource.sha256,
+                    ),
+                }
+              : {}),
+          },
         );
       });
       if (!owner) throw new Error("missing fixture owner");

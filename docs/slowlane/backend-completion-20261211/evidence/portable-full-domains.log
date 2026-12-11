@@ -1,0 +1,245 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv4.1.12 [39m[90m/Users/mf/.codex/worktrees/backend-mvp-resume-20261211/fastlane-proj/apps/web[39m
+
+ [2m[90m↓[39m[22m src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts [2m([22m[2m16 tests[22m[2m | [22m[33m16 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/planning/infrastructure/postgres-repository.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 1550[2mms[22m[39m
+     [33m[2m✓[22m[39m replays a campaign review by stable command identity without snapshot recapture [33m 899[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/application/scheduling.test.ts [2m([22m[2m40 tests[22m[2m)[22m[33m 5754[2mms[22m[39m
+     [33m[2m✓[22m[39m reschedules a confirmed placement into a fresh unapproved revision and retires its job [33m 926[2mms[22m[39m
+     [33m[2m✓[22m[39m anchors the new review expiry after a slow distribution release [33m 783[2mms[22m[39m
+     [33m[2m✓[22m[39m cancels through fresh workspace authorization when Creative storage is unavailable [33m 374[2mms[22m[39m
+     [33m[2m✓[22m[39m rechecks review expiry after a slow Creative retention promotion before creating a job [33m 774[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/publishing/infrastructure/pilot-oauth-routes.postgres.integration.test.ts [2m([22m[2m18 tests[22m[2m | [22m[33m18 skipped[39m[2m)[22m
+ [2m[90m↓[39m[22m src/modules/publishing/infrastructure/pilot-publication.postgres.integration.test.ts [2m([22m[2m17 tests[22m[2m | [22m[33m17 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/publishing/infrastructure/job-finish-lease.postgres.integration.test.ts [2m([22m[2m4 tests[22m[2m | [22m[33m2 skipped[39m[2m)[22m[32m 3[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/publishing/infrastructure/pilot-oauth-recovery.postgres.integration.test.ts [2m([22m[2m14 tests[22m[2m | [22m[33m14 skipped[39m[2m)[22m
+ [2m[90m↓[39m[22m src/modules/publishing/infrastructure/instagram-credentials.postgres.integration.test.ts [2m([22m[2m5 tests[22m[2m | [22m[33m5 skipped[39m[2m)[22m
+ [2m[90m↓[39m[22m src/modules/publishing/infrastructure/pilot-connection-schema.postgres.integration.test.ts [2m([22m[2m18 tests[22m[2m | [22m[33m18 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/publishing/infrastructure/calendar-read.integration.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 4893[2mms[22m[39m
+     [33m[2m✓[22m[39m reads current persisted snapshots in a stable microsecond keyset without provider credentials [33m 949[2mms[22m[39m
+     [33m[2m✓[22m[39m enforces the half-open boundary at microsecond precision and rejects nanoseconds before SQL [33m 657[2mms[22m[39m
+     [33m[2m✓[22m[39m returns a fresh authorized workspace B snapshot and omits historical-only revisions [33m 620[2mms[22m[39m
+     [33m[2m✓[22m[39m changes display dates with the selected zone while preserving stored schedule and cursor facts [33m 674[2mms[22m[39m
+     [33m[2m✓[22m[39m uses only the current snapshot revision and excludes unsnapshotted drafts [33m 687[2mms[22m[39m
+     [33m[2m✓[22m[39m re-authorizes every page and rejects foreign or unauthenticated workspace access [33m 649[2mms[22m[39m
+     [33m[2m✓[22m[39m projects DST folds, UTC microseconds, and UTC-year boundary dates through the actual route [33m 657[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/pglite.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 3369[2mms[22m[39m
+     [33m[2m✓[22m[39m applies actual SQL and enforces workspace references and policy bounds [33m 936[2mms[22m[39m
+     [33m[2m✓[22m[39m appends immutable observations and deduplicates without substituting operation binding [33m 594[2mms[22m[39m
+     [33m[2m✓[22m[39m stores durable encrypted references, rotates keys, scopes bindings and revokes [33m 613[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps immutable operation bindings and appends ordered deduplicated feed observations [33m 613[2mms[22m[39m
+     [33m[2m✓[22m[39m fences durable jobs and never reclaims an expired effectful lease [33m 611[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/publishing/infrastructure/metrics-owner.postgres.integration.test.ts [2m([22m[2m13 tests[22m[2m | [22m[33m13 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/publishing/infrastructure/providers/providers.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 28[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/publishing/infrastructure/pilot-oauth-expiry-progress.postgres.integration.test.ts [2m([22m[2m5 tests[22m[2m | [22m[33m5 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/publishing/infrastructure/draft-list-contract.integration.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 4050[2mms[22m[39m
+     [33m[2m✓[22m[39m walks more than 100 static rows in exact database order with bounded pages [33m 996[2mms[22m[39m
+     [33m[2m✓[22m[39m honors limit 1 and 100, exact item keys, and omits secret-bearing columns [33m 655[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects malformed and ambiguous query strings with one generic 400 [33m 610[2mms[22m[39m
+     [33m[2m✓[22m[39m binds a valid-looking cursor to its workspace and never leaks foreign rows [33m 607[2mms[22m[39m
+     [33m[2m✓[22m[39m rechecks current membership and returns no durable side effects for reads [33m 589[2mms[22m[39m
+     [33m[2m✓[22m[39m fails closed for infinite and out-of-range persisted timestamps, including lookahead [33m 592[2mms[22m[39m
+[90mstdout[2m | src/modules/publishing/infrastructure/providers/instagram-public-evidence.test.ts[2m > [22m[2man authenticated exact id and permalink without owner/product/label/public-only source is unknown
+[22m[39mPERMALINK_ONLY_OBSERVATION {"requests":[],"kind":"unknown","public":false}
+
+ [32m✓[39m src/modules/publishing/infrastructure/providers/instagram-public-evidence.test.ts [2m([22m[2m48 tests[22m[2m)[22m[32m 123[2mms[22m[39m
+ [32m✓[39m src/modules/planning/infrastructure/campaign-review-references.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 1234[2mms[22m[39m
+     [33m[2m✓[22m[39m creates a review snapshot from workspace-scoped active audience, selected angles, and current organic account [33m 1081[2mms[22m[39m
+ [32m✓[39m src/modules/planning/infrastructure/angle-lifecycle-sql.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 3443[2mms[22m[39m
+     [33m[2m✓[22m[39m preserves omitted fields and provenance, increments no-op edits, and archives without deleting history [33m 2019[2mms[22m[39m
+     [33m[2m✓[22m[39m recovers the transaction after a duplicate-name savepoint conflict and permits another audience [33m 1422[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/bound-routes.integration.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 4445[2mms[22m[39m
+     [33m[2m✓[22m[39m reads persisted accounts and drafts with provider configuration absent [33m 1101[2mms[22m[39m
+     [33m[2m✓[22m[39m enforces owner-only policy writes with the actual Identity role check [33m 655[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps membership isolation in the actual route binding [33m 665[2mms[22m[39m
+     [33m[2m✓[22m[39m binds reusable credential access to the actual authorized workspace transaction [33m 819[2mms[22m[39m
+     [33m[2m✓[22m[39m binds credential vault methods to the caller's existing AppTx and rolls back together [33m 603[2mms[22m[39m
+     [33m[2m✓[22m[39m drains unawaited vault work before commit and rolls back when it fails [33m 602[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/intelligence/infrastructure/planning-research-workflow.postgres.integration.test.ts [2m([22m[2m20 tests[22m[2m | [22m[33m20 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/publishing/infrastructure/advertising-credential-reference.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 3305[2mms[22m[39m
+     [33m[2m✓[22m[39m authorizes against the current owner after transfer and refuses the revoked old owner [33m 897[2mms[22m[39m
+     [33m[2m✓[22m[39m denies member and outsider revoke while allowing a member's sanitized status [33m 608[2mms[22m[39m
+     [33m[2m✓[22m[39m isolates provider and purpose and reports available, expired, revoked, and missing status [33m 616[2mms[22m[39m
+     [33m[2m✓[22m[39m fails closed for unavailable, throwing, and invalid encryption keys or ciphertext [33m 591[2mms[22m[39m
+     [33m[2m✓[22m[39m revokes without decryption, is idempotent, and rolls back against the caller's exact AppTx [33m 593[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/draft-detail-contract.integration.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 3644[2mms[22m[39m
+     [33m[2m✓[22m[39m returns only the five public fields and leaves persisted state unchanged [33m 928[2mms[22m[39m
+     [33m[2m✓[22m[39m uses the current snapshot caption and redacts stale payload authority [33m 653[2mms[22m[39m
+     [33m[2m✓[22m[39m fails closed for malformed plain data and missing current snapshot history [33m 719[2mms[22m[39m
+     [33m[2m✓[22m[39m reads empty and maximum captions and the maximum stored revision [33m 727[2mms[22m[39m
+     [33m[2m✓[22m[39m masks absent, foreign, and revoked targets and validates path IDs [33m 617[2mms[22m[39m
+ [32m✓[39m src/modules/planning/infrastructure/angle-lifecycle-runtime.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 3404[2mms[22m[39m
+     [33m[2m✓[22m[39m replays edit and archive receipts before audience lookups and returns the original DTO [33m 1026[2mms[22m[39m
+     [33m[2m✓[22m[39m denies revoked and foreign workspace membership before creating receipts [33m 601[2mms[22m[39m
+     [33m[2m✓[22m[39m normalizes names and enforces Unicode code-point bounds before claiming invalid mutations [33m 600[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects stale versions and unknown writable fields without retaining failed receipts [33m 581[2mms[22m[39m
+     [33m[2m✓[22m[39m rolls back angle, receipt, and audit rows when audit writing fails [33m 596[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/publishing/infrastructure/metrics-owner-meta-oauth.postgres.integration.test.ts [2m([22m[2m1 test[22m[2m | [22m[33m1 skipped[39m[2m)[22m
+ [2m[90m↓[39m[22m src/modules/publishing/infrastructure/read-only-service-vault.postgres.integration.test.ts [2m([22m[2m7 tests[22m[2m | [22m[33m7 skipped[39m[2m)[22m
+ [2m[90m↓[39m[22m src/modules/publishing/infrastructure/inbox-policy-gate.postgres.integration.test.ts [2m([22m[2m2 tests[22m[2m | [22m[33m2 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/publishing/infrastructure/feed-continuation-routes.integration.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 3407[2mms[22m[39m
+     [33m[2m✓[22m[39m returns every committed event once when pages stop before the observed head [33m 944[2mms[22m[39m
+     [33m[2m✓[22m[39m preserves live continuation across appends and empty pages [33m 618[2mms[22m[39m
+     [33m[2m✓[22m[39m uses the actual emitted bigint sequence across gaps [33m 646[2mms[22m[39m
+     [33m[2m✓[22m[39m resyncs pruned cursors at the snapshot watermark and replays later events [33m 605[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps GET read-only and enforces workspace membership and session access [33m 593[2mms[22m[39m
+ [32m✓[39m src/modules/planning/infrastructure/relay-revoked-expiry.postgres.integration.test.ts [2m([22m[2m15 tests[22m[2m | [22m[33m3 skipped[39m[2m)[22m[33m 2594[2mms[22m[39m
+     [33m[2m✓[22m[39m verifies a contained executable profile without relying on installed workspace tools [33m 319[2mms[22m[39m
+     [33m[2m✓[22m[39m records one unresolved terminal row through runtime, store, and worker, then replays idempotently [33m 966[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps the existing current-member recovery and reservation settlement policy [33m 636[2mms[22m[39m
+     [33m[2m✓[22m[39m rolls request, attempt, and audit writes back when same-transaction audit fails [33m 630[2mms[22m[39m
+ [32m✓[39m src/modules/planning/infrastructure/planning-migration.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 1577[2mms[22m[39m
+     [33m[2m✓[22m[39m applies 0005 and preserves incomplete drafts on archive while rejecting incomplete review [33m 949[2mms[22m[39m
+     [33m[2m✓[22m[39m uses canonical UTF-8 JSON bytes for the exact 32 KiB boundary [33m 627[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/account-summary-routes.integration.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 2922[2mms[22m[39m
+     [33m[2m✓[22m[39m returns only the public account summary fields and keeps ready capabilities [33m 906[2mms[22m[39m
+     [33m[2m✓[22m[39m preserves capability reasons for configuration, credential, status, support, scope, and binding state [33m 721[2mms[22m[39m
+     [33m[2m✓[22m[39m admits owners and members, denies anonymous or revoked membership, and scopes the list to its workspace [33m 646[2mms[22m[39m
+     [33m[2m✓[22m[39m does not change durable state when reading account summaries [33m 648[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/intelligence/infrastructure/pilot-research-execution.postgres.integration.test.ts [2m([22m[2m21 tests[22m[2m | [22m[33m21 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/planning/infrastructure/postgres-relay-store.test.ts [2m([22m[2m12 tests[22m[2m | [22m[33m1 skipped[39m[2m)[22m[33m 1450[2mms[22m[39m
+     [33m[2m✓[22m[39m counts closed rows once and sends only current members to legacy recovery [33m 872[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 28[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/job-finish-lease.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 2459[2mms[22m[39m
+     [33m[2m✓[22m[39m finishes all supported statuses and preserves every unrelated row field [33m 1007[2mms[22m[39m
+     [33m[2m✓[22m[39m returns false without changing complete rows for expired, null, stale, foreign and non-leased cases [33m 719[2mms[22m[39m
+     [33m[2m✓[22m[39m rolls back a successful finish when the owning Identity transaction fails [33m 732[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/intelligence/infrastructure/pilot-research-protocol.postgres.integration.test.ts [2m([22m[2m10 tests[22m[2m | [22m[33m10 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/planning/infrastructure/relay-runtime.test.ts [2m([22m[2m15 tests[22m[2m)[22m[33m 1576[2mms[22m[39m
+     [33m[2m✓[22m[39m forwards a genuine user relay audit through the supplied embedded transaction [33m 877[2mms[22m[39m
+     [33m[2m✓[22m[39m filters orphan parents before each request and settlement class limit [33m 692[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/draft-detail-routes.integration.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 2213[2mms[22m[39m
+     [33m[2m✓[22m[39m reloads the current caption and revision after create and PATCH [33m 910[2mms[22m[39m
+     [33m[2m✓[22m[39m reads the current snapshot after review, confirmation and reschedule [33m 667[2mms[22m[39m
+     [33m[2m✓[22m[39m reads a saved caption with job-only history while PATCH remains denied [33m 635[2mms[22m[39m
+[90mstderr[2m | src/modules/publishing/infrastructure/draft-edit-routes.integration.test.ts[2m > [22m[2mbound unscheduled draft edits[2m > [22m[2mrolls back a caption update when the audit write fails, then accepts a retry
+[22m[39mIdentity request failed {
+  requestId: [32m'0f0ffc09-13ea-4e3e-a0db-4e11d7019638'[39m,
+  errorClass: [32m'Error'[39m
+}
+
+ [32m✓[39m src/modules/publishing/infrastructure/draft-edit-routes.integration.test.ts [2m([22m[2m16 tests[22m[2m)[22m[33m 2035[2mms[22m[39m
+     [33m[2m✓[22m[39m edits a member's plain draft and durably replays its exact result [33m 922[2mms[22m[39m
+ [32m✓[39m src/modules/planning/infrastructure/brand-consumer.integration.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 1148[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/presentation/client.integration.test.tsx [2m([22m[2m15 tests[22m[2m)[22m[33m 636[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/intelligence/infrastructure/pilot-research-route.postgres.integration.test.ts [2m([22m[2m13 tests[22m[2m | [22m[33m13 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/intelligence/infrastructure/pilot-research-execution.test.ts [2m([22m[2m24 tests[22m[2m)[22m[32m 38[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/application/pilot-research-plan.test.ts [2m([22m[2m43 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/intelligence/infrastructure/legacy-research-protocol-isolation.postgres.integration.test.ts [2m([22m[2m11 tests[22m[2m | [22m[33m11 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/intelligence/infrastructure/worker-runtime.test.ts [2m([22m[2m26 tests[22m[2m)[22m[33m 1153[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/presentation/pilot-owner-binding.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 22[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/application/audience-opportunities.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/presentation/audience-opportunities.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/scheduling-reschedule-composition.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/application/research-worker.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/intelligence/infrastructure/bound-routes.integration.test.ts [2m([22m[2m1 test[22m[2m | [22m[33m1 skipped[39m[2m)[22m
+ [2m[90m↓[39m[22m src/modules/intelligence/infrastructure/database.integration.test.ts [2m([22m[2m1 test[22m[2m | [22m[33m1 skipped[39m[2m)[22m
+ [2m[90m↓[39m[22m src/modules/planning/infrastructure/campaign-lifecycle.postgres.integration.test.ts [2m([22m[2m12 tests[22m[2m | [22m[33m12 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/publishing/client/instagram-copy-review.test.tsx [2m([22m[2m17 tests[22m[2m)[22m[32m 232[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/intelligence/infrastructure/pilot-capacity-evidence.test.ts [2m([22m[2m3 tests[22m[2m | [22m[33m3 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/intelligence/infrastructure/pilot-research-admission.test.ts [2m([22m[2m34 tests[22m[2m)[22m[32m 26[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/intelligence/infrastructure/planning-research-schema.postgres.integration.test.ts [2m([22m[2m10 tests[22m[2m | [22m[33m10 skipped[39m[2m)[22m
+ [2m[90m↓[39m[22m src/modules/intelligence/infrastructure/pilot-research-admission.postgres.integration.test.ts [2m([22m[2m9 tests[22m[2m | [22m[33m9 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/publishing/client/placement-editor.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[32m 158[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/client/connections-client.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[32m 188[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/client/connection-recovery-list.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[32m 129[2mms[22m[39m
+ [32m✓[39m src/modules/planning/infrastructure/schema-parity.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 953[2mms[22m[39m
+     [33m[2m✓[22m[39m matches sequence/numeric types, critical FKs, size checks, and descending list indexes [33m 952[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/client/calendar-client.test.tsx [2m([22m[2m24 tests[22m[2m)[22m[33m 417[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/client/schedule-placement.test.tsx [2m([22m[2m12 tests[22m[2m)[22m[33m 387[2mms[22m[39m
+ [32m✓[39m src/modules/planning/infrastructure/research-prefix-runtime.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 96[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/infrastructure/terminal-persistence.postgres.integration.test.ts [2m([22m[2m23 tests[22m[2m | [22m[33m12 skipped[39m[2m)[22m[32m 74[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/domain/time.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/planning/infrastructure/postgres.integration.test.ts [2m([22m[2m3 tests[22m[2m | [22m[33m3 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/planning/infrastructure/campaign-research.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m src/modules/planning/presentation/http.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m src/modules/planning/infrastructure/relay-gateway.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m src/modules/planning/presentation/internal-run.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m src/modules/planning/application/relay-worker.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/infrastructure/evidence-source-class.test.ts [2m([22m[2m28 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/draft-list-routes.integration.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 1503[2mms[22m[39m
+     [33m[2m✓[22m[39m returns refreshed metadata after creation and editing through the bound routes [33m 901[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects malformed list queries with the generic Identity error envelope [33m 602[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/application/oauth-connections.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 1528[2mms[22m[39m
+     [33m[2m✓[22m[39m reserves capacity before redirect, seals grants, selects one account, and disconnects [33m 922[2mms[22m[39m
+     [33m[2m✓[22m[39m marks ambiguous authorization exchanges unknown and refuses to resend their code [33m 605[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/client/instagram-schedule.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[32m 199[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/infrastructure/pilot-research-evidence.test.ts [2m([22m[2m53 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/publishing/infrastructure/credential-metadata-reference.postgres.integration.test.ts [2m([22m[2m5 tests[22m[2m | [22m[33m5 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/publishing/infrastructure/account-options.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 893[2mms[22m[39m
+     [33m[2m✓[22m[39m returns safe, workspace-scoped account choices and stable source versions [33m 893[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/infrastructure/runtime.audit-registration.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 322[2mms[22m[39m
+     [33m[2m✓[22m[39m re-registers actions after a module reload resets Identity's local registry [33m 322[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/transport.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/oauth-protocols.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/application/calendar.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/domain/lifecycle.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/infrastructure/planning-invalidation-coordinator.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/modules/planning/application/campaign-review.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/infrastructure/worker-runtime-composition.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/infrastructure/research-terminal.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/publishing/infrastructure/advertising-credential-reference.postgres.integration.test.ts [2m([22m[2m4 tests[22m[2m | [22m[33m4 skipped[39m[2m)[22m
+ [2m[90m↓[39m[22m src/modules/publishing/infrastructure/draft-edit.postgres.integration.test.ts [2m([22m[2m3 tests[22m[2m | [22m[33m3 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/publishing/infrastructure/providers/tiktok-publication.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 21[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/publishing/infrastructure/draft-list.postgres.integration.test.ts [2m([22m[2m1 test[22m[2m | [22m[33m1 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/publishing/infrastructure/providers/instagram-public-evidence-immutable.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 171[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/providers/instagram-review.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/client/tiktok-direct-review.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[32m 101[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/application/pilot-oauth-expiry-worker.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/application/tiktok-publication-outcome.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/infrastructure/audience-opportunity-repository.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/providers/youtube-publication.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 21[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/review-author-migration.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 841[2mms[22m[39m
+     [33m[2m✓[22m[39m backfills revision one and preserves nullable later revisions [33m 840[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/secrets.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/providers/instagram-public-evidence-clock.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 341[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/application/instagram-publication-contract.test.ts [2m([22m[2m21 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/application/pilot-research-keyring.test.ts [2m([22m[2m22 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/presentation/scheduling-cancel-route.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/application/draft-list.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/application/tiktok-publication-contract.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+[90mstdout[2m | src/modules/publishing/infrastructure/oauth-exchange-provenance.test.ts[2m > [22m[2mINDEPENDENT original exchange object cannot substitute a Page token via accessToken getter
+[22m[39mINDEPENDENT_EXCHANGE_PROVENANCE {"rejected":true,"substitutedDiscoveryRequests":0,"retainedSubstitutedUser":false}
+
+ [32m✓[39m src/modules/publishing/infrastructure/oauth-exchange-provenance.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/infrastructure/providers/providers.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 21[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/presentation/scheduling-reschedule-route.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/application/workflow-authorization.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/route-inventory.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/application/oauth-maintenance.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/application/idempotency.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/publishing/application/scheduling.postgres.integration.test.ts [2m([22m[2m9 tests[22m[2m | [22m[33m9 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/intelligence/infrastructure/pilot-research-route.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 332[2mms[22m[39m
+     [33m[2m✓[22m[39m routes an owner source request to pilot admission on the current AppTx [33m 332[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/client/tiktok-public-evidence.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[32m 74[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/infrastructure/audience-opportunity-producers.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/infrastructure/public-source-configuration.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/application/pilot-connection-contract.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 57[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/pilot-oauth-cryptography.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/modules/planning/domain/contracts.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/component-connection-columns.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 844[2mms[22m[39m
+   [33m[2m✓[22m[39m uses actual canonical column declarations without pretending a historical component fixture has pilot guards [33m 842[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/tiktok-publication-secret.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/application/pilot-publication-worker.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 116[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/infrastructure/evidence-provenance.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/application/instagram-worker-budget.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 342[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/instagram-credential-repair.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/application/pilot-publication-contract.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/publishing/infrastructure/repository-account-status.postgres.integration.test.ts [2m([22m[2m1 test[22m[2m | [22m[33m1 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/planning/infrastructure/planning-sql-connection-unit.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m src/modules/planning/application/brand-snapshot.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/presentation/instagram-review-response.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/application/research-input.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m src/modules/publishing/infrastructure/providers/instagram-response.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/infrastructure/pilot-competitor-recovery-source.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 2[2mms[22m[39m
+ [32m✓[39m src/modules/intelligence/domain/errors.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 2[2mms[22m[39m
+ [32m✓[39m src/modules/planning/application/attempt-safety.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 2[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/publishing/infrastructure/tiktok-publication-schema.postgres.integration.test.ts [2m([22m[2m1 test[22m[2m | [22m[33m1 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/planning/client/path.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 2[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m112 passed[39m[22m[2m | [22m[33m30 skipped[39m[90m (142)[39m
+[2m      Tests [22m [1m[32m946 passed[39m[22m[2m | [22m[33m272 skipped[39m[90m (1218)[39m
+[2m   Start at [22m 18:04:29
+[2m   Duration [22m 117.68s[2m (transform 2.55s, setup 0ms, import 30.40s, tests 73.38s, environment 3.01s)[22m
+
