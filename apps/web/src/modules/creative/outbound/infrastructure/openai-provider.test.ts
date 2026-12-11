@@ -207,15 +207,88 @@ describe("outbound strict provider boundary", () => {
     );
     expect(dispatched.system.endsWith("above.")).toBe(true);
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-grounded-en-v21:6682dc312c9d06e6cd4e83cfde66904c",
+      "outbound-grounded-en-v22:320e0bd837a9e22dbced9ea807eac2b1",
     );
-    expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v21");
+    expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v22");
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
       "outbound-semantic-en-v9:1efb1c6e9e32a28689b296b59e4e0d38",
     );
     if (result.ok)
       expect(result.evidence.providerRequestId).toBe("provider-request-1");
   });
+  it.each([
+    { mode: "connection_request", slots: ["note", "note", "note"] },
+    { mode: "connection_request", slots: ["note"] },
+    {
+      mode: "existing_connection",
+      slots: ["initial", "follow_up_1", "follow_up_2"],
+    },
+    { mode: "existing_connection", slots: ["follow_up_2"] },
+  ] as const)(
+    "keeps independently supplied work and employer scope separate for $mode $slots",
+    async ({ mode, slots }) => {
+      const input = request();
+      const roleFact = {
+        id: randomUUID(),
+        subject: "recipient",
+        text: "You are a platform engineer at Maple Compute.",
+        classification: "confirmed" as const,
+      };
+      const workFact = {
+        id: randomUUID(),
+        subject: "recipient",
+        text: "You maintain a Terraform module library.",
+        classification: "confirmed" as const,
+      };
+      input.context.prospect = {
+        name: "Priya",
+        role: "platform engineer",
+        company: "Maple Compute",
+        facts: [],
+      };
+      input.context.facts = [roleFact, workFact];
+      generate.mockResolvedValue({
+        output: {
+          candidates: slots.map((slot) => ({
+            slot,
+            text: "You maintain a Terraform module library; you are a platform engineer at Maple Compute. May I share an overview?",
+            factIds: [roleFact.id, workFact.id],
+          })),
+          conflicts: [],
+        },
+        response: { id: "independent-work-scope-request" },
+      });
+      const result = await adapter().generator.generate({
+        ...input,
+        mode,
+        slots: [...slots],
+      });
+      expect(result.ok).toBe(true);
+      const dispatched = generate.mock.calls[0][0];
+      expect(JSON.parse(dispatched.prompt).context.facts).toEqual([
+        roleFact,
+        workFact,
+      ]);
+      expect(dispatched.system).toContain(
+        "Separately supplied recipient work, role and employer are independent facts unless a confirmed fact explicitly links that work to that role or employer",
+      );
+      expect(dispatched.system).toContain(
+        'Do not attach a work statement to "in your role as [title]", "as [title] at [company]", "at/for [company]"',
+      );
+      expect(dispatched.system).toContain(
+        'valid wording is "You maintain a Terraform module library; you are a platform engineer at Maple Compute."',
+      );
+      expect(dispatched.system).toContain(
+        'Invalid wording is "You maintain a Terraform module library in your role as platform engineer at Maple Compute."',
+      );
+      expect(dispatched.system).toContain(
+        "separating the work from employment never permits omitting that work",
+      );
+      expect(dispatched.system).toContain(
+        "check every note alternative, initial message, follow-up and selective slot for this scope link",
+      );
+    },
+  );
   it("dispatches pinned low reasoning and distinct generation/review token budgets", async () => {
     const model = "gpt-5.4-2026-03-05";
     const provider = createOutboundOpenAIProvider({
@@ -296,7 +369,7 @@ describe("outbound strict provider boundary", () => {
       "Keep non-example calls to action intact",
     );
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toMatch(
-      /^outbound-grounded-en-v21:[a-f0-9]{32}$/,
+      /^outbound-grounded-en-v22:[a-f0-9]{32}$/,
     );
   });
   it.each(["initial", "follow_up_1", "follow_up_2"] as const)(

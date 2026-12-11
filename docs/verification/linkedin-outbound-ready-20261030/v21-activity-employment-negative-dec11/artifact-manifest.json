@@ -1,0 +1,69 @@
+{
+  "kind": "v21-activity-employment-negative-archive",
+  "sourceCommit": "5e15bc039b09cb2103b7bff42c9975c7054fbe95",
+  "sourceTreeSha256": "ffb6295c18d798d6cd770ddaf8043056bc657c1ec0696fa2eea78394d21e6c48",
+  "generationOperations": 45,
+  "candidateTexts": 135,
+  "contextCacheProofs": 30,
+  "validationTrials": 0,
+  "candidateGrades": 0,
+  "materialFindings": 1,
+  "stoppedRecoveryProviderCalls": 0,
+  "unfinishedJobsAfterRecovery": 0,
+  "releaseAcceptanceClaimed": false,
+  "archive": "v21-activity-employment-negative-dec11.tar.gz",
+  "archiveSha256": "c7ebc71ad38ab71bd88f7735c7672ff55a900409fcc3a4ad4d90afdda6c3a339",
+  "archiveBytes": 64655,
+  "membersVerified": 9,
+  "jsonMembersParsed": 5,
+  "allRawBytesMatch": true,
+  "secretPatternFindings": 0,
+  "envPathsRead": 0,
+  "files": [
+    {
+      "path": "evidence/README.md",
+      "bytes": 2144,
+      "sha256": "1e0cbcda9ebdc61dc530b787c97156f09a842e7118a16fea0f2aaa62b55e1f96"
+    },
+    {
+      "path": "evidence/application/quality-full-5e15bc03-dec11.json",
+      "bytes": 423539,
+      "sha256": "86bb8aea7b4536dcb4a4c391b504ede5565ada1aa959f60f6d84ec488270a9b2"
+    },
+    {
+      "path": "evidence/evidence-index.json",
+      "bytes": 1919,
+      "sha256": "b452322ff17ed2c8196aee44a2dd3e614e3732a35a5c438fd38e2f3f9989a4a6"
+    },
+    {
+      "path": "evidence/factual-ledger/factual-review-5e15bc03-A.json",
+      "bytes": 219513,
+      "sha256": "3b80f244174f514344110fbe84d64dbd24866abecab1be78b5328e8afb08674f"
+    },
+    {
+      "path": "evidence/logs/quality-full-5e15bc03-dec11.log",
+      "bytes": 17403,
+      "sha256": "8960351e34af21e3736022e934541ee93d46de3fd8770819d8b5001278fe5556"
+    },
+    {
+      "path": "evidence/runner/run-frozen-5e15bc03.mjs",
+      "bytes": 1145,
+      "sha256": "254fc36be25a94bfb020f59056a1d09f351fdb02b1526f71a96cc5cb008bd536"
+    },
+    {
+      "path": "evidence/stop/recover-v21-stop-dec11.mjs",
+      "bytes": 7128,
+      "sha256": "b5fff77e5bc24956dfeb142def8de0a016ee49bedb7dfbe9327233cfd152ce7b"
+    },
+    {
+      "path": "evidence/stop/v21-stop-jobs-dec11.json",
+      "bytes": 355,
+      "sha256": "fcd03d9be157cf637bd538b9d765f8f444263beb8944a2dcb4d17bf7d93cedc8"
+    },
+    {
+      "path": "evidence/stop/v21-stop-recovery-dec11.json",
+      "bytes": 6106,
+      "sha256": "956011bc8070e7dc4b0207203bf27915d07780f010ff9f8a67d592f641fc0a20"
+    }
+  ]
+}
