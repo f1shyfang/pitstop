@@ -52,15 +52,19 @@ function accountsRequest(targetWorkspaceId = workspaceId) {
 async function listedAccounts() {
   const response = await accountsRoute(accountsRequest());
   expect(response.status).toBe(200);
-  return (await responseData(response)).data as Array<{
-    id: string;
-    status: string;
-    capabilities: Array<{
-      mode: string;
-      available: boolean;
-      reason: string;
-    }>;
-  }>;
+  return (
+    (await responseData(response)).data as {
+      items: Array<{
+        id: string;
+        status: string;
+        capabilities: Array<{
+          mode: string;
+          available: boolean;
+          reason: string;
+        }>;
+      }>;
+    }
+  ).items;
 }
 
 async function durableSnapshot() {
@@ -115,6 +119,82 @@ afterEach(async () => {
 });
 
 describe("bound Publishing account summaries", () => {
+  it("defaults to a bounded account page without hiding disconnected history", async () => {
+    await database().exec(`
+      INSERT INTO publishing_accounts(id,workspace_id,provider,provider_subject,display_name,status)
+      SELECT ('10000000-0000-4000-8000-' || lpad(n::text,12,'0'))::uuid,
+        '${workspaceId}','youtube','history-' || n,'History ' || n,'disabled'
+      FROM generate_series(1,26) AS n;
+    `);
+    const response = await accountsRoute(accountsRequest());
+    expect(response.status).toBe(200);
+    const page = (await responseData(response)).data as {
+      items: Array<{ id: string; status: string }>;
+      nextCursor: string | null;
+    };
+    expect(page.items).toHaveLength(25);
+    expect(page.items.every((item) => item.status === "disabled")).toBe(true);
+    expect(page.nextCursor).toEqual(expect.any(String));
+  });
+
+  it("honors limit before returning the public account page", async () => {
+    await database().exec(`
+      INSERT INTO publishing_accounts(id,workspace_id,provider,provider_subject,display_name,status)
+      SELECT ('10000000-0000-4000-8000-' || lpad(n::text,12,'0'))::uuid,
+        '${workspaceId}','youtube','history-' || n,'History ' || n,'disabled'
+      FROM generate_series(1,2) AS n;
+    `);
+    const response = await accountsRoute(
+      new Request(`${accountsRequest().url}?limit=1`),
+    );
+    expect(response.status).toBe(200);
+    const page = (await responseData(response)).data as {
+      items: Array<{ id: string }>;
+      nextCursor: string | null;
+    };
+    expect(page.items).toHaveLength(1);
+    expect(page.nextCursor).toEqual(expect.any(String));
+  });
+
+  it("continues across exact microseconds and display-name changes without skipping history", async () => {
+    await database().exec(`
+      INSERT INTO publishing_accounts(id,workspace_id,provider,provider_subject,display_name,status,created_at)
+      SELECT ('10000000-0000-4000-8000-' || lpad(n::text,12,'0'))::uuid,
+        '${workspaceId}','youtube','history-' || n,'Same name','disabled',
+        '2026-12-11T01:02:03.123455Z'::timestamptz + n * interval '1 microsecond'
+      FROM generate_series(1,3) AS n;
+    `);
+    const first = await accountsRoute(
+      new Request(`${accountsRequest().url}?limit=1`),
+    );
+    const page = (await responseData(first)).data as {
+      items: Array<{ id: string }>;
+      nextCursor: string;
+    };
+    expect(page.items.map((item) => item.id)).toEqual([accountId]);
+    await database().exec(
+      `UPDATE publishing_accounts SET display_name='A changed name' WHERE id='10000000-0000-4000-8000-000000000002'`,
+    );
+    const next = await accountsRoute(
+      new Request(`${accountsRequest().url}?limit=2&cursor=${page.nextCursor}`),
+    );
+    const last = (await responseData(next)).data as {
+      items: Array<{ id: string }>;
+      nextCursor: string | null;
+    };
+    expect(last.items.map((item) => item.id)).toEqual([
+      "10000000-0000-4000-8000-000000000002",
+      "10000000-0000-4000-8000-000000000003",
+    ]);
+    expect(last.nextCursor).toBeNull();
+    const foreign = await accountsRoute(
+      new Request(
+        `${accountsRequest(otherWorkspaceId).url}?cursor=${page.nextCursor}`,
+      ),
+    );
+    expect(foreign.status).toBe(400);
+  });
+
   it("returns only the public account summary fields and keeps ready capabilities", async () => {
     await database().exec(`
       INSERT INTO publishing_credential_vault(
@@ -136,9 +216,12 @@ describe("bound Publishing account summaries", () => {
     const response = await accountsRoute(accountsRequest());
 
     expect(response.status).toBe(200);
-    const data = (await responseData(response)).data as Array<
-      Record<string, unknown>
-    >;
+    const page = (await responseData(response)).data as {
+      items: Array<Record<string, unknown>>;
+      nextCursor: string | null;
+    };
+    const data = page.items;
+    expect(page.nextCursor).toBeNull();
     expect(data).toEqual([
       {
         id: accountId,
@@ -262,18 +345,22 @@ describe("bound Publishing account summaries", () => {
     const ownerResponse = await accountsRoute(accountsRequest());
     expect(ownerResponse.status).toBe(200);
     expect(
-      ((await responseData(ownerResponse)).data as Array<{ id: string }>).map(
-        ({ id }) => id,
-      ),
+      (
+        (await responseData(ownerResponse)).data as {
+          items: Array<{ id: string }>;
+        }
+      ).items.map(({ id }) => id),
     ).toEqual([accountId]);
 
     fixture.clerkUserId = "clerk-member";
     const memberResponse = await accountsRoute(accountsRequest());
     expect(memberResponse.status).toBe(200);
     expect(
-      ((await responseData(memberResponse)).data as Array<{ id: string }>).map(
-        ({ id }) => id,
-      ),
+      (
+        (await responseData(memberResponse)).data as {
+          items: Array<{ id: string }>;
+        }
+      ).items.map(({ id }) => id),
     ).toEqual([accountId]);
 
     fixture.clerkUserId = null;

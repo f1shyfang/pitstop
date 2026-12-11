@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { notFound } from "@/lib/api/errors";
 import { readJson } from "@/lib/api/validation";
+import { parseAccountListQuery } from "../application/account-list";
 import { parsePublishingCalendarQuery } from "../application/calendar";
 import { parseDraftListQuery } from "../application/draft-list";
 import {
@@ -135,7 +136,11 @@ export async function connectionOpeningRecoveryHandler(request: Request) {
 }
 
 export async function accountsHandler(request: Request) {
-  return listAccounts(workspaceFrom(request));
+  const workspaceId = workspaceFrom(request);
+  return listAccounts(
+    workspaceId,
+    parseAccountListQuery(new URL(request.url).searchParams, workspaceId),
+  );
 }
 
 export async function calendarHandler(request: Request) {

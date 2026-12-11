@@ -6,6 +6,10 @@ import {
   type ServiceWorkspaceContext,
 } from "@/lib/jobs/service";
 import {
+  type AccountListQuery,
+  encodeAccountListCursor,
+} from "./application/account-list";
+import {
   YOUTUBE_READ_SCOPE_ALTERNATIVES,
   YOUTUBE_UPLOAD_SCOPE_ALTERNATIVES,
 } from "./domain/youtube-scopes";
@@ -258,30 +262,43 @@ export async function disconnectOAuthConnection(
 
 export async function listAccounts(
   workspaceId: string,
-): Promise<AccountSummary[]> {
+  query: AccountListQuery,
+): Promise<import("./contracts").AccountListPage> {
   ensurePublishingAuditActionsRegistered();
   return repositoryInWorkspace(workspaceId, async (repository) => {
-    const accounts = await repository.listAccounts();
-    return accounts.map((account) => ({
-      id: account.id,
-      revision: account.revision,
-      provider: account.provider as AccountSummary["provider"],
-      displayName: account.displayName,
-      handle: account.handle,
-      status: account.status as AccountSummary["status"],
-      grantedScopes: account.grantedScopes,
-      capabilities: capabilities(
-        account.provider,
-        account.status,
-        account.grantedScopes,
-        account.modeCapabilities as Record<string, unknown>,
-        {
-          keyId: account.credentialKeyId,
-          expiresAt: account.credentialExpiresAt,
-          revokedAt: account.credentialRevokedAt,
-        },
-      ),
-    }));
+    const rows = await repository.listAccountPage(query);
+    const accounts = rows.slice(0, query.limit);
+    const last = accounts.at(-1);
+    return {
+      items: accounts.map((account) => ({
+        id: account.id,
+        revision: account.revision,
+        provider: account.provider as AccountSummary["provider"],
+        displayName: account.displayName,
+        handle: account.handle,
+        status: account.status as AccountSummary["status"],
+        grantedScopes: account.grantedScopes,
+        capabilities: capabilities(
+          account.provider,
+          account.status,
+          account.grantedScopes,
+          account.modeCapabilities as Record<string, unknown>,
+          {
+            keyId: account.credentialKeyId,
+            expiresAt: account.credentialExpiresAt,
+            revokedAt: account.credentialRevokedAt,
+          },
+        ),
+      })),
+      nextCursor:
+        rows.length > query.limit && last
+          ? encodeAccountListCursor(query.workspaceId, {
+              provider: last.provider,
+              createdAt: last.createdAtExact,
+              id: last.id,
+            })
+          : null,
+    };
   })();
 }
 

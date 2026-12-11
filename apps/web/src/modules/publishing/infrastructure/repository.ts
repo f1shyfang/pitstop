@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { AppTx } from "@/lib/db";
+import type { AccountListQuery } from "../application/account-list";
 import type { PublishingCalendarQuery } from "../application/calendar";
 import type {
   DraftListQuery,
@@ -31,10 +32,11 @@ export class PublishingRepository {
     private readonly workspaceId: string,
   ) {}
 
-  async listAccounts() {
+  private accountRows() {
     return this.tx
       .select({
         id: publishingAccounts.id,
+        createdAtExact: sql<string>`to_char(${publishingAccounts.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
         revision: sql<string>`${publishingAccounts}.revision::text`,
         provider: publishingAccounts.provider,
         displayName: publishingAccounts.displayName,
@@ -59,9 +61,37 @@ export class PublishingRepository {
           eq(publishingCredentialVault.purpose, "publishing"),
           sql`${publishingCredentialVault.subjectRef} = ${publishingAccounts.id}::text`,
         ),
-      )
+      );
+  }
+
+  async listAccounts() {
+    return this.accountRows()
       .where(eq(publishingAccounts.workspaceId, this.workspaceId))
       .orderBy(publishingAccounts.provider, publishingAccounts.displayName);
+  }
+
+  async listAccountPage(query: AccountListQuery) {
+    if (query.workspaceId !== this.workspaceId)
+      throw new PublishingError(
+        "VALIDATION_ERROR",
+        "Account list query is invalid.",
+      );
+    const cursor = query.cursor;
+    return this.accountRows()
+      .where(
+        and(
+          eq(publishingAccounts.workspaceId, this.workspaceId),
+          cursor
+            ? sql`(${publishingAccounts.provider},${publishingAccounts.createdAt},${publishingAccounts.id}) > (${cursor.provider}::text,${cursor.createdAt}::timestamptz,${cursor.id}::uuid)`
+            : undefined,
+        ),
+      )
+      .orderBy(
+        asc(publishingAccounts.provider),
+        asc(publishingAccounts.createdAt),
+        asc(publishingAccounts.id),
+      )
+      .limit(query.limit + 1);
   }
 
   async listPlanningAccountOptions() {

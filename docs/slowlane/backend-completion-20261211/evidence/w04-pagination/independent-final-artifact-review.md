@@ -1,0 +1,11 @@
+# W04 pagination final artifact review — PASS
+
+Independent read-only source/evidence inspection2026-12-11. Checkout source15paths exactly match frozen independent manifest, with no source difference after parent fast-forward0ed→129860 (docs-only). All18rawgzip artifacts decompress to declared original lengths/SHA and match persistent original raw bytes where available. Packaged independent source review, C native report and selected contract match reviewed originals verbatim.
+
+Native52/7files48.30s,5newcases, real26historical lifecycle/SQL delegation/cursor/auth/status/internaluncapped boundary remain accurately qualified. Native new3files retain exact reviewed hashes. Portable71/6files12.39s retains genuine stale-action1RED and finalGREEN. NewmockedpaginationUI scope/race proof is distinct from existing realWorkspaceProvider session replacement tests. Original native/inbox/client/portableREDs and earlier failed types are retained; no failed run relabeled.
+
+Full final native-inclusive TypeScript/format pass reported, with empty successful tsc output retained; reviewer did not rerun it. Final directNext production build log is specifically AFTER stale-client fix and completes route generation; earlier prefinal build separately retained. Source/noeffect boundaries unchanged. All81SQL/snapshot files,35journal andbaseline remain byte-identical to parent860; pagination adds no schema/index/financial/provider contract.
+
+Acceptance and verification correctly state default25/max100/coordinated envelope/unsignedpositioncursor/currentauth/uncappedinternalScheduling, live traversal limits, lower-level reconnect_required projection, historical20 expiry coverage and no livebrowser/provider/wholeW04 acceptance. Seven-suite required serial CI gate retains prior strict flags/targets/budgets. Actualmain547 contains128; this candidate still depends on reviewed129until actualmerge/integration. No premature merge or grouped112acceptance claim.
+
+Final bounded artifact/source PASS; no unresolved material finding. Final committed-head attestation, actualmain dependency reconciliation and complete new-head CI remain merge gates. Machine detail:/tmp/backend-w04-pagination-final-artifact-integrity-20261211.json.

@@ -248,7 +248,7 @@ describe.skipIf(!url)(
             request(`/api/publishing/workspaces/${f.workspaceId}/accounts`),
           ),
         );
-        const publicAccount = publicAccounts.find(
+        const publicAccount = publicAccounts.items.find(
           (item: { id: string }) => item.id === connected.accountId,
         );
         expect(publicAccount.capabilities).toContainEqual(

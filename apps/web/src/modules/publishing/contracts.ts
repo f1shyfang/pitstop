@@ -72,6 +72,11 @@ export type AccountSummary = Readonly<{
   capabilities: readonly Capability[];
 }>;
 
+export type AccountListPage = Readonly<{
+  items: AccountSummary[];
+  nextCursor: string | null;
+}>;
+
 export type PublicationSummary = Readonly<{
   id: string;
   state: PublicationState;
