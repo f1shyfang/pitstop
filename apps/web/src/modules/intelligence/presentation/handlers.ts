@@ -1453,7 +1453,7 @@ export function createIntelligenceHandlers(
                 "intelligence_composition_incomplete",
               );
             const key = idempotencyKey(request);
-            return executeIdempotently({
+            const result = await executeIdempotently({
               store: createReceiptStore(repo, tx),
               key: {
                 workspaceId: ctx.workspaceId,
@@ -1486,6 +1486,18 @@ export function createIntelligenceHandlers(
                 repo.saveReceiptSources(innerTx, receiptKey, sources),
               replay: async (_innerTx, metadata) => metadata,
             });
+            const pendingDestinations =
+              await repo.pendingEvidenceInvalidationDestinations(
+                tx,
+                ctx.workspaceId,
+                evidenceId,
+              );
+            return {
+              ...result,
+              redacted: true,
+              localComplete: true,
+              pendingDestinations,
+            };
           },
         );
       }

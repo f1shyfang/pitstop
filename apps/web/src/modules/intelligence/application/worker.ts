@@ -13,6 +13,9 @@ export type WorkerResult = {
   jobsFinished: number;
   outboxDelivered: number;
   outboxPending: number;
+  outboxDue: number;
+  outboxOverdue: number;
+  outboxOldestPendingAgeSeconds: number | null;
   continuation: boolean;
 };
 export interface WorkerRuntime {

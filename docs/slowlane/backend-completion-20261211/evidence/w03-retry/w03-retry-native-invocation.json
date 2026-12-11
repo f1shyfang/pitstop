@@ -1,0 +1,21 @@
+{
+  "cwd": "/Users/mf/.codex/worktrees/research-outbox-retry-reporting-20261211/fastlane-proj/apps/web",
+  "node": "/opt/homebrew/opt/node@24/bin/node",
+  "argv": [
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--maxWorkers=1",
+    "--no-file-parallelism",
+    "src/modules/intelligence/infrastructure/planning-invalidation-retry.postgres.integration.test.ts",
+    "src/modules/intelligence/infrastructure/planning-invalidation-failure-lock.postgres.integration.test.ts",
+    "src/modules/intelligence/infrastructure/planning-default-delivery.postgres.integration.test.ts",
+    "src/modules/intelligence/infrastructure/planning-research-workflow.postgres.integration.test.ts",
+    "src/modules/intelligence/infrastructure/pilot-research-protocol.postgres.integration.test.ts"
+  ],
+  "environment": {
+    "PILOT_RESEARCH_PROTOCOL_TEST_DATABASE_URL": "postgresql://backend_test@127.0.0.1:55486/test_creative_final_20261211",
+    "NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST": "/Users/mf/.codex/verification/backend-planning-20261211/allocation17.json",
+    "PILOT_RESEARCH_NATIVE_REQUIRED": "true",
+    "W03_RETRY_EVIDENCE_DIRECTORY": "/Users/mf/.codex/verification/backend-planning-20261211"
+  }
+}

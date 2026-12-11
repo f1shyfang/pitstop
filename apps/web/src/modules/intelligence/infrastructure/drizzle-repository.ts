@@ -1076,6 +1076,49 @@ export class IntelligenceRepository
     return row?.count ?? 0;
   }
 
+  async pendingInvalidationSummary(tx: AppTxExecutor) {
+    const [row] = await rows<{
+      pending: number;
+      due: number;
+      overdue: number;
+      oldestPendingAgeSeconds: number | null;
+    }>(
+      tx,
+      sql`SELECT count(*)::int AS pending,
+      count(*) FILTER (WHERE destination='planning' AND next_attempt_at<=CURRENT_TIMESTAMP)::int AS due,
+      count(*) FILTER (WHERE created_at<=CURRENT_TIMESTAMP-interval '24 hours')::int AS overdue,
+      floor(GREATEST(0,extract(epoch FROM CURRENT_TIMESTAMP-min(created_at))))::double precision AS "oldestPendingAgeSeconds"
+      FROM intelligence_invalidation_outbox WHERE acknowledged_at IS NULL`,
+    );
+    return {
+      pending: row?.pending ?? 0,
+      due: row?.due ?? 0,
+      overdue: row?.overdue ?? 0,
+      oldestPendingAgeSeconds: row?.pending
+        ? row.oldestPendingAgeSeconds
+        : null,
+    };
+  }
+
+  /** Current pending destinations across the retained evidence/derived-source graph. */
+  async pendingEvidenceInvalidationDestinations(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    evidenceId: string,
+  ) {
+    const result = await rows<{ destination: string }>(
+      tx,
+      sql`SELECT DISTINCT o.destination
+      FROM intelligence_invalidation_outbox o
+      WHERE o.workspace_id=${workspaceId}::uuid AND o.acknowledged_at IS NULL AND (
+        o.evidence_id=${evidenceId}::uuid OR
+        o.insight_id IN (SELECT s.insight_id FROM intelligence_insight_sources s WHERE s.workspace_id=o.workspace_id AND s.evidence_id=${evidenceId}::uuid) OR
+        o.opportunity_id IN (SELECT a.id FROM intelligence_audience_opportunities a JOIN intelligence_insight_sources s ON s.workspace_id=a.workspace_id AND s.insight_id=a.insight_id WHERE a.workspace_id=o.workspace_id AND s.evidence_id=${evidenceId}::uuid)
+      ) ORDER BY o.destination`,
+    );
+    return result.map((row) => row.destination);
+  }
+
   async pendingInvalidations(tx: AppTxExecutor, limit: number) {
     return rows<{
       id: string;
@@ -1088,7 +1131,7 @@ export class IntelligenceRepository
       destination: string;
     }>(
       tx,
-      sql`SELECT o.id,o.workspace_id,w.owner_user_id,o.generation,o.event_type,o.evidence_id,o.insight_id,o.destination FROM intelligence_invalidation_outbox o JOIN identity_workspaces w ON w.id=o.workspace_id WHERE o.acknowledged_at IS NULL AND o.destination='planning' ORDER BY o.attempts,o.created_at,o.id LIMIT ${limit}`,
+      sql`SELECT o.id,o.workspace_id,w.owner_user_id,o.generation,o.event_type,o.evidence_id,o.insight_id,o.destination FROM intelligence_invalidation_outbox o JOIN identity_workspaces w ON w.id=o.workspace_id WHERE o.acknowledged_at IS NULL AND o.destination='planning' AND o.next_attempt_at<=CURRENT_TIMESTAMP ORDER BY o.next_attempt_at,o.attempts,o.created_at,o.id LIMIT ${limit}`,
     );
   }
 
@@ -1098,7 +1141,7 @@ export class IntelligenceRepository
     workspaceId: string,
     eventId: string,
   ) {
-    // Match the coordinator's lock order before the row trigger takes this prefix.
+    // Match the coordinator/0044 trigger prefix before locking the event row.
     await tx.execute(
       sql`SELECT id FROM identity_workspaces WHERE id=${workspaceId}::uuid FOR UPDATE`,
     );
@@ -1106,7 +1149,7 @@ export class IntelligenceRepository
       sql`SELECT workspace_id FROM intelligence_workspace_state WHERE workspace_id=${workspaceId}::uuid FOR UPDATE`,
     );
     await tx.execute(
-      sql`UPDATE intelligence_invalidation_outbox SET attempts=attempts+1,safe_error='planning_invalidation_delivery_failed' WHERE workspace_id=${workspaceId}::uuid AND id=${eventId}::uuid AND destination='planning' AND acknowledged_at IS NULL`,
+      sql`UPDATE intelligence_invalidation_outbox SET attempts=CASE WHEN attempts<2147483647 THEN attempts+1 ELSE attempts END,next_attempt_at=CURRENT_TIMESTAMP+LEAST(interval '1 hour',interval '5 seconds'*power(2::double precision,LEAST(GREATEST(attempts,0),10))),safe_error='planning_invalidation_delivery_failed' WHERE workspace_id=${workspaceId}::uuid AND id=${eventId}::uuid AND destination='planning' AND acknowledged_at IS NULL`,
     );
   }
 

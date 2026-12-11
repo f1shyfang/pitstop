@@ -341,6 +341,17 @@ native("default persisted Planning invalidation delivery", () => {
       );
       await h.client.unsafe(`DROP FUNCTION ${name}()`);
     }
+    const [retry] =
+      await h.client`SELECT ceil(EXTRACT(EPOCH FROM (next_attempt_at-CURRENT_TIMESTAMP))*1000)::int AS remaining FROM intelligence_invalidation_outbox WHERE id=${event.id}`;
+    expect(retry.remaining).toBeGreaterThan(0);
+    expect(retry.remaining).toBeLessThanOrEqual(5000);
+    expect(await post(1)).toMatchObject({
+      outboxDelivered: 0,
+      outboxPending: 1,
+    });
+    await new Promise((resolve) =>
+      setTimeout(resolve, Number(retry.remaining) + 100),
+    );
     expect(await post(1)).toMatchObject({
       outboxDelivered: 1,
       outboxPending: 0,
