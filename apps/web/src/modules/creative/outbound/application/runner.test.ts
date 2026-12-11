@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AppTx } from "@/lib/db";
+import { hasGeneratedProductPossessive } from "../infrastructure/product-possessive-policy";
 import type { DurableJob, ProviderEvidence } from "./ports";
 import { runOutboundJobs } from "./runner";
 
@@ -235,6 +236,75 @@ function generationFixture() {
 }
 
 describe("durable outbound execution service", () => {
+  it("releases a product-possessive rejection without staging, debit, publication or another attempt", async () => {
+    const fixture = generationFixture();
+    const rejectedText =
+      "I thought my interview scheduling software might be relevant.";
+    expect(
+      hasGeneratedProductPossessive(
+        rejectedText,
+        "interview scheduling software",
+      ),
+    ).toBe(true);
+    const evidence = {
+      requestKey: "attempt-1",
+      providerRequestId: "completed-product-possessive-response",
+      modelVersion: "model-v1",
+      settingsVersion: "settings-v1",
+      safeCode: "MODEL_OUTPUT_PRODUCT_POSSESSIVE_INVALID",
+    };
+    fixture.generationProvider.generate.mockImplementationOnce(async () => {
+      fixture.calls.push("provider");
+      return {
+        ok: false,
+        failure: { kind: "terminal", safeCode: evidence.safeCode, evidence },
+      } as never;
+    });
+    const savedEvidence = vi.spyOn(fixture.worker, "saveProviderEvidence");
+    const staged = vi.spyOn(fixture.worker, "stageGeneration");
+    const published = vi.spyOn(fixture.worker, "publishCandidates");
+    const summary = await runOutboundJobs(
+      {
+        discoverRunnableIds: async () => [job.id],
+        transactions: fixture.transactions as never,
+        jobs: fixture.jobRepository as never,
+        worker: (() => fixture.worker) as never,
+        generationProvider: fixture.generationProvider as never,
+        semanticReviewer: {} as never,
+        billing: fixture.billing as never,
+        clock: { now: () => new Date(0) },
+        ids: { next: () => "result-1" },
+        config: {
+          generationEnabled: true,
+          generatorVersion: "generator-v1",
+          generationModelVersion: "model-v1",
+          reviewerModelVersion: "reviewer-v1",
+          settingsVersion: "settings-v1",
+          promptVersion: "prompt-v1",
+          schemaVersion: "schema-v1",
+          validatorVersion: "validator-v1",
+        },
+      },
+      1,
+    );
+    expect(summary).toMatchObject({
+      claimed: 1,
+      completed: 0,
+      needsAttention: 1,
+    });
+    expect(fixture.generationProvider.generate).toHaveBeenCalledOnce();
+    expect(savedEvidence).toHaveBeenCalledWith("attempt-1", evidence);
+    expect(staged).not.toHaveBeenCalled();
+    expect(published).not.toHaveBeenCalled();
+    expect(fixture.billing.settle).not.toHaveBeenCalled();
+    expect(fixture.billing.release).toHaveBeenCalledOnce();
+    expect(fixture.calls).toEqual([
+      "provider",
+      "mark-undeliverable",
+      "release",
+      "finish-discarded",
+    ]);
+  });
   it("renews the fenced lease before each bounded dispatch across the original lease expiry", async () => {
     const fixture = generationFixture();
     let current = 0;

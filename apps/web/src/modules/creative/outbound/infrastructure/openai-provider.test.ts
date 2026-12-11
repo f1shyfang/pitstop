@@ -200,16 +200,16 @@ describe("outbound strict provider boundary", () => {
       "check that any employer reference modifies the title unless the source ties that employer to the work",
     );
     expect(dispatched.system).toContain(
-      "a possessive for the offered product without confirmed ownership",
+      "a product possessive in generated copy",
     );
     expect(dispatched.system).toContain(
       "Keep the call-to-action outcome intact",
     );
     expect(dispatched.system.endsWith("above.")).toBe(true);
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-grounded-en-v23:8f74d4a26ed5c8d26064c1089cdb03cd",
+      "outbound-grounded-en-v24:c8ca6616b18aa97f4ebf42fd3b878e1e",
     );
-    expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v23");
+    expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v24");
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
       "outbound-semantic-en-v9:1efb1c6e9e32a28689b296b59e4e0d38",
     );
@@ -355,7 +355,7 @@ describe("outbound strict provider boundary", () => {
       const dispatched = generate.mock.calls[0][0];
       expect(JSON.parse(dispatched.prompt).context.facts).toEqual(facts);
       expect(dispatched.system).toContain(
-        'construct the wording as "I offer [supplied offer]" or "the [supplied product] I offer" unless confirmed facts explicitly establish product ownership',
+        'construct the wording as "I offer [supplied offer]" or "the [supplied product] I offer", including when confirmed facts establish product ownership',
       );
       expect(dispatched.system).toContain(
         'valid wording is "I offer shift handover checklist software"; invalid wording is "my shift handover checklist software" or "our shift handover checklist software"',
@@ -367,7 +367,7 @@ describe("outbound strict provider boundary", () => {
         "Before returning every note alternative, initial, follow-up and selective draft, check for unsupported product possessives",
       );
       expect(dispatched.system).toContain(
-        "Preserve ordinary first-person references to sender-supplied internal pilot or benchmark proof and explicit confirmed product ownership",
+        "Preserve ordinary first-person references to sender-supplied internal pilot or benchmark proof; explicitly confirmed product ownership may be stated nonpossessively",
       );
     },
   );
@@ -451,7 +451,7 @@ describe("outbound strict provider boundary", () => {
       "Keep non-example calls to action intact",
     );
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toMatch(
-      /^outbound-grounded-en-v23:[a-f0-9]{32}$/,
+      /^outbound-grounded-en-v24:[a-f0-9]{32}$/,
     );
   });
   it.each(["initial", "follow_up_1", "follow_up_2"] as const)(
@@ -549,9 +549,9 @@ describe("outbound strict provider boundary", () => {
   });
   it("preserves complete note examples in the requested headroom with a full CTA", async () => {
     const notes = [
-      "Hi Sam, our offer is documentation tooling for engineers. I can send a brief overview that explains what it includes. Would you like me to share it?",
-      "Hi Sam, I am reaching out about our documentation tooling for engineers. I can send a concise overview of the offer. Would you like me to share it?",
-      "Hi Sam, our documentation tooling is intended for engineers. I can send a short outline of the offer if useful. Would you like me to send it?",
+      "Hi Sam, the offer is documentation tooling for engineers. I can send a brief overview that explains what it includes. Would you like me to share it?",
+      "Hi Sam, I am reaching out about the documentation tooling I offer to engineers. I can send a concise overview of the offer. Would you like me to share it?",
+      "Hi Sam, the documentation tooling I offer is intended for engineers. I can send a short outline of the offer if useful. Would you like me to send it?",
     ];
     generate.mockResolvedValue({
       output: {
@@ -572,6 +572,144 @@ describe("outbound strict provider boundary", () => {
         expect(note.endsWith("?")).toBe(true);
       }
     }
+  });
+  it.each([
+    "I thought my shift handover checklist software might be relevant.",
+    "May I share an example of my interview scheduling software?",
+    "Would our new local-first CLI be relevant?",
+  ])(
+    "rejects an entire generated set containing a product possessive: %s",
+    async (badText) => {
+      const input = request();
+      input.context.brief.offer = "shift handover checklist software";
+      generate.mockResolvedValue({
+        output: {
+          candidates: [
+            {
+              slot: "note",
+              text: "May I share a checklist example?",
+              factIds: [],
+            },
+            { slot: "note", text: badText, factIds: [] },
+            { slot: "note", text: "Could I send an overview?", factIds: [] },
+          ],
+          conflicts: [],
+        },
+        response: { id: "completed-product-possessive-response" },
+      });
+      const result = await adapter().generator.generate(input);
+      expect(result).toMatchObject({
+        ok: false,
+        failure: {
+          kind: "terminal",
+          safeCode: "MODEL_OUTPUT_PRODUCT_POSSESSIVE_INVALID",
+          evidence: {
+            providerRequestId: "completed-product-possessive-response",
+            safeCode: "MODEL_OUTPUT_PRODUCT_POSSESSIVE_INVALID",
+          },
+        },
+      });
+      expect(result).not.toHaveProperty("value");
+      expect(generate).toHaveBeenCalledOnce();
+      expect(JSON.stringify(result)).not.toContain(badText);
+    },
+  );
+  it("preserves neutral generated text and fact references without repair", async () => {
+    const input = request();
+    input.context.brief.offer = "shift handover checklist software";
+    const candidates = [
+      "I offer shift handover checklist software. May I share an example?",
+      "May I share an example of the shift handover checklist software I offer?",
+      "Could I send a checklist example?",
+    ].map((text) => ({ slot: "note", text, factIds: [id] }));
+    generate.mockResolvedValue({
+      output: { candidates, conflicts: [] },
+      response: { id: "neutral-copy-response" },
+    });
+    const result = await adapter().generator.generate(input);
+    expect(result).toMatchObject({
+      ok: true,
+      value: { candidates, conflicts: [] },
+    });
+    expect(generate).toHaveBeenCalledOnce();
+  });
+  it.each([
+    { text: "I offer Docs tooling. May I share an overview?", allowed: true },
+    {
+      text: "My Docs tooling might be relevant. May I share an overview?",
+      allowed: false,
+    },
+  ])(
+    "uses the neutral generated-copy policy even with ownership evidence: $allowed",
+    async ({ text, allowed }) => {
+      const input = request();
+      const ownership = {
+        id: randomUUID(),
+        subject: "sender",
+        text: "Alex owns Docs tooling.",
+        classification: "confirmed" as const,
+      };
+      input.context.facts = [...input.context.facts, ownership];
+      generate.mockResolvedValue({
+        output: {
+          candidates: [{ slot: "initial", text, factIds: [ownership.id] }],
+          conflicts: [],
+        },
+        response: { id: "explicit-ownership-response" },
+      });
+      const result = await adapter().generator.generate({
+        ...input,
+        mode: "existing_connection",
+        slots: ["initial"],
+      });
+      expect(result.ok).toBe(allowed);
+      expect(
+        JSON.parse(generate.mock.calls[0][0].prompt).context.facts,
+      ).toEqual(input.context.facts);
+      if (result.ok)
+        expect(result.value.candidates[0]).toEqual({
+          slot: "initial",
+          text,
+          factIds: [ownership.id],
+        });
+      else
+        expect(result.failure).toMatchObject({
+          kind: "terminal",
+          safeCode: "MODEL_OUTPUT_PRODUCT_POSSESSIVE_INVALID",
+          evidence: { providerRequestId: "explicit-ownership-response" },
+        });
+      expect(generate).toHaveBeenCalledOnce();
+    },
+  );
+  it("allows qualified sender internal-pilot proof alongside a neutral offered product", async () => {
+    const input = request();
+    const pilot = {
+      id: randomUUID(),
+      subject: "sender",
+      text: "An internal pilot reduced median review time from 40 to 25 minutes across 12 reports.",
+      classification: "confirmed" as const,
+    };
+    input.context.facts = [pilot];
+    input.context.brief.offer = "report review software";
+    const text =
+      "Our internal pilot reduced median review time from 40 to 25 minutes across 12 reports. I offer report review software. May I share the method?";
+    generate.mockResolvedValue({
+      output: {
+        candidates: [{ slot: "initial", text, factIds: [pilot.id] }],
+        conflicts: [],
+      },
+      response: { id: "qualified-pilot-response" },
+    });
+    const result = await adapter().generator.generate({
+      ...input,
+      mode: "existing_connection",
+      slots: ["initial"],
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      value: { candidates: [{ slot: "initial", text, factIds: [pilot.id] }] },
+    });
+    expect(generate).toHaveBeenCalledOnce();
   });
   it.each(["短", "보고", "текст", "κείμενο", "نص"])(
     "rejects newly introduced non-Latin text %s after schema validation",
