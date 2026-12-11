@@ -46,7 +46,7 @@ export async function deliverPlanningInvalidation(
   assertServiceCapability(capability, "intelligence.jobs.run");
   const acked = rowsFromExecution(
     await tx.execute(
-      sql`UPDATE intelligence_invalidation_outbox SET acknowledged_at=now(),consumer_receipt_id=${verified.receiptId},consumer_generation=${verified.appliedGeneration},attempts=attempts+1,safe_error=NULL WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.eventId}::uuid AND destination='planning' AND acknowledged_at IS NULL AND generation=${verified.appliedGeneration} RETURNING id`,
+      sql`UPDATE intelligence_invalidation_outbox SET acknowledged_at=now(),consumer_receipt_id=${verified.receiptId},consumer_generation=${verified.appliedGeneration},attempts=CASE WHEN attempts<2147483647 THEN attempts+1 ELSE attempts END,safe_error=NULL WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.eventId}::uuid AND destination='planning' AND acknowledged_at IS NULL AND generation=${verified.appliedGeneration} RETURNING id`,
     ),
   );
   if (acked.length)

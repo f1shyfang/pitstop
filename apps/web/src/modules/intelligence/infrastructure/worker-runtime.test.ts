@@ -240,6 +240,15 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
       );
     expect(producerStatements).toHaveLength(18);
     for (const statement of producerStatements) await client.exec(statement);
+    await client.exec(
+      await readFile(
+        resolve(
+          process.cwd(),
+          "drizzle/0046_intelligence_invalidation_retry.sql",
+        ),
+        "utf8",
+      ),
+    );
     process.env.INTERNAL_JOB_SCOPES = "intelligence.jobs.run";
     process.env.INTERNAL_JOB_TOKEN =
       "pglite-worker-fixture-service-token-123456789";

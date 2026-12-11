@@ -7,6 +7,7 @@ const harness = vi.hoisted(() => ({
   pilot: vi.fn(),
   pendingInvalidations: vi.fn(),
   pendingInvalidationCount: vi.fn(),
+  pendingInvalidationSummary: vi.fn(),
   recordPlanningInvalidationFailure: vi.fn(),
   planningInvalidation: vi.fn(),
   expiredResearchJobs: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock("./drizzle-repository", () => ({
   IntelligenceRepository: class {
     pendingInvalidations = harness.pendingInvalidations;
     pendingInvalidationCount = harness.pendingInvalidationCount;
+    pendingInvalidationSummary = harness.pendingInvalidationSummary;
     recordPlanningInvalidationFailure =
       harness.recordPlanningInvalidationFailure;
     expiredResearchJobs = harness.expiredResearchJobs;
@@ -76,6 +78,12 @@ beforeEach(() => {
     { id: "event", workspace_id: "workspace", destination: "planning" },
   ]);
   harness.pendingInvalidationCount.mockResolvedValue(0);
+  harness.pendingInvalidationSummary.mockImplementation(async () => ({
+    pending: await harness.pendingInvalidationCount(),
+    due: 0,
+    overdue: 0,
+    oldestPendingAgeSeconds: null,
+  }));
   harness.planningInvalidation.mockResolvedValue(true);
   harness.expiredResearchJobs.mockResolvedValue([]);
   harness.runnableResearchJobs.mockResolvedValue([]);
@@ -87,6 +95,9 @@ it("preserves the default Pilot batch, remaining legacy budget, and delivers exi
     jobsFinished: 1,
     outboxDelivered: 1,
     outboxPending: 0,
+    outboxDue: 0,
+    outboxOverdue: 0,
+    outboxOldestPendingAgeSeconds: null,
     continuation: true,
   });
   expect(harness.planningInvalidation).toHaveBeenCalledWith(
@@ -304,5 +315,41 @@ it("cannot persist retry metadata when the service capability is revoked during 
     expect(harness.recordPlanningInvalidationFailure).not.toHaveBeenCalled();
   } finally {
     harness.assertCapability.mockReset();
+  }
+});
+
+it("caps a caller's25-event request at ten actual deliveries", async () => {
+  harness.pendingInvalidations.mockImplementation(async (_tx, limit) =>
+    Array.from({ length: limit }, (_, index) => ({
+      id: `event-${index}`,
+      workspace_id: "workspace",
+      destination: "planning",
+    })),
+  );
+  await runIntelligenceWorkerFromCli({ ...options, maxOutbox: 25 });
+  expect(harness.planningInvalidation).toHaveBeenCalledTimes(10);
+});
+
+it("reports overdue backlog and emits only aggregate content-free warning fields", async () => {
+  harness.pendingInvalidationSummary.mockResolvedValue({
+    pending: 7,
+    due: 1,
+    overdue: 3,
+    oldestPendingAgeSeconds: 90000,
+  });
+  const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    expect(await runIntelligenceWorkerFromCli(options)).toMatchObject({
+      outboxPending: 7,
+      outboxDue: 1,
+      outboxOverdue: 3,
+      outboxOldestPendingAgeSeconds: 90000,
+    });
+    expect(warning).toHaveBeenCalledExactlyOnceWith(
+      "intelligence.invalidation_pending_overdue",
+      { pending: 7, overdue: 3, oldestPendingAgeSeconds: 90000 },
+    );
+  } finally {
+    warning.mockRestore();
   }
 });

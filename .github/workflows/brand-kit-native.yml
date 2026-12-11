@@ -169,6 +169,8 @@ jobs:
             src/modules/intelligence/infrastructure/planning-research-schema.postgres.integration.test.ts \
             src/modules/intelligence/infrastructure/planning-research-workflow.postgres.integration.test.ts \
             src/modules/intelligence/infrastructure/planning-default-delivery.postgres.integration.test.ts \
+            src/modules/intelligence/infrastructure/planning-invalidation-failure-lock.postgres.integration.test.ts \
+            src/modules/intelligence/infrastructure/planning-invalidation-retry.postgres.integration.test.ts \
             src/modules/billing/infrastructure/pilot-research-scopes.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
       - name: Planning PostgreSQL repository and relay regressions

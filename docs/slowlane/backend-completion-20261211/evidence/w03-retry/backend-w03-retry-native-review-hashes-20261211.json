@@ -1,0 +1,115 @@
+{
+  "phase": "frozen substantive source/native review; root canonical parity/history and final commit pending",
+  "sources": [
+    {
+      "path": "apps/web/src/modules/intelligence/application/worker.ts",
+      "sha256": "a0cef78d5ab2340aa316a7504596f9d6f7c916c0aa76e57cc1712c1f69920991"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts",
+      "sha256": "49041906258ed3d258b117daca5597966cdc690e2c9a940be515c0480ed9b60c"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/worker-runtime.ts",
+      "sha256": "cb82daceb7c8320638c28bee546e1770db1c972ec485b668420151029445e68a"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/presentation/handlers.ts",
+      "sha256": "ac5aba42764e9647e86b9f2c48e0503a20bd669a699b2c3233fe2894e21778e5"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-dispatch.pglite.test.ts",
+      "sha256": "acf2756bb1d9594da6718bc603dece22bb0e9b4e130d2f8b9b14d318f32c9a6d"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/worker-runtime-composition.test.ts",
+      "sha256": "d4fad5e3db062ee89701fc78d66191188e24ba3950f2492940b2b34551cbbfc9"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/worker-runtime.test.ts",
+      "sha256": "74068fac45ba27c9a252166ed05757f203c45862b8fc5ea42c78ab96d9eb5bce"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/presentation/redaction-reporting.test.ts",
+      "sha256": "73c0ac8dc25eeff1f50856aa301f299fcbd50fd96d3af18238db9fd046480e0c"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-coordinator.ts",
+      "sha256": "ddb715f2d0fa8a1c2e59e6947031d4d200760ae5eb67f4de6dd574a417ab652a"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-retry.postgres.integration.test.ts",
+      "sha256": "d7dcffa326e10132d8e0f5f2b0a6ebb0867a2ced40ca64091db638fe282c002d"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-retry.test-fixture.ts",
+      "sha256": "fda7583a3b3066363a4602e5f8a610196f847b0651dc7fa2007a83a9a269dc0b"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-failure-lock.postgres.integration.test.ts",
+      "sha256": "a68d19d928bfc316f88257f92cfd719a3f8ecea0f8fd0cb3b80c046e5b49ca2e"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-default-delivery.postgres.integration.test.ts",
+      "sha256": "392c11bb6c7562d01fd3ccdd31badb646eacc4f54fcc9d036287d9bfa4bd5c4b"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/pilot-research-protocol.postgres.integration.test.ts",
+      "sha256": "86983c62f8519ef9bfd262e6798672846944a165634f32f1085dc234c6364c36"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-retry-native-serialized-final-run.log",
+      "sha256": "07d57e0b99209d6ea7d0f1bbc74eee002eb647054e2c72ce0a09e552907edf86"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-retry-native-final-regression.log",
+      "sha256": "618547adeb92415f86822de2cc2693b6175385716fa8a150f183f954e3151ff9"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-retry-native-serialized-final.log",
+      "sha256": "b9a00ecd3ee05a163d9fa173cfc9415be2e7b9f0ffa651ccb791d3108f02409f"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-retry-native-red.log",
+      "sha256": "02e3842a3709d6aa3971377ed44d4675803840e1a54cff0f45bfbaa4ce7f695f"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-retry-native-lock-real-red.log",
+      "sha256": "b6996b09e7b472ad69379a3b3d9d0c3091428786f1b8a66ffc9ce5233e9c2035"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-retry-native-intmax-ack-causal-red.log",
+      "sha256": "b6d675a2341ee6686e32ba17e895eba2650bc33cdc58ddffb2e14796f58e01d1"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-retry-native-invocation.json",
+      "sha256": "b28643c46cc4da8a26b07f6b25957546890e752bc55c2768434df3f39b2ef93e"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-retry-populated-upgrade.json",
+      "sha256": "77f7b7d7c7f478a13fe937a687a858b6f5a9b89be5a9016cd7e43340ae886c11"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-retry-native-final-sha256.txt",
+      "sha256": "3aeb05200ab5bdc79f880399995fcda20b615e093b500689770a3a8d0bc8b0c5"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-retry-native-cleanup.json",
+      "sha256": "21121674ae987a63a96e4387b0bdb7bc84dc84719ef735ee3e1994b07f4bc381"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-retry-native-owned-cleanup.mts",
+      "sha256": "5169c490e17424cdd056f72d739c598bdfb3f15aa61801457668f04bbff536d5"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-retry-native-owned-cleanup.log",
+      "sha256": "8d69d1197817d4d7baa2918fe1c89dace2bbb605690d7c2050aebafefceaa807"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-retry-native-verification-report.md",
+      "sha256": "75a8e638e9f8f306ce441b9a2285d412bf529e00dd8302bf03f3b8c4c056eb8c"
+    }
+  ]
+}

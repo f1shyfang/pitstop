@@ -858,6 +858,7 @@ export const intelligenceInvalidationOutbox = pgTable(
     consumerGeneration: integer("consumer_generation"),
     attempts: integer("attempts").default(0).notNull(),
     safeError: varchar("safe_error", { length: 64 }),
+    nextAttemptAt: created("next_attempt_at"),
     createdAt: created(),
   },
   (t): ParityExtraConfig[] => [
@@ -865,6 +866,11 @@ export const intelligenceInvalidationOutbox = pgTable(
       t.workspaceId,
       t.id,
     ),
+    parityIndex("intelligence_outbox_planning_retry_due_idx")
+      .on(t.nextAttemptAt, t.attempts, t.createdAt, t.id)
+      .where(
+        paritySql`${t.acknowledgedAt} IS NULL AND ${t.destination}::text = 'planning'::text`,
+      ),
     parityCheck(
       "intelligence_outbox_protocol_ck",
       paritySql`${t.eventProtocol} IN ('legacy','research_use_v1')`,

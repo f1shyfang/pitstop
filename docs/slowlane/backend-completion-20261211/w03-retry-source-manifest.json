@@ -1,0 +1,86 @@
+{
+  "phase": "pre main125 squash integration; revalidate after merge",
+  "base": "760f9e14c212230d51ac28b8bb45a8491767f3e4",
+  "files": [
+    {
+      "path": ".github/workflows/brand-kit-native.yml",
+      "sha256": "08e753b73854d8635766cca622ff467b485178406fbfcb7c2ac63b3b5bcd062c"
+    },
+    {
+      "path": "apps/web/drizzle-native-baseline.json",
+      "sha256": "bbe6c87a2f9418eaedef100cc12d3a100b59342df70245cd663a7186ff73b753"
+    },
+    {
+      "path": "apps/web/drizzle/0046_intelligence_invalidation_retry.sql",
+      "sha256": "80bdbdfbd6f24390151a6693fb4c65908a0c69a7ac1a14d1ece8d597b81e2398"
+    },
+    {
+      "path": "apps/web/drizzle/meta/0032_snapshot.json",
+      "sha256": "27232d810906f69b00c06c5ce42c37a15ffda5d2987850ad44f14db8467663b5"
+    },
+    {
+      "path": "apps/web/drizzle/meta/_journal.json",
+      "sha256": "ae27ebac8def6afba1db70b3238290e6ccea7890374ced6a28c1c4128e313001"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/application/worker.ts",
+      "sha256": "a0cef78d5ab2340aa316a7504596f9d6f7c916c0aa76e57cc1712c1f69920991"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts",
+      "sha256": "49041906258ed3d258b117daca5597966cdc690e2c9a940be515c0480ed9b60c"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/pilot-research-protocol.postgres.integration.test.ts",
+      "sha256": "86983c62f8519ef9bfd262e6798672846944a165634f32f1085dc234c6364c36"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-default-delivery.postgres.integration.test.ts",
+      "sha256": "392c11bb6c7562d01fd3ccdd31badb646eacc4f54fcc9d036287d9bfa4bd5c4b"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-coordinator.ts",
+      "sha256": "ddb715f2d0fa8a1c2e59e6947031d4d200760ae5eb67f4de6dd574a417ab652a"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-dispatch.pglite.test.ts",
+      "sha256": "acf2756bb1d9594da6718bc603dece22bb0e9b4e130d2f8b9b14d318f32c9a6d"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-failure-lock.postgres.integration.test.ts",
+      "sha256": "a68d19d928bfc316f88257f92cfd719a3f8ecea0f8fd0cb3b80c046e5b49ca2e"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-retry.postgres.integration.test.ts",
+      "sha256": "d7dcffa326e10132d8e0f5f2b0a6ebb0867a2ced40ca64091db638fe282c002d"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-retry.test-fixture.ts",
+      "sha256": "fda7583a3b3066363a4602e5f8a610196f847b0651dc7fa2007a83a9a269dc0b"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/schema.ts",
+      "sha256": "4c20ff6bc2cc5d82c439c45eadf58b324d1a278b8efa284eb4205df61343bb29"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/worker-runtime-composition.test.ts",
+      "sha256": "d4fad5e3db062ee89701fc78d66191188e24ba3950f2492940b2b34551cbbfc9"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/worker-runtime.test.ts",
+      "sha256": "74068fac45ba27c9a252166ed05757f203c45862b8fc5ea42c78ab96d9eb5bce"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/worker-runtime.ts",
+      "sha256": "cb82daceb7c8320638c28bee546e1770db1c972ec485b668420151029445e68a"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/presentation/handlers.ts",
+      "sha256": "ac5aba42764e9647e86b9f2c48e0503a20bd669a699b2c3233fe2894e21778e5"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/presentation/redaction-reporting.test.ts",
+      "sha256": "73c0ac8dc25eeff1f50856aa301f299fcbd50fd96d3af18238db9fd046480e0c"
+    }
+  ]
+}

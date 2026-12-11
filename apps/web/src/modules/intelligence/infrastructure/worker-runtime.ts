@@ -167,7 +167,7 @@ function runWithCapability(
             ? await getDb().transaction((tx) =>
                 repository.pendingInvalidations(
                   tx as unknown as AppTxExecutor,
-                  options.maxOutbox,
+                  Math.min(options.maxOutbox, 10),
                 ),
               )
             : [];
@@ -283,14 +283,28 @@ function runWithCapability(
           continuation: boolean;
         }): Promise<WorkerResult> {
           // Include events created by any source/terminal work in this invocation.
-          const outboxPending = await getDb().transaction((tx) =>
-            repository.pendingInvalidationCount(tx as unknown as AppTxExecutor),
-          );
+          const summary = await getDb().transaction(async (tx) => {
+            assertServiceCapability(capability, "intelligence.jobs.run");
+            const result = await repository.pendingInvalidationSummary(
+              tx as unknown as AppTxExecutor,
+            );
+            assertServiceCapability(capability, "intelligence.jobs.run");
+            return result;
+          });
+          if (summary.overdue > 0)
+            console.warn("intelligence.invalidation_pending_overdue", {
+              pending: summary.pending,
+              overdue: summary.overdue,
+              oldestPendingAgeSeconds: summary.oldestPendingAgeSeconds,
+            });
           return {
             ...work,
             outboxDelivered,
-            outboxPending,
-            continuation: work.continuation || outboxPending > 0,
+            outboxPending: summary.pending,
+            outboxDue: summary.due,
+            outboxOverdue: summary.overdue,
+            outboxOldestPendingAgeSeconds: summary.oldestPendingAgeSeconds,
+            continuation: work.continuation || summary.pending > 0,
           };
         }
 
