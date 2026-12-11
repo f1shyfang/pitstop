@@ -1,7 +1,7 @@
 {
-  ".github/workflows/brand-kit-native.yml": "13479d205f70617c29ac691e7fc69b1c9476fa1021dc19e3290e3d07c7e2d477",
-  "apps/web/src/modules/performance/client/AnalyticsDashboard.test.tsx": "8613cddb900bf1af02d85acadcd50692eea08fcc65dc606909e2728108a21e3b",
-  "apps/web/src/modules/performance/client/AnalyticsDashboard.tsx": "2bb29d5346303ce51b18f08b12788555dca1a1cc3e9cffb5dfdefb669e13b219",
+  ".github/workflows/brand-kit-native.yml": "89a400d8ce69038a3eb2b5d23aa68a482069cca1bcdd8cca05a33d19add2b5b1",
+  "apps/web/src/modules/performance/client/AnalyticsDashboard.test.tsx": "c467a5dca918994eb207758f3c807e2d52657e1ed1f388a49dbb4dc8709dc75c",
+  "apps/web/src/modules/performance/client/AnalyticsDashboard.tsx": "046fca94ff0d535fc5d52aa9529f8c3ba50ebbab18295e72ff04be67b997f2cb",
   "apps/web/src/modules/performance/domain/contracts.ts": "d6bf6aca860c0c5dae29de1785c37d8159345d597dae2254ee159b3ebd2e319f",
   "apps/web/src/modules/performance/infrastructure/metrics-configuration.postgres.integration.test.ts": "a59f04dc9c8d636f6f47b7dbe8dd6651d7e99e47e0a7f133d5dc8c98f060242d",
   "apps/web/src/modules/performance/infrastructure/planning-draft-destination.test.ts": "85ff1c88b12c5ab6bd5a235cad8555d84e1223940eafeaf154810acbe5575459",
