@@ -211,7 +211,7 @@ describe("outbound strict provider boundary", () => {
     );
     expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v24");
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-semantic-en-v9:1efb1c6e9e32a28689b296b59e4e0d38",
+      "outbound-semantic-en-v10:adf79005d07de546bcf3c348483cc79a",
     );
     if (result.ok)
       expect(result.evidence.providerRequestId).toBe("provider-request-1");
@@ -1057,6 +1057,77 @@ describe("outbound strict provider boundary", () => {
   });
 });
 
+it.each([
+  {
+    text: "Would you prefer a short written overview or no further information?",
+    pastClaim: false,
+  },
+  {
+    text: "Would you prefer an overview or should I leave it here?",
+    pastClaim: false,
+  },
+  {
+    text: "Would you like me to resend the checklist I sent last week, or no further information?",
+    pastClaim: true,
+  },
+])(
+  "preserves the entire opt-out review text and any returned history finding: $pastClaim",
+  async ({ text, pastClaim }) => {
+    const input = request();
+    const findings = pastClaim
+      ? [
+          {
+            id: "past-send",
+            code: "unsupported_history",
+            message:
+              "The claimed send last week is not established by the confirmed facts.",
+            severity: "blocking",
+            factIds: [],
+          },
+        ]
+      : [];
+    generate.mockResolvedValue({
+      output: { conflicts: [], findings, mappings: [] },
+      response: { id: "opt-out-review-response" },
+    });
+    const result = await adapter().reviewer.review({
+      context: input.context,
+      confirmedFacts: input.context.facts,
+      text,
+      precedingTexts: [],
+      validatorVersion: outboundValidatorVersion("configured-reviewer"),
+      attemptKey: input.attemptKey,
+      deadline: input.deadline,
+      signal: input.signal,
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      value: { findings },
+      evidence: { providerRequestId: "opt-out-review-response" },
+    });
+    expect(generate).toHaveBeenCalledOnce();
+    const sent = generate.mock.calls[0][0];
+    expect(JSON.parse(sent.prompt)).toMatchObject({
+      task: "message_claims",
+      context: input.context,
+      confirmedFacts: input.context.facts,
+      text,
+    });
+    expect(sent.system).toContain(
+      'A prospective opt-out or choice to decline future information, such as "no further information" or "leave it here", does not by itself assert',
+    );
+    expect(sent.system).toContain(
+      "Inspect the whole text and independently block any other explicit unsupported past-contact claim",
+    );
+    expect(sent.system).toContain(
+      '"Would you like me to resend the checklist I sent last week, or no further information?" still asserts a past send that requires confirmed evidence',
+    );
+    expect(sent.system).toContain(
+      "Preceding drafts establish sequence coherence only, never relationship history or recipient evidence",
+    );
+  },
+);
+
 it.each([undefined, "Would a checklist example be useful?"])(
   "separates context-only review from text review (%s)",
   async (text) => {
@@ -1085,9 +1156,11 @@ it.each([undefined, "Would a checklist example be useful?"])(
       expect(sent.system).toContain("missing text is expected");
       expect(sent.system).not.toContain("Product authorship claims");
       expect(sent.system).not.toContain("Preserve the exact actor");
+      expect(sent.system).not.toContain("A prospective opt-out");
     } else {
-      expect(OUTBOUND_VALIDATOR_VERSION).toBe("outbound-semantic-en-v9");
+      expect(OUTBOUND_VALIDATOR_VERSION).toBe("outbound-semantic-en-v10");
       expect(sent.system).toContain("Product authorship claims");
+      expect(sent.system).toContain("A prospective opt-out");
       expect(sent.system).not.toContain(
         "Actual customer or other third-party use, adoption, deployment, or users require confirmed facts",
       );
