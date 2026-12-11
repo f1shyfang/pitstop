@@ -3,7 +3,7 @@
   "files": [
     {
       "path": ".github/workflows/brand-kit-native.yml",
-      "sha256": "d2b57a8380dd9f90265ec9493c8e62c1a30a62edbd49d7082f81160face67762"
+      "sha256": "b0ee5310e1a01d4e7b645c9c6b3e50f862e2f80e3c6d2b1c4e395ee8af2b1be3"
     },
     {
       "path": "apps/web/src/modules/intelligence/infrastructure/worker-runtime.ts",
@@ -11,7 +11,7 @@
     },
     {
       "path": "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts",
-      "sha256": "b0c8798e6e071aea34b957b7a09ebf6c4d86a5c34bdeff1bdd517e1c2b4e52d9"
+      "sha256": "6cce8fc7756d4d00f16a974343bdd33ea43b9bbd7ba298f8c151d199276dbd94"
     },
     {
       "path": "apps/web/src/modules/intelligence/infrastructure/worker-runtime-composition.test.ts",
@@ -19,7 +19,7 @@
     },
     {
       "path": "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-dispatch.pglite.test.ts",
-      "sha256": "d4e11c82779f540b8fa098d9d12e1348dee0b60b7537000ef0cc7858beef6f1c"
+      "sha256": "83d74197a0a17d4e935f9724b7e42500e02d0a7d8067f8f8fc8ffc065142432d"
     },
     {
       "path": "apps/web/src/modules/intelligence/infrastructure/planning-default-delivery.postgres.integration.test.ts",
@@ -28,6 +28,10 @@
     {
       "path": "apps/web/src/modules/intelligence/infrastructure/planning-default-delivery.test-fixture.ts",
       "sha256": "0a4ac7c52ad9132dc7c1b32e37f41f906c7ed57c328b29cedf3ef03a6cb3841c"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-failure-lock.postgres.integration.test.ts",
+      "sha256": "a68d19d928bfc316f88257f92cfd719a3f8ecea0f8fd0cb3b80c046e5b49ca2e"
     }
   ]
 }

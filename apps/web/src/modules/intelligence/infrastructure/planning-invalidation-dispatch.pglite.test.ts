@@ -18,10 +18,14 @@ const repository = new IntelligenceRepository(async () => {
 const workspace = randomUUID();
 beforeAll(async () => {
   await client.exec(`CREATE TABLE identity_workspaces(id uuid PRIMARY KEY,owner_user_id uuid);
+    CREATE TABLE intelligence_workspace_state(workspace_id uuid PRIMARY KEY);
     CREATE TABLE intelligence_invalidation_outbox(id uuid PRIMARY KEY,workspace_id uuid,generation integer,event_type text,evidence_id uuid,insight_id uuid,destination text,acknowledged_at timestamptz,attempts integer NOT NULL DEFAULT 0,safe_error varchar(64),created_at timestamptz NOT NULL DEFAULT now());`);
   await client.query("INSERT INTO identity_workspaces VALUES($1,$2)", [
     workspace,
     randomUUID(),
+  ]);
+  await client.query("INSERT INTO intelligence_workspace_state VALUES($1)", [
+    workspace,
   ]);
 });
 afterAll(() => client.close());

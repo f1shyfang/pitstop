@@ -1098,6 +1098,13 @@ export class IntelligenceRepository
     workspaceId: string,
     eventId: string,
   ) {
+    // Match the coordinator's lock order before the row trigger takes this prefix.
+    await tx.execute(
+      sql`SELECT id FROM identity_workspaces WHERE id=${workspaceId}::uuid FOR UPDATE`,
+    );
+    await tx.execute(
+      sql`SELECT workspace_id FROM intelligence_workspace_state WHERE workspace_id=${workspaceId}::uuid FOR UPDATE`,
+    );
     await tx.execute(
       sql`UPDATE intelligence_invalidation_outbox SET attempts=attempts+1,safe_error='planning_invalidation_delivery_failed' WHERE workspace_id=${workspaceId}::uuid AND id=${eventId}::uuid AND destination='planning' AND acknowledged_at IS NULL`,
     );

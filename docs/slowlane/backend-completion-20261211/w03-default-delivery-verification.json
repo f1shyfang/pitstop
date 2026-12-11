@@ -1,11 +1,11 @@
 {
   "scope": "Seven finite existing-event delivery criteria in w03-retention-dependency.md",
-  "status": "local verification and independent review pass; committed-headCI/merge pending",
+  "status": "Lock finding reproduced and repaired; final localtypes/37portable/11native and independentreviewPASS, newheadCIpending",
   "source_manifest": "w03-source-manifest.json",
   "results": {
-    "native_passed": 10,
+    "native_passed": 11,
     "native_skipped": 0,
-    "native_seconds": 14.12,
+    "native_seconds": 21.66,
     "focused_portable_passed": 37,
     "broader_portable_passed": 481,
     "broader_portable_skipped": 140,
@@ -154,7 +154,68 @@
     {
       "path": "evidence/w03-default-delivery/w03-types-final.log.gz",
       "sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "path": "evidence/w03-lock-repair/backend-w03-final-head-attestation-20261211.md",
+      "sha256": "16c372fc54e60f9b7c1d209797852f51adb00dbc0246c39b0d1eb241c2aa476d"
+    },
+    {
+      "path": "evidence/w03-lock-repair/backend-w03-pr125-lock-repair-review-20261211.md",
+      "sha256": "5a2bb379236caa3f8e8d3335d7513c145f6c3255b5eef326e47518db245c5463"
+    },
+    {
+      "path": "evidence/w03-lock-repair/backend-w03-pr125-lock-repair-review-hashes-20261211.json",
+      "sha256": "496e5669590c238bf45f9fd8716af06ef05730a9934b1496c4a9323287704534"
+    },
+    {
+      "path": "evidence/w03-lock-repair/backend-w03-retry-failure-lock-order-finding-20261211.md",
+      "sha256": "18a0a43c6e9487af3b0bb31d8972b31599713fdde76de0bd60c09e9132f51a47"
+    },
+    {
+      "path": "evidence/w03-lock-repair/previous-source-manifest.json",
+      "sha256": "04a46f164f01af23fe955b3b96c0fbad2c035080e653678e72ee9d569d98f751"
+    },
+    {
+      "path": "evidence/w03-lock-repair/raw-artifacts.json",
+      "sha256": "88ab84bb930f95dc8f3f878182e7e89872c363c73fb05d7b9cd3301563194b9e"
+    },
+    {
+      "path": "evidence/w03-lock-repair/w03-lock-biome.log.gz",
+      "sha256": "70af02e21117561f32c7882edcb01db8442989795f8a5da3b8e3455e627953d1"
+    },
+    {
+      "path": "evidence/w03-lock-repair/w03-lock-portable-green.log.gz",
+      "sha256": "289a8f78bf60627e1bdb7cb163b82d31077f70efbc7bd91be1a15989cf658bf3"
+    },
+    {
+      "path": "evidence/w03-lock-repair/w03-lock-pr125-native-frozen-green.log.gz",
+      "sha256": "0234e9bd7f45e0bc2a0afe05c266cc322e71848c0fa7923aae672584cec89124"
+    },
+    {
+      "path": "evidence/w03-lock-repair/w03-lock-types-final.log.gz",
+      "sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "path": "evidence/w03-lock-repair/w03-lock-types.log.gz",
+      "sha256": "bb28bbdfb60777ef6a5a1a47d249ae48907496d13ea1277c3403efc365b8f3e4"
+    },
+    {
+      "path": "evidence/w03-lock-repair/w03-retry-native-lock-real-red.log.gz",
+      "sha256": "9cc04d92ffbc0b735c35ac5003ef15572cd8e2d4068d97665ce173ef1df59694"
     }
   ],
-  "base_main": "e66d7a9f3cadbb7aa95d9ef9d739a8b31b794bf1"
+  "base_main": "e66d7a9f3cadbb7aa95d9ef9d739a8b31b794bf1",
+  "lock_repair": {
+    "original_reviewed_head": "760f9e14c212230d51ac28b8bb45a8491767f3e4",
+    "finding": "Actual PostgreSQL40P01: failure UPDATE acquired event row before trigger workspace/state prefix; coordinator acquired prefix first.",
+    "repair": "Explicit workspace then state FORUPDATE before failure metadata UPDATE. No0046/retry/reporting dependency.",
+    "native_passed": 11,
+    "native_skipped": 0,
+    "native_seconds": 21.66,
+    "portable_passed": 37,
+    "typescript": "PASS final type-only bridge",
+    "biome": "PASS changed source",
+    "review": "evidence/w03-lock-repair/backend-w03-pr125-lock-repair-review-20261211.md",
+    "qualification": "11native passes at d5f6949 test; finala68d19d9 adds erased unknown type cast only, runtime/production/assertions unchanged. Hosted exactheadCI pending. Earlier local build predates this server SQL lock repair; hosted build must pass."
+  }
 }
