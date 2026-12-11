@@ -35,7 +35,7 @@ vi.mock("@/lib/auth/workspace", () => ({
     });
   },
 }));
-vi.mock("@/modules/identity/application/preferences", () => ({
+vi.mock("@/modules/identity/application/actor-timezone", () => ({
   readActorTimeZonePreference: (...args: unknown[]) =>
     state.preferenceRead(...args),
 }));
