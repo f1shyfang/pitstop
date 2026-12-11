@@ -46,7 +46,11 @@ type ProvenanceRow = {
   result_manifest: Record<string, unknown>;
 };
 
-type AnnotationRevisionRow = { id: string; revision: number | string };
+type AnnotationRevisionRow = {
+  id: string;
+  revision: number | string;
+  caption: string | null;
+};
 type RetentionRow = {
   workspace_id: string;
   placement_id: string;
@@ -267,6 +271,7 @@ export function createDistributionMediaPort(
     row: ProvenanceRow;
     evidence: DistributionEvidence;
     annotationRevisionId: string;
+    originalCaption: string | null;
   }> {
     const [row] = Array.from(
       (await tx.execute(sql`
@@ -314,7 +319,7 @@ export function createDistributionMediaPort(
       throw new DistributionMediaUnavailableError();
     const [annotation] = Array.from(
       (await tx.execute(sql`
-      SELECT id, revision FROM creative_annotation_revisions
+      SELECT id, revision, caption FROM creative_annotation_revisions
        WHERE workspace_id = ${workspaceId} AND variant_id = ${creativeVersionId} AND id = ${annotationRevisionId}
        FOR SHARE
     `)) as unknown as Iterable<AnnotationRevisionRow>,
@@ -342,13 +347,18 @@ export function createDistributionMediaPort(
     ) {
       throw new DistributionMediaUnavailableError();
     }
-    return { row, evidence, annotationRevisionId };
+    return {
+      row,
+      evidence,
+      annotationRevisionId,
+      originalCaption: annotation.caption,
+    };
   }
 
   return {
     async loadReadyVersion(tx, context, request): Promise<CreativeReadyMedia> {
       return withReady(tx, context, request, async (workspaceId, ready) => {
-        const { row, evidence } = await resolveProvenance(
+        const { row, evidence, originalCaption } = await resolveProvenance(
           tx,
           workspaceId,
           request.creativeVersionId,
@@ -363,6 +373,7 @@ export function createDistributionMediaPort(
           byteLength: ready.measuredBytes,
           contentType: "video/mp4",
           sourceRevision: evidence.sourceRevision,
+          originalCaption,
           mandatoryDisclosures: evidence.mandatoryDisclosures,
           disclosurePolicyRevision: evidence.disclosurePolicyRevision,
           executionApprovalId: row.quote_id,

@@ -1,0 +1,371 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
+import type { WorkspaceContext } from "@/lib/auth/workspace";
+import type { AppTx } from "@/lib/db";
+import type {
+  DraftEditResult,
+  DraftSource,
+  PlacementSnapshot,
+} from "../contracts";
+import { PublishingError } from "../domain/errors";
+import {
+  appendPublishingAudit,
+  ensurePublishingAuditActionsRegistered,
+} from "../infrastructure/audit";
+import {
+  publishingCommands,
+  publishingPlacements,
+} from "../infrastructure/schema";
+import { hasImmutableHistory } from "./draft-edit";
+import type { CreativePort, CreativeReadyMedia } from "./ports";
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export type LinkedDraftInput = DraftSource & {
+  requestKey: string;
+  caption: string;
+};
+export type LinkedDraftPayload = DraftSource & {
+  protocol: "publishing.linked-generated-draft.v1";
+  caption: string;
+};
+export function isLinkedDraftPayload(
+  value: unknown,
+): value is LinkedDraftPayload {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    Object.keys(v).sort().join(",") ===
+      "assetVersion,caption,creativeVersionId,mediaId,protocol" &&
+    v.protocol === "publishing.linked-generated-draft.v1" &&
+    typeof v.caption === "string" &&
+    v.caption.length <= 5000 &&
+    typeof v.creativeVersionId === "string" &&
+    uuid.test(v.creativeVersionId) &&
+    typeof v.mediaId === "string" &&
+    uuid.test(v.mediaId) &&
+    typeof v.assetVersion === "string" &&
+    /^[1-9][0-9]{0,9}$/.test(v.assetVersion)
+  );
+}
+function conflict(): never {
+  throw new PublishingError(
+    "CONFLICT",
+    "This linked draft changed or already has immutable publishing history.",
+  );
+}
+function normalize(input: LinkedDraftInput): LinkedDraftInput {
+  const value = {
+    ...input,
+    requestKey: input.requestKey.toLowerCase(),
+    creativeVersionId: input.creativeVersionId.toLowerCase(),
+    mediaId: input.mediaId.toLowerCase(),
+  };
+  if (
+    !uuid.test(value.requestKey) ||
+    !isLinkedDraftPayload({
+      protocol: "publishing.linked-generated-draft.v1",
+      caption: value.caption,
+      creativeVersionId: value.creativeVersionId,
+      mediaId: value.mediaId,
+      assetVersion: value.assetVersion,
+    })
+  )
+    throw new PublishingError(
+      "VALIDATION_ERROR",
+      "Linked draft source is invalid.",
+    );
+  return value;
+}
+function digest(
+  context: WorkspaceContext,
+  kind: string,
+  input: LinkedDraftInput,
+  edit?: { id: string; expectedRevision: number },
+) {
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        "publishing.linked-generated-draft.v1",
+        context.workspaceId,
+        context.actor.userId,
+        kind,
+        input.requestKey,
+        input.creativeVersionId,
+        input.mediaId,
+        input.assetVersion,
+        input.caption,
+        edit?.id ?? null,
+        edit?.expectedRevision ?? null,
+      ]),
+    )
+    .digest("hex");
+}
+async function replay(
+  tx: AppTx,
+  context: WorkspaceContext,
+  key: string,
+  hash: string,
+  edit?: { id: string; expectedRevision: number },
+): Promise<DraftEditResult | null> {
+  const [receipt] = await tx
+    .select()
+    .from(publishingCommands)
+    .where(
+      and(
+        eq(publishingCommands.workspaceId, context.workspaceId),
+        eq(publishingCommands.commandKey, key),
+      ),
+    )
+    .limit(1);
+  if (!receipt) return null;
+  const result = receipt.response as Partial<DraftEditResult> | null;
+  if (
+    receipt.commandDigest !== hash ||
+    !result ||
+    Object.keys(result).sort().join(",") !== "id,revision,state" ||
+    typeof result.id !== "string" ||
+    !uuid.test(result.id) ||
+    result.state !== "draft" ||
+    result.revision !== (edit ? edit.expectedRevision + 1 : 1) ||
+    (edit && result.id !== edit.id)
+  )
+    return conflict();
+  return result as DraftEditResult;
+}
+async function record(
+  tx: AppTx,
+  context: WorkspaceContext,
+  key: string,
+  hash: string,
+  result: DraftEditResult,
+) {
+  ensurePublishingAuditActionsRegistered();
+  await appendPublishingAudit(tx, {
+    workspaceId: context.workspaceId,
+    actorUserId: context.actor.userId,
+    actorKind: "user",
+    action: "publishing.placement.changed",
+    targetType: "placement",
+    targetId: result.id,
+    metadata: { state: "draft" },
+  });
+  await tx.insert(publishingCommands).values({
+    workspaceId: context.workspaceId,
+    commandKey: key,
+    commandDigest: hash,
+    response: result,
+  });
+}
+/** Source configuration is resolved lazily, after current membership and original command replay. */
+export async function validateLinkedDraftSource(
+  tx: AppTx,
+  context: WorkspaceContext,
+  input: DraftSource & { caption: string },
+  creative: Pick<CreativePort, "loadReadyVersion">,
+) {
+  const media = await creative.loadReadyVersion(
+    tx,
+    { kind: "user", actor: context.actor, workspace: context },
+    {
+      creativeVersionId: input.creativeVersionId,
+      assetId: input.mediaId,
+      assetVersion: input.assetVersion,
+      requiredUsage: "publishing_video",
+    },
+  );
+  return assertLinkedDraftSource(context, input, media);
+}
+export function assertLinkedDraftSource(
+  context: WorkspaceContext,
+  input: DraftSource & { caption: string },
+  media: CreativeReadyMedia,
+) {
+  if (
+    media.workspaceId !== context.workspaceId ||
+    media.creativeVersionId !== input.creativeVersionId ||
+    media.mediaId !== input.mediaId ||
+    media.assetVersion !== input.assetVersion ||
+    typeof media.originalCaption !== "string"
+  )
+    throw new PublishingError(
+      "PROVIDER_UNAVAILABLE",
+      "The original generated source is unavailable for this draft.",
+    );
+  if (media.originalCaption !== input.caption)
+    throw new PublishingError(
+      "VALIDATION_ERROR",
+      "A linked draft must use its generated source's original caption.",
+    );
+  return media;
+}
+export async function lockUnreviewedLinkedDraft(
+  tx: AppTx,
+  context: WorkspaceContext,
+  id: string,
+  expectedRevision: number,
+) {
+  if (
+    !uuid.test(id) ||
+    !Number.isInteger(expectedRevision) ||
+    expectedRevision < 1 ||
+    expectedRevision > 2_147_483_646
+  )
+    throw new PublishingError(
+      "VALIDATION_ERROR",
+      "Linked draft revision is invalid.",
+    );
+  const [placement] = await tx
+    .select()
+    .from(publishingPlacements)
+    .where(
+      and(
+        eq(publishingPlacements.workspaceId, context.workspaceId),
+        eq(publishingPlacements.id, id),
+      ),
+    )
+    .for("update")
+    .limit(1);
+  if (!placement)
+    throw new PublishingError("NOT_FOUND", "Draft was not found.");
+  if (
+    placement.state !== "draft" ||
+    placement.currentRevision !== expectedRevision ||
+    placement.approvedDigest !== null ||
+    placement.automationRequested ||
+    placement.reason !== null ||
+    !isLinkedDraftPayload(placement.draftPayload) ||
+    (await hasImmutableHistory(tx, context.workspaceId, id))
+  )
+    return conflict();
+  return { placement, payload: placement.draftPayload };
+}
+/** A later draft CAS revision is not reschedule history: prove this is its only pending review. */
+export async function isFirstLinkedDraftReview(
+  tx: AppTx,
+  context: WorkspaceContext,
+  placement: typeof publishingPlacements.$inferSelect,
+  snapshot: PlacementSnapshot,
+): Promise<boolean> {
+  const payload = placement.draftPayload;
+  if (
+    !isLinkedDraftPayload(payload) ||
+    placement.state !== "draft" ||
+    placement.automationRequested ||
+    placement.approvedDigest !== null ||
+    placement.reason !== null ||
+    placement.currentRevision < 2 ||
+    payload.creativeVersionId !== snapshot.creativeVersionId ||
+    payload.mediaId !== snapshot.mediaId ||
+    payload.assetVersion !== snapshot.assetVersion ||
+    payload.caption !== snapshot.caption
+  )
+    return false;
+  const result = await tx.execute(sql`SELECT
+    EXISTS (SELECT 1 FROM publishing_placement_snapshots WHERE workspace_id=${context.workspaceId} AND placement_id=${placement.id} AND revision<>${placement.currentRevision}) OR
+    EXISTS (SELECT 1 FROM publishing_review_retentions WHERE workspace_id=${context.workspaceId} AND placement_id=${placement.id} AND revision<>${placement.currentRevision}) OR
+    EXISTS (SELECT 1 FROM publishing_reviews WHERE workspace_id=${context.workspaceId} AND placement_id=${placement.id}) OR
+    EXISTS (SELECT 1 FROM publishing_jobs WHERE workspace_id=${context.workspaceId} AND placement_id=${placement.id}) OR
+    EXISTS (SELECT 1 FROM publishing_attempts WHERE workspace_id=${context.workspaceId} AND placement_id=${placement.id}) OR
+    EXISTS (SELECT 1 FROM publishing_operation_headers WHERE workspace_id=${context.workspaceId} AND placement_id=${placement.id}) OR
+    EXISTS (SELECT 1 FROM publishing_allowance_reservations WHERE workspace_id=${context.workspaceId} AND placement_id=${placement.id}) OR
+    EXISTS (SELECT 1 FROM publishing_settlements WHERE workspace_id=${context.workspaceId} AND placement_id=${placement.id}) OR
+    EXISTS (SELECT 1 FROM publishing_feed_events WHERE workspace_id=${context.workspaceId} AND placement_id=${placement.id}) AS found`);
+  const row = Array.isArray(result)
+    ? result[0]
+    : (result as { rows: Array<{ found: boolean }> }).rows[0];
+  return row?.found === false;
+}
+export async function createLinkedDraft(
+  tx: AppTx,
+  context: WorkspaceContext,
+  raw: LinkedDraftInput,
+  creative: Pick<CreativePort, "loadReadyVersion">,
+): Promise<DraftEditResult> {
+  const input = normalize(raw),
+    hash = digest(context, "create", input);
+  const prior = await replay(tx, context, input.requestKey, hash);
+  if (prior) return prior;
+  const [collision] = await tx
+    .select({ id: publishingPlacements.id })
+    .from(publishingPlacements)
+    .where(
+      and(
+        eq(publishingPlacements.workspaceId, context.workspaceId),
+        eq(publishingPlacements.requestKey, input.requestKey),
+      ),
+    )
+    .limit(1);
+  if (collision) return conflict();
+  await validateLinkedDraftSource(tx, context, input, creative);
+  const [placement] = await tx
+    .insert(publishingPlacements)
+    .values({
+      workspaceId: context.workspaceId,
+      requestKey: input.requestKey,
+      requestDigest: hash,
+      createdBy: context.actor.userId,
+      draftPayload: {
+        protocol: "publishing.linked-generated-draft.v1",
+        caption: input.caption,
+        creativeVersionId: input.creativeVersionId,
+        mediaId: input.mediaId,
+        assetVersion: input.assetVersion,
+      } satisfies LinkedDraftPayload,
+    })
+    .returning({ id: publishingPlacements.id });
+  if (!placement) return conflict();
+  const result: DraftEditResult = {
+    id: placement.id,
+    state: "draft",
+    revision: 1,
+  };
+  await record(tx, context, input.requestKey, hash, result);
+  return result;
+}
+export async function editLinkedDraft(
+  tx: AppTx,
+  context: WorkspaceContext,
+  id: string,
+  expectedRevision: number,
+  raw: LinkedDraftInput,
+  creative: Pick<CreativePort, "loadReadyVersion">,
+): Promise<DraftEditResult> {
+  const input = normalize(raw),
+    edit = { id: id.toLowerCase(), expectedRevision },
+    hash = digest(context, "edit", input, edit);
+  const prior = await replay(tx, context, input.requestKey, hash, edit);
+  if (prior) return prior;
+  await lockUnreviewedLinkedDraft(tx, context, edit.id, expectedRevision);
+  await validateLinkedDraftSource(tx, context, input, creative);
+  const [updated] = await tx
+    .update(publishingPlacements)
+    .set({
+      draftPayload: {
+        protocol: "publishing.linked-generated-draft.v1",
+        caption: input.caption,
+        creativeVersionId: input.creativeVersionId,
+        mediaId: input.mediaId,
+        assetVersion: input.assetVersion,
+      } satisfies LinkedDraftPayload,
+      currentRevision: expectedRevision + 1,
+      updatedAt: sql`now()`,
+    })
+    .where(
+      and(
+        eq(publishingPlacements.workspaceId, context.workspaceId),
+        eq(publishingPlacements.id, edit.id),
+        eq(publishingPlacements.currentRevision, expectedRevision),
+        eq(publishingPlacements.state, "draft"),
+      ),
+    )
+    .returning({ id: publishingPlacements.id });
+  if (!updated) return conflict();
+  const result: DraftEditResult = {
+    id: edit.id,
+    state: "draft",
+    revision: expectedRevision + 1,
+  };
+  await record(tx, context, input.requestKey, hash, result);
+  return result;
+}

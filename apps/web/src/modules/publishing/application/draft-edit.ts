@@ -78,7 +78,7 @@ function isSavedOnlyPayload(value: unknown): value is {
   );
 }
 
-async function hasImmutableHistory(
+export async function hasImmutableHistory(
   tx: AppTx,
   workspaceId: string,
   draftId: string,

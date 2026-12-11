@@ -29,6 +29,8 @@ export type CreativeReadyMedia = Readonly<{
   byteLength: number;
   contentType: "video/mp4";
   sourceRevision: number;
+  /** Only supplied by the actual generated-source resolver, from the quoted immutable annotation. */
+  originalCaption?: string | null;
   mandatoryDisclosures: readonly string[];
   disclosurePolicyRevision: number;
   executionApprovalId: string;
