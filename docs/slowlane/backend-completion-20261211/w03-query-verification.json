@@ -1,7 +1,7 @@
 {
   "scope": "Approved Slice4 terminal research query cleanup24h; bounded acceptance only",
-  "base_main": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
-  "depends_on": "PR126 retry/reporting current aaaf9704; open pending exacthead CI",
+  "base_main": "a413e2cab50e16c20556f728d0daa49d9783f949",
+  "depends_on": "PR126 merged after exacta4head CI3/3 and independent review; actual squash integrated with querysource unchanged",
   "native": {
     "pass": 62,
     "skip": 0,
@@ -30,5 +30,5 @@
     "Backup TTL/restore suppression and new-sharing activation unproved",
     "Workspace-prefix fairness tested; independently busy deeper rows may leave page unproductive with honest pending/continuation"
   ],
-  "merge_gate": "Independent final review and new committed-head CI pending"
+  "merge_gate": "Final integrated committed-head attestation and CI pending"
 }

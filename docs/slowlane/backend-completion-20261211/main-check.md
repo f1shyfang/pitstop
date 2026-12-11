@@ -1,5 +1,9 @@
 # GitHub main reconciliation — 11 December 2026
 
+Latest update: PR126 is merged at `a413e2cab50e16c20556f728d0daa49d9783f949`. Its final independently reviewed head `a4c686054a98b8d759534ccbfbe0a20fe5b3cace` passed all three hosted workflows (48758383146, 48758383007, 48758383026), with zero unresolved review threads. This adds durable Planning invalidation retries, overdue reporting and truthful local redaction status. Both earlier CI failures and their independently reviewed fixture/budget repairs remain retained. See `w03-retry-merge.json`.
+
+PR127 terminal-query retention remains a separate verified local candidate awaiting final integrated-head CI. The following entries preserve earlier reconciliation checkpoints; their pending PR126 statements are superseded by this update. Whole-workflow acceptance and agreed deferrals remain unchanged.
+
 Latest fetched GitHub main: `79a4f26d711606d3faf2ac82b2c3928a4eb83454` in f1shyfang/pitstop. Completed work is distinguished from open branches and whole-workflow acceptance.
 
 - PR76 was already merged at4eb13517.
