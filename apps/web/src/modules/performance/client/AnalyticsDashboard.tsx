@@ -37,7 +37,7 @@ type Learning = {
 };
 type Decision = PerformancePlanningDestination & {
   id: string;
-  state: string;
+  state: "proposed" | "accepted" | "dismissed" | "handed_off" | "blocked";
   version: number;
   learning_id: string;
   learning_query: Learning["canonical_query"];
@@ -646,14 +646,15 @@ export function AnalyticsDashboard() {
                   {decision.denominator ?? "unknown"}
                 </p>
               </div>
-              {decision.state === "accepted" && decision.planningCampaignId && (
-                <a
-                  className="button"
-                  href={`/strategy/campaign/${encodeURIComponent(decision.planningCampaignId)}`}
-                >
-                  Open draft
-                </a>
-              )}
+              {decision.state === "handed_off" &&
+                decision.planningCampaignId && (
+                  <a
+                    className="button"
+                    href={`/strategy/campaign/${encodeURIComponent(decision.planningCampaignId)}`}
+                  >
+                    Open draft
+                  </a>
+                )}
               {decision.state === "proposed" && (
                 <span className="inline">
                   <button

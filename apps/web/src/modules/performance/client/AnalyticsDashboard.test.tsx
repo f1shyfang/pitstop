@@ -44,7 +44,8 @@ function decision(overrides: Record<string, unknown> = {}) {
     learning_status: "ready",
     numerator: "100",
     denominator: "1000",
-    planning_ack_id: null,
+    acknowledgment_id: null,
+    handoff_status: null,
     planningCampaignId: null,
     ...overrides,
   };
@@ -98,9 +99,10 @@ describe("Performance Planning draft destination", () => {
           expectedVersion: 1,
         });
         stored = decision({
-          state: "accepted",
+          state: "handed_off",
+          handoff_status: "acknowledged",
           version: 2,
-          planning_ack_id: acknowledgementId,
+          acknowledgment_id: acknowledgementId,
           planningCampaignId: campaignId,
         });
         return Promise.resolve(stored);
@@ -130,20 +132,37 @@ describe("Performance Planning draft destination", () => {
   });
   it.each([
     { state: "proposed", planningCampaignId: campaignId },
-    { state: "pending", planningCampaignId: campaignId },
+    {
+      state: "accepted",
+      planningCampaignId: campaignId,
+      handoff_status: "pending",
+    },
+    { state: "blocked", planningCampaignId: campaignId },
     { state: "dismissed", planningCampaignId: campaignId },
     {
       state: "accepted",
       planningCampaignId: null,
-      planning_ack_id: acknowledgementId,
+      acknowledgment_id: acknowledgementId,
     },
     {
       state: "accepted",
       planningCampaignId: undefined,
-      planning_ack_id: acknowledgementId,
+      acknowledgment_id: acknowledgementId,
+    },
+    {
+      state: "handed_off",
+      planningCampaignId: null,
+      handoff_status: "acknowledged",
+      acknowledgment_id: acknowledgementId,
+    },
+    {
+      state: "handed_off",
+      planningCampaignId: undefined,
+      handoff_status: "acknowledged",
+      acknowledgment_id: acknowledgementId,
     },
   ])(
-    "does not invent a destination for $state without an accepted mapped campaign",
+    "does not invent a destination for $state without a handed-off mapped campaign",
     async (overrides) => {
       fixture.request.mockImplementation(reads(() => [decision(overrides)]));
       render(<AnalyticsDashboard />);
@@ -192,8 +211,9 @@ describe("Performance Planning draft destination", () => {
         outcome === "success"
           ? mutation.resolve(
               decision({
-                state: "accepted",
-                planning_ack_id: acknowledgementId,
+                state: "handed_off",
+                handoff_status: "acknowledged",
+                acknowledgment_id: acknowledgementId,
                 planningCampaignId: campaignId,
               }),
             )
@@ -210,18 +230,19 @@ describe("Performance Planning draft destination", () => {
     },
   );
 
-  it("hides a prior workspace destination and ignores a delayed accepted-decision read", async () => {
+  it("hides a prior workspace destination and ignores a delayed handed-off decision read", async () => {
     const pending = deferred<unknown[]>();
-    const accepted = decision({
-      state: "accepted",
-      planning_ack_id: acknowledgementId,
+    const handedOff = decision({
+      state: "handed_off",
+      handoff_status: "acknowledged",
+      acknowledgment_id: acknowledgementId,
       planningCampaignId: campaignId,
     });
     let decisionReads = 0;
     fixture.request.mockImplementation((path: string, init?: RequestInit) => {
       if (path.endsWith("/decisions")) {
         decisionReads++;
-        if (decisionReads === 1) return Promise.resolve([accepted]);
+        if (decisionReads === 1) return Promise.resolve([handedOff]);
         if (decisionReads === 2) return pending.promise;
         return Promise.resolve([]);
       }
@@ -239,7 +260,7 @@ describe("Performance Planning draft destination", () => {
     view.rerender(<AnalyticsDashboard />);
     expect(screen.queryByRole("link", { name: "Open draft" })).toBeNull();
     await screen.findByText("No proposals.");
-    await act(async () => pending.resolve([accepted]));
+    await act(async () => pending.resolve([handedOff]));
     expect(screen.queryByRole("link", { name: "Open draft" })).toBeNull();
   });
 });
