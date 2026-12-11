@@ -11,7 +11,7 @@
   "apps/web/src/modules/publishing/client/calendar-client.tsx": "5aaf839c692a8b2844c7a29b9a2bcf74648c5bd9b345ff05ab4a3da5d93dd6ab",
   "apps/web/src/modules/publishing/client/calendar-model.ts": "3bda840549c73fdb402605e8db59c0aa28d1d91e26220ad421064185f68132bf",
   "apps/web/src/modules/publishing/client/calendar-review-queue.tsx": "7280c89c1a36878035023b9d06e4b881ffc9c2da244cb06929ff3f92c5ee50bf",
-  "apps/web/src/modules/publishing/composition.ts": "eff226b9ddb13033145fb04a6e462a8bb87d3f81544e7c7cf953972d2776e07b",
-  "apps/web/src/modules/publishing/contracts.ts": "62cb6742ad6a9e4dbd9f35e3bb14fa90f75d4114f08e7f84ef5048e5fda29461",
+  "apps/web/src/modules/publishing/composition.ts": "69ac5efb3405cb66462fcfe92787cc6906aac7521f20771cf5d9b53e82b70ddf",
+  "apps/web/src/modules/publishing/contracts.ts": "2f347be62e9d4d6bb9238cbbb6390ba7e1424a4533cb13ac5213d69a015d1b06",
   "apps/web/src/modules/publishing/infrastructure/calendar-read.integration.test.ts": "94d5e466f4d69521aaa358b76e846198a17680e94d4ce40ddc96180daffb81b9"
 }
