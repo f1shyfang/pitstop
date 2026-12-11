@@ -770,6 +770,7 @@ export function createIntelligenceHandlers(
                   },
                   receiptMetadata: { id: existing.id, outcome: "queued" },
                 };
+              await repo.requireContentAvailable(innerTx, ctx.workspaceId);
               const reservation = await runtime.billing?.reserve(innerTx, {
                 jobId,
                 workspaceId: ctx.workspaceId,
@@ -1464,7 +1465,12 @@ export function createIntelligenceHandlers(
               body: { evidenceId, ...body },
               digestKey: runtime.idempotencySecret,
               execute: async (innerTx) => {
-                await repo.scrubEvidence(innerTx, ctx.workspaceId, evidenceId);
+                const redacted = await repo.scrubEvidence(
+                  innerTx,
+                  ctx.workspaceId,
+                  evidenceId,
+                  body.expectedVersion,
+                );
                 await runtime.appendAudit(innerTx, {
                   workspaceId: ctx.workspaceId,
                   actorUserId: actor.userId,
@@ -1477,7 +1483,7 @@ export function createIntelligenceHandlers(
                   result: { id: evidenceId, redacted: true },
                   receiptMetadata: {
                     id: evidenceId,
-                    version: body.expectedVersion + 1,
+                    version: redacted.version,
                     outcome: "archived",
                   },
                 };

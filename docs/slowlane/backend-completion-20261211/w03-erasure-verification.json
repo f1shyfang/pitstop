@@ -1,0 +1,74 @@
+{
+  "scope": "Local versioned source erasure, associated-query scrub and known-source suppression; not fullprivacy/MVPacceptance",
+  "current_main": "a413e2cab50e16c20556f728d0daa49d9783f949",
+  "candidate_dependency": "Query127 source; actualmainintegration stillpending itsmerge",
+  "schema": {
+    "migration": "0047_intelligence_erasure_suppression.sql",
+    "sha256": "64ddf55bd91af7cebd4be20b730478ad806daafb72dbcbef755c99bd27e4e218",
+    "registered_prefixes": 34,
+    "prior_journal_entries_preserved": 33,
+    "prior_SQL_snapshots_preserved": 77,
+    "tables": 243,
+    "fresh_canonical_CLI": "PASS34pending applied",
+    "repeat_canonical_CLI": "PASS34registered0pending",
+    "current_parity": {
+      "status": "representable-catalog-parity",
+      "semantic_differences": 0,
+      "failed_statements": 0,
+      "negative_controls": [
+        {
+          "kind": "check-bound",
+          "table": "identity_workspaces",
+          "object": "identity_workspaces_version_positive",
+          "detected": true
+        },
+        {
+          "kind": "index-predicate",
+          "table": "brand_refresh_jobs",
+          "object": "brand_refresh_jobs_workspace_created_idx",
+          "detected": true
+        }
+      ]
+    },
+    "historical_prefixes": "All34 nativeparityPASS; rawreports/source/journal/snapshot hashesverified",
+    "generation_guard": "ActualrecordPASS andgenerationnoopPASS",
+    "limits": "Representablecatalogparity is not trigger/erasurebehavior proof; Cnative matrix required",
+    "independent_artifact_review": "PASS evidence/w03-erasure/independent-schema-final-review.md"
+  },
+  "production_portable": {
+    "passed": 372,
+    "explicit_skips": 3,
+    "source_files": 19,
+    "types": "PASS author and root final native-inclusive typecheck",
+    "Next_production_build": "PASS root directNext; decoderprebuild unchanged",
+    "independent_review": "evidence/w03-erasure/independent-production-review.md"
+  },
+  "native_workflow": {
+    "passed": 132,
+    "skipped": 0,
+    "files": 11,
+    "seconds": 97.54,
+    "new_erasure_cases": 16,
+    "new_native_source_files": 2,
+    "native_fixture_and_caller_files": 8,
+    "source_manifest": "evidence/w03-erasure/native-source-hashes.json",
+    "report": "evidence/w03-erasure/native-verification.md",
+    "cleanup": "Attested ownednamespace0/otherallserverclients0 and ownconnectionclosed; serverleft running for next separatelyleasedworkflow"
+  },
+  "populated_33_to_34": "PASS actual241oldtable rowdigests+33ledger identities/timestamps preserved, actual0047 adds2emptytables, nooprepeat; historicaluncoveredcontentfailsclosed; raww03-erasure-populated33to34.json.gz",
+  "limits": [
+    "Historicalpre0047fixtureport emulates absent erasure only for migrationdata setup, notprivacy/HMACproof; financial/auth ports remainactual",
+    "Actualdeployed keycustody/backupTTL/restoregate/liveintegration unavailable",
+    "Knownlegacyredacted identities cannotbe fabricated/backfilled; affectedworkspace newcontent failsclosed",
+    "FullW03/112obligationacceptance remainsopen",
+    "Fullworkspacepurge is outside retained MVP (Identityspec54 explicitly no deleteAPI/purgepromise). Existing0044 Research workspace absent guard rejects parent deletion on actualprefix33 and34; negative proof preserves source/ledger after rollback. No positivefuturecascadeclaim or older guard bypass. W08Performanceconsentpurge remains separate."
+  ],
+  "merge_gate": "Finalfrozen native/source/schema review, currentmainintegration and exactcommittedheadCI required",
+  "broader_portable": {
+    "passed": 505,
+    "explicit_gated_skips": 175,
+    "passed_files": 55,
+    "skipped_files": 17,
+    "seconds": 47.53
+  }
+}

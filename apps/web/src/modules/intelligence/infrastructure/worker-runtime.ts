@@ -1,3 +1,4 @@
+import { createIntelligenceErasurePort } from "./erasure-repository";
 import "server-only";
 import { appendAudit, registerAuditActions } from "@/lib/audit";
 import { type AppTx, getDb } from "@/lib/db";
@@ -48,7 +49,7 @@ registerAuditActions("intelligence", {
 
 const repository = new IntelligenceRepository(async () => {
   throw new Error("worker_requires_trusted_service_transaction");
-});
+}, createIntelligenceErasurePort());
 
 function getBillingPort(): IntelligenceBillingPort | null {
   return null;

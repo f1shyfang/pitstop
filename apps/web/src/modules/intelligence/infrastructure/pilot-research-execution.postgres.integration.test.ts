@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Actor } from "@/lib/auth/actor";
+import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
 import type { AppDb, AppTx } from "@/lib/db";
 import { parseResearchKeyring } from "../application/pilot-research-keyring";
+import type { AppTxExecutor } from "./drizzle-repository";
 import { admitPilotSourceResearch } from "./pilot-research-admission";
 import {
   createPilotResearchExecutionService,
@@ -364,8 +367,24 @@ native(
       expect(duplicate.counts.evidence).toBe(1);
       expect(duplicate.counts.revisions).toBe(1);
       const [evidence] =
-        await h.client`SELECT id FROM intelligence_evidence WHERE workspace_id=${owner.workspaceId}`;
-      await h.client`UPDATE intelligence_evidence SET redacted_at=now() WHERE workspace_id=${owner.workspaceId} AND id=${evidence.id}`;
+        await h.client`SELECT id,version FROM intelligence_evidence WHERE workspace_id=${owner.workspaceId}`;
+      await h.db.transaction(async (tx) => {
+        await requireWorkspaceInTransaction(
+          tx,
+          owner.actor as Actor,
+          owner.workspaceId,
+          "owner",
+        );
+        await tx.execute(
+          sql`SELECT id FROM identity_workspaces WHERE id=${owner.workspaceId}::uuid FOR UPDATE`,
+        );
+        await h.repo.scrubEvidence(
+          tx as unknown as AppTxExecutor,
+          owner.workspaceId,
+          String(evidence.id),
+          Number(evidence.version),
+        );
+      });
       const before =
         await h.client`SELECT to_jsonb(e) AS value FROM intelligence_evidence e WHERE workspace_id=${owner.workspaceId}`;
       const beforeRevisions =

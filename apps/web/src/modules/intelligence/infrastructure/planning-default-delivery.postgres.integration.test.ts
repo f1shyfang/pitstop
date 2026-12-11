@@ -247,7 +247,7 @@ native("default persisted Planning invalidation delivery", () => {
     );
     await link(h, f, randomUUID(), detached.campaignVersion);
     await authorized(h, f.owner, (tx) =>
-      h.repo.scrubEvidence(executor(tx), f.workspaceId, f.evidence),
+      h.repo.scrubEvidence(executor(tx), f.workspaceId, f.evidence, 1),
     );
     const successor = await h.ownerFixture();
     await h.client.begin(async (tx) => {

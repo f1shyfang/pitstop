@@ -579,7 +579,7 @@ native("manual research to actual Planning and Publishing adapters", () => {
     );
     await link(h, f, randomUUID(), detached.campaignVersion);
     await authorized(h, f.owner, (tx) =>
-      h.repo.scrubEvidence(executor(tx), f.workspaceId, f.evidence),
+      h.repo.scrubEvidence(executor(tx), f.workspaceId, f.evidence, 1),
     );
     const successor = await h.ownerFixture();
     await h.client.begin(async (tx) => {
@@ -798,7 +798,12 @@ native("manual research to actual Planning and Publishing adapters", () => {
             f.workspaceId,
             "owner",
           );
-          await h.repo.scrubEvidence(executor(tx), f.workspaceId, f.evidence);
+          await h.repo.scrubEvidence(
+            executor(tx),
+            f.workspaceId,
+            f.evidence,
+            1,
+          );
         };
         const run = (kind: "reader" | "redaction", held: boolean) =>
           h.db.transaction(async (tx) => {
