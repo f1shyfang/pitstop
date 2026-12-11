@@ -22,5 +22,13 @@
   "w06-calendar-production-build-rerun.log": {
     "raw": "752fa128214a5d218ee90612d8fafbaa8c0d22658aab96d7823513afb0d8ce72",
     "gzip": "98364e8deb0f33f3c73ce81fc754abf8390fd11916e714a06b62d2d80ff6545c"
+  },
+  "w06-calendar-main133-portable.log": {
+    "raw": "1b91227c525bc5b1f39a1c3c8573402f41dab8f866dc306de5794a540487dbd4",
+    "gzip": "b4972929f512d42476d12f36522c03244501b6bb308edf5ce5451b6ac5b27162"
+  },
+  "w06-calendar-main133-typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
   }
 }

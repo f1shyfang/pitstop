@@ -28,21 +28,6 @@ export async function getWorkspacePreferences(
   };
 }
 
-export async function readActorTimeZonePreference(
-  tx: AppTx,
-  userId: Actor["userId"],
-): Promise<{ timezone: string; preferenceVersion: number }> {
-  const [row] = await tx
-    .select({
-      timezone: identityPreferences.timezone,
-      preferenceVersion: identityPreferences.version,
-    })
-    .from(identityPreferences)
-    .where(eq(identityPreferences.userId, userId))
-    .limit(1);
-  return row ?? { timezone: "UTC", preferenceVersion: 1 };
-}
-
 export type ActorPreferenceInput = {
   version: number;
   selectedWorkspaceId?: string | null;
