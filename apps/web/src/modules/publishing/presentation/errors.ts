@@ -1,6 +1,7 @@
 import "server-only";
 import { IdentityError } from "@/lib/api/errors";
 import { PilotPersistenceError } from "@/modules/billing/infrastructure/pilot-repository";
+import { CreativeAssetUnavailableError } from "@/modules/creative/infrastructure/creative-asset";
 import { DistributionMediaUnavailableError } from "@/modules/creative/infrastructure/distribution-media";
 import { PlanningError } from "@/modules/planning/domain/contracts";
 import { PublishingError } from "../domain/errors";
@@ -40,7 +41,10 @@ export function withPublishingErrors<T>(
               : "The provider outcome is uncertain. This authorization will not be retried automatically.",
           503,
         );
-      if (error instanceof DistributionMediaUnavailableError)
+      if (
+        error instanceof DistributionMediaUnavailableError ||
+        error instanceof CreativeAssetUnavailableError
+      )
         throw new IdentityError("CONFLICT", error.message, 409);
       if (error instanceof PlanningError)
         throw new IdentityError(

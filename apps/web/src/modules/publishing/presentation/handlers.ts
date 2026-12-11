@@ -183,6 +183,10 @@ export async function draftsHandler(request: Request) {
         caption: z.string().max(5000).default(""),
         creativeVersionId: z.string().uuid().nullable().default(null),
         mediaId: z.string().uuid().nullable().default(null),
+        assetVersion: z
+          .string()
+          .regex(/^[1-9][0-9]{0,9}$/)
+          .optional(),
       })
       .strict(),
   );
@@ -215,16 +219,21 @@ export async function draftEditHandler(request: Request) {
           .transform((value) => value.toLowerCase()),
         expectedRevision: z.number().int().min(1).max(2_147_483_646),
         caption: z.string().max(5000),
-        creativeVersionId: z.null().optional().default(null),
-        mediaId: z.null().optional().default(null),
+        creativeVersionId: z
+          .string()
+          .uuid()
+          .nullable()
+          .optional()
+          .default(null),
+        mediaId: z.string().uuid().nullable().optional().default(null),
+        assetVersion: z
+          .string()
+          .regex(/^[1-9][0-9]{0,9}$/)
+          .optional(),
       })
       .strict(),
   );
-  return editDraft(workspaceId.data, draftId.data, {
-    ...input,
-    creativeVersionId: null,
-    mediaId: null,
-  });
+  return editDraft(workspaceId.data, draftId.data, input);
 }
 
 export async function draftDetailHandler(request: Request) {

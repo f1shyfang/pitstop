@@ -1,3 +1,4 @@
+import { isLinkedDraftPayload } from "../application/linked-drafts";
 import "server-only";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { AppTx } from "@/lib/db";
@@ -243,8 +244,15 @@ export class PublishingRepository {
       throw new PublishingError("CONFLICT", "Draft detail is unavailable.");
 
     let caption: unknown;
+    let source: import("../contracts").DraftSource | undefined;
     if (row.snapshotRevision !== null) {
       caption = row.snapshotCaption;
+      if (isLinkedDraftPayload(row.draftPayload))
+        source = {
+          creativeVersionId: row.draftPayload.creativeVersionId,
+          mediaId: row.draftPayload.mediaId,
+          assetVersion: row.draftPayload.assetVersion,
+        };
     } else {
       if (row.hasSnapshotHistory)
         throw new PublishingError("CONFLICT", "Draft detail is unavailable.");
@@ -257,13 +265,20 @@ export class PublishingRepository {
         !payload ||
         typeof payload !== "object" ||
         Array.isArray(payload) ||
-        Object.keys(payload).sort().join(",") !==
-          "caption,creativeVersionId,mediaId" ||
-        (payload as Record<string, unknown>).creativeVersionId !== null ||
-        (payload as Record<string, unknown>).mediaId !== null
+        (!isLinkedDraftPayload(payload) &&
+          (Object.keys(payload).sort().join(",") !==
+            "caption,creativeVersionId,mediaId" ||
+            (payload as Record<string, unknown>).creativeVersionId !== null ||
+            (payload as Record<string, unknown>).mediaId !== null))
       )
         throw new PublishingError("CONFLICT", "Draft detail is unavailable.");
       caption = (payload as Record<string, unknown>).caption;
+      if (isLinkedDraftPayload(payload))
+        source = {
+          creativeVersionId: payload.creativeVersionId,
+          mediaId: payload.mediaId,
+          assetVersion: payload.assetVersion,
+        };
     }
 
     if (typeof caption !== "string" || caption.length > 5000)
@@ -275,6 +290,7 @@ export class PublishingRepository {
       revision: row.revision,
       caption,
       updatedAt: timestamp.toISOString(),
+      ...(source ? { source } : {}),
     };
   }
 
