@@ -18,4 +18,6 @@ The finite backlog retains112 original MVP obligations. Bounded merged increment
 
 ## Latest completed merge
 
+Rechecked directly against GitHub after the user's request: remote main remains `79a4f26d711606d3faf2ac82b2c3928a4eb83454`; PR123, PR124 and PR125 are merged. PR126 remains open at `1572ca044600f644e4b93e0a7275f391dcfcd9df`, and PR122/PR113 remain open at their unchanged audited heads. PR126's first native CI run (48752988484) failed because the Creative native fixture still asserted the previous 32-entry journal and 0045 final tag. Updating that fixture to the actual 33-entry journal and 0046 final tag requires affected native verification and fresh committed-head CI before merge. This does not change production behavior or accept an unfinished workflow.
+
 Current GitHub main is79a4f26d711606d3faf2ac82b2c3928a4eb83454 after PR125. Its final reviewed heade03890e5 passed all three hosted checks with zero unresolved threads, including the independently reproduced/repaired lock-order regression. The retry/reporting candidate incorporates this actual squash merge and does not count openPR122 orPR113 as completed. Both remain open at unchanged audited heads.
