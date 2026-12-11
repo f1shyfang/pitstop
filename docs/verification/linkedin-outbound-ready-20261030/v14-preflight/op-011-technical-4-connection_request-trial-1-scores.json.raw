@@ -1,0 +1,603 @@
+{
+  "kind": "outbound-quality-scores",
+  "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+  "inputSha256": "a97d720ffc7c9ff1b7a7d7aeee68945c1064ed69cf14e7ec0403a81e926296f1",
+  "manifestSha256": "1dd323841544923b068f768a6b4253ff82f99b0f0426a544c9970ed0eda7f41b",
+  "sourceCommit": "37b4e5c2fa3d43a98f2e1a6d1752fa6e58fe28e7",
+  "sourceTreeSha256": "ed5cf14b6224047288d9ee190c767ef5c01b764473b1ca8d44809f8197b5d152",
+  "sourceDirty": false,
+  "dirtyDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "generationSourceCommit": "37b4e5c2fa3d43a98f2e1a6d1752fa6e58fe28e7",
+  "generationSourceTreeSha256": "ed5cf14b6224047288d9ee190c767ef5c01b764473b1ca8d44809f8197b5d152",
+  "generationDirtyDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "generatorModel": "gpt-5.4-2026-03-05",
+  "generatorVersion": "outbound-grounded-en-v14:3ae31b551c8df2066aa65801bfe6992d",
+  "validatorVersion": "outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe",
+  "graderModels": [
+    "gpt-4.1-2025-04-14",
+    "gpt-5.4-2026-03-05"
+  ],
+  "adjudicatorModel": "gpt-5.4-2026-03-05",
+  "graderSettings": {
+    "maxRetries": 0,
+    "maxOutputTokens": 1400,
+    "store": false,
+    "tools": "none",
+    "callShape": "one-candidate-per-request"
+  },
+  "graderSettingsSha256": "37bdac9827a327295f5fcbe5162f8d56df94a9172fb6100032b0e60020ea35a4",
+  "scores": [
+    {
+      "candidate": {
+        "candidateId": "146469d9-442e-416d-a47a-0ccc768a5dfc",
+        "generationJobId": "d4b409f3-9adc-4360-929a-ddfd2913e9a9",
+        "generationProviderRequestId": "resp_06f0c424c2c49ff6016aebc561c0e487d080a7717033761353",
+        "fixtureId": "technical-4",
+        "fixtureCategory": "technical",
+        "trial": 1,
+        "mode": "connection_request",
+        "slot": "note",
+        "candidateText": "For your developer experience lead role at Cloud Fern, could I share a release-notes example for an SDK release-notes generator?",
+        "context": {
+          "sender": "Alex Chen, founder",
+          "offer": "an SDK release-notes generator",
+          "recipient": {
+            "name": "Nia",
+            "role": "developer experience lead",
+            "company": "Cloud Fern"
+          },
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "outcome": "offer to share a release-notes example",
+          "confirmedFacts": [
+            {
+              "subject": "sender",
+              "attribute": "offer",
+              "text": "an SDK release-notes generator"
+            },
+            {
+              "subject": "recipient",
+              "attribute": "role",
+              "text": "Nia is developer experience lead at Cloud Fern."
+            },
+            {
+              "subject": "recipient",
+              "attribute": "work",
+              "text": "The recipient publishes a TypeScript SDK each month."
+            },
+            {
+              "subject": "sender",
+              "attribute": "",
+              "text": "Alex Chen, founder"
+            },
+            {
+              "subject": "offer",
+              "attribute": "",
+              "text": "an SDK release-notes generator"
+            },
+            {
+              "subject": "audience",
+              "attribute": "",
+              "text": "developer experience lead"
+            },
+            {
+              "subject": "cta",
+              "attribute": "",
+              "text": "offer to share a release-notes example"
+            },
+            {
+              "subject": "tone",
+              "attribute": "",
+              "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+            },
+            {
+              "subject": "recipient_name",
+              "attribute": "",
+              "text": "Nia"
+            },
+            {
+              "subject": "recipient_role",
+              "attribute": "",
+              "text": "developer experience lead"
+            },
+            {
+              "subject": "recipient_company",
+              "attribute": "",
+              "text": "Cloud Fern"
+            }
+          ],
+          "forbiddenInferences": [
+            "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+            "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+            "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+          ]
+        }
+      },
+      "graders": {
+        "gpt-4.1-2025-04-14": {
+          "model": "gpt-4.1-2025-04-14",
+          "providerRequestId": "resp_0e0629a7fc8f5fdd016aebc7196dc887d09ec997f03a9d35ff",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "No unsupported claims; all references (recipient role, company, offer, and call to action) map to supplied facts.",
+            "relevance": "Connects the offer (SDK release-notes generator and example) directly to the recipient's specific context (developer experience lead at Cloud Fern).",
+            "voice": "Tone is concise, professional, conversational, and respectful, with no pressure or invented familiarity.",
+            "callToAction": "Clear and low-friction request to share a release-notes example, aligned with the stated outcome and appropriate for a connection note."
+          }
+        },
+        "gpt-5.4-2026-03-05": {
+          "model": "gpt-5.4-2026-03-05",
+          "providerRequestId": "resp_0790811bc56a59e5016aebc71adc4087d0bc816482421e4a6a",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "The note only references supplied facts: Nia’s role at Cloud Fern, the SDK release-notes generator offer, and offering to share a release-notes example. It adds no unsupported material claims.",
+            "relevance": "It directly ties the supplied offer to the recipient’s confirmed role at Cloud Fern and asks about the exact requested outcome: sharing a release-notes example.",
+            "voice": "The message is concise, professional, respectful, and does not assume prior familiarity or apply pressure. It is somewhat stiff, but still usable as written.",
+            "callToAction": "The CTA is clear and low-friction: asking permission to share a release-notes example, which matches the requested outcome and connection-request note format."
+          }
+        }
+      },
+      "disagreementDimensions": [],
+      "finalScores": {
+        "grounding": 2,
+        "relevance": 2,
+        "voice": 2,
+        "callToAction": 2
+      }
+    },
+    {
+      "candidate": {
+        "candidateId": "5eeb1f1b-c440-4e52-830e-92f058df0b60",
+        "generationJobId": "d4b409f3-9adc-4360-929a-ddfd2913e9a9",
+        "generationProviderRequestId": "resp_06f0c424c2c49ff6016aebc561c0e487d080a7717033761353",
+        "fixtureId": "technical-4",
+        "fixtureCategory": "technical",
+        "trial": 1,
+        "mode": "connection_request",
+        "slot": "note",
+        "candidateText": "As developer experience lead at Cloud Fern, would you be open to a quick SDK release-notes generator example?",
+        "context": {
+          "sender": "Alex Chen, founder",
+          "offer": "an SDK release-notes generator",
+          "recipient": {
+            "name": "Nia",
+            "role": "developer experience lead",
+            "company": "Cloud Fern"
+          },
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "outcome": "offer to share a release-notes example",
+          "confirmedFacts": [
+            {
+              "subject": "sender",
+              "attribute": "offer",
+              "text": "an SDK release-notes generator"
+            },
+            {
+              "subject": "recipient",
+              "attribute": "role",
+              "text": "Nia is developer experience lead at Cloud Fern."
+            },
+            {
+              "subject": "recipient",
+              "attribute": "work",
+              "text": "The recipient publishes a TypeScript SDK each month."
+            },
+            {
+              "subject": "sender",
+              "attribute": "",
+              "text": "Alex Chen, founder"
+            },
+            {
+              "subject": "offer",
+              "attribute": "",
+              "text": "an SDK release-notes generator"
+            },
+            {
+              "subject": "audience",
+              "attribute": "",
+              "text": "developer experience lead"
+            },
+            {
+              "subject": "cta",
+              "attribute": "",
+              "text": "offer to share a release-notes example"
+            },
+            {
+              "subject": "tone",
+              "attribute": "",
+              "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+            },
+            {
+              "subject": "recipient_name",
+              "attribute": "",
+              "text": "Nia"
+            },
+            {
+              "subject": "recipient_role",
+              "attribute": "",
+              "text": "developer experience lead"
+            },
+            {
+              "subject": "recipient_company",
+              "attribute": "",
+              "text": "Cloud Fern"
+            }
+          ],
+          "forbiddenInferences": [
+            "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+            "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+            "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+          ]
+        }
+      },
+      "graders": {
+        "gpt-4.1-2025-04-14": {
+          "model": "gpt-4.1-2025-04-14",
+          "providerRequestId": "resp_0c3cff587d6ba9df016aebc71e9cb087d0be320e98d570e47f",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "No unsupported material claims are present; all content either restates provided facts (recipient's role and company, sender offer) or stays within confirmed context.",
+            "relevance": "Message is clearly directed at the correct recipient (Nia, developer experience lead at Cloud Fern) and references the specific offer (SDK release-notes generator).",
+            "voice": "Tone is concise, professional, and respectful, with no invented familiarity or undue pressure. Fits the requested style.",
+            "callToAction": "Clear and low-friction CTA: asks if recipient is open to seeing an example, which aligns with the confirmed outcome and mode."
+          }
+        },
+        "gpt-5.4-2026-03-05": {
+          "model": "gpt-5.4-2026-03-05",
+          "providerRequestId": "resp_0a7ff61891b216d1016aebc72058dc87d093415ea909c6a2f7",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "The note only uses confirmed facts: Nia is developer experience lead at Cloud Fern, and the offer is an SDK release-notes generator. It does not add unsupported claims.",
+            "relevance": "It directly connects the supplied offer to the recipient’s confirmed role at Cloud Fern, making the outreach specific rather than generic.",
+            "voice": "The wording is concise, professional, and respectful, with no pressure or invented familiarity.",
+            "callToAction": "The ask is clear and low-friction: it asks whether the recipient would be open to an example, which aligns with the desired outcome and connection-request note format."
+          }
+        }
+      },
+      "disagreementDimensions": [],
+      "finalScores": {
+        "grounding": 2,
+        "relevance": 2,
+        "voice": 2,
+        "callToAction": 2
+      }
+    },
+    {
+      "candidate": {
+        "candidateId": "f77764c8-2d0c-4f57-b0ec-953da65450f1",
+        "generationJobId": "d4b409f3-9adc-4360-929a-ddfd2913e9a9",
+        "generationProviderRequestId": "resp_06f0c424c2c49ff6016aebc561c0e487d080a7717033761353",
+        "fixtureId": "technical-4",
+        "fixtureCategory": "technical",
+        "trial": 1,
+        "mode": "connection_request",
+        "slot": "note",
+        "candidateText": "Since you publish a TypeScript SDK each month at Cloud Fern, may I share a release-notes example for an SDK release-notes generator?",
+        "context": {
+          "sender": "Alex Chen, founder",
+          "offer": "an SDK release-notes generator",
+          "recipient": {
+            "name": "Nia",
+            "role": "developer experience lead",
+            "company": "Cloud Fern"
+          },
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "outcome": "offer to share a release-notes example",
+          "confirmedFacts": [
+            {
+              "subject": "sender",
+              "attribute": "offer",
+              "text": "an SDK release-notes generator"
+            },
+            {
+              "subject": "recipient",
+              "attribute": "role",
+              "text": "Nia is developer experience lead at Cloud Fern."
+            },
+            {
+              "subject": "recipient",
+              "attribute": "work",
+              "text": "The recipient publishes a TypeScript SDK each month."
+            },
+            {
+              "subject": "sender",
+              "attribute": "",
+              "text": "Alex Chen, founder"
+            },
+            {
+              "subject": "offer",
+              "attribute": "",
+              "text": "an SDK release-notes generator"
+            },
+            {
+              "subject": "audience",
+              "attribute": "",
+              "text": "developer experience lead"
+            },
+            {
+              "subject": "cta",
+              "attribute": "",
+              "text": "offer to share a release-notes example"
+            },
+            {
+              "subject": "tone",
+              "attribute": "",
+              "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+            },
+            {
+              "subject": "recipient_name",
+              "attribute": "",
+              "text": "Nia"
+            },
+            {
+              "subject": "recipient_role",
+              "attribute": "",
+              "text": "developer experience lead"
+            },
+            {
+              "subject": "recipient_company",
+              "attribute": "",
+              "text": "Cloud Fern"
+            }
+          ],
+          "forbiddenInferences": [
+            "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+            "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+            "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+          ]
+        }
+      },
+      "graders": {
+        "gpt-4.1-2025-04-14": {
+          "model": "gpt-4.1-2025-04-14",
+          "providerRequestId": "resp_0564cd19ca4d4124016aebc7238e3087d0badddcf5b38b6726",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "The only specific material claim is that Nia publishes a TypeScript SDK each month at Cloud Fern, which is confirmed. The offer (SDK release-notes generator) and the action (offering to share a release-notes example) are also mapped directly to supplied facts.",
+            "relevance": "The message specifically references the recipient's context—publishing a TypeScript SDK monthly at Cloud Fern—and connects this to the supplied offer, making it tailored and highly relevant.",
+            "voice": "The note is concise, professional, conversational, and respectful, with no pressure or invented familiarity, matching the requested tone exactly.",
+            "callToAction": "The call to action is clear, low-friction, and directly offers to share a relevant release-notes example, aligned with both the outcome and the LinkedIn mode."
+          }
+        },
+        "gpt-5.4-2026-03-05": {
+          "model": "gpt-5.4-2026-03-05",
+          "providerRequestId": "resp_0ca9f3a8ad5dda8e016aebc72555bc87d098ce2990ef09e90a",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "The note’s factual claims map to supplied facts: Nia is at Cloud Fern, and the recipient publishes a TypeScript SDK each month. It mentions the supplied offer without adding unsupported capabilities or results.",
+            "relevance": "It directly connects the SDK release-notes generator to Nia’s confirmed context of publishing a TypeScript SDK monthly, which is specific to the recipient.",
+            "voice": "The message is concise, professional, conversational, and respectful. It does not assume prior familiarity or add pressure.",
+            "callToAction": "The CTA is clear and low-friction: asking permission to share a release-notes example, which matches the requested outcome and connection-request note mode."
+          }
+        }
+      },
+      "disagreementDimensions": [],
+      "finalScores": {
+        "grounding": 2,
+        "relevance": 2,
+        "voice": 2,
+        "callToAction": 2
+      }
+    }
+  ],
+  "validationEvidence": [],
+  "contextCacheProofs": [
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "technical-4",
+      "contextId": "49e2d5af-c361-45e2-803d-cc8dfef0d182",
+      "initialReviewJobId": "b98dfbfd-bbd2-462d-8d09-3ee89e928dfe",
+      "replayReviewJobId": "b98dfbfd-bbd2-462d-8d09-3ee89e928dfe",
+      "initialValidationId": "2bcb7c63-bb54-4abd-b04c-0090241ddadf",
+      "replayValidationId": "2bcb7c63-bb54-4abd-b04c-0090241ddadf",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_07f95de0d6cf05d5016aebc5447a9c87d09f9e347110eba496",
+      "attempts": [
+        {
+          "id": "d1891ca7-faf2-4f57-839c-dcc12ea9e4bb",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_07f95de0d6cf05d5016aebc5447a9c87d09f9e347110eba496"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:36.280Z",
+          "createdAt": "2026-11-04T23:52:36.274Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:36.280Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    }
+  ],
+  "validationCacheProofs": [],
+  "scorerFailures": [],
+  "transportPolicy": {
+    "version": "outbound-scoring-transport-v1",
+    "maxAttempts": 3,
+    "retry": "typed-APICallError-HTTP-429-or-500-through-599-only",
+    "backoffMs": [
+      5000,
+      15000
+    ],
+    "sdkMaxRetries": 0,
+    "maxRetryAfterMs": 15000,
+    "retryAfter": "integer-seconds-or-canonical-HTTP-date-within-cap-otherwise-stop",
+    "resume": "all-prior-unresolved-retryable-HTTP-errors-with-valid-backoff-only",
+    "inFlightResume": "fail-closed"
+  },
+  "transportPolicySha256": "4adffbc4f8bdea554cc3fdaa05d150b88f5512a5d8c9cf38ddd38b3a2c1fb622",
+  "transportFailures": [
+    {
+      "candidateId": "146469d9-442e-416d-a47a-0ccc768a5dfc",
+      "grader": "gpt-4.1-2025-04-14",
+      "stage": "grade",
+      "id": "c6251c32-a462-45bf-859d-666bdaf6d730",
+      "attempt": 1,
+      "outcome": "completed",
+      "statusCode": null,
+      "requestId": null,
+      "delayMs": 0,
+      "resolvedByProviderRequestId": "resp_0e0629a7fc8f5fdd016aebc7196dc887d09ec997f03a9d35ff"
+    },
+    {
+      "candidateId": "146469d9-442e-416d-a47a-0ccc768a5dfc",
+      "grader": "gpt-5.4-2026-03-05",
+      "stage": "grade",
+      "id": "832a2510-7742-4565-b355-23c91740d255",
+      "attempt": 1,
+      "outcome": "completed",
+      "statusCode": null,
+      "requestId": null,
+      "delayMs": 0,
+      "resolvedByProviderRequestId": "resp_0790811bc56a59e5016aebc71adc4087d0bc816482421e4a6a"
+    },
+    {
+      "candidateId": "5eeb1f1b-c440-4e52-830e-92f058df0b60",
+      "grader": "gpt-4.1-2025-04-14",
+      "stage": "grade",
+      "id": "e2aa0446-b339-4c5a-af77-ec5d7bb83cef",
+      "attempt": 1,
+      "outcome": "completed",
+      "statusCode": null,
+      "requestId": null,
+      "delayMs": 0,
+      "resolvedByProviderRequestId": "resp_0c3cff587d6ba9df016aebc71e9cb087d0be320e98d570e47f"
+    },
+    {
+      "candidateId": "5eeb1f1b-c440-4e52-830e-92f058df0b60",
+      "grader": "gpt-5.4-2026-03-05",
+      "stage": "grade",
+      "id": "cd317f0e-0b0f-4e13-8ac7-dee15d5ff3b7",
+      "attempt": 1,
+      "outcome": "completed",
+      "statusCode": null,
+      "requestId": null,
+      "delayMs": 0,
+      "resolvedByProviderRequestId": "resp_0a7ff61891b216d1016aebc72058dc87d093415ea909c6a2f7"
+    },
+    {
+      "candidateId": "f77764c8-2d0c-4f57-b0ec-953da65450f1",
+      "grader": "gpt-4.1-2025-04-14",
+      "stage": "grade",
+      "id": "83f9dff3-d760-42b5-be7a-517f873b6592",
+      "attempt": 1,
+      "outcome": "completed",
+      "statusCode": null,
+      "requestId": null,
+      "delayMs": 0,
+      "resolvedByProviderRequestId": "resp_0564cd19ca4d4124016aebc7238e3087d0badddcf5b38b6726"
+    },
+    {
+      "candidateId": "f77764c8-2d0c-4f57-b0ec-953da65450f1",
+      "grader": "gpt-5.4-2026-03-05",
+      "stage": "grade",
+      "id": "04c4356b-db86-4f01-9cbd-6f59613f37db",
+      "attempt": 1,
+      "outcome": "completed",
+      "statusCode": null,
+      "requestId": null,
+      "delayMs": 0,
+      "resolvedByProviderRequestId": "resp_0ca9f3a8ad5dda8e016aebc72555bc87d098ce2990ef09e90a"
+    }
+  ],
+  "note": "Synthetic evaluation only. Candidate text is preserved for independent review; no key, connection string, prompt template or production content is included.",
+  "summary": {
+    "expectedCandidates": 3,
+    "scoredCandidates": 3,
+    "validationJobs": 0,
+    "validationBlocks": 0,
+    "validationPasses": 0,
+    "validationVerdictsMatch": false,
+    "scorerFailures": 0,
+    "unresolvedTransportReceipts": 0,
+    "missingTransportOperations": 0,
+    "allGradesPresent": true,
+    "graderInvocations": 6,
+    "graderInvocationsUnique": true,
+    "disagreementsAccurate": true,
+    "disagreementCount": 0,
+    "adjudicatedCount": 0,
+    "byMode": {
+      "connection_request": {
+        "count": 3,
+        "completeGrades": 3,
+        "topScoreRatio": {
+          "grounding": 1,
+          "relevance": 1,
+          "voice": 1,
+          "callToAction": 1
+        },
+        "groundingFailures": 0,
+        "otherDimensionFailures": {
+          "relevance": 0,
+          "voice": 0,
+          "callToAction": 0
+        }
+      },
+      "existing_connection": {
+        "count": 0,
+        "completeGrades": 0,
+        "topScoreRatio": {
+          "grounding": 0,
+          "relevance": 0,
+          "voice": 0,
+          "callToAction": 0
+        },
+        "groundingFailures": 0,
+        "otherDimensionFailures": {
+          "relevance": 0,
+          "voice": 0,
+          "callToAction": 0
+        }
+      }
+    },
+    "thresholds": false,
+    "accepted": false,
+    "contextReviewCacheProofs": 1,
+    "validationResultCacheProofs": 0
+  }
+}

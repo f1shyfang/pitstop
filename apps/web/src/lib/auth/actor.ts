@@ -1,5 +1,4 @@
 import "server-only";
-import { auth, currentUser } from "@clerk/nextjs/server";
 import { eq } from "drizzle-orm";
 import { IdentityError } from "@/lib/api/errors";
 import { type AppTx, getDb } from "@/lib/db";
@@ -11,9 +10,18 @@ export type Actor = Readonly<{
   sessionId: string;
   readonly __actor: unique symbol;
 }>;
+let clerkServerModule:
+  | Promise<typeof import("@clerk/nextjs/server")>
+  | undefined;
+function loadClerkServer() {
+  // Share module loading only; auth() still resolves each request's session.
+  if (!clerkServerModule) clerkServerModule = import("@clerk/nextjs/server");
+  return clerkServerModule;
+}
 export async function requireActor(
   options: { tx?: AppTx } = {},
 ): Promise<Actor> {
+  const { auth } = await loadClerkServer();
   const session = await auth();
   if (!session.userId || !session.sessionId)
     throw new IdentityError("UNAUTHENTICATED", "Sign in to continue.");
@@ -30,6 +38,7 @@ export async function requireActor(
   } as Actor;
 }
 export async function provisionActor(): Promise<Actor> {
+  const { auth, currentUser } = await loadClerkServer();
   const session = await auth();
   if (!session.userId || !session.sessionId)
     throw new IdentityError("UNAUTHENTICATED", "Sign in to continue.");

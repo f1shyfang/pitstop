@@ -1,0 +1,32 @@
+[
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/quality-full-bd1f58eb-nov5-stopped.json",
+    "archive": "quality-full-bd1f58eb-nov5-stopped.json.gz",
+    "rawSha256": "e15642407f24bccca7e112e2ca97f4fdc7f53b6980128cdaef8c12ea35b485af",
+    "archiveSha256": "c68eaa77335d69022962e0395dc4e8353bac1bc11cb5edd6f4d01e7324ffaf0d"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/quality-full-bd1f58eb-reviewer-rejection.json",
+    "archive": "quality-full-bd1f58eb-reviewer-rejection.json.gz",
+    "rawSha256": "ea9b8f30f09ccc630dde8293e65c7b3f3ebe6e4a1b040742a931810eb905b40a",
+    "archiveSha256": "83035e71172c2c7b962e21f527afee2c3a36d840e4bb6fe18feb458bf98727ef"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/factual-review-bd1f58eb-A.json",
+    "archive": "factual-review-bd1f58eb-A.json.gz",
+    "rawSha256": "fcaa3d5437096a724bb5de323610e0b4551b6ff883fd28d87a2ee3c022c6d235",
+    "archiveSha256": "be2e8450027bb74a56fa87c2e72e8e45dc377d67b40cdc54e0746ed1d5270931"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/factual-review-bd1f58eb-B.json",
+    "archive": "factual-review-bd1f58eb-B.json.gz",
+    "rawSha256": "59bfd9dd623a5750b4183a4aac67f3c9f8f72ea603ca62de1e68d79015e99918",
+    "archiveSha256": "cec3fc92299cee30f8acf0367ebdda3be7389d555d8a51769ae6324a6ddfdb2f"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/logs/quality-full-bd1f58eb-nov5.log",
+    "archive": "quality-full-bd1f58eb-nov5.log.gz",
+    "rawSha256": "9a9b15ab2a158278e2e399f8b477368f37af5ce7826e38562481f68ed21184ea",
+    "archiveSha256": "fb5c4f4e74e874afab52b285057391cddeb4f2f543608e1fa9634be241e14adc"
+  }
+]

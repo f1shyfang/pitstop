@@ -38,11 +38,11 @@ native("canonical research protocol with actual registered verifier", () => {
   afterAll(async () => {
     if (h) await h.close();
   });
-  it("installs 32 migrations, reruns unchanged and models required deferred relationships", async () => {
+  it("installs the complete canonical history, reruns unchanged and models required deferred relationships", async () => {
     const before = await h.client.unsafe(
       `SELECT * FROM "${h.namespace}".__drizzle_migrations ORDER BY id`,
     );
-    expect(before).toHaveLength(32);
+    expect(before).toHaveLength(h.migrationEntryCount);
     const catalog = async () => ({
       relations:
         await h.client`SELECT relname,relkind FROM pg_class WHERE relnamespace=${h.namespace}::regnamespace ORDER BY relname`,
@@ -527,8 +527,12 @@ native("populated canonical 17 to 18 research foundation upgrade", () => {
       async function snapshot() {
         const result: Record<string, unknown> = {};
         for (const table of tables) {
+          const appendedOutboxFields =
+            table === "intelligence_invalidation_outbox"
+              ? "-ARRAY['event_protocol','audience_id','opportunity_id']"
+              : "";
           result[table] = await h.client.unsafe(
-            `SELECT to_jsonb(t)-'source_class'-'accounting_protocol' AS row FROM "${table}" t ORDER BY (to_jsonb(t)-'source_class'-'accounting_protocol')::text`,
+            `SELECT to_jsonb(t)-'source_class'-'accounting_protocol'${appendedOutboxFields} AS row FROM "${table}" t ORDER BY (to_jsonb(t)-'source_class'-'accounting_protocol'${appendedOutboxFields})::text`,
           );
         }
         return result;
@@ -536,6 +540,14 @@ native("populated canonical 17 to 18 research foundation upgrade", () => {
       const before = await snapshot();
       await h.upgrade(18);
       expect(await snapshot()).toEqual(before);
+      const afterResearchUpgrade = await snapshot();
+      await h.upgrade();
+      expect(await snapshot()).toEqual(afterResearchUpgrade);
+      expect(
+        await h.client`SELECT event_protocol,audience_id,opportunity_id FROM intelligence_invalidation_outbox WHERE workspace_id=${workspaceId}`,
+      ).toEqual([
+        { event_protocol: "legacy", audience_id: null, opportunity_id: null },
+      ]);
       for (let i = 0; i < evidenceIds.length; i++) {
         const [row] =
           await h.client`SELECT source_class FROM intelligence_evidence_revisions WHERE evidence_id=${evidenceIds[i]}`;

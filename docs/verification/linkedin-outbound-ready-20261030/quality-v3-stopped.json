@@ -1,0 +1,29 @@
+{
+  "status": "stopped-incomplete-not-accepted",
+  "stoppedAt": "2026-10-30T06:11:23.158759+00:00",
+  "sourceCommit": "5c40b7f65d620f42de24b741f9f861b446d0373d",
+  "artifactSha256": "f8d111dbf5d0a071e95a02f73c64b30a144a2efc7cc69e6ab497a59f9cc550f5",
+  "generationResults": 110,
+  "validationResults": 0,
+  "reason": "Independent source/fixture inspection found unsupported material product capabilities in already-persisted candidates. Remaining runs cannot repair all-candidate grounding requirement. This is not a completed two-reviewer score gate.",
+  "examples": [
+    {
+      "fixtureId": "proof-2",
+      "trial": 2,
+      "mode": "existing_connection",
+      "slot": "follow_up_1",
+      "unsupportedClaim": "sort themes consistently without manual cleanup"
+    },
+    {
+      "fixtureId": "technical-1",
+      "trial": 2,
+      "mode": "existing_connection",
+      "slot": "follow_up_1",
+      "unsupportedClaim": "easy to evaluate without changing existing workflows"
+    }
+  ],
+  "terminalGenerationFailures": 5,
+  "persistedFailureSafeCode": "MODEL_OUTPUT_INVALID",
+  "successfulGenerationJobs": 105,
+  "progressCorrection": "Earlier progress messages inferred no terminal failures from failureDiagnostics. That field only held harness exceptions; inspection of persisted job states found five failed generation jobs. Neither those messages nor the incomplete artifact establish acceptance."
+}

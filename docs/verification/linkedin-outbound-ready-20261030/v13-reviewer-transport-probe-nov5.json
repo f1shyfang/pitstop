@@ -1,0 +1,21 @@
+{
+  "kind": "single-call synthetic transport diagnostic; not release acceptance",
+  "sourceCommit": "df469cc5b8c3df5a4d5aba8daf15801c7af876b2",
+  "plannedCalls": 1,
+  "transport": [
+    {
+      "status": 200,
+      "elapsedMs": 8461,
+      "requestId": "req_697da077bf274890a252871ee9797825",
+      "retryAfter": null,
+      "error": null
+    }
+  ],
+  "outcome": {
+    "status": "PASS",
+    "providerRequestId": "resp_02a7a5e28845f4e6016aeb59aa08f487d18cfcda49dbc4c1e1",
+    "failure": null,
+    "findings": []
+  },
+  "note": "No key, authorization header, upstream error message or request body retained."
+}

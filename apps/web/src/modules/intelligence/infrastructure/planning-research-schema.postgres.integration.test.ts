@@ -162,6 +162,16 @@ native("Planning canonical30 to31 upgrade", () => {
         `SELECT count(*)::int AS n FROM "${h.namespace}".__drizzle_migrations`,
       );
       expect(migrations.n).toBe(31);
+      const beforeTail =
+        await h.client`SELECT to_jsonb(o) AS row FROM intelligence_invalidation_outbox o WHERE workspace_id=${f.workspaceId} ORDER BY id`;
+      await h.upgrade();
+      expect(
+        await h.client`SELECT to_jsonb(o) AS row FROM intelligence_invalidation_outbox o WHERE workspace_id=${f.workspaceId} ORDER BY id`,
+      ).toEqual(beforeTail);
+      const [completeHistory] = await h.client.unsafe(
+        `SELECT count(*)::int AS n FROM "${h.namespace}".__drizzle_migrations`,
+      );
+      expect(completeHistory.n).toBe(h.registeredMigrationEntryCount);
     } finally {
       await h.close();
     }

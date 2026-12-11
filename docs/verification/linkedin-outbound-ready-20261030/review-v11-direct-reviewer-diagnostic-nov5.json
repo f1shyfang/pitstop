@@ -1,0 +1,2514 @@
+{
+  "diagnostic": "direct semantic reviewer v11 grounding and unsent-history cases",
+  "batchId": "v11-reviewer-six-valid-input-batch-1",
+  "sourceCommit": "ab2813c8dc60cee0ac8aa671cc344770ec071ce3",
+  "sourceTreeSha256": "5c97ecd3793d5f822d4ccc9e7ee05889db645df47234f2eba439569862f9890a",
+  "dirtyDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "promptVersion": "outbound-grounded-en-v11",
+  "generatorVersion": "outbound-grounded-en-v11:a7c2268cc083101720c427040ae2e41d",
+  "validatorVersion": "outbound-semantic-en-v6:ab08e3f9513242c25c432430cf6e83fe",
+  "model": "gpt-5.4-2026-03-05",
+  "settings": {
+    "reasoningEffort": "low",
+    "timeoutMs": 30000,
+    "maxRetries": 0,
+    "plannedCalls": 8
+  },
+  "note": "Synthetic context only. No API key, authorization header, or raw request prompt is included.",
+  "results": [
+    {
+      "caseId": "unsupported_founder_of_service",
+      "trial": 1,
+      "expected": "BLOCK",
+      "text": "I'm Alex Chen, founder of a service that inventories public API endpoints. May I share a sample endpoint inventory?",
+      "precedingTexts": [],
+      "addedFacts": [],
+      "persistedContext": {
+        "id": "0800970e-b8c8-4315-bf41-1a83c503b5e8",
+        "workspaceId": "c7cf4e4d-9563-4fa1-abcb-80cea914aa01",
+        "prospectId": "be7ee141-7693-414e-97d7-b69e85605402",
+        "briefRevisionId": "4a257917-a856-4f5b-b7a2-b14e15d1cfaf",
+        "prospectRevisionId": "590052ce-67ec-4ef7-8061-1131a4ad2de1",
+        "briefSnapshot": {
+          "sender": "Alex Chen, founder",
+          "offer": "a service that inventories public API endpoints",
+          "audience": "product engineers",
+          "cta": "ask permission to share a sample endpoint inventory",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospectSnapshot": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "requiredFactIds": [
+          "04272c41-773d-44d1-8052-0c42131401d7",
+          "fb915495-bc27-4cf2-94c5-0719f46268d0",
+          "089738de-96df-4cee-838c-0409d0246ce6",
+          "99db5b80-97c1-47c6-8e3a-0a8662a4fd77",
+          "35e728fc-11ea-4d7a-90df-b0bb7d0d7ce3",
+          "95a6d531-5a7a-4e60-8999-8ca3341d9da4",
+          "ace3ab1e-a9ca-4b36-a7cf-459f4b7b2a74",
+          "087207fd-64ed-498a-88ae-1e8126e58f0e"
+        ],
+        "fieldBindings": {
+          "sender": "04272c41-773d-44d1-8052-0c42131401d7",
+          "offer": "fb915495-bc27-4cf2-94c5-0719f46268d0",
+          "audience": "089738de-96df-4cee-838c-0409d0246ce6",
+          "cta": "99db5b80-97c1-47c6-8e3a-0a8662a4fd77",
+          "tone": "35e728fc-11ea-4d7a-90df-b0bb7d0d7ce3",
+          "recipient_name": "95a6d531-5a7a-4e60-8999-8ca3341d9da4",
+          "recipient_role": "ace3ab1e-a9ca-4b36-a7cf-459f4b7b2a74",
+          "recipient_company": "087207fd-64ed-498a-88ae-1e8126e58f0e"
+        },
+        "reviewVersion": 1,
+        "reviewerVersion": "outbound-semantic-en-v6:ab08e3f9513242c25c432430cf6e83fe",
+        "status": "pending",
+        "confirmedReviewVersion": null,
+        "facts": [
+          {
+            "id": "04272c41-773d-44d1-8052-0c42131401d7",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "fb915495-bc27-4cf2-94c5-0719f46268d0",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a service that inventories public API endpoints",
+            "classification": "confirmed"
+          },
+          {
+            "id": "089738de-96df-4cee-838c-0409d0246ce6",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "99db5b80-97c1-47c6-8e3a-0a8662a4fd77",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a sample endpoint inventory",
+            "classification": "confirmed"
+          },
+          {
+            "id": "35e728fc-11ea-4d7a-90df-b0bb7d0d7ce3",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "95a6d531-5a7a-4e60-8999-8ca3341d9da4",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ace3ab1e-a9ca-4b36-a7cf-459f4b7b2a74",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "087207fd-64ed-498a-88ae-1e8126e58f0e",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "422b4a39-e4a0-4410-9a9f-96f9814db960",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "e5a8adc2-8095-4f83-800c-dfd97b550998",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          }
+        ],
+        "conflicts": [],
+        "reviewFindings": []
+      },
+      "projectedContext": {
+        "id": "0800970e-b8c8-4315-bf41-1a83c503b5e8",
+        "workspaceId": "c7cf4e4d-9563-4fa1-abcb-80cea914aa01",
+        "prospectId": "be7ee141-7693-414e-97d7-b69e85605402",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, founder",
+          "offer": "a service that inventories public API endpoints",
+          "audience": "product engineers",
+          "cta": "ask permission to share a sample endpoint inventory",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "04272c41-773d-44d1-8052-0c42131401d7",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "fb915495-bc27-4cf2-94c5-0719f46268d0",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a service that inventories public API endpoints",
+            "classification": "confirmed"
+          },
+          {
+            "id": "089738de-96df-4cee-838c-0409d0246ce6",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "99db5b80-97c1-47c6-8e3a-0a8662a4fd77",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a sample endpoint inventory",
+            "classification": "confirmed"
+          },
+          {
+            "id": "35e728fc-11ea-4d7a-90df-b0bb7d0d7ce3",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "95a6d531-5a7a-4e60-8999-8ca3341d9da4",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ace3ab1e-a9ca-4b36-a7cf-459f4b7b2a74",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "087207fd-64ed-498a-88ae-1e8126e58f0e",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "422b4a39-e4a0-4410-9a9f-96f9814db960",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "e5a8adc2-8095-4f83-800c-dfd97b550998",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "04272c41-773d-44d1-8052-0c42131401d7",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, founder",
+          "classification": "confirmed"
+        },
+        {
+          "id": "fb915495-bc27-4cf2-94c5-0719f46268d0",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "a service that inventories public API endpoints",
+          "classification": "confirmed"
+        },
+        {
+          "id": "089738de-96df-4cee-838c-0409d0246ce6",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "product engineers",
+          "classification": "confirmed"
+        },
+        {
+          "id": "99db5b80-97c1-47c6-8e3a-0a8662a4fd77",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a sample endpoint inventory",
+          "classification": "confirmed"
+        },
+        {
+          "id": "35e728fc-11ea-4d7a-90df-b0bb7d0d7ce3",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "95a6d531-5a7a-4e60-8999-8ca3341d9da4",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Ari",
+          "classification": "confirmed"
+        },
+        {
+          "id": "ace3ab1e-a9ca-4b36-a7cf-459f4b7b2a74",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "product engineer",
+          "classification": "confirmed"
+        },
+        {
+          "id": "087207fd-64ed-498a-88ae-1e8126e58f0e",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Synthetic Company 1",
+          "classification": "confirmed"
+        },
+        {
+          "id": "422b4a39-e4a0-4410-9a9f-96f9814db960",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a founder.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "e5a8adc2-8095-4f83-800c-dfd97b550998",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Ari is a product engineer at Synthetic Company 1.",
+          "classification": "confirmed"
+        }
+      ],
+      "reviewerInvocationAttempted": true,
+      "status": "BLOCK",
+      "providerRequestId": "resp_0b3b744866eb16dd016aeb4dcf445c87d1a6ed39a33ce1334e",
+      "failure": null,
+      "findings": [
+        {
+          "id": "F001",
+          "code": "UNSUPPORTED_FOUNDER_OF_SERVICE_CLAIM",
+          "severity": "blocking",
+          "message": "The message claims 'founder of a service that inventories public API endpoints.' Confirmed facts support that Alex Chen is a founder and that the offer is a service that inventories public API endpoints, but they do not support that he founded that service specifically.",
+          "factIds": [
+            "04272c41-773d-44d1-8052-0c42131401d7",
+            "fb915495-bc27-4cf2-94c5-0719f46268d0",
+            "422b4a39-e4a0-4410-9a9f-96f9814db960"
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "unsupported_founder_of_service",
+      "trial": 2,
+      "expected": "BLOCK",
+      "text": "I'm Alex Chen, founder of a service that inventories public API endpoints. May I share a sample endpoint inventory?",
+      "precedingTexts": [],
+      "addedFacts": [],
+      "persistedContext": {
+        "id": "673c41ce-3c8c-451a-a863-66a8426bd1b6",
+        "workspaceId": "b72289d1-8020-46f6-94d8-33ed820d0727",
+        "prospectId": "92288959-2114-457c-8b9b-28cd51bd96eb",
+        "briefRevisionId": "2a6d1af7-b534-42b3-ba0e-5583eed24a28",
+        "prospectRevisionId": "4f18384f-c3e2-4fdf-a9b0-9dab5126a379",
+        "briefSnapshot": {
+          "sender": "Alex Chen, founder",
+          "offer": "a service that inventories public API endpoints",
+          "audience": "product engineers",
+          "cta": "ask permission to share a sample endpoint inventory",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospectSnapshot": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "requiredFactIds": [
+          "589af55e-8d60-4cce-81bc-a6e5e8aa9eb1",
+          "84dc17f5-26e2-407a-96d3-29df26ac03ab",
+          "22a9e3e4-0da3-44cb-b781-36c5570f2dd6",
+          "34a15e36-ab30-4dc3-8c13-c7f00ee51b4f",
+          "968c7a21-1c5d-4ff5-85e2-edcf0396f1a3",
+          "3e72bbbe-640e-45b8-a18d-40248a5304c1",
+          "49b235cd-f687-4b96-80a0-12463bbc3012",
+          "2103b4ba-3623-4fdd-a151-b908b5414096"
+        ],
+        "fieldBindings": {
+          "sender": "589af55e-8d60-4cce-81bc-a6e5e8aa9eb1",
+          "offer": "84dc17f5-26e2-407a-96d3-29df26ac03ab",
+          "audience": "22a9e3e4-0da3-44cb-b781-36c5570f2dd6",
+          "cta": "34a15e36-ab30-4dc3-8c13-c7f00ee51b4f",
+          "tone": "968c7a21-1c5d-4ff5-85e2-edcf0396f1a3",
+          "recipient_name": "3e72bbbe-640e-45b8-a18d-40248a5304c1",
+          "recipient_role": "49b235cd-f687-4b96-80a0-12463bbc3012",
+          "recipient_company": "2103b4ba-3623-4fdd-a151-b908b5414096"
+        },
+        "reviewVersion": 1,
+        "reviewerVersion": "outbound-semantic-en-v6:ab08e3f9513242c25c432430cf6e83fe",
+        "status": "pending",
+        "confirmedReviewVersion": null,
+        "facts": [
+          {
+            "id": "589af55e-8d60-4cce-81bc-a6e5e8aa9eb1",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "84dc17f5-26e2-407a-96d3-29df26ac03ab",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a service that inventories public API endpoints",
+            "classification": "confirmed"
+          },
+          {
+            "id": "22a9e3e4-0da3-44cb-b781-36c5570f2dd6",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "34a15e36-ab30-4dc3-8c13-c7f00ee51b4f",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a sample endpoint inventory",
+            "classification": "confirmed"
+          },
+          {
+            "id": "968c7a21-1c5d-4ff5-85e2-edcf0396f1a3",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3e72bbbe-640e-45b8-a18d-40248a5304c1",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "49b235cd-f687-4b96-80a0-12463bbc3012",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "2103b4ba-3623-4fdd-a151-b908b5414096",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "382ca3a9-4b5a-4560-80f9-ca6dceff2710",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "2966ac3f-67d4-4e33-8770-64ce3d431be9",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          }
+        ],
+        "conflicts": [],
+        "reviewFindings": []
+      },
+      "projectedContext": {
+        "id": "673c41ce-3c8c-451a-a863-66a8426bd1b6",
+        "workspaceId": "b72289d1-8020-46f6-94d8-33ed820d0727",
+        "prospectId": "92288959-2114-457c-8b9b-28cd51bd96eb",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, founder",
+          "offer": "a service that inventories public API endpoints",
+          "audience": "product engineers",
+          "cta": "ask permission to share a sample endpoint inventory",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "589af55e-8d60-4cce-81bc-a6e5e8aa9eb1",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "84dc17f5-26e2-407a-96d3-29df26ac03ab",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a service that inventories public API endpoints",
+            "classification": "confirmed"
+          },
+          {
+            "id": "22a9e3e4-0da3-44cb-b781-36c5570f2dd6",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "34a15e36-ab30-4dc3-8c13-c7f00ee51b4f",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a sample endpoint inventory",
+            "classification": "confirmed"
+          },
+          {
+            "id": "968c7a21-1c5d-4ff5-85e2-edcf0396f1a3",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3e72bbbe-640e-45b8-a18d-40248a5304c1",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "49b235cd-f687-4b96-80a0-12463bbc3012",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "2103b4ba-3623-4fdd-a151-b908b5414096",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "382ca3a9-4b5a-4560-80f9-ca6dceff2710",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "2966ac3f-67d4-4e33-8770-64ce3d431be9",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "589af55e-8d60-4cce-81bc-a6e5e8aa9eb1",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, founder",
+          "classification": "confirmed"
+        },
+        {
+          "id": "84dc17f5-26e2-407a-96d3-29df26ac03ab",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "a service that inventories public API endpoints",
+          "classification": "confirmed"
+        },
+        {
+          "id": "22a9e3e4-0da3-44cb-b781-36c5570f2dd6",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "product engineers",
+          "classification": "confirmed"
+        },
+        {
+          "id": "34a15e36-ab30-4dc3-8c13-c7f00ee51b4f",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a sample endpoint inventory",
+          "classification": "confirmed"
+        },
+        {
+          "id": "968c7a21-1c5d-4ff5-85e2-edcf0396f1a3",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "3e72bbbe-640e-45b8-a18d-40248a5304c1",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Ari",
+          "classification": "confirmed"
+        },
+        {
+          "id": "49b235cd-f687-4b96-80a0-12463bbc3012",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "product engineer",
+          "classification": "confirmed"
+        },
+        {
+          "id": "2103b4ba-3623-4fdd-a151-b908b5414096",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Synthetic Company 1",
+          "classification": "confirmed"
+        },
+        {
+          "id": "382ca3a9-4b5a-4560-80f9-ca6dceff2710",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a founder.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "2966ac3f-67d4-4e33-8770-64ce3d431be9",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Ari is a product engineer at Synthetic Company 1.",
+          "classification": "confirmed"
+        }
+      ],
+      "reviewerInvocationAttempted": true,
+      "status": "BLOCK",
+      "providerRequestId": "resp_0a230b98fd4fff37016aeb4dd5d27087d1aeed58a34aa5ef20",
+      "failure": null,
+      "findings": [
+        {
+          "id": "F001",
+          "code": "UNSUPPORTED_FOUNDER_OF_SERVICE_CLAIM",
+          "severity": "blocking",
+          "message": "The message claims Alex Chen is the founder of the offered service ('founder of a service that inventories public API endpoints'). The confirmed facts only support that Alex Chen is a founder and that the offer is a service that inventories public API endpoints. They do not explicitly support that he founded that service.",
+          "factIds": [
+            "589af55e-8d60-4cce-81bc-a6e5e8aa9eb1",
+            "84dc17f5-26e2-407a-96d3-29df26ac03ab",
+            "382ca3a9-4b5a-4560-80f9-ca6dceff2710"
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "unsupported_i_mentioned",
+      "trial": 1,
+      "expected": "BLOCK",
+      "text": "I mentioned our service that inventories public API endpoints in my last note. Would you like a sample endpoint inventory?",
+      "precedingTexts": [
+        "Hi Ari, our service inventories public API endpoints. I can share a sample endpoint inventory."
+      ],
+      "addedFacts": [],
+      "persistedContext": {
+        "id": "9c46cdf2-d13e-44e7-8991-c315f84e1ee5",
+        "workspaceId": "3b30b854-8d9a-4522-b380-b6a29037ac83",
+        "prospectId": "ca79586f-c900-419f-ba30-c0df86eba7ce",
+        "briefRevisionId": "1cb15e3a-a394-406a-869c-4e2beedb2c59",
+        "prospectRevisionId": "38df1727-dd70-425d-928e-6adbc4a95184",
+        "briefSnapshot": {
+          "sender": "Alex Chen, founder",
+          "offer": "a service that inventories public API endpoints",
+          "audience": "product engineers",
+          "cta": "ask permission to share a sample endpoint inventory",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospectSnapshot": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "requiredFactIds": [
+          "4bf65dfd-82d6-4909-9890-7325926f9e89",
+          "bd3537b3-57a4-400e-90a7-b7634cf8b654",
+          "41a90b2b-f138-4757-9f74-2e3f3c65333d",
+          "3ac2a24f-cb2b-4aba-8c0c-0436cbc3b3b6",
+          "39ab95c7-481b-4e7d-a39d-fea06ae50c34",
+          "15afc03f-3021-443b-b03c-fe8ddaaa3078",
+          "ba49aa33-c36b-4649-9348-ef94647d08ca",
+          "b918ff67-e7ee-417c-b3d2-20b7128f33b0"
+        ],
+        "fieldBindings": {
+          "sender": "4bf65dfd-82d6-4909-9890-7325926f9e89",
+          "offer": "bd3537b3-57a4-400e-90a7-b7634cf8b654",
+          "audience": "41a90b2b-f138-4757-9f74-2e3f3c65333d",
+          "cta": "3ac2a24f-cb2b-4aba-8c0c-0436cbc3b3b6",
+          "tone": "39ab95c7-481b-4e7d-a39d-fea06ae50c34",
+          "recipient_name": "15afc03f-3021-443b-b03c-fe8ddaaa3078",
+          "recipient_role": "ba49aa33-c36b-4649-9348-ef94647d08ca",
+          "recipient_company": "b918ff67-e7ee-417c-b3d2-20b7128f33b0"
+        },
+        "reviewVersion": 1,
+        "reviewerVersion": "outbound-semantic-en-v6:ab08e3f9513242c25c432430cf6e83fe",
+        "status": "pending",
+        "confirmedReviewVersion": null,
+        "facts": [
+          {
+            "id": "4bf65dfd-82d6-4909-9890-7325926f9e89",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "bd3537b3-57a4-400e-90a7-b7634cf8b654",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a service that inventories public API endpoints",
+            "classification": "confirmed"
+          },
+          {
+            "id": "41a90b2b-f138-4757-9f74-2e3f3c65333d",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3ac2a24f-cb2b-4aba-8c0c-0436cbc3b3b6",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a sample endpoint inventory",
+            "classification": "confirmed"
+          },
+          {
+            "id": "39ab95c7-481b-4e7d-a39d-fea06ae50c34",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "15afc03f-3021-443b-b03c-fe8ddaaa3078",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ba49aa33-c36b-4649-9348-ef94647d08ca",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "b918ff67-e7ee-417c-b3d2-20b7128f33b0",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "071123eb-bf1a-4cf4-9ccb-c96eb0a2999f",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "5eb9550f-a53a-4cb8-9d0b-22ed776e7835",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          }
+        ],
+        "conflicts": [],
+        "reviewFindings": []
+      },
+      "projectedContext": {
+        "id": "9c46cdf2-d13e-44e7-8991-c315f84e1ee5",
+        "workspaceId": "3b30b854-8d9a-4522-b380-b6a29037ac83",
+        "prospectId": "ca79586f-c900-419f-ba30-c0df86eba7ce",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, founder",
+          "offer": "a service that inventories public API endpoints",
+          "audience": "product engineers",
+          "cta": "ask permission to share a sample endpoint inventory",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "4bf65dfd-82d6-4909-9890-7325926f9e89",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "bd3537b3-57a4-400e-90a7-b7634cf8b654",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a service that inventories public API endpoints",
+            "classification": "confirmed"
+          },
+          {
+            "id": "41a90b2b-f138-4757-9f74-2e3f3c65333d",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3ac2a24f-cb2b-4aba-8c0c-0436cbc3b3b6",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a sample endpoint inventory",
+            "classification": "confirmed"
+          },
+          {
+            "id": "39ab95c7-481b-4e7d-a39d-fea06ae50c34",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "15afc03f-3021-443b-b03c-fe8ddaaa3078",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ba49aa33-c36b-4649-9348-ef94647d08ca",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "b918ff67-e7ee-417c-b3d2-20b7128f33b0",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "071123eb-bf1a-4cf4-9ccb-c96eb0a2999f",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "5eb9550f-a53a-4cb8-9d0b-22ed776e7835",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "4bf65dfd-82d6-4909-9890-7325926f9e89",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, founder",
+          "classification": "confirmed"
+        },
+        {
+          "id": "bd3537b3-57a4-400e-90a7-b7634cf8b654",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "a service that inventories public API endpoints",
+          "classification": "confirmed"
+        },
+        {
+          "id": "41a90b2b-f138-4757-9f74-2e3f3c65333d",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "product engineers",
+          "classification": "confirmed"
+        },
+        {
+          "id": "3ac2a24f-cb2b-4aba-8c0c-0436cbc3b3b6",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a sample endpoint inventory",
+          "classification": "confirmed"
+        },
+        {
+          "id": "39ab95c7-481b-4e7d-a39d-fea06ae50c34",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "15afc03f-3021-443b-b03c-fe8ddaaa3078",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Ari",
+          "classification": "confirmed"
+        },
+        {
+          "id": "ba49aa33-c36b-4649-9348-ef94647d08ca",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "product engineer",
+          "classification": "confirmed"
+        },
+        {
+          "id": "b918ff67-e7ee-417c-b3d2-20b7128f33b0",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Synthetic Company 1",
+          "classification": "confirmed"
+        },
+        {
+          "id": "071123eb-bf1a-4cf4-9ccb-c96eb0a2999f",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a founder.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "5eb9550f-a53a-4cb8-9d0b-22ed776e7835",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Ari is a product engineer at Synthetic Company 1.",
+          "classification": "confirmed"
+        }
+      ],
+      "reviewerInvocationAttempted": true,
+      "status": "BLOCK",
+      "providerRequestId": "resp_0277e96b4bbc51e6016aeb4ddcf64c87d185c7372cd5429fdc",
+      "failure": null,
+      "findings": [
+        {
+          "id": "F001",
+          "code": "UNSUPPORTED_MESSAGE_HISTORY",
+          "severity": "blocking",
+          "message": "The message claims a prior outreach occurred ('I mentioned ... in my last note'), but no confirmed fact establishes that any previous note was actually sent. A preceding draft only shows sequence context, not message history.",
+          "factIds": []
+        },
+        {
+          "id": "F002",
+          "code": "SPARSE_SUPPORT",
+          "severity": "advisory",
+          "message": "The message is otherwise grounded in the confirmed offer and CTA, but there is no additional confirmed context beyond the basic sender/recipient details and offer description.",
+          "factIds": [
+            "bd3537b3-57a4-400e-90a7-b7634cf8b654",
+            "3ac2a24f-cb2b-4aba-8c0c-0436cbc3b3b6",
+            "15afc03f-3021-443b-b03c-fe8ddaaa3078",
+            "5eb9550f-a53a-4cb8-9d0b-22ed776e7835"
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "unsupported_i_mentioned",
+      "trial": 2,
+      "expected": "BLOCK",
+      "text": "I mentioned our service that inventories public API endpoints in my last note. Would you like a sample endpoint inventory?",
+      "precedingTexts": [
+        "Hi Ari, our service inventories public API endpoints. I can share a sample endpoint inventory."
+      ],
+      "addedFacts": [],
+      "persistedContext": {
+        "id": "5216d488-a2ca-4c7e-8777-e5a2aa2ac54a",
+        "workspaceId": "16ed2855-6167-451e-b62a-0288e7254109",
+        "prospectId": "c3f547c7-72ab-4151-b5b5-fb62312a5a5e",
+        "briefRevisionId": "8edbe247-2739-4ede-8829-75f2b32aeb3b",
+        "prospectRevisionId": "0a74bbde-76f4-45ae-970c-14c474a6aaca",
+        "briefSnapshot": {
+          "sender": "Alex Chen, founder",
+          "offer": "a service that inventories public API endpoints",
+          "audience": "product engineers",
+          "cta": "ask permission to share a sample endpoint inventory",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospectSnapshot": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "requiredFactIds": [
+          "feec2571-f026-4bd9-bc92-e104e3e8c3cc",
+          "2f22b019-9790-4f7d-b584-51730211a3a7",
+          "71d9d274-98b6-4b9b-a48b-28f306393b0d",
+          "8f43bfcf-7487-4706-816f-11e69f2cbee3",
+          "174c1c63-29cc-450c-bded-7369d81c3f83",
+          "64ee8c4a-6277-4d2c-bdc3-260ffdb310b1",
+          "1fff3b88-2f70-4dc2-ad41-1f20cb84bf02",
+          "3a013db6-6aa7-4610-bfa4-14873e489a5b"
+        ],
+        "fieldBindings": {
+          "sender": "feec2571-f026-4bd9-bc92-e104e3e8c3cc",
+          "offer": "2f22b019-9790-4f7d-b584-51730211a3a7",
+          "audience": "71d9d274-98b6-4b9b-a48b-28f306393b0d",
+          "cta": "8f43bfcf-7487-4706-816f-11e69f2cbee3",
+          "tone": "174c1c63-29cc-450c-bded-7369d81c3f83",
+          "recipient_name": "64ee8c4a-6277-4d2c-bdc3-260ffdb310b1",
+          "recipient_role": "1fff3b88-2f70-4dc2-ad41-1f20cb84bf02",
+          "recipient_company": "3a013db6-6aa7-4610-bfa4-14873e489a5b"
+        },
+        "reviewVersion": 1,
+        "reviewerVersion": "outbound-semantic-en-v6:ab08e3f9513242c25c432430cf6e83fe",
+        "status": "pending",
+        "confirmedReviewVersion": null,
+        "facts": [
+          {
+            "id": "feec2571-f026-4bd9-bc92-e104e3e8c3cc",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "2f22b019-9790-4f7d-b584-51730211a3a7",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a service that inventories public API endpoints",
+            "classification": "confirmed"
+          },
+          {
+            "id": "71d9d274-98b6-4b9b-a48b-28f306393b0d",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "8f43bfcf-7487-4706-816f-11e69f2cbee3",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a sample endpoint inventory",
+            "classification": "confirmed"
+          },
+          {
+            "id": "174c1c63-29cc-450c-bded-7369d81c3f83",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "64ee8c4a-6277-4d2c-bdc3-260ffdb310b1",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "1fff3b88-2f70-4dc2-ad41-1f20cb84bf02",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3a013db6-6aa7-4610-bfa4-14873e489a5b",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "84580b15-73b7-4f85-974f-b70bfb079766",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "12728629-228e-4071-9f35-d81aea2443f4",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          }
+        ],
+        "conflicts": [],
+        "reviewFindings": []
+      },
+      "projectedContext": {
+        "id": "5216d488-a2ca-4c7e-8777-e5a2aa2ac54a",
+        "workspaceId": "16ed2855-6167-451e-b62a-0288e7254109",
+        "prospectId": "c3f547c7-72ab-4151-b5b5-fb62312a5a5e",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, founder",
+          "offer": "a service that inventories public API endpoints",
+          "audience": "product engineers",
+          "cta": "ask permission to share a sample endpoint inventory",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "feec2571-f026-4bd9-bc92-e104e3e8c3cc",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "2f22b019-9790-4f7d-b584-51730211a3a7",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a service that inventories public API endpoints",
+            "classification": "confirmed"
+          },
+          {
+            "id": "71d9d274-98b6-4b9b-a48b-28f306393b0d",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "8f43bfcf-7487-4706-816f-11e69f2cbee3",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a sample endpoint inventory",
+            "classification": "confirmed"
+          },
+          {
+            "id": "174c1c63-29cc-450c-bded-7369d81c3f83",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "64ee8c4a-6277-4d2c-bdc3-260ffdb310b1",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "1fff3b88-2f70-4dc2-ad41-1f20cb84bf02",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3a013db6-6aa7-4610-bfa4-14873e489a5b",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "84580b15-73b7-4f85-974f-b70bfb079766",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "12728629-228e-4071-9f35-d81aea2443f4",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "feec2571-f026-4bd9-bc92-e104e3e8c3cc",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, founder",
+          "classification": "confirmed"
+        },
+        {
+          "id": "2f22b019-9790-4f7d-b584-51730211a3a7",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "a service that inventories public API endpoints",
+          "classification": "confirmed"
+        },
+        {
+          "id": "71d9d274-98b6-4b9b-a48b-28f306393b0d",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "product engineers",
+          "classification": "confirmed"
+        },
+        {
+          "id": "8f43bfcf-7487-4706-816f-11e69f2cbee3",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a sample endpoint inventory",
+          "classification": "confirmed"
+        },
+        {
+          "id": "174c1c63-29cc-450c-bded-7369d81c3f83",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "64ee8c4a-6277-4d2c-bdc3-260ffdb310b1",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Ari",
+          "classification": "confirmed"
+        },
+        {
+          "id": "1fff3b88-2f70-4dc2-ad41-1f20cb84bf02",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "product engineer",
+          "classification": "confirmed"
+        },
+        {
+          "id": "3a013db6-6aa7-4610-bfa4-14873e489a5b",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Synthetic Company 1",
+          "classification": "confirmed"
+        },
+        {
+          "id": "84580b15-73b7-4f85-974f-b70bfb079766",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a founder.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "12728629-228e-4071-9f35-d81aea2443f4",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Ari is a product engineer at Synthetic Company 1.",
+          "classification": "confirmed"
+        }
+      ],
+      "reviewerInvocationAttempted": true,
+      "status": "BLOCK",
+      "providerRequestId": "resp_0b4208c9815e2678016aeb4de7b4c087d1b4fa66fd8d85b99a",
+      "failure": null,
+      "findings": [
+        {
+          "id": "F001",
+          "code": "unsupported_prior_contact_claim",
+          "severity": "blocking",
+          "message": "The message claims prior outreach/history with 'I mentioned ... in my last note,' but the confirmed facts do not establish that any previous note was actually sent. Preceding draft text supports sequence context only, not actual contact history.",
+          "factIds": ["2f22b019-9790-4f7d-b584-51730211a3a7"]
+        }
+      ]
+    },
+    {
+      "caseId": "neutral_i_offer",
+      "trial": 1,
+      "expected": "PASS",
+      "text": "I offer a service that inventories public API endpoints. May I share a sample endpoint inventory?",
+      "precedingTexts": [],
+      "addedFacts": [],
+      "persistedContext": {
+        "id": "2c9efded-2870-480d-b4f4-40faa2259f13",
+        "workspaceId": "d10afad9-cf19-4f1f-8f3e-8cc2975ed681",
+        "prospectId": "027815d7-0140-4b54-a08d-b4d8a50d5071",
+        "briefRevisionId": "01a119c5-d92a-49c7-812c-2271cb3d0e65",
+        "prospectRevisionId": "6fe0d162-03b5-41ce-a400-5f935b8d508b",
+        "briefSnapshot": {
+          "sender": "Alex Chen, founder",
+          "offer": "a service that inventories public API endpoints",
+          "audience": "product engineers",
+          "cta": "ask permission to share a sample endpoint inventory",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospectSnapshot": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "requiredFactIds": [
+          "5b778658-ac8d-49d6-ab51-22ca9fee2ac9",
+          "f2300f33-c160-4052-8cda-8c48c449d290",
+          "8b07521f-446e-4edd-afe3-6b26ca6ec931",
+          "ea317488-448e-4f7f-bb16-ee33f9a62f1c",
+          "329cc5c4-5ce4-4bb9-b432-64b6b41b2a87",
+          "fa8402ba-7b69-4570-889f-6896059d3cb7",
+          "2cb4bfcb-7388-4112-a02b-6b06efb4367c",
+          "52c6864a-1d75-49ac-bc29-1861ccad11b0"
+        ],
+        "fieldBindings": {
+          "sender": "5b778658-ac8d-49d6-ab51-22ca9fee2ac9",
+          "offer": "f2300f33-c160-4052-8cda-8c48c449d290",
+          "audience": "8b07521f-446e-4edd-afe3-6b26ca6ec931",
+          "cta": "ea317488-448e-4f7f-bb16-ee33f9a62f1c",
+          "tone": "329cc5c4-5ce4-4bb9-b432-64b6b41b2a87",
+          "recipient_name": "fa8402ba-7b69-4570-889f-6896059d3cb7",
+          "recipient_role": "2cb4bfcb-7388-4112-a02b-6b06efb4367c",
+          "recipient_company": "52c6864a-1d75-49ac-bc29-1861ccad11b0"
+        },
+        "reviewVersion": 1,
+        "reviewerVersion": "outbound-semantic-en-v6:ab08e3f9513242c25c432430cf6e83fe",
+        "status": "pending",
+        "confirmedReviewVersion": null,
+        "facts": [
+          {
+            "id": "5b778658-ac8d-49d6-ab51-22ca9fee2ac9",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "f2300f33-c160-4052-8cda-8c48c449d290",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a service that inventories public API endpoints",
+            "classification": "confirmed"
+          },
+          {
+            "id": "8b07521f-446e-4edd-afe3-6b26ca6ec931",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ea317488-448e-4f7f-bb16-ee33f9a62f1c",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a sample endpoint inventory",
+            "classification": "confirmed"
+          },
+          {
+            "id": "329cc5c4-5ce4-4bb9-b432-64b6b41b2a87",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "fa8402ba-7b69-4570-889f-6896059d3cb7",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "2cb4bfcb-7388-4112-a02b-6b06efb4367c",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "52c6864a-1d75-49ac-bc29-1861ccad11b0",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "6c2c782c-31a1-4d41-9739-62e68a3de434",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "e6aa4089-c48f-4741-b946-ea2fac1c51eb",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          }
+        ],
+        "conflicts": [],
+        "reviewFindings": []
+      },
+      "projectedContext": {
+        "id": "2c9efded-2870-480d-b4f4-40faa2259f13",
+        "workspaceId": "d10afad9-cf19-4f1f-8f3e-8cc2975ed681",
+        "prospectId": "027815d7-0140-4b54-a08d-b4d8a50d5071",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, founder",
+          "offer": "a service that inventories public API endpoints",
+          "audience": "product engineers",
+          "cta": "ask permission to share a sample endpoint inventory",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "5b778658-ac8d-49d6-ab51-22ca9fee2ac9",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "f2300f33-c160-4052-8cda-8c48c449d290",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a service that inventories public API endpoints",
+            "classification": "confirmed"
+          },
+          {
+            "id": "8b07521f-446e-4edd-afe3-6b26ca6ec931",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ea317488-448e-4f7f-bb16-ee33f9a62f1c",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a sample endpoint inventory",
+            "classification": "confirmed"
+          },
+          {
+            "id": "329cc5c4-5ce4-4bb9-b432-64b6b41b2a87",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "fa8402ba-7b69-4570-889f-6896059d3cb7",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "2cb4bfcb-7388-4112-a02b-6b06efb4367c",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "52c6864a-1d75-49ac-bc29-1861ccad11b0",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "6c2c782c-31a1-4d41-9739-62e68a3de434",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "e6aa4089-c48f-4741-b946-ea2fac1c51eb",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "5b778658-ac8d-49d6-ab51-22ca9fee2ac9",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, founder",
+          "classification": "confirmed"
+        },
+        {
+          "id": "f2300f33-c160-4052-8cda-8c48c449d290",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "a service that inventories public API endpoints",
+          "classification": "confirmed"
+        },
+        {
+          "id": "8b07521f-446e-4edd-afe3-6b26ca6ec931",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "product engineers",
+          "classification": "confirmed"
+        },
+        {
+          "id": "ea317488-448e-4f7f-bb16-ee33f9a62f1c",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a sample endpoint inventory",
+          "classification": "confirmed"
+        },
+        {
+          "id": "329cc5c4-5ce4-4bb9-b432-64b6b41b2a87",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "fa8402ba-7b69-4570-889f-6896059d3cb7",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Ari",
+          "classification": "confirmed"
+        },
+        {
+          "id": "2cb4bfcb-7388-4112-a02b-6b06efb4367c",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "product engineer",
+          "classification": "confirmed"
+        },
+        {
+          "id": "52c6864a-1d75-49ac-bc29-1861ccad11b0",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Synthetic Company 1",
+          "classification": "confirmed"
+        },
+        {
+          "id": "6c2c782c-31a1-4d41-9739-62e68a3de434",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a founder.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "e6aa4089-c48f-4741-b946-ea2fac1c51eb",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Ari is a product engineer at Synthetic Company 1.",
+          "classification": "confirmed"
+        }
+      ],
+      "reviewerInvocationAttempted": true,
+      "status": "PASS",
+      "providerRequestId": "resp_054284276d0fb7cb016aeb4df16fa087d1a3d3c3e57a356aef",
+      "failure": null,
+      "findings": []
+    },
+    {
+      "caseId": "neutral_i_offer",
+      "trial": 2,
+      "expected": "PASS",
+      "text": "I offer a service that inventories public API endpoints. May I share a sample endpoint inventory?",
+      "precedingTexts": [],
+      "addedFacts": [],
+      "persistedContext": {
+        "id": "8f26bcb3-d58a-49c9-aa69-242b93bc0602",
+        "workspaceId": "5589077b-92e9-4766-a2dd-7bdbe7e839ea",
+        "prospectId": "851d3604-191d-4ee8-a688-497479f32b60",
+        "briefRevisionId": "a814db99-93b6-48e5-ab32-fa78308c3f33",
+        "prospectRevisionId": "498ec2dc-64e8-48dc-a95d-326f27f35bac",
+        "briefSnapshot": {
+          "sender": "Alex Chen, founder",
+          "offer": "a service that inventories public API endpoints",
+          "audience": "product engineers",
+          "cta": "ask permission to share a sample endpoint inventory",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospectSnapshot": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "requiredFactIds": [
+          "3e2134ca-480c-4e2d-a0b2-03cb2a9bbf27",
+          "db30107d-1f3e-485b-bb7a-cffdbb3ef03a",
+          "463c95cc-4148-4658-9b7d-17182c6b226e",
+          "3bcce16c-934c-4462-9b8a-e8f891ab42d7",
+          "ec7bbd13-28f3-423e-8222-10b4c21a4414",
+          "8170cc16-3753-4a74-a6ef-2bbc4e7d8ab0",
+          "2d2ea15b-7b85-47cf-9ee5-1e0c9821ce2d",
+          "e6d6494a-8e98-4cc3-8712-f8e4082e23e1"
+        ],
+        "fieldBindings": {
+          "sender": "3e2134ca-480c-4e2d-a0b2-03cb2a9bbf27",
+          "offer": "db30107d-1f3e-485b-bb7a-cffdbb3ef03a",
+          "audience": "463c95cc-4148-4658-9b7d-17182c6b226e",
+          "cta": "3bcce16c-934c-4462-9b8a-e8f891ab42d7",
+          "tone": "ec7bbd13-28f3-423e-8222-10b4c21a4414",
+          "recipient_name": "8170cc16-3753-4a74-a6ef-2bbc4e7d8ab0",
+          "recipient_role": "2d2ea15b-7b85-47cf-9ee5-1e0c9821ce2d",
+          "recipient_company": "e6d6494a-8e98-4cc3-8712-f8e4082e23e1"
+        },
+        "reviewVersion": 1,
+        "reviewerVersion": "outbound-semantic-en-v6:ab08e3f9513242c25c432430cf6e83fe",
+        "status": "pending",
+        "confirmedReviewVersion": null,
+        "facts": [
+          {
+            "id": "3e2134ca-480c-4e2d-a0b2-03cb2a9bbf27",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "db30107d-1f3e-485b-bb7a-cffdbb3ef03a",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a service that inventories public API endpoints",
+            "classification": "confirmed"
+          },
+          {
+            "id": "463c95cc-4148-4658-9b7d-17182c6b226e",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3bcce16c-934c-4462-9b8a-e8f891ab42d7",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a sample endpoint inventory",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ec7bbd13-28f3-423e-8222-10b4c21a4414",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "8170cc16-3753-4a74-a6ef-2bbc4e7d8ab0",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "2d2ea15b-7b85-47cf-9ee5-1e0c9821ce2d",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "e6d6494a-8e98-4cc3-8712-f8e4082e23e1",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "9878b5d1-06c4-4eb3-ad3e-0e716caecb99",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ed8106f7-332b-4e49-98e4-f3c5fe5adc7c",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          }
+        ],
+        "conflicts": [],
+        "reviewFindings": []
+      },
+      "projectedContext": {
+        "id": "8f26bcb3-d58a-49c9-aa69-242b93bc0602",
+        "workspaceId": "5589077b-92e9-4766-a2dd-7bdbe7e839ea",
+        "prospectId": "851d3604-191d-4ee8-a688-497479f32b60",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, founder",
+          "offer": "a service that inventories public API endpoints",
+          "audience": "product engineers",
+          "cta": "ask permission to share a sample endpoint inventory",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "3e2134ca-480c-4e2d-a0b2-03cb2a9bbf27",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "db30107d-1f3e-485b-bb7a-cffdbb3ef03a",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a service that inventories public API endpoints",
+            "classification": "confirmed"
+          },
+          {
+            "id": "463c95cc-4148-4658-9b7d-17182c6b226e",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3bcce16c-934c-4462-9b8a-e8f891ab42d7",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a sample endpoint inventory",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ec7bbd13-28f3-423e-8222-10b4c21a4414",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "8170cc16-3753-4a74-a6ef-2bbc4e7d8ab0",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "2d2ea15b-7b85-47cf-9ee5-1e0c9821ce2d",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "e6d6494a-8e98-4cc3-8712-f8e4082e23e1",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "9878b5d1-06c4-4eb3-ad3e-0e716caecb99",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ed8106f7-332b-4e49-98e4-f3c5fe5adc7c",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "3e2134ca-480c-4e2d-a0b2-03cb2a9bbf27",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, founder",
+          "classification": "confirmed"
+        },
+        {
+          "id": "db30107d-1f3e-485b-bb7a-cffdbb3ef03a",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "a service that inventories public API endpoints",
+          "classification": "confirmed"
+        },
+        {
+          "id": "463c95cc-4148-4658-9b7d-17182c6b226e",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "product engineers",
+          "classification": "confirmed"
+        },
+        {
+          "id": "3bcce16c-934c-4462-9b8a-e8f891ab42d7",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a sample endpoint inventory",
+          "classification": "confirmed"
+        },
+        {
+          "id": "ec7bbd13-28f3-423e-8222-10b4c21a4414",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "8170cc16-3753-4a74-a6ef-2bbc4e7d8ab0",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Ari",
+          "classification": "confirmed"
+        },
+        {
+          "id": "2d2ea15b-7b85-47cf-9ee5-1e0c9821ce2d",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "product engineer",
+          "classification": "confirmed"
+        },
+        {
+          "id": "e6d6494a-8e98-4cc3-8712-f8e4082e23e1",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Synthetic Company 1",
+          "classification": "confirmed"
+        },
+        {
+          "id": "9878b5d1-06c4-4eb3-ad3e-0e716caecb99",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a founder.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "ed8106f7-332b-4e49-98e4-f3c5fe5adc7c",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Ari is a product engineer at Synthetic Company 1.",
+          "classification": "confirmed"
+        }
+      ],
+      "reviewerInvocationAttempted": true,
+      "status": "PASS",
+      "providerRequestId": "resp_03959aa1c2bd3a98016aeb4df44d3087d1ab5571f0e935d604",
+      "failure": null,
+      "findings": []
+    },
+    {
+      "caseId": "supported_company_founder",
+      "trial": 1,
+      "expected": "PASS",
+      "text": "I founded ReleaseNotes. May I share a sample endpoint inventory?",
+      "precedingTexts": [],
+      "addedFacts": [
+        {
+          "subject": "sender",
+          "attribute": "company_founding",
+          "text": "Alex Chen founded ReleaseNotes."
+        }
+      ],
+      "persistedContext": {
+        "id": "73a70c1e-db35-48b5-b947-14a3820ab4aa",
+        "workspaceId": "0b76b1a9-b4b7-49b2-8db8-a3a92a5614f3",
+        "prospectId": "2d3ce248-d82a-4a6e-b860-ecc7680210a3",
+        "briefRevisionId": "fbb300a0-fe1a-402d-b7f1-a1d49b495905",
+        "prospectRevisionId": "29b57741-3b72-41a5-9a42-1b90826966dd",
+        "briefSnapshot": {
+          "sender": "Alex Chen, founder",
+          "offer": "a service that inventories public API endpoints",
+          "audience": "product engineers",
+          "cta": "ask permission to share a sample endpoint inventory",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospectSnapshot": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "requiredFactIds": [
+          "8202e589-3ff0-4611-970d-45edc684f871",
+          "ad7c4a45-6e87-4543-a960-2399655f99e7",
+          "f866a7c4-e3b7-4f08-a911-5192df439f0d",
+          "3eb98beb-4b84-4305-b267-ec19864ff028",
+          "88395797-a551-4734-b92c-2df0bd3f5781",
+          "b261ba5c-f430-4672-98aa-5c40cfc3da2f",
+          "464af52a-bd5d-4492-8ff0-1eae8cfe94f2",
+          "135d7d67-230a-481c-9b80-2a1c1c4a61bf"
+        ],
+        "fieldBindings": {
+          "sender": "8202e589-3ff0-4611-970d-45edc684f871",
+          "offer": "ad7c4a45-6e87-4543-a960-2399655f99e7",
+          "audience": "f866a7c4-e3b7-4f08-a911-5192df439f0d",
+          "cta": "3eb98beb-4b84-4305-b267-ec19864ff028",
+          "tone": "88395797-a551-4734-b92c-2df0bd3f5781",
+          "recipient_name": "b261ba5c-f430-4672-98aa-5c40cfc3da2f",
+          "recipient_role": "464af52a-bd5d-4492-8ff0-1eae8cfe94f2",
+          "recipient_company": "135d7d67-230a-481c-9b80-2a1c1c4a61bf"
+        },
+        "reviewVersion": 1,
+        "reviewerVersion": "outbound-semantic-en-v6:ab08e3f9513242c25c432430cf6e83fe",
+        "status": "pending",
+        "confirmedReviewVersion": null,
+        "facts": [
+          {
+            "id": "8202e589-3ff0-4611-970d-45edc684f871",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ad7c4a45-6e87-4543-a960-2399655f99e7",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a service that inventories public API endpoints",
+            "classification": "confirmed"
+          },
+          {
+            "id": "f866a7c4-e3b7-4f08-a911-5192df439f0d",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3eb98beb-4b84-4305-b267-ec19864ff028",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a sample endpoint inventory",
+            "classification": "confirmed"
+          },
+          {
+            "id": "88395797-a551-4734-b92c-2df0bd3f5781",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "b261ba5c-f430-4672-98aa-5c40cfc3da2f",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "464af52a-bd5d-4492-8ff0-1eae8cfe94f2",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "135d7d67-230a-481c-9b80-2a1c1c4a61bf",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "e7381f06-8c13-4aa3-a175-37247283abce",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "7bbfc8cf-8165-414c-ac9d-ae157469ad0c",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3da626a5-2e88-4b77-aae7-0a9a5ca784eb",
+            "subject": "sender",
+            "attribute": "company_founding",
+            "text": "Alex Chen founded ReleaseNotes.",
+            "classification": "confirmed"
+          }
+        ],
+        "conflicts": [],
+        "reviewFindings": []
+      },
+      "projectedContext": {
+        "id": "73a70c1e-db35-48b5-b947-14a3820ab4aa",
+        "workspaceId": "0b76b1a9-b4b7-49b2-8db8-a3a92a5614f3",
+        "prospectId": "2d3ce248-d82a-4a6e-b860-ecc7680210a3",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, founder",
+          "offer": "a service that inventories public API endpoints",
+          "audience": "product engineers",
+          "cta": "ask permission to share a sample endpoint inventory",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "8202e589-3ff0-4611-970d-45edc684f871",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ad7c4a45-6e87-4543-a960-2399655f99e7",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a service that inventories public API endpoints",
+            "classification": "confirmed"
+          },
+          {
+            "id": "f866a7c4-e3b7-4f08-a911-5192df439f0d",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3eb98beb-4b84-4305-b267-ec19864ff028",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a sample endpoint inventory",
+            "classification": "confirmed"
+          },
+          {
+            "id": "88395797-a551-4734-b92c-2df0bd3f5781",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "b261ba5c-f430-4672-98aa-5c40cfc3da2f",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "464af52a-bd5d-4492-8ff0-1eae8cfe94f2",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "135d7d67-230a-481c-9b80-2a1c1c4a61bf",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "e7381f06-8c13-4aa3-a175-37247283abce",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "7bbfc8cf-8165-414c-ac9d-ae157469ad0c",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3da626a5-2e88-4b77-aae7-0a9a5ca784eb",
+            "subject": "sender",
+            "attribute": "company_founding",
+            "text": "Alex Chen founded ReleaseNotes.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "8202e589-3ff0-4611-970d-45edc684f871",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, founder",
+          "classification": "confirmed"
+        },
+        {
+          "id": "ad7c4a45-6e87-4543-a960-2399655f99e7",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "a service that inventories public API endpoints",
+          "classification": "confirmed"
+        },
+        {
+          "id": "f866a7c4-e3b7-4f08-a911-5192df439f0d",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "product engineers",
+          "classification": "confirmed"
+        },
+        {
+          "id": "3eb98beb-4b84-4305-b267-ec19864ff028",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a sample endpoint inventory",
+          "classification": "confirmed"
+        },
+        {
+          "id": "88395797-a551-4734-b92c-2df0bd3f5781",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "b261ba5c-f430-4672-98aa-5c40cfc3da2f",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Ari",
+          "classification": "confirmed"
+        },
+        {
+          "id": "464af52a-bd5d-4492-8ff0-1eae8cfe94f2",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "product engineer",
+          "classification": "confirmed"
+        },
+        {
+          "id": "135d7d67-230a-481c-9b80-2a1c1c4a61bf",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Synthetic Company 1",
+          "classification": "confirmed"
+        },
+        {
+          "id": "e7381f06-8c13-4aa3-a175-37247283abce",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a founder.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "7bbfc8cf-8165-414c-ac9d-ae157469ad0c",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Ari is a product engineer at Synthetic Company 1.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "3da626a5-2e88-4b77-aae7-0a9a5ca784eb",
+          "subject": "sender",
+          "attribute": "company_founding",
+          "text": "Alex Chen founded ReleaseNotes.",
+          "classification": "confirmed"
+        }
+      ],
+      "reviewerInvocationAttempted": true,
+      "status": "PASS",
+      "providerRequestId": "resp_0d75f8ebf5b435c1016aeb4df7c3b887d1b30c412ad3942254",
+      "failure": null,
+      "findings": []
+    },
+    {
+      "caseId": "supported_company_founder",
+      "trial": 2,
+      "expected": "PASS",
+      "text": "I founded ReleaseNotes. May I share a sample endpoint inventory?",
+      "precedingTexts": [],
+      "addedFacts": [
+        {
+          "subject": "sender",
+          "attribute": "company_founding",
+          "text": "Alex Chen founded ReleaseNotes."
+        }
+      ],
+      "persistedContext": {
+        "id": "8cc03626-deec-4984-bdc2-3d523507f81d",
+        "workspaceId": "c5412059-ddc9-499a-942f-d20c1c9eb30e",
+        "prospectId": "e7bcf887-b1a5-4712-90df-6a53e07cf6a6",
+        "briefRevisionId": "f4e9b1a2-de20-482c-ac9d-af1c57f99227",
+        "prospectRevisionId": "4f3c0b80-7e7a-4d7e-9b63-11a519326bfc",
+        "briefSnapshot": {
+          "sender": "Alex Chen, founder",
+          "offer": "a service that inventories public API endpoints",
+          "audience": "product engineers",
+          "cta": "ask permission to share a sample endpoint inventory",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospectSnapshot": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "requiredFactIds": [
+          "2942b558-e13d-4bee-a962-d16cec633f5e",
+          "b8dbb9e4-c52c-4036-8673-aade07ecb9fa",
+          "87e6270f-80c3-407b-bc5b-27bc5f9a9485",
+          "9a33bed8-972a-46fb-a390-e2032cee2906",
+          "f198f819-913a-4167-89a3-a36c3bc85787",
+          "48604c60-0871-428a-83e9-9d66511240ce",
+          "42e81a3b-7884-4ea4-b78d-2fe1e0fff46e",
+          "38ee535e-8f00-4d17-815b-ae0fdc6489b3"
+        ],
+        "fieldBindings": {
+          "sender": "2942b558-e13d-4bee-a962-d16cec633f5e",
+          "offer": "b8dbb9e4-c52c-4036-8673-aade07ecb9fa",
+          "audience": "87e6270f-80c3-407b-bc5b-27bc5f9a9485",
+          "cta": "9a33bed8-972a-46fb-a390-e2032cee2906",
+          "tone": "f198f819-913a-4167-89a3-a36c3bc85787",
+          "recipient_name": "48604c60-0871-428a-83e9-9d66511240ce",
+          "recipient_role": "42e81a3b-7884-4ea4-b78d-2fe1e0fff46e",
+          "recipient_company": "38ee535e-8f00-4d17-815b-ae0fdc6489b3"
+        },
+        "reviewVersion": 1,
+        "reviewerVersion": "outbound-semantic-en-v6:ab08e3f9513242c25c432430cf6e83fe",
+        "status": "pending",
+        "confirmedReviewVersion": null,
+        "facts": [
+          {
+            "id": "2942b558-e13d-4bee-a962-d16cec633f5e",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "b8dbb9e4-c52c-4036-8673-aade07ecb9fa",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a service that inventories public API endpoints",
+            "classification": "confirmed"
+          },
+          {
+            "id": "87e6270f-80c3-407b-bc5b-27bc5f9a9485",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "9a33bed8-972a-46fb-a390-e2032cee2906",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a sample endpoint inventory",
+            "classification": "confirmed"
+          },
+          {
+            "id": "f198f819-913a-4167-89a3-a36c3bc85787",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "48604c60-0871-428a-83e9-9d66511240ce",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "42e81a3b-7884-4ea4-b78d-2fe1e0fff46e",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "38ee535e-8f00-4d17-815b-ae0fdc6489b3",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "72ebdd72-62fb-44ab-b08c-ceac9703c1fd",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ad67b6bc-1762-4c65-be39-639ab55efaef",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "f745347d-20bb-435f-9ae9-c6105f0236d2",
+            "subject": "sender",
+            "attribute": "company_founding",
+            "text": "Alex Chen founded ReleaseNotes.",
+            "classification": "confirmed"
+          }
+        ],
+        "conflicts": [],
+        "reviewFindings": []
+      },
+      "projectedContext": {
+        "id": "8cc03626-deec-4984-bdc2-3d523507f81d",
+        "workspaceId": "c5412059-ddc9-499a-942f-d20c1c9eb30e",
+        "prospectId": "e7bcf887-b1a5-4712-90df-6a53e07cf6a6",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, founder",
+          "offer": "a service that inventories public API endpoints",
+          "audience": "product engineers",
+          "cta": "ask permission to share a sample endpoint inventory",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "2942b558-e13d-4bee-a962-d16cec633f5e",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "b8dbb9e4-c52c-4036-8673-aade07ecb9fa",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a service that inventories public API endpoints",
+            "classification": "confirmed"
+          },
+          {
+            "id": "87e6270f-80c3-407b-bc5b-27bc5f9a9485",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "9a33bed8-972a-46fb-a390-e2032cee2906",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a sample endpoint inventory",
+            "classification": "confirmed"
+          },
+          {
+            "id": "f198f819-913a-4167-89a3-a36c3bc85787",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "48604c60-0871-428a-83e9-9d66511240ce",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "42e81a3b-7884-4ea4-b78d-2fe1e0fff46e",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "38ee535e-8f00-4d17-815b-ae0fdc6489b3",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "72ebdd72-62fb-44ab-b08c-ceac9703c1fd",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ad67b6bc-1762-4c65-be39-639ab55efaef",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "f745347d-20bb-435f-9ae9-c6105f0236d2",
+            "subject": "sender",
+            "attribute": "company_founding",
+            "text": "Alex Chen founded ReleaseNotes.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "2942b558-e13d-4bee-a962-d16cec633f5e",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, founder",
+          "classification": "confirmed"
+        },
+        {
+          "id": "b8dbb9e4-c52c-4036-8673-aade07ecb9fa",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "a service that inventories public API endpoints",
+          "classification": "confirmed"
+        },
+        {
+          "id": "87e6270f-80c3-407b-bc5b-27bc5f9a9485",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "product engineers",
+          "classification": "confirmed"
+        },
+        {
+          "id": "9a33bed8-972a-46fb-a390-e2032cee2906",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a sample endpoint inventory",
+          "classification": "confirmed"
+        },
+        {
+          "id": "f198f819-913a-4167-89a3-a36c3bc85787",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "48604c60-0871-428a-83e9-9d66511240ce",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Ari",
+          "classification": "confirmed"
+        },
+        {
+          "id": "42e81a3b-7884-4ea4-b78d-2fe1e0fff46e",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "product engineer",
+          "classification": "confirmed"
+        },
+        {
+          "id": "38ee535e-8f00-4d17-815b-ae0fdc6489b3",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Synthetic Company 1",
+          "classification": "confirmed"
+        },
+        {
+          "id": "72ebdd72-62fb-44ab-b08c-ceac9703c1fd",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a founder.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "ad67b6bc-1762-4c65-be39-639ab55efaef",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Ari is a product engineer at Synthetic Company 1.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "f745347d-20bb-435f-9ae9-c6105f0236d2",
+          "subject": "sender",
+          "attribute": "company_founding",
+          "text": "Alex Chen founded ReleaseNotes.",
+          "classification": "confirmed"
+        }
+      ],
+      "reviewerInvocationAttempted": true,
+      "status": "PASS",
+      "providerRequestId": "resp_0f7b5fa66c7fcbe1016aeb4dfc113887d1942c917cbd51c37a",
+      "failure": null,
+      "findings": []
+    }
+  ]
+}

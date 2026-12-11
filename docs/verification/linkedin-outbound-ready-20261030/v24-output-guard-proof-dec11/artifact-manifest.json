@@ -1,0 +1,81 @@
+{
+  "kind": "v24-output-guard-component-proof-archive",
+  "sourceCommit": "a9f8019ac8d5288379188a130b7d62bfde8937e7",
+  "sourceTreeSha256": "badb29a822977d0da6266c19df20c59863504014a4d9b690ebafd2b4be260142",
+  "archive": "v24-output-guard-proof-dec11.tar.gz",
+  "archiveBytes": 31275,
+  "archiveSha256": "6c20017f2af5e6705374ce9ff3e180d4d583abf8defd2f54ce141398ae6fdf39",
+  "membersVerified": 12,
+  "jsonMembersParsed": 3,
+  "secretPatternFindings": 0,
+  "envPathsRead": 0,
+  "componentTests": 98,
+  "offlineCorpusCandidates": 399,
+  "allowedCorpusCandidates": 397,
+  "rejectedKnownBadCorpusCandidates": 2,
+  "newProviderCalls": 0,
+  "releaseAcceptanceClaimed": false,
+  "financialEvidence": "mocked adapter and runner-unit authority-port tests; no claimed live guard-triggered native debit/release",
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 3107,
+      "sha256": "cc4a53042215ee9165f7b9bd47830973d8a1ec4db1cebd17c9891ddaf8b57411"
+    },
+    {
+      "path": "evidence-index.json",
+      "bytes": 3436,
+      "sha256": "ce45102f7de6569cd76f52f5397ed5aaefadb1927294e712185891d6240bdc6c"
+    },
+    {
+      "path": "evidence/logs/v24-provider-runtime-guard-runner-dec11.log",
+      "bytes": 260,
+      "sha256": "58b5bf392ffca432894545d87c0e8a46cb7e13c77597c0bf20c14de39bd5f156"
+    },
+    {
+      "path": "evidence/logs/v24-typecheck-dec11.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/v24-output-guard-corpus-audit-dec11.json",
+      "bytes": 4824,
+      "sha256": "daa6da910e423f3a094278982d5ddbece9819796cc275ebb0be32545762d2528"
+    },
+    {
+      "path": "evidence/v24-output-guard-independent-review-dec11.json",
+      "bytes": 4859,
+      "sha256": "e0c34bcbc046b6efed2aac10b6e3157f4fb7c521cbd69b3e68d902a74835205e"
+    },
+    {
+      "path": "source/apps/web/src/modules/creative/outbound/application/runner.test.ts",
+      "bytes": 20673,
+      "sha256": "a7e9803f709c96b56e504f2628bed24057949d4b3e370703a273b669a324fcd9"
+    },
+    {
+      "path": "source/apps/web/src/modules/creative/outbound/infrastructure/openai-provider.test.ts",
+      "bytes": 41270,
+      "sha256": "9bffe2a85586769ca441802e256036a47016c0e3f325d025042bbd14cb1b6b02"
+    },
+    {
+      "path": "source/apps/web/src/modules/creative/outbound/infrastructure/openai-provider.ts",
+      "bytes": 41849,
+      "sha256": "b74f3ceebea5a832b987b6934632ec50399d17cc18ff85b7cc70bd26845c149a"
+    },
+    {
+      "path": "source/apps/web/src/modules/creative/outbound/infrastructure/product-possessive-policy.test.ts",
+      "bytes": 3203,
+      "sha256": "3c9c690f8d659bcfd56d2ad1863f9b0a397e5d165cf8d025134dc8553d8c6504"
+    },
+    {
+      "path": "source/apps/web/src/modules/creative/outbound/infrastructure/product-possessive-policy.ts",
+      "bytes": 4861,
+      "sha256": "e023d75f9ebf58f7c75ac93f9eabb000d1a368884c703726275dc16de251e239"
+    },
+    {
+      "path": "source/apps/web/src/modules/creative/outbound/infrastructure/release-identity.ts",
+      "bytes": 706,
+      "sha256": "e68fd7b12dbd21b284f3209833545958c0f53f0d1963e5dd128dfce067da7330"
+    }
+  ]
+}

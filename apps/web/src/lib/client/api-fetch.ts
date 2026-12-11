@@ -12,6 +12,10 @@ export class ApiError extends Error {
     super(message);
   }
 }
+export type ApiRequestOptions = {
+  /** Defaults to true. Disable only when a resource-level 404 is expected. */
+  refreshOnNotFound?: boolean;
+};
 export async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
@@ -67,7 +71,11 @@ export function useWorkspaceApi() {
   const currentRequestScope = useRef(requestScope);
   currentRequestScope.current = requestScope;
   const request = useCallback(
-    async <T>(path: string, init: RequestInit = {}): Promise<T> => {
+    async <T>(
+      path: string,
+      init: RequestInit = {},
+      options: ApiRequestOptions = {},
+    ): Promise<T> => {
       const actorId = workspace.actor?.id;
       const workspaceId = workspace.selectedWorkspace?.id;
       const generation = workspace.generation;
@@ -126,7 +134,10 @@ export function useWorkspaceApi() {
         if (error instanceof ApiError) {
           const current = workspace.current();
           if (error.status === 401) current.clear();
-          else if (error.status === 403 || error.status === 404)
+          else if (
+            error.status === 403 ||
+            (error.status === 404 && options.refreshOnNotFound !== false)
+          )
             void current.refresh();
         }
         throw error;

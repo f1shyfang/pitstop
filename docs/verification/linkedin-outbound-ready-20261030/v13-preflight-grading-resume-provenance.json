@@ -1,0 +1,20 @@
+{
+  "purpose": "Complete missing semantic grades after known upstream overload; preserve original failure and every existing valid grade. Not release acceptance.",
+  "initialArtifact": "quality-v13-sequences-score-technical-4-trial1-initial-incomplete.json",
+  "initialSha256": "0fab17e80cffea1f8e3ddb0cb44cd74271c200cc97c19f3db2300be0ce6a9891",
+  "initialScorerFailures": [
+    {
+      "candidateId": "0a34c705-3bfd-4ca0-8e46-5a6caa253b46",
+      "grader": "gpt-5.4-2026-03-05",
+      "kind": "AI_APICallError",
+      "message": "Our servers are currently overloaded. Please try again later."
+    }
+  ],
+  "initialValidGraderResults": 1,
+  "action": "One ordinary old-source CLI checkpoint resume; old scorerFailures remain and incomplete status is not cleared.",
+  "resumedSha256": "3504063b893999d12e897631ac9d6e38bd55bde58ef84102cf9c897d2ed6c142",
+  "allExistingValidGradesUnchanged": true,
+  "allOriginalFailuresRetained": true,
+  "resumedKind": "outbound-quality-scores-incomplete",
+  "finalGrades": 3
+}

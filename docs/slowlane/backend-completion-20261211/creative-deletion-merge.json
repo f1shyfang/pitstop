@@ -3,11 +3,7 @@
   "url": "https://github.com/f1shyfang/pitstop/pull/124",
   "reviewed_head": "dc38f9d928d8600daa7f98103a47d9e100e606e0",
   "main_commit": "e66d7a9f3cadbb7aa95d9ef9d739a8b31b794bf1",
-  "workflow_runs": [
-    48746281028,
-    48746281079,
-    48746280976
-  ],
+  "workflow_runs": [48746281028, 48746281079, 48746280976],
   "all_checks": "SUCCESS",
   "unresolved_review_threads": 0,
   "independent_attestation": "evidence/w03-default-delivery/backend-creative-dc38-final-head-attestation-20261211.md"

@@ -1,0 +1,35 @@
+{
+  "kind": "outbound-main-e66-native-integration-checksums",
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 1401,
+      "sha256": "6e84e23fa1fb3d72f4b5d78c6c223931749e0fab301653d1d220a8142a8b7b27"
+    },
+    {
+      "path": "migratione66-integration-report.json",
+      "bytes": 1617,
+      "sha256": "22599c6fafae5fbbaeb5786ad77b0f6ed92b4364de1586a625889a6141394463"
+    },
+    {
+      "path": "migratione66-native-cleanup.json",
+      "bytes": 329,
+      "sha256": "381ba646877dc34a1f9cff550048a427e8923218d3f6a9f8e825cc7c4c9a0f14"
+    },
+    {
+      "path": "migratione66-native-evidence-manifest.json",
+      "bytes": 51073,
+      "sha256": "ef82bc16559442167017bb72eec88d99cc3bb99c03432a628ddca8a529d0aa53"
+    },
+    {
+      "path": "migratione66-native-evidence.tar.gz",
+      "bytes": 11102185,
+      "sha256": "c4b3ee6684b699fe18cf7c77449bdb79d16c05ac77239d51264e621e86e06bbd"
+    },
+    {
+      "path": "migratione66-shared-seam-review.md",
+      "bytes": 1865,
+      "sha256": "83b03605275d333d0c3797bf86fc713e46aa80d0737ec154b95ba1dd18ab16e1"
+    }
+  ]
+}

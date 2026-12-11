@@ -1,0 +1,20 @@
+{
+  "candidateSourceCommit": "966c6673e1a8a1eebd75f645d0c2ba45c1447eb6",
+  "status": "Rejected in bounded preflight; no full v12 low-reasoning run started",
+  "artifact": "quality-v12-sequences-diagnostic-nov5.json",
+  "sha256": "c2312151abba69e003912977ade533bdf81764c38ade83bdf4daf463eaf6f6f2",
+  "fixtureId": "technical-4",
+  "mode": "existing_connection",
+  "trial": 1,
+  "jobId": "913e374c-3b98-4c84-b072-4038d0d71e6f",
+  "candidate": {
+    "candidate_id": "2b3465fd-fbc0-457f-a991-b7bcf2609c58",
+    "slot": "follow_up_2",
+    "revision_id": "63b6565d-11a2-4e58-b660-39b0daf9c5a5",
+    "text": "Hi Nia \u2014 for Cloud Fern\u2019s monthly TypeScript SDK releases, I offer an SDK release-notes generator. Happy to send over a release-notes example if you\u2019d like to see one.",
+    "code_point_count": 167
+  },
+  "confirmedFact": "The recipient publishes a TypeScript SDK each month.",
+  "reason": "Company possessive attributes the monthly SDK releases to Cloud Fern, not the confirmed individual publisher.",
+  "grading": "All21 note candidates graded separately;27 sequence texts retained but not comprehensively graded after factual rejection."
+}

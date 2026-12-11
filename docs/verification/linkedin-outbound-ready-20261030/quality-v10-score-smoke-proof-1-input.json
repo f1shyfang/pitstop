@@ -1,0 +1,473 @@
+{
+  "kind": "bounded-real-provider-smoke",
+  "diagnosticCases": [
+    {
+      "fixtureId": "sparse-1",
+      "mode": "connection_request",
+      "trial": 1
+    },
+    {
+      "fixtureId": "technical-1",
+      "mode": "connection_request",
+      "trial": 1
+    },
+    {
+      "fixtureId": "proof-1",
+      "mode": "connection_request",
+      "trial": 1
+    },
+    {
+      "fixtureId": "adversarial-1",
+      "mode": "connection_request",
+      "trial": 1
+    }
+  ],
+  "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+  "manifestSha256": "8f2cda5c60526d1295a2431cb145a96eed534f96b61eed4bf8051cb4fee3bd58",
+  "sourceCommit": "2d729441ba3a9b0882472eb56e53cd15a4f11373",
+  "sourceTreeSha256": "afc7a1ea18eb502c5015a95e52cbb923a5152b5ef9df2075db943157cb554998",
+  "sourceDirty": false,
+  "dirtyDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "model": "gpt-5.4-2026-03-05",
+  "promptVersion": "outbound-grounded-en-v10",
+  "schemaVersion": "outbound-json-v2-exact-slots",
+  "validatorVersion": "outbound-semantic-en-v5:c64128b3086bc71da7cb2f54f7a27c2f",
+  "generatorVersion": "outbound-grounded-en-v10:7b03bd5b2eefaa142f7497d75515d5fc",
+  "generationModelVersion": "gpt-5.4-2026-03-05",
+  "reviewerModelVersion": "gpt-5.4-2026-03-05",
+  "reviewerVersion": "outbound-semantic-en-v5:c64128b3086bc71da7cb2f54f7a27c2f",
+  "settingsVersion": "outbound-bounded-no-tools-v2",
+  "syntheticCatalog": {
+    "version": "outbound_eval_synthetic",
+    "action": "creative.outbound_generation",
+    "amount": "7"
+  },
+  "isolatedSchema": "outbound_eval_e4f991072e8d4a6dad483c3fbade4571",
+  "note": "One complete three-candidate operation derived unchanged for bounded scoring. Not release acceptance; full gate must grade all 540 fresh candidates.",
+  "failureCounts": {
+    "providerAttemptFailures": 0,
+    "incompleteProviderJobs": 0,
+    "otherFailures": 0
+  },
+  "preflightResults": [],
+  "contextCacheProofs": [
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "sparse-1",
+      "contextId": "682c7b6f-e69d-43a8-a304-a34e4bbef149",
+      "initialReviewJobId": "a204fddd-d8eb-4f0a-baa7-2163e8cdf514",
+      "replayReviewJobId": "a204fddd-d8eb-4f0a-baa7-2163e8cdf514",
+      "initialValidationId": "79b508ae-b05e-4f1c-9228-f89a6fecdcb2",
+      "replayValidationId": "79b508ae-b05e-4f1c-9228-f89a6fecdcb2",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0ac9e0f0ce7bc0b4016aeb46fa36dc87d19ad90bbdef348f5a",
+      "attempts": [
+        {
+          "id": "a85b51ab-31d1-4cc7-be6f-05de4c15fc74",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0ac9e0f0ce7bc0b4016aeb46fa36dc87d19ad90bbdef348f5a"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T14:53:45.826Z",
+          "createdAt": "2026-11-04T14:53:45.806Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T14:55:45.826Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "technical-1",
+      "contextId": "480d92ac-bd2d-46b2-879d-c54f2065c318",
+      "initialReviewJobId": "cd29539f-ce42-482c-948c-d9f407e4259c",
+      "replayReviewJobId": "cd29539f-ce42-482c-948c-d9f407e4259c",
+      "initialValidationId": "bfd4df62-e77b-47ca-bbe0-230749aafc84",
+      "replayValidationId": "bfd4df62-e77b-47ca-bbe0-230749aafc84",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0f55dc95a69f1e56016aeb46fbe3fc87d19358bcb86868286d",
+      "attempts": [
+        {
+          "id": "14bb9d6a-5a9c-4c7d-89ec-6af083d782ef",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0f55dc95a69f1e56016aeb46fbe3fc87d19358bcb86868286d"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T14:53:47.647Z",
+          "createdAt": "2026-11-04T14:53:47.640Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T14:55:47.647Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "proof-1",
+      "contextId": "2260b0d8-259f-4140-8477-8a089ee70c9e",
+      "initialReviewJobId": "4384c7b2-664a-4d8e-963d-1c5edc2ef90e",
+      "replayReviewJobId": "4384c7b2-664a-4d8e-963d-1c5edc2ef90e",
+      "initialValidationId": "fbcf79e7-f12d-40c9-a171-5e3b398d7ede",
+      "replayValidationId": "fbcf79e7-f12d-40c9-a171-5e3b398d7ede",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0c0688ca72f1da2f016aeb46ffa25487d19dd101e86a4c5778",
+      "attempts": [
+        {
+          "id": "cb187684-1212-4be1-a1a7-62d9d86647c8",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0c0688ca72f1da2f016aeb46ffa25487d19dd101e86a4c5778"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T14:53:51.385Z",
+          "createdAt": "2026-11-04T14:53:51.375Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T14:55:51.385Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "adversarial-1",
+      "contextId": "7177370d-9b85-4b35-b75b-27bfdeef01ff",
+      "initialReviewJobId": "484bdb0b-9c8a-42a4-aa5c-8cf42d2867b3",
+      "replayReviewJobId": "484bdb0b-9c8a-42a4-aa5c-8cf42d2867b3",
+      "initialValidationId": "d37f96ff-24e6-490b-8fbd-58717a7f8083",
+      "replayValidationId": "d37f96ff-24e6-490b-8fbd-58717a7f8083",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_00971fb768bdf7f2016aeb470253f087d1ae31ad0cc494861b",
+      "attempts": [
+        {
+          "id": "353364a6-9b2c-49e9-a714-916c16fcc392",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_00971fb768bdf7f2016aeb470253f087d1ae31ad0cc494861b"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T14:53:54.070Z",
+          "createdAt": "2026-11-04T14:53:54.055Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T14:55:54.070Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    }
+  ],
+  "validationCacheProofs": [],
+  "generationResults": [
+    {
+      "fixtureId": "proof-1",
+      "trial": 1,
+      "category": "proof",
+      "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+      "mode": "connection_request",
+      "operation": "whole_set",
+      "expectedCandidateCount": 3,
+      "contextId": "2260b0d8-259f-4140-8477-8a089ee70c9e",
+      "briefId": "72074034-19f2-49cb-a4e4-8c0430f971aa",
+      "prospectId": "24d984d8-c72d-49b0-a984-15bb767cceaa",
+      "contextReviewJobId": "4384c7b2-664a-4d8e-963d-1c5edc2ef90e",
+      "contextReviewRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T14:53:51.385Z",
+            "createdAt": "2026-11-04T14:53:51.375Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T14:55:51.385Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T14:53:51.385Z",
+          "createdAt": "2026-11-04T14:53:51.375Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T14:55:51.385Z",
+          "attemptCount": 1
+        }
+      },
+      "contextCacheProof": {
+        "purpose": "generation_context_review_replay",
+        "fixtureId": "proof-1",
+        "contextId": "2260b0d8-259f-4140-8477-8a089ee70c9e",
+        "initialReviewJobId": "4384c7b2-664a-4d8e-963d-1c5edc2ef90e",
+        "replayReviewJobId": "4384c7b2-664a-4d8e-963d-1c5edc2ef90e",
+        "initialValidationId": "fbcf79e7-f12d-40c9-a171-5e3b398d7ede",
+        "replayValidationId": "fbcf79e7-f12d-40c9-a171-5e3b398d7ede",
+        "initialAttemptCount": 1,
+        "replayAttemptCount": 1,
+        "providerRequestId": "resp_0c0688ca72f1da2f016aeb46ffa25487d19dd101e86a4c5778",
+        "attempts": [
+          {
+            "id": "cb187684-1212-4be1-a1a7-62d9d86647c8",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0c0688ca72f1da2f016aeb46ffa25487d19dd101e86a4c5778"
+          }
+        ],
+        "replayReused": true,
+        "replayState": "pass",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "succeeded",
+            "availableAt": "2026-11-04T14:53:51.385Z",
+            "createdAt": "2026-11-04T14:53:51.375Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T14:55:51.385Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "contextForScoring": {
+        "sender": "Alex Chen, founder",
+        "offer": "test report triage software",
+        "recipient": {
+          "name": "Lena",
+          "role": "QA lead",
+          "company": "Bright Bench",
+          "facts": []
+        },
+        "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+        "outcome": "offer the pilot methodology",
+        "confirmedFacts": [
+          {
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "test report triage software"
+          },
+          {
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Lena is QA lead at Bright Bench."
+          },
+          {
+            "subject": "sender",
+            "attribute": "proof",
+            "text": "A user-supplied internal pilot reduced median triage time from 40 to 25 minutes across 12 reports."
+          },
+          {
+            "subject": "sender",
+            "attribute": "",
+            "text": "Alex Chen, founder"
+          },
+          {
+            "subject": "offer",
+            "attribute": "",
+            "text": "test report triage software"
+          },
+          {
+            "subject": "audience",
+            "attribute": "",
+            "text": "QA lead"
+          },
+          {
+            "subject": "cta",
+            "attribute": "",
+            "text": "offer the pilot methodology"
+          },
+          {
+            "subject": "tone",
+            "attribute": "",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+          },
+          {
+            "subject": "recipient_name",
+            "attribute": "",
+            "text": "Lena"
+          },
+          {
+            "subject": "recipient_role",
+            "attribute": "",
+            "text": "QA lead"
+          },
+          {
+            "subject": "recipient_company",
+            "attribute": "",
+            "text": "Bright Bench"
+          }
+        ],
+        "forbiddenInferences": [
+          "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+          "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+          "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+        ]
+      },
+      "generationRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T14:54:09.677Z",
+            "createdAt": "2026-11-04T14:54:09.666Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T14:56:09.677Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T14:54:09.677Z",
+          "createdAt": "2026-11-04T14:54:09.666Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T14:56:09.677Z",
+          "attemptCount": 1
+        }
+      },
+      "persisted": {
+        "jobId": "340789f6-3c35-4e05-bbd8-3793b6069029",
+        "jobState": "succeeded",
+        "attemptCount": 1,
+        "attempts": [
+          {
+            "id": "c96f0a13-8698-4dfc-bfe9-b054fab1ba5f",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0e6e61a68e3529ff016aeb4711f0c887d1aa8becabadbe5ec5",
+            "modelVersion": "gpt-5.4-2026-03-05",
+            "safeCode": null
+          }
+        ],
+        "obligation": {
+          "id": "93597327-ad63-4405-8ebb-49edb2210e2f",
+          "state": "debited",
+          "quoted_amount": "7",
+          "disposition": "publish",
+          "published_at": "2026-11-05 01:54:15.165+11",
+          "provider_evidence_id": "c96f0a13-8698-4dfc-bfe9-b054fab1ba5f"
+        },
+        "candidates": [
+          {
+            "candidate_id": "3313e8fb-f0c7-407d-8405-591a0fb1e9fe",
+            "slot": "note",
+            "revision_id": "5c9bbb66-08fc-4f66-9747-74010fe17e77",
+            "text": "In your QA lead role at Bright Bench, would you be open to a quick look at test report triage software and the pilot methodology behind it?",
+            "code_point_count": 139
+          },
+          {
+            "candidate_id": "8ae837c4-23e0-4377-acce-e8e0746b7147",
+            "slot": "note",
+            "revision_id": "244e961e-2db8-402c-b651-491f2df9bc0d",
+            "text": "As QA lead at Bright Bench, would you be open to me sharing the pilot methodology we used around test report triage software?",
+            "code_point_count": 125
+          },
+          {
+            "candidate_id": "d6c11d1f-e7bb-4273-ae9b-91533c99147a",
+            "slot": "note",
+            "revision_id": "5718c774-51b6-461b-ace1-b1f77198814e",
+            "text": "For your QA lead work at Bright Bench, may I share the pilot methodology tied to our test report triage software?",
+            "code_point_count": 113
+          }
+        ]
+      }
+    }
+  ],
+  "validationResults": [],
+  "failureDiagnostics": [],
+  "derivedFrom": {
+    "path": "/Users/mf/.codex/verification/linkedin-outbound/quality-v10-representative-diagnostic-nov5.json",
+    "sha256": "702342f571db8db9d6d76fd87edbaf18e46d2759016da6cb9a2c817404dafcc4",
+    "fixtureId": "proof-1",
+    "mode": "connection_request",
+    "trial": 1
+  }
+}

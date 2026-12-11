@@ -92,7 +92,7 @@ export function createMediaRecoveryRunner(dependencies: {
       fence: row.recoveryFence,
       leaseUntil: row.recoveryLeaseUntil,
     };
-    let state = await lookup(row);
+    const state = await lookup(row);
     if (state.state === "unknown") return "deferred" as const;
     if (state.state === "deleted") {
       await dependencies.repository.withEffect(

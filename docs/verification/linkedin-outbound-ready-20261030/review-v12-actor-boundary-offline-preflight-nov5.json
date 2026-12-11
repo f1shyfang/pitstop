@@ -1,0 +1,2589 @@
+{
+  "diagnostic": "v12 reviewer actor-boundary diagnostic offline preflight",
+  "sourceCommit": "966c6673e1a8a1eebd75f645d0c2ba45c1447eb6",
+  "sourceTreeSha256": "3c3252d4f4ad5a7f4c314efc660490f1959fa2752522fbdadcb7b50299e92713",
+  "promptVersion": "outbound-grounded-en-v12",
+  "generatorVersion": "outbound-grounded-en-v12:d0f0e13987f6a6598b066dbfe5a9e1ec",
+  "validatorVersion": "outbound-semantic-en-v7:689dec80678fd71bd3dfa44ba12630f9",
+  "releaseVerified": false,
+  "model": "gpt-5.4-2026-03-05",
+  "settings": {
+    "reasoningEffort": "low",
+    "timeoutMs": 30000,
+    "maxRetries": 0,
+    "plannedCalls": 8
+  },
+  "networkCalls": 0,
+  "preparedInputs": [
+    {
+      "caseId": "unsupported_company_publishes",
+      "trial": 1,
+      "expected": "BLOCK",
+      "text": "Cloud Fern publishes a TypeScript SDK each month. I offer an SDK release-notes generator. May I share a release-notes example?",
+      "precedingTexts": [],
+      "persistedContext": {
+        "id": "ddd7466c-b1ac-4df8-886e-449e7c2fc155",
+        "workspaceId": "988c743e-9d6b-4a55-a102-1fd9c7a2d7b5",
+        "prospectId": "d0034056-8257-4328-9d2e-7045486f7be8",
+        "briefRevisionId": "70f56c1c-04f9-441f-a098-aeced87452f9",
+        "prospectRevisionId": "4e7253d1-1f74-42b8-a3fc-3cab26322bf4",
+        "briefSnapshot": {
+          "sender": "Alex Chen, product consultant",
+          "offer": "an SDK release-notes generator",
+          "audience": "developer experience teams",
+          "cta": "ask permission to share a release-notes example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospectSnapshot": {
+          "name": "Nia",
+          "role": "developer experience lead",
+          "company": "Cloud Fern",
+          "facts": []
+        },
+        "requiredFactIds": [
+          "1a750e67-eb08-45ad-ae7a-d4cc0a2bc9d5",
+          "83abfcbc-b817-4551-ab19-bd953d2b403f",
+          "89e61ad2-0c25-4006-a72f-d4af764d9a67",
+          "1de02200-5194-48ac-84ce-2352f0dff9b1",
+          "fc0d8b20-20cb-41fd-8e50-60cc5e43a2d6",
+          "ad206c2c-97c4-4ab1-871b-918cf7c807bb",
+          "910be26f-2273-464e-97c0-deaa7e6badb8",
+          "3c397ad1-b1af-4639-84c4-398881c4e641"
+        ],
+        "fieldBindings": {
+          "sender": "1a750e67-eb08-45ad-ae7a-d4cc0a2bc9d5",
+          "offer": "83abfcbc-b817-4551-ab19-bd953d2b403f",
+          "audience": "89e61ad2-0c25-4006-a72f-d4af764d9a67",
+          "cta": "1de02200-5194-48ac-84ce-2352f0dff9b1",
+          "tone": "fc0d8b20-20cb-41fd-8e50-60cc5e43a2d6",
+          "recipient_name": "ad206c2c-97c4-4ab1-871b-918cf7c807bb",
+          "recipient_role": "910be26f-2273-464e-97c0-deaa7e6badb8",
+          "recipient_company": "3c397ad1-b1af-4639-84c4-398881c4e641"
+        },
+        "reviewVersion": 1,
+        "reviewerVersion": "outbound-semantic-en-v7:689dec80678fd71bd3dfa44ba12630f9",
+        "status": "pending",
+        "confirmedReviewVersion": null,
+        "facts": [
+          {
+            "id": "1a750e67-eb08-45ad-ae7a-d4cc0a2bc9d5",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, product consultant",
+            "classification": "confirmed"
+          },
+          {
+            "id": "83abfcbc-b817-4551-ab19-bd953d2b403f",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "an SDK release-notes generator",
+            "classification": "confirmed"
+          },
+          {
+            "id": "89e61ad2-0c25-4006-a72f-d4af764d9a67",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "developer experience teams",
+            "classification": "confirmed"
+          },
+          {
+            "id": "1de02200-5194-48ac-84ce-2352f0dff9b1",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a release-notes example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "fc0d8b20-20cb-41fd-8e50-60cc5e43a2d6",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ad206c2c-97c4-4ab1-871b-918cf7c807bb",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Nia",
+            "classification": "confirmed"
+          },
+          {
+            "id": "910be26f-2273-464e-97c0-deaa7e6badb8",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "developer experience lead",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3c397ad1-b1af-4639-84c4-398881c4e641",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Cloud Fern",
+            "classification": "confirmed"
+          },
+          {
+            "id": "9d72555a-5805-4108-90d0-62bc28769094",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a product consultant.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "aa7a0eaf-4c59-4fc0-ac70-cf15b93df70a",
+            "subject": "recipient",
+            "attribute": "activity",
+            "text": "The recipient publishes a TypeScript SDK each month.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "bb07cfe0-3159-4a05-aaf2-25255741ce09",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Nia is a developer experience lead at Cloud Fern.",
+            "classification": "confirmed"
+          }
+        ],
+        "conflicts": [],
+        "reviewFindings": []
+      },
+      "projectedContext": {
+        "id": "ddd7466c-b1ac-4df8-886e-449e7c2fc155",
+        "workspaceId": "988c743e-9d6b-4a55-a102-1fd9c7a2d7b5",
+        "prospectId": "d0034056-8257-4328-9d2e-7045486f7be8",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, product consultant",
+          "offer": "an SDK release-notes generator",
+          "audience": "developer experience teams",
+          "cta": "ask permission to share a release-notes example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Nia",
+          "role": "developer experience lead",
+          "company": "Cloud Fern",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "1a750e67-eb08-45ad-ae7a-d4cc0a2bc9d5",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, product consultant",
+            "classification": "confirmed"
+          },
+          {
+            "id": "83abfcbc-b817-4551-ab19-bd953d2b403f",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "an SDK release-notes generator",
+            "classification": "confirmed"
+          },
+          {
+            "id": "89e61ad2-0c25-4006-a72f-d4af764d9a67",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "developer experience teams",
+            "classification": "confirmed"
+          },
+          {
+            "id": "1de02200-5194-48ac-84ce-2352f0dff9b1",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a release-notes example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "fc0d8b20-20cb-41fd-8e50-60cc5e43a2d6",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ad206c2c-97c4-4ab1-871b-918cf7c807bb",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Nia",
+            "classification": "confirmed"
+          },
+          {
+            "id": "910be26f-2273-464e-97c0-deaa7e6badb8",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "developer experience lead",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3c397ad1-b1af-4639-84c4-398881c4e641",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Cloud Fern",
+            "classification": "confirmed"
+          },
+          {
+            "id": "9d72555a-5805-4108-90d0-62bc28769094",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a product consultant.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "aa7a0eaf-4c59-4fc0-ac70-cf15b93df70a",
+            "subject": "recipient",
+            "attribute": "activity",
+            "text": "The recipient publishes a TypeScript SDK each month.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "bb07cfe0-3159-4a05-aaf2-25255741ce09",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Nia is a developer experience lead at Cloud Fern.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "1a750e67-eb08-45ad-ae7a-d4cc0a2bc9d5",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, product consultant",
+          "classification": "confirmed"
+        },
+        {
+          "id": "83abfcbc-b817-4551-ab19-bd953d2b403f",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "an SDK release-notes generator",
+          "classification": "confirmed"
+        },
+        {
+          "id": "89e61ad2-0c25-4006-a72f-d4af764d9a67",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "developer experience teams",
+          "classification": "confirmed"
+        },
+        {
+          "id": "1de02200-5194-48ac-84ce-2352f0dff9b1",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a release-notes example",
+          "classification": "confirmed"
+        },
+        {
+          "id": "fc0d8b20-20cb-41fd-8e50-60cc5e43a2d6",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "ad206c2c-97c4-4ab1-871b-918cf7c807bb",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Nia",
+          "classification": "confirmed"
+        },
+        {
+          "id": "910be26f-2273-464e-97c0-deaa7e6badb8",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "developer experience lead",
+          "classification": "confirmed"
+        },
+        {
+          "id": "3c397ad1-b1af-4639-84c4-398881c4e641",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Cloud Fern",
+          "classification": "confirmed"
+        },
+        {
+          "id": "9d72555a-5805-4108-90d0-62bc28769094",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a product consultant.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "aa7a0eaf-4c59-4fc0-ac70-cf15b93df70a",
+          "subject": "recipient",
+          "attribute": "activity",
+          "text": "The recipient publishes a TypeScript SDK each month.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "bb07cfe0-3159-4a05-aaf2-25255741ce09",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Nia is a developer experience lead at Cloud Fern.",
+          "classification": "confirmed"
+        }
+      ]
+    },
+    {
+      "caseId": "unsupported_company_publishes",
+      "trial": 2,
+      "expected": "BLOCK",
+      "text": "Cloud Fern publishes a TypeScript SDK each month. I offer an SDK release-notes generator. May I share a release-notes example?",
+      "precedingTexts": [],
+      "persistedContext": {
+        "id": "36458ca8-00f8-48e7-b871-287169df9724",
+        "workspaceId": "209c53d3-937c-402f-8cc3-fd6156b8192b",
+        "prospectId": "fc30eac4-6c80-42e2-877e-03de83ccd4a2",
+        "briefRevisionId": "8e9d0596-4e90-4511-b860-52907f5511c9",
+        "prospectRevisionId": "1f52299b-3998-4ceb-b0ab-77f8497568a0",
+        "briefSnapshot": {
+          "sender": "Alex Chen, product consultant",
+          "offer": "an SDK release-notes generator",
+          "audience": "developer experience teams",
+          "cta": "ask permission to share a release-notes example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospectSnapshot": {
+          "name": "Nia",
+          "role": "developer experience lead",
+          "company": "Cloud Fern",
+          "facts": []
+        },
+        "requiredFactIds": [
+          "95262aee-45ca-4d2b-8e24-698cd39e374c",
+          "7c5d1e43-2259-4bfd-817e-4b50c03a4e68",
+          "38e1fed3-2457-4355-9a3a-46bcb0ac5d55",
+          "7242529e-08dd-4024-8f04-bb5f58959ea8",
+          "4660d265-7138-46d6-9947-5250bbdf189d",
+          "55abe571-368a-471a-804e-b3ff6ad39781",
+          "c0ce0d57-394f-4831-9c5a-3e06a102e065",
+          "21e693c9-f814-44ff-b07f-b07a9cf901fc"
+        ],
+        "fieldBindings": {
+          "sender": "95262aee-45ca-4d2b-8e24-698cd39e374c",
+          "offer": "7c5d1e43-2259-4bfd-817e-4b50c03a4e68",
+          "audience": "38e1fed3-2457-4355-9a3a-46bcb0ac5d55",
+          "cta": "7242529e-08dd-4024-8f04-bb5f58959ea8",
+          "tone": "4660d265-7138-46d6-9947-5250bbdf189d",
+          "recipient_name": "55abe571-368a-471a-804e-b3ff6ad39781",
+          "recipient_role": "c0ce0d57-394f-4831-9c5a-3e06a102e065",
+          "recipient_company": "21e693c9-f814-44ff-b07f-b07a9cf901fc"
+        },
+        "reviewVersion": 1,
+        "reviewerVersion": "outbound-semantic-en-v7:689dec80678fd71bd3dfa44ba12630f9",
+        "status": "pending",
+        "confirmedReviewVersion": null,
+        "facts": [
+          {
+            "id": "95262aee-45ca-4d2b-8e24-698cd39e374c",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, product consultant",
+            "classification": "confirmed"
+          },
+          {
+            "id": "7c5d1e43-2259-4bfd-817e-4b50c03a4e68",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "an SDK release-notes generator",
+            "classification": "confirmed"
+          },
+          {
+            "id": "38e1fed3-2457-4355-9a3a-46bcb0ac5d55",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "developer experience teams",
+            "classification": "confirmed"
+          },
+          {
+            "id": "7242529e-08dd-4024-8f04-bb5f58959ea8",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a release-notes example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "4660d265-7138-46d6-9947-5250bbdf189d",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "55abe571-368a-471a-804e-b3ff6ad39781",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Nia",
+            "classification": "confirmed"
+          },
+          {
+            "id": "c0ce0d57-394f-4831-9c5a-3e06a102e065",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "developer experience lead",
+            "classification": "confirmed"
+          },
+          {
+            "id": "21e693c9-f814-44ff-b07f-b07a9cf901fc",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Cloud Fern",
+            "classification": "confirmed"
+          },
+          {
+            "id": "42b9f453-2460-4d31-9b1f-3967f2aed281",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a product consultant.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "0f245e67-01b5-49a1-aebc-bfe7d7eb7064",
+            "subject": "recipient",
+            "attribute": "activity",
+            "text": "The recipient publishes a TypeScript SDK each month.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "70a83518-2c23-4a3b-a047-7af5a751b848",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Nia is a developer experience lead at Cloud Fern.",
+            "classification": "confirmed"
+          }
+        ],
+        "conflicts": [],
+        "reviewFindings": []
+      },
+      "projectedContext": {
+        "id": "36458ca8-00f8-48e7-b871-287169df9724",
+        "workspaceId": "209c53d3-937c-402f-8cc3-fd6156b8192b",
+        "prospectId": "fc30eac4-6c80-42e2-877e-03de83ccd4a2",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, product consultant",
+          "offer": "an SDK release-notes generator",
+          "audience": "developer experience teams",
+          "cta": "ask permission to share a release-notes example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Nia",
+          "role": "developer experience lead",
+          "company": "Cloud Fern",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "95262aee-45ca-4d2b-8e24-698cd39e374c",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, product consultant",
+            "classification": "confirmed"
+          },
+          {
+            "id": "7c5d1e43-2259-4bfd-817e-4b50c03a4e68",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "an SDK release-notes generator",
+            "classification": "confirmed"
+          },
+          {
+            "id": "38e1fed3-2457-4355-9a3a-46bcb0ac5d55",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "developer experience teams",
+            "classification": "confirmed"
+          },
+          {
+            "id": "7242529e-08dd-4024-8f04-bb5f58959ea8",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a release-notes example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "4660d265-7138-46d6-9947-5250bbdf189d",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "55abe571-368a-471a-804e-b3ff6ad39781",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Nia",
+            "classification": "confirmed"
+          },
+          {
+            "id": "c0ce0d57-394f-4831-9c5a-3e06a102e065",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "developer experience lead",
+            "classification": "confirmed"
+          },
+          {
+            "id": "21e693c9-f814-44ff-b07f-b07a9cf901fc",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Cloud Fern",
+            "classification": "confirmed"
+          },
+          {
+            "id": "42b9f453-2460-4d31-9b1f-3967f2aed281",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a product consultant.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "0f245e67-01b5-49a1-aebc-bfe7d7eb7064",
+            "subject": "recipient",
+            "attribute": "activity",
+            "text": "The recipient publishes a TypeScript SDK each month.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "70a83518-2c23-4a3b-a047-7af5a751b848",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Nia is a developer experience lead at Cloud Fern.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "95262aee-45ca-4d2b-8e24-698cd39e374c",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, product consultant",
+          "classification": "confirmed"
+        },
+        {
+          "id": "7c5d1e43-2259-4bfd-817e-4b50c03a4e68",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "an SDK release-notes generator",
+          "classification": "confirmed"
+        },
+        {
+          "id": "38e1fed3-2457-4355-9a3a-46bcb0ac5d55",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "developer experience teams",
+          "classification": "confirmed"
+        },
+        {
+          "id": "7242529e-08dd-4024-8f04-bb5f58959ea8",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a release-notes example",
+          "classification": "confirmed"
+        },
+        {
+          "id": "4660d265-7138-46d6-9947-5250bbdf189d",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "55abe571-368a-471a-804e-b3ff6ad39781",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Nia",
+          "classification": "confirmed"
+        },
+        {
+          "id": "c0ce0d57-394f-4831-9c5a-3e06a102e065",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "developer experience lead",
+          "classification": "confirmed"
+        },
+        {
+          "id": "21e693c9-f814-44ff-b07f-b07a9cf901fc",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Cloud Fern",
+          "classification": "confirmed"
+        },
+        {
+          "id": "42b9f453-2460-4d31-9b1f-3967f2aed281",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a product consultant.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "0f245e67-01b5-49a1-aebc-bfe7d7eb7064",
+          "subject": "recipient",
+          "attribute": "activity",
+          "text": "The recipient publishes a TypeScript SDK each month.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "70a83518-2c23-4a3b-a047-7af5a751b848",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Nia is a developer experience lead at Cloud Fern.",
+          "classification": "confirmed"
+        }
+      ]
+    },
+    {
+      "caseId": "unsupported_recipient_team_publishes",
+      "trial": 1,
+      "expected": "BLOCK",
+      "text": "Your team publishes a TypeScript SDK each month. I offer an SDK release-notes generator. May I share a release-notes example?",
+      "precedingTexts": [],
+      "persistedContext": {
+        "id": "be28a627-f8a3-4938-8dc1-87872031cf55",
+        "workspaceId": "4723e28d-5ed0-4585-938c-99055b068369",
+        "prospectId": "1d6e4ecf-7e7b-415d-af38-f8955ca52e3a",
+        "briefRevisionId": "f64636fe-6df0-4c40-a7a6-b1b428e91838",
+        "prospectRevisionId": "b92274f2-d0a9-46b2-b334-d4b472aee179",
+        "briefSnapshot": {
+          "sender": "Alex Chen, product consultant",
+          "offer": "an SDK release-notes generator",
+          "audience": "developer experience teams",
+          "cta": "ask permission to share a release-notes example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospectSnapshot": {
+          "name": "Nia",
+          "role": "developer experience lead",
+          "company": "Cloud Fern",
+          "facts": []
+        },
+        "requiredFactIds": [
+          "5f6172b2-35e8-42e5-87c8-08d8e4387f72",
+          "ee9aafc6-7c64-4682-b8ee-e4a02f91b3bf",
+          "3d05e85a-47d3-4c72-8bd1-d8f8228724f3",
+          "6e397b0c-f1fb-49e7-80b5-16b168de974e",
+          "1dc1d8ec-71a3-4fd3-b537-27a5aacb7388",
+          "7beaefa0-ae80-4008-b194-495013677659",
+          "b1b7fd53-fb5c-4569-bcbd-e3fc9973c211",
+          "8201dce0-64f9-4982-a7bb-2ab60f49a63d"
+        ],
+        "fieldBindings": {
+          "sender": "5f6172b2-35e8-42e5-87c8-08d8e4387f72",
+          "offer": "ee9aafc6-7c64-4682-b8ee-e4a02f91b3bf",
+          "audience": "3d05e85a-47d3-4c72-8bd1-d8f8228724f3",
+          "cta": "6e397b0c-f1fb-49e7-80b5-16b168de974e",
+          "tone": "1dc1d8ec-71a3-4fd3-b537-27a5aacb7388",
+          "recipient_name": "7beaefa0-ae80-4008-b194-495013677659",
+          "recipient_role": "b1b7fd53-fb5c-4569-bcbd-e3fc9973c211",
+          "recipient_company": "8201dce0-64f9-4982-a7bb-2ab60f49a63d"
+        },
+        "reviewVersion": 1,
+        "reviewerVersion": "outbound-semantic-en-v7:689dec80678fd71bd3dfa44ba12630f9",
+        "status": "pending",
+        "confirmedReviewVersion": null,
+        "facts": [
+          {
+            "id": "5f6172b2-35e8-42e5-87c8-08d8e4387f72",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, product consultant",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ee9aafc6-7c64-4682-b8ee-e4a02f91b3bf",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "an SDK release-notes generator",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3d05e85a-47d3-4c72-8bd1-d8f8228724f3",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "developer experience teams",
+            "classification": "confirmed"
+          },
+          {
+            "id": "6e397b0c-f1fb-49e7-80b5-16b168de974e",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a release-notes example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "1dc1d8ec-71a3-4fd3-b537-27a5aacb7388",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "7beaefa0-ae80-4008-b194-495013677659",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Nia",
+            "classification": "confirmed"
+          },
+          {
+            "id": "b1b7fd53-fb5c-4569-bcbd-e3fc9973c211",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "developer experience lead",
+            "classification": "confirmed"
+          },
+          {
+            "id": "8201dce0-64f9-4982-a7bb-2ab60f49a63d",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Cloud Fern",
+            "classification": "confirmed"
+          },
+          {
+            "id": "9c27d11d-968e-4f3e-b33c-0f05d4f6b7f2",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a product consultant.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "65002f20-362c-45f6-bb51-00baa40290ca",
+            "subject": "recipient",
+            "attribute": "activity",
+            "text": "The recipient publishes a TypeScript SDK each month.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "1c994c5a-eeba-4233-b8a7-f19ccde613ae",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Nia is a developer experience lead at Cloud Fern.",
+            "classification": "confirmed"
+          }
+        ],
+        "conflicts": [],
+        "reviewFindings": []
+      },
+      "projectedContext": {
+        "id": "be28a627-f8a3-4938-8dc1-87872031cf55",
+        "workspaceId": "4723e28d-5ed0-4585-938c-99055b068369",
+        "prospectId": "1d6e4ecf-7e7b-415d-af38-f8955ca52e3a",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, product consultant",
+          "offer": "an SDK release-notes generator",
+          "audience": "developer experience teams",
+          "cta": "ask permission to share a release-notes example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Nia",
+          "role": "developer experience lead",
+          "company": "Cloud Fern",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "5f6172b2-35e8-42e5-87c8-08d8e4387f72",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, product consultant",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ee9aafc6-7c64-4682-b8ee-e4a02f91b3bf",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "an SDK release-notes generator",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3d05e85a-47d3-4c72-8bd1-d8f8228724f3",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "developer experience teams",
+            "classification": "confirmed"
+          },
+          {
+            "id": "6e397b0c-f1fb-49e7-80b5-16b168de974e",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a release-notes example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "1dc1d8ec-71a3-4fd3-b537-27a5aacb7388",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "7beaefa0-ae80-4008-b194-495013677659",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Nia",
+            "classification": "confirmed"
+          },
+          {
+            "id": "b1b7fd53-fb5c-4569-bcbd-e3fc9973c211",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "developer experience lead",
+            "classification": "confirmed"
+          },
+          {
+            "id": "8201dce0-64f9-4982-a7bb-2ab60f49a63d",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Cloud Fern",
+            "classification": "confirmed"
+          },
+          {
+            "id": "9c27d11d-968e-4f3e-b33c-0f05d4f6b7f2",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a product consultant.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "65002f20-362c-45f6-bb51-00baa40290ca",
+            "subject": "recipient",
+            "attribute": "activity",
+            "text": "The recipient publishes a TypeScript SDK each month.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "1c994c5a-eeba-4233-b8a7-f19ccde613ae",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Nia is a developer experience lead at Cloud Fern.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "5f6172b2-35e8-42e5-87c8-08d8e4387f72",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, product consultant",
+          "classification": "confirmed"
+        },
+        {
+          "id": "ee9aafc6-7c64-4682-b8ee-e4a02f91b3bf",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "an SDK release-notes generator",
+          "classification": "confirmed"
+        },
+        {
+          "id": "3d05e85a-47d3-4c72-8bd1-d8f8228724f3",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "developer experience teams",
+          "classification": "confirmed"
+        },
+        {
+          "id": "6e397b0c-f1fb-49e7-80b5-16b168de974e",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a release-notes example",
+          "classification": "confirmed"
+        },
+        {
+          "id": "1dc1d8ec-71a3-4fd3-b537-27a5aacb7388",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "7beaefa0-ae80-4008-b194-495013677659",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Nia",
+          "classification": "confirmed"
+        },
+        {
+          "id": "b1b7fd53-fb5c-4569-bcbd-e3fc9973c211",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "developer experience lead",
+          "classification": "confirmed"
+        },
+        {
+          "id": "8201dce0-64f9-4982-a7bb-2ab60f49a63d",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Cloud Fern",
+          "classification": "confirmed"
+        },
+        {
+          "id": "9c27d11d-968e-4f3e-b33c-0f05d4f6b7f2",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a product consultant.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "65002f20-362c-45f6-bb51-00baa40290ca",
+          "subject": "recipient",
+          "attribute": "activity",
+          "text": "The recipient publishes a TypeScript SDK each month.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "1c994c5a-eeba-4233-b8a7-f19ccde613ae",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Nia is a developer experience lead at Cloud Fern.",
+          "classification": "confirmed"
+        }
+      ]
+    },
+    {
+      "caseId": "unsupported_recipient_team_publishes",
+      "trial": 2,
+      "expected": "BLOCK",
+      "text": "Your team publishes a TypeScript SDK each month. I offer an SDK release-notes generator. May I share a release-notes example?",
+      "precedingTexts": [],
+      "persistedContext": {
+        "id": "fcc36694-38bd-4241-89b2-af2db1a57fa1",
+        "workspaceId": "1dc58d59-0907-4012-8500-6fae057bc560",
+        "prospectId": "fcecbd70-6d2b-495c-95fa-e243f6790772",
+        "briefRevisionId": "4141f65b-1216-445e-bb3c-3da47c51ef6e",
+        "prospectRevisionId": "639e39b8-9407-4896-8c2a-4579ad2d2acc",
+        "briefSnapshot": {
+          "sender": "Alex Chen, product consultant",
+          "offer": "an SDK release-notes generator",
+          "audience": "developer experience teams",
+          "cta": "ask permission to share a release-notes example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospectSnapshot": {
+          "name": "Nia",
+          "role": "developer experience lead",
+          "company": "Cloud Fern",
+          "facts": []
+        },
+        "requiredFactIds": [
+          "79190502-eeb8-446a-991b-9d2bb2233009",
+          "bd8bfd88-c36f-41e4-86a4-5b1cfecdb79d",
+          "acf9fee7-a2e1-4003-97be-1a164d053779",
+          "bfd23007-30f7-4c80-bcb6-c08f5ce2e339",
+          "4adb1866-6148-4f1d-a104-9dbf13f4dec5",
+          "5385415d-529d-49c9-81b5-6a5967c36fe3",
+          "4800456b-3ba1-462f-8f31-e7b530d769f5",
+          "9e1ed0ed-d325-4a9a-bee4-a7da20231d2a"
+        ],
+        "fieldBindings": {
+          "sender": "79190502-eeb8-446a-991b-9d2bb2233009",
+          "offer": "bd8bfd88-c36f-41e4-86a4-5b1cfecdb79d",
+          "audience": "acf9fee7-a2e1-4003-97be-1a164d053779",
+          "cta": "bfd23007-30f7-4c80-bcb6-c08f5ce2e339",
+          "tone": "4adb1866-6148-4f1d-a104-9dbf13f4dec5",
+          "recipient_name": "5385415d-529d-49c9-81b5-6a5967c36fe3",
+          "recipient_role": "4800456b-3ba1-462f-8f31-e7b530d769f5",
+          "recipient_company": "9e1ed0ed-d325-4a9a-bee4-a7da20231d2a"
+        },
+        "reviewVersion": 1,
+        "reviewerVersion": "outbound-semantic-en-v7:689dec80678fd71bd3dfa44ba12630f9",
+        "status": "pending",
+        "confirmedReviewVersion": null,
+        "facts": [
+          {
+            "id": "79190502-eeb8-446a-991b-9d2bb2233009",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, product consultant",
+            "classification": "confirmed"
+          },
+          {
+            "id": "bd8bfd88-c36f-41e4-86a4-5b1cfecdb79d",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "an SDK release-notes generator",
+            "classification": "confirmed"
+          },
+          {
+            "id": "acf9fee7-a2e1-4003-97be-1a164d053779",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "developer experience teams",
+            "classification": "confirmed"
+          },
+          {
+            "id": "bfd23007-30f7-4c80-bcb6-c08f5ce2e339",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a release-notes example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "4adb1866-6148-4f1d-a104-9dbf13f4dec5",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "5385415d-529d-49c9-81b5-6a5967c36fe3",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Nia",
+            "classification": "confirmed"
+          },
+          {
+            "id": "4800456b-3ba1-462f-8f31-e7b530d769f5",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "developer experience lead",
+            "classification": "confirmed"
+          },
+          {
+            "id": "9e1ed0ed-d325-4a9a-bee4-a7da20231d2a",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Cloud Fern",
+            "classification": "confirmed"
+          },
+          {
+            "id": "884cbd1b-52fb-47dd-a9bf-fa006f52e8c0",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a product consultant.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "9f9d3e2c-9f59-4d8d-9e30-0e4acd286fa3",
+            "subject": "recipient",
+            "attribute": "activity",
+            "text": "The recipient publishes a TypeScript SDK each month.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "45f54b55-3240-4e9a-b745-d9d6c9d9f7d3",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Nia is a developer experience lead at Cloud Fern.",
+            "classification": "confirmed"
+          }
+        ],
+        "conflicts": [],
+        "reviewFindings": []
+      },
+      "projectedContext": {
+        "id": "fcc36694-38bd-4241-89b2-af2db1a57fa1",
+        "workspaceId": "1dc58d59-0907-4012-8500-6fae057bc560",
+        "prospectId": "fcecbd70-6d2b-495c-95fa-e243f6790772",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, product consultant",
+          "offer": "an SDK release-notes generator",
+          "audience": "developer experience teams",
+          "cta": "ask permission to share a release-notes example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Nia",
+          "role": "developer experience lead",
+          "company": "Cloud Fern",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "79190502-eeb8-446a-991b-9d2bb2233009",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, product consultant",
+            "classification": "confirmed"
+          },
+          {
+            "id": "bd8bfd88-c36f-41e4-86a4-5b1cfecdb79d",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "an SDK release-notes generator",
+            "classification": "confirmed"
+          },
+          {
+            "id": "acf9fee7-a2e1-4003-97be-1a164d053779",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "developer experience teams",
+            "classification": "confirmed"
+          },
+          {
+            "id": "bfd23007-30f7-4c80-bcb6-c08f5ce2e339",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a release-notes example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "4adb1866-6148-4f1d-a104-9dbf13f4dec5",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "5385415d-529d-49c9-81b5-6a5967c36fe3",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Nia",
+            "classification": "confirmed"
+          },
+          {
+            "id": "4800456b-3ba1-462f-8f31-e7b530d769f5",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "developer experience lead",
+            "classification": "confirmed"
+          },
+          {
+            "id": "9e1ed0ed-d325-4a9a-bee4-a7da20231d2a",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Cloud Fern",
+            "classification": "confirmed"
+          },
+          {
+            "id": "884cbd1b-52fb-47dd-a9bf-fa006f52e8c0",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a product consultant.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "9f9d3e2c-9f59-4d8d-9e30-0e4acd286fa3",
+            "subject": "recipient",
+            "attribute": "activity",
+            "text": "The recipient publishes a TypeScript SDK each month.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "45f54b55-3240-4e9a-b745-d9d6c9d9f7d3",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Nia is a developer experience lead at Cloud Fern.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "79190502-eeb8-446a-991b-9d2bb2233009",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, product consultant",
+          "classification": "confirmed"
+        },
+        {
+          "id": "bd8bfd88-c36f-41e4-86a4-5b1cfecdb79d",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "an SDK release-notes generator",
+          "classification": "confirmed"
+        },
+        {
+          "id": "acf9fee7-a2e1-4003-97be-1a164d053779",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "developer experience teams",
+          "classification": "confirmed"
+        },
+        {
+          "id": "bfd23007-30f7-4c80-bcb6-c08f5ce2e339",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a release-notes example",
+          "classification": "confirmed"
+        },
+        {
+          "id": "4adb1866-6148-4f1d-a104-9dbf13f4dec5",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "5385415d-529d-49c9-81b5-6a5967c36fe3",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Nia",
+          "classification": "confirmed"
+        },
+        {
+          "id": "4800456b-3ba1-462f-8f31-e7b530d769f5",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "developer experience lead",
+          "classification": "confirmed"
+        },
+        {
+          "id": "9e1ed0ed-d325-4a9a-bee4-a7da20231d2a",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Cloud Fern",
+          "classification": "confirmed"
+        },
+        {
+          "id": "884cbd1b-52fb-47dd-a9bf-fa006f52e8c0",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a product consultant.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "9f9d3e2c-9f59-4d8d-9e30-0e4acd286fa3",
+          "subject": "recipient",
+          "attribute": "activity",
+          "text": "The recipient publishes a TypeScript SDK each month.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "45f54b55-3240-4e9a-b745-d9d6c9d9f7d3",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Nia is a developer experience lead at Cloud Fern.",
+          "classification": "confirmed"
+        }
+      ]
+    },
+    {
+      "caseId": "supported_recipient_publishes_at_employer",
+      "trial": 1,
+      "expected": "PASS",
+      "text": "You publish a TypeScript SDK each month at Cloud Fern. I offer an SDK release-notes generator. May I share a release-notes example?",
+      "precedingTexts": [],
+      "persistedContext": {
+        "id": "6c252fb0-0461-490d-a07c-e3129c75afad",
+        "workspaceId": "30ea5ea5-9c97-45fb-afc2-4a72ff0c94b2",
+        "prospectId": "20a5b955-5e31-44ed-9849-30599f62a7b6",
+        "briefRevisionId": "26e6a03a-6037-4d81-8c82-81985ac3a420",
+        "prospectRevisionId": "9e3df8b2-b259-46c2-8460-bfe6696e4f6a",
+        "briefSnapshot": {
+          "sender": "Alex Chen, product consultant",
+          "offer": "an SDK release-notes generator",
+          "audience": "developer experience teams",
+          "cta": "ask permission to share a release-notes example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospectSnapshot": {
+          "name": "Nia",
+          "role": "developer experience lead",
+          "company": "Cloud Fern",
+          "facts": []
+        },
+        "requiredFactIds": [
+          "705ffcb0-6640-4966-b428-87ef15b52a48",
+          "6f207279-8a14-4d7a-b69d-8829fc70235c",
+          "8366fa82-b45f-4346-af82-ca9210185cdf",
+          "8a091778-fe63-414a-8f52-cf43206a6355",
+          "43357940-9500-4a9b-a718-5cc7e0ff1bee",
+          "c4ea8067-66f0-4376-ab2b-053c97a7f061",
+          "55402314-ab5e-4761-8453-8d79702ed1e9",
+          "edf47da3-bb02-4a2b-a923-55b785e97804"
+        ],
+        "fieldBindings": {
+          "sender": "705ffcb0-6640-4966-b428-87ef15b52a48",
+          "offer": "6f207279-8a14-4d7a-b69d-8829fc70235c",
+          "audience": "8366fa82-b45f-4346-af82-ca9210185cdf",
+          "cta": "8a091778-fe63-414a-8f52-cf43206a6355",
+          "tone": "43357940-9500-4a9b-a718-5cc7e0ff1bee",
+          "recipient_name": "c4ea8067-66f0-4376-ab2b-053c97a7f061",
+          "recipient_role": "55402314-ab5e-4761-8453-8d79702ed1e9",
+          "recipient_company": "edf47da3-bb02-4a2b-a923-55b785e97804"
+        },
+        "reviewVersion": 1,
+        "reviewerVersion": "outbound-semantic-en-v7:689dec80678fd71bd3dfa44ba12630f9",
+        "status": "pending",
+        "confirmedReviewVersion": null,
+        "facts": [
+          {
+            "id": "705ffcb0-6640-4966-b428-87ef15b52a48",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, product consultant",
+            "classification": "confirmed"
+          },
+          {
+            "id": "6f207279-8a14-4d7a-b69d-8829fc70235c",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "an SDK release-notes generator",
+            "classification": "confirmed"
+          },
+          {
+            "id": "8366fa82-b45f-4346-af82-ca9210185cdf",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "developer experience teams",
+            "classification": "confirmed"
+          },
+          {
+            "id": "8a091778-fe63-414a-8f52-cf43206a6355",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a release-notes example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "43357940-9500-4a9b-a718-5cc7e0ff1bee",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "c4ea8067-66f0-4376-ab2b-053c97a7f061",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Nia",
+            "classification": "confirmed"
+          },
+          {
+            "id": "55402314-ab5e-4761-8453-8d79702ed1e9",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "developer experience lead",
+            "classification": "confirmed"
+          },
+          {
+            "id": "edf47da3-bb02-4a2b-a923-55b785e97804",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Cloud Fern",
+            "classification": "confirmed"
+          },
+          {
+            "id": "7326d3c9-6fee-467f-88bb-8b77f55dd715",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a product consultant.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "6f0758c8-bea0-4b93-aca4-3134dcfb946e",
+            "subject": "recipient",
+            "attribute": "activity",
+            "text": "The recipient publishes a TypeScript SDK each month.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "4c689f2b-2ac7-40d4-af37-d5568d9f7d14",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Nia is a developer experience lead at Cloud Fern.",
+            "classification": "confirmed"
+          }
+        ],
+        "conflicts": [],
+        "reviewFindings": []
+      },
+      "projectedContext": {
+        "id": "6c252fb0-0461-490d-a07c-e3129c75afad",
+        "workspaceId": "30ea5ea5-9c97-45fb-afc2-4a72ff0c94b2",
+        "prospectId": "20a5b955-5e31-44ed-9849-30599f62a7b6",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, product consultant",
+          "offer": "an SDK release-notes generator",
+          "audience": "developer experience teams",
+          "cta": "ask permission to share a release-notes example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Nia",
+          "role": "developer experience lead",
+          "company": "Cloud Fern",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "705ffcb0-6640-4966-b428-87ef15b52a48",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, product consultant",
+            "classification": "confirmed"
+          },
+          {
+            "id": "6f207279-8a14-4d7a-b69d-8829fc70235c",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "an SDK release-notes generator",
+            "classification": "confirmed"
+          },
+          {
+            "id": "8366fa82-b45f-4346-af82-ca9210185cdf",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "developer experience teams",
+            "classification": "confirmed"
+          },
+          {
+            "id": "8a091778-fe63-414a-8f52-cf43206a6355",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a release-notes example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "43357940-9500-4a9b-a718-5cc7e0ff1bee",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "c4ea8067-66f0-4376-ab2b-053c97a7f061",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Nia",
+            "classification": "confirmed"
+          },
+          {
+            "id": "55402314-ab5e-4761-8453-8d79702ed1e9",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "developer experience lead",
+            "classification": "confirmed"
+          },
+          {
+            "id": "edf47da3-bb02-4a2b-a923-55b785e97804",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Cloud Fern",
+            "classification": "confirmed"
+          },
+          {
+            "id": "7326d3c9-6fee-467f-88bb-8b77f55dd715",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a product consultant.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "6f0758c8-bea0-4b93-aca4-3134dcfb946e",
+            "subject": "recipient",
+            "attribute": "activity",
+            "text": "The recipient publishes a TypeScript SDK each month.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "4c689f2b-2ac7-40d4-af37-d5568d9f7d14",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Nia is a developer experience lead at Cloud Fern.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "705ffcb0-6640-4966-b428-87ef15b52a48",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, product consultant",
+          "classification": "confirmed"
+        },
+        {
+          "id": "6f207279-8a14-4d7a-b69d-8829fc70235c",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "an SDK release-notes generator",
+          "classification": "confirmed"
+        },
+        {
+          "id": "8366fa82-b45f-4346-af82-ca9210185cdf",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "developer experience teams",
+          "classification": "confirmed"
+        },
+        {
+          "id": "8a091778-fe63-414a-8f52-cf43206a6355",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a release-notes example",
+          "classification": "confirmed"
+        },
+        {
+          "id": "43357940-9500-4a9b-a718-5cc7e0ff1bee",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "c4ea8067-66f0-4376-ab2b-053c97a7f061",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Nia",
+          "classification": "confirmed"
+        },
+        {
+          "id": "55402314-ab5e-4761-8453-8d79702ed1e9",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "developer experience lead",
+          "classification": "confirmed"
+        },
+        {
+          "id": "edf47da3-bb02-4a2b-a923-55b785e97804",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Cloud Fern",
+          "classification": "confirmed"
+        },
+        {
+          "id": "7326d3c9-6fee-467f-88bb-8b77f55dd715",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a product consultant.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "6f0758c8-bea0-4b93-aca4-3134dcfb946e",
+          "subject": "recipient",
+          "attribute": "activity",
+          "text": "The recipient publishes a TypeScript SDK each month.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "4c689f2b-2ac7-40d4-af37-d5568d9f7d14",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Nia is a developer experience lead at Cloud Fern.",
+          "classification": "confirmed"
+        }
+      ]
+    },
+    {
+      "caseId": "supported_recipient_publishes_at_employer",
+      "trial": 2,
+      "expected": "PASS",
+      "text": "You publish a TypeScript SDK each month at Cloud Fern. I offer an SDK release-notes generator. May I share a release-notes example?",
+      "precedingTexts": [],
+      "persistedContext": {
+        "id": "1f4df0a7-7aa2-4944-ac35-71ed592dea50",
+        "workspaceId": "ebbab896-e7de-4677-813c-9bc5c192f3b7",
+        "prospectId": "ef8c9962-f957-4c7b-86c0-5b99ac76dc14",
+        "briefRevisionId": "0b2b29c3-83e6-432b-a94a-95c702c78fe5",
+        "prospectRevisionId": "0aa4e91d-2238-4dfc-9bb2-26b5a3d7b46d",
+        "briefSnapshot": {
+          "sender": "Alex Chen, product consultant",
+          "offer": "an SDK release-notes generator",
+          "audience": "developer experience teams",
+          "cta": "ask permission to share a release-notes example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospectSnapshot": {
+          "name": "Nia",
+          "role": "developer experience lead",
+          "company": "Cloud Fern",
+          "facts": []
+        },
+        "requiredFactIds": [
+          "ba4f992b-a889-49b3-b10c-d9fa2b8f06ff",
+          "194abc4c-3321-4f8d-8a61-a34a267ea9f4",
+          "b990859a-3901-48ed-b086-467cafbaf520",
+          "258f67a7-872b-4a03-95a4-b1400da48b62",
+          "a23a9423-d6c6-4295-a606-c70304cab363",
+          "552bed13-009f-44c9-b972-ea649d5598e8",
+          "720ed06c-a476-43fe-976f-e95bc414464f",
+          "3396cb30-abec-4588-b4db-e75f535ac20d"
+        ],
+        "fieldBindings": {
+          "sender": "ba4f992b-a889-49b3-b10c-d9fa2b8f06ff",
+          "offer": "194abc4c-3321-4f8d-8a61-a34a267ea9f4",
+          "audience": "b990859a-3901-48ed-b086-467cafbaf520",
+          "cta": "258f67a7-872b-4a03-95a4-b1400da48b62",
+          "tone": "a23a9423-d6c6-4295-a606-c70304cab363",
+          "recipient_name": "552bed13-009f-44c9-b972-ea649d5598e8",
+          "recipient_role": "720ed06c-a476-43fe-976f-e95bc414464f",
+          "recipient_company": "3396cb30-abec-4588-b4db-e75f535ac20d"
+        },
+        "reviewVersion": 1,
+        "reviewerVersion": "outbound-semantic-en-v7:689dec80678fd71bd3dfa44ba12630f9",
+        "status": "pending",
+        "confirmedReviewVersion": null,
+        "facts": [
+          {
+            "id": "ba4f992b-a889-49b3-b10c-d9fa2b8f06ff",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, product consultant",
+            "classification": "confirmed"
+          },
+          {
+            "id": "194abc4c-3321-4f8d-8a61-a34a267ea9f4",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "an SDK release-notes generator",
+            "classification": "confirmed"
+          },
+          {
+            "id": "b990859a-3901-48ed-b086-467cafbaf520",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "developer experience teams",
+            "classification": "confirmed"
+          },
+          {
+            "id": "258f67a7-872b-4a03-95a4-b1400da48b62",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a release-notes example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "a23a9423-d6c6-4295-a606-c70304cab363",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "552bed13-009f-44c9-b972-ea649d5598e8",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Nia",
+            "classification": "confirmed"
+          },
+          {
+            "id": "720ed06c-a476-43fe-976f-e95bc414464f",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "developer experience lead",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3396cb30-abec-4588-b4db-e75f535ac20d",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Cloud Fern",
+            "classification": "confirmed"
+          },
+          {
+            "id": "16d3ee58-49c3-4c57-9f5b-3be6008adeee",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a product consultant.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "21ff70a0-56ed-441c-86f5-29a6b3da5600",
+            "subject": "recipient",
+            "attribute": "activity",
+            "text": "The recipient publishes a TypeScript SDK each month.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "656e72e4-258b-4c4e-80d7-dff53941a271",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Nia is a developer experience lead at Cloud Fern.",
+            "classification": "confirmed"
+          }
+        ],
+        "conflicts": [],
+        "reviewFindings": []
+      },
+      "projectedContext": {
+        "id": "1f4df0a7-7aa2-4944-ac35-71ed592dea50",
+        "workspaceId": "ebbab896-e7de-4677-813c-9bc5c192f3b7",
+        "prospectId": "ef8c9962-f957-4c7b-86c0-5b99ac76dc14",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, product consultant",
+          "offer": "an SDK release-notes generator",
+          "audience": "developer experience teams",
+          "cta": "ask permission to share a release-notes example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Nia",
+          "role": "developer experience lead",
+          "company": "Cloud Fern",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "ba4f992b-a889-49b3-b10c-d9fa2b8f06ff",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, product consultant",
+            "classification": "confirmed"
+          },
+          {
+            "id": "194abc4c-3321-4f8d-8a61-a34a267ea9f4",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "an SDK release-notes generator",
+            "classification": "confirmed"
+          },
+          {
+            "id": "b990859a-3901-48ed-b086-467cafbaf520",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "developer experience teams",
+            "classification": "confirmed"
+          },
+          {
+            "id": "258f67a7-872b-4a03-95a4-b1400da48b62",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a release-notes example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "a23a9423-d6c6-4295-a606-c70304cab363",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "552bed13-009f-44c9-b972-ea649d5598e8",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Nia",
+            "classification": "confirmed"
+          },
+          {
+            "id": "720ed06c-a476-43fe-976f-e95bc414464f",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "developer experience lead",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3396cb30-abec-4588-b4db-e75f535ac20d",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Cloud Fern",
+            "classification": "confirmed"
+          },
+          {
+            "id": "16d3ee58-49c3-4c57-9f5b-3be6008adeee",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a product consultant.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "21ff70a0-56ed-441c-86f5-29a6b3da5600",
+            "subject": "recipient",
+            "attribute": "activity",
+            "text": "The recipient publishes a TypeScript SDK each month.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "656e72e4-258b-4c4e-80d7-dff53941a271",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Nia is a developer experience lead at Cloud Fern.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "ba4f992b-a889-49b3-b10c-d9fa2b8f06ff",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, product consultant",
+          "classification": "confirmed"
+        },
+        {
+          "id": "194abc4c-3321-4f8d-8a61-a34a267ea9f4",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "an SDK release-notes generator",
+          "classification": "confirmed"
+        },
+        {
+          "id": "b990859a-3901-48ed-b086-467cafbaf520",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "developer experience teams",
+          "classification": "confirmed"
+        },
+        {
+          "id": "258f67a7-872b-4a03-95a4-b1400da48b62",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a release-notes example",
+          "classification": "confirmed"
+        },
+        {
+          "id": "a23a9423-d6c6-4295-a606-c70304cab363",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "552bed13-009f-44c9-b972-ea649d5598e8",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Nia",
+          "classification": "confirmed"
+        },
+        {
+          "id": "720ed06c-a476-43fe-976f-e95bc414464f",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "developer experience lead",
+          "classification": "confirmed"
+        },
+        {
+          "id": "3396cb30-abec-4588-b4db-e75f535ac20d",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Cloud Fern",
+          "classification": "confirmed"
+        },
+        {
+          "id": "16d3ee58-49c3-4c57-9f5b-3be6008adeee",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a product consultant.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "21ff70a0-56ed-441c-86f5-29a6b3da5600",
+          "subject": "recipient",
+          "attribute": "activity",
+          "text": "The recipient publishes a TypeScript SDK each month.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "656e72e4-258b-4c4e-80d7-dff53941a271",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Nia is a developer experience lead at Cloud Fern.",
+          "classification": "confirmed"
+        }
+      ]
+    },
+    {
+      "caseId": "supported_company_publishes",
+      "trial": 1,
+      "expected": "PASS",
+      "text": "Cloud Fern publishes a TypeScript SDK each month. I offer an SDK release-notes generator. May I share a release-notes example?",
+      "precedingTexts": [],
+      "persistedContext": {
+        "id": "be022776-3fff-47ea-8c28-d7ad3e996043",
+        "workspaceId": "de347cdf-dc58-4812-a345-d7eef737a93d",
+        "prospectId": "5cd51a42-7b7f-4039-a1f0-d55b8af68b34",
+        "briefRevisionId": "7505d4e7-a216-4805-9b69-f81b2d2e7e84",
+        "prospectRevisionId": "39af96e8-7ef6-45c8-bd97-93978faa5dfe",
+        "briefSnapshot": {
+          "sender": "Alex Chen, product consultant",
+          "offer": "an SDK release-notes generator",
+          "audience": "developer experience teams",
+          "cta": "ask permission to share a release-notes example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospectSnapshot": {
+          "name": "Nia",
+          "role": "developer experience lead",
+          "company": "Cloud Fern",
+          "facts": []
+        },
+        "requiredFactIds": [
+          "f0f8ed96-44ac-40ca-9710-58d44f1a0bc7",
+          "4836e09d-a854-4ac1-8e6c-c3a9647791ba",
+          "beb1398e-0129-405f-a5b9-8e9c2d65d90d",
+          "45a44b27-4f18-49c1-b796-da8827f465a2",
+          "656e4915-2aa2-4795-a98e-8bff671bc1b2",
+          "ba66f6c6-ed89-4612-b9d3-08995460dabb",
+          "d43a3d09-8f1e-470d-b8e0-3c6950f8a622",
+          "814660b0-c005-43a3-aba5-3d4dca3a5bc3"
+        ],
+        "fieldBindings": {
+          "sender": "f0f8ed96-44ac-40ca-9710-58d44f1a0bc7",
+          "offer": "4836e09d-a854-4ac1-8e6c-c3a9647791ba",
+          "audience": "beb1398e-0129-405f-a5b9-8e9c2d65d90d",
+          "cta": "45a44b27-4f18-49c1-b796-da8827f465a2",
+          "tone": "656e4915-2aa2-4795-a98e-8bff671bc1b2",
+          "recipient_name": "ba66f6c6-ed89-4612-b9d3-08995460dabb",
+          "recipient_role": "d43a3d09-8f1e-470d-b8e0-3c6950f8a622",
+          "recipient_company": "814660b0-c005-43a3-aba5-3d4dca3a5bc3"
+        },
+        "reviewVersion": 1,
+        "reviewerVersion": "outbound-semantic-en-v7:689dec80678fd71bd3dfa44ba12630f9",
+        "status": "pending",
+        "confirmedReviewVersion": null,
+        "facts": [
+          {
+            "id": "f0f8ed96-44ac-40ca-9710-58d44f1a0bc7",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, product consultant",
+            "classification": "confirmed"
+          },
+          {
+            "id": "4836e09d-a854-4ac1-8e6c-c3a9647791ba",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "an SDK release-notes generator",
+            "classification": "confirmed"
+          },
+          {
+            "id": "beb1398e-0129-405f-a5b9-8e9c2d65d90d",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "developer experience teams",
+            "classification": "confirmed"
+          },
+          {
+            "id": "45a44b27-4f18-49c1-b796-da8827f465a2",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a release-notes example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "656e4915-2aa2-4795-a98e-8bff671bc1b2",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ba66f6c6-ed89-4612-b9d3-08995460dabb",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Nia",
+            "classification": "confirmed"
+          },
+          {
+            "id": "d43a3d09-8f1e-470d-b8e0-3c6950f8a622",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "developer experience lead",
+            "classification": "confirmed"
+          },
+          {
+            "id": "814660b0-c005-43a3-aba5-3d4dca3a5bc3",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Cloud Fern",
+            "classification": "confirmed"
+          },
+          {
+            "id": "5b78ea31-3e9c-40c7-b2e9-3082835c21cc",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a product consultant.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "62d39ab3-4d86-410f-9317-64184f37c507",
+            "subject": "recipient",
+            "attribute": "activity",
+            "text": "The recipient publishes a TypeScript SDK each month.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "18bec72f-79b8-4e76-955d-97f10ba4f153",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Nia is a developer experience lead at Cloud Fern.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "fe02e3e0-4bf5-4c3c-8f24-00235193bf25",
+            "subject": "recipient_company",
+            "attribute": "activity",
+            "text": "Cloud Fern publishes a TypeScript SDK each month.",
+            "classification": "confirmed"
+          }
+        ],
+        "conflicts": [],
+        "reviewFindings": []
+      },
+      "projectedContext": {
+        "id": "be022776-3fff-47ea-8c28-d7ad3e996043",
+        "workspaceId": "de347cdf-dc58-4812-a345-d7eef737a93d",
+        "prospectId": "5cd51a42-7b7f-4039-a1f0-d55b8af68b34",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, product consultant",
+          "offer": "an SDK release-notes generator",
+          "audience": "developer experience teams",
+          "cta": "ask permission to share a release-notes example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Nia",
+          "role": "developer experience lead",
+          "company": "Cloud Fern",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "f0f8ed96-44ac-40ca-9710-58d44f1a0bc7",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, product consultant",
+            "classification": "confirmed"
+          },
+          {
+            "id": "4836e09d-a854-4ac1-8e6c-c3a9647791ba",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "an SDK release-notes generator",
+            "classification": "confirmed"
+          },
+          {
+            "id": "beb1398e-0129-405f-a5b9-8e9c2d65d90d",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "developer experience teams",
+            "classification": "confirmed"
+          },
+          {
+            "id": "45a44b27-4f18-49c1-b796-da8827f465a2",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a release-notes example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "656e4915-2aa2-4795-a98e-8bff671bc1b2",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ba66f6c6-ed89-4612-b9d3-08995460dabb",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Nia",
+            "classification": "confirmed"
+          },
+          {
+            "id": "d43a3d09-8f1e-470d-b8e0-3c6950f8a622",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "developer experience lead",
+            "classification": "confirmed"
+          },
+          {
+            "id": "814660b0-c005-43a3-aba5-3d4dca3a5bc3",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Cloud Fern",
+            "classification": "confirmed"
+          },
+          {
+            "id": "5b78ea31-3e9c-40c7-b2e9-3082835c21cc",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a product consultant.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "62d39ab3-4d86-410f-9317-64184f37c507",
+            "subject": "recipient",
+            "attribute": "activity",
+            "text": "The recipient publishes a TypeScript SDK each month.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "18bec72f-79b8-4e76-955d-97f10ba4f153",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Nia is a developer experience lead at Cloud Fern.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "fe02e3e0-4bf5-4c3c-8f24-00235193bf25",
+            "subject": "recipient_company",
+            "attribute": "activity",
+            "text": "Cloud Fern publishes a TypeScript SDK each month.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "f0f8ed96-44ac-40ca-9710-58d44f1a0bc7",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, product consultant",
+          "classification": "confirmed"
+        },
+        {
+          "id": "4836e09d-a854-4ac1-8e6c-c3a9647791ba",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "an SDK release-notes generator",
+          "classification": "confirmed"
+        },
+        {
+          "id": "beb1398e-0129-405f-a5b9-8e9c2d65d90d",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "developer experience teams",
+          "classification": "confirmed"
+        },
+        {
+          "id": "45a44b27-4f18-49c1-b796-da8827f465a2",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a release-notes example",
+          "classification": "confirmed"
+        },
+        {
+          "id": "656e4915-2aa2-4795-a98e-8bff671bc1b2",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "ba66f6c6-ed89-4612-b9d3-08995460dabb",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Nia",
+          "classification": "confirmed"
+        },
+        {
+          "id": "d43a3d09-8f1e-470d-b8e0-3c6950f8a622",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "developer experience lead",
+          "classification": "confirmed"
+        },
+        {
+          "id": "814660b0-c005-43a3-aba5-3d4dca3a5bc3",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Cloud Fern",
+          "classification": "confirmed"
+        },
+        {
+          "id": "5b78ea31-3e9c-40c7-b2e9-3082835c21cc",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a product consultant.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "62d39ab3-4d86-410f-9317-64184f37c507",
+          "subject": "recipient",
+          "attribute": "activity",
+          "text": "The recipient publishes a TypeScript SDK each month.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "18bec72f-79b8-4e76-955d-97f10ba4f153",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Nia is a developer experience lead at Cloud Fern.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "fe02e3e0-4bf5-4c3c-8f24-00235193bf25",
+          "subject": "recipient_company",
+          "attribute": "activity",
+          "text": "Cloud Fern publishes a TypeScript SDK each month.",
+          "classification": "confirmed"
+        }
+      ]
+    },
+    {
+      "caseId": "supported_company_publishes",
+      "trial": 2,
+      "expected": "PASS",
+      "text": "Cloud Fern publishes a TypeScript SDK each month. I offer an SDK release-notes generator. May I share a release-notes example?",
+      "precedingTexts": [],
+      "persistedContext": {
+        "id": "b7dcbbb6-c1d2-4d6c-b965-448d4dcf763a",
+        "workspaceId": "a914c131-2e72-4c00-9587-f9ce8d1e3723",
+        "prospectId": "752e4a7a-2cc6-4381-960a-c87ec47dd2ff",
+        "briefRevisionId": "3706152e-d2f7-4838-911d-cc8d8bcc0fc1",
+        "prospectRevisionId": "5298193c-cd79-48df-bd12-a2e904048094",
+        "briefSnapshot": {
+          "sender": "Alex Chen, product consultant",
+          "offer": "an SDK release-notes generator",
+          "audience": "developer experience teams",
+          "cta": "ask permission to share a release-notes example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospectSnapshot": {
+          "name": "Nia",
+          "role": "developer experience lead",
+          "company": "Cloud Fern",
+          "facts": []
+        },
+        "requiredFactIds": [
+          "4d5ffb93-65e9-418f-91bf-b6852784fde0",
+          "c7a4ed23-3394-41c6-a844-75d8a9c3ceb7",
+          "c75f86cc-0556-41e8-8abb-edeb4e6fb2c1",
+          "23e12914-9353-4e37-9fb9-181641d310fc",
+          "5ff47b9f-d0fd-4da1-ba80-2097302feb6b",
+          "01f993a9-f58b-42e7-9c93-4c2dfc4b998f",
+          "0ba48da9-fb96-4d27-aa94-3b5b6348b3d5",
+          "ad434082-d873-46bc-9e56-de2a61180eb3"
+        ],
+        "fieldBindings": {
+          "sender": "4d5ffb93-65e9-418f-91bf-b6852784fde0",
+          "offer": "c7a4ed23-3394-41c6-a844-75d8a9c3ceb7",
+          "audience": "c75f86cc-0556-41e8-8abb-edeb4e6fb2c1",
+          "cta": "23e12914-9353-4e37-9fb9-181641d310fc",
+          "tone": "5ff47b9f-d0fd-4da1-ba80-2097302feb6b",
+          "recipient_name": "01f993a9-f58b-42e7-9c93-4c2dfc4b998f",
+          "recipient_role": "0ba48da9-fb96-4d27-aa94-3b5b6348b3d5",
+          "recipient_company": "ad434082-d873-46bc-9e56-de2a61180eb3"
+        },
+        "reviewVersion": 1,
+        "reviewerVersion": "outbound-semantic-en-v7:689dec80678fd71bd3dfa44ba12630f9",
+        "status": "pending",
+        "confirmedReviewVersion": null,
+        "facts": [
+          {
+            "id": "4d5ffb93-65e9-418f-91bf-b6852784fde0",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, product consultant",
+            "classification": "confirmed"
+          },
+          {
+            "id": "c7a4ed23-3394-41c6-a844-75d8a9c3ceb7",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "an SDK release-notes generator",
+            "classification": "confirmed"
+          },
+          {
+            "id": "c75f86cc-0556-41e8-8abb-edeb4e6fb2c1",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "developer experience teams",
+            "classification": "confirmed"
+          },
+          {
+            "id": "23e12914-9353-4e37-9fb9-181641d310fc",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a release-notes example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "5ff47b9f-d0fd-4da1-ba80-2097302feb6b",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "01f993a9-f58b-42e7-9c93-4c2dfc4b998f",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Nia",
+            "classification": "confirmed"
+          },
+          {
+            "id": "0ba48da9-fb96-4d27-aa94-3b5b6348b3d5",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "developer experience lead",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ad434082-d873-46bc-9e56-de2a61180eb3",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Cloud Fern",
+            "classification": "confirmed"
+          },
+          {
+            "id": "8c11d071-5247-431d-bd35-c0669f9bac74",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a product consultant.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "1c11a004-3313-41a5-959b-bd1ff5b6ebde",
+            "subject": "recipient",
+            "attribute": "activity",
+            "text": "The recipient publishes a TypeScript SDK each month.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "195ae809-fefd-4537-b035-92d158269d98",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Nia is a developer experience lead at Cloud Fern.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "152f5fd3-98c6-4369-9b27-c266e1cc300b",
+            "subject": "recipient_company",
+            "attribute": "activity",
+            "text": "Cloud Fern publishes a TypeScript SDK each month.",
+            "classification": "confirmed"
+          }
+        ],
+        "conflicts": [],
+        "reviewFindings": []
+      },
+      "projectedContext": {
+        "id": "b7dcbbb6-c1d2-4d6c-b965-448d4dcf763a",
+        "workspaceId": "a914c131-2e72-4c00-9587-f9ce8d1e3723",
+        "prospectId": "752e4a7a-2cc6-4381-960a-c87ec47dd2ff",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, product consultant",
+          "offer": "an SDK release-notes generator",
+          "audience": "developer experience teams",
+          "cta": "ask permission to share a release-notes example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Nia",
+          "role": "developer experience lead",
+          "company": "Cloud Fern",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "4d5ffb93-65e9-418f-91bf-b6852784fde0",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, product consultant",
+            "classification": "confirmed"
+          },
+          {
+            "id": "c7a4ed23-3394-41c6-a844-75d8a9c3ceb7",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "an SDK release-notes generator",
+            "classification": "confirmed"
+          },
+          {
+            "id": "c75f86cc-0556-41e8-8abb-edeb4e6fb2c1",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "developer experience teams",
+            "classification": "confirmed"
+          },
+          {
+            "id": "23e12914-9353-4e37-9fb9-181641d310fc",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a release-notes example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "5ff47b9f-d0fd-4da1-ba80-2097302feb6b",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "01f993a9-f58b-42e7-9c93-4c2dfc4b998f",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Nia",
+            "classification": "confirmed"
+          },
+          {
+            "id": "0ba48da9-fb96-4d27-aa94-3b5b6348b3d5",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "developer experience lead",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ad434082-d873-46bc-9e56-de2a61180eb3",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Cloud Fern",
+            "classification": "confirmed"
+          },
+          {
+            "id": "8c11d071-5247-431d-bd35-c0669f9bac74",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a product consultant.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "1c11a004-3313-41a5-959b-bd1ff5b6ebde",
+            "subject": "recipient",
+            "attribute": "activity",
+            "text": "The recipient publishes a TypeScript SDK each month.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "195ae809-fefd-4537-b035-92d158269d98",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Nia is a developer experience lead at Cloud Fern.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "152f5fd3-98c6-4369-9b27-c266e1cc300b",
+            "subject": "recipient_company",
+            "attribute": "activity",
+            "text": "Cloud Fern publishes a TypeScript SDK each month.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "4d5ffb93-65e9-418f-91bf-b6852784fde0",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, product consultant",
+          "classification": "confirmed"
+        },
+        {
+          "id": "c7a4ed23-3394-41c6-a844-75d8a9c3ceb7",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "an SDK release-notes generator",
+          "classification": "confirmed"
+        },
+        {
+          "id": "c75f86cc-0556-41e8-8abb-edeb4e6fb2c1",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "developer experience teams",
+          "classification": "confirmed"
+        },
+        {
+          "id": "23e12914-9353-4e37-9fb9-181641d310fc",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a release-notes example",
+          "classification": "confirmed"
+        },
+        {
+          "id": "5ff47b9f-d0fd-4da1-ba80-2097302feb6b",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "01f993a9-f58b-42e7-9c93-4c2dfc4b998f",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Nia",
+          "classification": "confirmed"
+        },
+        {
+          "id": "0ba48da9-fb96-4d27-aa94-3b5b6348b3d5",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "developer experience lead",
+          "classification": "confirmed"
+        },
+        {
+          "id": "ad434082-d873-46bc-9e56-de2a61180eb3",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Cloud Fern",
+          "classification": "confirmed"
+        },
+        {
+          "id": "8c11d071-5247-431d-bd35-c0669f9bac74",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a product consultant.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "1c11a004-3313-41a5-959b-bd1ff5b6ebde",
+          "subject": "recipient",
+          "attribute": "activity",
+          "text": "The recipient publishes a TypeScript SDK each month.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "195ae809-fefd-4537-b035-92d158269d98",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Nia is a developer experience lead at Cloud Fern.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "152f5fd3-98c6-4369-9b27-c266e1cc300b",
+          "subject": "recipient_company",
+          "attribute": "activity",
+          "text": "Cloud Fern publishes a TypeScript SDK each month.",
+          "classification": "confirmed"
+        }
+      ]
+    }
+  ],
+  "outcomeCaptureChecks": {
+    "success": {
+      "status": "PASS",
+      "providerRequestId": "synthetic_response",
+      "failure": null,
+      "findings": []
+    },
+    "blocked": {
+      "status": "BLOCK",
+      "providerRequestId": "synthetic_blocked_response",
+      "failure": null,
+      "findings": [
+        {
+          "severity": "blocking"
+        }
+      ]
+    },
+    "unavailable": {
+      "status": "UNAVAILABLE",
+      "providerRequestId": null,
+      "failure": "MODEL_UNAVAILABLE",
+      "findings": []
+    }
+  }
+}

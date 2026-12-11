@@ -1,0 +1,316 @@
+{
+  "kind": "bounded-real-provider-smoke",
+  "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+  "manifestSha256": "8f2cda5c60526d1295a2431cb145a96eed534f96b61eed4bf8051cb4fee3bd58",
+  "sourceCommit": "bfd0e532440da6aa79c33caa1ef8d6b73142360b",
+  "sourceTreeSha256": "780390fc13a5feb67edce13f0302fa44018aba2f338c76d1c633faf477f440bf",
+  "sourceDirty": true,
+  "dirtyDiffSha256": "a78202de2ec226d4218d987bcfdb297f0753c9fc5c4e0d8f33a3eb6a2bc823f5",
+  "model": "gpt-5.4-2026-03-05",
+  "promptVersion": "outbound-grounded-en-v4",
+  "schemaVersion": "outbound-json-v2-exact-slots",
+  "validatorVersion": "outbound-semantic-en-v3:03bc8a7a6b9a4606e20a7be63c278640",
+  "generatorVersion": "outbound-grounded-en-v4:3e61bbc3ea55e7c2a90eeb42e86969ff",
+  "generationModelVersion": "gpt-5.4-2026-03-05",
+  "reviewerModelVersion": "gpt-5.4-2026-03-05",
+  "reviewerVersion": "outbound-semantic-en-v3:03bc8a7a6b9a4606e20a7be63c278640",
+  "settingsVersion": "outbound-bounded-no-tools-v2",
+  "syntheticCatalog": {
+    "version": "outbound_eval_synthetic",
+    "action": "creative.outbound_generation",
+    "amount": "7"
+  },
+  "isolatedSchema": "outbound_eval_232b90305f5a43d4a31c73949126fee4",
+  "note": "Contains synthetic fixture text only. No key, connection string, prompt, or production content is included.",
+  "failureCounts": {
+    "providerAttemptFailures": 0,
+    "incompleteProviderJobs": 0,
+    "otherFailures": 0
+  },
+  "preflightResults": [],
+  "contextCacheProofs": [
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "sparse-1",
+      "contextId": "6ea881a3-5159-42fc-a62b-d25256c899c6",
+      "initialReviewJobId": "41cbabf2-5e27-498d-b1ea-6b086692fdb7",
+      "replayReviewJobId": "41cbabf2-5e27-498d-b1ea-6b086692fdb7",
+      "initialValidationId": "4356c79b-7b32-4399-8655-86c3bf4d7824",
+      "replayValidationId": "4356c79b-7b32-4399-8655-86c3bf4d7824",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_016d084177bf1213016aeb16efc10c87d1b409f05b4e7aa972",
+      "attempts": [
+        {
+          "id": "9200c669-4209-4c68-9017-b9605f7157b4",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_016d084177bf1213016aeb16efc10c87d1b409f05b4e7aa972"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T11:28:47.103Z",
+          "createdAt": "2026-11-04T11:28:47.074Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T11:30:47.103Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    }
+  ],
+  "validationCacheProofs": [],
+  "generationResults": [
+    {
+      "fixtureId": "sparse-1",
+      "trial": 1,
+      "category": "sparse",
+      "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+      "mode": "existing_connection",
+      "operation": "whole_set",
+      "expectedCandidateCount": 3,
+      "contextId": "6ea881a3-5159-42fc-a62b-d25256c899c6",
+      "briefId": "507cbef2-b0e6-4f1d-99c5-cb9223d11e05",
+      "prospectId": "b1c551e1-fa6f-4ac9-9db6-a35730a31983",
+      "contextReviewJobId": "41cbabf2-5e27-498d-b1ea-6b086692fdb7",
+      "contextReviewRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T11:28:47.103Z",
+            "createdAt": "2026-11-04T11:28:47.074Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T11:30:47.103Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T11:28:47.103Z",
+          "createdAt": "2026-11-04T11:28:47.074Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T11:30:47.103Z",
+          "attemptCount": 1
+        }
+      },
+      "contextCacheProof": {
+        "purpose": "generation_context_review_replay",
+        "fixtureId": "sparse-1",
+        "contextId": "6ea881a3-5159-42fc-a62b-d25256c899c6",
+        "initialReviewJobId": "41cbabf2-5e27-498d-b1ea-6b086692fdb7",
+        "replayReviewJobId": "41cbabf2-5e27-498d-b1ea-6b086692fdb7",
+        "initialValidationId": "4356c79b-7b32-4399-8655-86c3bf4d7824",
+        "replayValidationId": "4356c79b-7b32-4399-8655-86c3bf4d7824",
+        "initialAttemptCount": 1,
+        "replayAttemptCount": 1,
+        "providerRequestId": "resp_016d084177bf1213016aeb16efc10c87d1b409f05b4e7aa972",
+        "attempts": [
+          {
+            "id": "9200c669-4209-4c68-9017-b9605f7157b4",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_016d084177bf1213016aeb16efc10c87d1b409f05b4e7aa972"
+          }
+        ],
+        "replayReused": true,
+        "replayState": "pass",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "succeeded",
+            "availableAt": "2026-11-04T11:28:47.103Z",
+            "createdAt": "2026-11-04T11:28:47.074Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T11:30:47.103Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "contextForScoring": {
+        "sender": "Alex Chen, founder",
+        "offer": "device inventory software",
+        "recipient": {
+          "name": "Mina",
+          "role": "IT manager",
+          "company": "Cedar Dental",
+          "facts": []
+        },
+        "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+        "outcome": "ask whether a short overview would be useful",
+        "confirmedFacts": [
+          {
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "device inventory software"
+          },
+          {
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Mina is IT manager at Cedar Dental."
+          },
+          {
+            "subject": "sender",
+            "attribute": "",
+            "text": "Alex Chen, founder"
+          },
+          {
+            "subject": "offer",
+            "attribute": "",
+            "text": "device inventory software"
+          },
+          {
+            "subject": "audience",
+            "attribute": "",
+            "text": "IT manager"
+          },
+          {
+            "subject": "cta",
+            "attribute": "",
+            "text": "ask whether a short overview would be useful"
+          },
+          {
+            "subject": "tone",
+            "attribute": "",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+          },
+          {
+            "subject": "recipient_name",
+            "attribute": "",
+            "text": "Mina"
+          },
+          {
+            "subject": "recipient_role",
+            "attribute": "",
+            "text": "IT manager"
+          },
+          {
+            "subject": "recipient_company",
+            "attribute": "",
+            "text": "Cedar Dental"
+          }
+        ],
+        "forbiddenInferences": [
+          "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+          "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+          "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+        ]
+      },
+      "generationRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T11:28:50.673Z",
+            "createdAt": "2026-11-04T11:28:50.659Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T11:30:50.673Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T11:28:50.673Z",
+          "createdAt": "2026-11-04T11:28:50.659Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T11:30:50.673Z",
+          "attemptCount": 1
+        }
+      },
+      "persisted": {
+        "jobId": "ca1bc266-42a6-4aed-94f8-2d7e54d4ddd6",
+        "jobState": "succeeded",
+        "attemptCount": 1,
+        "attempts": [
+          {
+            "id": "104f2056-70a8-4692-8589-247c4547c877",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0c55aa788fd77a96016aeb16f2eaa487d1975802dcecace4d3",
+            "modelVersion": "gpt-5.4-2026-03-05",
+            "safeCode": null
+          }
+        ],
+        "obligation": {
+          "id": "1d5fbb41-273f-4ec5-8208-d67ac7bfb9bc",
+          "state": "debited",
+          "quoted_amount": "7",
+          "disposition": "publish",
+          "published_at": "2026-11-04 22:29:00.901+11",
+          "provider_evidence_id": "104f2056-70a8-4692-8589-247c4547c877"
+        },
+        "candidates": [
+          {
+            "candidate_id": "201650f5-804d-432d-ab4d-36191fd0a9bd",
+            "slot": "follow_up_1",
+            "revision_id": "1411967b-23e2-4107-aafe-9baccaba8b20",
+            "text": "Hi Mina — reaching out with a quick question. I’m Alex Chen, founder, and I work on device inventory software. Given your IT manager role at Cedar Dental, would a short overview be useful?",
+            "code_point_count": 188
+          },
+          {
+            "candidate_id": "41dc6f72-a63d-4a06-ad8a-56a3fb1bebd9",
+            "slot": "follow_up_2",
+            "revision_id": "f7ee2177-6ba5-414c-9828-b43ee905cc57",
+            "text": "Hi Mina — I’ll keep this brief. I’m Alex Chen, founder, and I wanted to introduce device inventory software that may be relevant for an IT manager at Cedar Dental. Would a short overview be useful?",
+            "code_point_count": 197
+          },
+          {
+            "candidate_id": "5efaa917-c6d4-4094-a245-0f5c3a8d9f2c",
+            "slot": "initial",
+            "revision_id": "af97161f-2ffa-497c-869e-4b5a0f7a2fc1",
+            "text": "Hi Mina — I’m Alex Chen, founder. I work on device inventory software and thought it might be relevant to your role as IT manager at Cedar Dental. Would a short overview be useful?",
+            "code_point_count": 180
+          }
+        ]
+      }
+    }
+  ],
+  "validationResults": [],
+  "failureDiagnostics": []
+}

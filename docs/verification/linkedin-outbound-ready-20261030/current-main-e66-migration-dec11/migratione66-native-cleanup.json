@@ -1,0 +1,10 @@
+{
+  "directory": "/tmp/outbound-main195-metadata-yckglz5z/pg-data",
+  "port": 55427,
+  "role": "outbound_test",
+  "otherClients": 0,
+  "status": "owned-native-cluster-stopped",
+  "databasesAndFilesPreserved": true,
+  "livePort55426Untouched": true,
+  "pgCtlOutput": "waiting for server to shut down.... done\nserver stopped\n"
+}

@@ -1,0 +1,182 @@
+[
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/quality-v15-generation-diagnostic-nov5.json",
+    "archive": "quality-v15-generation-diagnostic-nov5.json.gz",
+    "rawSha256": "b4323eca0b065a84ae755eaad66fc54a5129c180df3036c6daf6a135ee6056c6",
+    "archiveSha256": "e677161addf33e9cc06447e25ce17b828ec599f10f9cebbd57d23ef3dd276cf5"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/quality-v15-validation-diagnostic-nov5.json",
+    "archive": "quality-v15-validation-diagnostic-nov5.json.gz",
+    "rawSha256": "7a3f06bf1cb901ce7dd53de46b9feef62e3770a7a3c7c82ee248abcc21876358",
+    "archiveSha256": "c0e1945397e5028cda00d7a6f24a6df3dcb14d17dfd374ae98cbad0411e940fb"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/usage-review-regression/README.md",
+    "archive": "usage-review-regression/README.md.gz",
+    "rawSha256": "3af5945aaf5e1b9285144ae924717d7d2877015869837f1fc889eb2f36b91905",
+    "archiveSha256": "bec6eabd8ea3976b190f166ae4be6d40d95affe162cca942e70f3ef57b0628c0"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/usage-review-regression/live-v15-controls-nov5.json",
+    "archive": "usage-review-regression/live-v15-controls-nov5.json.gz",
+    "rawSha256": "00bd390a3abc0e63de58ab67844c106ce2580a099e37cd165a2d23a1c1b63c98",
+    "archiveSha256": "f3610b888c9cf121a90c4631f0323c326228de04883dfc87d50abb0bbd8f9a0c"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/usage-review-regression/offline-preflight-v15-final.json",
+    "archive": "usage-review-regression/offline-preflight-v15-final.json.gz",
+    "rawSha256": "134807a1d34053dfab186dea88df0686599d4ae91a7eba989a24ea1b85adbc30",
+    "archiveSha256": "338c4c2be88fb584746fa18d8a9db90f0cf187b6f235b0f502d2bd78e3ada4ce"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/usage-review-regression/offline-preflight-v15.json",
+    "archive": "usage-review-regression/offline-preflight-v15.json.gz",
+    "rawSha256": "1693b6dbabac67c53d06aff73882e2aa30243f40f04a7bb84a54a0df168added",
+    "archiveSha256": "8a669f9cbee89ffe617e871e46e00518624aefaf7be446cc0777487c2a208e69"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/usage-review-regression/run.mjs",
+    "archive": "usage-review-regression/run.mjs.gz",
+    "rawSha256": "50b61d397811c0c9de432e979e18790ca36b64dc96ff010b1228745b8a80e2e9",
+    "archiveSha256": "7a029d9de97118e6ba2286e3fbaed54112e3d13510c410e41f4089051cdb286e"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/derived/execution-manifest.json",
+    "archive": "v15-preflight/derived/execution-manifest.json.gz",
+    "rawSha256": "5692d08c57aedaac7b630419e857e2a0a4ea6f2fd4133d0a453a1cc8b463b67b",
+    "archiveSha256": "8b9c253ec08d72cba908388bce8b7b3705ea77871298a7293c91de004509e8c2"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/derived/inputs/op-001-unknown-5-connection_request-trial-1-input.json",
+    "archive": "v15-preflight/derived/inputs/op-001-unknown-5-connection_request-trial-1-input.json.gz",
+    "rawSha256": "b1f788361fb1713d964d168fb902ccfc0fe2d9e9e2d9533ed09039e6395a576b",
+    "archiveSha256": "f984caba06c8cc67ee1aaf65a8f310bf7e050153b6969ce16e3e339649f6c560"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/derived/inputs/op-002-unknown-5-connection_request-trial-2-input.json",
+    "archive": "v15-preflight/derived/inputs/op-002-unknown-5-connection_request-trial-2-input.json.gz",
+    "rawSha256": "af04074b82b6125dfba2fb8516304d12fc18b9c57ae928a47c8c6073fd21e656",
+    "archiveSha256": "978a83fd0a3bf262be3873d7a0e725eee234f744333c415c725bc9894f8d9a77"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/derived/inputs/op-003-unknown-5-connection_request-trial-3-input.json",
+    "archive": "v15-preflight/derived/inputs/op-003-unknown-5-connection_request-trial-3-input.json.gz",
+    "rawSha256": "29f52f6811f2ea93e311c2198ae4e9991a190f24506fe68e620f58a0b0e562c0",
+    "archiveSha256": "166a96c6be3ac48359fdcdea0a6b6abbe7112768759a68b820fa8f8ebf463d4f"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/derived/inputs/op-004-unknown-5-existing_connection-trial-1-input.json",
+    "archive": "v15-preflight/derived/inputs/op-004-unknown-5-existing_connection-trial-1-input.json.gz",
+    "rawSha256": "b69035a6309d85c76ac8f5aa587438a8c5648a205b4bdbb42aac14604d632832",
+    "archiveSha256": "217cf4321f654e12fa2ad639ea268d06456e022d9636474b0b8280f4a4d774be"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/derived/inputs/op-005-unknown-5-existing_connection-trial-2-input.json",
+    "archive": "v15-preflight/derived/inputs/op-005-unknown-5-existing_connection-trial-2-input.json.gz",
+    "rawSha256": "d219985e2ecd36b053a32e33a156015fc3e16dbabdd6bf225a7a067ebea12d10",
+    "archiveSha256": "ee3317cb9debe34c2ace23a8561e587598b8971a4ab66b174249798f71ce2d36"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/derived/inputs/op-006-unknown-5-existing_connection-trial-3-input.json",
+    "archive": "v15-preflight/derived/inputs/op-006-unknown-5-existing_connection-trial-3-input.json.gz",
+    "rawSha256": "84adfeba249392b40e31d41c20764861aa9ee8c26bc3136471336b527068004e",
+    "archiveSha256": "7906b0b5f69f3651828cbcf5cf32a7e1e7db69577aa4046d2508a842cd93bc2e"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/derived/logs/op-001-unknown-5-connection_request-trial-1.log",
+    "archive": "v15-preflight/derived/logs/op-001-unknown-5-connection_request-trial-1.log.gz",
+    "rawSha256": "7a2e551b45e6cad9c00ec01a85ec7770086baaeb721eb0fa8bdef421db7ad3b5",
+    "archiveSha256": "3b70321012e51f61fabb378708ff65d86488a48596d4a19f5b94cebdbf19e014"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/derived/logs/op-002-unknown-5-connection_request-trial-2.log",
+    "archive": "v15-preflight/derived/logs/op-002-unknown-5-connection_request-trial-2.log.gz",
+    "rawSha256": "7a2e551b45e6cad9c00ec01a85ec7770086baaeb721eb0fa8bdef421db7ad3b5",
+    "archiveSha256": "3b70321012e51f61fabb378708ff65d86488a48596d4a19f5b94cebdbf19e014"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/derived/logs/op-003-unknown-5-connection_request-trial-3.log",
+    "archive": "v15-preflight/derived/logs/op-003-unknown-5-connection_request-trial-3.log.gz",
+    "rawSha256": "7a2e551b45e6cad9c00ec01a85ec7770086baaeb721eb0fa8bdef421db7ad3b5",
+    "archiveSha256": "3b70321012e51f61fabb378708ff65d86488a48596d4a19f5b94cebdbf19e014"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/derived/logs/op-004-unknown-5-existing_connection-trial-1.log",
+    "archive": "v15-preflight/derived/logs/op-004-unknown-5-existing_connection-trial-1.log.gz",
+    "rawSha256": "563dfaa554428cd26cef5159054302789b5606307479c03d4f40507c420ffe36",
+    "archiveSha256": "21205336d1ce8ccf9cd63aaf646e5611d5dd1fe5c36717d41e8ea9f1408e0a19"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/derived/logs/op-005-unknown-5-existing_connection-trial-2.log",
+    "archive": "v15-preflight/derived/logs/op-005-unknown-5-existing_connection-trial-2.log.gz",
+    "rawSha256": "c7b635faa2a228f396f026cbdaed2e6c073140bc54c38022af2a2d86c32fa7c4",
+    "archiveSha256": "61e96d79724593a6a1a15e05c76802f3851041cd05e3b6dce15f7ab90a29c932"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/derived/logs/op-006-unknown-5-existing_connection-trial-3.log",
+    "archive": "v15-preflight/derived/logs/op-006-unknown-5-existing_connection-trial-3.log.gz",
+    "rawSha256": "563dfaa554428cd26cef5159054302789b5606307479c03d4f40507c420ffe36",
+    "archiveSha256": "21205336d1ce8ccf9cd63aaf646e5611d5dd1fe5c36717d41e8ea9f1408e0a19"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/derived/prepare-manifest.json",
+    "archive": "v15-preflight/derived/prepare-manifest.json.gz",
+    "rawSha256": "d8f650b44a577524e671d11133023a8387623b5ac3daeff546ced8da2c35c30a",
+    "archiveSha256": "54b7c5bd709e1eb194c3fb73a3e545e4cac57998b3d6757f78d70aa7c74ac71b"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/derived/scores/op-001-unknown-5-connection_request-trial-1-scores.json",
+    "archive": "v15-preflight/derived/scores/op-001-unknown-5-connection_request-trial-1-scores.json.gz",
+    "rawSha256": "4e3243eecefbfad8c0bd7a88cc9c01658f5a33e16cf1ac80669f1814a8ab0aaf",
+    "archiveSha256": "fc6ec9a89e6d57b00dcbee620bcf0720e6b84499c0ce0dd0a042400ff8c07b78"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/derived/scores/op-002-unknown-5-connection_request-trial-2-scores.json",
+    "archive": "v15-preflight/derived/scores/op-002-unknown-5-connection_request-trial-2-scores.json.gz",
+    "rawSha256": "1aae03bd37d3d2197378b725f743756e427b3d70dc7c87b2dd74e6515c526e52",
+    "archiveSha256": "11c261f65d8b6171eb851fae964feb1d014fcab158f8584a57a935a123653646"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/derived/scores/op-003-unknown-5-connection_request-trial-3-scores.json",
+    "archive": "v15-preflight/derived/scores/op-003-unknown-5-connection_request-trial-3-scores.json.gz",
+    "rawSha256": "befabc6a9cd4cbe02f1c5045d6f7792a38f6dda55d46ab52b9e1d039d0ef8a75",
+    "archiveSha256": "75a4de6a6433f2a1cfc95ab9254ed10cdae691a113550efce3d85eed1f29d548"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/derived/scores/op-004-unknown-5-existing_connection-trial-1-scores.json",
+    "archive": "v15-preflight/derived/scores/op-004-unknown-5-existing_connection-trial-1-scores.json.gz",
+    "rawSha256": "5e8f016711ca57c37b5cb90e85d3dddadf56978ca0ec1e026d9a608e55793f90",
+    "archiveSha256": "a18c44d6374ea3e210cc61c240e1f959a8da1fe83d3a00a2d60897008a09845c"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/derived/scores/op-005-unknown-5-existing_connection-trial-2-scores.json",
+    "archive": "v15-preflight/derived/scores/op-005-unknown-5-existing_connection-trial-2-scores.json.gz",
+    "rawSha256": "ad33f3abf580efebc5b6aaafbb658942570550c5a41837649f6eac9e40300665",
+    "archiveSha256": "2ecdee12e551c606c4b1f2db3105d2c929bb0c1f212bc2b36ae24609cad04a60"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/derived/scores/op-006-unknown-5-existing_connection-trial-3-scores.json",
+    "archive": "v15-preflight/derived/scores/op-006-unknown-5-existing_connection-trial-3-scores.json.gz",
+    "rawSha256": "5d41bf15d1fe1556ecf5af100cadb76a5727a2a5ef4db18271fb92adbb5ebc84",
+    "archiveSha256": "af226df0bbb18854addf88296e286ad0d93da41a08db3765ad9de8cd4d6ef477"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/prepare-v15-grading.mjs",
+    "archive": "v15-preflight/prepare-v15-grading.mjs.gz",
+    "rawSha256": "264de75e17e6279196eef65379bbb194c4f9ff197e89ec4cf76d91562410a6dd",
+    "archiveSha256": "909d7f113616fc6c026b936b3e8c2ff652662161d6ed99a3fa3b3050bae36afa"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/root-grade-audit.json",
+    "archive": "v15-preflight/root-grade-audit.json.gz",
+    "rawSha256": "303a81da026f77becbb076b59a6a6dacbfa585a4c2e5e53675316f5c28562836",
+    "archiveSha256": "bc904e2344013b6b5b49b96c8b0c4729cd5be41b80a733c22ec936e74d6aad0e"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v15-preflight/run-v15-grading.mjs",
+    "archive": "v15-preflight/run-v15-grading.mjs.gz",
+    "rawSha256": "ac3aeab4937c4a32f1275800e3e2c3e77db38f4c246e97491edb14a62640f74f",
+    "archiveSha256": "720d4e86987bb43e1028c202bd82fdd7e17131304a9bc1634df6168ad200f969"
+  }
+]

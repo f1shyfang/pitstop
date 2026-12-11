@@ -86,14 +86,21 @@ export async function openResearchFixture(
     target.pathname === "/test_identitycanonical_20261105" &&
     target.username === "backend_test" &&
     !target.password;
+  const outboundResearchLocal =
+    target.port === "55426" &&
+    target.pathname === "/test_outbound_research_ci" &&
+    target.username === "outbound_test" &&
+    !target.password;
   const ci =
     process.env.CI === "true" &&
     target.pathname === "/test_brand_kit_ci" &&
     target.username === "brand_kit_ci" &&
     target.password === "brand_kit_ci_password";
   const allocation =
-    !local && !ci ? nativeAllocationForUrl(databaseUrl) : undefined;
-  if (!local && !ci && !allocation)
+    !local && !outboundResearchLocal && !ci
+      ? nativeAllocationForUrl(databaseUrl)
+      : undefined;
+  if (!local && !outboundResearchLocal && !ci && !allocation)
     throw new Error("refusing_unapproved_research_fixture");
   const namespace = `research_foundation_${randomUUID().replaceAll("-", "")}`,
     q = `"${namespace}"`;
@@ -138,6 +145,16 @@ export async function openResearchFixture(
         address: "127.0.0.1",
         port: 55484,
         oid: 126576,
+      });
+    else if (outboundResearchLocal)
+      assert.deepEqual(identity, {
+        directory: "/Users/mf/.codex/verification/linkedin-outbound/pg-data",
+        version: "170011",
+        db: "test_outbound_research_ci",
+        role: "outbound_test",
+        address: "127.0.0.1",
+        port: 55426,
+        oid: 530960,
       });
     else {
       assert.equal(identity.db, "test_brand_kit_ci");
@@ -580,6 +597,8 @@ export async function openResearchFixture(
       client,
       db,
       namespace,
+      migrationEntryCount: selected.entries.length,
+      registeredMigrationEntryCount: registered.entries.length,
       ownerFixture,
       newCommand,
       reserve,

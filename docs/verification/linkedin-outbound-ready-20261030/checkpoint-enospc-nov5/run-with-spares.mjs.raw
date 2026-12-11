@@ -1,0 +1,14 @@
+import {spawn} from 'node:child_process';
+import {resolve} from 'node:path';
+import {createSparePool,availableBytes} from './spare-pool.mjs';
+const root='/Users/mf/.codex/verification/linkedin-outbound';
+const runner=resolve(process.argv[2]??'');
+if(!runner.startsWith(`${root}/`)||!runner.endsWith('.mjs'))throw Error('Runner must be an owned evaluation wrapper');
+if(availableBytes(root)<512*1024*1024)throw Error('Insufficient free space before any evaluation call');
+const pool=createSparePool(root);
+console.log(JSON.stringify({kind:'owned-checkpoint-spares-created',count:4,bytesEach:64*1024*1024}));
+const watch=setInterval(()=>{try{const available=availableBytes(root);if(available<128*1024*1024&&pool.releaseOne())console.log(JSON.stringify({kind:'owned-checkpoint-spare-released',bytes:64*1024*1024,availableBytesBefore:available}));}catch(error){console.error(JSON.stringify({kind:'disk-spare-monitor-error',name:error.name}));}},250);
+const child=spawn(process.execPath,[runner,...process.argv.slice(3)],{stdio:'inherit',env:process.env,detached:true});
+for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{try{process.kill(-child.pid,signal)}catch{}});
+child.once('error',()=>{clearInterval(watch);pool.cleanup();process.exitCode=1;});
+child.once('exit',(code,signal)=>{clearInterval(watch);pool.cleanup();console.log(JSON.stringify({kind:'owned-checkpoint-spares-cleaned',childExitCode:code,signal}));process.exitCode=code??1;});

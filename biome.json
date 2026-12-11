@@ -37,7 +37,8 @@
     {
       "includes": [
         "apps/web/drizzle/meta/*_snapshot.json",
-        "apps/web/drizzle-native-baseline.json"
+        "apps/web/drizzle-native-baseline.json",
+        "docs/slowlane/backend-completion-20261211/evidence/w03-default-delivery/w03-native-invocation.json"
       ],
       "formatter": { "enabled": false }
     }

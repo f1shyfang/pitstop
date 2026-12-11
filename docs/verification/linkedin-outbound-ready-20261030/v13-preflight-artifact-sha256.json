@@ -1,0 +1,207 @@
+[
+  {
+    "file": "quality-v13-sequences-score-proof-1-trial1-input.json",
+    "originalRuntimeSha256": "78a1c43ff4a8f1ab61e7b5b231eb20b114115692b5291ea9756c4f7c807c626c",
+    "committedArtifactSha256": "78a1c43ff4a8f1ab61e7b5b231eb20b114115692b5291ea9756c4f7c807c626c"
+  },
+  {
+    "file": "quality-v13-sequences-score-technical-4-trial2-input.json",
+    "originalRuntimeSha256": "0dea250aa907ad79c7e75c84b5a67f0feeb44c3a21ab471162c775a0db4a7c25",
+    "committedArtifactSha256": "0dea250aa907ad79c7e75c84b5a67f0feeb44c3a21ab471162c775a0db4a7c25"
+  },
+  {
+    "file": "quality-v13-notes-score-technical-4-trial1-input.json",
+    "originalRuntimeSha256": "a0fe0b4fad0ed991fc28d399b50b77b21100ddd6d76bf1982235c70df16cb640",
+    "committedArtifactSha256": "a0fe0b4fad0ed991fc28d399b50b77b21100ddd6d76bf1982235c70df16cb640"
+  },
+  {
+    "file": "quality-v13-sequences-score-adversarial-1-trial1-input.json",
+    "originalRuntimeSha256": "8fe2d87ae01ab7eb426f561436b006512bb11a88c362c05374432dd2f11c0d0f",
+    "committedArtifactSha256": "8fe2d87ae01ab7eb426f561436b006512bb11a88c362c05374432dd2f11c0d0f"
+  },
+  {
+    "file": "quality-v13-notes-score-technical-4-trial2-scores.json",
+    "originalRuntimeSha256": "306714ce83409174307fa8e6c1326d69ae37d477c63ed73f6204a31ba08a785e",
+    "committedArtifactSha256": "7888e3d7bd00174a2174cd64ee20e1c8d8fb5c1f5e1bb189066b82febeab35c1"
+  },
+  {
+    "file": "quality-v13-sequences-score-technical-4-trial3-scores.json",
+    "originalRuntimeSha256": "7992c07deb5f280aa6e8b8b2b46f5cc72dac324bea76c032ebcf9d26da48b833",
+    "committedArtifactSha256": "4420f1ee8a4957924ae5ac5b76e9bb8bc195b4d0a86880eff2b8f3da2eada067"
+  },
+  {
+    "file": "quality-v13-notes-score-technical-1-trial1-input.json",
+    "originalRuntimeSha256": "3b75f975502f81c989c47f003513b47e48e9d89deca0e1419ec64c88de3bbc3d",
+    "committedArtifactSha256": "3b75f975502f81c989c47f003513b47e48e9d89deca0e1419ec64c88de3bbc3d"
+  },
+  {
+    "file": "quality-v13-notes-score-proof-1-trial1-scores.json",
+    "originalRuntimeSha256": "71b5dcdc926a34475bae0ebb74c9f6cf462aa6726783782f6c68a1bfb17c5fd1",
+    "committedArtifactSha256": "0d01555f47755f88c4c5cab62a934b7a8219834dc926bc24b90517da65c6055c"
+  },
+  {
+    "file": "quality-v13-notes-score-technical-1-trial1-scores.json",
+    "originalRuntimeSha256": "96cd993fbabc772d84660151fb88bfdb095b438d827492c5e6a95502b5889075",
+    "committedArtifactSha256": "e5dc291e1258926efc9f52218c4ca1038fe5b778a7e85db176ce1281d888e987"
+  },
+  {
+    "file": "quality-v13-notes-score-adversarial-1-trial1-scores.json",
+    "originalRuntimeSha256": "a977e3e47bf34349ee52ab180c41eb446357ea7db652c4deea037f97504674f1",
+    "committedArtifactSha256": "72e3ddbcf071fe7ada13d70d0dba2d62da1f7b03b79327d0c35290f09612aadb"
+  },
+  {
+    "file": "quality-v13-notes-score-technical-4-trial3-input.json",
+    "originalRuntimeSha256": "a66074ec474e56da603a88278293cf5b37b45d9802731e1a6b46a9bd77309eaa",
+    "committedArtifactSha256": "a66074ec474e56da603a88278293cf5b37b45d9802731e1a6b46a9bd77309eaa"
+  },
+  {
+    "file": "quality-v13-sequences-score-technical-3-trial1-scores.json",
+    "originalRuntimeSha256": "854c018fcb43dbe62c10e2bdcabfddb2fe0756e29a3a4c3821d4175c3acc54b0",
+    "committedArtifactSha256": "922db6b074c081a12a2396f3b78800ca41eb8e414d0263c78b95bc8b8b169419"
+  },
+  {
+    "file": "quality-v13-notes-score-adversarial-1-trial1-input.json",
+    "originalRuntimeSha256": "61e664144e30e56b1f95b7e89dcf49e67018166c5e9825d1a8f558e6e775538b",
+    "committedArtifactSha256": "61e664144e30e56b1f95b7e89dcf49e67018166c5e9825d1a8f558e6e775538b"
+  },
+  {
+    "file": "quality-v13-sequences-score-proof-1-trial1-scores.json",
+    "originalRuntimeSha256": "ba51639f55d8e8504e15a77cd9ad21eb2f7ed850cddb21ccd9113b1ad1f22eb1",
+    "committedArtifactSha256": "b3f495c3d7e9bfe7cde350dab0425c08bfd681f2b59ab77262feef99b786210b"
+  },
+  {
+    "file": "quality-v13-notes-score-technical-4-trial1-scores.json",
+    "originalRuntimeSha256": "7de5fc3ac7549721612ba4aca4a7066a9b3d0b84c4d270d256a8aa8901b2f834",
+    "committedArtifactSha256": "0ceef5c3ed4bf688bd90ca4a2d6d5f57ff848c1aa7e76305f892975f51737a12"
+  },
+  {
+    "file": "quality-v13-sequences-score-sparse-1-trial1-scores.json",
+    "originalRuntimeSha256": "2738e66c83573a5d34175672747ff6ba61e6ebb74ca83bdf10bdd843ace71469",
+    "committedArtifactSha256": "5ea59fe8c74c11561ac6143b9253088c6904a84746c22e620e21e03dfd9b0b01"
+  },
+  {
+    "file": "quality-v13-notes-diagnostic-nov5.json",
+    "originalRuntimeSha256": "be2e01c7824a0f38beadde513e7f2716bc4d57928eed02b2ec8498e8d453b1aa",
+    "committedArtifactSha256": "be2e01c7824a0f38beadde513e7f2716bc4d57928eed02b2ec8498e8d453b1aa"
+  },
+  {
+    "file": "quality-v13-notes-score-sparse-1-trial1-scores.json",
+    "originalRuntimeSha256": "316565c774ed9bb56c748acdaf3740b1dae227d3dfff4698d3dca445e8098379",
+    "committedArtifactSha256": "56281eed123b1ed903c1aa37734c3eb058772a4d3083992007c20da36375aa7b"
+  },
+  {
+    "file": "quality-v13-notes-score-proof-1-trial1-input.json",
+    "originalRuntimeSha256": "99b6c4ca36084fca150b7ae06358a32cb54507be1b5ac259e57e6af28c8828d0",
+    "committedArtifactSha256": "99b6c4ca36084fca150b7ae06358a32cb54507be1b5ac259e57e6af28c8828d0"
+  },
+  {
+    "file": "quality-v13-sequences-diagnostic-nov5.json",
+    "originalRuntimeSha256": "2efd4214b13875d6b3ef993c6b693055f4cd8fa7ef10c879f7c18bc4c637640a",
+    "committedArtifactSha256": "2efd4214b13875d6b3ef993c6b693055f4cd8fa7ef10c879f7c18bc4c637640a"
+  },
+  {
+    "file": "quality-v13-sequences-score-technical-2-trial1-input.json",
+    "originalRuntimeSha256": "8abe473a9f3328798cf1603648cef32cc52261965fec840c93c43e0da9121c68",
+    "committedArtifactSha256": "8abe473a9f3328798cf1603648cef32cc52261965fec840c93c43e0da9121c68"
+  },
+  {
+    "file": "quality-v13-sequences-score-technical-1-trial1-scores.json",
+    "originalRuntimeSha256": "4494528c91dae82bf254b6ffdb88da3a21b2691363a2695fe9bedd61644371f9",
+    "committedArtifactSha256": "e4f0e3f99dab55d46d45470ad5722730a00031bae855dbc5367c61a784e2b27b"
+  },
+  {
+    "file": "quality-v13-sequences-score-technical-4-trial3-input.json",
+    "originalRuntimeSha256": "2907f9ee4ffa8b08e7c11b5d844035aaa9e9f295d6ef87a6446c076ce64ab410",
+    "committedArtifactSha256": "2907f9ee4ffa8b08e7c11b5d844035aaa9e9f295d6ef87a6446c076ce64ab410"
+  },
+  {
+    "file": "quality-v13-sequences-score-technical-2-trial1-scores.json",
+    "originalRuntimeSha256": "db2c95da1fa91efd604a5b82edfc62ea7fae41dd84b8f41523f9c151b765fb11",
+    "committedArtifactSha256": "3d8bafca3647d6fb695cb0954f903c61345b2fdfffcc93137e9ddec656b86510"
+  },
+  {
+    "file": "quality-v13-validation-diagnostic-nov5.json",
+    "originalRuntimeSha256": "5404d6cb19d7f0165e1873e5a2be1baf1b2427f999fe43a2e7e68b5d0d0163ef",
+    "committedArtifactSha256": "5404d6cb19d7f0165e1873e5a2be1baf1b2427f999fe43a2e7e68b5d0d0163ef"
+  },
+  {
+    "file": "quality-v13-sequences-score-technical-4-trial2-scores.json",
+    "originalRuntimeSha256": "eafe0e45db68ede3ff63bcb43d2b7e67d860340997f078f4772696e582bc0391",
+    "committedArtifactSha256": "3723093dc4aa3d3c7d7a6ef8baf863813890d2cc6beba309bae441691d4f8f59"
+  },
+  {
+    "file": "quality-v13-notes-score-sparse-1-trial1-input.json",
+    "originalRuntimeSha256": "ea607ea409cc386aebfd4f81a3ef8a3517dc24f62715ed2c90a3ad28a240713b",
+    "committedArtifactSha256": "ea607ea409cc386aebfd4f81a3ef8a3517dc24f62715ed2c90a3ad28a240713b"
+  },
+  {
+    "file": "quality-v13-notes-score-technical-4-trial3-scores.json",
+    "originalRuntimeSha256": "89f0a34f64a4acef48889f3e65d25cb359869c89f49e73f942bc3ca187c69e88",
+    "committedArtifactSha256": "2588378a7c5193e4073045a5091f456f59d1fe8231ef6478249361b9fb4af852"
+  },
+  {
+    "file": "quality-v13-sequences-score-technical-3-trial1-input.json",
+    "originalRuntimeSha256": "c14d8d9d44e4ab52fed738a45fb021b9bde2a702ddae7bf9423fa096cfe2b9f5",
+    "committedArtifactSha256": "c14d8d9d44e4ab52fed738a45fb021b9bde2a702ddae7bf9423fa096cfe2b9f5"
+  },
+  {
+    "file": "quality-v13-sequences-score-technical-4-trial1-scores.json",
+    "originalRuntimeSha256": "3504063b893999d12e897631ac9d6e38bd55bde58ef84102cf9c897d2ed6c142",
+    "committedArtifactSha256": "8a7c30d94a1fa8fb41eaf7dcd1af52fe8e6201224a5edd4f9bb2537428e97f01"
+  },
+  {
+    "file": "quality-v13-sequences-score-sparse-1-trial1-input.json",
+    "originalRuntimeSha256": "5d5839ac4b6aaefe66191cfced1c7631ed0e6e2a8df44860b0a26ea0f8752dbc",
+    "committedArtifactSha256": "5d5839ac4b6aaefe66191cfced1c7631ed0e6e2a8df44860b0a26ea0f8752dbc"
+  },
+  {
+    "file": "quality-v13-sequences-score-adversarial-1-trial1-scores.json",
+    "originalRuntimeSha256": "f41194d76a0500015dbd8a3884322df37edde5bb83f1297ca585215262f73c2e",
+    "committedArtifactSha256": "57b914c022b841bb4cb7639f569333152969a3e8ee0162dbe9aa94f8b50ad0a3"
+  },
+  {
+    "file": "quality-v13-notes-score-technical-4-trial2-input.json",
+    "originalRuntimeSha256": "7294be302b0b7039b17fbf3a0ad48b5bfcb7364def9093765228a3a27de439d7",
+    "committedArtifactSha256": "7294be302b0b7039b17fbf3a0ad48b5bfcb7364def9093765228a3a27de439d7"
+  },
+  {
+    "file": "quality-v13-sequences-score-technical-4-trial1-input.json",
+    "originalRuntimeSha256": "5bd020e845ff00d0504aaea946148ac27c40b52c19faedfb6ae660845a4867b9",
+    "committedArtifactSha256": "5bd020e845ff00d0504aaea946148ac27c40b52c19faedfb6ae660845a4867b9"
+  },
+  {
+    "file": "quality-v13-sequences-score-technical-4-trial1-initial-incomplete.json",
+    "originalRuntimeSha256": "0fab17e80cffea1f8e3ddb0cb44cd74271c200cc97c19f3db2300be0ce6a9891",
+    "committedArtifactSha256": "5a4bbe6d624cf9dcde23e430d42f24ce198e477b5a3f1191234fe6b8526eaf9b"
+  },
+  {
+    "file": "quality-v13-sequences-score-technical-1-trial1-input.json",
+    "originalRuntimeSha256": "936221e39057f4d64266cba547054bee3ccf25691711a8ae0c14f30225e6c19b",
+    "committedArtifactSha256": "936221e39057f4d64266cba547054bee3ccf25691711a8ae0c14f30225e6c19b"
+  },
+  {
+    "file": "quality-v13-validation-recovery-diagnostic-nov5.json",
+    "originalRuntimeSha256": "b8cd7273ad6c8143651ba731da6450c882ca71166d2ff2f86732afe6d7756ea6",
+    "committedArtifactSha256": "9f318ff4352c1e559a983d028f3deb213e5e733e8a36e253513e606eb06c54d0"
+  },
+  {
+    "file": "v13-preflight-grade-jobs.json",
+    "originalRuntimeSha256": "59aa3fd9c3f7a74efba05fb9971f4bd58c4ea1f4f9eaafc1e50f021138eeab4a",
+    "committedArtifactSha256": "0ef0f2eccb41ca068d50393fe1674e74ec7d8a1ba3f872d820a7f82a46f31157"
+  },
+  {
+    "file": "v13-preflight-grading-resume-provenance.json",
+    "originalRuntimeSha256": "762d404c04f3388c47b428c73217e25f0c52c5c3e7a8f742434edd963ed10bb2",
+    "committedArtifactSha256": "762d404c04f3388c47b428c73217e25f0c52c5c3e7a8f742434edd963ed10bb2"
+  },
+  {
+    "file": "v13-reviewer-transport-probe-nov5.json",
+    "originalRuntimeSha256": "cf8d291e3af9834d787a769ab6dfe371f1a8893897792872ea88322635c41a03",
+    "committedArtifactSha256": "cf8d291e3af9834d787a769ab6dfe371f1a8893897792872ea88322635c41a03"
+  },
+  {
+    "file": "v13-validation-recovery-transport-nov5.jsonl",
+    "originalRuntimeSha256": "fe529d6142b19066a91e58f84c777f495d12e1f98890f98ef3ab171291845fca",
+    "committedArtifactSha256": "fe529d6142b19066a91e58f84c777f495d12e1f98890f98ef3ab171291845fca"
+  }
+]

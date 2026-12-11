@@ -24,6 +24,9 @@ async function expectDomains(database: PGlite) {
     expect.arrayContaining([
       "users",
       "dataset_workspaces",
+      "dataset_spending",
+      "dataset_spending_requests",
+      "dataset_pricing_validation",
       "identity_workspaces",
       "identity_dataset_bindings",
       "chat_conversations",
@@ -31,11 +34,17 @@ async function expectDomains(database: PGlite) {
       "intelligence_audiences",
       "planning_campaigns",
       "creative_jobs",
+      "outbound_briefs",
+      "outbound_draft_sets",
+      "outbound_validations",
+      "outbound_billing_obligations",
       "publishing_accounts",
       "advertising_campaigns",
       "performance_sources",
       "billing_accounts",
       "provisioning_orders",
+      "billing_pilot_generated_output_allocations",
+      "billing_pilot_generated_output_effects",
     ]),
   );
   const { rows: extensions } = await database.query<{ extname: string }>(
@@ -80,7 +89,11 @@ describe("reconciled migration history", () => {
     expect(
       journal.entries.slice(0, originalTags.length).map((entry) => entry.tag),
     ).toEqual(originalTags);
-    expect(journal.entries[7].when).toBeGreaterThan(journal.entries[6].when);
+    for (const [index, entry] of journal.entries.entries()) {
+      if (index > 0) {
+        expect(entry.when).toBeGreaterThan(journal.entries[index - 1].when);
+      }
+    }
     const database = new PGlite({ extensions: { vector, pgcrypto } });
     try {
       await migratePGliteCanonical(database, { migrationsFolder });
@@ -114,12 +127,53 @@ describe("reconciled migration history", () => {
         insert into drizzle.__drizzle_migrations (hash, created_at) values ${applied};
         insert into chat_conversations (id, owner_id, workspace, title)
           values ('10000000-0000-4000-8000-000000000002', 'owner', 'workspace', 'Current main history');
+        insert into dataset_workspaces (id, name)
+          values ('90000000-0000-4000-8000-000000000009', 'Relay migration fixture');
+        insert into dataset_spending
+          (workspace_id, limit_microusd, committed_microusd)
+        values
+          ('90000000-0000-4000-8000-000000000009', 5000000, 1234);
+        insert into dataset_spending_requests
+          (id, workspace_id, reserved_microusd, charged_microusd)
+        values
+          ('91000000-0000-4000-8000-000000000009', '90000000-0000-4000-8000-000000000009', 2000, 1234);
+        insert into dataset_pricing_validation
+          (policy, status, fingerprint, evidence)
+        values
+          ('migration-preservation-fixture', 'verified', 'pricing-fingerprint-v1', '{"source":"migration-test"}');
       `);
       await migratePGliteCanonical(database, { migrationsFolder });
       await migratePGliteCanonical(database, { migrationsFolder });
       expect(
         (await database.query("select title from chat_conversations")).rows,
       ).toEqual([{ title: "Current main history" }]);
+      expect(
+        (
+          await database.query(
+            `select limit_microusd, committed_microusd from dataset_spending where workspace_id='90000000-0000-4000-8000-000000000009'`,
+          )
+        ).rows,
+      ).toEqual([{ limit_microusd: 5000000, committed_microusd: 1234 }]);
+      expect(
+        (
+          await database.query(
+            `select reserved_microusd, charged_microusd from dataset_spending_requests where id='91000000-0000-4000-8000-000000000009'`,
+          )
+        ).rows,
+      ).toEqual([{ reserved_microusd: 2000, charged_microusd: 1234 }]);
+      expect(
+        (
+          await database.query(
+            `select status, fingerprint, evidence from dataset_pricing_validation where policy='migration-preservation-fixture'`,
+          )
+        ).rows,
+      ).toEqual([
+        {
+          status: "verified",
+          fingerprint: "pricing-fingerprint-v1",
+          evidence: { source: "migration-test" },
+        },
+      ]);
       const { rows } = await database.query<{ tablename: string }>(
         "select tablename from pg_tables where schemaname='public'",
       );

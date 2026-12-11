@@ -1,0 +1,8 @@
+{
+  "copyReportedSuccess": true,
+  "clipboardReadbackCharacters": 0,
+  "expectedCharacters": 200,
+  "pastedCharacters": 140,
+  "pasteMatchedExpected": false,
+  "verdict": "INCONCLUSIVE: native clipboard and browser-session clipboard observations do not agree; local field restored without saving"
+}

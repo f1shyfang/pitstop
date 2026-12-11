@@ -1,0 +1,45 @@
+name: LinkedIn outbound native PostgreSQL
+on:
+  pull_request:
+  push:
+    branches:
+      - MichaelF/linkedin-outbound-generator
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  outbound-native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: outbound_test
+          POSTGRES_PASSWORD: outbound_test_password
+          POSTGRES_DB: outbound_test_ci
+        ports:
+          - 5432
+        options: >-
+          --health-cmd "pg_isready -U outbound_test -d outbound_test_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@41ff72655975bd51cab0327fa583b6e92b6d3061
+        with:
+          version: 12.14.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.1
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run canonical-migration and native outbound invariant suites
+        env:
+          OUTBOUND_TEST_DATABASE_URL: postgres://outbound_test:outbound_test_password@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/outbound_test_ci
+          DATABASE_URL: postgres://outbound_test:outbound_test_password@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/outbound_test_ci
+        run: pnpm --filter @repo/web exec vitest run src/modules/creative/outbound --no-file-parallelism

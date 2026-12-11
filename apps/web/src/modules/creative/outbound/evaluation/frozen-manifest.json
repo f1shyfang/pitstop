@@ -1,0 +1,8 @@
+{
+  "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+  "canonicalFormat": "JSON.stringify({contextFixtures,editedValidationFixtures,scoringRubric,evaluationProtocol})",
+  "sha256": "1dd323841544923b068f768a6b4253ff82f99b0f0426a544c9970ed0eda7f41b",
+  "generationCases": 30,
+  "editedValidationCases": 40,
+  "status": "frozen_unexecuted"
+}

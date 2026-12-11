@@ -13,6 +13,7 @@ const QUOTE_TTL_MS = 5 * 60 * 1000;
 export const CONFIGURED_BILLING_ACTIONS = [
   "creative.static",
   "creative.video",
+  "creative.outbound_generation",
   "intelligence.research",
   "planning.relay",
 ] as const;

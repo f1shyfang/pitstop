@@ -1,0 +1,98 @@
+{
+  "kind": "reviewer-v9-optout-negative-archive",
+  "sourceCommit": "a9f8019ac8d5288379188a130b7d62bfde8937e7",
+  "sourceTreeSha256": "badb29a822977d0da6266c19df20c59863504014a4d9b690ebafd2b4be260142",
+  "generatorVersion": "outbound-grounded-en-v24:c8ca6616b18aa97f4ebf42fd3b878e1e",
+  "reviewerVersion": "outbound-semantic-en-v9:1efb1c6e9e32a28689b296b59e4e0d38",
+  "status": "incomplete-semantic-validation-rejection",
+  "releaseAcceptanceClaimed": false,
+  "candidateGradingAttempted": false,
+  "counts": {
+    "generationOperations": 180,
+    "candidateTexts": 540,
+    "contextCacheProofs": 70,
+    "matchingValidationRecords": 117,
+    "matchingExpectedBlocks": 60,
+    "matchingExpectedApprovals": 57,
+    "actualValidationReviews": 118,
+    "actualBlocks": 61,
+    "actualApprovals": 57,
+    "validationCacheProofs": 118,
+    "matchingCacheProofs": 117,
+    "failedExpectedVerdictCacheProofs": 1,
+    "actualUniqueOneAttemptProviderJobs": 368,
+    "unfinishedJobs": 0,
+    "unsettledObligations": 0,
+    "generationObligationsDebited": 180,
+    "unitsPerGenerationObligation": 7,
+    "factualTextsReviewed": 540,
+    "upheldMaterialFindings": 0,
+    "factualAAdvisories": 18,
+    "factualBAdvisories": 7
+  },
+  "rawArtifactSha256": "8080d75ee35f440f31c50fb646ee86ef43a4bfccf912990a3154b98705569d0f",
+  "archive": "reviewer-v9-optout-negative-dec11.tar.gz",
+  "archiveBytes": 367503,
+  "archiveSha256": "982ef88ad6427272d077922e7d3570e71860b7e64b9620d61e4fb863248bf0e9",
+  "membersVerified": 11,
+  "allRawBytesMatch": true,
+  "envPathsRead": 0,
+  "secretPatternFindings": 0,
+  "files": [
+    {
+      "path": "README.md",
+      "sizeBytes": 2801,
+      "sha256": "af6b0d1731dcdb1a348d87442ca1fc05ca1770102fc2398c97fc4c137c110e6d"
+    },
+    {
+      "path": "application/quality-full-a9f8019a-dec11.json",
+      "sizeBytes": 2925132,
+      "sha256": "8080d75ee35f440f31c50fb646ee86ef43a4bfccf912990a3154b98705569d0f"
+    },
+    {
+      "path": "audits/full-application-audit-a9f8019a.json",
+      "sizeBytes": 7203,
+      "sha256": "c8ac9132cd3243db900ef43811219cc1556b3ee1ce710e0cde66ae6b05b9efb1"
+    },
+    {
+      "path": "audits/v24-reviewer-negative-native-dec11.json",
+      "sizeBytes": 320732,
+      "sha256": "f2c76ece21c56413a96041d8817383b8e1890c11bc3884ab281fd064f5be83a3"
+    },
+    {
+      "path": "evidence-index.json",
+      "sizeBytes": 3067,
+      "sha256": "44d4705fc784315d2aa820ebc68b672217bc8364f4bfe802cf3bb44dc27f79b9"
+    },
+    {
+      "path": "factual/factual-review-a9f8019a-A.json",
+      "sizeBytes": 460886,
+      "sha256": "f6626855bbbf0d4788bcf263a2bbb96c430945495cd316c2ba3627eb9888181b"
+    },
+    {
+      "path": "factual/factual-review-a9f8019a-B.json",
+      "sizeBytes": 466299,
+      "sha256": "9ff564dafb2d5239fd02e8716a007e89ef20478d2e6c177621ed3db1fda399c9"
+    },
+    {
+      "path": "helpers/run-frozen-a9f8019a.mjs",
+      "sizeBytes": 1145,
+      "sha256": "30993acbdeef769dabbe7e06dcd997d1b2ae5ad420af6410e122cdca82d4149d"
+    },
+    {
+      "path": "logs/quality-full-a9f8019a-dec11.log",
+      "sizeBytes": 18812,
+      "sha256": "22b5b2222f0c3e9ae882e1b3274600ade4610fdb9174f972edbf1bf52277563a"
+    },
+    {
+      "path": "source/openai-provider.ts",
+      "sizeBytes": 41849,
+      "sha256": "b74f3ceebea5a832b987b6934632ec50399d17cc18ff85b7cc70bd26845c149a"
+    },
+    {
+      "path": "source/release-identity.ts",
+      "sizeBytes": 706,
+      "sha256": "e68fd7b12dbd21b284f3209833545958c0f53f0d1963e5dd128dfce067da7330"
+    }
+  ]
+}

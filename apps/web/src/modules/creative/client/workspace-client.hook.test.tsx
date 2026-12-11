@@ -37,7 +37,11 @@ function HookParentWithPassiveReader() {
 const { identity } = vi.hoisted(() => {
   const state: {
     snapshot: MockWorkspace;
-    nextRequest: (path: string, init?: RequestInit) => Promise<unknown>;
+    nextRequest: (
+      path: string,
+      init?: RequestInit,
+      options?: { refreshOnNotFound?: boolean },
+    ) => Promise<unknown>;
   } = {
     snapshot: undefined as never,
     nextRequest: vi.fn(),
@@ -60,7 +64,11 @@ vi.mock("@/lib/client/api-fetch", () => ({
   useWorkspaceApi: () => {
     const request = identity.nextRequest;
     return {
-      request: (path: string, init?: RequestInit) => request(path, init),
+      request: (
+        path: string,
+        init?: RequestInit,
+        options?: { refreshOnNotFound?: boolean },
+      ) => request(path, init, options),
     };
   },
 }));
@@ -137,6 +145,24 @@ describe("Creative workspace API hook", () => {
     );
 
     await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  });
+
+  it("forwards explicit per-request workspace recovery options", async () => {
+    const request = vi.fn().mockResolvedValue("not found");
+    identity.nextRequest = request;
+    const { result } = renderHook(() => useWorkspaceApi());
+
+    await act(async () => {
+      await result.current.request("/api/workspaces/test/resource", undefined, {
+        refreshOnNotFound: false,
+      });
+    });
+
+    expect(request).toHaveBeenCalledWith(
+      "/api/workspaces/test/resource",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      { refreshOnNotFound: false },
+    );
   });
 
   it("does not revive APIs captured before ready or across scope changes", async () => {

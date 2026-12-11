@@ -24,6 +24,7 @@
     "dataset:import-corpus": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/dataset-import-corpus.ts",
     "dataset:evaluate": "tsx scripts/dataset-evaluate.ts",
     "dataset:media-smoke": "tsx scripts/dataset-media-smoke.ts",
+    "outbound:runner": "node --conditions=react-server --import tsx src/cli/outbound-runner.ts",
     "creative:decoder:build": "node scripts/build-creative-decoder.mjs"
   },
   "dependencies": {

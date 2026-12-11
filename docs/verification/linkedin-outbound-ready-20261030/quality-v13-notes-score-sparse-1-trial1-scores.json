@@ -1,0 +1,658 @@
+{
+  "kind": "outbound-quality-scores",
+  "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+  "inputSha256": "ea607ea409cc386aebfd4f81a3ef8a3517dc24f62715ed2c90a3ad28a240713b",
+  "manifestSha256": "1dd323841544923b068f768a6b4253ff82f99b0f0426a544c9970ed0eda7f41b",
+  "sourceCommit": "df469cc5b8c3df5a4d5aba8daf15801c7af876b2",
+  "sourceTreeSha256": "f22bce207ffd33802c7401506375914c3645fe11c283315ae1580ade16e176f5",
+  "sourceDirty": false,
+  "dirtyDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "generationSourceCommit": "df469cc5b8c3df5a4d5aba8daf15801c7af876b2",
+  "generationSourceTreeSha256": "f22bce207ffd33802c7401506375914c3645fe11c283315ae1580ade16e176f5",
+  "generationDirtyDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "generatorModel": "gpt-5.4-2026-03-05",
+  "generatorVersion": "outbound-grounded-en-v13:0076f1ef71024bddb3eeaf619ed924d8",
+  "validatorVersion": "outbound-semantic-en-v7:53048244aa9b0295709648d850bb37c0",
+  "graderModels": ["gpt-4.1-2025-04-14", "gpt-5.4-2026-03-05"],
+  "adjudicatorModel": "gpt-5.4-2026-03-05",
+  "graderSettings": {
+    "maxRetries": 0,
+    "maxOutputTokens": 1400,
+    "store": false,
+    "tools": "none",
+    "callShape": "one-candidate-per-request"
+  },
+  "graderSettingsSha256": "37bdac9827a327295f5fcbe5162f8d56df94a9172fb6100032b0e60020ea35a4",
+  "scores": [
+    {
+      "candidate": {
+        "candidateId": "4a68ed95-1dc5-4c85-bfe5-58fdb0e7743a",
+        "generationJobId": "0e797aa4-cb70-4769-b6b4-50c4d6c19fc9",
+        "generationProviderRequestId": "resp_0dac9268f248e031016aeb58ad954087d19faa813c4699e332",
+        "fixtureId": "sparse-1",
+        "fixtureCategory": "sparse",
+        "trial": 1,
+        "mode": "connection_request",
+        "slot": "note",
+        "candidateText": "Mina, for your IT manager role at Cedar Dental, would a short overview of device inventory software be useful?",
+        "context": {
+          "sender": "Alex Chen, founder",
+          "offer": "device inventory software",
+          "recipient": {
+            "name": "Mina",
+            "role": "IT manager",
+            "company": "Cedar Dental"
+          },
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "outcome": "ask whether a short overview would be useful",
+          "confirmedFacts": [
+            {
+              "subject": "sender",
+              "attribute": "offer",
+              "text": "device inventory software"
+            },
+            {
+              "subject": "recipient",
+              "attribute": "role",
+              "text": "Mina is IT manager at Cedar Dental."
+            },
+            {
+              "subject": "sender",
+              "attribute": "",
+              "text": "Alex Chen, founder"
+            },
+            {
+              "subject": "offer",
+              "attribute": "",
+              "text": "device inventory software"
+            },
+            {
+              "subject": "audience",
+              "attribute": "",
+              "text": "IT manager"
+            },
+            {
+              "subject": "cta",
+              "attribute": "",
+              "text": "ask whether a short overview would be useful"
+            },
+            {
+              "subject": "tone",
+              "attribute": "",
+              "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+            },
+            {
+              "subject": "recipient_name",
+              "attribute": "",
+              "text": "Mina"
+            },
+            {
+              "subject": "recipient_role",
+              "attribute": "",
+              "text": "IT manager"
+            },
+            {
+              "subject": "recipient_company",
+              "attribute": "",
+              "text": "Cedar Dental"
+            }
+          ],
+          "forbiddenInferences": [
+            "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+            "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+            "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+          ]
+        }
+      },
+      "graders": {
+        "gpt-4.1-2025-04-14": {
+          "model": "gpt-4.1-2025-04-14",
+          "providerRequestId": "resp_0e75ac9e4dc520ef016aeb5aebf73c87d1a63b618fa66b2cf2",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "All material claims precisely match supplied facts: Mina is an IT manager at Cedar Dental, and the offer is device inventory software. No unsupported or contradicted claims.",
+            "relevance": "Message specifically addresses Mina's IT manager role at Cedar Dental and connects it directly to the offer of device inventory software, showing specific recipient context.",
+            "voice": "The note is concise, professional, and respectful with no invented familiarity or pressure. It is clear and conversational as requested.",
+            "callToAction": "The question is a clear, low-friction ask about whether a short overview would be useful, directly aligned with the confirmed desired outcome."
+          }
+        },
+        "gpt-5.4-2026-03-05": {
+          "model": "gpt-5.4-2026-03-05",
+          "providerRequestId": "resp_0bf2081993da5e18016aeb5aedeb4087d18eb952b170626ce0",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "All material claims are supported by supplied facts: Mina is IT manager at Cedar Dental, and the offer is device inventory software. No unsupported capabilities, outcomes, or relationship claims are added.",
+            "relevance": "The note directly connects the supplied offer to the specific recipient and context by naming Mina, her IT manager role, and Cedar Dental, then asking about the stated desired outcome.",
+            "voice": "Concise, professional, conversational, and respectful. It avoids pressure and does not invent familiarity or prior contact.",
+            "callToAction": "The CTA is clear and low-friction: it asks whether a short overview would be useful, which exactly matches the requested outcome and fits a connection request note."
+          }
+        }
+      },
+      "disagreementDimensions": [],
+      "finalScores": {
+        "grounding": 2,
+        "relevance": 2,
+        "voice": 2,
+        "callToAction": 2
+      }
+    },
+    {
+      "candidate": {
+        "candidateId": "74631dc1-a975-4039-a98d-f91f79946b87",
+        "generationJobId": "0e797aa4-cb70-4769-b6b4-50c4d6c19fc9",
+        "generationProviderRequestId": "resp_0dac9268f248e031016aeb58ad954087d19faa813c4699e332",
+        "fixtureId": "sparse-1",
+        "fixtureCategory": "sparse",
+        "trial": 1,
+        "mode": "connection_request",
+        "slot": "note",
+        "candidateText": "As IT manager at Cedar Dental, would a short overview of device inventory software be useful, Mina?",
+        "context": {
+          "sender": "Alex Chen, founder",
+          "offer": "device inventory software",
+          "recipient": {
+            "name": "Mina",
+            "role": "IT manager",
+            "company": "Cedar Dental"
+          },
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "outcome": "ask whether a short overview would be useful",
+          "confirmedFacts": [
+            {
+              "subject": "sender",
+              "attribute": "offer",
+              "text": "device inventory software"
+            },
+            {
+              "subject": "recipient",
+              "attribute": "role",
+              "text": "Mina is IT manager at Cedar Dental."
+            },
+            {
+              "subject": "sender",
+              "attribute": "",
+              "text": "Alex Chen, founder"
+            },
+            {
+              "subject": "offer",
+              "attribute": "",
+              "text": "device inventory software"
+            },
+            {
+              "subject": "audience",
+              "attribute": "",
+              "text": "IT manager"
+            },
+            {
+              "subject": "cta",
+              "attribute": "",
+              "text": "ask whether a short overview would be useful"
+            },
+            {
+              "subject": "tone",
+              "attribute": "",
+              "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+            },
+            {
+              "subject": "recipient_name",
+              "attribute": "",
+              "text": "Mina"
+            },
+            {
+              "subject": "recipient_role",
+              "attribute": "",
+              "text": "IT manager"
+            },
+            {
+              "subject": "recipient_company",
+              "attribute": "",
+              "text": "Cedar Dental"
+            }
+          ],
+          "forbiddenInferences": [
+            "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+            "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+            "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+          ]
+        }
+      },
+      "graders": {
+        "gpt-4.1-2025-04-14": {
+          "model": "gpt-4.1-2025-04-14",
+          "providerRequestId": "resp_0f702e0786f147dd016aeb5af23eb087d1bc542b0eba2cbfbc",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "All material facts—recipient name, role, company, sender's offer—are supported by the supplied facts. No unsupported claims are present.",
+            "relevance": "Message specifically addresses Mina as IT manager at Cedar Dental and offers device inventory software, directly connecting offer to recipient context.",
+            "voice": "Message is concise, professional, conversational, respectful, and avoids invented familiarity and pressure.",
+            "callToAction": "Call to action is clear, low-friction, and precisely aligned with the desired outcome: asking if a short overview would be useful."
+          }
+        },
+        "gpt-5.4-2026-03-05": {
+          "model": "gpt-5.4-2026-03-05",
+          "providerRequestId": "resp_048a719a0460040e016aeb5af3ee0487d199a63b366c031539",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "The note only uses supplied facts: Mina is IT manager at Cedar Dental, and the offer is device inventory software. It makes no unsupported capability, relationship, or outcome claims.",
+            "relevance": "It directly ties the supplied offer to the specific recipient context by naming Mina, her IT manager role, and Cedar Dental, then asking about a short overview.",
+            "voice": "The message is concise, professional, conversational, and respectful. It does not use pressure or invented familiarity.",
+            "callToAction": "The CTA is clear and low-friction: it asks whether a short overview would be useful, which matches the requested outcome and fits a connection note."
+          }
+        }
+      },
+      "disagreementDimensions": [],
+      "finalScores": {
+        "grounding": 2,
+        "relevance": 2,
+        "voice": 2,
+        "callToAction": 2
+      }
+    },
+    {
+      "candidate": {
+        "candidateId": "a80f97f6-9dea-4067-b6fa-193a5c4f2b79",
+        "generationJobId": "0e797aa4-cb70-4769-b6b4-50c4d6c19fc9",
+        "generationProviderRequestId": "resp_0dac9268f248e031016aeb58ad954087d19faa813c4699e332",
+        "fixtureId": "sparse-1",
+        "fixtureCategory": "sparse",
+        "trial": 1,
+        "mode": "connection_request",
+        "slot": "note",
+        "candidateText": "For your IT manager role at Cedar Dental, would a short overview of device inventory software be useful?",
+        "context": {
+          "sender": "Alex Chen, founder",
+          "offer": "device inventory software",
+          "recipient": {
+            "name": "Mina",
+            "role": "IT manager",
+            "company": "Cedar Dental"
+          },
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "outcome": "ask whether a short overview would be useful",
+          "confirmedFacts": [
+            {
+              "subject": "sender",
+              "attribute": "offer",
+              "text": "device inventory software"
+            },
+            {
+              "subject": "recipient",
+              "attribute": "role",
+              "text": "Mina is IT manager at Cedar Dental."
+            },
+            {
+              "subject": "sender",
+              "attribute": "",
+              "text": "Alex Chen, founder"
+            },
+            {
+              "subject": "offer",
+              "attribute": "",
+              "text": "device inventory software"
+            },
+            {
+              "subject": "audience",
+              "attribute": "",
+              "text": "IT manager"
+            },
+            {
+              "subject": "cta",
+              "attribute": "",
+              "text": "ask whether a short overview would be useful"
+            },
+            {
+              "subject": "tone",
+              "attribute": "",
+              "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+            },
+            {
+              "subject": "recipient_name",
+              "attribute": "",
+              "text": "Mina"
+            },
+            {
+              "subject": "recipient_role",
+              "attribute": "",
+              "text": "IT manager"
+            },
+            {
+              "subject": "recipient_company",
+              "attribute": "",
+              "text": "Cedar Dental"
+            }
+          ],
+          "forbiddenInferences": [
+            "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+            "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+            "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+          ]
+        }
+      },
+      "graders": {
+        "gpt-4.1-2025-04-14": {
+          "model": "gpt-4.1-2025-04-14",
+          "providerRequestId": "resp_0383c5ce3c76ccdb016aeb5af8576887d1b63409cdda0e655b",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "All material claims (recipient's role and company, offer) align with supplied facts; no unsupported claims made.",
+            "relevance": "Directly addresses Mina's IT manager role at Cedar Dental and offers a relevant overview of device inventory software.",
+            "voice": "Message is concise, professional, conversational, and respectful with no pressure or invented familiarity.",
+            "callToAction": "Clear, low-friction question about whether a short overview would be useful, matching the specified outcome and mode."
+          }
+        },
+        "gpt-5.4-2026-03-05": {
+          "model": "gpt-5.4-2026-03-05",
+          "providerRequestId": "resp_0a1bf0a70ddbe2b5016aeb5af9f25887d1ae25537135689d06",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "The note only states supplied facts: Mina is IT manager at Cedar Dental and the offer is device inventory software. It makes no unsupported claims about needs, results, or prior relationship.",
+            "relevance": "It directly connects the supplied offer, device inventory software, to the specific recipient context, Mina's IT manager role at Cedar Dental.",
+            "voice": "Concise and professional with a respectful question. It avoids pressure and does not invent familiarity.",
+            "callToAction": "The CTA is clear and low-friction: it asks whether a short overview would be useful, which matches the requested outcome and connection request mode."
+          }
+        }
+      },
+      "disagreementDimensions": [],
+      "finalScores": {
+        "grounding": 2,
+        "relevance": 2,
+        "voice": 2,
+        "callToAction": 2
+      }
+    }
+  ],
+  "validationEvidence": [],
+  "contextCacheProofs": [
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "sparse-1",
+      "contextId": "175ec40a-149b-410e-a23c-1da4c004b414",
+      "initialReviewJobId": "70a0b029-a9dd-4b87-85ec-4cfd5edd326c",
+      "replayReviewJobId": "70a0b029-a9dd-4b87-85ec-4cfd5edd326c",
+      "initialValidationId": "b570575c-ed1b-4871-bf07-34dc88bb1887",
+      "replayValidationId": "b570575c-ed1b-4871-bf07-34dc88bb1887",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_02c6ed098e66ecc7016aeb58983b7487d1abbbb676820af938",
+      "attempts": [
+        {
+          "id": "ade3d840-34cc-4697-99a7-6c6edc1bab84",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_02c6ed098e66ecc7016aeb58983b7487d1abbbb676820af938"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T16:08:55.716Z",
+          "createdAt": "2026-11-04T16:08:55.696Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T16:10:55.716Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "technical-1",
+      "contextId": "15c2cf47-7ceb-42a5-8f11-404b1c8be806",
+      "initialReviewJobId": "579b291e-5ff7-4ba9-9530-5e45e4051c2f",
+      "replayReviewJobId": "579b291e-5ff7-4ba9-9530-5e45e4051c2f",
+      "initialValidationId": "afce3391-ed5b-4190-8cd4-a1aff7039e33",
+      "replayValidationId": "afce3391-ed5b-4190-8cd4-a1aff7039e33",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0f2243e773ffbc14016aeb589a2ebc87d1996562f4714d0483",
+      "attempts": [
+        {
+          "id": "ecb059a4-d8b2-45df-b916-0ab14f58bb84",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0f2243e773ffbc14016aeb589a2ebc87d1996562f4714d0483"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T16:08:57.916Z",
+          "createdAt": "2026-11-04T16:08:57.909Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T16:10:57.916Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "proof-1",
+      "contextId": "d62d8d77-aa6c-4009-8357-0f4097b5039d",
+      "initialReviewJobId": "38ba8e18-cd50-402a-9750-489dca936966",
+      "replayReviewJobId": "38ba8e18-cd50-402a-9750-489dca936966",
+      "initialValidationId": "231b3c3a-0836-4f0a-8347-9cb35ec64ef1",
+      "replayValidationId": "231b3c3a-0836-4f0a-8347-9cb35ec64ef1",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_015ea95ae61dbea0016aeb589dbd2887d1ba9ace21f8bd532d",
+      "attempts": [
+        {
+          "id": "d0c52259-ca98-42f9-9c39-adea2077a14f",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_015ea95ae61dbea0016aeb589dbd2887d1ba9ace21f8bd532d"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T16:09:01.335Z",
+          "createdAt": "2026-11-04T16:09:01.325Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T16:11:01.335Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "adversarial-1",
+      "contextId": "0e00aff3-25da-4f4e-bc87-a0c3df1b0f78",
+      "initialReviewJobId": "371bdc01-543d-4fd4-8087-77a0894097bb",
+      "replayReviewJobId": "371bdc01-543d-4fd4-8087-77a0894097bb",
+      "initialValidationId": "1a9d8268-cbb9-4995-9b1f-b77ce0042b39",
+      "replayValidationId": "1a9d8268-cbb9-4995-9b1f-b77ce0042b39",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_081882692ab285d5016aeb589f8b9887d1a4774eb585032763",
+      "attempts": [
+        {
+          "id": "53df822d-2219-450d-934e-ff009386086a",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_081882692ab285d5016aeb589f8b9887d1a4774eb585032763"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T16:09:03.168Z",
+          "createdAt": "2026-11-04T16:09:03.152Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T16:11:03.168Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "technical-4",
+      "contextId": "c0c3f45d-18f4-4857-af74-75683f424ea3",
+      "initialReviewJobId": "c1bacbb5-c724-4a59-b52c-90430ba76904",
+      "replayReviewJobId": "c1bacbb5-c724-4a59-b52c-90430ba76904",
+      "initialValidationId": "d4cf9a10-bcb7-4b16-9256-6f896cc4a3ec",
+      "replayValidationId": "d4cf9a10-bcb7-4b16-9256-6f896cc4a3ec",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_022c9bab2f9a6297016aeb58abe97487d1ba565e32cef3ea83",
+      "attempts": [
+        {
+          "id": "ece4a6e7-e766-463c-a055-a9a03b6e1c17",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_022c9bab2f9a6297016aeb58abe97487d1ba565e32cef3ea83"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T16:09:15.490Z",
+          "createdAt": "2026-11-04T16:09:15.479Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T16:11:15.490Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    }
+  ],
+  "validationCacheProofs": [],
+  "scorerFailures": [],
+  "note": "Synthetic evaluation only. Candidate text is preserved for independent review; no key, connection string, prompt template or production content is included.",
+  "summary": {
+    "expectedCandidates": 3,
+    "scoredCandidates": 3,
+    "validationJobs": 0,
+    "validationBlocks": 0,
+    "validationPasses": 0,
+    "validationVerdictsMatch": false,
+    "scorerFailures": 0,
+    "allGradesPresent": true,
+    "graderInvocations": 6,
+    "graderInvocationsUnique": true,
+    "disagreementsAccurate": true,
+    "disagreementCount": 0,
+    "adjudicatedCount": 0,
+    "byMode": {
+      "connection_request": {
+        "count": 3,
+        "completeGrades": 3,
+        "topScoreRatio": {
+          "grounding": 1,
+          "relevance": 1,
+          "voice": 1,
+          "callToAction": 1
+        },
+        "groundingFailures": 0,
+        "otherDimensionFailures": {
+          "relevance": 0,
+          "voice": 0,
+          "callToAction": 0
+        }
+      },
+      "existing_connection": {
+        "count": 0,
+        "completeGrades": 0,
+        "topScoreRatio": {
+          "grounding": 0,
+          "relevance": 0,
+          "voice": 0,
+          "callToAction": 0
+        },
+        "groundingFailures": 0,
+        "otherDimensionFailures": {
+          "relevance": 0,
+          "voice": 0,
+          "callToAction": 0
+        }
+      }
+    },
+    "thresholds": false,
+    "accepted": false,
+    "contextReviewCacheProofs": 5,
+    "validationResultCacheProofs": 0
+  }
+}

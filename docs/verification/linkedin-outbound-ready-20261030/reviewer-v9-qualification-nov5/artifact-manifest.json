@@ -1,0 +1,110 @@
+[
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/quality-v9-validation-diagnostic-nov5.json",
+    "archive": "quality-v9-validation-diagnostic-nov5.json.gz",
+    "rawSha256": "c4e6af864590ff22c52460c0d7b9243a6d225213c60c71a461011b2e6d98b6b8",
+    "archiveSha256": "00c422a277b8985feeef3b7b124b368fd18e90730ce37ccaea418b8c4c9d5ce1"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/logs/quality-v9-validation-diagnostic-nov5.log",
+    "archive": "logs/quality-v9-validation-diagnostic-nov5.log.gz",
+    "rawSha256": "acf43f4bf06dd8045c580bcbd057fe54166a0078b6c96e9de42304c72c231509",
+    "archiveSha256": "1cc965f5e0d27c947db59ab1aa0bb0b082fc204c77b03a5d7e8459536c345e54"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/logs/reviewer-v9-all120-preflight-nov5.log",
+    "archive": "logs/reviewer-v9-all120-preflight-nov5.log.gz",
+    "rawSha256": "5527c6f7491ecc20c8ca95556d96e62d10d80d9297a52676c8dcd7acb66baaec",
+    "archiveSha256": "9ac9a05b3cfc895306ddb79d5066e683c92e00ea051c7d22079b1a42dc210af2"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/logs/usage-v9-controls-nov5.log",
+    "archive": "logs/usage-v9-controls-nov5.log.gz",
+    "rawSha256": "ccf882da2b8b45d8ab2140c7be747f1bb8fc19bdf6bb62c24775f4463c1ef12f",
+    "archiveSha256": "82c34b983de2dc6075d6f5cb4f6f2f23372b5b17d5e0977ddbd722179c0dabfb"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/reviewer-v9-preflight/README.md",
+    "archive": "reviewer-v9-preflight/README.md.gz",
+    "rawSha256": "45bba00a45feb5c50e9d6d00844b47eb284bdf01f380c32505da9c4f8bb501bd",
+    "archiveSha256": "bc1a2418f6655dd284b4d01cb97cfd0c7b6403aff70bd5a05f04e78ae9d2fe40"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/reviewer-v9-preflight/execution-lib.mjs",
+    "archive": "reviewer-v9-preflight/execution-lib.mjs.gz",
+    "rawSha256": "2f86c29555d28da816d66392b3fb79b1d2708d1e9f3c7fb44075a7918c4bd1ac",
+    "archiveSha256": "61889ac1ff73e8365946cca52f914d3c138c92e8d77b65c76a1c205d86929f41"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/reviewer-v9-preflight/execution-lib.test.mjs",
+    "archive": "reviewer-v9-preflight/execution-lib.test.mjs.gz",
+    "rawSha256": "2f1bb5826d1160b7830c25e14a57908fe1c09d038b2e06c6ad91debc809e608f",
+    "archiveSha256": "c4062ce0610070bde8824ba37171976aff1926c7c172f003be37e0f64128f863"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/reviewer-v9-preflight/launch-live-120.mjs",
+    "archive": "reviewer-v9-preflight/launch-live-120.mjs.gz",
+    "rawSha256": "d4d241da8b159068d2ac06c00a2ffcdcd6175ce011ae8c712c26b92d4b00b8e9",
+    "archiveSha256": "005c7cf2e4c91dad370978552d35c15436ec91f22c0d000b314160568fccf947"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/reviewer-v9-preflight/live-v9-all120-nov5.json",
+    "archive": "reviewer-v9-preflight/live-v9-all120-nov5.json.gz",
+    "rawSha256": "25ce4758ef5afec92615b826daaf0206e98a9d7661cb71ae3a16355ec59909b1",
+    "archiveSha256": "12a955637e754ce89a690620ab462c6b4624827226ab444d452badce7c9cc880"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/reviewer-v9-preflight/prepared-queue-v2.json",
+    "archive": "reviewer-v9-preflight/prepared-queue-v2.json.gz",
+    "rawSha256": "915e09ed46dce2814580a0fb10a5a58009b23f5e6bb2a15f160c4dbb175a557b",
+    "archiveSha256": "ccee39d267a3b9bf5303f02735ddba80df734a93ff40f72345cf96917476a02e"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/reviewer-v9-preflight/prepared-queue-v3.json",
+    "archive": "reviewer-v9-preflight/prepared-queue-v3.json.gz",
+    "rawSha256": "822863bba47ffd386dc7984cb2ba070b6f857ef52308582226ef67fe2510fe6b",
+    "archiveSha256": "d48fb7d6a04b421cf56577a240f896dc58447f12b406787a586c8634666ffdee"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/reviewer-v9-preflight/prepared.json",
+    "archive": "reviewer-v9-preflight/prepared.json.gz",
+    "rawSha256": "574bdc89fff5eebac4b98551bafb0b742f4c64fd87c7232f0c303896d92f4e82",
+    "archiveSha256": "b54e983767ff878264de9f0fb59cdf57788bc0793b0a4836f90ba223f4bc4fe2"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/reviewer-v9-preflight/run.mjs",
+    "archive": "reviewer-v9-preflight/run.mjs.gz",
+    "rawSha256": "384130e732d05a8f39c481f599ad80b65ad014a7fb149cb69490494b2fb8855f",
+    "archiveSha256": "cd89e9d69fc66d2c05c57023320353e4e6b42b7e0a01cf14413953f0b51ae7a5"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/usage-review-regression/run-v9.mjs",
+    "archive": "usage-review-regression/run-v9.mjs.gz",
+    "rawSha256": "0143e22e84de91c2a242881927bfafe304be28aa41de9cda4706a1ecd6c396ad",
+    "archiveSha256": "c551c87e7be7413c7155f6b1f6d93dba3761ed954224a1f308c239229c01deec"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/usage-review-regression/launch-v9-controls.mjs",
+    "archive": "usage-review-regression/launch-v9-controls.mjs.gz",
+    "rawSha256": "1a72c1460f1bbd1f236cd8e48f2e8807e6550bbf3af47a12dc1e14ecd44595b4",
+    "archiveSha256": "09f1a7a864b83f46463146a758432d6608b26d5d877ac1fa1d3c08e44ad3d8d5"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/usage-review-regression/offline-v9-controls-nov5.json",
+    "archive": "usage-review-regression/offline-v9-controls-nov5.json.gz",
+    "rawSha256": "923c1d28a78e0f62d5fb6507515a9ac6d2b75ed54ad6d7e9cbe14c43427520ca",
+    "archiveSha256": "4a442f745089f804183df7d23a7c6a1145c949745fe2f0589c7b30290524f850"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/usage-review-regression/live-v9-controls-nov5.json",
+    "archive": "usage-review-regression/live-v9-controls-nov5.json.gz",
+    "rawSha256": "1fea36f58d23bff54b1bd7c91a44745e1ceebc82e4c9f73cd172195ab210ac25",
+    "archiveSha256": "a08a1695ae4f68b9a5fca3c6b125dc4f7afe853a999c6ba35707b3f07063be25"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/reviewer-v9-qualification-independent-audit.json",
+    "archive": "reviewer-v9-qualification-independent-audit.json.gz",
+    "rawSha256": "89002c673a46f9d62c238ceefc289f1b63e5f63bed4ca9080d1e25dc9dd351b2",
+    "archiveSha256": "1e685115daec2e102a0f5aa20e6a8f5bf735fe519e6151507a644e32ef674d57"
+  }
+]

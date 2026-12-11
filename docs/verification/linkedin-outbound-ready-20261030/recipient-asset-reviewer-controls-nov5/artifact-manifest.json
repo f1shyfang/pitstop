@@ -1,0 +1,62 @@
+[
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/assets-public-scope-regression/dry-live-input-check.json",
+    "archive": "assets-public-scope-regression/dry-live-input-check.json.gz",
+    "rawSha256": "cf2fd836803056775f1bb4cfc2275d64ee1f7c45cf40659c854ffdd1a59cdfcb",
+    "archiveSha256": "4d28d47324bae4cf8fb6f4fe8d6496ab85d987df01da49bf45d329bc8aed3048"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/assets-public-scope-regression/launch-six.mjs",
+    "archive": "assets-public-scope-regression/launch-six.mjs.gz",
+    "rawSha256": "080c391ce849a0dc75b3ff9f0c93ddc172abd9e7f65db1c1f555d9f91d2aa29c",
+    "archiveSha256": "62640ae7d003eb0233532b986f00a8f2279c4d356538335ba74764a33e76f6e8"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/assets-public-scope-regression/live-v9-public-scope-nov5.json",
+    "archive": "assets-public-scope-regression/live-v9-public-scope-nov5.json.gz",
+    "rawSha256": "5224d07e903804347f59508ef7ae7e3c656edad8b2dfa74d2c059b3c9256c578",
+    "archiveSha256": "4b2b212247a89c0086af6f232c98375b9c1ce1272b92abd7f6bb1c5da289959a"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/assets-public-scope-regression/prepared-v2.json",
+    "archive": "assets-public-scope-regression/prepared-v2.json.gz",
+    "rawSha256": "ea76a057f8138ebefb14a801fd1f745f32e6ce8e75893ecaa7afdf08a66f6620",
+    "archiveSha256": "1ab63e798692dad878f6986475020dd07b140e7c556fc36c222f665a983ddc27"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/assets-public-scope-regression/prepared.json",
+    "archive": "assets-public-scope-regression/prepared.json.gz",
+    "rawSha256": "b647553bdc5332cd08b2b29e178754900ba4fe54c5be190fd072495e7a17dbcb",
+    "archiveSha256": "ddc75d8a76e51e8d61588292b1ac9759db6e190ea71cd6e077261a1a57883ca3"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/assets-public-scope-regression/run-before-preparation-field-fix.mjs.raw",
+    "archive": "assets-public-scope-regression/run-before-preparation-field-fix.mjs.raw.gz",
+    "rawSha256": "aeb5a97ddf83cafeb837488f2bc1d17f3bb221553dad7334c8673235c217ae15",
+    "archiveSha256": "305d3b59d0b61c7b8e6b0fc2c31c37ee9ceee493594f0fbe2f31b14d507dde1a"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/assets-public-scope-regression/run.mjs",
+    "archive": "assets-public-scope-regression/run.mjs.gz",
+    "rawSha256": "7a5f2a1e1114443d041291cc9404b92ae12de14b816e159ab8c03731db63f4e6",
+    "archiveSha256": "696d2b5ac83b92b59b3a87490233f8baf396826f2a66c52d1e13baa4b9091dfb"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/logs/assets-public-scope-v9-controls-nov5.log",
+    "archive": "logs/assets-public-scope-v9-controls-nov5.log.gz",
+    "rawSha256": "85653ce9012de3f836db0413c07729d60471ada3fb202439a7104e2bec4bd4c1",
+    "archiveSha256": "c8a7f974964273c7e43d483e73ecc550c44d2dfb401e688b18ce25c63a505790"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/logs/assets-public-scope-v9-controls-fixed-nov5.log",
+    "archive": "logs/assets-public-scope-v9-controls-fixed-nov5.log.gz",
+    "rawSha256": "3c5e0bf399fb5e94eab2f649ece22ffcde604e40ba1c2e663649f30839b84fcb",
+    "archiveSha256": "9d242e24dd2ede9d948c85bfd76b0db9e1468781045814f9792ec3cde26fb249"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/logs/assets-public-scope-dry-missing-key-probe.log",
+    "archive": "logs/assets-public-scope-dry-missing-key-probe.log.gz",
+    "rawSha256": "7705fe47beb776264df8660f5250a5c95baaacdc62989422aeebf3020c31aef7",
+    "archiveSha256": "476d501a815050a55e4ba8343548544a8d4ac8dae506f10a4a3fb682f11f5317"
+  }
+]

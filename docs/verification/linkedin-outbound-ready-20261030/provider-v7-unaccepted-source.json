@@ -1,0 +1,18 @@
+{
+  "status": "unaccepted diagnostic source snapshot",
+  "sourceCommit": "c4fe0c614395663537267b181179b0a7b922d597",
+  "promptVersion": "outbound-grounded-en-v7",
+  "generatorVersion": "outbound-grounded-en-v7:afdd1c27195a568c08a7d5d921b851c4",
+  "validatorVersion": "outbound-semantic-en-v3:cc4fdc576723348c34640f4753355da1",
+  "diagnosticArtifact": "/Users/mf/.codex/verification/linkedin-outbound/quality-v7-representative-diagnostic-nov5.json",
+  "files": {
+    "openai-provider.test.ts": "bad7a711dbd83ad3df8b3c98a8d7742649e6dcde5e95c3de1cfa2a0df42a7bc0",
+    "openai-provider.ts": "8c6915ace36858dc069e315c121bc6a7444f65d57606a59c5d14c74aa843537e",
+    "release-identity.ts": "7363028d9908ddd9e0427425fc84295842ab6a5209ee51fde56a9f31f0969cf3"
+  },
+  "note": "Reconstructed from the pre-v8 worktree source and preserved before restoring the v8 candidate. These are the three owned files, not a repository-wide source archive.",
+  "rootVerifiedSourceTreeSha256": "9c8d7c0ca3cf87851cd047dc1161d6e6723ab587d8969e9e9e40f9ad99cc92cf",
+  "rootVerifiedMatchesProducerTree": true,
+  "baseCommit": "c4fe0c614395663537267b181179b0a7b922d597",
+  "patchSha256": "dafd344487762012cff57bb5176e2df3cc40decb168c68d72a221c2f6a9644c5"
+}

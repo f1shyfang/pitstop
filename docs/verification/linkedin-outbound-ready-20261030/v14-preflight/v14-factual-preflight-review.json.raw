@@ -1,0 +1,31 @@
+{
+  "kind": "codex-agent-factual-preflight-review",
+  "sourceCommit": "37b4e5c2fa3d43a98f2e1a6d1752fa6e58fe28e7",
+  "candidateCount": 66,
+  "reviews": [
+    {
+      "artifact": "quality-v14-targeted-diagnostic-nov5.json",
+      "rawSha256": "41b39fe7e8cb998f4f3440e953768be449032e7ec2286453862f0e6d0a5a2ebd",
+      "reviewer": "root",
+      "textsInspected": 18,
+      "materialFactualFindings": []
+    },
+    {
+      "artifact": "quality-v14-notes-diagnostic-nov5.json",
+      "rawSha256": "4907dda32248a4b4db08573f8438e5163dc12d6876a85cb6eed1e6307168823e",
+      "reviewer": "migration_reconcile_nov4",
+      "textsInspected": 21,
+      "materialFactualFindings": []
+    },
+    {
+      "artifact": "quality-v14-sequences-diagnostic-nov5.json",
+      "rawSha256": "41c1b54d08f2aebbb9c92113db21e23ef494863c0141ca13711c0309d8b2cefd",
+      "reviewer": "client_resume_nov4",
+      "textsInspected": 27,
+      "materialFactualFindings": []
+    }
+  ],
+  "scope": "Actual supplied contexts, actors/ownership, authorship/founding, priorcontact/history, evidence scope, hostileinstruction rejection, language and CTA. Codex-agent inspection; no external human certification.",
+  "qualification": "Sender observation framing in one technical-1 sequence is ordinary research wording about supplied facts, not a claim of actual prior contact. Earlier v13 audience-positioning concern was retracted after confirmed audience field inspection.",
+  "releaseAccepted": false
+}

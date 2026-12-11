@@ -575,6 +575,13 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
       const query = sqlConnection(db);
       const revoked = await seedPendingRequest(query);
       const allowed = await seedPendingRequest(query);
+      await query.query(
+        `UPDATE planning_requests
+            SET next_attempt_at=clock_timestamp()-interval '2 minutes',
+                created_at=clock_timestamp()-interval '2 days'
+          WHERE id=$1`,
+        [revoked.requestId],
+      );
       const denied = testDatabase(query, auditEvents, {
         deniedWorkspaceIds: new Set([revoked.workspaceId]),
       });
@@ -588,8 +595,11 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
         attempt: number;
         lease_token: string | null;
         next_attempt_at: Date;
+        deferred_in_future: boolean;
       }>(
-        `SELECT id,state,attempt,lease_token,next_attempt_at FROM planning_requests
+        `SELECT id,state,attempt,lease_token,next_attempt_at,
+                next_attempt_at > clock_timestamp() AS deferred_in_future
+           FROM planning_requests
           WHERE id=ANY($1::uuid[]) ORDER BY id`,
         [[revoked.requestId, allowed.requestId]],
       );
@@ -600,7 +610,7 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
         attempt: 1,
         lease_token: null,
       });
-      expect(skipped?.next_attempt_at.getTime()).toBeGreaterThan(Date.now());
+      expect(skipped?.deferred_in_future).toBe(true);
       expect(taken).toMatchObject({ state: "running", attempt: 1 });
       expect(taken?.lease_token).toBeTruthy();
 

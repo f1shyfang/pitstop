@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useWorkspace as useIdentityWorkspace } from "@/components/providers/workspace-provider";
+import type { ApiRequestOptions } from "@/lib/client/api-fetch";
 import { useWorkspaceApi as useIdentityWorkspaceApi } from "@/lib/client/api-fetch";
 import type {
   CreativeWorkspaceApi,
@@ -116,7 +117,11 @@ export function useWorkspaceApi(): CreativeWorkspaceApi {
         return scopedControllerSlot.controller.signal;
       },
       isCurrent,
-      async request<T>(path: string, init?: RequestInit): Promise<T> {
+      async request<T>(
+        path: string,
+        init?: RequestInit,
+        options?: ApiRequestOptions,
+      ): Promise<T> {
         if (!isCurrent()) {
           throw new DOMException("Workspace context changed.", "AbortError");
         }
@@ -125,10 +130,14 @@ export function useWorkspaceApi(): CreativeWorkspaceApi {
           init?.signal ?? undefined,
         );
         try {
-          return await latestIdentity.current.request<T>(path, {
-            ...init,
-            signal: linked.signal,
-          });
+          return await latestIdentity.current.request<T>(
+            path,
+            {
+              ...init,
+              signal: linked.signal,
+            },
+            options,
+          );
         } finally {
           linked.dispose();
         }

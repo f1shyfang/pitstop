@@ -1,0 +1,50 @@
+{
+  "kind": "current-main-outbound-migration-integration",
+  "mainCommit": "e66d7a9f3cadbb7aa95d9ef9d739a8b31b794bf1",
+  "workingHead": "3c7384cb8bb27a056575df4e107687a1a832ba3e",
+  "outboundTag": "0046_linkedin_outbound",
+  "journalIndex": 32,
+  "journalEntries": 33,
+  "mainPrefixByteExactFiles": 64,
+  "mainJournalPrefixPreservedEntries": 32,
+  "outboundSqlSha256": "b60cc01f9adc47785e12de531c918acb592ab8dc56568e013111f0c31f63ba2d",
+  "snapshotId": "17a71fed-3aad-4dc9-99d6-2dcd05d55a24",
+  "snapshotParentId": "8678725d-dbcb-4e95-9a15-acd3b74c5d38",
+  "mainTablesPreserved": 241,
+  "outboundTablesAppended": 20,
+  "currentTables": 261,
+  "modelSnapshotFingerprint": "94d3111455c5ac588654d37635736bed3d797e85e8f0d4db2a0543015a89a7b9",
+  "nativeFreshPopulatedUpgradeRerun": "pass",
+  "currentRepresentableParity": "pass-zero-semantic-differences",
+  "historicalPrefixParity": {
+    "verifiedPrefixes": 33,
+    "semanticDifferences": 0,
+    "failedStatements": 0
+  },
+  "guardedGeneration": "no-schema-changes",
+  "outboundTests": {
+    "passed": 369,
+    "skipped": 1,
+    "files": 25,
+    "skip": "live provider opt-in"
+  },
+  "researchTests": {
+    "passed": 40,
+    "skipped": 0,
+    "files": 3
+  },
+  "creativeDeletionAndSharedWorkerTests": {
+    "passed": 57,
+    "skipped": 0,
+    "files": 5
+  },
+  "typecheck": "pass",
+  "scopedBiome": "pass",
+  "providerSourceChanged": false,
+  "modelOrScorerChanged": false,
+  "providerSourceCommit": "a9f8019ac8d5288379188a130b7d62bfde8937e7",
+  "runtimeMutation": "none",
+  "isolatedNativePort": 55427,
+  "liveEvaluationPortUntouched": 55426,
+  "externalApiCalls": 0
+}

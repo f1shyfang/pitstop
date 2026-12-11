@@ -411,6 +411,104 @@ export function createCreditLedger(
     return { operationId, state: target, replay: false };
   }
 
+  async function reverseCapturedInTransaction(
+    tx: BillingTransaction,
+    operationId: string,
+    evidence: { evidenceId: string; authority: string },
+    verifiedScope: {
+      accountId: string;
+      workspaceId: string;
+      actorId: string;
+      action: string;
+      units: string;
+    },
+  ) {
+    if (
+      !/^[a-zA-Z0-9:_-]{8,180}$/.test(evidence.evidenceId) ||
+      !evidence.authority
+    )
+      throw new BillingError("INVALID_INPUT", "Reversal evidence is invalid");
+    await tx.execute(
+      sql`select id from billing_accounts where id=${verifiedScope.accountId} for update`,
+    );
+    const op = rows<{
+      id: string;
+      account_id: string;
+      workspace_id: string;
+      actor_id: string;
+      action: string;
+      units: string;
+      state: string;
+    }>(
+      await tx.execute(sql`
+        select id, account_id, workspace_id, actor_id, action, units::text, state
+        from billing_operations where id=${operationId} for update
+      `),
+    )[0];
+    if (
+      !op ||
+      op.account_id !== verifiedScope.accountId ||
+      op.workspace_id !== verifiedScope.workspaceId ||
+      op.actor_id !== verifiedScope.actorId ||
+      op.action !== verifiedScope.action ||
+      op.units !== verifiedScope.units
+    )
+      throw new BillingError("FORBIDDEN", "Reservation is unavailable");
+    if (op.state === "reversed")
+      return { operationId, state: "reversed", replay: true };
+    if (op.state !== "captured")
+      throw new BillingError(
+        "RECONCILIATION_PENDING",
+        "Only a captured reservation can be reversed",
+      );
+    const allocations = rows<{
+      lot_id: string;
+      units: string;
+      expires_at: Date | string | null;
+    }>(
+      await tx.execute(sql`
+        select a.lot_id, a.units::text, l.expires_at
+        from billing_allocations a join billing_credit_lots l on l.id=a.lot_id
+        where a.operation_id=${operationId} and a.state='captured'
+        order by l.expires_at asc nulls last, l.id asc for update of l
+      `),
+    );
+    const allocated = allocations.reduce(
+      (sum, allocation) => sum + BigInt(allocation.units),
+      BigInt(0),
+    );
+    if (allocated !== BigInt(op.units))
+      throw new BillingError(
+        "RECONCILIATION_PENDING",
+        "Captured allocation evidence is incomplete",
+        true,
+      );
+    for (const allocation of allocations) {
+      const units = BigInt(allocation.units).toString();
+      const expired =
+        allocation.expires_at !== null &&
+        new Date(allocation.expires_at).getTime() <= Date.now();
+      await tx.execute(
+        expired
+          ? sql`update billing_credit_lots set captured=captured-${units}, expired=expired+${units} where id=${allocation.lot_id}`
+          : sql`update billing_credit_lots set captured=captured-${units}, available=available+${units} where id=${allocation.lot_id}`,
+      );
+      await tx.execute(
+        sql`update billing_allocations set state='reversed' where operation_id=${operationId} and lot_id=${allocation.lot_id} and state='captured'`,
+      );
+      await tx.execute(sql`
+        insert into billing_ledger(account_id,workspace_id,operation_id,lot_id,event_kind,source_key,units)
+        values(${verifiedScope.accountId},${verifiedScope.workspaceId},${operationId},${allocation.lot_id},'reverse',${`${evidence.evidenceId}:${allocation.lot_id}`},${units})
+        on conflict(account_id,event_kind,source_key) do nothing
+      `);
+    }
+    await tx.execute(sql`
+      update billing_operations set state='reversed', evidence_version=evidence_version+1,
+        updated_at=now() where id=${operationId}
+    `);
+    return { operationId, state: "reversed", replay: false };
+  }
+
   return {
     reserve,
     reserveInTransaction,
@@ -429,6 +527,19 @@ export function createCreditLedger(
       verifiedScope: { accountId: string; workspaceId: string },
     ) =>
       settleInTransaction(tx, operationId, "captured", evidence, verifiedScope),
+    captureVerifiedInTransaction: (
+      tx: BillingTransaction,
+      operationId: string,
+      evidence: { evidenceId: string; authority: string },
+      verifiedScope: {
+        accountId: string;
+        workspaceId: string;
+        actorId: string;
+        action: string;
+        units: string;
+      },
+    ) =>
+      settleInTransaction(tx, operationId, "captured", evidence, verifiedScope),
     releaseInTransaction: (
       tx: BillingTransaction,
       operationId: string,
@@ -436,6 +547,20 @@ export function createCreditLedger(
       verifiedScope: { accountId: string; workspaceId: string },
     ) =>
       settleInTransaction(tx, operationId, "released", evidence, verifiedScope),
+    releaseVerifiedInTransaction: (
+      tx: BillingTransaction,
+      operationId: string,
+      evidence: { evidenceId: string; authority: string },
+      verifiedScope: {
+        accountId: string;
+        workspaceId: string;
+        actorId: string;
+        action: string;
+        units: string;
+      },
+    ) =>
+      settleInTransaction(tx, operationId, "released", evidence, verifiedScope),
+    reverseCapturedInTransaction,
   };
 }
 

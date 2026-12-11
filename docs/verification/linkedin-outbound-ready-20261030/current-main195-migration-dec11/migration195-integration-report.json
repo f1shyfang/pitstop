@@ -1,0 +1,42 @@
+{
+  "kind": "current-main-outbound-migration-integration",
+  "mainCommit": "195a850c90d67e41c58228a627a6cf7b992dbf2b",
+  "outboundTag": "0045_linkedin_outbound",
+  "journalIndex": 31,
+  "journalEntries": 32,
+  "mainPrefixByteExactFiles": 62,
+  "mainJournalPrefixPreservedEntries": 31,
+  "outboundSqlSha256": "b60cc01f9adc47785e12de531c918acb592ab8dc56568e013111f0c31f63ba2d",
+  "snapshotId": "58fd4552-0ef8-4938-be08-fab769bcfb2d",
+  "snapshotParentId": "d74ec74b-c66e-484c-a649-cf2febabaafb",
+  "mainTablesPreserved": 240,
+  "outboundTablesAppended": 20,
+  "currentTables": 260,
+  "modelSnapshotFingerprint": "e0562e6dca054634170d6d9e4f66a9af4a88ff2804a1301d63de44a785e49dff",
+  "nativeFreshPopulatedUpgradeRerun": "pass",
+  "currentRepresentableParity": "pass-zero-semantic-differences",
+  "historicalPrefixParity": {
+    "verifiedPrefixes": 32,
+    "semanticDifferences": 0,
+    "failedStatements": 0
+  },
+  "guardedGeneration": "no-schema-changes",
+  "outboundTests": {
+    "passed": 332,
+    "skipped": 1,
+    "files": 24,
+    "skip": "live provider opt-in"
+  },
+  "researchTests": {
+    "passed": 40,
+    "skipped": 0,
+    "files": 3
+  },
+  "typecheck": "pass",
+  "providerSourceChanged": false,
+  "modelOrScorerChanged": false,
+  "runtimeMutation": "none",
+  "isolatedNativePort": 55427,
+  "liveEvaluationPortUntouched": 55426,
+  "environmentAttempts": "Initial existing-cluster lock exhaustion and SQL_ASCII profile were retained as negative operational logs; successful proof uses explicitly pinned separate UTF8 databases. No production/default database used."
+}

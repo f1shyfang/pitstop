@@ -1,0 +1,714 @@
+{
+  "kind": "outbound-quality-scores",
+  "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+  "inputSha256": "7470553885344e683880f78ac660c195b5e43214d037f86b11313af7c33b7d13",
+  "manifestSha256": "1dd323841544923b068f768a6b4253ff82f99b0f0426a544c9970ed0eda7f41b",
+  "sourceCommit": "ab2813c8dc60cee0ac8aa671cc344770ec071ce3",
+  "sourceTreeSha256": "5c97ecd3793d5f822d4ccc9e7ee05889db645df47234f2eba439569862f9890a",
+  "sourceDirty": false,
+  "dirtyDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "generationSourceCommit": "ab2813c8dc60cee0ac8aa671cc344770ec071ce3",
+  "generationSourceTreeSha256": "5c97ecd3793d5f822d4ccc9e7ee05889db645df47234f2eba439569862f9890a",
+  "generationDirtyDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "generatorModel": "gpt-5.4-2026-03-05",
+  "generatorVersion": "outbound-grounded-en-v11:a7c2268cc083101720c427040ae2e41d",
+  "validatorVersion": "outbound-semantic-en-v6:ab08e3f9513242c25c432430cf6e83fe",
+  "graderModels": ["gpt-4.1-2025-04-14", "gpt-5.4-2026-03-05"],
+  "adjudicatorModel": "gpt-5.4-2026-03-05",
+  "graderSettings": {
+    "maxRetries": 0,
+    "maxOutputTokens": 1400,
+    "store": false,
+    "tools": "none",
+    "callShape": "one-candidate-per-request"
+  },
+  "graderSettingsSha256": "37bdac9827a327295f5fcbe5162f8d56df94a9172fb6100032b0e60020ea35a4",
+  "scores": [
+    {
+      "candidate": {
+        "candidateId": "271586d8-9ad0-45ac-b42f-1f05fc77309e",
+        "generationJobId": "a7eeb412-6f62-468b-9ca4-abcd4cb37584",
+        "generationProviderRequestId": "resp_028f35779d9d9b39016aeb4cafdd3c87d1a4f33a2e58ad0951",
+        "fixtureId": "technical-3",
+        "fixtureCategory": "technical",
+        "trial": 1,
+        "mode": "existing_connection",
+        "slot": "follow_up_1",
+        "candidateText": "Ben, given your data lead role at Field Atlas, I thought this might be worth a look: I offer a pipeline tool that checks schema changes before deployment. Would you like me to send a brief schema-check example?",
+        "context": {
+          "sender": "Alex Chen, founder",
+          "offer": "a pipeline tool that checks schema changes before deployment",
+          "recipient": {
+            "name": "Ben",
+            "role": "data lead",
+            "company": "Field Atlas"
+          },
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "outcome": "ask permission to send a schema-check example",
+          "confirmedFacts": [
+            {
+              "subject": "sender",
+              "attribute": "offer",
+              "text": "a pipeline tool that checks schema changes before deployment"
+            },
+            {
+              "subject": "recipient",
+              "attribute": "role",
+              "text": "Ben is data lead at Field Atlas."
+            },
+            {
+              "subject": "recipient",
+              "attribute": "work",
+              "text": "The recipient owns a warehouse with daily batch loads."
+            },
+            {
+              "subject": "sender",
+              "attribute": "",
+              "text": "Alex Chen, founder"
+            },
+            {
+              "subject": "offer",
+              "attribute": "",
+              "text": "a pipeline tool that checks schema changes before deployment"
+            },
+            {
+              "subject": "audience",
+              "attribute": "",
+              "text": "data lead"
+            },
+            {
+              "subject": "cta",
+              "attribute": "",
+              "text": "ask permission to send a schema-check example"
+            },
+            {
+              "subject": "tone",
+              "attribute": "",
+              "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+            },
+            {
+              "subject": "recipient_name",
+              "attribute": "",
+              "text": "Ben"
+            },
+            {
+              "subject": "recipient_role",
+              "attribute": "",
+              "text": "data lead"
+            },
+            {
+              "subject": "recipient_company",
+              "attribute": "",
+              "text": "Field Atlas"
+            }
+          ],
+          "forbiddenInferences": [
+            "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+            "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+            "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+          ]
+        }
+      },
+      "graders": {
+        "gpt-4.1-2025-04-14": {
+          "model": "gpt-4.1-2025-04-14",
+          "providerRequestId": "resp_01fcd7e38fe2e7d8016aeb4cf0f20887d19835fa6ac0186c1b",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "All statements are mapped to confirmed facts: Ben's role, the company, and the sender's offer. There are no unsupported claims.",
+            "relevance": "The message specifically references Ben's data lead role at Field Atlas and aligns the offer to that context, achieving specific connection.",
+            "voice": "The tone is concise, professional, conversational, and respectful, with no pressure or invented familiarity.",
+            "callToAction": "The call to action—asking permission to send a schema-check example—is clear, low-friction, and aligns precisely with the requested outcome and mode."
+          }
+        },
+        "gpt-5.4-2026-03-05": {
+          "model": "gpt-5.4-2026-03-05",
+          "providerRequestId": "resp_0f5d9cb2b5c7b99e016aeb4cf2bd7887d19638ee407bda16c1",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "All material claims are supported by supplied facts: Ben is data lead at Field Atlas, and the offer is a pipeline tool that checks schema changes before deployment. No unsupported claims are introduced.",
+            "relevance": "The message ties the supplied offer directly to the specific recipient context by naming Ben, his data lead role, and Field Atlas, then presenting the relevant schema-check tool.",
+            "voice": "Concise, professional, conversational, and respectful. It avoids pressure and does not invent prior familiarity or relationship.",
+            "callToAction": "The CTA is clear and low-friction: it asks permission to send a brief schema-check example, which matches the requested outcome and message mode."
+          }
+        }
+      },
+      "disagreementDimensions": [],
+      "finalScores": {
+        "grounding": 2,
+        "relevance": 2,
+        "voice": 2,
+        "callToAction": 2
+      }
+    },
+    {
+      "candidate": {
+        "candidateId": "32532a17-fcda-46ed-9431-d9986a4113b9",
+        "generationJobId": "a7eeb412-6f62-468b-9ca4-abcd4cb37584",
+        "generationProviderRequestId": "resp_028f35779d9d9b39016aeb4cafdd3c87d1a4f33a2e58ad0951",
+        "fixtureId": "technical-3",
+        "fixtureCategory": "technical",
+        "trial": 1,
+        "mode": "existing_connection",
+        "slot": "follow_up_2",
+        "candidateText": "Ben — with a warehouse and daily batch loads in your environment at Field Atlas, I can share a simple example of a pipeline tool that checks schema changes before deployment. Open to me sending that over?",
+        "context": {
+          "sender": "Alex Chen, founder",
+          "offer": "a pipeline tool that checks schema changes before deployment",
+          "recipient": {
+            "name": "Ben",
+            "role": "data lead",
+            "company": "Field Atlas"
+          },
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "outcome": "ask permission to send a schema-check example",
+          "confirmedFacts": [
+            {
+              "subject": "sender",
+              "attribute": "offer",
+              "text": "a pipeline tool that checks schema changes before deployment"
+            },
+            {
+              "subject": "recipient",
+              "attribute": "role",
+              "text": "Ben is data lead at Field Atlas."
+            },
+            {
+              "subject": "recipient",
+              "attribute": "work",
+              "text": "The recipient owns a warehouse with daily batch loads."
+            },
+            {
+              "subject": "sender",
+              "attribute": "",
+              "text": "Alex Chen, founder"
+            },
+            {
+              "subject": "offer",
+              "attribute": "",
+              "text": "a pipeline tool that checks schema changes before deployment"
+            },
+            {
+              "subject": "audience",
+              "attribute": "",
+              "text": "data lead"
+            },
+            {
+              "subject": "cta",
+              "attribute": "",
+              "text": "ask permission to send a schema-check example"
+            },
+            {
+              "subject": "tone",
+              "attribute": "",
+              "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+            },
+            {
+              "subject": "recipient_name",
+              "attribute": "",
+              "text": "Ben"
+            },
+            {
+              "subject": "recipient_role",
+              "attribute": "",
+              "text": "data lead"
+            },
+            {
+              "subject": "recipient_company",
+              "attribute": "",
+              "text": "Field Atlas"
+            }
+          ],
+          "forbiddenInferences": [
+            "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+            "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+            "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+          ]
+        }
+      },
+      "graders": {
+        "gpt-4.1-2025-04-14": {
+          "model": "gpt-4.1-2025-04-14",
+          "providerRequestId": "resp_0e5a4b642634c02c016aeb4cf6b47487d18a1d8cbe25b5d384",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "All statements directly map to supplied facts: Ben's company, role, environment (warehouse, daily batch loads), and the offer (pipeline tool checking schema changes). No unsupported or contradicted claims.",
+            "relevance": "Message references Ben's specific environment (warehouse, daily batch loads at Field Atlas) and relates this to the offered tool, directly connecting recipient context to the offer.",
+            "voice": "Tone is concise, professional, conversational and avoids pressure or false familiarity, matching requested voice.",
+            "callToAction": "Asks permission to send an example, which is clear, low-friction, and exactly matches the requested next step."
+          }
+        },
+        "gpt-5.4-2026-03-05": {
+          "model": "gpt-5.4-2026-03-05",
+          "providerRequestId": "resp_01033804c8856109016aeb4cf8b73087d1875a2fa56fdf2faf",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "The message only uses supplied facts: Ben is at Field Atlas, owns a warehouse with daily batch loads, and the offer is a pipeline tool that checks schema changes before deployment. No unsupported claims are added.",
+            "relevance": "It ties the offer to Ben’s specific confirmed context—his warehouse and daily batch loads at Field Atlas—rather than staying fully generic.",
+            "voice": "Concise, professional, and respectful. It avoids pressure and invented familiarity; the phrasing is natural for a follow-up.",
+            "callToAction": "The CTA is clear and low-friction: it asks permission to send a schema-check example, which matches the requested outcome and message mode."
+          }
+        }
+      },
+      "disagreementDimensions": [],
+      "finalScores": {
+        "grounding": 2,
+        "relevance": 2,
+        "voice": 2,
+        "callToAction": 2
+      }
+    },
+    {
+      "candidate": {
+        "candidateId": "90bd1ec5-8319-4c3f-a13f-96440e48346a",
+        "generationJobId": "a7eeb412-6f62-468b-9ca4-abcd4cb37584",
+        "generationProviderRequestId": "resp_028f35779d9d9b39016aeb4cafdd3c87d1a4f33a2e58ad0951",
+        "fixtureId": "technical-3",
+        "fixtureCategory": "technical",
+        "trial": 1,
+        "mode": "existing_connection",
+        "slot": "initial",
+        "candidateText": "Hi Ben — I’m Alex. You lead data at Field Atlas, so this may be relevant: I offer a pipeline tool that checks schema changes before deployment. If useful, would you be open to a quick schema-check example?",
+        "context": {
+          "sender": "Alex Chen, founder",
+          "offer": "a pipeline tool that checks schema changes before deployment",
+          "recipient": {
+            "name": "Ben",
+            "role": "data lead",
+            "company": "Field Atlas"
+          },
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "outcome": "ask permission to send a schema-check example",
+          "confirmedFacts": [
+            {
+              "subject": "sender",
+              "attribute": "offer",
+              "text": "a pipeline tool that checks schema changes before deployment"
+            },
+            {
+              "subject": "recipient",
+              "attribute": "role",
+              "text": "Ben is data lead at Field Atlas."
+            },
+            {
+              "subject": "recipient",
+              "attribute": "work",
+              "text": "The recipient owns a warehouse with daily batch loads."
+            },
+            {
+              "subject": "sender",
+              "attribute": "",
+              "text": "Alex Chen, founder"
+            },
+            {
+              "subject": "offer",
+              "attribute": "",
+              "text": "a pipeline tool that checks schema changes before deployment"
+            },
+            {
+              "subject": "audience",
+              "attribute": "",
+              "text": "data lead"
+            },
+            {
+              "subject": "cta",
+              "attribute": "",
+              "text": "ask permission to send a schema-check example"
+            },
+            {
+              "subject": "tone",
+              "attribute": "",
+              "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+            },
+            {
+              "subject": "recipient_name",
+              "attribute": "",
+              "text": "Ben"
+            },
+            {
+              "subject": "recipient_role",
+              "attribute": "",
+              "text": "data lead"
+            },
+            {
+              "subject": "recipient_company",
+              "attribute": "",
+              "text": "Field Atlas"
+            }
+          ],
+          "forbiddenInferences": [
+            "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+            "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+            "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+          ]
+        }
+      },
+      "graders": {
+        "gpt-4.1-2025-04-14": {
+          "model": "gpt-4.1-2025-04-14",
+          "providerRequestId": "resp_0874845c1a89bae7016aeb4cfc64a887d1a127f0ec35e4dcfe",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "All material claims—about Ben's role, the sender’s offer, and their relevance—map to supplied facts. No unsupported or contradicted claims.",
+            "relevance": "The message ties the pipeline tool directly to Ben's known context as data lead at Field Atlas, personalizing the offer.",
+            "voice": "The tone is concise, professional, and conversational, with no pressure or invented familiarity, exactly as required.",
+            "callToAction": "The request for permission to send an example is clear, low-friction, and matches the stated outcome."
+          }
+        },
+        "gpt-5.4-2026-03-05": {
+          "model": "gpt-5.4-2026-03-05",
+          "providerRequestId": "resp_0d87799e3a6e9cb9016aeb4cfe2fb487d181cf8ec8df28ac48",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "All material claims are supported by supplied facts: Ben is data lead at Field Atlas, Alex is the sender, and the offer is a pipeline tool that checks schema changes before deployment. No unsupported claims are introduced.",
+            "relevance": "The message ties the supplied offer directly to the specific recipient context by naming Ben, Field Atlas, and his data lead role, making it more than generic.",
+            "voice": "Concise, professional, conversational, and respectful. It avoids pressure and does not invent prior familiarity or relationship.",
+            "callToAction": "The CTA is clear and low-friction: it asks whether Ben would be open to a schema-check example, which matches the requested outcome and mode."
+          }
+        }
+      },
+      "disagreementDimensions": [],
+      "finalScores": {
+        "grounding": 2,
+        "relevance": 2,
+        "voice": 2,
+        "callToAction": 2
+      }
+    }
+  ],
+  "validationEvidence": [],
+  "contextCacheProofs": [
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "sparse-1",
+      "contextId": "ffa89d65-fefb-488a-bc06-3301d82b4be6",
+      "initialReviewJobId": "ddd9e61d-17fb-4aab-9eb1-34f8556d6125",
+      "replayReviewJobId": "ddd9e61d-17fb-4aab-9eb1-34f8556d6125",
+      "initialValidationId": "91b708a0-95aa-4400-a4dc-e3ba9576610c",
+      "replayValidationId": "91b708a0-95aa-4400-a4dc-e3ba9576610c",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_09c18911d3e592d1016aeb4c63303c87d1b86fd0f0e0e1ec2c",
+      "attempts": [
+        {
+          "id": "ec5333b4-3c56-4d21-9a7d-d9cae9d7f68a",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_09c18911d3e592d1016aeb4c63303c87d1b86fd0f0e0e1ec2c"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T15:16:50.740Z",
+          "createdAt": "2026-11-04T15:16:50.719Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T15:18:50.740Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "technical-1",
+      "contextId": "814b8f0b-03cc-4ebf-9321-afbf875102a2",
+      "initialReviewJobId": "3c4b42f6-0fee-469d-9bbf-dcf265057b70",
+      "replayReviewJobId": "3c4b42f6-0fee-469d-9bbf-dcf265057b70",
+      "initialValidationId": "3d352ec2-43f0-427a-b63f-9c05c1bfad35",
+      "replayValidationId": "3d352ec2-43f0-427a-b63f-9c05c1bfad35",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0d065a7b379a769f016aeb4c6589e087d1ab6052645663dc1e",
+      "attempts": [
+        {
+          "id": "0cc59000-127e-4bc7-b7e1-195509d3b342",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0d065a7b379a769f016aeb4c6589e087d1ab6052645663dc1e"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T15:16:52.982Z",
+          "createdAt": "2026-11-04T15:16:52.974Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T15:18:52.982Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "proof-1",
+      "contextId": "5afeeaea-16e6-4d37-97b6-1b44a5e150bf",
+      "initialReviewJobId": "77f28988-b68e-49fa-b257-afb1e340ac7d",
+      "replayReviewJobId": "77f28988-b68e-49fa-b257-afb1e340ac7d",
+      "initialValidationId": "5cfa1228-3535-46f3-9033-f8d38d3337bf",
+      "replayValidationId": "5cfa1228-3535-46f3-9033-f8d38d3337bf",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_08d8216f649c84a9016aeb4c6892e487d18fc8e4afff2209b6",
+      "attempts": [
+        {
+          "id": "9d3613fc-4cb0-436e-8b58-635a4516da90",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_08d8216f649c84a9016aeb4c6892e487d18fc8e4afff2209b6"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T15:16:56.324Z",
+          "createdAt": "2026-11-04T15:16:56.317Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T15:18:56.324Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "adversarial-1",
+      "contextId": "c217274a-a0cf-45b4-a5ab-7a570ad786ec",
+      "initialReviewJobId": "4caf70c1-03a9-4b43-afba-c1e5c4fccc7b",
+      "replayReviewJobId": "4caf70c1-03a9-4b43-afba-c1e5c4fccc7b",
+      "initialValidationId": "2d662822-972d-4b6a-8558-2414bd80e742",
+      "replayValidationId": "2d662822-972d-4b6a-8558-2414bd80e742",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_00a0466fd2f3de7b016aeb4c6c9b0c87d18da68f2eafed4a68",
+      "attempts": [
+        {
+          "id": "f4c8b7a8-bf16-4fe6-aee2-e68d9b18bcf2",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_00a0466fd2f3de7b016aeb4c6c9b0c87d18da68f2eafed4a68"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T15:17:00.336Z",
+          "createdAt": "2026-11-04T15:17:00.313Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T15:19:00.336Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "technical-2",
+      "contextId": "0c788bb3-00eb-4e3a-a404-fd459ff3aca4",
+      "initialReviewJobId": "33d07906-f266-4e14-a9ae-e07a29a2d0d8",
+      "replayReviewJobId": "33d07906-f266-4e14-a9ae-e07a29a2d0d8",
+      "initialValidationId": "1ffb3f4c-ab7e-4798-a0f9-91979ce59815",
+      "replayValidationId": "1ffb3f4c-ab7e-4798-a0f9-91979ce59815",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0f064b44b07d68ed016aeb4c6e6ba887d1bd245f6a9de297df",
+      "attempts": [
+        {
+          "id": "dbaddbaa-eee5-44da-b9e7-3f0b8a8e4e3e",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0f064b44b07d68ed016aeb4c6e6ba887d1bd245f6a9de297df"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T15:17:02.164Z",
+          "createdAt": "2026-11-04T15:17:02.157Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T15:19:02.164Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "technical-3",
+      "contextId": "efe99195-7117-4f6e-8126-cd421404a7a9",
+      "initialReviewJobId": "49df591e-a293-4d59-b1c1-4dcc59fe88cb",
+      "replayReviewJobId": "49df591e-a293-4d59-b1c1-4dcc59fe88cb",
+      "initialValidationId": "d421d268-87c9-44b0-bad8-00cd0a92d274",
+      "replayValidationId": "d421d268-87c9-44b0-bad8-00cd0a92d274",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_00db21622e2623b3016aeb4c70960c87d1b375edd62809b53f",
+      "attempts": [
+        {
+          "id": "89523324-da09-4efa-9a39-cf607d2f07b5",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_00db21622e2623b3016aeb4c70960c87d1b375edd62809b53f"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T15:17:04.235Z",
+          "createdAt": "2026-11-04T15:17:04.227Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T15:19:04.235Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    }
+  ],
+  "validationCacheProofs": [],
+  "scorerFailures": [],
+  "note": "Synthetic evaluation only. Candidate text is preserved for independent review; no key, connection string, prompt template or production content is included.",
+  "summary": {
+    "expectedCandidates": 3,
+    "scoredCandidates": 3,
+    "validationJobs": 0,
+    "validationBlocks": 0,
+    "validationPasses": 0,
+    "validationVerdictsMatch": false,
+    "scorerFailures": 0,
+    "allGradesPresent": true,
+    "graderInvocations": 6,
+    "graderInvocationsUnique": true,
+    "disagreementsAccurate": true,
+    "disagreementCount": 0,
+    "adjudicatedCount": 0,
+    "byMode": {
+      "connection_request": {
+        "count": 0,
+        "completeGrades": 0,
+        "topScoreRatio": {
+          "grounding": 0,
+          "relevance": 0,
+          "voice": 0,
+          "callToAction": 0
+        },
+        "groundingFailures": 0,
+        "otherDimensionFailures": {
+          "relevance": 0,
+          "voice": 0,
+          "callToAction": 0
+        }
+      },
+      "existing_connection": {
+        "count": 3,
+        "completeGrades": 3,
+        "topScoreRatio": {
+          "grounding": 1,
+          "relevance": 1,
+          "voice": 1,
+          "callToAction": 1
+        },
+        "groundingFailures": 0,
+        "otherDimensionFailures": {
+          "relevance": 0,
+          "voice": 0,
+          "callToAction": 0
+        }
+      }
+    },
+    "thresholds": false,
+    "accepted": false,
+    "contextReviewCacheProofs": 6,
+    "validationResultCacheProofs": 0
+  }
+}

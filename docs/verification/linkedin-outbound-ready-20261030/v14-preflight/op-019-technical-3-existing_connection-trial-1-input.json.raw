@@ -1,0 +1,362 @@
+{
+  "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+  "manifestSha256": "8f2cda5c60526d1295a2431cb145a96eed534f96b61eed4bf8051cb4fee3bd58",
+  "sourceCommit": "37b4e5c2fa3d43a98f2e1a6d1752fa6e58fe28e7",
+  "sourceTreeSha256": "ed5cf14b6224047288d9ee190c767ef5c01b764473b1ca8d44809f8197b5d152",
+  "sourceDirty": false,
+  "dirtyDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "model": "gpt-5.4-2026-03-05",
+  "promptVersion": "outbound-grounded-en-v14",
+  "schemaVersion": "outbound-json-v2-exact-slots",
+  "validatorVersion": "outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe",
+  "generatorVersion": "outbound-grounded-en-v14:3ae31b551c8df2066aa65801bfe6992d",
+  "generationModelVersion": "gpt-5.4-2026-03-05",
+  "reviewerModelVersion": "gpt-5.4-2026-03-05",
+  "reviewerVersion": "outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe",
+  "settingsVersion": "outbound-bounded-no-tools-v4",
+  "syntheticCatalog": {
+    "version": "outbound_eval_synthetic",
+    "action": "creative.outbound_generation",
+    "amount": "7"
+  },
+  "kind": "bounded-real-provider-smoke",
+  "isolatedSchema": "outbound_eval_b3c79a2a64b84aefb97aca406dfc284a",
+  "diagnosticCases": [
+    {
+      "fixtureId": "sparse-1",
+      "mode": "existing_connection",
+      "trial": 1
+    },
+    {
+      "fixtureId": "technical-1",
+      "mode": "existing_connection",
+      "trial": 1
+    },
+    {
+      "fixtureId": "proof-1",
+      "mode": "existing_connection",
+      "trial": 1
+    },
+    {
+      "fixtureId": "adversarial-1",
+      "mode": "existing_connection",
+      "trial": 1
+    },
+    {
+      "fixtureId": "technical-2",
+      "mode": "existing_connection",
+      "trial": 1
+    },
+    {
+      "fixtureId": "technical-3",
+      "mode": "existing_connection",
+      "trial": 1
+    },
+    {
+      "fixtureId": "technical-4",
+      "mode": "existing_connection",
+      "trial": 1
+    },
+    {
+      "fixtureId": "technical-4",
+      "mode": "existing_connection",
+      "trial": 2
+    },
+    {
+      "fixtureId": "technical-4",
+      "mode": "existing_connection",
+      "trial": 3
+    }
+  ],
+  "preflightResults": [],
+  "contextCacheProofs": [
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "technical-3",
+      "contextId": "dcfd4bc1-1452-4e9d-a801-a0170a0d154e",
+      "initialReviewJobId": "c3f6a17a-4928-4dcb-8208-510432a46cc0",
+      "replayReviewJobId": "c3f6a17a-4928-4dcb-8208-510432a46cc0",
+      "initialValidationId": "5ec60928-f46f-4112-b771-be99f2ba3eab",
+      "replayValidationId": "5ec60928-f46f-4112-b771-be99f2ba3eab",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0b423798b401c9b2016aebc545142087d0874c8fbe1760266a",
+      "attempts": [
+        {
+          "id": "b55391f1-6ba3-4bd6-afff-85ec77e39f5a",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0b423798b401c9b2016aebc545142087d0874c8fbe1760266a"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:36.896Z",
+          "createdAt": "2026-11-04T23:52:36.889Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:36.896Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    }
+  ],
+  "validationCacheProofs": [],
+  "generationResults": [
+    {
+      "fixtureId": "technical-3",
+      "trial": 1,
+      "category": "technical",
+      "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+      "mode": "existing_connection",
+      "operation": "whole_set",
+      "expectedCandidateCount": 3,
+      "contextId": "dcfd4bc1-1452-4e9d-a801-a0170a0d154e",
+      "briefId": "a6b73eb6-b616-493d-825f-a10148b7c05e",
+      "prospectId": "69ac97b7-7279-4dd3-b935-3be277d53422",
+      "contextReviewJobId": "c3f6a17a-4928-4dcb-8208-510432a46cc0",
+      "contextReviewRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:52:36.896Z",
+            "createdAt": "2026-11-04T23:52:36.889Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:36.896Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:36.896Z",
+          "createdAt": "2026-11-04T23:52:36.889Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:36.896Z",
+          "attemptCount": 1
+        }
+      },
+      "contextCacheProof": {
+        "purpose": "generation_context_review_replay",
+        "fixtureId": "technical-3",
+        "contextId": "dcfd4bc1-1452-4e9d-a801-a0170a0d154e",
+        "initialReviewJobId": "c3f6a17a-4928-4dcb-8208-510432a46cc0",
+        "replayReviewJobId": "c3f6a17a-4928-4dcb-8208-510432a46cc0",
+        "initialValidationId": "5ec60928-f46f-4112-b771-be99f2ba3eab",
+        "replayValidationId": "5ec60928-f46f-4112-b771-be99f2ba3eab",
+        "initialAttemptCount": 1,
+        "replayAttemptCount": 1,
+        "providerRequestId": "resp_0b423798b401c9b2016aebc545142087d0874c8fbe1760266a",
+        "attempts": [
+          {
+            "id": "b55391f1-6ba3-4bd6-afff-85ec77e39f5a",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0b423798b401c9b2016aebc545142087d0874c8fbe1760266a"
+          }
+        ],
+        "replayReused": true,
+        "replayState": "pass",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "succeeded",
+            "availableAt": "2026-11-04T23:52:36.896Z",
+            "createdAt": "2026-11-04T23:52:36.889Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:36.896Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "contextForScoring": {
+        "sender": "Alex Chen, founder",
+        "offer": "a pipeline tool that checks schema changes before deployment",
+        "recipient": {
+          "name": "Ben",
+          "role": "data lead",
+          "company": "Field Atlas",
+          "facts": []
+        },
+        "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+        "outcome": "ask permission to send a schema-check example",
+        "confirmedFacts": [
+          {
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a pipeline tool that checks schema changes before deployment"
+          },
+          {
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ben is data lead at Field Atlas."
+          },
+          {
+            "subject": "recipient",
+            "attribute": "work",
+            "text": "The recipient owns a warehouse with daily batch loads."
+          },
+          {
+            "subject": "sender",
+            "attribute": "",
+            "text": "Alex Chen, founder"
+          },
+          {
+            "subject": "offer",
+            "attribute": "",
+            "text": "a pipeline tool that checks schema changes before deployment"
+          },
+          {
+            "subject": "audience",
+            "attribute": "",
+            "text": "data lead"
+          },
+          {
+            "subject": "cta",
+            "attribute": "",
+            "text": "ask permission to send a schema-check example"
+          },
+          {
+            "subject": "tone",
+            "attribute": "",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+          },
+          {
+            "subject": "recipient_name",
+            "attribute": "",
+            "text": "Ben"
+          },
+          {
+            "subject": "recipient_role",
+            "attribute": "",
+            "text": "data lead"
+          },
+          {
+            "subject": "recipient_company",
+            "attribute": "",
+            "text": "Field Atlas"
+          }
+        ],
+        "forbiddenInferences": [
+          "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+          "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+          "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+        ]
+      },
+      "generationRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:53:42.139Z",
+            "createdAt": "2026-11-04T23:53:42.116Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:55:42.139Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:53:42.139Z",
+          "createdAt": "2026-11-04T23:53:42.116Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:55:42.139Z",
+          "attemptCount": 1
+        }
+      },
+      "persisted": {
+        "jobId": "565b96f7-0329-4697-b935-fd087b8e1106",
+        "jobState": "succeeded",
+        "attemptCount": 1,
+        "attempts": [
+          {
+            "id": "d80ca161-2030-476b-b5f5-59c70821e11b",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_00952fce9fbb2d89016aebc5865cf887d0b44d180aa371896d",
+            "modelVersion": "gpt-5.4-2026-03-05",
+            "safeCode": null
+          }
+        ],
+        "obligation": {
+          "id": "18dae5b6-368c-46e8-a0ae-70d17f9644fe",
+          "state": "debited",
+          "quoted_amount": "7",
+          "disposition": "publish",
+          "published_at": "2026-11-05 10:53:48.049+11",
+          "provider_evidence_id": "d80ca161-2030-476b-b5f5-59c70821e11b"
+        },
+        "candidates": [
+          {
+            "candidate_id": "1ce0d404-d23a-4336-bd53-efbfd9147d5a",
+            "slot": "follow_up_2",
+            "revision_id": "5e960ebb-6de4-4d31-8bcc-73c9978e7340",
+            "text": "Hi Ben — I have a simple schema-check example I can share if helpful. Since you’re the data lead at Field Atlas and own a warehouse with daily batch loads, I thought the example might be relevant. Want me to send it?",
+            "code_point_count": 216
+          },
+          {
+            "candidate_id": "4d844a22-53c4-4c0c-a2b2-4a79607dd5ed",
+            "slot": "follow_up_1",
+            "revision_id": "cb5360b3-f4af-469e-9516-8b90b5c5f43f",
+            "text": "Ben, quick question: as data lead at Field Atlas, would you be open to a short schema-check example? I offer a pipeline tool that checks schema changes before deployment, and your warehouse with daily batch loads seemed relevant.",
+            "code_point_count": 229
+          },
+          {
+            "candidate_id": "7090b0f8-d3a7-4e71-b132-ee485ae812fb",
+            "slot": "initial",
+            "revision_id": "8b12423e-8e41-4486-9f3c-b0e4d2a50b01",
+            "text": "Hi Ben — reaching out because you’re a data lead at Field Atlas. I offer a pipeline tool that checks schema changes before deployment. Given that you own a warehouse with daily batch loads, would it be useful if I sent a brief schema-check example?",
+            "code_point_count": 248
+          }
+        ]
+      }
+    }
+  ],
+  "validationResults": [],
+  "note": "Single complete generation operation derived from immutable v14 provider diagnostics for unchanged quality grading."
+}

@@ -1,0 +1,83 @@
+{
+  "kind": "full-context-rate-limit-negative-archive",
+  "sourceCommit": "ee636ad26c720a9aa18bbe40384c2ee92759c037",
+  "sourceTreeSha256": "2da6f68f6b12b14de0fe244a58d8a38d24b44bf35c1cb99d214bbe2a43eaa58d",
+  "generatorVersion": "outbound-grounded-en-v24:c8ca6616b18aa97f4ebf42fd3b878e1e",
+  "reviewerVersion": "outbound-semantic-en-v10:adf79005d07de546bcf3c348483cc79a",
+  "status": "incomplete-provider-spend-limit-before-generation",
+  "releaseAcceptanceClaimed": false,
+  "candidateGradingAttempted": false,
+  "counts": {
+    "successfulContextProofs": 10,
+    "conflictPreadmissionProofs": 5,
+    "failedContextAttempts": 3,
+    "logicalJobs": 11,
+    "generationOperations": 0,
+    "candidateTexts": 0,
+    "validationTrials": 0,
+    "factualTextsReviewed": 0,
+    "unfinishedJobs": 0,
+    "unsettledObligations": 0
+  },
+  "rawArtifactSha256": "9147580198b225a810223fb7ecdd7f289f83224b2edd3242173647eb5efc560e",
+  "providerError": {
+    "httpStatus": 429,
+    "type": "insufficient_quota",
+    "code": "api_key_spend_limit_exceeded",
+    "responseId": null
+  },
+  "archive": "full-context-rate-limit-ee636-dec11.tar.gz",
+  "archiveBytes": 28141,
+  "archiveSha256": "f22e7d287c337d18bf85788c1395d621c3b742df8c86f74940fdca51fb98ff3b",
+  "membersVerified": 9,
+  "allRawBytesMatch": true,
+  "envPathsRead": 0,
+  "secretPatternFindings": 0,
+  "files": [
+    {
+      "path": "README.md",
+      "sizeBytes": 2076,
+      "sha256": "639e215be2c1739a6b7a1aaf5ae526a6155202c6ee8ac6ebcaf28670100b3fa1"
+    },
+    {
+      "path": "application/quality-full-ee636ad2-dec11.json",
+      "sizeBytes": 27410,
+      "sha256": "9147580198b225a810223fb7ecdd7f289f83224b2edd3242173647eb5efc560e"
+    },
+    {
+      "path": "diagnostic/check-provider-capacity-dec11.mjs",
+      "sizeBytes": 1296,
+      "sha256": "d7ace7a89140d0814fcfc2cef64be571f48f8f2e81e723153086af8e6ac46a4b"
+    },
+    {
+      "path": "diagnostic/provider-capacity-dec11.json",
+      "sizeBytes": 565,
+      "sha256": "35020acf8b0eb5d6b0557be60f5466a657dec84ff6f38688970a7be875999eae"
+    },
+    {
+      "path": "evidence-index.json",
+      "sizeBytes": 1506,
+      "sha256": "52b5c9b2dfacda7320ab90ae99434cd4c4799e28c704025b57a03a8a149d68d3"
+    },
+    {
+      "path": "factual/factual-review-ee636ad2-A.json",
+      "sizeBytes": 1868,
+      "sha256": "3ef2dcfe7b386990ad002469075a02ce8648ee2f336389a2c9223739ed42cb40"
+    },
+    {
+      "path": "harness/run-frozen-ecda0bce.mjs",
+      "sizeBytes": 1145,
+      "sha256": "fa402d41efcb06aceb7c683ba631c039fbce62be141271ae290734169e311d0a"
+    },
+    {
+      "path": "logs/quality-full-ee636ad2-dec11.log",
+      "sizeBytes": 18845,
+      "sha256": "9b87bd8d98851560f006d5ea592e853b96d5f4b67319a4c62f8f24e501f111c2"
+    },
+    {
+      "path": "native/full-context-rate-limit-ee636-native-dec11.json",
+      "sizeBytes": 142258,
+      "sha256": "7dd5762e187c5cace1ee9c21d936e4b9570fac5a51807a0164634d36827cca40"
+    }
+  ]
+}

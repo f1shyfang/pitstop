@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  render,
+  renderHook,
+  waitFor,
+} from "@testing-library/react";
 import { StrictMode, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useWorkspaceApi } from "./api-fetch";
@@ -331,6 +337,51 @@ describe("workspace API request lifecycle", () => {
     view.unmount();
     expect(replacementSignal?.aborted).toBe(true);
   });
+
+  it("does not refresh the workspace after an opted-out resource 404", async () => {
+    const pending = mockFetch();
+    const { result } = renderHook(() => useWorkspaceApi());
+
+    await act(async () => {
+      const request = result.current.request(
+        "/api/workspaces/:workspaceId/drafts/foreign",
+        undefined,
+        { refreshOnNotFound: false },
+      );
+      pending[0].resolve(jsonResponse(null, 404));
+      await expect(request).rejects.toMatchObject({ status: 404 });
+    });
+
+    expect(activeWorkspace.refresh).not.toHaveBeenCalled();
+    expect(activeWorkspace.clear).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [401, "clear"],
+    [403, "refresh"],
+    [404, "refresh"],
+  ] as const)(
+    "keeps default %i workspace recovery behavior",
+    async (status, expected) => {
+      const pending = mockFetch();
+      const { result } = renderHook(() => useWorkspaceApi());
+
+      await act(async () => {
+        const request = result.current.request(
+          "/api/workspaces/:workspaceId/items",
+        );
+        pending[0].resolve(jsonResponse(null, status));
+        await expect(request).rejects.toMatchObject({ status });
+      });
+
+      expect(activeWorkspace.clear).toHaveBeenCalledTimes(
+        expected === "clear" ? 1 : 0,
+      );
+      expect(activeWorkspace.refresh).toHaveBeenCalledTimes(
+        expected === "refresh" ? 1 : 0,
+      );
+    },
+  );
 
   it.each([200, 401, 403])(
     "does not expose or apply an old HTTP %i result to a new identity",

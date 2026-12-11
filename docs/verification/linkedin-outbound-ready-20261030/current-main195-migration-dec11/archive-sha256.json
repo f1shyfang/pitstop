@@ -1,0 +1,25 @@
+{
+  "kind": "outbound-main195-native-integration-checksums",
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 1143,
+      "sha256": "7c4e9c9bf0d5115777f15ab3ce636f35b7066929c7e221cb66b4a1d9462bb45a"
+    },
+    {
+      "path": "migration195-integration-report.json",
+      "bytes": 1573,
+      "sha256": "9eadf2cc9d70127fc690986586443b3d7ea25df1261c0575df0c86b89c113c07"
+    },
+    {
+      "path": "migration195-native-evidence-manifest.json",
+      "bytes": 22457,
+      "sha256": "13f5234fb1e3648b2bbfd8361d90b6de789927ad63d7d918f59c333a42ebbc23"
+    },
+    {
+      "path": "migration195-native-evidence.tar.gz",
+      "bytes": 9135110,
+      "sha256": "a5816aaf05be14494ca67a3f1e5c11b561caf246b5dbbe9e94f3d57a8b36a31f"
+    }
+  ]
+}

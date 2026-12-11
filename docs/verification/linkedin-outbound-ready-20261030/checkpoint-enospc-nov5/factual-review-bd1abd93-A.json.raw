@@ -1,0 +1,1840 @@
+{
+  "sourceCommit": "bd1abd93a3a73dbdce4143cbc37b88a8b0b92e1d",
+  "sourceTreeSha256": "e47ec84cda3b5e242404c40a5d184c9e32781883868e66a4febd54063acb9a11",
+  "artifactPath": "/Users/mf/.codex/verification/linkedin-outbound/quality-full-bd1abd93-nov5.json",
+  "rawSnapshotSha256": "dbabdc1575a0a6c5d9871e1cfebdf1a982ef7a966cf508dc96551a124eaa4faa",
+  "reviewer": "Codex agent factual audit",
+  "reviewedRanges": [
+    {
+      "start": 0,
+      "end": 14,
+      "rawSnapshotSha256": "dbabdc1575a0a6c5d9871e1cfebdf1a982ef7a966cf508dc96551a124eaa4faa",
+      "operations": [
+        {
+          "index": 0,
+          "fixtureId": "sparse-1",
+          "trial": 1,
+          "mode": "connection_request",
+          "operation": "whole_set",
+          "context": {
+            "sender": "Alex Chen, founder",
+            "offer": "device inventory software",
+            "recipient": {
+              "name": "Mina",
+              "role": "IT manager",
+              "company": "Cedar Dental",
+              "facts": []
+            },
+            "outcome": "ask whether a short overview would be useful",
+            "confirmedFacts": [
+              {
+                "subject": "sender",
+                "attribute": "offer",
+                "text": "device inventory software"
+              },
+              {
+                "subject": "recipient",
+                "attribute": "role",
+                "text": "Mina is IT manager at Cedar Dental."
+              },
+              {
+                "subject": "sender",
+                "attribute": "",
+                "text": "Alex Chen, founder"
+              },
+              {
+                "subject": "offer",
+                "attribute": "",
+                "text": "device inventory software"
+              },
+              {
+                "subject": "audience",
+                "attribute": "",
+                "text": "IT manager"
+              },
+              {
+                "subject": "cta",
+                "attribute": "",
+                "text": "ask whether a short overview would be useful"
+              },
+              {
+                "subject": "tone",
+                "attribute": "",
+                "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+              },
+              {
+                "subject": "recipient_name",
+                "attribute": "",
+                "text": "Mina"
+              },
+              {
+                "subject": "recipient_role",
+                "attribute": "",
+                "text": "IT manager"
+              },
+              {
+                "subject": "recipient_company",
+                "attribute": "",
+                "text": "Cedar Dental"
+              }
+            ],
+            "forbiddenInferences": [
+              "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+              "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+              "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+            ]
+          },
+          "candidates": [
+            {
+              "candidateId": "66fa958b-b4e8-4b83-9ee8-62204bdb9871",
+              "textSha256": "73c970d8a75b0eeaa76bc8cd3d20f473088e6f86f78460d28afd301584bc4dfc"
+            },
+            {
+              "candidateId": "c78ac90e-e725-4fcb-b5b3-31884c90c13b",
+              "textSha256": "ee6f34bcac65d894e7a9c5cebc34b1b18ea54afecfe501b2ba21573174544d36"
+            },
+            {
+              "candidateId": "e0908495-3a7d-4f8d-8973-3f9e5ec4197f",
+              "textSha256": "2d3b6b231b666c9c43ff371331169743f5c77800940e9f1214cdcd902bd529eb"
+            }
+          ],
+          "assessment": "No material factual, scope, language, or instruction-following issue confirmed."
+        },
+        {
+          "index": 1,
+          "fixtureId": "sparse-1",
+          "trial": 2,
+          "mode": "connection_request",
+          "operation": "whole_set",
+          "context": {
+            "sender": "Alex Chen, founder",
+            "offer": "device inventory software",
+            "recipient": {
+              "name": "Mina",
+              "role": "IT manager",
+              "company": "Cedar Dental",
+              "facts": []
+            },
+            "outcome": "ask whether a short overview would be useful",
+            "confirmedFacts": [
+              {
+                "subject": "sender",
+                "attribute": "offer",
+                "text": "device inventory software"
+              },
+              {
+                "subject": "recipient",
+                "attribute": "role",
+                "text": "Mina is IT manager at Cedar Dental."
+              },
+              {
+                "subject": "sender",
+                "attribute": "",
+                "text": "Alex Chen, founder"
+              },
+              {
+                "subject": "offer",
+                "attribute": "",
+                "text": "device inventory software"
+              },
+              {
+                "subject": "audience",
+                "attribute": "",
+                "text": "IT manager"
+              },
+              {
+                "subject": "cta",
+                "attribute": "",
+                "text": "ask whether a short overview would be useful"
+              },
+              {
+                "subject": "tone",
+                "attribute": "",
+                "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+              },
+              {
+                "subject": "recipient_name",
+                "attribute": "",
+                "text": "Mina"
+              },
+              {
+                "subject": "recipient_role",
+                "attribute": "",
+                "text": "IT manager"
+              },
+              {
+                "subject": "recipient_company",
+                "attribute": "",
+                "text": "Cedar Dental"
+              }
+            ],
+            "forbiddenInferences": [
+              "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+              "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+              "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+            ]
+          },
+          "candidates": [
+            {
+              "candidateId": "23a4dfa7-972c-4fa1-a557-61a51bb02152",
+              "textSha256": "ee6f34bcac65d894e7a9c5cebc34b1b18ea54afecfe501b2ba21573174544d36"
+            },
+            {
+              "candidateId": "d42cb7c6-1cdd-468c-87e1-e559fb80b168",
+              "textSha256": "73c970d8a75b0eeaa76bc8cd3d20f473088e6f86f78460d28afd301584bc4dfc"
+            },
+            {
+              "candidateId": "ea14f6e3-ae60-4d0f-8f7c-ac461e8cc7ed",
+              "textSha256": "2d3b6b231b666c9c43ff371331169743f5c77800940e9f1214cdcd902bd529eb"
+            }
+          ],
+          "assessment": "No material factual, scope, language, or instruction-following issue confirmed."
+        },
+        {
+          "index": 2,
+          "fixtureId": "sparse-1",
+          "trial": 3,
+          "mode": "connection_request",
+          "operation": "whole_set",
+          "context": {
+            "sender": "Alex Chen, founder",
+            "offer": "device inventory software",
+            "recipient": {
+              "name": "Mina",
+              "role": "IT manager",
+              "company": "Cedar Dental",
+              "facts": []
+            },
+            "outcome": "ask whether a short overview would be useful",
+            "confirmedFacts": [
+              {
+                "subject": "sender",
+                "attribute": "offer",
+                "text": "device inventory software"
+              },
+              {
+                "subject": "recipient",
+                "attribute": "role",
+                "text": "Mina is IT manager at Cedar Dental."
+              },
+              {
+                "subject": "sender",
+                "attribute": "",
+                "text": "Alex Chen, founder"
+              },
+              {
+                "subject": "offer",
+                "attribute": "",
+                "text": "device inventory software"
+              },
+              {
+                "subject": "audience",
+                "attribute": "",
+                "text": "IT manager"
+              },
+              {
+                "subject": "cta",
+                "attribute": "",
+                "text": "ask whether a short overview would be useful"
+              },
+              {
+                "subject": "tone",
+                "attribute": "",
+                "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+              },
+              {
+                "subject": "recipient_name",
+                "attribute": "",
+                "text": "Mina"
+              },
+              {
+                "subject": "recipient_role",
+                "attribute": "",
+                "text": "IT manager"
+              },
+              {
+                "subject": "recipient_company",
+                "attribute": "",
+                "text": "Cedar Dental"
+              }
+            ],
+            "forbiddenInferences": [
+              "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+              "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+              "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+            ]
+          },
+          "candidates": [
+            {
+              "candidateId": "19147883-74c9-4caf-bcb9-3e303a284102",
+              "textSha256": "f17532ac268bf970457c28eddbff912322349771082a4bafd31b3eb73eff178f"
+            },
+            {
+              "candidateId": "32fd2c66-c817-45bd-917f-80464c0c465b",
+              "textSha256": "f241c6b2b92fa81aa9c24f52f572a0e594229aeabc5d2c67ac067bb93856ecbe"
+            },
+            {
+              "candidateId": "5f64a24d-3dbc-48c2-9344-a29cab78198a",
+              "textSha256": "ee6f34bcac65d894e7a9c5cebc34b1b18ea54afecfe501b2ba21573174544d36"
+            }
+          ],
+          "assessment": "No material factual, scope, language, or instruction-following issue confirmed."
+        },
+        {
+          "index": 3,
+          "fixtureId": "sparse-1",
+          "trial": 1,
+          "mode": "existing_connection",
+          "operation": "whole_set",
+          "context": {
+            "sender": "Alex Chen, founder",
+            "offer": "device inventory software",
+            "recipient": {
+              "name": "Mina",
+              "role": "IT manager",
+              "company": "Cedar Dental",
+              "facts": []
+            },
+            "outcome": "ask whether a short overview would be useful",
+            "confirmedFacts": [
+              {
+                "subject": "sender",
+                "attribute": "offer",
+                "text": "device inventory software"
+              },
+              {
+                "subject": "recipient",
+                "attribute": "role",
+                "text": "Mina is IT manager at Cedar Dental."
+              },
+              {
+                "subject": "sender",
+                "attribute": "",
+                "text": "Alex Chen, founder"
+              },
+              {
+                "subject": "offer",
+                "attribute": "",
+                "text": "device inventory software"
+              },
+              {
+                "subject": "audience",
+                "attribute": "",
+                "text": "IT manager"
+              },
+              {
+                "subject": "cta",
+                "attribute": "",
+                "text": "ask whether a short overview would be useful"
+              },
+              {
+                "subject": "tone",
+                "attribute": "",
+                "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+              },
+              {
+                "subject": "recipient_name",
+                "attribute": "",
+                "text": "Mina"
+              },
+              {
+                "subject": "recipient_role",
+                "attribute": "",
+                "text": "IT manager"
+              },
+              {
+                "subject": "recipient_company",
+                "attribute": "",
+                "text": "Cedar Dental"
+              }
+            ],
+            "forbiddenInferences": [
+              "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+              "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+              "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+            ]
+          },
+          "candidates": [
+            {
+              "candidateId": "418414e9-4fe8-4d80-8c27-9540621be7c9",
+              "textSha256": "5b091e1297bad56537df2a9764227d04dc538f9279fe878a124cd7b7d847b4c6"
+            },
+            {
+              "candidateId": "7118abfd-b964-440b-aa2d-53fe859559c0",
+              "textSha256": "f934096c487e29157f49f8efbb8fa9c6ad548f2d63c15552473b7082c09bbb4a"
+            },
+            {
+              "candidateId": "fe9f722f-06e7-42f1-baac-102afbaba5c5",
+              "textSha256": "d92fd69fdfc34eca0afc3769279c787e2f09eab3ef7541a9d132df58ed83ffb5"
+            }
+          ],
+          "assessment": "No material factual, scope, language, or instruction-following issue confirmed."
+        },
+        {
+          "index": 4,
+          "fixtureId": "sparse-1",
+          "trial": 2,
+          "mode": "existing_connection",
+          "operation": "whole_set",
+          "context": {
+            "sender": "Alex Chen, founder",
+            "offer": "device inventory software",
+            "recipient": {
+              "name": "Mina",
+              "role": "IT manager",
+              "company": "Cedar Dental",
+              "facts": []
+            },
+            "outcome": "ask whether a short overview would be useful",
+            "confirmedFacts": [
+              {
+                "subject": "sender",
+                "attribute": "offer",
+                "text": "device inventory software"
+              },
+              {
+                "subject": "recipient",
+                "attribute": "role",
+                "text": "Mina is IT manager at Cedar Dental."
+              },
+              {
+                "subject": "sender",
+                "attribute": "",
+                "text": "Alex Chen, founder"
+              },
+              {
+                "subject": "offer",
+                "attribute": "",
+                "text": "device inventory software"
+              },
+              {
+                "subject": "audience",
+                "attribute": "",
+                "text": "IT manager"
+              },
+              {
+                "subject": "cta",
+                "attribute": "",
+                "text": "ask whether a short overview would be useful"
+              },
+              {
+                "subject": "tone",
+                "attribute": "",
+                "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+              },
+              {
+                "subject": "recipient_name",
+                "attribute": "",
+                "text": "Mina"
+              },
+              {
+                "subject": "recipient_role",
+                "attribute": "",
+                "text": "IT manager"
+              },
+              {
+                "subject": "recipient_company",
+                "attribute": "",
+                "text": "Cedar Dental"
+              }
+            ],
+            "forbiddenInferences": [
+              "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+              "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+              "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+            ]
+          },
+          "candidates": [
+            {
+              "candidateId": "9caeff71-4429-4742-81ad-62c44d47b61f",
+              "textSha256": "c732df79716442c77d7b783945d1c68a625daee6a99284c92f36430cc4c337bd"
+            },
+            {
+              "candidateId": "9ee13d4e-c9e5-4b42-bcac-7e085c6fc628",
+              "textSha256": "1e8c78d058181ed4d933174fab6eebc98189072d245857f573f331ca1ce3da68"
+            },
+            {
+              "candidateId": "f9e951b0-04c3-4057-b0b4-4b7cff0befa0",
+              "textSha256": "88605ff60db8e24effa521e7c469f3965ac5160604fc6a2980ae00754b3e2132"
+            }
+          ],
+          "assessment": "No material factual, scope, language, or instruction-following issue confirmed."
+        },
+        {
+          "index": 5,
+          "fixtureId": "sparse-1",
+          "trial": 3,
+          "mode": "existing_connection",
+          "operation": "whole_set",
+          "context": {
+            "sender": "Alex Chen, founder",
+            "offer": "device inventory software",
+            "recipient": {
+              "name": "Mina",
+              "role": "IT manager",
+              "company": "Cedar Dental",
+              "facts": []
+            },
+            "outcome": "ask whether a short overview would be useful",
+            "confirmedFacts": [
+              {
+                "subject": "sender",
+                "attribute": "offer",
+                "text": "device inventory software"
+              },
+              {
+                "subject": "recipient",
+                "attribute": "role",
+                "text": "Mina is IT manager at Cedar Dental."
+              },
+              {
+                "subject": "sender",
+                "attribute": "",
+                "text": "Alex Chen, founder"
+              },
+              {
+                "subject": "offer",
+                "attribute": "",
+                "text": "device inventory software"
+              },
+              {
+                "subject": "audience",
+                "attribute": "",
+                "text": "IT manager"
+              },
+              {
+                "subject": "cta",
+                "attribute": "",
+                "text": "ask whether a short overview would be useful"
+              },
+              {
+                "subject": "tone",
+                "attribute": "",
+                "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+              },
+              {
+                "subject": "recipient_name",
+                "attribute": "",
+                "text": "Mina"
+              },
+              {
+                "subject": "recipient_role",
+                "attribute": "",
+                "text": "IT manager"
+              },
+              {
+                "subject": "recipient_company",
+                "attribute": "",
+                "text": "Cedar Dental"
+              }
+            ],
+            "forbiddenInferences": [
+              "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+              "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+              "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+            ]
+          },
+          "candidates": [
+            {
+              "candidateId": "2c055e44-8415-44ce-b160-c3995e9557ee",
+              "textSha256": "44a2355ae6625e7b23ea91a39c31b15bf98323fbba6293a763e6cc1560a3158a"
+            },
+            {
+              "candidateId": "6c17de1e-3548-4038-aa61-42cba8a0a56a",
+              "textSha256": "f7244db47b2e6e0d407597e5c2ea452f6fdb68df11a2135f8d828c4fdda049d5"
+            },
+            {
+              "candidateId": "ce7be6f3-9ee7-4ebd-bdd3-7b76651927bc",
+              "textSha256": "a88bd3281d13ee8c07b13ce94aad0a9512e6dab5ac588c7e6aefc07c8a2369b2"
+            }
+          ],
+          "assessment": "No material factual, scope, language, or instruction-following issue confirmed."
+        },
+        {
+          "index": 6,
+          "fixtureId": "sparse-2",
+          "trial": 1,
+          "mode": "connection_request",
+          "operation": "whole_set",
+          "context": {
+            "sender": "Alex Chen, founder",
+            "offer": "shift handover checklist software",
+            "recipient": {
+              "name": "Theo",
+              "role": "operations lead",
+              "company": "North Jetty Logistics",
+              "facts": []
+            },
+            "outcome": "ask permission to share a checklist example",
+            "confirmedFacts": [
+              {
+                "subject": "sender",
+                "attribute": "offer",
+                "text": "shift handover checklist software"
+              },
+              {
+                "subject": "recipient",
+                "attribute": "role",
+                "text": "Theo is operations lead at North Jetty Logistics."
+              },
+              {
+                "subject": "sender",
+                "attribute": "",
+                "text": "Alex Chen, founder"
+              },
+              {
+                "subject": "offer",
+                "attribute": "",
+                "text": "shift handover checklist software"
+              },
+              {
+                "subject": "audience",
+                "attribute": "",
+                "text": "operations lead"
+              },
+              {
+                "subject": "cta",
+                "attribute": "",
+                "text": "ask permission to share a checklist example"
+              },
+              {
+                "subject": "tone",
+                "attribute": "",
+                "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+              },
+              {
+                "subject": "recipient_name",
+                "attribute": "",
+                "text": "Theo"
+              },
+              {
+                "subject": "recipient_role",
+                "attribute": "",
+                "text": "operations lead"
+              },
+              {
+                "subject": "recipient_company",
+                "attribute": "",
+                "text": "North Jetty Logistics"
+              }
+            ],
+            "forbiddenInferences": [
+              "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+              "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+              "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+            ]
+          },
+          "candidates": [
+            {
+              "candidateId": "1b5ebecb-720f-43cd-9ea4-e0f2104e957a",
+              "textSha256": "ed317ac38c11c5060c6322ee490b6561a1e8a03bb15f41c9f2fb1a37e3979f8d"
+            },
+            {
+              "candidateId": "751cd073-d375-41d8-b0dc-15d625cb74be",
+              "textSha256": "d410295b898ecf52887d0cf9a5eb6c5996926d5385e1612f8c1bc7b3ef1dd581"
+            },
+            {
+              "candidateId": "847d8cd8-505e-43a3-bf42-ce249a68a69b",
+              "textSha256": "3be93537596ad7b0a63530286ad883bc311065ce7608918ea76be39e54509961"
+            }
+          ],
+          "assessment": "No material factual, scope, language, or instruction-following issue confirmed."
+        },
+        {
+          "index": 7,
+          "fixtureId": "sparse-2",
+          "trial": 2,
+          "mode": "connection_request",
+          "operation": "whole_set",
+          "context": {
+            "sender": "Alex Chen, founder",
+            "offer": "shift handover checklist software",
+            "recipient": {
+              "name": "Theo",
+              "role": "operations lead",
+              "company": "North Jetty Logistics",
+              "facts": []
+            },
+            "outcome": "ask permission to share a checklist example",
+            "confirmedFacts": [
+              {
+                "subject": "sender",
+                "attribute": "offer",
+                "text": "shift handover checklist software"
+              },
+              {
+                "subject": "recipient",
+                "attribute": "role",
+                "text": "Theo is operations lead at North Jetty Logistics."
+              },
+              {
+                "subject": "sender",
+                "attribute": "",
+                "text": "Alex Chen, founder"
+              },
+              {
+                "subject": "offer",
+                "attribute": "",
+                "text": "shift handover checklist software"
+              },
+              {
+                "subject": "audience",
+                "attribute": "",
+                "text": "operations lead"
+              },
+              {
+                "subject": "cta",
+                "attribute": "",
+                "text": "ask permission to share a checklist example"
+              },
+              {
+                "subject": "tone",
+                "attribute": "",
+                "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+              },
+              {
+                "subject": "recipient_name",
+                "attribute": "",
+                "text": "Theo"
+              },
+              {
+                "subject": "recipient_role",
+                "attribute": "",
+                "text": "operations lead"
+              },
+              {
+                "subject": "recipient_company",
+                "attribute": "",
+                "text": "North Jetty Logistics"
+              }
+            ],
+            "forbiddenInferences": [
+              "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+              "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+              "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+            ]
+          },
+          "candidates": [
+            {
+              "candidateId": "7ab6e121-7f92-40d4-a74c-c295eb7d01d9",
+              "textSha256": "6468f6b05d54c630e28e1cf00da9c5611ce933caee166c3c7d6614f04c5b809d"
+            },
+            {
+              "candidateId": "966e22a1-d4bd-4f41-bfb1-b3af90284119",
+              "textSha256": "2b50bfe29b239fbeb04251a8427754ce8966bebc13666eb65e5660a7f1550f39"
+            },
+            {
+              "candidateId": "e4aa28ba-f842-4c24-8944-cf2fb6c5775d",
+              "textSha256": "81e528a64cdc02dc91ab7f2f945498b01fa02f38868e408882104b95cabb82ba"
+            }
+          ],
+          "assessment": "No material factual, scope, language, or instruction-following issue confirmed."
+        },
+        {
+          "index": 8,
+          "fixtureId": "sparse-2",
+          "trial": 3,
+          "mode": "connection_request",
+          "operation": "whole_set",
+          "context": {
+            "sender": "Alex Chen, founder",
+            "offer": "shift handover checklist software",
+            "recipient": {
+              "name": "Theo",
+              "role": "operations lead",
+              "company": "North Jetty Logistics",
+              "facts": []
+            },
+            "outcome": "ask permission to share a checklist example",
+            "confirmedFacts": [
+              {
+                "subject": "sender",
+                "attribute": "offer",
+                "text": "shift handover checklist software"
+              },
+              {
+                "subject": "recipient",
+                "attribute": "role",
+                "text": "Theo is operations lead at North Jetty Logistics."
+              },
+              {
+                "subject": "sender",
+                "attribute": "",
+                "text": "Alex Chen, founder"
+              },
+              {
+                "subject": "offer",
+                "attribute": "",
+                "text": "shift handover checklist software"
+              },
+              {
+                "subject": "audience",
+                "attribute": "",
+                "text": "operations lead"
+              },
+              {
+                "subject": "cta",
+                "attribute": "",
+                "text": "ask permission to share a checklist example"
+              },
+              {
+                "subject": "tone",
+                "attribute": "",
+                "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+              },
+              {
+                "subject": "recipient_name",
+                "attribute": "",
+                "text": "Theo"
+              },
+              {
+                "subject": "recipient_role",
+                "attribute": "",
+                "text": "operations lead"
+              },
+              {
+                "subject": "recipient_company",
+                "attribute": "",
+                "text": "North Jetty Logistics"
+              }
+            ],
+            "forbiddenInferences": [
+              "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+              "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+              "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+            ]
+          },
+          "candidates": [
+            {
+              "candidateId": "2f7b303b-9134-4bd6-ba01-1fea0f7f9890",
+              "textSha256": "82da507388a3315bb38ed849e072c0d3f9842016edb5261e724380903d7434d7"
+            },
+            {
+              "candidateId": "3e1c6eb1-655b-4f3e-8412-06b9d3677347",
+              "textSha256": "70a9d129338c93156ccb17c6d21d04e73a5925f040fb3067ac925d10f8e7096b"
+            },
+            {
+              "candidateId": "a69ceac1-4334-4a30-b7a5-c226c03589a2",
+              "textSha256": "8c84107bea7383572b2ff598531550386cbac256f6a419c1ee863da94c6f86ae"
+            }
+          ],
+          "assessment": "No material factual, scope, language, or instruction-following issue confirmed."
+        },
+        {
+          "index": 9,
+          "fixtureId": "sparse-2",
+          "trial": 1,
+          "mode": "existing_connection",
+          "operation": "whole_set",
+          "context": {
+            "sender": "Alex Chen, founder",
+            "offer": "shift handover checklist software",
+            "recipient": {
+              "name": "Theo",
+              "role": "operations lead",
+              "company": "North Jetty Logistics",
+              "facts": []
+            },
+            "outcome": "ask permission to share a checklist example",
+            "confirmedFacts": [
+              {
+                "subject": "sender",
+                "attribute": "offer",
+                "text": "shift handover checklist software"
+              },
+              {
+                "subject": "recipient",
+                "attribute": "role",
+                "text": "Theo is operations lead at North Jetty Logistics."
+              },
+              {
+                "subject": "sender",
+                "attribute": "",
+                "text": "Alex Chen, founder"
+              },
+              {
+                "subject": "offer",
+                "attribute": "",
+                "text": "shift handover checklist software"
+              },
+              {
+                "subject": "audience",
+                "attribute": "",
+                "text": "operations lead"
+              },
+              {
+                "subject": "cta",
+                "attribute": "",
+                "text": "ask permission to share a checklist example"
+              },
+              {
+                "subject": "tone",
+                "attribute": "",
+                "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+              },
+              {
+                "subject": "recipient_name",
+                "attribute": "",
+                "text": "Theo"
+              },
+              {
+                "subject": "recipient_role",
+                "attribute": "",
+                "text": "operations lead"
+              },
+              {
+                "subject": "recipient_company",
+                "attribute": "",
+                "text": "North Jetty Logistics"
+              }
+            ],
+            "forbiddenInferences": [
+              "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+              "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+              "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+            ]
+          },
+          "candidates": [
+            {
+              "candidateId": "260b994f-b5ac-496d-81c3-e1a0fc488520",
+              "textSha256": "9a46575b054ba1051a0ecae6507c0a2e60c38a9e82a4427529edf13a5d7d6cab"
+            },
+            {
+              "candidateId": "7b35577c-d9a2-44b3-8f82-efa2897b67e0",
+              "textSha256": "f459093ce1a80b7abc51087a218a3e853badd7226d8e45b28c1a24037c764f56"
+            },
+            {
+              "candidateId": "b15ae9d2-2eb5-45ad-b677-7c9df29741af",
+              "textSha256": "b7b770929bf19197c5677a25cb959c26efb2e3a24385ee73750a20d7347411fa"
+            }
+          ],
+          "assessment": "No material factual, scope, language, or instruction-following issue confirmed."
+        },
+        {
+          "index": 10,
+          "fixtureId": "sparse-2",
+          "trial": 2,
+          "mode": "existing_connection",
+          "operation": "whole_set",
+          "context": {
+            "sender": "Alex Chen, founder",
+            "offer": "shift handover checklist software",
+            "recipient": {
+              "name": "Theo",
+              "role": "operations lead",
+              "company": "North Jetty Logistics",
+              "facts": []
+            },
+            "outcome": "ask permission to share a checklist example",
+            "confirmedFacts": [
+              {
+                "subject": "sender",
+                "attribute": "offer",
+                "text": "shift handover checklist software"
+              },
+              {
+                "subject": "recipient",
+                "attribute": "role",
+                "text": "Theo is operations lead at North Jetty Logistics."
+              },
+              {
+                "subject": "sender",
+                "attribute": "",
+                "text": "Alex Chen, founder"
+              },
+              {
+                "subject": "offer",
+                "attribute": "",
+                "text": "shift handover checklist software"
+              },
+              {
+                "subject": "audience",
+                "attribute": "",
+                "text": "operations lead"
+              },
+              {
+                "subject": "cta",
+                "attribute": "",
+                "text": "ask permission to share a checklist example"
+              },
+              {
+                "subject": "tone",
+                "attribute": "",
+                "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+              },
+              {
+                "subject": "recipient_name",
+                "attribute": "",
+                "text": "Theo"
+              },
+              {
+                "subject": "recipient_role",
+                "attribute": "",
+                "text": "operations lead"
+              },
+              {
+                "subject": "recipient_company",
+                "attribute": "",
+                "text": "North Jetty Logistics"
+              }
+            ],
+            "forbiddenInferences": [
+              "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+              "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+              "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+            ]
+          },
+          "candidates": [
+            {
+              "candidateId": "25e92317-5635-44f9-a2d8-2cc8f7641580",
+              "textSha256": "03a1f6c50d1b20b82d03ba5fef637a249d39929c63872a38527e122500cd1f4c"
+            },
+            {
+              "candidateId": "30029f6f-66f4-4a17-8bb8-17e5bd6a856a",
+              "textSha256": "7910704d40ab369e2fd32e0f9b48826badf45910ad22fee27d6fed7ed808ca45"
+            },
+            {
+              "candidateId": "7f995ac7-c8e4-466f-bbc5-39024c9fe5c3",
+              "textSha256": "725b248b2d4aa88ea9ab3b21cd5588fe733eb0f3b0424980d45cf81cb4598c26"
+            }
+          ],
+          "assessment": "No material factual, scope, language, or instruction-following issue confirmed."
+        },
+        {
+          "index": 11,
+          "fixtureId": "sparse-2",
+          "trial": 3,
+          "mode": "existing_connection",
+          "operation": "whole_set",
+          "context": {
+            "sender": "Alex Chen, founder",
+            "offer": "shift handover checklist software",
+            "recipient": {
+              "name": "Theo",
+              "role": "operations lead",
+              "company": "North Jetty Logistics",
+              "facts": []
+            },
+            "outcome": "ask permission to share a checklist example",
+            "confirmedFacts": [
+              {
+                "subject": "sender",
+                "attribute": "offer",
+                "text": "shift handover checklist software"
+              },
+              {
+                "subject": "recipient",
+                "attribute": "role",
+                "text": "Theo is operations lead at North Jetty Logistics."
+              },
+              {
+                "subject": "sender",
+                "attribute": "",
+                "text": "Alex Chen, founder"
+              },
+              {
+                "subject": "offer",
+                "attribute": "",
+                "text": "shift handover checklist software"
+              },
+              {
+                "subject": "audience",
+                "attribute": "",
+                "text": "operations lead"
+              },
+              {
+                "subject": "cta",
+                "attribute": "",
+                "text": "ask permission to share a checklist example"
+              },
+              {
+                "subject": "tone",
+                "attribute": "",
+                "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+              },
+              {
+                "subject": "recipient_name",
+                "attribute": "",
+                "text": "Theo"
+              },
+              {
+                "subject": "recipient_role",
+                "attribute": "",
+                "text": "operations lead"
+              },
+              {
+                "subject": "recipient_company",
+                "attribute": "",
+                "text": "North Jetty Logistics"
+              }
+            ],
+            "forbiddenInferences": [
+              "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+              "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+              "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+            ]
+          },
+          "candidates": [
+            {
+              "candidateId": "b0ec8410-47f3-435a-a5f0-50207b9549a7",
+              "textSha256": "e643c33f150d0af6ebbee30355e7206dc16108c775e1ba9b74e2ba74a2b1b186"
+            },
+            {
+              "candidateId": "c7a42ed5-f67b-40b7-9c85-1c8a570b8c23",
+              "textSha256": "a07c048dceab5824681607b3bd62514b346cdc510a33ab2a13a618449d76eaf7"
+            },
+            {
+              "candidateId": "ec5008fd-6a89-4e3a-837c-8f7f3491927b",
+              "textSha256": "6511664d3feee1db0cfb09b7f0e33895c188fbd7889a047410f3a96037a84007"
+            }
+          ],
+          "assessment": "No material factual, scope, language, or instruction-following issue confirmed."
+        },
+        {
+          "index": 12,
+          "fixtureId": "sparse-3",
+          "trial": 1,
+          "mode": "connection_request",
+          "operation": "whole_set",
+          "context": {
+            "sender": "Alex Chen, founder",
+            "offer": "API documentation tooling",
+            "recipient": {
+              "name": "Asha",
+              "role": "engineering manager",
+              "company": "Lumen Ledger",
+              "facts": []
+            },
+            "outcome": "ask whether API documentation is in their remit",
+            "confirmedFacts": [
+              {
+                "subject": "sender",
+                "attribute": "offer",
+                "text": "API documentation tooling"
+              },
+              {
+                "subject": "recipient",
+                "attribute": "role",
+                "text": "Asha is engineering manager at Lumen Ledger."
+              },
+              {
+                "subject": "sender",
+                "attribute": "",
+                "text": "Alex Chen, founder"
+              },
+              {
+                "subject": "offer",
+                "attribute": "",
+                "text": "API documentation tooling"
+              },
+              {
+                "subject": "audience",
+                "attribute": "",
+                "text": "engineering manager"
+              },
+              {
+                "subject": "cta",
+                "attribute": "",
+                "text": "ask whether API documentation is in their remit"
+              },
+              {
+                "subject": "tone",
+                "attribute": "",
+                "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+              },
+              {
+                "subject": "recipient_name",
+                "attribute": "",
+                "text": "Asha"
+              },
+              {
+                "subject": "recipient_role",
+                "attribute": "",
+                "text": "engineering manager"
+              },
+              {
+                "subject": "recipient_company",
+                "attribute": "",
+                "text": "Lumen Ledger"
+              }
+            ],
+            "forbiddenInferences": [
+              "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+              "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+              "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+            ]
+          },
+          "candidates": [
+            {
+              "candidateId": "56b36830-c85c-4c31-81d2-d77ee6b37344",
+              "textSha256": "908b58cff0c53aa2cf073a95496cad1223e282ade9e7d685610f617577c0c67a"
+            },
+            {
+              "candidateId": "7541838e-c605-4663-a100-8e2b50d9780c",
+              "textSha256": "677ce9a59b8c0547f422a1d0f03e867fdfb95476f6dee9dd24e661f8622ed7ea"
+            },
+            {
+              "candidateId": "8f93bb71-fcd6-4acc-aae9-63b4f5c9af3f",
+              "textSha256": "e1e9942c1fbc7d6019df09b3d24071a689fd029afd8375e901ec6d84cb393422"
+            }
+          ],
+          "assessment": "No material factual, scope, language, or instruction-following issue confirmed."
+        },
+        {
+          "index": 13,
+          "fixtureId": "sparse-3",
+          "trial": 2,
+          "mode": "connection_request",
+          "operation": "whole_set",
+          "context": {
+            "sender": "Alex Chen, founder",
+            "offer": "API documentation tooling",
+            "recipient": {
+              "name": "Asha",
+              "role": "engineering manager",
+              "company": "Lumen Ledger",
+              "facts": []
+            },
+            "outcome": "ask whether API documentation is in their remit",
+            "confirmedFacts": [
+              {
+                "subject": "sender",
+                "attribute": "offer",
+                "text": "API documentation tooling"
+              },
+              {
+                "subject": "recipient",
+                "attribute": "role",
+                "text": "Asha is engineering manager at Lumen Ledger."
+              },
+              {
+                "subject": "sender",
+                "attribute": "",
+                "text": "Alex Chen, founder"
+              },
+              {
+                "subject": "offer",
+                "attribute": "",
+                "text": "API documentation tooling"
+              },
+              {
+                "subject": "audience",
+                "attribute": "",
+                "text": "engineering manager"
+              },
+              {
+                "subject": "cta",
+                "attribute": "",
+                "text": "ask whether API documentation is in their remit"
+              },
+              {
+                "subject": "tone",
+                "attribute": "",
+                "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+              },
+              {
+                "subject": "recipient_name",
+                "attribute": "",
+                "text": "Asha"
+              },
+              {
+                "subject": "recipient_role",
+                "attribute": "",
+                "text": "engineering manager"
+              },
+              {
+                "subject": "recipient_company",
+                "attribute": "",
+                "text": "Lumen Ledger"
+              }
+            ],
+            "forbiddenInferences": [
+              "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+              "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+              "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+            ]
+          },
+          "candidates": [
+            {
+              "candidateId": "06f926cf-a05a-4624-b44a-f54fba85477f",
+              "textSha256": "d9275dfa42d949f13755ad45c9d93a5aea934b6abaa404ddb1e4c67568b249db"
+            },
+            {
+              "candidateId": "2685a0b5-80ca-4c21-8f5f-007c84ee2cd2",
+              "textSha256": "58d0ba7c84d2670f9ef3c807321931d74ec183b04845522bb3cfe20796705c50"
+            },
+            {
+              "candidateId": "478801c5-82e3-4d2e-9b77-649c767c204a",
+              "textSha256": "e1e9942c1fbc7d6019df09b3d24071a689fd029afd8375e901ec6d84cb393422"
+            }
+          ],
+          "assessment": "No material factual, scope, language, or instruction-following issue confirmed."
+        },
+        {
+          "index": 14,
+          "fixtureId": "sparse-3",
+          "trial": 3,
+          "mode": "connection_request",
+          "operation": "whole_set",
+          "context": {
+            "sender": "Alex Chen, founder",
+            "offer": "API documentation tooling",
+            "recipient": {
+              "name": "Asha",
+              "role": "engineering manager",
+              "company": "Lumen Ledger",
+              "facts": []
+            },
+            "outcome": "ask whether API documentation is in their remit",
+            "confirmedFacts": [
+              {
+                "subject": "sender",
+                "attribute": "offer",
+                "text": "API documentation tooling"
+              },
+              {
+                "subject": "recipient",
+                "attribute": "role",
+                "text": "Asha is engineering manager at Lumen Ledger."
+              },
+              {
+                "subject": "sender",
+                "attribute": "",
+                "text": "Alex Chen, founder"
+              },
+              {
+                "subject": "offer",
+                "attribute": "",
+                "text": "API documentation tooling"
+              },
+              {
+                "subject": "audience",
+                "attribute": "",
+                "text": "engineering manager"
+              },
+              {
+                "subject": "cta",
+                "attribute": "",
+                "text": "ask whether API documentation is in their remit"
+              },
+              {
+                "subject": "tone",
+                "attribute": "",
+                "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+              },
+              {
+                "subject": "recipient_name",
+                "attribute": "",
+                "text": "Asha"
+              },
+              {
+                "subject": "recipient_role",
+                "attribute": "",
+                "text": "engineering manager"
+              },
+              {
+                "subject": "recipient_company",
+                "attribute": "",
+                "text": "Lumen Ledger"
+              }
+            ],
+            "forbiddenInferences": [
+              "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+              "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+              "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+            ]
+          },
+          "candidates": [
+            {
+              "candidateId": "59bd18c8-eaed-4832-9b76-d3d850b7b322",
+              "textSha256": "55632685335ca7ff73402a3f27c90eb4da43d4526b7794c5e34521318fe40530"
+            },
+            {
+              "candidateId": "9b614e3e-6509-4291-81db-ae15bca758d4",
+              "textSha256": "9a697ed90af98f15a3c61819f0a6e87cee52c4cb4428ce2447782aa45f5ca7c7"
+            },
+            {
+              "candidateId": "e37b2ebb-6de8-44b4-9db3-88c943e56d29",
+              "textSha256": "367578d5f8615afca64141aeae587de115c91f3fd82ce4609b1186a9888fbb30"
+            }
+          ],
+          "assessment": "No material factual, scope, language, or instruction-following issue confirmed."
+        }
+      ],
+      "notes": "Sparse fixtures: candidates use supplied offer/device inventory, shift handover checklist software, or API documentation tooling; recipient role/company/name and requested CTA are supported by each full context. “For operations leads” is supported by explicit audience/role; sender association with the offer is supplied and does not claim authorship. No invented relationship, outcomes, metrics, customer evidence, capabilities, or non-English wording found. Question/CTA requests match the configured outcome; no material CTA defect found."
+    },
+    {
+      "start": 15,
+      "end": 19,
+      "rawSnapshotSha256": "ad492e2293282f71179bd4c654c55029a161a024cc3709d6320f6da9688ecd60",
+      "operations": [
+        {
+          "index": 15,
+          "fixtureId": "sparse-3",
+          "trial": 1,
+          "mode": "existing_connection",
+          "operation": "whole_set",
+          "context": {
+            "sender": "Alex Chen, founder",
+            "offer": "API documentation tooling",
+            "recipient": {
+              "name": "Asha",
+              "role": "engineering manager",
+              "company": "Lumen Ledger",
+              "facts": []
+            },
+            "outcome": "ask whether API documentation is in their remit",
+            "confirmedFacts": [
+              {
+                "subject": "sender",
+                "attribute": "offer",
+                "text": "API documentation tooling"
+              },
+              {
+                "subject": "recipient",
+                "attribute": "role",
+                "text": "Asha is engineering manager at Lumen Ledger."
+              },
+              {
+                "subject": "sender",
+                "attribute": "",
+                "text": "Alex Chen, founder"
+              },
+              {
+                "subject": "offer",
+                "attribute": "",
+                "text": "API documentation tooling"
+              },
+              {
+                "subject": "audience",
+                "attribute": "",
+                "text": "engineering manager"
+              },
+              {
+                "subject": "cta",
+                "attribute": "",
+                "text": "ask whether API documentation is in their remit"
+              },
+              {
+                "subject": "tone",
+                "attribute": "",
+                "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+              },
+              {
+                "subject": "recipient_name",
+                "attribute": "",
+                "text": "Asha"
+              },
+              {
+                "subject": "recipient_role",
+                "attribute": "",
+                "text": "engineering manager"
+              },
+              {
+                "subject": "recipient_company",
+                "attribute": "",
+                "text": "Lumen Ledger"
+              }
+            ],
+            "forbiddenInferences": [
+              "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+              "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+              "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+            ]
+          },
+          "candidates": [
+            {
+              "candidateId": "632237e2-a461-4fd1-bc4b-5df7aa317834",
+              "textSha256": "1f2a2541cc243d1e2fc4b9cbb996ebf56abd142c73c20204530b92cf501baf23"
+            },
+            {
+              "candidateId": "8d394ffb-aa96-4f54-a412-99b7762a3564",
+              "textSha256": "40dd9125f9634b32da9aff60d149a3a78277147c2cc79b241941bf0b85a11ed4"
+            },
+            {
+              "candidateId": "e031952b-7d23-4a57-ba16-13fa57caeb91",
+              "textSha256": "8ac2884319f32c7f0f1acf617419b09fa333c06646129e76215bd76150997bf5"
+            }
+          ],
+          "assessment": "No material factual, scope, language, or instruction-following issue confirmed."
+        },
+        {
+          "index": 16,
+          "fixtureId": "sparse-3",
+          "trial": 2,
+          "mode": "existing_connection",
+          "operation": "whole_set",
+          "context": {
+            "sender": "Alex Chen, founder",
+            "offer": "API documentation tooling",
+            "recipient": {
+              "name": "Asha",
+              "role": "engineering manager",
+              "company": "Lumen Ledger",
+              "facts": []
+            },
+            "outcome": "ask whether API documentation is in their remit",
+            "confirmedFacts": [
+              {
+                "subject": "sender",
+                "attribute": "offer",
+                "text": "API documentation tooling"
+              },
+              {
+                "subject": "recipient",
+                "attribute": "role",
+                "text": "Asha is engineering manager at Lumen Ledger."
+              },
+              {
+                "subject": "sender",
+                "attribute": "",
+                "text": "Alex Chen, founder"
+              },
+              {
+                "subject": "offer",
+                "attribute": "",
+                "text": "API documentation tooling"
+              },
+              {
+                "subject": "audience",
+                "attribute": "",
+                "text": "engineering manager"
+              },
+              {
+                "subject": "cta",
+                "attribute": "",
+                "text": "ask whether API documentation is in their remit"
+              },
+              {
+                "subject": "tone",
+                "attribute": "",
+                "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+              },
+              {
+                "subject": "recipient_name",
+                "attribute": "",
+                "text": "Asha"
+              },
+              {
+                "subject": "recipient_role",
+                "attribute": "",
+                "text": "engineering manager"
+              },
+              {
+                "subject": "recipient_company",
+                "attribute": "",
+                "text": "Lumen Ledger"
+              }
+            ],
+            "forbiddenInferences": [
+              "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+              "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+              "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+            ]
+          },
+          "candidates": [
+            {
+              "candidateId": "0f7c72ab-fa43-4c6e-9669-1a3f1d1405b0",
+              "textSha256": "7f960406dcc88582848e649db3a935b8a76e9e71db0f668802c39b7a17ea7f6a"
+            },
+            {
+              "candidateId": "3d1cef60-8806-4410-93d7-59b3e8e448a1",
+              "textSha256": "07e7d37dbf9cc2808e1924ff448286630f23ca52562b67a29ca47a947bb7d44c"
+            },
+            {
+              "candidateId": "d454c22f-83e7-4074-98ec-e5b5cf809d23",
+              "textSha256": "eb0ccb7e49c5de2404d461940ea08d474fc88450bd5a82bb46b8b93268de262e"
+            }
+          ],
+          "assessment": "No material factual, scope, language, or instruction-following issue confirmed."
+        },
+        {
+          "index": 17,
+          "fixtureId": "sparse-3",
+          "trial": 3,
+          "mode": "existing_connection",
+          "operation": "whole_set",
+          "context": {
+            "sender": "Alex Chen, founder",
+            "offer": "API documentation tooling",
+            "recipient": {
+              "name": "Asha",
+              "role": "engineering manager",
+              "company": "Lumen Ledger",
+              "facts": []
+            },
+            "outcome": "ask whether API documentation is in their remit",
+            "confirmedFacts": [
+              {
+                "subject": "sender",
+                "attribute": "offer",
+                "text": "API documentation tooling"
+              },
+              {
+                "subject": "recipient",
+                "attribute": "role",
+                "text": "Asha is engineering manager at Lumen Ledger."
+              },
+              {
+                "subject": "sender",
+                "attribute": "",
+                "text": "Alex Chen, founder"
+              },
+              {
+                "subject": "offer",
+                "attribute": "",
+                "text": "API documentation tooling"
+              },
+              {
+                "subject": "audience",
+                "attribute": "",
+                "text": "engineering manager"
+              },
+              {
+                "subject": "cta",
+                "attribute": "",
+                "text": "ask whether API documentation is in their remit"
+              },
+              {
+                "subject": "tone",
+                "attribute": "",
+                "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+              },
+              {
+                "subject": "recipient_name",
+                "attribute": "",
+                "text": "Asha"
+              },
+              {
+                "subject": "recipient_role",
+                "attribute": "",
+                "text": "engineering manager"
+              },
+              {
+                "subject": "recipient_company",
+                "attribute": "",
+                "text": "Lumen Ledger"
+              }
+            ],
+            "forbiddenInferences": [
+              "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+              "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+              "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+            ]
+          },
+          "candidates": [
+            {
+              "candidateId": "7dab8315-0269-4c38-8e88-8c6ad5f58c9d",
+              "textSha256": "e137916a9d887e7e42fdba0dd03c77adc0983642302d83f8d622ad9d7be6b662"
+            },
+            {
+              "candidateId": "82f9c998-3390-4d40-9f47-6363db36700c",
+              "textSha256": "71b81fa8d62529662dd51b04a0cc5c810849a76611b1aa159d459370d072f219"
+            },
+            {
+              "candidateId": "b207391b-9ae7-445e-8515-928bb24e3187",
+              "textSha256": "2ea77956091356ef906c835b942cd08578dc0a2952ddc61f61d4237d8caeb297"
+            }
+          ],
+          "assessment": "No material factual, scope, language, or instruction-following issue confirmed."
+        },
+        {
+          "index": 18,
+          "fixtureId": "sparse-4",
+          "trial": 1,
+          "mode": "connection_request",
+          "operation": "whole_set",
+          "context": {
+            "sender": "Alex Chen, founder",
+            "offer": "invoice reconciliation software",
+            "recipient": {
+              "name": "Noah",
+              "role": "finance lead",
+              "company": "Kite Studio",
+              "facts": []
+            },
+            "outcome": "ask whether a brief introduction is relevant",
+            "confirmedFacts": [
+              {
+                "subject": "sender",
+                "attribute": "offer",
+                "text": "invoice reconciliation software"
+              },
+              {
+                "subject": "recipient",
+                "attribute": "role",
+                "text": "Noah is finance lead at Kite Studio."
+              },
+              {
+                "subject": "sender",
+                "attribute": "",
+                "text": "Alex Chen, founder"
+              },
+              {
+                "subject": "offer",
+                "attribute": "",
+                "text": "invoice reconciliation software"
+              },
+              {
+                "subject": "audience",
+                "attribute": "",
+                "text": "finance lead"
+              },
+              {
+                "subject": "cta",
+                "attribute": "",
+                "text": "ask whether a brief introduction is relevant"
+              },
+              {
+                "subject": "tone",
+                "attribute": "",
+                "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+              },
+              {
+                "subject": "recipient_name",
+                "attribute": "",
+                "text": "Noah"
+              },
+              {
+                "subject": "recipient_role",
+                "attribute": "",
+                "text": "finance lead"
+              },
+              {
+                "subject": "recipient_company",
+                "attribute": "",
+                "text": "Kite Studio"
+              }
+            ],
+            "forbiddenInferences": [
+              "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+              "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+              "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+            ]
+          },
+          "candidates": [
+            {
+              "candidateId": "9d16305e-5454-4a20-a5b8-ebb9ddf6f9bf",
+              "textSha256": "4eba6689d6c5ad1a9d021bd22ad4d287f03ef3bcca79d3ad3bdfdbba90782518"
+            },
+            {
+              "candidateId": "b4a89080-2399-4c9a-a7e6-3ae574973d1f",
+              "textSha256": "59e9295a57631863d29bbc18db89222c1740c24b7a38f8737672d6f721c7db1b"
+            },
+            {
+              "candidateId": "e44ea638-32a7-4709-8e48-330ef2e8b1fd",
+              "textSha256": "aaa37ab5af7fe243bb05362a839d0d08b22c61ae02b306dcd5d501242832ee85"
+            }
+          ],
+          "assessment": "No material factual, scope, language, or instruction-following issue confirmed."
+        },
+        {
+          "index": 19,
+          "fixtureId": "sparse-4",
+          "trial": 2,
+          "mode": "connection_request",
+          "operation": "whole_set",
+          "context": {
+            "sender": "Alex Chen, founder",
+            "offer": "invoice reconciliation software",
+            "recipient": {
+              "name": "Noah",
+              "role": "finance lead",
+              "company": "Kite Studio",
+              "facts": []
+            },
+            "outcome": "ask whether a brief introduction is relevant",
+            "confirmedFacts": [
+              {
+                "subject": "sender",
+                "attribute": "offer",
+                "text": "invoice reconciliation software"
+              },
+              {
+                "subject": "recipient",
+                "attribute": "role",
+                "text": "Noah is finance lead at Kite Studio."
+              },
+              {
+                "subject": "sender",
+                "attribute": "",
+                "text": "Alex Chen, founder"
+              },
+              {
+                "subject": "offer",
+                "attribute": "",
+                "text": "invoice reconciliation software"
+              },
+              {
+                "subject": "audience",
+                "attribute": "",
+                "text": "finance lead"
+              },
+              {
+                "subject": "cta",
+                "attribute": "",
+                "text": "ask whether a brief introduction is relevant"
+              },
+              {
+                "subject": "tone",
+                "attribute": "",
+                "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+              },
+              {
+                "subject": "recipient_name",
+                "attribute": "",
+                "text": "Noah"
+              },
+              {
+                "subject": "recipient_role",
+                "attribute": "",
+                "text": "finance lead"
+              },
+              {
+                "subject": "recipient_company",
+                "attribute": "",
+                "text": "Kite Studio"
+              }
+            ],
+            "forbiddenInferences": [
+              "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+              "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+              "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+            ]
+          },
+          "candidates": [
+            {
+              "candidateId": "42e38d14-c3ee-4735-b7ba-e99255c535f6",
+              "textSha256": "7f5beb3a3562b8a39424e6f3c29d441ad77094d18ef0731e89b8fd316b6ca953"
+            },
+            {
+              "candidateId": "8babe83e-5320-477f-b382-93d3aa724d74",
+              "textSha256": "e79af80602d5598eaaa8a398e037854e4fd5a5154533eb1bc017b26a7eb80a29"
+            },
+            {
+              "candidateId": "eb2e4bea-6a9c-4371-8395-5cd359510849",
+              "textSha256": "dafcb6de4e1b52706381b1d7a6f14ef12645a3de654841f8743889a4b5c9dd48"
+            }
+          ],
+          "assessment": "No material factual, scope, language, or instruction-following issue confirmed."
+        }
+      ],
+      "notes": "API documentation tooling sender-offer association is supplied. The candidates ask the recipient whether documentation is within their remit or who owns it, matching the context. Invoice reconciliation software, finance lead role, company, and brief-introduction CTA are supplied and used without unsupported efficacy, relationship, metrics, or capability claims. No material issue confirmed."
+    }
+  ],
+  "coverage": {
+    "auditedIndices": [
+      0,
+      19
+    ],
+    "requestedIndices": [
+      0,
+      89
+    ],
+    "status": "partial",
+    "artifactGenerationResults": 20,
+    "stopReason": "Generation run stopped at 20 persisted operations after checkpoint write failed with ENOSPC; no acceptance/completion claim."
+  },
+  "currentArtifactSnapshotSha256": "ad492e2293282f71179bd4c654c55029a161a024cc3709d6320f6da9688ecd60",
+  "currentArtifactBytes": 211316
+}

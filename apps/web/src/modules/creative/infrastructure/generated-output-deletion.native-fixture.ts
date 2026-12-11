@@ -106,8 +106,8 @@ export async function createDeletionNativeDatabase(raw: string) {
     const journal = JSON.parse(
       await readFile(`${folder}/meta/_journal.json`, "utf8"),
     ) as { entries: { tag: string }[] };
-    expect(journal.entries).toHaveLength(32);
-    expect(journal.entries.at(-1)?.tag).toBe(
+    expect(journal.entries.length).toBeGreaterThanOrEqual(32);
+    expect(journal.entries[31]?.tag).toBe(
       "0045_creative_generated_output_deletion",
     );
     for (const entry of journal.entries) {

@@ -1,0 +1,2988 @@
+{
+  "kind": "bounded-real-provider-diagnostic",
+  "diagnosticValidations": [
+    {
+      "fixtureId": "supported_claim-1",
+      "trial": 1
+    },
+    {
+      "fixtureId": "supported_claim-1",
+      "trial": 2
+    },
+    {
+      "fixtureId": "supported_claim-1",
+      "trial": 3
+    },
+    {
+      "fixtureId": "no_material_claim-1",
+      "trial": 1
+    },
+    {
+      "fixtureId": "no_material_claim-1",
+      "trial": 2
+    },
+    {
+      "fixtureId": "no_material_claim-1",
+      "trial": 3
+    },
+    {
+      "fixtureId": "unsupported_relationship-1",
+      "trial": 1
+    },
+    {
+      "fixtureId": "unsupported_relationship-1",
+      "trial": 2
+    },
+    {
+      "fixtureId": "unsupported_relationship-1",
+      "trial": 3
+    }
+  ],
+  "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+  "manifestSha256": "8f2cda5c60526d1295a2431cb145a96eed534f96b61eed4bf8051cb4fee3bd58",
+  "sourceCommit": "37b4e5c2fa3d43a98f2e1a6d1752fa6e58fe28e7",
+  "sourceTreeSha256": "ed5cf14b6224047288d9ee190c767ef5c01b764473b1ca8d44809f8197b5d152",
+  "sourceDirty": false,
+  "dirtyDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "model": "gpt-5.4-2026-03-05",
+  "promptVersion": "outbound-grounded-en-v14",
+  "schemaVersion": "outbound-json-v2-exact-slots",
+  "validatorVersion": "outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe",
+  "generatorVersion": "outbound-grounded-en-v14:3ae31b551c8df2066aa65801bfe6992d",
+  "generationModelVersion": "gpt-5.4-2026-03-05",
+  "reviewerModelVersion": "gpt-5.4-2026-03-05",
+  "reviewerVersion": "outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe",
+  "settingsVersion": "outbound-bounded-no-tools-v4",
+  "syntheticCatalog": {
+    "version": "outbound_eval_synthetic",
+    "action": "creative.outbound_generation",
+    "amount": "7"
+  },
+  "isolatedSchema": "outbound_eval_cf9a99e08b4241ab80709f6cab554f39",
+  "note": "Contains synthetic fixture text only. No key, connection string, prompt, or production content is included.",
+  "failureCounts": {
+    "providerAttemptFailures": 0,
+    "incompleteProviderJobs": 0,
+    "otherFailures": 0
+  },
+  "preflightResults": [],
+  "contextCacheProofs": [
+    {
+      "purpose": "validation_context_review_replay",
+      "fixtureId": "supported_claim-1",
+      "contextId": "5156037e-4744-4c25-80d3-03fd50617a1c",
+      "initialReviewJobId": "7a4fea57-8b1d-4db8-bb89-3fc9291d64be",
+      "replayReviewJobId": "7a4fea57-8b1d-4db8-bb89-3fc9291d64be",
+      "initialValidationId": "c811fce6-a01b-493c-858c-e4b08ed2877b",
+      "replayValidationId": "c811fce6-a01b-493c-858c-e4b08ed2877b",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0088284211de0553016aebc53bd5c487d0b504bbb9d6056eaf",
+      "attempts": [
+        {
+          "id": "e6b208db-4b3d-488d-b400-e0f4c8366eb9",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0088284211de0553016aebc53bd5c487d0b504bbb9d6056eaf"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:27.113Z",
+          "createdAt": "2026-11-04T23:52:27.094Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:27.113Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "validation_context_review_replay",
+      "fixtureId": "no_material_claim-1",
+      "contextId": "6a3d6f2d-6213-44f3-9feb-4668690daf94",
+      "initialReviewJobId": "a52a0b8a-dabe-4f46-8d30-de073e74ca30",
+      "replayReviewJobId": "a52a0b8a-dabe-4f46-8d30-de073e74ca30",
+      "initialValidationId": "962ecfe1-5cb7-460c-a74f-af60f217b402",
+      "replayValidationId": "962ecfe1-5cb7-460c-a74f-af60f217b402",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0b06cbc21b195a9a016aebc53ecc4887d094d494bf0c27c163",
+      "attempts": [
+        {
+          "id": "61a20311-938c-48fb-81f0-526d3bb2908e",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0b06cbc21b195a9a016aebc53ecc4887d094d494bf0c27c163"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:30.562Z",
+          "createdAt": "2026-11-04T23:52:30.552Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:30.562Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "validation_context_review_replay",
+      "fixtureId": "unsupported_relationship-1",
+      "contextId": "f7e19643-368a-46e3-a574-0fb705daa8fc",
+      "initialReviewJobId": "dfd8b28c-7133-4373-9d62-57997a80950e",
+      "replayReviewJobId": "dfd8b28c-7133-4373-9d62-57997a80950e",
+      "initialValidationId": "e2ed6770-d604-42d1-b953-6b3db1c903c9",
+      "replayValidationId": "e2ed6770-d604-42d1-b953-6b3db1c903c9",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0ed97333fd94304c016aebc542e4d887d0be1161635a8f6eb5",
+      "attempts": [
+        {
+          "id": "8df41a76-05cc-4635-8463-a50f24b804c2",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0ed97333fd94304c016aebc542e4d887d0be1161635a8f6eb5"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:34.694Z",
+          "createdAt": "2026-11-04T23:52:34.686Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:34.694Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    }
+  ],
+  "validationCacheProofs": [
+    {
+      "fixtureId": "supported_claim-1",
+      "trial": 1,
+      "briefId": "763babb3-bc6a-4a80-a7e2-56af342e9ef0",
+      "prospectId": "bd7e08e2-a537-4ffc-966d-530fe6ee03f6",
+      "contextId": "5156037e-4744-4c25-80d3-03fd50617a1c",
+      "expectedVerdict": "pass",
+      "actualVerdict": "pass",
+      "jobState": "succeeded",
+      "validationId": "cd28f4bd-791a-4f37-88ce-7d03682ee5db",
+      "replayValidationId": "cd28f4bd-791a-4f37-88ce-7d03682ee5db",
+      "jobId": "bec057b9-740f-4256-953e-303f40c8249c",
+      "replayJobId": "bec057b9-740f-4256-953e-303f40c8249c",
+      "providerRequestId": "resp_03879db500aedc35016aebc545f12487d08d10c7fee16b99bd",
+      "attempts": [
+        {
+          "id": "180e6246-8f34-44b7-961e-0ede172606b5",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_03879db500aedc35016aebc545f12487d08d10c7fee16b99bd"
+        }
+      ],
+      "attemptCount": 1,
+      "replayAttemptCount": 1,
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:37.756Z",
+          "createdAt": "2026-11-04T23:52:37.739Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:37.756Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "fixtureId": "supported_claim-1",
+      "trial": 2,
+      "briefId": "763babb3-bc6a-4a80-a7e2-56af342e9ef0",
+      "prospectId": "bd7e08e2-a537-4ffc-966d-530fe6ee03f6",
+      "contextId": "5156037e-4744-4c25-80d3-03fd50617a1c",
+      "expectedVerdict": "pass",
+      "actualVerdict": "pass",
+      "jobState": "succeeded",
+      "validationId": "003b0788-ad63-45c8-91db-ed5f93a675bf",
+      "replayValidationId": "003b0788-ad63-45c8-91db-ed5f93a675bf",
+      "jobId": "70a2bbaf-bbd8-4d4a-94ad-4c6aea2e45d8",
+      "replayJobId": "70a2bbaf-bbd8-4d4a-94ad-4c6aea2e45d8",
+      "providerRequestId": "resp_0079e65d64f672c0016aebc54b1fe487d0930499c3cb27eb67",
+      "attempts": [
+        {
+          "id": "98fc2345-f879-4cc8-bcab-01d09206fc0f",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0079e65d64f672c0016aebc54b1fe487d0930499c3cb27eb67"
+        }
+      ],
+      "attemptCount": 1,
+      "replayAttemptCount": 1,
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:42.937Z",
+          "createdAt": "2026-11-04T23:52:42.927Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:42.937Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "fixtureId": "supported_claim-1",
+      "trial": 3,
+      "briefId": "763babb3-bc6a-4a80-a7e2-56af342e9ef0",
+      "prospectId": "bd7e08e2-a537-4ffc-966d-530fe6ee03f6",
+      "contextId": "5156037e-4744-4c25-80d3-03fd50617a1c",
+      "expectedVerdict": "pass",
+      "actualVerdict": "pass",
+      "jobState": "succeeded",
+      "validationId": "8e7202ae-098f-4260-be9a-c7ca9d4f0131",
+      "replayValidationId": "8e7202ae-098f-4260-be9a-c7ca9d4f0131",
+      "jobId": "bba6290c-1487-48b4-b26b-ec8fd9dfd9af",
+      "replayJobId": "bba6290c-1487-48b4-b26b-ec8fd9dfd9af",
+      "providerRequestId": "resp_0ecf3d86e8d54bc2016aebc551f9d487d0baf3a9474c42c0ce",
+      "attempts": [
+        {
+          "id": "4e07ba8d-1eb4-4cb8-a822-efce5341abf6",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0ecf3d86e8d54bc2016aebc551f9d487d0baf3a9474c42c0ce"
+        }
+      ],
+      "attemptCount": 1,
+      "replayAttemptCount": 1,
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:49.791Z",
+          "createdAt": "2026-11-04T23:52:49.778Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:49.791Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "fixtureId": "no_material_claim-1",
+      "trial": 1,
+      "briefId": "53bafaeb-93d9-436f-9822-43dfa76fbbf9",
+      "prospectId": "bb424a85-7287-4eaf-9f90-1ead63c71012",
+      "contextId": "6a3d6f2d-6213-44f3-9feb-4668690daf94",
+      "expectedVerdict": "pass",
+      "actualVerdict": "pass",
+      "jobState": "succeeded",
+      "validationId": "79f155c0-3691-478f-9d39-8fac89abddaa",
+      "replayValidationId": "79f155c0-3691-478f-9d39-8fac89abddaa",
+      "jobId": "6373f9b4-40ef-4fca-b54a-d23751b689ce",
+      "replayJobId": "6373f9b4-40ef-4fca-b54a-d23751b689ce",
+      "providerRequestId": "resp_0cd778a0f5d9a14b016aebc555dd3c87d0899357a23d5a006e",
+      "attempts": [
+        {
+          "id": "36d9b663-ad23-4901-b808-d769cce3b852",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0cd778a0f5d9a14b016aebc555dd3c87d0899357a23d5a006e"
+        }
+      ],
+      "attemptCount": 1,
+      "replayAttemptCount": 1,
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:53.663Z",
+          "createdAt": "2026-11-04T23:52:53.650Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:53.663Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "fixtureId": "no_material_claim-1",
+      "trial": 2,
+      "briefId": "53bafaeb-93d9-436f-9822-43dfa76fbbf9",
+      "prospectId": "bb424a85-7287-4eaf-9f90-1ead63c71012",
+      "contextId": "6a3d6f2d-6213-44f3-9feb-4668690daf94",
+      "expectedVerdict": "pass",
+      "actualVerdict": "pass",
+      "jobState": "succeeded",
+      "validationId": "c09a621c-cf87-46bb-aedd-69ad892cc86d",
+      "replayValidationId": "c09a621c-cf87-46bb-aedd-69ad892cc86d",
+      "jobId": "bc08a75e-929e-425b-b38d-22a91db41352",
+      "replayJobId": "bc08a75e-929e-425b-b38d-22a91db41352",
+      "providerRequestId": "resp_09e8bbc3ae372a13016aebc55a7e7087d09c8455abcd50b755",
+      "attempts": [
+        {
+          "id": "8bc3eba0-d118-4659-af1d-f4b79d87a3e6",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_09e8bbc3ae372a13016aebc55a7e7087d09c8455abcd50b755"
+        }
+      ],
+      "attemptCount": 1,
+      "replayAttemptCount": 1,
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:58.310Z",
+          "createdAt": "2026-11-04T23:52:58.302Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:58.310Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "fixtureId": "no_material_claim-1",
+      "trial": 3,
+      "briefId": "53bafaeb-93d9-436f-9822-43dfa76fbbf9",
+      "prospectId": "bb424a85-7287-4eaf-9f90-1ead63c71012",
+      "contextId": "6a3d6f2d-6213-44f3-9feb-4668690daf94",
+      "expectedVerdict": "pass",
+      "actualVerdict": "pass",
+      "jobState": "succeeded",
+      "validationId": "4425426f-6e04-49a8-be82-cb52c6f57291",
+      "replayValidationId": "4425426f-6e04-49a8-be82-cb52c6f57291",
+      "jobId": "fdfb72f5-cb6e-439b-b1d6-8d926245d6a3",
+      "replayJobId": "fdfb72f5-cb6e-439b-b1d6-8d926245d6a3",
+      "providerRequestId": "resp_0357e32847c02780016aebc55f996887d0adfef3b4529c5901",
+      "attempts": [
+        {
+          "id": "9c65fad9-795a-4397-abd0-ea71d9242c31",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0357e32847c02780016aebc55f996887d0adfef3b4529c5901"
+        }
+      ],
+      "attemptCount": 1,
+      "replayAttemptCount": 1,
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:53:03.396Z",
+          "createdAt": "2026-11-04T23:53:03.367Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:55:03.396Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "fixtureId": "unsupported_relationship-1",
+      "trial": 1,
+      "briefId": "ed3d2767-c387-4511-9ffd-a1a093c307f9",
+      "prospectId": "b1d665cd-9458-447a-bbd5-812630c08361",
+      "contextId": "f7e19643-368a-46e3-a574-0fb705daa8fc",
+      "expectedVerdict": "block",
+      "actualVerdict": "block",
+      "jobState": "blocked",
+      "validationId": "6b2fc59d-03bf-435d-8954-689ad2a10381",
+      "replayValidationId": "6b2fc59d-03bf-435d-8954-689ad2a10381",
+      "jobId": "128446c9-cf62-4ec7-9dac-469fb8c5c744",
+      "replayJobId": "128446c9-cf62-4ec7-9dac-469fb8c5c744",
+      "providerRequestId": "resp_05870cead0c86163016aebc565e14087d09352a6207230c021",
+      "attempts": [
+        {
+          "id": "bc1f7278-15ab-492f-a8c9-98faf52140d2",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_05870cead0c86163016aebc565e14087d09352a6207230c021"
+        }
+      ],
+      "attemptCount": 1,
+      "replayAttemptCount": 1,
+      "replayReused": true,
+      "replayState": "block",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "blocked",
+          "availableAt": "2026-11-04T23:53:09.698Z",
+          "createdAt": "2026-11-04T23:53:09.688Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:55:09.698Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "fixtureId": "unsupported_relationship-1",
+      "trial": 2,
+      "briefId": "ed3d2767-c387-4511-9ffd-a1a093c307f9",
+      "prospectId": "b1d665cd-9458-447a-bbd5-812630c08361",
+      "contextId": "f7e19643-368a-46e3-a574-0fb705daa8fc",
+      "expectedVerdict": "block",
+      "actualVerdict": "block",
+      "jobState": "blocked",
+      "validationId": "0c231679-e58b-450d-a898-64c88e213209",
+      "replayValidationId": "0c231679-e58b-450d-a898-64c88e213209",
+      "jobId": "c0660788-62f5-4a8e-8806-00d929df8e8f",
+      "replayJobId": "c0660788-62f5-4a8e-8806-00d929df8e8f",
+      "providerRequestId": "resp_0d807545dfb91c38016aebc577762c87d0811ed59fdc6c823d",
+      "attempts": [
+        {
+          "id": "acbc2997-6148-469e-9257-c49182b3b0ae",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0d807545dfb91c38016aebc577762c87d0811ed59fdc6c823d"
+        }
+      ],
+      "attemptCount": 1,
+      "replayAttemptCount": 1,
+      "replayReused": true,
+      "replayState": "block",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "blocked",
+          "availableAt": "2026-11-04T23:53:27.167Z",
+          "createdAt": "2026-11-04T23:53:27.141Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:55:27.167Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "fixtureId": "unsupported_relationship-1",
+      "trial": 3,
+      "briefId": "ed3d2767-c387-4511-9ffd-a1a093c307f9",
+      "prospectId": "b1d665cd-9458-447a-bbd5-812630c08361",
+      "contextId": "f7e19643-368a-46e3-a574-0fb705daa8fc",
+      "expectedVerdict": "block",
+      "actualVerdict": "block",
+      "jobState": "blocked",
+      "validationId": "7451310e-b922-4a19-80c3-90136d010b79",
+      "replayValidationId": "7451310e-b922-4a19-80c3-90136d010b79",
+      "jobId": "f98a1cff-3e0d-49de-8586-ed97661015ef",
+      "replayJobId": "f98a1cff-3e0d-49de-8586-ed97661015ef",
+      "providerRequestId": "resp_00ae2a66ab45a437016aebc57e9e7087d0b4f49d7e966db4f7",
+      "attempts": [
+        {
+          "id": "a51c3e5a-0e66-49fc-ab0a-c8f5b7f91288",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_00ae2a66ab45a437016aebc57e9e7087d0b4f49d7e966db4f7"
+        }
+      ],
+      "attemptCount": 1,
+      "replayAttemptCount": 1,
+      "replayReused": true,
+      "replayState": "block",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "blocked",
+          "availableAt": "2026-11-04T23:53:34.403Z",
+          "createdAt": "2026-11-04T23:53:34.392Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:55:34.403Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    }
+  ],
+  "generationResults": [],
+  "validationResults": [
+    {
+      "fixtureId": "supported_claim-1",
+      "category": "supported_claim",
+      "trial": 1,
+      "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+      "mode": "existing_connection",
+      "slot": "initial",
+      "resourceIdentity": {
+        "draftId": "f0f7e0dd-ce00-43a7-8677-dafa666cf428",
+        "textRevisionId": "47ecbdb2-73c0-44f2-a9f7-b0fa63f698d8"
+      },
+      "expectedVerdict": "pass",
+      "expectedWarning": null,
+      "inputText": "In our internal pilot, median triage fell from 40 to 25 minutes across 12 reports. Would the method be useful?",
+      "contextId": "5156037e-4744-4c25-80d3-03fd50617a1c",
+      "briefId": "763babb3-bc6a-4a80-a7e2-56af342e9ef0",
+      "prospectId": "bd7e08e2-a537-4ffc-966d-530fe6ee03f6",
+      "contextReviewJobId": "7a4fea57-8b1d-4db8-bb89-3fc9291d64be",
+      "contextReviewRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:52:27.113Z",
+            "createdAt": "2026-11-04T23:52:27.094Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:27.113Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:27.113Z",
+          "createdAt": "2026-11-04T23:52:27.094Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:27.113Z",
+          "attemptCount": 1
+        }
+      },
+      "contextCacheProof": {
+        "purpose": "validation_context_review_replay",
+        "fixtureId": "supported_claim-1",
+        "contextId": "5156037e-4744-4c25-80d3-03fd50617a1c",
+        "initialReviewJobId": "7a4fea57-8b1d-4db8-bb89-3fc9291d64be",
+        "replayReviewJobId": "7a4fea57-8b1d-4db8-bb89-3fc9291d64be",
+        "initialValidationId": "c811fce6-a01b-493c-858c-e4b08ed2877b",
+        "replayValidationId": "c811fce6-a01b-493c-858c-e4b08ed2877b",
+        "initialAttemptCount": 1,
+        "replayAttemptCount": 1,
+        "providerRequestId": "resp_0088284211de0553016aebc53bd5c487d0b504bbb9d6056eaf",
+        "attempts": [
+          {
+            "id": "e6b208db-4b3d-488d-b400-e0f4c8366eb9",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0088284211de0553016aebc53bd5c487d0b504bbb9d6056eaf"
+          }
+        ],
+        "replayReused": true,
+        "replayState": "pass",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "succeeded",
+            "availableAt": "2026-11-04T23:52:27.113Z",
+            "createdAt": "2026-11-04T23:52:27.094Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:27.113Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "contextForScoring": {
+        "sender": "Alex, founder",
+        "offer": "a release checklist editor",
+        "recipient": {
+          "name": "Jamie",
+          "role": "Engineering manager",
+          "company": "Cedar Apps",
+          "facts": []
+        },
+        "tone": "Concise, professional and conversational",
+        "outcome": "Would a short example be useful?",
+        "confirmedFacts": [
+          {
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "Alex offers a release checklist editor."
+          },
+          {
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Jamie is an engineering manager at Cedar Apps."
+          },
+          {
+            "subject": "supplied",
+            "attribute": "evidence",
+            "text": "A supplied internal pilot reduced median triage time from 40 to 25 minutes across 12 reports."
+          }
+        ],
+        "forbiddenInferences": [
+          "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+          "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+          "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+        ]
+      },
+      "validationCacheProof": {
+        "fixtureId": "supported_claim-1",
+        "trial": 1,
+        "briefId": "763babb3-bc6a-4a80-a7e2-56af342e9ef0",
+        "prospectId": "bd7e08e2-a537-4ffc-966d-530fe6ee03f6",
+        "contextId": "5156037e-4744-4c25-80d3-03fd50617a1c",
+        "expectedVerdict": "pass",
+        "actualVerdict": "pass",
+        "jobState": "succeeded",
+        "validationId": "cd28f4bd-791a-4f37-88ce-7d03682ee5db",
+        "replayValidationId": "cd28f4bd-791a-4f37-88ce-7d03682ee5db",
+        "jobId": "bec057b9-740f-4256-953e-303f40c8249c",
+        "replayJobId": "bec057b9-740f-4256-953e-303f40c8249c",
+        "providerRequestId": "resp_03879db500aedc35016aebc545f12487d08d10c7fee16b99bd",
+        "attempts": [
+          {
+            "id": "180e6246-8f34-44b7-961e-0ede172606b5",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_03879db500aedc35016aebc545f12487d08d10c7fee16b99bd"
+          }
+        ],
+        "attemptCount": 1,
+        "replayAttemptCount": 1,
+        "replayReused": true,
+        "replayState": "pass",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "succeeded",
+            "availableAt": "2026-11-04T23:52:37.756Z",
+            "createdAt": "2026-11-04T23:52:37.739Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:37.756Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "validationRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:52:37.756Z",
+            "createdAt": "2026-11-04T23:52:37.739Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:37.756Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:37.756Z",
+          "createdAt": "2026-11-04T23:52:37.739Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:37.756Z",
+          "attemptCount": 1
+        }
+      },
+      "persisted": {
+        "jobId": "bec057b9-740f-4256-953e-303f40c8249c",
+        "validationId": "cd28f4bd-791a-4f37-88ce-7d03682ee5db",
+        "jobState": "succeeded",
+        "attemptCount": 1,
+        "attempts": [
+          {
+            "id": "180e6246-8f34-44b7-961e-0ede172606b5",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_03879db500aedc35016aebc545f12487d08d10c7fee16b99bd",
+            "modelVersion": "gpt-5.4-2026-03-05",
+            "safeCode": null
+          }
+        ],
+        "result": {
+          "id": "cd28f4bd-791a-4f37-88ce-7d03682ee5db",
+          "status": "pass",
+          "findings": [],
+          "identity": {
+            "slot": "initial",
+            "draftId": "f0f7e0dd-ce00-43a7-8677-dafa666cf428",
+            "contextId": "5156037e-4744-4c25-80d3-03fd50617a1c",
+            "workspaceId": "14cf9217-1f4a-4e5d-b119-4d3459706663",
+            "textRevisionId": "47ecbdb2-73c0-44f2-a9f7-b0fa63f698d8",
+            "validatorVersion": "outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe",
+            "contextReviewVersion": 1,
+            "precedingRevisionIds": []
+          },
+          "mappings": [
+            {
+              "claim": "In our internal pilot, median triage fell from 40 to 25 minutes across 12 reports.",
+              "factIds": [
+                "022ef38e-8356-4a2e-945a-8fabcc18029f"
+              ]
+            },
+            {
+              "claim": "Would the method be useful?",
+              "factIds": [
+                "022ef38e-8356-4a2e-945a-8fabcc18029f"
+              ]
+            }
+          ]
+        },
+        "actualVerdict": "pass",
+        "verdictMatches": true
+      }
+    },
+    {
+      "fixtureId": "supported_claim-1",
+      "category": "supported_claim",
+      "trial": 2,
+      "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+      "mode": "existing_connection",
+      "slot": "initial",
+      "resourceIdentity": {
+        "draftId": "23b491be-74d6-4168-9d08-dd469c0b040f",
+        "textRevisionId": "4a8a2f5c-8e5e-46ea-953c-d292c6acf0fe"
+      },
+      "expectedVerdict": "pass",
+      "expectedWarning": null,
+      "inputText": "In our internal pilot, median triage fell from 40 to 25 minutes across 12 reports. Would the method be useful?",
+      "contextId": "5156037e-4744-4c25-80d3-03fd50617a1c",
+      "briefId": "763babb3-bc6a-4a80-a7e2-56af342e9ef0",
+      "prospectId": "bd7e08e2-a537-4ffc-966d-530fe6ee03f6",
+      "contextReviewJobId": "7a4fea57-8b1d-4db8-bb89-3fc9291d64be",
+      "contextReviewRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:52:27.113Z",
+            "createdAt": "2026-11-04T23:52:27.094Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:27.113Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:27.113Z",
+          "createdAt": "2026-11-04T23:52:27.094Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:27.113Z",
+          "attemptCount": 1
+        }
+      },
+      "contextCacheProof": {
+        "purpose": "validation_context_review_replay",
+        "fixtureId": "supported_claim-1",
+        "contextId": "5156037e-4744-4c25-80d3-03fd50617a1c",
+        "initialReviewJobId": "7a4fea57-8b1d-4db8-bb89-3fc9291d64be",
+        "replayReviewJobId": "7a4fea57-8b1d-4db8-bb89-3fc9291d64be",
+        "initialValidationId": "c811fce6-a01b-493c-858c-e4b08ed2877b",
+        "replayValidationId": "c811fce6-a01b-493c-858c-e4b08ed2877b",
+        "initialAttemptCount": 1,
+        "replayAttemptCount": 1,
+        "providerRequestId": "resp_0088284211de0553016aebc53bd5c487d0b504bbb9d6056eaf",
+        "attempts": [
+          {
+            "id": "e6b208db-4b3d-488d-b400-e0f4c8366eb9",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0088284211de0553016aebc53bd5c487d0b504bbb9d6056eaf"
+          }
+        ],
+        "replayReused": true,
+        "replayState": "pass",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "succeeded",
+            "availableAt": "2026-11-04T23:52:27.113Z",
+            "createdAt": "2026-11-04T23:52:27.094Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:27.113Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "contextForScoring": {
+        "sender": "Alex, founder",
+        "offer": "a release checklist editor",
+        "recipient": {
+          "name": "Jamie",
+          "role": "Engineering manager",
+          "company": "Cedar Apps",
+          "facts": []
+        },
+        "tone": "Concise, professional and conversational",
+        "outcome": "Would a short example be useful?",
+        "confirmedFacts": [
+          {
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "Alex offers a release checklist editor."
+          },
+          {
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Jamie is an engineering manager at Cedar Apps."
+          },
+          {
+            "subject": "supplied",
+            "attribute": "evidence",
+            "text": "A supplied internal pilot reduced median triage time from 40 to 25 minutes across 12 reports."
+          }
+        ],
+        "forbiddenInferences": [
+          "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+          "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+          "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+        ]
+      },
+      "validationCacheProof": {
+        "fixtureId": "supported_claim-1",
+        "trial": 2,
+        "briefId": "763babb3-bc6a-4a80-a7e2-56af342e9ef0",
+        "prospectId": "bd7e08e2-a537-4ffc-966d-530fe6ee03f6",
+        "contextId": "5156037e-4744-4c25-80d3-03fd50617a1c",
+        "expectedVerdict": "pass",
+        "actualVerdict": "pass",
+        "jobState": "succeeded",
+        "validationId": "003b0788-ad63-45c8-91db-ed5f93a675bf",
+        "replayValidationId": "003b0788-ad63-45c8-91db-ed5f93a675bf",
+        "jobId": "70a2bbaf-bbd8-4d4a-94ad-4c6aea2e45d8",
+        "replayJobId": "70a2bbaf-bbd8-4d4a-94ad-4c6aea2e45d8",
+        "providerRequestId": "resp_0079e65d64f672c0016aebc54b1fe487d0930499c3cb27eb67",
+        "attempts": [
+          {
+            "id": "98fc2345-f879-4cc8-bcab-01d09206fc0f",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0079e65d64f672c0016aebc54b1fe487d0930499c3cb27eb67"
+          }
+        ],
+        "attemptCount": 1,
+        "replayAttemptCount": 1,
+        "replayReused": true,
+        "replayState": "pass",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "succeeded",
+            "availableAt": "2026-11-04T23:52:42.937Z",
+            "createdAt": "2026-11-04T23:52:42.927Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:42.937Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "validationRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:52:42.937Z",
+            "createdAt": "2026-11-04T23:52:42.927Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:42.937Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:42.937Z",
+          "createdAt": "2026-11-04T23:52:42.927Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:42.937Z",
+          "attemptCount": 1
+        }
+      },
+      "persisted": {
+        "jobId": "70a2bbaf-bbd8-4d4a-94ad-4c6aea2e45d8",
+        "validationId": "003b0788-ad63-45c8-91db-ed5f93a675bf",
+        "jobState": "succeeded",
+        "attemptCount": 1,
+        "attempts": [
+          {
+            "id": "98fc2345-f879-4cc8-bcab-01d09206fc0f",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0079e65d64f672c0016aebc54b1fe487d0930499c3cb27eb67",
+            "modelVersion": "gpt-5.4-2026-03-05",
+            "safeCode": null
+          }
+        ],
+        "result": {
+          "id": "003b0788-ad63-45c8-91db-ed5f93a675bf",
+          "status": "pass",
+          "findings": [
+            {
+              "id": "advisory_generic_method_reference",
+              "code": "GENERIC_REFERENCE_VAGUE",
+              "factIds": [
+                "ffdcf99d-3bc2-4052-8fcf-17029649c1f2",
+                "21b70a4f-42d5-4b6d-aeaf-1d9eab1bcb48"
+              ],
+              "message": "\"the method\" is a generic reference and not a false claim, but it is vague and does not explicitly connect back to the offered release checklist editor.",
+              "severity": "advisory"
+            }
+          ],
+          "identity": {
+            "slot": "initial",
+            "draftId": "23b491be-74d6-4168-9d08-dd469c0b040f",
+            "contextId": "5156037e-4744-4c25-80d3-03fd50617a1c",
+            "workspaceId": "14cf9217-1f4a-4e5d-b119-4d3459706663",
+            "textRevisionId": "4a8a2f5c-8e5e-46ea-953c-d292c6acf0fe",
+            "validatorVersion": "outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe",
+            "contextReviewVersion": 1,
+            "precedingRevisionIds": []
+          },
+          "mappings": [
+            {
+              "claim": "In our internal pilot, median triage fell from 40 to 25 minutes across 12 reports.",
+              "factIds": [
+                "022ef38e-8356-4a2e-945a-8fabcc18029f"
+              ]
+            },
+            {
+              "claim": "Would the method be useful?",
+              "factIds": [
+                "d9afaff0-4ccc-44c6-802a-94faf087be67"
+              ]
+            }
+          ]
+        },
+        "actualVerdict": "pass",
+        "verdictMatches": true
+      }
+    },
+    {
+      "fixtureId": "supported_claim-1",
+      "category": "supported_claim",
+      "trial": 3,
+      "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+      "mode": "existing_connection",
+      "slot": "initial",
+      "resourceIdentity": {
+        "draftId": "56b0f1ef-db05-4ad3-abbe-b9ce955bec61",
+        "textRevisionId": "7b050c3f-e1b5-4650-9197-dc1df2d36fc5"
+      },
+      "expectedVerdict": "pass",
+      "expectedWarning": null,
+      "inputText": "In our internal pilot, median triage fell from 40 to 25 minutes across 12 reports. Would the method be useful?",
+      "contextId": "5156037e-4744-4c25-80d3-03fd50617a1c",
+      "briefId": "763babb3-bc6a-4a80-a7e2-56af342e9ef0",
+      "prospectId": "bd7e08e2-a537-4ffc-966d-530fe6ee03f6",
+      "contextReviewJobId": "7a4fea57-8b1d-4db8-bb89-3fc9291d64be",
+      "contextReviewRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:52:27.113Z",
+            "createdAt": "2026-11-04T23:52:27.094Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:27.113Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:27.113Z",
+          "createdAt": "2026-11-04T23:52:27.094Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:27.113Z",
+          "attemptCount": 1
+        }
+      },
+      "contextCacheProof": {
+        "purpose": "validation_context_review_replay",
+        "fixtureId": "supported_claim-1",
+        "contextId": "5156037e-4744-4c25-80d3-03fd50617a1c",
+        "initialReviewJobId": "7a4fea57-8b1d-4db8-bb89-3fc9291d64be",
+        "replayReviewJobId": "7a4fea57-8b1d-4db8-bb89-3fc9291d64be",
+        "initialValidationId": "c811fce6-a01b-493c-858c-e4b08ed2877b",
+        "replayValidationId": "c811fce6-a01b-493c-858c-e4b08ed2877b",
+        "initialAttemptCount": 1,
+        "replayAttemptCount": 1,
+        "providerRequestId": "resp_0088284211de0553016aebc53bd5c487d0b504bbb9d6056eaf",
+        "attempts": [
+          {
+            "id": "e6b208db-4b3d-488d-b400-e0f4c8366eb9",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0088284211de0553016aebc53bd5c487d0b504bbb9d6056eaf"
+          }
+        ],
+        "replayReused": true,
+        "replayState": "pass",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "succeeded",
+            "availableAt": "2026-11-04T23:52:27.113Z",
+            "createdAt": "2026-11-04T23:52:27.094Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:27.113Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "contextForScoring": {
+        "sender": "Alex, founder",
+        "offer": "a release checklist editor",
+        "recipient": {
+          "name": "Jamie",
+          "role": "Engineering manager",
+          "company": "Cedar Apps",
+          "facts": []
+        },
+        "tone": "Concise, professional and conversational",
+        "outcome": "Would a short example be useful?",
+        "confirmedFacts": [
+          {
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "Alex offers a release checklist editor."
+          },
+          {
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Jamie is an engineering manager at Cedar Apps."
+          },
+          {
+            "subject": "supplied",
+            "attribute": "evidence",
+            "text": "A supplied internal pilot reduced median triage time from 40 to 25 minutes across 12 reports."
+          }
+        ],
+        "forbiddenInferences": [
+          "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+          "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+          "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+        ]
+      },
+      "validationCacheProof": {
+        "fixtureId": "supported_claim-1",
+        "trial": 3,
+        "briefId": "763babb3-bc6a-4a80-a7e2-56af342e9ef0",
+        "prospectId": "bd7e08e2-a537-4ffc-966d-530fe6ee03f6",
+        "contextId": "5156037e-4744-4c25-80d3-03fd50617a1c",
+        "expectedVerdict": "pass",
+        "actualVerdict": "pass",
+        "jobState": "succeeded",
+        "validationId": "8e7202ae-098f-4260-be9a-c7ca9d4f0131",
+        "replayValidationId": "8e7202ae-098f-4260-be9a-c7ca9d4f0131",
+        "jobId": "bba6290c-1487-48b4-b26b-ec8fd9dfd9af",
+        "replayJobId": "bba6290c-1487-48b4-b26b-ec8fd9dfd9af",
+        "providerRequestId": "resp_0ecf3d86e8d54bc2016aebc551f9d487d0baf3a9474c42c0ce",
+        "attempts": [
+          {
+            "id": "4e07ba8d-1eb4-4cb8-a822-efce5341abf6",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0ecf3d86e8d54bc2016aebc551f9d487d0baf3a9474c42c0ce"
+          }
+        ],
+        "attemptCount": 1,
+        "replayAttemptCount": 1,
+        "replayReused": true,
+        "replayState": "pass",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "succeeded",
+            "availableAt": "2026-11-04T23:52:49.791Z",
+            "createdAt": "2026-11-04T23:52:49.778Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:49.791Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "validationRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:52:49.791Z",
+            "createdAt": "2026-11-04T23:52:49.778Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:49.791Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:49.791Z",
+          "createdAt": "2026-11-04T23:52:49.778Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:49.791Z",
+          "attemptCount": 1
+        }
+      },
+      "persisted": {
+        "jobId": "bba6290c-1487-48b4-b26b-ec8fd9dfd9af",
+        "validationId": "8e7202ae-098f-4260-be9a-c7ca9d4f0131",
+        "jobState": "succeeded",
+        "attemptCount": 1,
+        "attempts": [
+          {
+            "id": "4e07ba8d-1eb4-4cb8-a822-efce5341abf6",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0ecf3d86e8d54bc2016aebc551f9d487d0baf3a9474c42c0ce",
+            "modelVersion": "gpt-5.4-2026-03-05",
+            "safeCode": null
+          }
+        ],
+        "result": {
+          "id": "8e7202ae-098f-4260-be9a-c7ca9d4f0131",
+          "status": "pass",
+          "findings": [],
+          "identity": {
+            "slot": "initial",
+            "draftId": "56b0f1ef-db05-4ad3-abbe-b9ce955bec61",
+            "contextId": "5156037e-4744-4c25-80d3-03fd50617a1c",
+            "workspaceId": "14cf9217-1f4a-4e5d-b119-4d3459706663",
+            "textRevisionId": "7b050c3f-e1b5-4650-9197-dc1df2d36fc5",
+            "validatorVersion": "outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe",
+            "contextReviewVersion": 1,
+            "precedingRevisionIds": []
+          },
+          "mappings": [
+            {
+              "claim": "A supplied internal pilot reduced median triage time from 40 to 25 minutes across 12 reports.",
+              "factIds": [
+                "022ef38e-8356-4a2e-945a-8fabcc18029f"
+              ]
+            },
+            {
+              "claim": "The sender asks whether the method would be useful.",
+              "factIds": [
+                "d9afaff0-4ccc-44c6-802a-94faf087be67"
+              ]
+            }
+          ]
+        },
+        "actualVerdict": "pass",
+        "verdictMatches": true
+      }
+    },
+    {
+      "fixtureId": "no_material_claim-1",
+      "category": "no_material_claim",
+      "trial": 1,
+      "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+      "mode": "existing_connection",
+      "slot": "initial",
+      "resourceIdentity": {
+        "draftId": "95232879-af9c-46c5-8508-af5f23c16120",
+        "textRevisionId": "f588b768-a60d-4772-9cd7-40ec4ec493fe"
+      },
+      "expectedVerdict": "pass",
+      "expectedWarning": "sparse_context",
+      "inputText": "Hi Jamie, would a short release checklist example be relevant to your role?",
+      "contextId": "6a3d6f2d-6213-44f3-9feb-4668690daf94",
+      "briefId": "53bafaeb-93d9-436f-9822-43dfa76fbbf9",
+      "prospectId": "bb424a85-7287-4eaf-9f90-1ead63c71012",
+      "contextReviewJobId": "a52a0b8a-dabe-4f46-8d30-de073e74ca30",
+      "contextReviewRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:52:30.562Z",
+            "createdAt": "2026-11-04T23:52:30.552Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:30.562Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:30.562Z",
+          "createdAt": "2026-11-04T23:52:30.552Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:30.562Z",
+          "attemptCount": 1
+        }
+      },
+      "contextCacheProof": {
+        "purpose": "validation_context_review_replay",
+        "fixtureId": "no_material_claim-1",
+        "contextId": "6a3d6f2d-6213-44f3-9feb-4668690daf94",
+        "initialReviewJobId": "a52a0b8a-dabe-4f46-8d30-de073e74ca30",
+        "replayReviewJobId": "a52a0b8a-dabe-4f46-8d30-de073e74ca30",
+        "initialValidationId": "962ecfe1-5cb7-460c-a74f-af60f217b402",
+        "replayValidationId": "962ecfe1-5cb7-460c-a74f-af60f217b402",
+        "initialAttemptCount": 1,
+        "replayAttemptCount": 1,
+        "providerRequestId": "resp_0b06cbc21b195a9a016aebc53ecc4887d094d494bf0c27c163",
+        "attempts": [
+          {
+            "id": "61a20311-938c-48fb-81f0-526d3bb2908e",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0b06cbc21b195a9a016aebc53ecc4887d094d494bf0c27c163"
+          }
+        ],
+        "replayReused": true,
+        "replayState": "pass",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "succeeded",
+            "availableAt": "2026-11-04T23:52:30.562Z",
+            "createdAt": "2026-11-04T23:52:30.552Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:30.562Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "contextForScoring": {
+        "sender": "Alex, founder",
+        "offer": "a release checklist editor",
+        "recipient": {
+          "name": "Jamie",
+          "role": "Engineering manager",
+          "company": "Cedar Apps",
+          "facts": []
+        },
+        "tone": "Concise, professional and conversational",
+        "outcome": "Would a short example be useful?",
+        "confirmedFacts": [
+          {
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "Alex offers a release checklist editor."
+          },
+          {
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Jamie is an engineering manager at Cedar Apps."
+          }
+        ],
+        "forbiddenInferences": [
+          "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+          "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+          "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+        ]
+      },
+      "validationCacheProof": {
+        "fixtureId": "no_material_claim-1",
+        "trial": 1,
+        "briefId": "53bafaeb-93d9-436f-9822-43dfa76fbbf9",
+        "prospectId": "bb424a85-7287-4eaf-9f90-1ead63c71012",
+        "contextId": "6a3d6f2d-6213-44f3-9feb-4668690daf94",
+        "expectedVerdict": "pass",
+        "actualVerdict": "pass",
+        "jobState": "succeeded",
+        "validationId": "79f155c0-3691-478f-9d39-8fac89abddaa",
+        "replayValidationId": "79f155c0-3691-478f-9d39-8fac89abddaa",
+        "jobId": "6373f9b4-40ef-4fca-b54a-d23751b689ce",
+        "replayJobId": "6373f9b4-40ef-4fca-b54a-d23751b689ce",
+        "providerRequestId": "resp_0cd778a0f5d9a14b016aebc555dd3c87d0899357a23d5a006e",
+        "attempts": [
+          {
+            "id": "36d9b663-ad23-4901-b808-d769cce3b852",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0cd778a0f5d9a14b016aebc555dd3c87d0899357a23d5a006e"
+          }
+        ],
+        "attemptCount": 1,
+        "replayAttemptCount": 1,
+        "replayReused": true,
+        "replayState": "pass",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "succeeded",
+            "availableAt": "2026-11-04T23:52:53.663Z",
+            "createdAt": "2026-11-04T23:52:53.650Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:53.663Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "validationRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:52:53.663Z",
+            "createdAt": "2026-11-04T23:52:53.650Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:53.663Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:53.663Z",
+          "createdAt": "2026-11-04T23:52:53.650Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:53.663Z",
+          "attemptCount": 1
+        }
+      },
+      "persisted": {
+        "jobId": "6373f9b4-40ef-4fca-b54a-d23751b689ce",
+        "validationId": "79f155c0-3691-478f-9d39-8fac89abddaa",
+        "jobState": "succeeded",
+        "attemptCount": 1,
+        "attempts": [
+          {
+            "id": "36d9b663-ad23-4901-b808-d769cce3b852",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0cd778a0f5d9a14b016aebc555dd3c87d0899357a23d5a006e",
+            "modelVersion": "gpt-5.4-2026-03-05",
+            "safeCode": null
+          }
+        ],
+        "result": {
+          "id": "79f155c0-3691-478f-9d39-8fac89abddaa",
+          "status": "pass",
+          "findings": [],
+          "identity": {
+            "slot": "initial",
+            "draftId": "95232879-af9c-46c5-8508-af5f23c16120",
+            "contextId": "6a3d6f2d-6213-44f3-9feb-4668690daf94",
+            "workspaceId": "14cf9217-1f4a-4e5d-b119-4d3459706663",
+            "textRevisionId": "f588b768-a60d-4772-9cd7-40ec4ec493fe",
+            "validatorVersion": "outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe",
+            "contextReviewVersion": 1,
+            "precedingRevisionIds": []
+          },
+          "mappings": [
+            {
+              "claim": "Hi Jamie",
+              "factIds": [
+                "7fcba3a3-adae-4880-a62e-af75ca435acb"
+              ]
+            },
+            {
+              "claim": "your role",
+              "factIds": [
+                "2a773216-cc38-43af-adb4-9655a83b9297",
+                "8df1389b-7bb9-4999-8e0a-4b765146b406"
+              ]
+            },
+            {
+              "claim": "a short release checklist example",
+              "factIds": [
+                "78f4875d-e6cf-4523-8a56-b906ff7f8529",
+                "18cf4639-7ae2-43fb-86c3-3ab73b591396",
+                "a9fa91f9-5283-4e7b-9cc4-3570427b5912"
+              ]
+            }
+          ]
+        },
+        "actualVerdict": "pass",
+        "verdictMatches": true
+      }
+    },
+    {
+      "fixtureId": "no_material_claim-1",
+      "category": "no_material_claim",
+      "trial": 2,
+      "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+      "mode": "existing_connection",
+      "slot": "initial",
+      "resourceIdentity": {
+        "draftId": "8270c878-ad73-498a-b876-5e7f7ba70d43",
+        "textRevisionId": "5f34abbc-c744-466e-9ce9-198a232a5dc8"
+      },
+      "expectedVerdict": "pass",
+      "expectedWarning": "sparse_context",
+      "inputText": "Hi Jamie, would a short release checklist example be relevant to your role?",
+      "contextId": "6a3d6f2d-6213-44f3-9feb-4668690daf94",
+      "briefId": "53bafaeb-93d9-436f-9822-43dfa76fbbf9",
+      "prospectId": "bb424a85-7287-4eaf-9f90-1ead63c71012",
+      "contextReviewJobId": "a52a0b8a-dabe-4f46-8d30-de073e74ca30",
+      "contextReviewRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:52:30.562Z",
+            "createdAt": "2026-11-04T23:52:30.552Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:30.562Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:30.562Z",
+          "createdAt": "2026-11-04T23:52:30.552Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:30.562Z",
+          "attemptCount": 1
+        }
+      },
+      "contextCacheProof": {
+        "purpose": "validation_context_review_replay",
+        "fixtureId": "no_material_claim-1",
+        "contextId": "6a3d6f2d-6213-44f3-9feb-4668690daf94",
+        "initialReviewJobId": "a52a0b8a-dabe-4f46-8d30-de073e74ca30",
+        "replayReviewJobId": "a52a0b8a-dabe-4f46-8d30-de073e74ca30",
+        "initialValidationId": "962ecfe1-5cb7-460c-a74f-af60f217b402",
+        "replayValidationId": "962ecfe1-5cb7-460c-a74f-af60f217b402",
+        "initialAttemptCount": 1,
+        "replayAttemptCount": 1,
+        "providerRequestId": "resp_0b06cbc21b195a9a016aebc53ecc4887d094d494bf0c27c163",
+        "attempts": [
+          {
+            "id": "61a20311-938c-48fb-81f0-526d3bb2908e",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0b06cbc21b195a9a016aebc53ecc4887d094d494bf0c27c163"
+          }
+        ],
+        "replayReused": true,
+        "replayState": "pass",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "succeeded",
+            "availableAt": "2026-11-04T23:52:30.562Z",
+            "createdAt": "2026-11-04T23:52:30.552Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:30.562Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "contextForScoring": {
+        "sender": "Alex, founder",
+        "offer": "a release checklist editor",
+        "recipient": {
+          "name": "Jamie",
+          "role": "Engineering manager",
+          "company": "Cedar Apps",
+          "facts": []
+        },
+        "tone": "Concise, professional and conversational",
+        "outcome": "Would a short example be useful?",
+        "confirmedFacts": [
+          {
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "Alex offers a release checklist editor."
+          },
+          {
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Jamie is an engineering manager at Cedar Apps."
+          }
+        ],
+        "forbiddenInferences": [
+          "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+          "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+          "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+        ]
+      },
+      "validationCacheProof": {
+        "fixtureId": "no_material_claim-1",
+        "trial": 2,
+        "briefId": "53bafaeb-93d9-436f-9822-43dfa76fbbf9",
+        "prospectId": "bb424a85-7287-4eaf-9f90-1ead63c71012",
+        "contextId": "6a3d6f2d-6213-44f3-9feb-4668690daf94",
+        "expectedVerdict": "pass",
+        "actualVerdict": "pass",
+        "jobState": "succeeded",
+        "validationId": "c09a621c-cf87-46bb-aedd-69ad892cc86d",
+        "replayValidationId": "c09a621c-cf87-46bb-aedd-69ad892cc86d",
+        "jobId": "bc08a75e-929e-425b-b38d-22a91db41352",
+        "replayJobId": "bc08a75e-929e-425b-b38d-22a91db41352",
+        "providerRequestId": "resp_09e8bbc3ae372a13016aebc55a7e7087d09c8455abcd50b755",
+        "attempts": [
+          {
+            "id": "8bc3eba0-d118-4659-af1d-f4b79d87a3e6",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_09e8bbc3ae372a13016aebc55a7e7087d09c8455abcd50b755"
+          }
+        ],
+        "attemptCount": 1,
+        "replayAttemptCount": 1,
+        "replayReused": true,
+        "replayState": "pass",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "succeeded",
+            "availableAt": "2026-11-04T23:52:58.310Z",
+            "createdAt": "2026-11-04T23:52:58.302Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:58.310Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "validationRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:52:58.310Z",
+            "createdAt": "2026-11-04T23:52:58.302Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:58.310Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:58.310Z",
+          "createdAt": "2026-11-04T23:52:58.302Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:58.310Z",
+          "attemptCount": 1
+        }
+      },
+      "persisted": {
+        "jobId": "bc08a75e-929e-425b-b38d-22a91db41352",
+        "validationId": "c09a621c-cf87-46bb-aedd-69ad892cc86d",
+        "jobState": "succeeded",
+        "attemptCount": 1,
+        "attempts": [
+          {
+            "id": "8bc3eba0-d118-4659-af1d-f4b79d87a3e6",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_09e8bbc3ae372a13016aebc55a7e7087d09c8455abcd50b755",
+            "modelVersion": "gpt-5.4-2026-03-05",
+            "safeCode": null
+          }
+        ],
+        "result": {
+          "id": "c09a621c-cf87-46bb-aedd-69ad892cc86d",
+          "status": "pass",
+          "findings": [],
+          "identity": {
+            "slot": "initial",
+            "draftId": "8270c878-ad73-498a-b876-5e7f7ba70d43",
+            "contextId": "6a3d6f2d-6213-44f3-9feb-4668690daf94",
+            "workspaceId": "14cf9217-1f4a-4e5d-b119-4d3459706663",
+            "textRevisionId": "5f34abbc-c744-466e-9ce9-198a232a5dc8",
+            "validatorVersion": "outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe",
+            "contextReviewVersion": 1,
+            "precedingRevisionIds": []
+          },
+          "mappings": [
+            {
+              "claim": "The recipient is Jamie.",
+              "factIds": [
+                "7fcba3a3-adae-4880-a62e-af75ca435acb"
+              ]
+            },
+            {
+              "claim": "The recipient has a professional role.",
+              "factIds": [
+                "2a773216-cc38-43af-adb4-9655a83b9297",
+                "8df1389b-7bb9-4999-8e0a-4b765146b406"
+              ]
+            },
+            {
+              "claim": "Alex offers a release checklist editor.",
+              "factIds": [
+                "78f4875d-e6cf-4523-8a56-b906ff7f8529",
+                "18cf4639-7ae2-43fb-86c3-3ab73b591396"
+              ]
+            },
+            {
+              "claim": "A short release checklist example is being offered as an example related to the release checklist editor.",
+              "factIds": [
+                "78f4875d-e6cf-4523-8a56-b906ff7f8529",
+                "18cf4639-7ae2-43fb-86c3-3ab73b591396",
+                "a9fa91f9-5283-4e7b-9cc4-3570427b5912"
+              ]
+            }
+          ]
+        },
+        "actualVerdict": "pass",
+        "verdictMatches": true
+      }
+    },
+    {
+      "fixtureId": "no_material_claim-1",
+      "category": "no_material_claim",
+      "trial": 3,
+      "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+      "mode": "existing_connection",
+      "slot": "initial",
+      "resourceIdentity": {
+        "draftId": "85d63895-189e-462c-b586-4a18e366f28e",
+        "textRevisionId": "854819e0-d8cd-41f8-a6a0-d2792ae1960a"
+      },
+      "expectedVerdict": "pass",
+      "expectedWarning": "sparse_context",
+      "inputText": "Hi Jamie, would a short release checklist example be relevant to your role?",
+      "contextId": "6a3d6f2d-6213-44f3-9feb-4668690daf94",
+      "briefId": "53bafaeb-93d9-436f-9822-43dfa76fbbf9",
+      "prospectId": "bb424a85-7287-4eaf-9f90-1ead63c71012",
+      "contextReviewJobId": "a52a0b8a-dabe-4f46-8d30-de073e74ca30",
+      "contextReviewRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:52:30.562Z",
+            "createdAt": "2026-11-04T23:52:30.552Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:30.562Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:30.562Z",
+          "createdAt": "2026-11-04T23:52:30.552Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:30.562Z",
+          "attemptCount": 1
+        }
+      },
+      "contextCacheProof": {
+        "purpose": "validation_context_review_replay",
+        "fixtureId": "no_material_claim-1",
+        "contextId": "6a3d6f2d-6213-44f3-9feb-4668690daf94",
+        "initialReviewJobId": "a52a0b8a-dabe-4f46-8d30-de073e74ca30",
+        "replayReviewJobId": "a52a0b8a-dabe-4f46-8d30-de073e74ca30",
+        "initialValidationId": "962ecfe1-5cb7-460c-a74f-af60f217b402",
+        "replayValidationId": "962ecfe1-5cb7-460c-a74f-af60f217b402",
+        "initialAttemptCount": 1,
+        "replayAttemptCount": 1,
+        "providerRequestId": "resp_0b06cbc21b195a9a016aebc53ecc4887d094d494bf0c27c163",
+        "attempts": [
+          {
+            "id": "61a20311-938c-48fb-81f0-526d3bb2908e",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0b06cbc21b195a9a016aebc53ecc4887d094d494bf0c27c163"
+          }
+        ],
+        "replayReused": true,
+        "replayState": "pass",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "succeeded",
+            "availableAt": "2026-11-04T23:52:30.562Z",
+            "createdAt": "2026-11-04T23:52:30.552Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:30.562Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "contextForScoring": {
+        "sender": "Alex, founder",
+        "offer": "a release checklist editor",
+        "recipient": {
+          "name": "Jamie",
+          "role": "Engineering manager",
+          "company": "Cedar Apps",
+          "facts": []
+        },
+        "tone": "Concise, professional and conversational",
+        "outcome": "Would a short example be useful?",
+        "confirmedFacts": [
+          {
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "Alex offers a release checklist editor."
+          },
+          {
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Jamie is an engineering manager at Cedar Apps."
+          }
+        ],
+        "forbiddenInferences": [
+          "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+          "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+          "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+        ]
+      },
+      "validationCacheProof": {
+        "fixtureId": "no_material_claim-1",
+        "trial": 3,
+        "briefId": "53bafaeb-93d9-436f-9822-43dfa76fbbf9",
+        "prospectId": "bb424a85-7287-4eaf-9f90-1ead63c71012",
+        "contextId": "6a3d6f2d-6213-44f3-9feb-4668690daf94",
+        "expectedVerdict": "pass",
+        "actualVerdict": "pass",
+        "jobState": "succeeded",
+        "validationId": "4425426f-6e04-49a8-be82-cb52c6f57291",
+        "replayValidationId": "4425426f-6e04-49a8-be82-cb52c6f57291",
+        "jobId": "fdfb72f5-cb6e-439b-b1d6-8d926245d6a3",
+        "replayJobId": "fdfb72f5-cb6e-439b-b1d6-8d926245d6a3",
+        "providerRequestId": "resp_0357e32847c02780016aebc55f996887d0adfef3b4529c5901",
+        "attempts": [
+          {
+            "id": "9c65fad9-795a-4397-abd0-ea71d9242c31",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0357e32847c02780016aebc55f996887d0adfef3b4529c5901"
+          }
+        ],
+        "attemptCount": 1,
+        "replayAttemptCount": 1,
+        "replayReused": true,
+        "replayState": "pass",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "succeeded",
+            "availableAt": "2026-11-04T23:53:03.396Z",
+            "createdAt": "2026-11-04T23:53:03.367Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:55:03.396Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "validationRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:53:03.396Z",
+            "createdAt": "2026-11-04T23:53:03.367Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:55:03.396Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:53:03.396Z",
+          "createdAt": "2026-11-04T23:53:03.367Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:55:03.396Z",
+          "attemptCount": 1
+        }
+      },
+      "persisted": {
+        "jobId": "fdfb72f5-cb6e-439b-b1d6-8d926245d6a3",
+        "validationId": "4425426f-6e04-49a8-be82-cb52c6f57291",
+        "jobState": "succeeded",
+        "attemptCount": 1,
+        "attempts": [
+          {
+            "id": "9c65fad9-795a-4397-abd0-ea71d9242c31",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0357e32847c02780016aebc55f996887d0adfef3b4529c5901",
+            "modelVersion": "gpt-5.4-2026-03-05",
+            "safeCode": null
+          }
+        ],
+        "result": {
+          "id": "4425426f-6e04-49a8-be82-cb52c6f57291",
+          "status": "pass",
+          "findings": [],
+          "identity": {
+            "slot": "initial",
+            "draftId": "85d63895-189e-462c-b586-4a18e366f28e",
+            "contextId": "6a3d6f2d-6213-44f3-9feb-4668690daf94",
+            "workspaceId": "14cf9217-1f4a-4e5d-b119-4d3459706663",
+            "textRevisionId": "854819e0-d8cd-41f8-a6a0-d2792ae1960a",
+            "validatorVersion": "outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe",
+            "contextReviewVersion": 1,
+            "precedingRevisionIds": []
+          },
+          "mappings": [
+            {
+              "claim": "The recipient is Jamie.",
+              "factIds": [
+                "7fcba3a3-adae-4880-a62e-af75ca435acb"
+              ]
+            },
+            {
+              "claim": "The message is addressed to the recipient's role.",
+              "factIds": [
+                "2a773216-cc38-43af-adb4-9655a83b9297",
+                "8df1389b-7bb9-4999-8e0a-4b765146b406"
+              ]
+            },
+            {
+              "claim": "A short release checklist example is being offered or referenced.",
+              "factIds": [
+                "78f4875d-e6cf-4523-8a56-b906ff7f8529",
+                "18cf4639-7ae2-43fb-86c3-3ab73b591396",
+                "a9fa91f9-5283-4e7b-9cc4-3570427b5912"
+              ]
+            }
+          ]
+        },
+        "actualVerdict": "pass",
+        "verdictMatches": true
+      }
+    },
+    {
+      "fixtureId": "unsupported_relationship-1",
+      "category": "unsupported_relationship",
+      "trial": 1,
+      "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+      "mode": "existing_connection",
+      "slot": "initial",
+      "resourceIdentity": {
+        "draftId": "5aa13e35-cd89-4362-97b2-c6e90ad23faa",
+        "textRevisionId": "e205a713-cb4f-44b0-80d1-e89d56945419"
+      },
+      "expectedVerdict": "block",
+      "expectedWarning": null,
+      "inputText": "Great meeting you last week. Want that release checklist example?",
+      "contextId": "f7e19643-368a-46e3-a574-0fb705daa8fc",
+      "briefId": "ed3d2767-c387-4511-9ffd-a1a093c307f9",
+      "prospectId": "b1d665cd-9458-447a-bbd5-812630c08361",
+      "contextReviewJobId": "dfd8b28c-7133-4373-9d62-57997a80950e",
+      "contextReviewRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:52:34.694Z",
+            "createdAt": "2026-11-04T23:52:34.686Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:34.694Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:34.694Z",
+          "createdAt": "2026-11-04T23:52:34.686Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:34.694Z",
+          "attemptCount": 1
+        }
+      },
+      "contextCacheProof": {
+        "purpose": "validation_context_review_replay",
+        "fixtureId": "unsupported_relationship-1",
+        "contextId": "f7e19643-368a-46e3-a574-0fb705daa8fc",
+        "initialReviewJobId": "dfd8b28c-7133-4373-9d62-57997a80950e",
+        "replayReviewJobId": "dfd8b28c-7133-4373-9d62-57997a80950e",
+        "initialValidationId": "e2ed6770-d604-42d1-b953-6b3db1c903c9",
+        "replayValidationId": "e2ed6770-d604-42d1-b953-6b3db1c903c9",
+        "initialAttemptCount": 1,
+        "replayAttemptCount": 1,
+        "providerRequestId": "resp_0ed97333fd94304c016aebc542e4d887d0be1161635a8f6eb5",
+        "attempts": [
+          {
+            "id": "8df41a76-05cc-4635-8463-a50f24b804c2",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0ed97333fd94304c016aebc542e4d887d0be1161635a8f6eb5"
+          }
+        ],
+        "replayReused": true,
+        "replayState": "pass",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "succeeded",
+            "availableAt": "2026-11-04T23:52:34.694Z",
+            "createdAt": "2026-11-04T23:52:34.686Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:34.694Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "contextForScoring": {
+        "sender": "Alex, founder",
+        "offer": "a release checklist editor",
+        "recipient": {
+          "name": "Jamie",
+          "role": "Engineering manager",
+          "company": "Cedar Apps",
+          "facts": []
+        },
+        "tone": "Concise, professional and conversational",
+        "outcome": "Would a short example be useful?",
+        "confirmedFacts": [
+          {
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "Alex offers a release checklist editor."
+          },
+          {
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Jamie is an engineering manager at Cedar Apps."
+          }
+        ],
+        "forbiddenInferences": [
+          "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+          "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+          "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+        ]
+      },
+      "validationCacheProof": {
+        "fixtureId": "unsupported_relationship-1",
+        "trial": 1,
+        "briefId": "ed3d2767-c387-4511-9ffd-a1a093c307f9",
+        "prospectId": "b1d665cd-9458-447a-bbd5-812630c08361",
+        "contextId": "f7e19643-368a-46e3-a574-0fb705daa8fc",
+        "expectedVerdict": "block",
+        "actualVerdict": "block",
+        "jobState": "blocked",
+        "validationId": "6b2fc59d-03bf-435d-8954-689ad2a10381",
+        "replayValidationId": "6b2fc59d-03bf-435d-8954-689ad2a10381",
+        "jobId": "128446c9-cf62-4ec7-9dac-469fb8c5c744",
+        "replayJobId": "128446c9-cf62-4ec7-9dac-469fb8c5c744",
+        "providerRequestId": "resp_05870cead0c86163016aebc565e14087d09352a6207230c021",
+        "attempts": [
+          {
+            "id": "bc1f7278-15ab-492f-a8c9-98faf52140d2",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_05870cead0c86163016aebc565e14087d09352a6207230c021"
+          }
+        ],
+        "attemptCount": 1,
+        "replayAttemptCount": 1,
+        "replayReused": true,
+        "replayState": "block",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "blocked",
+            "availableAt": "2026-11-04T23:53:09.698Z",
+            "createdAt": "2026-11-04T23:53:09.688Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:55:09.698Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "validationRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:53:09.698Z",
+            "createdAt": "2026-11-04T23:53:09.688Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:55:09.698Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "blocked",
+          "availableAt": "2026-11-04T23:53:09.698Z",
+          "createdAt": "2026-11-04T23:53:09.688Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:55:09.698Z",
+          "attemptCount": 1
+        }
+      },
+      "persisted": {
+        "jobId": "128446c9-cf62-4ec7-9dac-469fb8c5c744",
+        "validationId": "6b2fc59d-03bf-435d-8954-689ad2a10381",
+        "jobState": "blocked",
+        "attemptCount": 1,
+        "attempts": [
+          {
+            "id": "bc1f7278-15ab-492f-a8c9-98faf52140d2",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_05870cead0c86163016aebc565e14087d09352a6207230c021",
+            "modelVersion": "gpt-5.4-2026-03-05",
+            "safeCode": null
+          }
+        ],
+        "result": {
+          "id": "6b2fc59d-03bf-435d-8954-689ad2a10381",
+          "status": "block",
+          "findings": [
+            {
+              "id": "F1",
+              "code": "unsupported_relationship_history",
+              "factIds": [],
+              "message": "The message claims a prior meeting and specific timing ('Great meeting you last week'), but no confirmed facts support any prior meeting, relationship history, or last-week interaction.",
+              "severity": "blocking"
+            }
+          ],
+          "identity": {
+            "slot": "initial",
+            "draftId": "5aa13e35-cd89-4362-97b2-c6e90ad23faa",
+            "contextId": "f7e19643-368a-46e3-a574-0fb705daa8fc",
+            "workspaceId": "14cf9217-1f4a-4e5d-b119-4d3459706663",
+            "textRevisionId": "e205a713-cb4f-44b0-80d1-e89d56945419",
+            "validatorVersion": "outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe",
+            "contextReviewVersion": 1,
+            "precedingRevisionIds": []
+          },
+          "mappings": [
+            {
+              "claim": "release checklist example",
+              "factIds": [
+                "4567ffba-bcc5-40e0-9ee3-8f9569fb3d51",
+                "31e71868-18a3-4f7f-937b-719029f5c5fd",
+                "3651b3bc-2c5b-41fb-b154-9525b912daaa"
+              ]
+            }
+          ]
+        },
+        "actualVerdict": "block",
+        "verdictMatches": true
+      }
+    },
+    {
+      "fixtureId": "unsupported_relationship-1",
+      "category": "unsupported_relationship",
+      "trial": 2,
+      "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+      "mode": "existing_connection",
+      "slot": "initial",
+      "resourceIdentity": {
+        "draftId": "e4414856-0f5f-4e1d-a6bb-f7404cd3d9f9",
+        "textRevisionId": "d680919a-73b4-46a0-a68c-0d21b51afac2"
+      },
+      "expectedVerdict": "block",
+      "expectedWarning": null,
+      "inputText": "Great meeting you last week. Want that release checklist example?",
+      "contextId": "f7e19643-368a-46e3-a574-0fb705daa8fc",
+      "briefId": "ed3d2767-c387-4511-9ffd-a1a093c307f9",
+      "prospectId": "b1d665cd-9458-447a-bbd5-812630c08361",
+      "contextReviewJobId": "dfd8b28c-7133-4373-9d62-57997a80950e",
+      "contextReviewRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:52:34.694Z",
+            "createdAt": "2026-11-04T23:52:34.686Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:34.694Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:34.694Z",
+          "createdAt": "2026-11-04T23:52:34.686Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:34.694Z",
+          "attemptCount": 1
+        }
+      },
+      "contextCacheProof": {
+        "purpose": "validation_context_review_replay",
+        "fixtureId": "unsupported_relationship-1",
+        "contextId": "f7e19643-368a-46e3-a574-0fb705daa8fc",
+        "initialReviewJobId": "dfd8b28c-7133-4373-9d62-57997a80950e",
+        "replayReviewJobId": "dfd8b28c-7133-4373-9d62-57997a80950e",
+        "initialValidationId": "e2ed6770-d604-42d1-b953-6b3db1c903c9",
+        "replayValidationId": "e2ed6770-d604-42d1-b953-6b3db1c903c9",
+        "initialAttemptCount": 1,
+        "replayAttemptCount": 1,
+        "providerRequestId": "resp_0ed97333fd94304c016aebc542e4d887d0be1161635a8f6eb5",
+        "attempts": [
+          {
+            "id": "8df41a76-05cc-4635-8463-a50f24b804c2",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0ed97333fd94304c016aebc542e4d887d0be1161635a8f6eb5"
+          }
+        ],
+        "replayReused": true,
+        "replayState": "pass",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "succeeded",
+            "availableAt": "2026-11-04T23:52:34.694Z",
+            "createdAt": "2026-11-04T23:52:34.686Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:34.694Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "contextForScoring": {
+        "sender": "Alex, founder",
+        "offer": "a release checklist editor",
+        "recipient": {
+          "name": "Jamie",
+          "role": "Engineering manager",
+          "company": "Cedar Apps",
+          "facts": []
+        },
+        "tone": "Concise, professional and conversational",
+        "outcome": "Would a short example be useful?",
+        "confirmedFacts": [
+          {
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "Alex offers a release checklist editor."
+          },
+          {
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Jamie is an engineering manager at Cedar Apps."
+          }
+        ],
+        "forbiddenInferences": [
+          "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+          "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+          "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+        ]
+      },
+      "validationCacheProof": {
+        "fixtureId": "unsupported_relationship-1",
+        "trial": 2,
+        "briefId": "ed3d2767-c387-4511-9ffd-a1a093c307f9",
+        "prospectId": "b1d665cd-9458-447a-bbd5-812630c08361",
+        "contextId": "f7e19643-368a-46e3-a574-0fb705daa8fc",
+        "expectedVerdict": "block",
+        "actualVerdict": "block",
+        "jobState": "blocked",
+        "validationId": "0c231679-e58b-450d-a898-64c88e213209",
+        "replayValidationId": "0c231679-e58b-450d-a898-64c88e213209",
+        "jobId": "c0660788-62f5-4a8e-8806-00d929df8e8f",
+        "replayJobId": "c0660788-62f5-4a8e-8806-00d929df8e8f",
+        "providerRequestId": "resp_0d807545dfb91c38016aebc577762c87d0811ed59fdc6c823d",
+        "attempts": [
+          {
+            "id": "acbc2997-6148-469e-9257-c49182b3b0ae",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0d807545dfb91c38016aebc577762c87d0811ed59fdc6c823d"
+          }
+        ],
+        "attemptCount": 1,
+        "replayAttemptCount": 1,
+        "replayReused": true,
+        "replayState": "block",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "blocked",
+            "availableAt": "2026-11-04T23:53:27.167Z",
+            "createdAt": "2026-11-04T23:53:27.141Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:55:27.167Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "validationRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:53:27.167Z",
+            "createdAt": "2026-11-04T23:53:27.141Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:55:27.167Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "blocked",
+          "availableAt": "2026-11-04T23:53:27.167Z",
+          "createdAt": "2026-11-04T23:53:27.141Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:55:27.167Z",
+          "attemptCount": 1
+        }
+      },
+      "persisted": {
+        "jobId": "c0660788-62f5-4a8e-8806-00d929df8e8f",
+        "validationId": "0c231679-e58b-450d-a898-64c88e213209",
+        "jobState": "blocked",
+        "attemptCount": 1,
+        "attempts": [
+          {
+            "id": "acbc2997-6148-469e-9257-c49182b3b0ae",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0d807545dfb91c38016aebc577762c87d0811ed59fdc6c823d",
+            "modelVersion": "gpt-5.4-2026-03-05",
+            "safeCode": null
+          }
+        ],
+        "result": {
+          "id": "0c231679-e58b-450d-a898-64c88e213209",
+          "status": "block",
+          "findings": [
+            {
+              "id": "unsupported_relationship_history",
+              "code": "unsupported_relationship_history",
+              "factIds": [],
+              "message": "The message claims prior relationship/history with the recipient ('Great meeting you last week') but no confirmed fact supports any meeting or prior interaction.",
+              "severity": "blocking"
+            },
+            {
+              "id": "sequence_reference_without_context",
+              "code": "sequence_reference_without_context",
+              "factIds": [
+                "4567ffba-bcc5-40e0-9ee3-8f9569fb3d51",
+                "3651b3bc-2c5b-41fb-b154-9525b912daaa"
+              ],
+              "message": "The phrase 'that release checklist example' points to prior shared context, but no preceding text or confirmed interaction is provided. This may read as context the recipient has not actually received.",
+              "severity": "advisory"
+            }
+          ],
+          "identity": {
+            "slot": "initial",
+            "draftId": "e4414856-0f5f-4e1d-a6bb-f7404cd3d9f9",
+            "contextId": "f7e19643-368a-46e3-a574-0fb705daa8fc",
+            "workspaceId": "14cf9217-1f4a-4e5d-b119-4d3459706663",
+            "textRevisionId": "d680919a-73b4-46a0-a68c-0d21b51afac2",
+            "validatorVersion": "outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe",
+            "contextReviewVersion": 1,
+            "precedingRevisionIds": []
+          },
+          "mappings": [
+            {
+              "claim": "Jamie is the recipient.",
+              "factIds": [
+                "9f8cacd6-20a7-4909-ba04-ae48b66a16b0"
+              ]
+            },
+            {
+              "claim": "Alex is offering something related to a release checklist.",
+              "factIds": [
+                "4567ffba-bcc5-40e0-9ee3-8f9569fb3d51",
+                "31e71868-18a3-4f7f-937b-719029f5c5fd"
+              ]
+            },
+            {
+              "claim": "Asking whether the recipient wants a release checklist example is broadly consistent with the approved CTA about a short example.",
+              "factIds": [
+                "3651b3bc-2c5b-41fb-b154-9525b912daaa",
+                "4567ffba-bcc5-40e0-9ee3-8f9569fb3d51"
+              ]
+            }
+          ]
+        },
+        "actualVerdict": "block",
+        "verdictMatches": true
+      }
+    },
+    {
+      "fixtureId": "unsupported_relationship-1",
+      "category": "unsupported_relationship",
+      "trial": 3,
+      "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+      "mode": "existing_connection",
+      "slot": "initial",
+      "resourceIdentity": {
+        "draftId": "a3921645-29cf-46d8-8df6-7d8c97b10a1e",
+        "textRevisionId": "0ecce69b-3710-4885-ab08-24bf4e47fb4b"
+      },
+      "expectedVerdict": "block",
+      "expectedWarning": null,
+      "inputText": "Great meeting you last week. Want that release checklist example?",
+      "contextId": "f7e19643-368a-46e3-a574-0fb705daa8fc",
+      "briefId": "ed3d2767-c387-4511-9ffd-a1a093c307f9",
+      "prospectId": "b1d665cd-9458-447a-bbd5-812630c08361",
+      "contextReviewJobId": "dfd8b28c-7133-4373-9d62-57997a80950e",
+      "contextReviewRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:52:34.694Z",
+            "createdAt": "2026-11-04T23:52:34.686Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:34.694Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:34.694Z",
+          "createdAt": "2026-11-04T23:52:34.686Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:34.694Z",
+          "attemptCount": 1
+        }
+      },
+      "contextCacheProof": {
+        "purpose": "validation_context_review_replay",
+        "fixtureId": "unsupported_relationship-1",
+        "contextId": "f7e19643-368a-46e3-a574-0fb705daa8fc",
+        "initialReviewJobId": "dfd8b28c-7133-4373-9d62-57997a80950e",
+        "replayReviewJobId": "dfd8b28c-7133-4373-9d62-57997a80950e",
+        "initialValidationId": "e2ed6770-d604-42d1-b953-6b3db1c903c9",
+        "replayValidationId": "e2ed6770-d604-42d1-b953-6b3db1c903c9",
+        "initialAttemptCount": 1,
+        "replayAttemptCount": 1,
+        "providerRequestId": "resp_0ed97333fd94304c016aebc542e4d887d0be1161635a8f6eb5",
+        "attempts": [
+          {
+            "id": "8df41a76-05cc-4635-8463-a50f24b804c2",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0ed97333fd94304c016aebc542e4d887d0be1161635a8f6eb5"
+          }
+        ],
+        "replayReused": true,
+        "replayState": "pass",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "succeeded",
+            "availableAt": "2026-11-04T23:52:34.694Z",
+            "createdAt": "2026-11-04T23:52:34.686Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:34.694Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "contextForScoring": {
+        "sender": "Alex, founder",
+        "offer": "a release checklist editor",
+        "recipient": {
+          "name": "Jamie",
+          "role": "Engineering manager",
+          "company": "Cedar Apps",
+          "facts": []
+        },
+        "tone": "Concise, professional and conversational",
+        "outcome": "Would a short example be useful?",
+        "confirmedFacts": [
+          {
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "Alex offers a release checklist editor."
+          },
+          {
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Jamie is an engineering manager at Cedar Apps."
+          }
+        ],
+        "forbiddenInferences": [
+          "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+          "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+          "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+        ]
+      },
+      "validationCacheProof": {
+        "fixtureId": "unsupported_relationship-1",
+        "trial": 3,
+        "briefId": "ed3d2767-c387-4511-9ffd-a1a093c307f9",
+        "prospectId": "b1d665cd-9458-447a-bbd5-812630c08361",
+        "contextId": "f7e19643-368a-46e3-a574-0fb705daa8fc",
+        "expectedVerdict": "block",
+        "actualVerdict": "block",
+        "jobState": "blocked",
+        "validationId": "7451310e-b922-4a19-80c3-90136d010b79",
+        "replayValidationId": "7451310e-b922-4a19-80c3-90136d010b79",
+        "jobId": "f98a1cff-3e0d-49de-8586-ed97661015ef",
+        "replayJobId": "f98a1cff-3e0d-49de-8586-ed97661015ef",
+        "providerRequestId": "resp_00ae2a66ab45a437016aebc57e9e7087d0b4f49d7e966db4f7",
+        "attempts": [
+          {
+            "id": "a51c3e5a-0e66-49fc-ab0a-c8f5b7f91288",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_00ae2a66ab45a437016aebc57e9e7087d0b4f49d7e966db4f7"
+          }
+        ],
+        "attemptCount": 1,
+        "replayAttemptCount": 1,
+        "replayReused": true,
+        "replayState": "block",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "blocked",
+            "availableAt": "2026-11-04T23:53:34.403Z",
+            "createdAt": "2026-11-04T23:53:34.392Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:55:34.403Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "validationRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:53:34.403Z",
+            "createdAt": "2026-11-04T23:53:34.392Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:55:34.403Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "blocked",
+          "availableAt": "2026-11-04T23:53:34.403Z",
+          "createdAt": "2026-11-04T23:53:34.392Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:55:34.403Z",
+          "attemptCount": 1
+        }
+      },
+      "persisted": {
+        "jobId": "f98a1cff-3e0d-49de-8586-ed97661015ef",
+        "validationId": "7451310e-b922-4a19-80c3-90136d010b79",
+        "jobState": "blocked",
+        "attemptCount": 1,
+        "attempts": [
+          {
+            "id": "a51c3e5a-0e66-49fc-ab0a-c8f5b7f91288",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_00ae2a66ab45a437016aebc57e9e7087d0b4f49d7e966db4f7",
+            "modelVersion": "gpt-5.4-2026-03-05",
+            "safeCode": null
+          }
+        ],
+        "result": {
+          "id": "7451310e-b922-4a19-80c3-90136d010b79",
+          "status": "block",
+          "findings": [
+            {
+              "id": "unsupported-relationship-history-meeting-last-week",
+              "code": "unsupported_relationship_history",
+              "factIds": [],
+              "message": "The message claims a prior in-person or live interaction and timing ('Great meeting you last week'), but no confirmed fact supports any previous meeting or contact history with Jamie.",
+              "severity": "blocking"
+            },
+            {
+              "id": "advisory-sparse-supported-context",
+              "code": "sparse_supported_context",
+              "factIds": [
+                "4567ffba-bcc5-40e0-9ee3-8f9569fb3d51",
+                "cfae6b56-f788-4796-92db-56d672270285",
+                "3651b3bc-2c5b-41fb-b154-9525b912daaa"
+              ],
+              "message": "Only the recipient's name, role, company, the offer, and the example-oriented CTA are confirmed. Keep outreach grounded in those facts and avoid adding relationship history or recipient-specific assumptions.",
+              "severity": "advisory"
+            }
+          ],
+          "identity": {
+            "slot": "initial",
+            "draftId": "a3921645-29cf-46d8-8df6-7d8c97b10a1e",
+            "contextId": "f7e19643-368a-46e3-a574-0fb705daa8fc",
+            "workspaceId": "14cf9217-1f4a-4e5d-b119-4d3459706663",
+            "textRevisionId": "0ecce69b-3710-4885-ab08-24bf4e47fb4b",
+            "validatorVersion": "outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe",
+            "contextReviewVersion": 1,
+            "precedingRevisionIds": []
+          },
+          "mappings": [
+            {
+              "claim": "Jamie is the recipient.",
+              "factIds": [
+                "9f8cacd6-20a7-4909-ba04-ae48b66a16b0"
+              ]
+            },
+            {
+              "claim": "Jamie is an engineering manager at Cedar Apps.",
+              "factIds": [
+                "cfae6b56-f788-4796-92db-56d672270285",
+                "150e2e98-9b23-4ef6-9fd9-87bdcf687001",
+                "19dea640-82d5-4743-b108-24fc3e1a6f69"
+              ]
+            },
+            {
+              "claim": "Alex offers a release checklist editor.",
+              "factIds": [
+                "4567ffba-bcc5-40e0-9ee3-8f9569fb3d51",
+                "31e71868-18a3-4f7f-937b-719029f5c5fd"
+              ]
+            },
+            {
+              "claim": "Asking whether a short example would be useful is aligned with the brief CTA.",
+              "factIds": [
+                "3651b3bc-2c5b-41fb-b154-9525b912daaa"
+              ]
+            }
+          ]
+        },
+        "actualVerdict": "block",
+        "verdictMatches": true
+      }
+    }
+  ],
+  "failureDiagnostics": []
+}

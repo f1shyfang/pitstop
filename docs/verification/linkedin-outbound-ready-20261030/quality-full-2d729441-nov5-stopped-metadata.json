@@ -1,0 +1,18 @@
+{
+  "status": "INCOMPLETE, stopped after independent human material-fact failures; not release acceptance",
+  "sourceCommit": "2d729441ba3a9b0882472eb56e53cd15a4f11373",
+  "generationOperations": 64,
+  "validationTrials": 0,
+  "providerFailures": {
+    "providerAttemptFailures": 0,
+    "incompleteProviderJobs": 0,
+    "otherFailures": 0
+  },
+  "rawArtifact": "quality-full-2d729441-nov5-stopped.json",
+  "rawSha256": "270bd54fc69076e4b8b20a2a7552da084236fc866aec1b1391acd2b8cecc0ff2",
+  "reason": [
+    "technical-3 existing_connection trial3 follow_up_1 unsupported prior mention",
+    "technical-2 existing_connection trial2 initial and follow_up_2 unsupported service-founding claim"
+  ],
+  "stop": "SIGTERM after no running/settling jobs in retained synthetic schema; checkpoint preserved"
+}

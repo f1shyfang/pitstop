@@ -1,0 +1,38 @@
+[
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/quality-full-212fa3fc-nov5-stopped.json",
+    "archive": "quality-full-212fa3fc-nov5-stopped.json.gz",
+    "rawSha256": "b4afe63f5e927c394cf1591dac4de2026e17e8e7c02c6483a71fefecf8212361",
+    "archiveSha256": "0c725b0fbc1045ec4765d0903d158ae2fdb3f0ab85bbcd8935cee009f1fa0c47"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/quality-full-212fa3fc-quality-rejection.json",
+    "archive": "quality-full-212fa3fc-quality-rejection.json.gz",
+    "rawSha256": "fc431ffbca5efd6fec18f58f761d785de26651c2ab274eb0545dc762766c8e81",
+    "archiveSha256": "399ff74c57dee87bbe464013aee5b6dbcd5b079e5ddda8f14e29ba880443ddef"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/quality-full-212fa3fc-stop-control.json",
+    "archive": "quality-full-212fa3fc-stop-control.json.gz",
+    "rawSha256": "8ea731e63fb782ac422c614b3c6b79eadf00c170617c4b3e0b9183ae820d5726",
+    "archiveSha256": "5981a9b40c2abc4418869aba8a84a7aa80e6addbef37f71a525201895b7f9bb4"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/quality-full-212fa3fc-post-stop-jobs.json",
+    "archive": "quality-full-212fa3fc-post-stop-jobs.json.gz",
+    "rawSha256": "6717ce5b2a1e0f033f4cb16887a6886c2be94412b4a2abfc0be1a543ac208692",
+    "archiveSha256": "e20b051463df1206b2fab59674a0814917cfd1aa66bb98cfdc62c633191b7e7b"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/factual-review-212fa3fc-A.json",
+    "archive": "factual-review-212fa3fc-A.json.gz",
+    "rawSha256": "d32f8a43de34396597a307351a2affc4684a94a275a8b6b3220da9c23e817aa5",
+    "archiveSha256": "76d89d0a42e079e1b19b019b909fa49fd7b2d62937def6e10e1252e0223009b0"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/logs/quality-full-212fa3fc-nov5.log",
+    "archive": "quality-full-212fa3fc-nov5.log.gz",
+    "rawSha256": "473c8cb87cf341bc4a4d44258f4b33a0f8e5dee96bd7f3ff333fcf3db3652503",
+    "archiveSha256": "602090e276d5f37c071b55c85d4bd76ab5ebe0c2f01da4b28cbdd5461a47425c"
+  }
+]
