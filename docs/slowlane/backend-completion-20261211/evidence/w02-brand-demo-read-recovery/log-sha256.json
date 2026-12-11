@@ -18,5 +18,17 @@
   "w02-brand-demo-typegen.log": {
     "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
     "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w02-brand-demo-native.log": {
+    "raw": "751db35c3f37dc8f520e37573999b6c8cf5116984a5399f47eb7bb5c362cd36e",
+    "gzip": "9b4dfa91e69427658893f5cd468494c36665750167565caaf916c17aa223c690"
+  },
+  "w02-brand-demo-native-preflight.json": {
+    "raw": "4fadb0281dfac2c0d1f3271f7846a7087b0d9e0245c9252e2a265c816905cdfd",
+    "gzip": "5119f663760c5c1f00149e75fe7aa1cc5de8eb25d0002f29fca6508775f7e94a"
+  },
+  "w02-brand-demo-native-cleanup.json": {
+    "raw": "4fadb0281dfac2c0d1f3271f7846a7087b0d9e0245c9252e2a265c816905cdfd",
+    "gzip": "5119f663760c5c1f00149e75fe7aa1cc5de8eb25d0002f29fca6508775f7e94a"
   }
 }
