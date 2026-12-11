@@ -1,0 +1,144 @@
+src/modules/publishing/application/linked-drafts.ts:350:17 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    348 │               distributionRevisionId: input.distributionRevisionId,
+    349 │               distributionContentDigest:
+  > 350 │                 source.distributionRevision!.contentDigest,
+        │                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    351 │             }
+    352 │           : {}),
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    348 348 │                 distributionRevisionId: input.distributionRevisionId,
+    349 349 │                 distributionContentDigest:
+    350     │ - ················source.distributionRevision!.contentDigest,
+        350 │ + ················source.distributionRevision?.contentDigest,
+    351 351 │               }
+    352 352 │             : {}),
+  
+
+src/modules/publishing/application/linked-drafts.ts:395:17 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    393 │               distributionRevisionId: input.distributionRevisionId,
+    394 │               distributionContentDigest:
+  > 395 │                 source.distributionRevision!.contentDigest,
+        │                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    396 │             }
+    397 │           : {}),
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    393 393 │                 distributionRevisionId: input.distributionRevisionId,
+    394 394 │                 distributionContentDigest:
+    395     │ - ················source.distributionRevision!.contentDigest,
+        395 │ + ················source.distributionRevision?.contentDigest,
+    396 396 │               }
+    397 397 │             : {}),
+  
+
+src/modules/publishing/application/ports.ts:8:13 lint/correctness/noUnusedImports  FIXABLE  ━━━━━━━━━━
+
+  ! This import is unused.
+  
+     6 │   ServiceWorkspaceContext,
+     7 │ } from "@/lib/jobs/service";
+   > 8 │ import type { PublishingMode } from "../contracts";
+       │             ^^^^^^^^^^^^^^^^^^
+     9 │ import type { CredentialPayload } from "./credential-payload";
+    10 │ 
+  
+  i Unused imports might be the result of an incomplete refactoring.
+  
+  i Unsafe fix: Remove the unused imports.
+  
+      6   6 │     ServiceWorkspaceContext,
+      7   7 │   } from "@/lib/jobs/service";
+      8     │ - import·type·{·PublishingMode·}·from·"../contracts";
+      9   8 │   import type { CredentialPayload } from "./credential-payload";
+     10   9 │   
+  
+
+src/modules/publishing/application/scheduling.ts:311:38 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    309 │       ? {
+    310 │           distributionRevisionId: row.distributionRevisionId,
+  > 311 │           distributionContentDigest: row.distributionContentDigest!,
+        │                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    312 │         }
+    313 │       : {}),
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/modules/publishing/application/scheduling.ts:964:9 lint/correctness/noUnusedVariables ━━━━━━━━━━
+
+  ! This variable stored is unused.
+  
+    962 │       const {
+    963 │         placement,
+  > 964 │         stored,
+        │         ^^^^^^
+    965 │         oldSnapshot,
+    966 │         history,
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+
+src/modules/publishing/application/scheduling.ts:968:9 lint/correctness/noUnusedVariables ━━━━━━━━━━
+
+  ! This variable now is unused.
+  
+    966 │         history,
+    967 │         approvedDigest,
+  > 968 │         now,
+        │         ^^^
+    969 │         nextCandidate,
+    970 │         oldHold,
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+
+src/modules/publishing/infrastructure/repository.ts:564:7 lint/complexity/useMathMinMax  FIXABLE  ━━━━━━━━━━
+
+  ! This ternary is selecting the smaller of the same two operands, which can be simplified.
+  
+    562 │     const maxWatermark = head ? head.nextSequence : BigInt(1);
+    563 │     const safeBefore =
+  > 564 │       input.beforeSequence > maxWatermark ? maxWatermark : input.beforeSequence;
+        │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    565 │     await this.tx
+    566 │       .delete(publishingFeedEvents)
+  
+  i Dedicated min/max functions like Math.min() are clearer and more concise for this purpose.
+  
+  i Unsafe fix: Use Math.min() instead.
+  
+    562 562 │       const maxWatermark = head ? head.nextSequence : BigInt(1);
+    563 563 │       const safeBefore =
+    564     │ - ······input.beforeSequence·>·maxWatermark·?·maxWatermark·:·input.beforeSequence;
+        564 │ + ······Math.min(input.beforeSequence·,·maxWatermark);
+    565 565 │       await this.tx
+    566 566 │         .delete(publishingFeedEvents)
+  
+
+Skipped 4 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 16 files in 54ms. Fixed 13 files.
+Found 7 warnings.

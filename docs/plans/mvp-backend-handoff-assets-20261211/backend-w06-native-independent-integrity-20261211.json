@@ -1,0 +1,48 @@
+{
+  "nativeFiles": [
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/linked-draft-workflow.postgres.integration.test.ts",
+      "sha256": "f3474a89936e4a03cb00e3d6bce967b1aa52b77bdd0c422780cceb94c2d883a8"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/linked-draft-workflow.test-fixture.ts",
+      "sha256": "9c6a31fbbb600fd595985203d1c5465aacb0ab0d8b635c0866befe6797961184"
+    }
+  ],
+  "nativeHashFailures": [],
+  "finalLogShaMatches": true,
+  "production15HashFailures": [],
+  "cleanup": {
+    "identity": {
+      "directory": "/Users/mf/.codex/verification/backend-planning-20261211/data17",
+      "version": "170012",
+      "database": "test_creative_final_20261211",
+      "role": "backend_test",
+      "address": "127.0.0.1",
+      "port": 55486,
+      "oid": "620256"
+    },
+    "extensions": [
+      {
+        "extname": "pgcrypto",
+        "extversion": "1.3",
+        "nspname": "public"
+      },
+      {
+        "extname": "vector",
+        "extversion": "0.8.7",
+        "nspname": "public"
+      }
+    ],
+    "namespaces": [],
+    "sessions": [],
+    "ownConnectionClosedAfterAttestation": true
+  },
+  "result": {
+    "passed": 6,
+    "failed": 0,
+    "durationSeconds": 93.88,
+    "log": "w06-linked-draft-native-frozen-green.log",
+    "logSha256": "f690efff5f87a8e97c617e8c075937f2e5119e2d84a231aebc5a94869deac913"
+  }
+}

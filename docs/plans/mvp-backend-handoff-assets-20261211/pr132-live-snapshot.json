@@ -1,0 +1,52 @@
+{
+  "observed_at": "2026-12-11T12:41:33Z",
+  "pull_request": {
+    "url": "https://github.com/f1shyfang/pitstop/pull/132",
+    "number": 132,
+    "state": "open",
+    "merged": false,
+    "draft": true,
+    "base": "main",
+    "base_sha": "92f9a6960bfdbd65997a6257287999baa4c7ec9c",
+    "head": "MichaelF/content-retention-20261211",
+    "head_sha": "e0adae37338025ea796ee89b411738e761f56a54",
+    "title": "Expire retained Research content and ordinary receipts safely"
+  },
+  "workflows": {
+    "workflow_runs": [
+      {
+        "id": 48782754256,
+        "name": "CI",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_number": 1324,
+        "jobs_url": "https://api.github.com/repos/f1shyfang/pitstop/actions/runs/48782754256/jobs",
+        "logs_url": "https://api.github.com/repos/f1shyfang/pitstop/actions/runs/48782754256/logs",
+        "workflow_id": 395044616
+      },
+      {
+        "id": 48782754284,
+        "name": "Dataset worker image",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 277,
+        "jobs_url": "https://api.github.com/repos/f1shyfang/pitstop/actions/runs/48782754284/jobs",
+        "logs_url": "https://api.github.com/repos/f1shyfang/pitstop/actions/runs/48782754284/logs",
+        "workflow_id": 401742333
+      },
+      {
+        "id": 48782754368,
+        "name": "Brand Kit native PostgreSQL",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 323,
+        "jobs_url": "https://api.github.com/repos/f1shyfang/pitstop/actions/runs/48782754368/jobs",
+        "logs_url": "https://api.github.com/repos/f1shyfang/pitstop/actions/runs/48782754368/logs",
+        "workflow_id": 397027414
+      }
+    ]
+  },
+  "qualification": "Dated handoff observation; recheck actual head/main/CI/native jobs before merge.",
+  "latest_ci_observation_at": "2026-12-11T12:47:13Z",
+  "latest_ci": "All three e0ad workflows SUCCESS:48782754256,48782754284,48782754368; final both-native-job/current-head/main/thread checks remain. PR132 unmerged during handoff."
+}

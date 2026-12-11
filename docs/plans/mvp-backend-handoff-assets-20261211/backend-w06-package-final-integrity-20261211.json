@@ -1,0 +1,20 @@
+{
+  "parent": "95027cd0629752d8506e944ffb00d60f3558eb71",
+  "rawGroups": {
+    "native-artifact-hashes.json": 20,
+    "portable-artifact-hashes.json": 11
+  },
+  "artifactFailures": [],
+  "sourceCount": 18,
+  "hashFailures": [],
+  "exactNonDocPathSet": true,
+  "unexpectedSource": [],
+  "priorSQLSnapshots": 81,
+  "schemaDifferences": [],
+  "journalUnchanged": true,
+  "baselineUnchanged": true,
+  "backlogOriginalObligationsExact": true,
+  "countsExact": true,
+  "deferralsExact": true,
+  "all112AcceptedFalse": true
+}

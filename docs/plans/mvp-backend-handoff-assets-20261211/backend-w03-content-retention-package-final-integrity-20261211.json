@@ -1,0 +1,126 @@
+{
+  "sourceParent": "95027cd0629752d8506e944ffb00d60f3558eb71",
+  "sourceFiles": {
+    "apps/web/src/modules/intelligence/application/content-retention.ts": "e52b133c2f29af1639cfc22d3726b2e522a357bf3e163611c07b8d30689eb21a",
+    "apps/web/src/modules/intelligence/application/worker.ts": "0464ab1bcc61b8f0f120eb3063e121395139630c6227def69e6bfbc30115c603",
+    "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts": "17212ca45e77c23f3abd1d11c949f5377b19416f26e26599890251a051551f79",
+    "apps/web/src/modules/intelligence/infrastructure/worker-runtime.ts": "e670a1d6803309cb04266adf392572744b542fd562a45a5bb27945dc8af7334c",
+    "apps/web/src/modules/intelligence/infrastructure/worker-runtime-composition.test.ts": "d1b660d282e99d000b97b5e417763a82830d65739bcf089c6cdcc4d842364540",
+    "apps/web/src/modules/intelligence/infrastructure/content-retention.pglite.test.ts": "27f3684178c1a8f6bad2ff55e51aa516a9e73ba4f31101e055636f8f7ffb046f",
+    "apps/web/src/modules/intelligence/infrastructure/content-retention.postgres.integration.test.ts": "45a633b8f37892bce80581cd0c76a790851556962d23c909c252b18ff929c127",
+    "apps/web/src/modules/intelligence/infrastructure/content-retention.test-fixture.ts": "1f27da7c234ca318c1f26d8e5d5a900d1af2dd8248a945e2916c09f32637493b",
+    "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-retry.postgres.integration.test.ts": "3f737285cd774784e47ce6a95c306cee2b890aecc69ac773e7ceba55bb87902a",
+    ".github/workflows/brand-kit-native.yml": "0ed88c06ada3903144b388bd0ec479ce8f7e5bcc141dcecb5b22969ad33183f9"
+  },
+  "actualNonDocPathSetMatchesManifest": true,
+  "artifactCounts": {
+    "native-artifact-hashes.json": 18,
+    "portable-artifact-hashes.json": 7
+  },
+  "artifacts": {
+    "w03-content-retention-disk-after-retry.log": {
+      "sha256": "a4cf6d7ba3a0d17b0a3fadac4f9a7aa00ca61467a55c712b74c6acfc39508318",
+      "gzip_sha256": "37c85cfca29f0bff9ad04bef5a3e810d373949d2851903a46923d274948c7006"
+    },
+    "w03-content-retention-disk-before-retry.log": {
+      "sha256": "a4cf6d7ba3a0d17b0a3fadac4f9a7aa00ca61467a55c712b74c6acfc39508318",
+      "gzip_sha256": "37c85cfca29f0bff9ad04bef5a3e810d373949d2851903a46923d274948c7006"
+    },
+    "w03-content-retention-disk-during-retry.log": {
+      "sha256": "4db96a57e082d2cffc4127043097e4aac2a70f775f5b733e7b5eccca87a8d4e7",
+      "gzip_sha256": "861342ad9a01fec24e6ed3528b6913f8af9e7511ba53cf5c75eafd78986cbbf2"
+    },
+    "w03-content-retention-keyloss-original-red.log": {
+      "sha256": "f758dfbf1e0c29d70d51813d8353091201a6d40c5725b06b9d9c1025559119de",
+      "gzip_sha256": "eccb1dd8761f8a0a99cba783cc9c0d94da217b3fb5ad807ce25a4aabd38c8bdc"
+    },
+    "w03-content-retention-native-core-first-green.log": {
+      "sha256": "f3f8df83a8d9fe969a234a348b5ea7b53a2bc3e9678f98bdb7c2f73634e2c825",
+      "gzip_sha256": "937e0371c5fcaba97891c0eaabea8f010d4a2056106fe2163dc21105ac38623a"
+    },
+    "w03-content-retention-native-disk-recovered-final.log": {
+      "sha256": "69769ff27b300a694b09db0ee3971f3cc6a0b1d5877b2310f531a1df7533ccf8",
+      "gzip_sha256": "1ea708d0b38e6026efd921cf46bcf573ac84d23ae514c0dcd5c73985ae582679"
+    },
+    "w03-content-retention-native-expanded-first.log": {
+      "sha256": "a9625196054845b936813a8e2771181b9fc036930febecec3683f35215dbc6f9",
+      "gzip_sha256": "ba03275d45303ae72778a78f3eb2d5123bce27ac5a20861dec9747b672096c13"
+    },
+    "w03-content-retention-native-expanded-second.log": {
+      "sha256": "fd1164dce08412313b4c93dcc9f21308e98365a70ba14c1e683b4d821ebe343a",
+      "gzip_sha256": "785199017022e87132894b412433ea19b918a058653fbcaedbedab6968bf907d"
+    },
+    "w03-content-retention-native-final-cleanup.json": {
+      "sha256": "8191334b23e66eda7100bc0222a87b58a5cd2796c0a9d72b6fba0ff6e62e19fc",
+      "gzip_sha256": "38dc1adf903df3ba0611911ab84ce667226e126a5563e60fe63fbbcd537c2d92"
+    },
+    "w03-content-retention-native-final-green.log": {
+      "sha256": "7092c7380839296bedbcf9efb94918fc7fb139dcc2e2030fd6ee074d0199bf0d",
+      "gzip_sha256": "4f01e4d4e147285ca00dacb0e774f51d77ab6ea4cb21743c90f81e6e3dee0b38"
+    },
+    "w03-content-retention-native-final-source-hashes.json": {
+      "sha256": "d9a1f2837d8d7b8fe67c5ba1e5cdb9bc755d23873cd14bcea9e40fb9a72dde6a",
+      "gzip_sha256": "0653d9bfd8da539f06b17f935af02c9921d7c676692bf4f5d44c69cc30df6887"
+    },
+    "w03-content-retention-native-frozen-green.log": {
+      "sha256": "a1063abbba3ef2c0e5dee78aa6bc2a5951b66d77b7e52045eb93a32337129e11",
+      "gzip_sha256": "4391ca07961b62515bb2a3d9ff507821bb4b0f747efde1ab9fac0eeac6786b94"
+    },
+    "w03-content-retention-native-frozen-source-hashes.json": {
+      "sha256": "b4abd321845c93cc5d9b85b5e4e2821377e3170180ae07c914f9c1f1bb845189",
+      "gzip_sha256": "9fb33a6758e4e8fe3cc15b98bbae861a6d0ada38b30aff894a84325cb840ebc5"
+    },
+    "w03-content-retention-native-preflight.json": {
+      "sha256": "8191334b23e66eda7100bc0222a87b58a5cd2796c0a9d72b6fba0ff6e62e19fc",
+      "gzip_sha256": "38dc1adf903df3ba0611911ab84ce667226e126a5563e60fe63fbbcd537c2d92"
+    },
+    "w03-content-retention-native-red.log": {
+      "sha256": "7abc665064e2ade38602f51135229d8d05697931e03b3ac06ae1a554652f1e3a",
+      "gzip_sha256": "dbfd1c6ac4dbd8f15f0fe24eb9acd322b3cf8d58c059f6b97109d9fbd4352f2f"
+    },
+    "w03-content-retention-native-refined-first.log": {
+      "sha256": "9f98f990897b43f464572f456a5d818c95cdf28773d18b524dd359662232af0f",
+      "gzip_sha256": "ad5e8f41461dec4c77f19ad61cfc4b11c415bb2d7b54ccf7f7af476e0944625b"
+    },
+    "w03-content-retention-native-summary-repair.log": {
+      "sha256": "f4a175c898fb89dc020ce4787267d52bc94b1a57541b00d80e31f7fb52145a5d",
+      "gzip_sha256": "7966340f8b691773b728b188347b82b165059afc753363dbe23a4596e6bcd50d"
+    },
+    "w03-content-retention-native-types-first.log": {
+      "sha256": "c5180c1f2c095607e0c3c1870b9c0ce9ccd752abc9b750499cecb884419bcc71",
+      "gzip_sha256": "b1766ed184bda60f61e0ba0f407fc73c0bbaa7dec1444fb989d99500944662b1"
+    },
+    "backend-w03-content-portable-focused-20261211.log": {
+      "sha256": "99390b8b4dafb3ee1dbfd1587ef5c1cc9454eb1fb0de3109c266487142c09fab",
+      "gzip_sha256": "9c43f22abc7b2a93126f0d204350714070fdf5431abb97918f00c6ec8fc87a7b"
+    },
+    "backend-w03-content-portable-refined-20261211.log": {
+      "sha256": "85098ac7d440a3df1912278f30993ca08a982d4be54f42cb44c7761d0c6a8ebd",
+      "gzip_sha256": "643137362d67869d6f84658f18df733fdbeb31f82fc6d12f0cc2c363bd16ddb9"
+    },
+    "backend-w03-content-portable-final-20261211.log": {
+      "sha256": "5ba72bbbfaba23bce2d65385be26a0cc67984b21a32f872557edd7fa581fdf91",
+      "gzip_sha256": "d5b58f67ddfa809ac23743e492715032e02e31adaaba73a39067f33866dfd8e0"
+    },
+    "backend-w03-content-types-20261211.log": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    "backend-w03-content-typegen-20261211.log": {
+      "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+      "gzip_sha256": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+    },
+    "backend-w03-content-next-build-final-20261211.log": {
+      "sha256": "fa73ea8dc778f0e7d3d3db3097446c72ef660ab9f3fdb92ea101b65144bb0636",
+      "gzip_sha256": "daf3afe688c955014366467cfb44f9dd2abbcbc044d16e77ffe80458e144228d"
+    },
+    "backend-w03-content-biome-20261211.log": {
+      "sha256": "33b629a85b216eec3faa223014a43228a45b0d9ad3e5060e59d3afa478409da9",
+      "gzip_sha256": "86cb3b5aa05d9ea3de053aad18004b95e58bd9ce2c19de8cd93066dc47d08aee"
+    }
+  },
+  "priorSQLSnapshotFiles": 81,
+  "journalBaselineUnchanged": true,
+  "backlogOnlyCandidateAddition": true,
+  "originalObligations": 112
+}

@@ -1,0 +1,9 @@
+{
+  "apps/web/src/modules/intelligence/presentation/handlers.ts": "1b441788f81341fad0d855ee141f40ef60bfbb2c519299c8bd1462d6ef0f7e44",
+  "apps/web/src/modules/intelligence/application/idempotency.ts": "a731f1bbd9424be836a99a6ccb27b267dce321ffe97ecdbd58ccbc775eb47f1d",
+  "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts": "facab7b0e394d66adcc730c635a9dce76f3bc0eaec4928ad46b2cbfcafaeecbb",
+  "apps/web/src/modules/intelligence/infrastructure/pilot-capacity-evidence.ts": "f89ecb0c3008a26c3b2bb32e9f268f31aa63d485e12a54d71b648f1cf3d0a453",
+  "apps/web/drizzle/0023_pilot_research_protocol.sql": "9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf",
+  "apps/web/drizzle/0035_pilot_advertising_campaign_capacity.sql": "297f4933bf3895e4376dbc49a6376fc52d6990b1fff80382fee9d74a24d5cb98",
+  "/tmp/backend-w03-content-retention-selected-contract-20261211.md": "6b7e71b9f852de6dc66ca312e2160a5a509a64c542ddbef7dcd9b14d535f86d3"
+}

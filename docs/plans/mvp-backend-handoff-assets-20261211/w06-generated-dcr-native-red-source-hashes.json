@@ -1,0 +1,14 @@
+{
+  "checkout": "/Users/mf/.codex/worktrees/distribution-content-revision-20261211/fastlane-proj",
+  "sourcePin": "eb82fd9f39de17655b5f9df9d8a66edd26be1f3b",
+  "files": [
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/generated-content-revision.postgres.integration.test.ts",
+      "sha256": "90c001af5cccee1f1bd8746b2d73dce177465cf8ec2e4e855f39a313a72b185c"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/generated-content-revision.test-fixture.ts",
+      "sha256": "80d0e5a2f23bdb7a48a186218f9b51aed419dd8bf2381387c4f5f489766c8671"
+    }
+  ]
+}
