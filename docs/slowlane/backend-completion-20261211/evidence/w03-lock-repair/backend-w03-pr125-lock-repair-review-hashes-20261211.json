@@ -1,0 +1,35 @@
+{
+  "sources": [
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts",
+      "sha256": "6cce8fc7756d4d00f16a974343bdd33ea43b9bbd7ba298f8c151d199276dbd94"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-dispatch.pglite.test.ts",
+      "sha256": "83d74197a0a17d4e935f9724b7e42500e02d0a7d8067f8f8fc8ffc065142432d"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-failure-lock.postgres.integration.test.ts",
+      "sha256": "a68d19d928bfc316f88257f92cfd719a3f8ecea0f8fd0cb3b80c046e5b49ca2e"
+    },
+    {
+      "path": ".github/workflows/brand-kit-native.yml",
+      "sha256": "b0ee5310e1a01d4e7b645c9c6b3e50f862e2f80e3c6d2b1c4e395ee8af2b1be3"
+    }
+  ],
+  "evidence": [
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-retry-native-lock-real-red.log",
+      "sha256": "b6996b09e7b472ad69379a3b3d9d0c3091428786f1b8a66ffc9ce5233e9c2035"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-lock-pr125-native-frozen-green.log",
+      "sha256": "542704bdd7afc27fde6a5e9398bd89645026307a93c3bea157cb3d317a03a1aa"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-lock-portable-green.log",
+      "sha256": "5f535ce6325f67c87daf3d4f0a94ccac556d6dd9086197e584e5021d4b5f4e4e"
+    }
+  ],
+  "nativeSourceQualification": "11/11 native run at d5f694914f8a1c617875103b78ae41e92430a675a13f61824d196a1530a483ad; final a68d19d9 differs only by erased TypeScript unknown cast before AppTx.execute method type, unchanged emitted runtime; final full types owner rerun."
+}
