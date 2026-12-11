@@ -1557,6 +1557,11 @@
           "candidate_types"
         ],
         "bounded_verification_qualification": "Only explicitly named evidence subsets at their original pins; source-audit cross-references are not execution proof. Missing all-clause/current-source proof remains incomplete."
+      },
+      "default_delivery_increment": {
+        "status": "implemented_verified_bounded_pending_head_CI",
+        "evidence": "w03-default-delivery-verification.json",
+        "whole_obligation_accepted": false
       }
     },
     {
@@ -2598,6 +2603,11 @@
           "candidate_types"
         ],
         "bounded_verification_qualification": "Only explicitly named evidence subsets at their original pins; source-audit cross-references are not execution proof. Missing all-clause/current-source proof remains incomplete."
+      },
+      "default_delivery_increment": {
+        "status": "implemented_verified_bounded_pending_head_CI",
+        "evidence": "w03-default-delivery-verification.json",
+        "whole_obligation_accepted": false
       }
     },
     {
@@ -3455,6 +3465,16 @@
           ],
           "whole_obligation_accepted": false
         }
+      },
+      "captured_deletion_merge": {
+        "pr": 124,
+        "url": "https://github.com/f1shyfang/pitstop/pull/124",
+        "reviewed_head": "dc38f9d928d8600daa7f98103a47d9e100e606e0",
+        "main_commit": "e66d7a9f3cadbb7aa95d9ef9d739a8b31b794bf1",
+        "workflow_runs": [48746281028, 48746281079, 48746280976],
+        "all_checks": "SUCCESS",
+        "unresolved_review_threads": 0,
+        "independent_attestation": "evidence/w03-default-delivery/backend-creative-dc38-final-head-attestation-20261211.md"
       }
     },
     {
@@ -3543,6 +3563,16 @@
           ],
           "whole_obligation_accepted": false
         }
+      },
+      "captured_deletion_merge": {
+        "pr": 124,
+        "url": "https://github.com/f1shyfang/pitstop/pull/124",
+        "reviewed_head": "dc38f9d928d8600daa7f98103a47d9e100e606e0",
+        "main_commit": "e66d7a9f3cadbb7aa95d9ef9d739a8b31b794bf1",
+        "workflow_runs": [48746281028, 48746281079, 48746280976],
+        "all_checks": "SUCCESS",
+        "unresolved_review_threads": 0,
+        "independent_attestation": "evidence/w03-default-delivery/backend-creative-dc38-final-head-attestation-20261211.md"
       }
     },
     {
@@ -9846,7 +9876,7 @@
       "dependencies": "W01 pilot admission, W02 Brand context, Intelligence stable IDs/citation invalidation.",
       "next": "Bind actual research budget/readiness/terminal ports; build missing evidence/insight UI; verify existing P05 before replacement. Preserve manual controls and immutable brief.",
       "current_order": 1,
-      "current_next": "User-prioritized research-to-Planning increment merged as PR123 main195a850c after exact-head CI3/3PASS and independent review. Bounded94 native/946 portable/31-prefix240-table parity/types/lint/build evidence retained. Production readiness/resolver/delivery remains unbound; reconcile the smallest coherent default-port binding next. Original research/insight UI/manual wizard/brief leaves remain incomplete.",
+      "current_next": "PR123 lineage already merged. Actual default existing-event delivery now implemented and independently verified:10 native/37focused portable/481broader portablePASS;140explicit gatedskips. Committed-headCI/merge pending. Then complete remaining approved retry/age/privacy/source workflow prerequisites without enabling unproved newsharing or displacing unfinished complete workflows.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -9875,7 +9905,7 @@
       "dependencies": "W01 + real storage/decoder + quota + source revision/context.",
       "next": "Audit merged Brand/Creative changes; open54/60/52/46 historical drafts overlap same files, never overlay stale whole hooks. Complete upload/reload/private preview/recovery and durable real extractor.",
       "current_order": 2,
-      "current_next": "Captured-output deletion increment in progress: actual member admission/default cleanup/storage-only decommit while lifetime used action persists. Root/agents reproduced and repaired SQL admission and finalizer ordering defects; native current-head proof pending. Continue remaining Brand media/context workflow after backlog reprioritization; do not count this increment as whole W02 acceptance.",
+      "current_next": "Captured-output deletion mergedPR124 ate66d7a9f after exactheaddc38f9d9 CI3/3SUCCESS and independentreview. Nativeworkflow/canonicalupgrade/readerproof remains bounded; wholeW02incomplete. Continue nextorderedworkflow before unrelatedCreativepolish.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -10239,6 +10269,11 @@
       "path": "docs/slowlane/backend-completion-20261211/evidence/types.log",
       "kind": "current_candidate_root_executed_typecheck",
       "qualification": "Root reports full TypeScript PASS after generated RouteContext/local workspace links. Browser/provider/build/actual PR-headCI remain separate."
+    },
+    "w03_default_delivery": {
+      "path": "w03-default-delivery-verification.json",
+      "status": "implemented_verified_bounded_pending_committed_head_CI",
+      "scope": "Existing persisted Planning invalidation recovery only; no new sharing activation or whole workflow acceptance."
     }
   },
   "deferral_layers": {
@@ -10355,5 +10390,15 @@
       "unresolved_review_threads": 0,
       "independent_review": "planning-final-head-review.md"
     }
+  },
+  "creative_deletion_merge": {
+    "pr": 124,
+    "url": "https://github.com/f1shyfang/pitstop/pull/124",
+    "reviewed_head": "dc38f9d928d8600daa7f98103a47d9e100e606e0",
+    "main_commit": "e66d7a9f3cadbb7aa95d9ef9d739a8b31b794bf1",
+    "workflow_runs": [48746281028, 48746281079, 48746280976],
+    "all_checks": "SUCCESS",
+    "unresolved_review_threads": 0,
+    "independent_attestation": "evidence/w03-default-delivery/backend-creative-dc38-final-head-attestation-20261211.md"
   }
 }

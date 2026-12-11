@@ -1,0 +1,76 @@
+{
+  "headAtReview": "8d01cefe8d1b460816d687c5ce650e2d27d908e0",
+  "phase": "working tree freeze; final committed-head and hosted CI separate",
+  "sources": [
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/worker-runtime.ts",
+      "sha256": "5a2ef7c2ce38d6f5f4b5ab41419407521e357b5598795503c779f4da4678b353"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts",
+      "sha256": "b0c8798e6e071aea34b957b7a09ebf6c4d86a5c34bdeff1bdd517e1c2b4e52d9"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/worker-runtime-composition.test.ts",
+      "sha256": "cddf64aa3952e8d79b01c4d34f69b53310005c68e032c0467c91a57689f9ee4d"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-dispatch.pglite.test.ts",
+      "sha256": "d4e11c82779f540b8fa098d9d12e1348dee0b60b7537000ef0cc7858beef6f1c"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-default-delivery.postgres.integration.test.ts",
+      "sha256": "c1caa981609af76c2b719165fac3c2ed5ade99c0de26c8d7d143e59eb4fa08b6"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-default-delivery.test-fixture.ts",
+      "sha256": "0a4ac7c52ad9132dc7c1b32e37f41f906c7ed57c328b29cedf3ef03a6cb3841c"
+    },
+    {
+      "path": ".github/workflows/brand-kit-native.yml",
+      "sha256": "d2b57a8380dd9f90265ec9493c8e62c1a30a62edbd49d7082f81160face67762"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-default-native-red.log",
+      "sha256": "6a431ca492558180690b88d1a775961df7d171f3689b3611653e0baaf735c1a1"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-default-native-first-matrix.log",
+      "sha256": "b51a87b10b2cf84c51423374e99bdbe9ba25d3ad50296b1e6f39579cc554c283"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-default-native-second-matrix.log",
+      "sha256": "6b7f37b75a290bb57c5d02575ff20d2eeab7a8e8dc011affa6b27f4c23994dd5"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-default-native-final.log",
+      "sha256": "c16ced9646e1751f2b2adf931fc0b3893ca10b2f5eb668bf5e8da518498f457f"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-default-native-frozen-green.log",
+      "sha256": "14e651103b2e5ffbe54e812f880370b8bcb4d1c5417fefc854f29e8a6309e8ce"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-native-invocation.json",
+      "sha256": "965365c2d30dde30a7ac555edf7e9ee077e8fa0285cebc5717ed705efd03f5cd"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-native-cleanup.json",
+      "sha256": "5895a087d7d0155eb90222c55595dca5c671fcb79a928bbb86fc5552aa33820f"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-native-verification-report.md",
+      "sha256": "47a2772d15169056773f21df21f3b7c1f69eb0231db3bc5cafc9a0516d0ca7b6"
+    },
+    {
+      "path": "/Users/mf/.codex/verification/backend-planning-20261211/w03-native-source-sha256.txt",
+      "sha256": "748dff3a7277c1089f532aafafc4316415b76cba93099bec9c3057b29aeb012d"
+    },
+    {
+      "path": "/tmp/w03-default-portable-final-20261211.log",
+      "sha256": "6407f8e9f57ba8ef48ebd61e8e463b29f5e023b8c510db5b05128e174954fb4c"
+    }
+  ]
+}

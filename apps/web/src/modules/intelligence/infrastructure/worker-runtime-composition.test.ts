@@ -6,6 +6,9 @@ const harness = vi.hoisted(() => ({
   transaction: vi.fn(),
   pilot: vi.fn(),
   pendingInvalidations: vi.fn(),
+  pendingInvalidationCount: vi.fn(),
+  recordPlanningInvalidationFailure: vi.fn(),
+  planningInvalidation: vi.fn(),
   expiredResearchJobs: vi.fn(),
   runnableResearchJobs: vi.fn(),
   assertCapability: vi.fn(),
@@ -25,9 +28,15 @@ vi.mock("@/lib/jobs/service", () => ({
 vi.mock("./drizzle-repository", () => ({
   IntelligenceRepository: class {
     pendingInvalidations = harness.pendingInvalidations;
+    pendingInvalidationCount = harness.pendingInvalidationCount;
+    recordPlanningInvalidationFailure =
+      harness.recordPlanningInvalidationFailure;
     expiredResearchJobs = harness.expiredResearchJobs;
     runnableResearchJobs = harness.runnableResearchJobs;
   },
+}));
+vi.mock("./planning-invalidation-coordinator", () => ({
+  deliverPlanningInvalidation: harness.planningInvalidation,
 }));
 vi.mock("./pilot-research-worker", () => ({
   runPilotSourceResearchBatch: harness.pilot,
@@ -66,18 +75,25 @@ beforeEach(() => {
   harness.pendingInvalidations.mockResolvedValue([
     { id: "event", workspace_id: "workspace", destination: "planning" },
   ]);
+  harness.pendingInvalidationCount.mockResolvedValue(0);
+  harness.planningInvalidation.mockResolvedValue(true);
   harness.expiredResearchJobs.mockResolvedValue([]);
   harness.runnableResearchJobs.mockResolvedValue([]);
 });
 
-it("preserves the default Pilot batch, remaining legacy budget, and unbound Planning outbox", async () => {
+it("preserves the default Pilot batch, remaining legacy budget, and delivers existing Planning work by default", async () => {
   await expect(runIntelligenceWorkerFromCli(options)).resolves.toEqual({
     jobsClaimed: 1,
     jobsFinished: 1,
-    outboxDelivered: 0,
-    outboxPending: 1,
+    outboxDelivered: 1,
+    outboxPending: 0,
     continuation: true,
   });
+  expect(harness.planningInvalidation).toHaveBeenCalledWith(
+    expect.anything(),
+    harness.capability,
+    { workspaceId: "workspace", eventId: "event" },
+  );
   expect(harness.pilot).toHaveBeenCalledWith(
     harness.capability,
     expect.objectContaining(options),
@@ -115,6 +131,7 @@ it("passes the live transaction and service capability to an explicitly bound Pl
     },
     { id: "other-event", workspace_id: "workspace", destination: "other" },
   ]);
+  harness.pendingInvalidationCount.mockResolvedValue(1);
   let activeTransaction: unknown;
   harness.transaction.mockImplementation(async (run) => {
     activeTransaction = {};
@@ -155,4 +172,137 @@ it("passes the live transaction and service capability to an explicitly bound Pl
   expect(planningInvalidation).toHaveBeenCalledOnce();
   expect(harness.pilot).not.toHaveBeenCalled();
   expect(unused).not.toHaveBeenCalled();
+});
+
+it("keeps failed delivery pending after rollback and processes later work within the cap", async () => {
+  harness.pendingInvalidations.mockResolvedValue([
+    { id: "ambiguous", workspace_id: "workspace", destination: "planning" },
+    { id: "supported", workspace_id: "workspace", destination: "planning" },
+  ]);
+  harness.planningInvalidation
+    .mockRejectedValueOnce(Error("private source text must not escape"))
+    .mockResolvedValueOnce(true);
+  harness.pendingInvalidationCount.mockResolvedValue(3);
+  const result = await runIntelligenceWorkerFromCli({
+    ...options,
+    maxOutbox: 2,
+  });
+  expect(result).toMatchObject({
+    outboxDelivered: 1,
+    outboxPending: 3,
+    continuation: true,
+  });
+  expect(harness.planningInvalidation).toHaveBeenCalledTimes(2);
+  expect(harness.recordPlanningInvalidationFailure).toHaveBeenCalledWith(
+    expect.anything(),
+    "workspace",
+    "ambiguous",
+  );
+});
+
+it("reports durable pending work without selecting or delivering at zero outbox budget", async () => {
+  harness.pendingInvalidationCount.mockResolvedValue(7);
+  const result = await runIntelligenceWorkerFromCli({
+    ...options,
+    maxOutbox: 0,
+  });
+  expect(result).toMatchObject({
+    outboxDelivered: 0,
+    outboxPending: 7,
+    continuation: true,
+  });
+  expect(harness.pendingInvalidations).not.toHaveBeenCalled();
+  expect(harness.planningInvalidation).not.toHaveBeenCalled();
+});
+
+it("does not deliver after Pilot has consumed the deadline, and still reports pending", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(1_000);
+  harness.pilot.mockImplementation(async () => {
+    now.mockReturnValue(2_001);
+    return {
+      jobsConsidered: 0,
+      jobsClaimed: 0,
+      jobsFinished: 0,
+      continuation: false,
+    };
+  });
+  harness.pendingInvalidationCount.mockResolvedValue(2);
+  try {
+    expect(
+      await runIntelligenceWorkerFromCli({ ...options, maxRuntimeMs: 1_000 }),
+    ).toMatchObject({
+      outboxDelivered: 0,
+      outboxPending: 2,
+      continuation: true,
+    });
+    expect(harness.pendingInvalidations).not.toHaveBeenCalled();
+    expect(harness.planningInvalidation).not.toHaveBeenCalled();
+  } finally {
+    now.mockRestore();
+  }
+});
+
+it("records only safe failure metadata in a separate transaction after delivery rollback", async () => {
+  let failedTransaction: object | undefined;
+  let rolledBack = false;
+  harness.transaction.mockImplementation(async (run) => {
+    try {
+      return await run({});
+    } catch (error) {
+      rolledBack = true;
+      throw error;
+    }
+  });
+  harness.planningInvalidation.mockImplementationOnce(async (tx) => {
+    failedTransaction = tx;
+    throw Error("sensitive source text");
+  });
+  harness.recordPlanningInvalidationFailure.mockImplementationOnce(
+    async (tx) => {
+      expect(rolledBack).toBe(true);
+      expect(tx).not.toBe(failedTransaction);
+    },
+  );
+  harness.pendingInvalidationCount.mockResolvedValue(1);
+  expect(await runIntelligenceWorkerFromCli(options)).toMatchObject({
+    outboxDelivered: 0,
+    outboxPending: 1,
+  });
+  expect(harness.recordPlanningInvalidationFailure).toHaveBeenCalledOnce();
+});
+
+it("takes the pending summary after legacy recovery rather than before later source work", async () => {
+  const calls: string[] = [];
+  harness.runnableResearchJobs.mockImplementation(async () => {
+    calls.push("legacy");
+    return [];
+  });
+  harness.pendingInvalidationCount.mockImplementation(async () => {
+    calls.push("pending");
+    return 4;
+  });
+  expect(await runIntelligenceWorkerFromCli(options)).toMatchObject({
+    outboxPending: 4,
+    continuation: true,
+  });
+  expect(calls).toEqual(["legacy", "pending"]);
+});
+
+it("cannot persist retry metadata when the service capability is revoked during failed delivery", async () => {
+  let valid = true;
+  harness.assertCapability.mockImplementation(() => {
+    if (!valid) throw Error("revoked capability");
+  });
+  harness.planningInvalidation.mockImplementationOnce(async () => {
+    valid = false;
+    throw Error("delivery failed");
+  });
+  try {
+    await expect(runIntelligenceWorkerFromCli(options)).rejects.toThrow(
+      "revoked capability",
+    );
+    expect(harness.recordPlanningInvalidationFailure).not.toHaveBeenCalled();
+  } finally {
+    harness.assertCapability.mockReset();
+  }
 });

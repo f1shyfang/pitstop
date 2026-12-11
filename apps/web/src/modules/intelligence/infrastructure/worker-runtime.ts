@@ -28,7 +28,7 @@ import {
   IntelligenceRepository,
 } from "./drizzle-repository";
 import { runPilotSourceResearchBatch } from "./pilot-research-worker";
-import type { deliverPlanningInvalidation } from "./planning-invalidation-coordinator";
+import { deliverPlanningInvalidation } from "./planning-invalidation-coordinator";
 import { researchProviderConfigRevision } from "./provider-config";
 import { readCompetitorAds } from "./providers/meta-ad-library";
 import type { ProviderResult } from "./providers/shared";
@@ -160,12 +160,17 @@ function runWithCapability(
         const schedulerEnabled =
           overrides?.schedulerEnabled ??
           process.env.INTELLIGENCE_RUNNER_ENABLED === "true";
-        const outbox = await getDb().transaction((tx) =>
-          repository.pendingInvalidations(
-            tx as unknown as AppTxExecutor,
-            options.maxOutbox,
-          ),
-        );
+        const outbox =
+          options.maxOutbox > 0 &&
+          !options.signal.aborted &&
+          Date.now() < options.deadline
+            ? await getDb().transaction((tx) =>
+                repository.pendingInvalidations(
+                  tx as unknown as AppTxExecutor,
+                  options.maxOutbox,
+                ),
+              )
+            : [];
         const lifecycle = createResearchWorker({
           billing,
           consumers: consumer ?? {
@@ -243,12 +248,14 @@ function runWithCapability(
         });
 
         let outboxDelivered = 0;
-        // Explicit private composition only; default readiness remains unbound.
-        const planningInvalidation = overrides?.planningInvalidation;
-        if (planningInvalidation) {
-          for (const event of outbox) {
-            if (options.signal.aborted || Date.now() >= options.deadline) break;
-            if (event.destination !== "planning") continue;
+        // Existing-event cleanup only; new-sharing readiness remains unavailable.
+        const planningInvalidation =
+          overrides?.planningInvalidation ?? deliverPlanningInvalidation;
+        for (const event of outbox) {
+          if (options.signal.aborted || Date.now() >= options.deadline) break;
+          if (event.destination !== "planning") continue;
+          assertServiceCapability(capability, "intelligence.jobs.run");
+          try {
             const acknowledged = await getDb().transaction((tx) =>
               planningInvalidation(tx, capability, {
                 workspaceId: event.workspace_id,
@@ -256,7 +263,35 @@ function runWithCapability(
               }),
             );
             if (acknowledged) outboxDelivered++;
+          } catch {
+            // The receipt/application/ACK transaction has rolled back. Persist only
+            // safe retry metadata, then leave later bounded work free to progress.
+            await getDb().transaction(async (tx) => {
+              assertServiceCapability(capability, "intelligence.jobs.run");
+              await repository.recordPlanningInvalidationFailure(
+                tx as unknown as AppTxExecutor,
+                event.workspace_id,
+                event.id,
+              );
+              assertServiceCapability(capability, "intelligence.jobs.run");
+            });
           }
+        }
+        async function summarize(work: {
+          jobsClaimed: number;
+          jobsFinished: number;
+          continuation: boolean;
+        }): Promise<WorkerResult> {
+          // Include events created by any source/terminal work in this invocation.
+          const outboxPending = await getDb().transaction((tx) =>
+            repository.pendingInvalidationCount(tx as unknown as AppTxExecutor),
+          );
+          return {
+            ...work,
+            outboxDelivered,
+            outboxPending,
+            continuation: work.continuation || outboxPending > 0,
+          };
         }
 
         const expired = await getDb().transaction((tx) =>
@@ -326,24 +361,18 @@ function runWithCapability(
               )
             : [];
         if (!candidates.length)
-          return {
+          return summarize({
             jobsClaimed: pilot.jobsClaimed,
             jobsFinished: pilot.jobsFinished,
-            outboxDelivered,
-            outboxPending: outbox.length - outboxDelivered,
-            continuation:
-              pilot.continuation ||
-              (options.maxOutbox > 0 && outbox.length >= options.maxOutbox),
-          };
+            continuation: pilot.continuation,
+          });
         if (!billing || !schedulerEnabled) {
           if (!overrides)
-            return {
+            return summarize({
               jobsClaimed: pilot.jobsClaimed,
               jobsFinished: pilot.jobsFinished,
-              outboxDelivered,
-              outboxPending: outbox.length - outboxDelivered,
               continuation: true,
-            };
+            });
           throw new IntelligenceError(
             "unavailable",
             "research_execution_dependencies_unavailable",
@@ -462,16 +491,11 @@ function runWithCapability(
         const remaining = await getDb().transaction((tx) =>
           repository.runnableResearchJobs(tx as unknown as AppTxExecutor, 1),
         );
-        return {
+        return summarize({
           jobsClaimed: jobsClaimed + pilot.jobsClaimed,
           jobsFinished: jobsFinished + pilot.jobsFinished,
-          outboxDelivered,
-          outboxPending: outbox.length - outboxDelivered,
-          continuation:
-            pilot.continuation ||
-            remaining.length > 0 ||
-            (options.maxOutbox > 0 && outbox.length >= options.maxOutbox),
-        };
+          continuation: pilot.continuation || remaining.length > 0,
+        });
       },
     },
     input,
