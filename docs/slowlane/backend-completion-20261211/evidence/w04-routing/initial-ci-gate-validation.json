@@ -1,0 +1,26 @@
+{
+  "scope": "Integrated-source static CI validation only; native and provider execution excluded",
+  "before_sha256": "08e753b73854d8635766cca622ff467b485178406fbfcb7c2ac63b3b5bcd062c",
+  "after_sha256": "d56c95f9d472b24fc4c5f190a2660829f5f375b7dc05768d076217bc00801400",
+  "before_missing_all_four_suites_and_dedicated_env": true,
+  "after_has_all_four_suites_and_required_env": true,
+  "native_file_parallelism": false,
+  "job_timeout_minutes_unchanged": 20,
+  "new_step_timeout_minutes": 5,
+  "suite_paths": [
+    "src/modules/publishing/infrastructure/pilot-oauth-routes.postgres.integration.test.ts",
+    "src/modules/publishing/infrastructure/pilot-oauth-recovery.postgres.integration.test.ts",
+    "src/modules/publishing/infrastructure/pilot-oauth-expiry-progress.postgres.integration.test.ts",
+    "src/modules/publishing/infrastructure/metrics-owner-meta-oauth.postgres.integration.test.ts"
+  ],
+  "yaml_parse": "PASS via already-locked yaml@2.9.1 parser",
+  "head": "610fc2b9501db37cb63f3229d5d957e0be2e2342",
+  "native_max_workers": 1,
+  "required_env": {
+    "POSTGRES_CONTAINER_ID": "${{ job.services.postgres.id }}",
+    "PILOT_CONNECTION_NATIVE_REQUIRED": "true",
+    "PILOT_CONNECTION_TEST_DATABASE_URL": "${{ env.TEST_DATABASE_URL }}",
+    "PUBLISHING_CREDENTIAL_NATIVE_REQUIRED": "true",
+    "PUBLISHING_CREDENTIAL_TEST_DATABASE_URL": "${{ env.TEST_DATABASE_URL }}"
+  }
+}

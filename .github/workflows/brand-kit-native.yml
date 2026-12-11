@@ -175,6 +175,23 @@ jobs:
             src/modules/intelligence/infrastructure/erasure-suppression.postgres.integration.test.ts \
             src/modules/billing/infrastructure/pilot-research-scopes.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
+      - name: Existing-account OAuth, recovery, shared capacity, and Metrics readiness
+        timeout-minutes: 5
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          PILOT_CONNECTION_NATIVE_REQUIRED: "true"
+          PILOT_CONNECTION_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          PUBLISHING_CREDENTIAL_NATIVE_REQUIRED: "true"
+          PUBLISHING_CREDENTIAL_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          pnpm --filter @repo/web exec vitest run \
+            src/modules/publishing/infrastructure/pilot-capacity-trigger-routing.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/pilot-oauth-routes.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/pilot-oauth-recovery.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/pilot-oauth-expiry-progress.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/metrics-owner-meta-oauth.postgres.integration.test.ts \
+            --maxWorkers=1 --no-file-parallelism --disableConsoleIntercept
       - name: Planning PostgreSQL repository and relay regressions
         run: >-
           pnpm --filter @repo/web exec vitest run
