@@ -1,6 +1,6 @@
 {
   "scope": "Conservative365-day source/insight maximum and exact ordinary receipt cleanup through existing worker; not whole W03 acceptance",
-  "base_main": "4827ac70aafaf04f8029d83e1bfcf807a02a6c43",
+  "base_main": "92f9a6960bfdbd65997a6257287999baa4c7ec9c",
   "source_parent": "95027cd0629752d8506e944ffb00d60f3558eb71",
   "schema": "No SQL/model/migration changes",
   "portable": {
@@ -35,5 +35,6 @@
     "Controlled provider/Planning prerequisites qualified in native report",
     "No new sharing or financial policy; agreed deferrals unchanged"
   ],
-  "merge_gate": "Current main integration, exact source and artifact review, all current-head required CI checks"
+  "merge_gate": "Current main integration, exact source and artifact review, all current-head required CI checks",
+  "integration": "Merged actual main92f9; Publishing/Creative exactly main; all9Intelligence source hashes unchanged; CI adds only retention suite to current main workflow. Final integrated CI remains required."
 }

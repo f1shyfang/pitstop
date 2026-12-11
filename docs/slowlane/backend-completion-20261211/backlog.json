@@ -1,11 +1,11 @@
 {
   "schema": "mvp-backend-current-overlay/20261211",
-  "source_pin": "4827ac70aafaf04f8029d83e1bfcf807a02a6c43",
+  "source_pin": "92f9a6960bfdbd65997a6257287999baa4c7ec9c",
   "backlog_source_pin": "d6633fbc (artifact inventory implementation evidence itself pins40bf2b62)",
   "manifest_source_pin": "d6633fbc:docs/slowlane/recovery/mvp-journey-manifest-20261029.json",
   "scope_authority": "Original approved finite112-obligation MVP inventory with later agreed deferrals. Current work follows the retained ordered MVP workflows; merged bounded increments do not establish new obligations or whole-obligation acceptance.",
-  "source_delta": "Actual GitHub main4827ac70 includes merged PR123 through130. PR129 restored capacity validator routing; PR130 adds account history pagination and stale-response guards. PR131 linked drafts remains an independently verified candidate pending final current-head CI. Whole-obligation acceptance and agreed deferrals unchanged.",
-  "method": "Scoped current-main reconciliation against root-confirmed547c5932 and merged PR123/124/125/126/127/128 source/evidence. Historical evidence/source pins, original112 obligations and prior candidate checkpoints remain unchanged. Current metadata distinguishes merged bounded erasure suppression from pending PR129 capacity routing and the separate unmerged pagination candidate; no historical test totals are promoted to a current full-tree pass. candidate_delta retains the historical PR123 checkpoint and its activation limits.",
+  "source_delta": "Actual GitHub main92f9 includes merged PR123 through131. PR131 connects generated sources to saved drafts, same-identity review and default publication. Content/ordinary receipt retention is an independently verified candidate pending final CI. Whole workflow acceptance and agreed deferrals unchanged.",
+  "method": "Current bounded merge/evidence overlay against actual main92f9; original112 obligations,134criteria, historical evidence and acceptance fields preserved. New candidate evidence is not whole-workflow acceptance.",
   "counts": {
     "original_included_groups": 90,
     "supplemental_leaves": 13,
@@ -11120,7 +11120,7 @@
       "dependencies": "W01 pilot admission, W02 Brand context, Intelligence stable IDs/citation invalidation.",
       "next": "Bind actual research budget/readiness/terminal ports; build missing evidence/insight UI; verify existing P05 before replacement. Preserve manual controls and immutable brief.",
       "current_order": 1,
-      "current_next": "Main547c5932 contains merged PR123 lineage, PR125 existing-event delivery, PR126 retry/age/local-redaction status, PR127 terminal-query24h cleanup and PR128 keyed erasure/reingestion suppression; PR124 deletion is also merged. Preserve their bounded scope and historical proof qualifications. Content/receipt retention, actual backup/restore operations and new-sharing activation remain unfinished; keep new sharing unavailable and whole W03 incomplete. Continue pending W04 gates in retained workflow order.",
+      "current_next": "Main92f9 includes Research lineage, default invalidation delivery/retry, terminal query cleanup and keyed erasure. Content/ordinary receipt retention candidate passes145native/51portable/types/build and review; final integrated CI pending. Earlier licensing, deployed key/backup restore proof and other retained clauses remain open.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11170,7 +11170,7 @@
       "dependencies": "W01 membership + one shared five-connection quota + encrypted vault.",
       "next": "Complete existing-account connect/reconnect/select/revoke/readiness through Publishing; no supplier order, fake payment or second allowance.",
       "current_order": 3,
-      "current_next": "Finish PR129 forward0048 capacity-routing repair final-head CI/main retarget/review/merge after root-proved erasure6f9 ancestry and ancestry-only integration preserving entire reviewed860 tree. Then finish the separate account-list pagination candidate gates; its52 native/71 portable passes and bounded review PASS are not merged or whole-W04 acceptance. Preserve actual current-main33 OAuth18PASS/20FAIL historical regression evidence, current35 bounded repair/upgrade checks, historical20 versus current expiry distinctions and unverified generic competitor/live OAuth limits. No supplier purchase, commercial dependency or second allowance.",
+      "current_next": "PR129 capacity routing and PR130 account history pagination merged with current-commit CI and independent verification. Full browser/live OAuth and remaining retained acceptance remain unverified; preserve five-slot shared allowance and original deferrals.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11194,7 +11194,7 @@
       "dependencies": "W04 verified account scopes + W05 exact ready revision + durable effect marker and retention.",
       "next": "Verify source-linked draft admission, bind actual production runner, terminal/revoked reconciliation, unknown lookup-only recovery, then automation policy bridge.",
       "current_order": 4,
-      "current_next": "Exact ready output\u2192editable source-linked draft\u2192manual review/confirm/calendar\u2192existing actual bounded publication worker\u2192terminal/unknown/restart result. Finish linked-draft editing and undated Planning bridge. Preserve Instagram original/derived retention and original post accounting; retain Inbox gate. Then actual persisted owner automation-policy bridge, without unsolicited recurring schedules.",
+      "current_next": "PR131 generated original-caption linked draft save/source edit/same-identity review/default publication merged. Next generated-only DistributionContentRevision/new-caption workflow is designed and genuine native RED reproduced; undated queue, owner automation and other retained criteria remain unfinished.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11702,7 +11702,7 @@
     ]
   },
   "merge_gate": {
-    "priority": "PR123 through130 merged with bounded evidence; finish PR131 current-head CI and review, then continue retained finite MVP backlog. Whole workflows remain incomplete.",
+    "priority": "PR123 through131 merged with bounded evidence. Finish content/ordinary receipt retention current-head CI/review, then continue remaining finite MVP workflow criteria.",
     "required": [
       "Independent exact-source review",
       "Relevant passing portable/native/schema/types/build checks with bounded execution evidence",
@@ -11872,7 +11872,7 @@
     "whole_obligation_accepted": false
   },
   "w06_linked_draft_candidate": {
-    "state": "draft PR131; bounded verification and independent review passed; actual130 main integrated with entire reviewed source tree preserved; final current-head CI required",
+    "state": "merged verified bounded as PR131; no whole W06 acceptance",
     "source_parent": "95027cd0629752d8506e944ffb00d60f3558eb71",
     "acceptance": "w06-linked-draft-acceptance.md",
     "evidence_directory": "evidence/w06-linked-draft",
@@ -11929,5 +11929,22 @@
       "Other retained W03 acceptance clauses"
     ],
     "deferrals": "Original agreed commercial payments, supplier purchasing and advanced Identity deferrals unchanged"
+  },
+  "w06_linked_draft_merge": {
+    "pr": 131,
+    "reviewed_head": "eb82fd9f39de17655b5f9df9d8a66edd26be1f3b",
+    "main_commit": "92f9a6960bfdbd65997a6257287999baa4c7ec9c",
+    "workflow_runs": [
+      48779840010,
+      48779840027,
+      48779840084
+    ],
+    "native_jobs": [
+      149965088864,
+      149965089316
+    ],
+    "all_checks": "SUCCESS",
+    "unresolved_review_threads": 0,
+    "reviewed_tree_matches_merge": true
   }
 }

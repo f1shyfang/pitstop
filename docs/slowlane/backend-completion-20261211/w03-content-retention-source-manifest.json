@@ -8,5 +8,5 @@
   "apps/web/src/modules/intelligence/infrastructure/content-retention.postgres.integration.test.ts": "45a633b8f37892bce80581cd0c76a790851556962d23c909c252b18ff929c127",
   "apps/web/src/modules/intelligence/infrastructure/content-retention.test-fixture.ts": "1f27da7c234ca318c1f26d8e5d5a900d1af2dd8248a945e2916c09f32637493b",
   "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-retry.postgres.integration.test.ts": "3f737285cd774784e47ce6a95c306cee2b890aecc69ac773e7ceba55bb87902a",
-  ".github/workflows/brand-kit-native.yml": "0ed88c06ada3903144b388bd0ec479ce8f7e5bcc141dcecb5b22969ad33183f9"
+  ".github/workflows/brand-kit-native.yml": "9c902ae193ff75dca73cf259edfb8fa8a927bb48ab3ad2a34c35e6623a18009b"
 }
