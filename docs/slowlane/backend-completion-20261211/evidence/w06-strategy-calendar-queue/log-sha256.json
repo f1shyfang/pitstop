@@ -30,5 +30,13 @@
   "w06-calendar-main133-typegen.log": {
     "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
     "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w06-calendar-identity-pin-guard.log": {
+    "raw": "b6d1f03fba1014b1a00804f6e019a17b0b38c9f014167889951f153c7bd3fb7b",
+    "gzip": "45e402dcdff2f3472920f00129b526be6cca20bc68140c04084064b9caf1d99e"
+  },
+  "pr135-initial-quality-failed.log": {
+    "raw": "24250fcd2a5087409649ca7967b55d35d24607188993c91dbfc35e781bc1a986",
+    "gzip": "8b401e532d1bade870cfaef13ea2ae16a0ebeceaf76a9dfb2cfab0f1ea1d97b1"
   }
 }
