@@ -55,7 +55,9 @@ import {
   assertNativeDatabaseIdentity,
   nativeAllocationForUrl,
 } from "@/test/native-database-allocation";
+import type { IntelligenceErasurePort } from "../application/erasure";
 import type { AppTxExecutor } from "./drizzle-repository";
+import { createIntelligenceErasurePort } from "./erasure-repository";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 function report(...args: unknown[]) {
@@ -305,9 +307,62 @@ export async function openResearchFixture(
       if (!owner) throw new Error("missing fixture owner");
       return { actor, workspaceId, owner };
     }
+    // Synthetic local key material, never an operational key/policy claim.
+    vi.stubEnv(
+      "INTELLIGENCE_ERASURE_HMAC_KEYRING",
+      JSON.stringify({
+        active: Buffer.alloc(32, 43).toString("base64url"),
+        retained: [],
+      }),
+    );
+    const actualErasure = createIntelligenceErasurePort();
+    async function pre0047Compatibility(tx: AppTxExecutor) {
+      const raw = await tx.execute<{
+        coverage: boolean;
+        tokens: boolean;
+        applied: number;
+      }>(sql`SELECT
+        to_regclass(${`${namespace}.intelligence_evidence_erasures`}) IS NOT NULL AS coverage,
+        to_regclass(${`${namespace}.intelligence_erasure_tombstones`}) IS NOT NULL AS tokens,
+        (SELECT count(*)::int FROM ${sql.raw(q)}.__drizzle_migrations) AS applied`);
+      const phase = (Array.isArray(raw) ? raw : (raw.rows ?? []))[0];
+      assert(phase, "registered native phase required");
+      if (!phase.coverage && !phase.tokens) {
+        assert(
+          selectedLength <= 33 &&
+            phase.applied <= 33 &&
+            phase.applied >= selectedLength,
+          "historical erasure compatibility requires an attested pre0047 registered prefix",
+        );
+        return true;
+      }
+      assert(
+        phase.coverage && phase.tokens && phase.applied >= 34,
+        "current erasure fixture requires both0047 tables and registered migration",
+      );
+      return false;
+    }
+    // Old producer rehearsal only: this emulates the actual prior absence of
+    // erasure tables, NOT privacy coverage, authority or financial evidence.
+    // Current34 and upgraded fixtures always delegate to the real keyed adapter.
+    const erasure: IntelligenceErasurePort<AppTxExecutor> = {
+      async requireContentAvailable(tx, workspaceId) {
+        if (await pre0047Compatibility(tx)) return;
+        return actualErasure.requireContentAvailable(tx, workspaceId);
+      },
+      async suppressedContentIndices(tx, workspaceId, content) {
+        if (await pre0047Compatibility(tx)) return new Set<number>();
+        return actualErasure.suppressedContentIndices(tx, workspaceId, content);
+      },
+      async recordEvidenceErasure(tx, workspaceId, input) {
+        if (await pre0047Compatibility(tx))
+          return { coverageId: input.evidenceId };
+        return actualErasure.recordEvidenceErasure(tx, workspaceId, input);
+      },
+    };
     const repo = new IntelligenceRepository(async () => {
       throw new Error("supplied tx only");
-    });
+    }, erasure);
     const verifier = createIntelligencePilotResearchEvidenceVerifier();
     const runtime = createPilotResearchRuntime({ intelligence: verifier });
     // Synthetic accepted provider facts exercise accounting; no provider requests

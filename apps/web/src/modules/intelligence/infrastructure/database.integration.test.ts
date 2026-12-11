@@ -1052,11 +1052,14 @@ describe.skipIf(!enabled)(
           expect(insightState).toMatchObject({ body: "", status: "redacted" });
           expect(outbox).toHaveLength(1);
 
+          const [currentResearchHead] =
+            await sql`SELECT version FROM intelligence_evidence WHERE workspace_id=${workspaceA} AND id=${researchEvidence.id}`;
           await db.transaction((tx) =>
             repository.scrubEvidence(
               tx as unknown as AppTxExecutor,
               workspaceA,
               String(researchEvidence.id),
+              Number(currentResearchHead.version),
             ),
           );
           const scrubbedResearchReceipts =
