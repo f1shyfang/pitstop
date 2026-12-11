@@ -1,11 +1,11 @@
 {
   "schema": "mvp-backend-current-overlay/20261211",
-  "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+  "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
   "backlog_source_pin": "d6633fbc (artifact inventory implementation evidence itself pins40bf2b62)",
   "manifest_source_pin": "d6633fbc:docs/slowlane/recovery/mvp-journey-manifest-20261029.json",
-  "scope_authority": "Original approved finite112-obligation MVP inventory with later agreed deferrals. Current user prioritizes finishing/opening/merging research\u2192Planning candidate. No new obligation or acceptance closure.",
-  "source_delta": "Main2b883ab0 includes partial PR119. Research\u2192Planning d7dd756c integrated uncommitted on MichaelF/backend-mvp-resume-20261211 with0044 idx30; not main acceptance. PR113/122 remain separate unfinished branches.",
-  "method": "Current-main source/evidence reconciliation plus bounded uncommitted candidate independent source/pure-test review and root-executed current native/schema/type verification. Historical evidence remains at original paths/pins. Root94nativePASS/all31prefixPASS/current240table parityPASS/guarded generation no-op/typesPASS recorded with exact scopes; running portable and remaining build/browser/provider/PR-headCI are not promoted to passes.",
+  "scope_authority": "Original approved finite112-obligation MVP inventory with later agreed deferrals. Current work follows the retained ordered MVP workflows; merged bounded increments do not establish new obligations or whole-obligation acceptance.",
+  "source_delta": "Root-confirmed main79a4f26d includes merged PR123 research-to-Planning lineage, PR124 captured-output deletion and PR125 default existing Planning invalidation delivery. PR126 retry/age/local-status reporting remains open; terminal-query retention is a separate local candidate. PR113/122 remain open and retain their separate ownership. No whole-obligation acceptance follows.",
+  "method": "Scoped current-main reconciliation against root-confirmed79a4f26d and merged PR123/124/125 source/evidence. Historical evidence/source pins and original112 obligations remain unchanged. Current overlays distinguish merged bounded implementation from open PR126 and local terminal-query candidate evidence; no historical test totals are promoted to a current full-tree pass. candidate_delta retains the historical PR123 checkpoint and its activation limits.",
   "counts": {
     "original_included_groups": 90,
     "supplemental_leaves": 13,
@@ -1086,14 +1086,14 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "incomplete"
         ],
         "implementation_scope": "Identified seams/subsets only; group incomplete until every original retained clause passes.",
-        "implemented_source": "Competitor/audience CRUD UI/source exists; source candidate adds audience opportunity and Planning linkage.",
-        "remaining_acceptance": "Shared Brand/Radar list/count; full editing/reorder/discard/archive/reload/quota; stable audience ID through rename and foreign/archive rejection. Candidate native evidence pending at merged pin.",
+        "implemented_source": "Existing competitor/audience CRUD source plus merged PR123 audience opportunity and Planning research-lineage implementation.",
+        "remaining_acceptance": "Shared Brand/Radar list/count; full editing/reorder/discard/archive/reload/quota; stable audience ID through rename and foreign/archive rejection. PR123 native lineage proof is bounded; the complete CRUD/session journey matrix remains open.",
         "evidence_refs": [
           "scope_audit",
           "post119"
@@ -1164,14 +1164,14 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "incomplete"
         ],
         "implementation_scope": "Identified seams/subsets only; group incomplete until every original retained clause passes.",
-        "implemented_source": "Competitor/audience CRUD UI/source exists; source candidate adds audience opportunity and Planning linkage.",
-        "remaining_acceptance": "Shared Brand/Radar list/count; full editing/reorder/discard/archive/reload/quota; stable audience ID through rename and foreign/archive rejection. Candidate native evidence pending at merged pin.",
+        "implemented_source": "Existing competitor/audience CRUD source plus merged PR123 audience opportunity and Planning research-lineage implementation.",
+        "remaining_acceptance": "Shared Brand/Radar list/count; full editing/reorder/discard/archive/reload/quota; stable audience ID through rename and foreign/archive rejection. PR123 native lineage proof is bounded; the complete CRUD/session journey matrix remains open.",
         "evidence_refs": [
           "scope_audit",
           "post119"
@@ -1242,15 +1242,15 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "verified_bounded",
           "incomplete"
         ],
         "implementation_scope": "Identified seams/subsets only; group incomplete until every original retained clause passes.",
-        "implemented_source": "Competitor/audience CRUD UI/source exists; source candidate adds audience opportunity and Planning linkage.",
-        "remaining_acceptance": "Shared Brand/Radar list/count; full editing/reorder/discard/archive/reload/quota; stable audience ID through rename and foreign/archive rejection. Candidate native evidence pending at merged pin.",
+        "implemented_source": "Existing competitor/audience CRUD source plus merged PR123 audience opportunity and Planning research-lineage implementation.",
+        "remaining_acceptance": "Shared Brand/Radar list/count; full editing/reorder/discard/archive/reload/quota; stable audience ID through rename and foreign/archive rejection. PR123 native lineage proof is bounded; the complete CRUD/session journey matrix remains open.",
         "evidence_refs": [
           "scope_audit",
           "post119",
@@ -1510,7 +1510,7 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "incomplete",
@@ -1518,7 +1518,7 @@
         ],
         "implementation_scope": "Identified seams/subsets only; group incomplete until every original retained clause passes.",
         "implemented_source": "pilot-research-composition.ts binds customer_sources/trend_sources with actual20-lifetime runtime, configuration/keyring and durable cancellation; current Pilot worker exists.",
-        "remaining_acceptance": "Genuine source provider job\u2192sourced findings\u2192reload with production configured prerequisites; preserve current branch while merging old candidate.",
+        "remaining_acceptance": "Genuine source provider job-to-sourced-findings/reload with configured production prerequisites and exact-source journey proof. Preserve the existing20-lifetime Pilot source admission/execution/cancellation implementation; do not reimplement merged integration.",
         "evidence_refs": [
           "scope_audit",
           "post119"
@@ -1580,7 +1580,7 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "verified_bounded",
@@ -1588,7 +1588,7 @@
           "externally_limited"
         ],
         "implementation_scope": "Identified seams/subsets only; group incomplete until every original retained clause passes.",
-        "implemented_source": "Evidence/insight domain source and candidate audience opportunities exist.",
+        "implemented_source": "Existing evidence/insight domain source and merged PR123 audience opportunity/current-source bindings.",
         "remaining_acceptance": "Real cited evidence\u2192bounded analysis\u2192editable/reviewed accepted/archived insights and reopen, actual frontend/runtime binding; no generic fake insight or implicit data-sharing.",
         "evidence_refs": [
           "scope_audit",
@@ -1702,7 +1702,7 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "verified_bounded",
@@ -1710,8 +1710,8 @@
           "externally_limited"
         ],
         "implementation_scope": "Identified seams/subsets only; group incomplete until every original retained clause passes.",
-        "implemented_source": "Manual evidence correction/redaction persists mutation/outbox; main default invalidation consumer null. Candidate implements actual Planning coordinator.",
-        "remaining_acceptance": "Complete same-AppTx source-lineage revocation, real ACK, old job/replay resurrection prevention. Highest immediate candidate acceptance value. Creative remains unsupported until actual producer+lineage.",
+        "implemented_source": "Manual evidence correction/redaction and content-free outbox are implemented. Merged PR123 supplies owning Planning use invalidation/receipt verification; merged PR125 binds the actual default worker coordinator with bounded destination selection, safe pending failure handling and original service-capability receipt/ACK/audit transaction.",
+        "remaining_acceptance": "Complete the retained local erasure and known-identity resurrection-prevention workflow, including keyed tombstones/new-key and late-result suppression, plus broader exact-source manual evidence/citation journeys. PR126 retry/age/local-status reporting and terminal-query retention remain separately tracked candidates, not main acceptance. Operational retention/backup/restore prerequisites and new-sharing readiness remain unresolved; no unsupported Creative consumer is implied.",
         "evidence_refs": [
           "scope_audit",
           "post119",
@@ -1835,7 +1835,7 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "verified_bounded",
@@ -1843,7 +1843,7 @@
           "externally_limited"
         ],
         "implementation_scope": "Identified seams/subsets only; group incomplete until every original retained clause passes.",
-        "implemented_source": "Job lifecycle/prefix/terminal source exists; candidate changes mixed with current Pilot.",
+        "implemented_source": "Existing job lifecycle/prefix/terminal source and Pilot source branch are integrated on main with merged PR123/125; original unknown commitments retain their terminal proof requirements.",
         "remaining_acceptance": "Member loss/input edit/archive/config changes, cancel/unknown/stale completion and exact original terminal proof across relevant types.",
         "evidence_refs": [
           "scope_audit",
@@ -1931,13 +1931,13 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "incomplete"
         ],
         "implementation_scope": "Identified seams/subsets only; group incomplete until every original retained clause passes.",
-        "implemented_source": "Strategy/manual campaign/angle/review source exists; P05 must be verified before replacing. Candidate strengthens reference/angle lifecycle.",
+        "implemented_source": "Strategy/manual campaign/angle/review source exists; P05 must be verified before replacing. Merged PR123 strengthens reference/angle lifecycle.",
         "remaining_acceptance": "Exact goal/session consistency; audience entry/list/resume; >=5 distinct active angles; partial pagination preserves all selected IDs/order; edit/archive/deselect preserves old briefs. These manual workflows need no Guido gateway.",
         "evidence_refs": [
           "scope_audit",
@@ -1996,13 +1996,13 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "incomplete"
         ],
         "implementation_scope": "Identified seams/subsets only; group incomplete until every original retained clause passes.",
-        "implemented_source": "Strategy/manual campaign/angle/review source exists; P05 must be verified before replacing. Candidate strengthens reference/angle lifecycle.",
+        "implemented_source": "Strategy/manual campaign/angle/review source exists; P05 must be verified before replacing. Merged PR123 strengthens reference/angle lifecycle.",
         "remaining_acceptance": "Exact goal/session consistency; audience entry/list/resume; >=5 distinct active angles; partial pagination preserves all selected IDs/order; edit/archive/deselect preserves old briefs. These manual workflows need no Guido gateway.",
         "evidence_refs": [
           "scope_audit",
@@ -2073,14 +2073,14 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "verified_bounded",
           "incomplete"
         ],
         "implementation_scope": "Identified seams/subsets only; group incomplete until every original retained clause passes.",
-        "implemented_source": "Strategy/manual campaign/angle/review source exists; P05 must be verified before replacing. Candidate strengthens reference/angle lifecycle.",
+        "implemented_source": "Strategy/manual campaign/angle/review source exists; P05 must be verified before replacing. Merged PR123 strengthens reference/angle lifecycle.",
         "remaining_acceptance": "Exact goal/session consistency; audience entry/list/resume; >=5 distinct active angles; partial pagination preserves all selected IDs/order; edit/archive/deselect preserves old briefs. These manual workflows need no Guido gateway.",
         "evidence_refs": [
           "scope_audit",
@@ -2178,13 +2178,13 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "incomplete"
         ],
         "implementation_scope": "Identified seams/subsets only; group incomplete until every original retained clause passes.",
-        "implemented_source": "Strategy/manual campaign/angle/review source exists; P05 must be verified before replacing. Candidate strengthens reference/angle lifecycle.",
+        "implemented_source": "Strategy/manual campaign/angle/review source exists; P05 must be verified before replacing. Merged PR123 strengthens reference/angle lifecycle.",
         "remaining_acceptance": "Exact goal/session consistency; audience entry/list/resume; >=5 distinct active angles; partial pagination preserves all selected IDs/order; edit/archive/deselect preserves old briefs. These manual workflows need no Guido gateway.",
         "evidence_refs": [
           "scope_audit",
@@ -2258,14 +2258,14 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "verified_bounded",
           "incomplete"
         ],
         "implementation_scope": "Identified seams/subsets only; group incomplete until every original retained clause passes.",
-        "implemented_source": "Strategy/manual campaign/angle/review source exists; P05 must be verified before replacing. Candidate strengthens reference/angle lifecycle.",
+        "implemented_source": "Strategy/manual campaign/angle/review source exists; P05 must be verified before replacing. Merged PR123 strengthens reference/angle lifecycle.",
         "remaining_acceptance": "Exact goal/session consistency; audience entry/list/resume; >=5 distinct active angles; partial pagination preserves all selected IDs/order; edit/archive/deselect preserves old briefs. These manual workflows need no Guido gateway.",
         "evidence_refs": [
           "scope_audit",
@@ -2657,14 +2657,14 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "verified_bounded",
           "incomplete"
         ],
         "implementation_scope": "Identified seams/subsets only; group incomplete until every original retained clause passes.",
-        "implemented_source": "Immutable brief/review and Brand snapshot application source exists; candidate adds research references.",
+        "implemented_source": "Immutable brief/review and Brand snapshot application source exists; merged PR123 adds research references.",
         "remaining_acceptance": "Explicit submit/detail/home queue, exact approval/revision invalidation/archive, source corrected/revoked after snapshot and genuine downstream Creative handoff. PR113/122 do not provide broad acceptance.",
         "evidence_refs": [
           "scope_audit",
@@ -2751,14 +2751,14 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "verified_bounded",
           "incomplete"
         ],
         "implementation_scope": "Identified seams/subsets only; group incomplete until every original retained clause passes.",
-        "implemented_source": "Immutable brief/review and Brand snapshot application source exists; candidate adds research references.",
+        "implemented_source": "Immutable brief/review and Brand snapshot application source exists; merged PR123 adds research references.",
         "remaining_acceptance": "Explicit submit/detail/home queue, exact approval/revision invalidation/archive, source corrected/revoked after snapshot and genuine downstream Creative handoff. PR113/122 do not provide broad acceptance.",
         "evidence_refs": [
           "scope_audit",
@@ -2869,14 +2869,14 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "verified_bounded",
           "incomplete"
         ],
         "implementation_scope": "Identified seams/subsets only; group incomplete until every original retained clause passes.",
-        "implemented_source": "Immutable brief/review and Brand snapshot application source exists; candidate adds research references.",
+        "implemented_source": "Immutable brief/review and Brand snapshot application source exists; merged PR123 adds research references.",
         "remaining_acceptance": "Explicit submit/detail/home queue, exact approval/revision invalidation/archive, source corrected/revoked after snapshot and genuine downstream Creative handoff. PR113/122 do not provide broad acceptance.",
         "evidence_refs": [
           "scope_audit",
@@ -3221,7 +3221,7 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "incomplete",
@@ -3303,7 +3303,7 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "incomplete",
@@ -3383,7 +3383,7 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "incomplete",
@@ -3476,7 +3476,7 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "incomplete",
@@ -3874,7 +3874,7 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "verified_bounded",
@@ -3882,7 +3882,7 @@
           "externally_limited"
         ],
         "implementation_scope": "Identified seams/subsets only; group incomplete until every original retained clause passes.",
-        "implemented_source": "`creative/infrastructure/{generation-access,publishing-media,distribution-media}.ts`; E3 private preview",
+        "implemented_source": "`creative/infrastructure/{generation-access,publishing-media,distribution-media}.ts`; E3 private preview; merged PR124 supplies retention-aware captured-output deletion admission, actual default cleanup and current job/media read denial with original action usage preserved.",
         "remaining_acceptance": "Full library detail/download/result refresh/authorization/revocation/reload; original/derived bytes and retention must remain exact.",
         "evidence_refs": [
           "distribution_audit",
@@ -3900,16 +3900,16 @@
         ],
         "bounded_verification_qualification": "Only explicitly named evidence subsets at their original pins; source-audit cross-references are not execution proof. Missing all-clause/current-source proof remains incomplete.",
         "captured_output_deletion_increment": {
-          "status": "implemented_verified_bounded_pending_final_head_CI",
+          "status": "merged_verified_bounded",
           "implementation": "Member-authorized immutable admission, exact retention checks, default captured cleanup, genuine byte-only release and current job/media read denial. Original capture/action usage preserved.",
           "evidence": "creative-deletion-verification.json and linked independent review/native/upgrade evidence",
           "limits": [
             "Controlled provider/storage/auth/decoder boundaries; no live-provider/browser proof.",
             "Only set/persona native hold races executed; other actual hold predicates have portable SQL and source review.",
-            "Preauthorized in-flight reads and prior URLs retain the existing cutoff/lifetime.",
-            "Final committed-head attestation and CI remain pending."
+            "Preauthorized in-flight reads and prior URLs retain the existing cutoff/lifetime."
           ],
-          "whole_obligation_accepted": false
+          "whole_obligation_accepted": false,
+          "merge_evidence": "creative_deletion_merge; PR124 exact-head CI and independent attestation"
         }
       },
       "captured_deletion_merge": {
@@ -3985,7 +3985,7 @@
       },
       "current_overlay": {
         "as_of": "2026-12-11",
-        "source_pin": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+        "source_pin": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
         "statuses": [
           "implemented",
           "verified_bounded",
@@ -3993,8 +3993,8 @@
           "externally_limited"
         ],
         "implementation_scope": "Identified seams/subsets only; group incomplete until every original retained clause passes.",
-        "implemented_source": "Durable upload/materialization/terminal source; E1 and authoritative cleanup audit",
-        "remaining_acceptance": "**First implementation increment: explicit retention-aware captured-output deletion admission\u2192real default worker\u2192exact storage evidence\u2192storage-only decommit**, preserving used lifetime action. Unknown DELETE keeps bytes charged. Broader uploads/cleanup separately retained.",
+        "implemented_source": "Durable upload/materialization/terminal source; E1 and authoritative cleanup audit; merged PR124 supplies retention-aware captured-output deletion admission, actual default cleanup and current job/media read denial with original action usage preserved.",
+        "remaining_acceptance": "Retain broader upload failure/abandonment, late multipart completion and remaining cleanup/retention family acceptance. Captured-output admission/default cleanup/storage-only decommit and unknown-DELETE charge preservation are merged PR124 bounded work, not a new first implementation task.",
         "evidence_refs": [
           "distribution_audit",
           "post119",
@@ -4011,16 +4011,16 @@
         ],
         "bounded_verification_qualification": "Only explicitly named evidence subsets at their original pins; source-audit cross-references are not execution proof. Missing all-clause/current-source proof remains incomplete.",
         "captured_output_deletion_increment": {
-          "status": "implemented_verified_bounded_pending_final_head_CI",
+          "status": "merged_verified_bounded",
           "implementation": "Member-authorized immutable admission, exact retention checks, default captured cleanup, genuine byte-only release and current job/media read denial. Original capture/action usage preserved.",
           "evidence": "creative-deletion-verification.json and linked independent review/native/upgrade evidence",
           "limits": [
             "Controlled provider/storage/auth/decoder boundaries; no live-provider/browser proof.",
             "Only set/persona native hold races executed; other actual hold predicates have portable SQL and source review.",
-            "Preauthorized in-flight reads and prior URLs retain the existing cutoff/lifetime.",
-            "Final committed-head attestation and CI remain pending."
+            "Preauthorized in-flight reads and prior URLs retain the existing cutoff/lifetime."
           ],
-          "whole_obligation_accepted": false
+          "whole_obligation_accepted": false,
+          "merge_evidence": "creative_deletion_merge; PR124 exact-head CI and independent attestation"
         }
       },
       "captured_deletion_merge": {
@@ -11078,7 +11078,7 @@
       "dependencies": "W01 pilot admission, W02 Brand context, Intelligence stable IDs/citation invalidation.",
       "next": "Bind actual research budget/readiness/terminal ports; build missing evidence/insight UI; verify existing P05 before replacement. Preserve manual controls and immutable brief.",
       "current_order": 1,
-      "current_next": "PR123lineage andPR125defaultdelivery nowmerged. Retry/age/localredactionstatus increment locallyverified52native/50focusedportable/487broaderportablePASS(152gatedskips), fresh/repeat33migration/current241table/all33prefixparity andindependentreview; its ownPR/headCI pending. Nextapproved independentprivacy leaf terminalquery24h cleanup, then reassess remaining completeworkflow/retentionreadiness/manualsource journey. WholeW03notaccepted.",
+      "current_next": "Main79a4f26d contains merged PR123 lineage and PR125 default existing-event delivery; PR124 captured-output deletion is also merged. Open PR126 retry/age/local-status reporting and local terminal-query24h cleanup retain their separately pinned bounded evidence and require their own merge gates. Next coherent I08 workflow is local erasure-to-known-identity re-ingestion suppression under the existing approved tombstone/key-retention contract; identify genuine missing root dependencies before implementation. Keep new sharing unavailable and whole W03 incomplete.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."

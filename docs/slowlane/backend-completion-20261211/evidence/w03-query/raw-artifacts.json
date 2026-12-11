@@ -1,0 +1,98 @@
+[
+  {
+    "file": "w03-query-native-red.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-query-native-red.log",
+    "sha256": "67d2b9ae177640db9c1a9b4b470f311f6e2ce8f8f1f0b03922907ee32a5c6b80",
+    "bytes": 5713
+  },
+  {
+    "file": "w03-query-native-first-matrix.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-query-native-first-matrix.log",
+    "sha256": "0dc3692937f2886dfd8755d27c1681cc4d0cafbd557d23165b1be2b2e172ddf6",
+    "bytes": 279
+  },
+  {
+    "file": "w03-query-native-final-regression.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-query-native-final-regression.log",
+    "sha256": "6a1d6a457336224f10ae83963b0e937b3460ea7c71677cf0a53a41284f5fbda2",
+    "bytes": 281
+  },
+  {
+    "file": "w03-query-native-biome.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-query-native-biome.log",
+    "sha256": "eb42aa912a448e21e8bf2a3bef83f5fefc7a68194e32c40416ab92bfd4edafdc",
+    "bytes": 40
+  },
+  {
+    "file": "w03-query-native-cleanup.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-query-native-cleanup.json",
+    "sha256": "5895a087d7d0155eb90222c55595dca5c671fcb79a928bbb86fc5552aa33820f",
+    "bytes": 360
+  },
+  {
+    "file": "w03-query-native-source-sha256.txt.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-query-native-source-sha256.txt",
+    "sha256": "3970b0f9d7cf4bce7f59ac5fb5ec6ae4b703c3bb7f0b4b00dedc03c301552910",
+    "bytes": 325
+  },
+  {
+    "file": "w03-terminal-query-portable-red-20261211.log.gz",
+    "original": "/tmp/w03-terminal-query-portable-red-20261211.log",
+    "sha256": "f5367705b4b7ef26dd3504c7a07b30d03bbaca2b126d2103f33e90bcf77ede2b",
+    "bytes": 1550
+  },
+  {
+    "file": "w03-terminal-query-portable-final-20261211.log.gz",
+    "original": "/tmp/w03-terminal-query-portable-final-20261211.log",
+    "sha256": "46a17fa4fb23b9086927924181018ce9899efaedf809d87cf03732e5501a6e54",
+    "bytes": 279
+  },
+  {
+    "file": "w03-terminal-query-types-final-20261211.log.gz",
+    "original": "/tmp/w03-terminal-query-types-final-20261211.log",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0
+  },
+  {
+    "file": "w03-query-next-build-20261211.log.gz",
+    "original": "/tmp/w03-query-next-build-20261211.log",
+    "sha256": "9c49e97f6c0333de93cfb5e96912b3a6e8d1f41b5c728e5e2d3f85ba1a6fa0d6",
+    "bytes": 12047
+  },
+  {
+    "file": "w03-query-types-native-final-20261211.log.gz",
+    "original": "/tmp/w03-query-types-native-final-20261211.log",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0
+  },
+  {
+    "file": "w03-query-root-portable-20261211.log.gz",
+    "original": "/tmp/w03-query-root-portable-20261211.log",
+    "sha256": "4387e57dc0a44c0a6f715e743b15e37a3f6508347fb6db3bb00648ef71f07958",
+    "bytes": 738
+  },
+  {
+    "file": "w03-query-native-invocation.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-query-native-invocation.json",
+    "sha256": "f7083ff5940aedc6fdd8e3238aee88b7326a03db42d472b0db7e4dd18aeef0d6",
+    "bytes": 1203
+  },
+  {
+    "file": "w03-query-native-final-sha256.txt.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-query-native-final-sha256.txt",
+    "sha256": "3970b0f9d7cf4bce7f59ac5fb5ec6ae4b703c3bb7f0b4b00dedc03c301552910",
+    "bytes": 325
+  },
+  {
+    "file": "w03-query-native-cleanup-attest.mts.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-query-native-cleanup-attest.mts",
+    "sha256": "055778c0208f9c51a152ae140f600e8109a853b9161d2eadc6be3a79cc6249eb",
+    "bytes": 1688
+  },
+  {
+    "file": "w03-query-root-biome-20261211.log.gz",
+    "original": "/tmp/w03-query-root-biome-20261211.log",
+    "sha256": "bc7a8bf1294ae305a69129a55644e91b0ee6d43c2416ead719ab00431ca2ea15",
+    "bytes": 43
+  }
+]

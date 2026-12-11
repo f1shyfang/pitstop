@@ -1,0 +1,34 @@
+{
+  "scope": "Approved Slice4 terminal research query cleanup24h; bounded acceptance only",
+  "base_main": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
+  "depends_on": "PR126 retry/reporting current aaaf9704; open pending exacthead CI",
+  "native": {
+    "pass": 62,
+    "skip": 0,
+    "files": 6,
+    "seconds": 58.94,
+    "new_query_cases": 10,
+    "prior_regressions": 52
+  },
+  "portable_author": {
+    "pass": 43,
+    "files": 3
+  },
+  "portable_root": {
+    "pass": 17,
+    "files": 2,
+    "seconds": 1.59
+  },
+  "types": "PASS final native files included",
+  "next_production_build": "PASS direct Next build; decoder prebuild unchanged",
+  "schema": "No changes; prior33-prefix evidence remains atPR126 source",
+  "cleanup": "Attested0 owned namespaces/0other clients; root reattested data17/PG170012/0clients and stopped owned server",
+  "limits": [
+    "Controlled provider responses only",
+    "Whole W03 and112-obligation acceptance remain open",
+    "Worker invocation required; no deployed schedule/strictwallclock guarantee",
+    "Backup TTL/restore suppression and new-sharing activation unproved",
+    "Workspace-prefix fairness tested; independently busy deeper rows may leave page unproductive with honest pending/continuation"
+  ],
+  "merge_gate": "Independent final review and new committed-head CI pending"
+}

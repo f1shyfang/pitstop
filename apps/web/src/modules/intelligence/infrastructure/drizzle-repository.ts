@@ -26,6 +26,13 @@ async function rows<T>(tx: AppTxExecutor, query: SQL): Promise<T[]> {
   return Array.isArray(result) ? result : (result.rows ?? []);
 }
 
+// Actual admission stores query text in top-level array objects. Opaque accepted
+// commitments live separately and are never modified by terminal retention.
+const expiredTerminalQuery = sql`j.accounting_protocol IN ('legacy','pilot_research_v1')
+  AND j.state IN ('succeeded','partial','failed','cancelled')
+  AND j.finished_at IS NOT NULL AND j.finished_at<=CURRENT_TIMESTAMP-interval '24 hours'
+  AND EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(j.input_refs)='array' THEN j.input_refs ELSE '[]'::jsonb END) r(value) WHERE jsonb_typeof(r.value)='object' AND r.value ? 'query')`;
+
 export class IntelligenceRepository
   implements IntelligenceTransaction, ReceiptStore<AppTxExecutor>
 {
@@ -1066,6 +1073,69 @@ export class IntelligenceRepository
       tx,
       sql`SELECT workspace_id,id,requested_by,type FROM intelligence_research_jobs WHERE accounting_protocol='legacy' AND state='queued' AND queued_at>now()-interval '5 minutes' ORDER BY queued_at,id LIMIT ${limit}`,
     );
+  }
+
+  async expiredTerminalQueryCount(tx: AppTxExecutor) {
+    const [row] = await rows<{ count: number }>(
+      tx,
+      sql`SELECT count(*)::int AS count FROM intelligence_research_jobs j WHERE ${expiredTerminalQuery}`,
+    );
+    return row?.count ?? 0;
+  }
+
+  /** Internal maintenance only; caller owns capability, deadline and same-AppTx audit. */
+  async clearExpiredTerminalQueries(
+    tx: AppTxExecutor,
+    options: {
+      shouldContinue(): boolean;
+      onCleared(workspaceId: string, jobId: string): Promise<void>;
+    },
+  ) {
+    if (!options.shouldContinue()) return 0;
+    // Lock the producer prefix before jobs. A busy oldest workspace must not
+    // consume the page or block unrelated retained cleanup.
+    const workspaces = await rows<{ id: string }>(
+      tx,
+      sql`SELECT w.id FROM identity_workspaces w
+      WHERE EXISTS(SELECT 1 FROM intelligence_research_jobs j WHERE j.workspace_id=w.id AND ${expiredTerminalQuery})
+      ORDER BY (SELECT min(j.finished_at) FROM intelligence_research_jobs j WHERE j.workspace_id=w.id AND ${expiredTerminalQuery}),w.id
+      LIMIT 10 FOR UPDATE OF w SKIP LOCKED`,
+    );
+    let cleared = 0;
+    for (const workspace of workspaces) {
+      if (cleared >= 10 || !options.shouldContinue()) break;
+      const state = await rows<{ workspace_id: string }>(
+        tx,
+        sql`SELECT workspace_id FROM intelligence_workspace_state WHERE workspace_id=${workspace.id}::uuid FOR UPDATE SKIP LOCKED`,
+      );
+      if (!state.length) continue;
+      if (!options.shouldContinue()) break;
+      const jobs = await rows<{ id: string }>(
+        tx,
+        sql`SELECT j.id FROM intelligence_research_jobs j
+        WHERE j.workspace_id=${workspace.id}::uuid AND ${expiredTerminalQuery}
+        ORDER BY j.finished_at,j.id LIMIT ${10 - cleared} FOR UPDATE OF j SKIP LOCKED`,
+      );
+      for (const job of jobs) {
+        if (!options.shouldContinue()) break;
+        const updated = await rows<{ id: string }>(
+          tx,
+          sql`UPDATE intelligence_research_jobs j SET input_refs=
+          CASE WHEN j.accounting_protocol='pilot_research_v1' THEN '[]'::jsonb ELSE
+            (SELECT coalesce(jsonb_agg(cleaned ORDER BY ordinal) FILTER(WHERE NOT(original ? 'query' AND cleaned='{}'::jsonb)),'[]'::jsonb)
+             FROM (SELECT r.value AS original,r.ordinal,
+               CASE WHEN jsonb_typeof(r.value)='object' THEN r.value-'query' ELSE r.value END AS cleaned
+               FROM jsonb_array_elements(j.input_refs) WITH ORDINALITY r(value,ordinal)) refs)
+          END
+          WHERE j.workspace_id=${workspace.id}::uuid AND j.id=${job.id}::uuid AND ${expiredTerminalQuery} RETURNING j.id`,
+        );
+        if (updated.length) {
+          await options.onCleared(workspace.id, job.id);
+          cleared++;
+        }
+      }
+    }
+    return cleared;
   }
 
   async pendingInvalidationCount(tx: AppTxExecutor) {
