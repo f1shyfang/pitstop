@@ -252,6 +252,13 @@ export class PublishingRepository {
           creativeVersionId: row.draftPayload.creativeVersionId,
           mediaId: row.draftPayload.mediaId,
           assetVersion: row.draftPayload.assetVersion,
+          ...(row.draftPayload.distributionRevisionId
+            ? {
+                distributionRevisionId: row.draftPayload.distributionRevisionId,
+                distributionContentDigest:
+                  row.draftPayload.distributionContentDigest,
+              }
+            : {}),
         };
     } else {
       if (row.hasSnapshotHistory)
@@ -278,6 +285,12 @@ export class PublishingRepository {
           creativeVersionId: payload.creativeVersionId,
           mediaId: payload.mediaId,
           assetVersion: payload.assetVersion,
+          ...(payload.distributionRevisionId
+            ? {
+                distributionRevisionId: payload.distributionRevisionId,
+                distributionContentDigest: payload.distributionContentDigest,
+              }
+            : {}),
         };
     }
 

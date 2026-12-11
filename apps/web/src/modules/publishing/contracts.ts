@@ -21,6 +21,8 @@ export type PublicationState =
 export type Audience = "public" | "private" | "unknown" | "inbox_user_choice";
 
 export type PlacementSnapshot = Readonly<{
+  distributionRevisionId?: string;
+  distributionContentDigest?: string;
   creativeVersionId: string;
   mediaId: string;
   mediaSha256: string;
@@ -114,6 +116,7 @@ export type PublishingCalendarPage = Readonly<{
 }>;
 
 export type DraftSource = Readonly<{
+  distributionRevisionId?: string;
   creativeVersionId: string;
   mediaId: string;
   assetVersion: string;
@@ -126,6 +129,7 @@ export type DraftEditRequest = Readonly<{
   creativeVersionId: string | null;
   mediaId: string | null;
   assetVersion?: string;
+  distributionRevisionId?: string;
 }>;
 
 export type DraftEditResult = Readonly<{
@@ -140,7 +144,7 @@ export type DraftDetail = Readonly<{
   revision: number;
   caption: string;
   updatedAt: string;
-  source?: DraftSource | null;
+  source?: (DraftSource & { distributionContentDigest?: string }) | null;
 }>;
 
 export type DraftListItem = Readonly<{

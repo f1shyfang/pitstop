@@ -524,3 +524,84 @@ describe("Publishing CreativePort media adapter", () => {
     }
   });
 });
+
+it("resolves exact selected annotation while retaining original generation proof", async () => {
+  const revisionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const selectedAnnotationId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const revision = {
+    id: revisionId,
+    workspace_id: workspaceId,
+    protocol: "creative_generated_content_v1",
+    provenance_tag: "generated",
+    creative_version_id: variantId,
+    media_id: mediaId,
+    media_version: 3,
+    annotation_revision_id: selectedAnnotationId,
+    annotation_revision: 3,
+    caption: "New distribution caption",
+    source_job_id: jobId,
+    execution_approval_id: quoteId,
+    original_annotation_revision_id: annotationRevisionId,
+    original_source_revision: 2,
+    original_approval_digest: approvalDigest,
+    object_key: media.object_key,
+    object_version: media.storage_version,
+    checksum_sha256: checksum,
+    byte_size: 1024,
+    content_type: "video/mp4",
+    mandatory_facts: { generated: true, syntheticMedia: true },
+    mandatory_disclosures: ["synthetic_media"],
+    policy_revision: 1,
+    content_digest: "c".repeat(64),
+  };
+  let changed = false;
+  let annotationRead = 0;
+  const { tx } = fakeTx((query) => {
+    if (/FROM creative_media/.test(query)) return [media];
+    if (/FROM creative_variants/.test(query)) return [provenance];
+    if (/FROM creative_distribution_content_revisions/.test(query))
+      return [revision];
+    if (/FROM creative_annotation_revisions/.test(query)) {
+      annotationRead++;
+      return annotationRead % 2 === 1
+        ? [
+            {
+              id: annotationRevisionId,
+              revision: 2,
+              caption: "Original quoted caption",
+            },
+          ]
+        : [
+            {
+              id: selectedAnnotationId,
+              revision: 3,
+              caption: changed ? "Forged caption" : revision.caption,
+            },
+          ];
+    }
+    return [];
+  });
+  const port = createDistributionMediaPort(
+    deps({
+      resolveEvidence: async () => ({
+        sourceRevision: 2,
+        mandatoryDisclosures: ["synthetic_media"],
+        disclosurePolicyRevision: 1,
+      }),
+    }),
+  );
+  const request = { ...readyRequest, distributionRevisionId: revisionId };
+  expect(await port.loadReadyVersion(tx, userContext, request)).toMatchObject({
+    originalCaption: "Original quoted caption",
+    sourceRevision: 2,
+    distributionRevision: {
+      id: revisionId,
+      annotationRevisionId: selectedAnnotationId,
+      caption: revision.caption,
+    },
+  });
+  changed = true;
+  await expect(
+    port.loadReadyVersion(tx, userContext, request),
+  ).rejects.toBeInstanceOf(DistributionMediaUnavailableError);
+});

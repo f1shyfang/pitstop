@@ -181,6 +181,10 @@ export async function draftsHandler(request: Request) {
       .object({
         requestKey: z.string().uuid(),
         caption: z.string().max(5000).default(""),
+        distributionRevisionId: z
+          .uuid()
+          .transform((value) => value.toLowerCase())
+          .optional(),
         creativeVersionId: z.string().uuid().nullable().default(null),
         mediaId: z.string().uuid().nullable().default(null),
         assetVersion: z
@@ -219,6 +223,10 @@ export async function draftEditHandler(request: Request) {
           .transform((value) => value.toLowerCase()),
         expectedRevision: z.number().int().min(1).max(2_147_483_646),
         caption: z.string().max(5000),
+        distributionRevisionId: z
+          .uuid()
+          .transform((value) => value.toLowerCase())
+          .optional(),
         creativeVersionId: z
           .string()
           .uuid()
