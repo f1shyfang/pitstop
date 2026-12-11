@@ -1,0 +1,56 @@
+
+ RUN  v4.1.12 /Users/mf/.codex/worktrees/creative-captured-output-deletion-20261211/fastlane-proj/apps/web
+
+stdout | src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts > mounted captured-output deletion and default cleanup > deletes default video once and releases only exact bytes with immutable replay
+ATTESTED deletion native allocation {"directory":"/Users/mf/.codex/verification/backend-planning-20261211/data17","version":"170012","database":"test_planning_workflow_20261211","role":"backend_test","address":"127.0.0.1","port":55486,"oid":"16384"} extensions [{"extname":"pgcrypto","extversion":"1.3","nspname":"public"},{"extname":"vector","extversion":"0.8.7","nspname":"public"}]
+
+stdout | src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts > mounted captured-output deletion and default cleanup > deletes default video once and releases only exact bytes with immutable replay
+CREATED owned deletion namespace creative_deletion_813a7fe631b34800a29f910a90978884
+
+stdout | src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts > mounted captured-output deletion and default cleanup > deletes default video once and releases only exact bytes with immutable replay
+NATIVE stage 1796976040653 quote 73399c39-207f-4296-aea6-26dde88f7372 video
+
+stdout | src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts > mounted captured-output deletion and default cleanup > deletes default video once and releases only exact bytes with immutable replay
+NATIVE stage 1796976040683 approval 73399c39-207f-4296-aea6-26dde88f7372
+
+stdout | src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts > mounted captured-output deletion and default cleanup > deletes default video once and releases only exact bytes with immutable replay
+NATIVE stage 1796976043443 generation runner 73399c39-207f-4296-aea6-26dde88f7372 0
+
+stdout | src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts > mounted captured-output deletion and default cleanup > deletes default video once and releases only exact bytes with immutable replay
+NATIVE stage 1796976046008 generation runner 73399c39-207f-4296-aea6-26dde88f7372 1
+
+stdout | src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts > mounted captured-output deletion and default cleanup > deletes default video once and releases only exact bytes with immutable replay
+NATIVE stage 1796976051366 deletion admission 73399c39-207f-4296-aea6-26dde88f7372
+
+stdout | src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts > mounted captured-output deletion and default cleanup > deletes default video once and releases only exact bytes with immutable replay
+CLEANUP owned deletion namespace absent creative_deletion_813a7fe631b34800a29f910a90978884
+
+ ❯ src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts (13 tests | 1 failed | 12 skipped) 16345ms
+     × deletes default video once and releases only exact bytes with immutable replay 16343ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts > mounted captured-output deletion and default cleanup > deletes default video once and releases only exact bytes with immutable replay
+AssertionError: Job GET must not attempt private storage after deletion admission: expected 1 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 1
+
+ ❯ src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts:375:11
+    373|           bound.privateReadCalls,
+    374|           "Job GET must not attempt private storage after deletion adm…
+    375|         ).toBe(0);
+       |           ^
+    376|         expect(hiddenJob.status, await hiddenJob.clone().text()).toBe(…
+    377|         expect((await hiddenJob.json()).data.job.outputs).toEqual([]);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 12 skipped (13)
+   Start at  19:00:38
+   Duration  17.41s (transform 788ms, setup 0ms, import 977ms, tests 16.34s, environment 0ms)

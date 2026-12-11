@@ -144,7 +144,7 @@ native("Planning canonical30 to31 upgrade", () => {
       }
       const before =
         await h.client`SELECT to_jsonb(o) AS row FROM intelligence_invalidation_outbox o WHERE workspace_id=${f.workspaceId} ORDER BY id`;
-      await h.upgrade();
+      await h.upgrade(31);
       const after =
         await h.client`SELECT to_jsonb(o)-ARRAY['event_protocol','audience_id','opportunity_id'] AS row FROM intelligence_invalidation_outbox o WHERE workspace_id=${f.workspaceId} ORDER BY id`;
       expect([...after]).toEqual([...before]);

@@ -1,0 +1,38 @@
+{
+  "previousHead": "526e731ed25cdda0d6fddfd13354bea93ab8c6a5",
+  "mainRechecked": "195a850c90d67e41c58228a627a6cf7b992dbf2b",
+  "failedRun": 48745371886,
+  "failedJob": 149847558154,
+  "cause": "Legacy isolated reservation schema lacks new derived predicate; PostgreSQL42883 before dispatch.",
+  "change": "Four fixture-only lines define always-false predicate; no affirmative deletion authority, production or migration change.",
+  "file": "apps/web/src/modules/creative/infrastructure/generation-reservation.postgres.integration.test.ts",
+  "sha256": "37211b13f6fdd85817b4870ff6a4925ac30adb5b7ef271d709688363fc8417bd",
+  "nativeResult": {
+    "passed": 5,
+    "skipped": 0,
+    "durationSeconds": 1.65,
+    "database": "test_creative_final_20261211",
+    "oid": "620256",
+    "serverVersion": "170012",
+    "cleanup": "No owned reservation schemas or other clients remain."
+  },
+  "checks": [
+    "Full TypeScript PASS",
+    "Targeted Biome PASS with9 existing warnings",
+    "Independent narrow review PASS",
+    "Prior33 frozen source paths unchanged"
+  ],
+  "verificationLimit": "This legacy fixture predicate is a negative-only substitute. Canonical0045 native tests own positive deletion proof. New-head hosted CI pending.",
+  "artifacts": [
+    {
+      "source": "creative-pr124-first-native-ci.log",
+      "rawSha256": "3e02b228090a3c5a46f55a22d9fb8cba5b39ece39be61eb17bf3dc016d34ceef",
+      "archive": "evidence/creative-deletion-ci-followup/creative-pr124-first-native-ci.log.gz"
+    },
+    {
+      "source": "creative-reservation-ci-followup.log",
+      "rawSha256": "5761aa6966bb70aff21cea646b2f633e43e49e525bb35bbf95549d18d43e76d2",
+      "archive": "evidence/creative-deletion-ci-followup/creative-reservation-ci-followup.log.gz"
+    }
+  ]
+}

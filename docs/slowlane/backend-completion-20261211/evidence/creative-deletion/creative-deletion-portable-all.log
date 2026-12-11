@@ -1,0 +1,133 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv4.1.12 [39m[90m/Users/mf/.codex/worktrees/creative-captured-output-deletion-20261211/fastlane-proj/apps/web[39m
+
+ [2m[90m↓[39m[22m src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts [2m([22m[2m21 tests[22m[2m | [22m[33m21 skipped[39m[2m)[22m
+ [2m[90m↓[39m[22m src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts [2m([22m[2m11 tests[22m[2m | [22m[33m11 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/creative/infrastructure/generation-access.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 2704[2mms[22m[39m
+     [33m[2m✓[22m[39m binds canonical requests to exact annotation and ready-media snapshots without private object keys [33m 902[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects a foreign revision or media version instead of falling back to the current head [33m 598[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects a Brand reference for another workspace and keeps brief/inspiration unsupported [33m 584[2mms[22m[39m
+     [33m[2m✓[22m[39m revalidates captured Brand readiness and promotion expiry before dispatch without recapturing current knowledge [33m 618[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/brand-preparation-repository.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 2081[2mms[22m[39m
+     [33m[2m✓[22m[39m persists one immutable preparation and finalizes the same snapshot into a replayable quote [33m 864[2mms[22m[39m
+     [33m[2m✓[22m[39m fails a preparation with a bounded error code and never creates a quote [33m 596[2mms[22m[39m
+     [33m[2m✓[22m[39m commits an expired finalization marker so the caller can return a conflict after commit [33m 620[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/media-recovery.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 1883[2mms[22m[39m
+     [33m[2m✓[22m[39m does not claim or expire an active multipart session while its owner is uploading [33m 893[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/generated-output-deletion-holds.pglite.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 5394[2mms[22m[39m
+   [33m[2m✓[22m[39m counts exact live distribution holds, excluding released/foreign/version history [33m 864[2mms[22m[39m
+   [33m[2m✓[22m[39m uses actual review expiry semantics [33m 573[2mms[22m[39m
+   [33m[2m✓[22m[39m retains nonterminal persisted media source and releases only terminal history [33m 601[2mms[22m[39m
+   [33m[2m✓[22m[39m retains nonterminal persisted set source and releases only terminal history [33m 562[2mms[22m[39m
+   [33m[2m✓[22m[39m retains nonterminal persisted brand source and releases only terminal history [33m 559[2mms[22m[39m
+   [33m[2m✓[22m[39m fails closed for malformed persisted source shapes [33m 564[2mms[22m[39m
+   [33m[2m✓[22m[39m keeps pending and live ready Instagram derivatives bound to their original parent [33m 551[2mms[22m[39m
+   [33m[2m✓[22m[39m retains original parent through separately identified derived publication hold [33m 568[2mms[22m[39m
+   [33m[2m✓[22m[39m blocks exact Brand links, current sets and persona bases without retaining archived set history [33m 552[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/generated-output-terminal-evidence.pglite.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 3609[2mms[22m[39m
+     [33m[2m✓[22m[39m increments claim fences and rejects stale or mutable append-only receipts [33m 1010[2mms[22m[39m
+     [33m[2m✓[22m[39m allows generated-family media classification without treating it as an upload ledger [33m 639[2mms[22m[39m
+     [33m[2m✓[22m[39m settles authenticated rejected provider output with a durable no-output proof [33m 631[2mms[22m[39m
+     [33m[2m✓[22m[39m accepts a causally complete no-dispatch aggregate and rejects fabricated source IDs [33m 695[2mms[22m[39m
+     [33m[2m✓[22m[39m reprojects a matching historical quota effect under the current claim fence [33m 634[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/postgres-generation-repository.cleanup.pglite.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 2132[2mms[22m[39m
+   [33m[2m✓[22m[39m does not claim captured cleanup from a marker/outbox alone, but retains ordinary original capture replay [33m 896[2mms[22m[39m
+   [33m[2m✓[22m[39m does not write captured cleanup intents or finish captured cleanup without persisted admission [33m 618[2mms[22m[39m
+   [33m[2m✓[22m[39m preserves existing failed-output cleanup claim, intent and completion without captured deletion authority [33m 617[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts [2m([22m[2m38 tests[22m[2m | [22m[33m22 skipped[39m[2m)[22m[33m 1772[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/generated-output-deletion-guards.pglite.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 1552[2mms[22m[39m
+   [33m[2m✓[22m[39m preserves ordinary unadmitted media DELETE instead of silently cancelling it [33m 939[2mms[22m[39m
+   [33m[2m✓[22m[39m blocks admitted identity changes and resurrection while preserving exact projection versions [33m 612[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/creative-migration.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 937[2mms[22m[39m
+     [33m[2m✓[22m[39m applies and enforces workspace-scoped parents, media members, quote use, and annotation heads [33m 936[2mms[22m[39m
+ [32m✓[39m src/modules/creative/presentation/custom-source-draft.test.tsx [2m([22m[2m22 tests[22m[2m)[22m[33m 476[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/audit.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 288[2mms[22m[39m
+ [32m✓[39m src/modules/creative/presentation/custom-source-preview.test.tsx [2m([22m[2m12 tests[22m[2m)[22m[32m 129[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/r2-private-storage.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 50[2mms[22m[39m
+ [32m✓[39m src/modules/creative/application/generation-jobs.test.ts [2m([22m[2m29 tests[22m[2m)[22m[32m 24[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/output-materializer.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/creative/infrastructure/generation-reservation.postgres.integration.test.ts [2m([22m[2m5 tests[22m[2m | [22m[33m5 skipped[39m[2m)[22m
+ [31m❯[39m src/modules/creative/infrastructure/generation-recovery.test.ts [2m([22m[2m3 tests[22m[2m | [22m[31m2 failed[39m[2m)[22m[33m 2371[2mms[22m[39m
+[31m     [31m×[31m reconciles an ambiguous reserve and submit after fresh repository/runner instances, verifies output before capture, then settles by lookup[39m[33m 993[2mms[22m[39m
+[31m     [31m×[31m releases credits after definitive provider failure and fences an expired worker lease[39m[33m 669[2mms[22m[39m
+     [33m[2m✓[22m[39m records captured settlement but quarantines outputs when the initiating member was revoked [33m 708[2mms[22m[39m
+ [32m✓[39m src/modules/creative/client/media-upload.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/brand-preparation.integration.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 2108[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/media-effects-persistence.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 966[2mms[22m[39m
+     [33m[2m✓[22m[39m stores delete intent before receipt and binds the real request ID to the recovery fence [33m 966[2mms[22m[39m
+ [32m✓[39m src/modules/creative/presentation/generated-output-deletion-handlers.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 24[2mms[22m[39m
+ [32m✓[39m src/modules/creative/client/workspace-client.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 26[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/providers/replicate-provider.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 28[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/brand-reference-image-materializer.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/providers/openai-provider.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 104[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/generated-output-storage.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 34[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/decoded-media-worker.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 462[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/creative/infrastructure/creative-asset.postgres.integration.test.ts [2m([22m[2m1 test[22m[2m | [22m[33m1 skipped[39m[2m)[22m
+ [2m[90m↓[39m[22m src/modules/creative/infrastructure/creative-sql-bridge.postgres.integration.test.ts [2m([22m[2m2 tests[22m[2m | [22m[33m2 skipped[39m[2m)[22m
+ [2m[90m↓[39m[22m src/modules/creative/infrastructure/creative-postgres.integration.test.ts [2m([22m[2m2 tests[22m[2m | [22m[33m2 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/creative/social-posts/infrastructure/ai.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 42[2mms[22m[39m
+ [32m✓[39m src/modules/creative/social-posts/domain/policy.test.ts [2m([22m[2m22 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/s3-private-storage.test.ts [2m([22m[2m32 tests[22m[2m | [22m[33m1 skipped[39m[2m)[22m[32m 47[2mms[22m[39m
+ [32m✓[39m src/modules/creative/presentation/creative-handlers.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 21[2mms[22m[39m
+ [32m✓[39m src/modules/creative/presentation/generation-handlers.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+ [32m✓[39m src/modules/creative/client/workspace-client.hook.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/providers/replicate-artifact.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m src/modules/creative/presentation/media-handlers.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m src/modules/creative/application/creative-service.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m src/modules/creative/application/media-service.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/distribution-media.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/brand-media.test.ts [2m([22m[2m24 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/creative-asset.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/modules/creative/application/existing-effect-policy.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m src/modules/creative/application/generated-output-deletion.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/brand-consumer.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/media-runtime.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/media-recovery-lease-expiry.postgres.integration.test.ts [2m([22m[2m17 tests[22m[2m | [22m[33m13 skipped[39m[2m)[22m[32m 4[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/creative/infrastructure/media/brand-ready-media-native.postgres.integration.test.ts [2m([22m[2m1 test[22m[2m | [22m[33m1 skipped[39m[2m)[22m
+ [32m✓[39m src/modules/creative/infrastructure/providers/replicate-training-provider.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/r2-browser-upload-contract.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 24[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/distribution-read-budget.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 139[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/generation-billing-adapter.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m src/modules/creative/application/ready-media.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/provider-fetch-token.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/decoded-media-child.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 1416[2mms[22m[39m
+   [33m[2m✓[22m[39m kills forked descendants after success [33m 339[2mms[22m[39m
+   [33m[2m✓[22m[39m kills forked descendants after stdout [33m 364[2mms[22m[39m
+   [33m[2m✓[22m[39m kills forked descendants after stderr [33m 358[2mms[22m[39m
+   [33m[2m✓[22m[39m kills forked descendants after failure [33m 351[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/media-persistence.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 939[2mms[22m[39m
+     [33m[2m✓[22m[39m persists ordered version snapshots, rejects stale writes, and requires verified workspace images for review [33m 939[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/r2-generated-output-storage.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 38[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/providers/brand-image-reference.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m src/modules/creative/social-posts/presentation/capabilities.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/sandbox-decoded-media-probe.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/decoded-media-policy.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/r2-private-storage-composition.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/configured-media-probe.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m src/modules/creative/application/persona-training-dataset.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m src/modules/creative/domain/format-input.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/decoded-media-probe.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m src/modules/creative/infrastructure/media/pilot-storage-opening-source.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 2[2mms[22m[39m
+ [32m✓[39m src/modules/creative/presentation/quote-state.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 2[2mms[22m[39m
+ [2m[90m↓[39m[22m src/modules/creative/infrastructure/distribution-provenance.postgres.integration.test.ts [2m([22m[2m4 tests[22m[2m | [22m[33m4 skipped[39m[2m)[22m
+ [2m[90m↓[39m[22m src/modules/creative/infrastructure/media/pilot-storage-runtime.postgres.integration.test.ts [2m([22m[2m9 tests[22m[2m | [22m[33m9 skipped[39m[2m)[22m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 2 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m src/modules/creative/infrastructure/generation-recovery.test.ts[2m > [22mgeneration runner recovery over persisted PostgreSQL state[2m > [22mreconciles an ambiguous reserve and submit after fresh repository/runner instances, verifies output before capture, then settles by lookup
+[41m[1m FAIL [22m[49m src/modules/creative/infrastructure/generation-recovery.test.ts[2m > [22mgeneration runner recovery over persisted PostgreSQL state[2m > [22mreleases credits after definitive provider failure and fences an expired worker lease
+[31m[1merror[22m: function creative_generated_output_deletion_is_bound(uuid, uuid) does not exist[39m
+[90m [2m❯[22m pe.Oe ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pg-protocol/src/parser.ts:[2m442:10[22m[39m
+[90m [2m❯[22m pe.tt ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pg-protocol/src/parser.ts:[2m220:15[22m[39m
+[90m [2m❯[22m pe.parse ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pg-protocol/src/parser.ts:[2m104:20[22m[39m
+[90m [2m❯[22m D.Ne ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/src/pglite.ts:[2m763:25[22m[39m
+[90m [2m❯[22m ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/src/pglite.ts:[2m716:13[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m64 passed[39m[22m[2m | [22m[33m9 skipped[39m[90m (74)[39m
+[2m      Tests [22m [1m[31m2 failed[39m[22m[2m | [22m[1m[32m523 passed[39m[22m[2m | [22m[33m92 skipped[39m[90m (617)[39m
+[2m   Start at [22m 18:36:18
+[2m   Duration [22m 51.57s[2m (transform 1.68s, setup 0ms, import 12.26s, tests 32.13s, environment 1.16s)[22m
