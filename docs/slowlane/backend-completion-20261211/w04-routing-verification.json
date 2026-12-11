@@ -44,5 +44,16 @@
     "Full35prefixparity notsubstitute fornativeSQL-onlytriggerbehavior",
     "Commercial/supplier/advancedIdentitydeferrals unchanged"
   ],
-  "merge_gate": "Independentfinalcommittedhead/currentmainintegration andall3exactheadCI required"
+  "merge_gate": "Independentfinalcommittedhead/currentmainintegration andall3exactheadCI required",
+  "ci_fixture_repair": {
+    "failed_head": "16e5e9a4ff93a0a444ac17a5fe2b6c0cf374ab38",
+    "failed_run": 48769926944,
+    "failed_job": 149931283873,
+    "failure": "Current registered migration count expected34, actual35; one failed and141 passed in Research/Billing step",
+    "local_red": "1 failed,9 not selected,1.77s before repair",
+    "repair": "Only current full-chain test title and exact count34 to35; historical prefix assertions unchanged",
+    "local_green": "Whole protocol file10 passed,3.12s; cleanup no owned namespaces or other clients",
+    "review": "evidence/w04-routing/independent-current-prefix-repair-review.md",
+    "limits": "Separate gated legacy schema-parity-deferred-pilot fixture still expects19/fulljournal; not run or claimed by this increment. New committed-head CI remains required."
+  }
 }
