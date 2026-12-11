@@ -33,6 +33,7 @@
     "apps/web/src/modules/publishing/infrastructure/component-publication-tables.test-fixture.ts": "e685f21497685bd2f97220bc52b5f3a3600403a87b75ae18e7c3c3c30a57a74a",
     "apps/web/src/modules/publishing/infrastructure/generated-content-revision.postgres.integration.test.ts": "d57e811d8e89fa11628054de4e1015ab9ce24b54638747b70f9363ef949acf9e",
     "apps/web/src/modules/publishing/infrastructure/generated-content-revision.test-fixture.ts": "7fc26e10a8b3bb713d7dee306f9099d294455fe6b02a70e05d41ca8da1f18409",
+    "apps/web/src/modules/publishing/infrastructure/pilot-capacity-trigger-routing.postgres.integration.test.ts": "c78ef9ef6ef09da1a8762e7e090a16a85cffea0dabc29d9124fcfafea7fbc937",
     "apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts": "77a74579c01637584349f3be1435169dccb5be38ac73b68d76e89ad63d6c0c45",
     "apps/web/src/modules/publishing/infrastructure/repository.ts": "64056c12400d99bc857608ff0aaaf25be56f456c443a3945e1e866dcccb795c2",
     "apps/web/src/modules/publishing/infrastructure/schema.ts": "0ec5d93c2570324d0c64ab7774697c72913f0d509fe419d4432df06e9286ec4b",

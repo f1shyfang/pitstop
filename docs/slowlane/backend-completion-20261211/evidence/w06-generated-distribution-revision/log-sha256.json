@@ -98,5 +98,17 @@
   "w06-generated-dcr-native-seven-source-hashes.json.gz": {
     "raw": "e3c205180d59ebc8019aa9ee47589a0134a8a4a6a9615fe00d882464d6533c54",
     "gzip": "5fed7954d8e7d379dc2f145a4e879bec6bf66e74598dca59788d4e50d1eee86f"
+  },
+  "pr133-current-prefix-native-red.log.gz": {
+    "raw": "ff35cd10c9aa9efa89dc1e75058631f8c1939f9e5f817753976ab899ca712a48",
+    "gzip": "16679fbefe13a9eb41ab0c794c7e4a6284c3a52b983dc9f12a6190b5a3ef4e0f"
+  },
+  "pr133-current-prefix-native-green.log.gz": {
+    "raw": "c7ec01393d02474865e86c467a12f120c52d08287201dd4edc89c9e02251d912",
+    "gzip": "2ccdec442ec77f33e2082fcbff5eea20461e74008b076ad52b76dcd1b5e68f68"
+  },
+  "pr133-current-prefix-native-preflight.txt.gz": {
+    "raw": "358c90a6d30afefa44e3e075f01716944faf6ec40f792c78db493041a18ea733",
+    "gzip": "822102d9c8bab400bf16115577ebbef74ca70b74e773057a95aed1a959ff1030"
   }
 }

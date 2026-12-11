@@ -21,3 +21,5 @@ Migration 0049 adds the revision table and nullable paired references. The fresh
 The scoped portable run passed 85 tests across eight files. All seven DCR native cases passed, including explicit selection of an older annotation, same-transaction audit and membership rollback, archive and deletion, SQL binding, publication, and cancellation with storage configuration absent. The legacy linked-draft suite passed all six native cases on the current schema. The decoder bundle and production build passed on retry after Next.js displayed an advisory for the pinned dependency.
 
 The evidence directory contains the raw local runs and their checksums. The transfer handoff is preserved in commit `8d87a378`.
+
+The first hosted native run exposed a current-chain capacity fixture that still expected 35 migrations. The exact assertion failed locally, then both the current 36-migration case and the historical 34-to-35 preservation case passed after the current-chain expectation was corrected.
