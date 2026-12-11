@@ -585,6 +585,95 @@ describe("Brand products profile load ownership", () => {
     expect(pending).toHaveLength(2);
   });
 
+  it("retries a scoped saved demo read without reporting a partial summary as empty", async () => {
+    const pending = mockFetch();
+    const productProfile = profileWithProduct("workspace-a");
+    const productId = productProfile.products[0].id;
+    const uploadFiles = vi.fn();
+    render(
+      <BrandHost
+        mediaUploadPort={{ uploadFiles } as unknown as BrandMediaUploadPort}
+      />,
+    );
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () => {
+      pending
+        .find(({ path }) => path.endsWith("/profile"))
+        ?.resolve(jsonResponse(productProfile));
+      pending
+        .find(({ path }) => path.endsWith("/context"))
+        ?.resolve(
+          jsonResponse({
+            revision: productProfile.revision,
+            timezone: "UTC",
+            timezoneSource: "utc-fallback",
+            promotion: null,
+            media: [],
+            mediaAvailable: true,
+            mediaNextCursor: "more-associations",
+          }),
+        );
+    });
+    expect(screen.queryByText("No product demo on file.")).toBeNull();
+    await act(async () => getButtonByName("Manage demo video").click());
+    await waitFor(() => expect(pending).toHaveLength(3));
+    expect(screen.getByText("Checking saved demo video…")).toBeTruthy();
+    expect(
+      screen.queryByText("No demo video is attached to this product."),
+    ).toBeNull();
+    await act(async () =>
+      pending[2]?.resolve(
+        jsonFailure(
+          "PROVIDER_UNAVAILABLE",
+          "Demo read temporarily unavailable.",
+          {},
+          503,
+        ),
+      ),
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Demo read temporarily unavailable.",
+    );
+    expect(
+      screen.queryByText("No demo video is attached to this product."),
+    ).toBeNull();
+    await act(async () => getButtonByName("Retry saved demo read").click());
+    await waitFor(() => expect(pending).toHaveLength(4));
+    expect(pending[3]?.method).toBe("GET");
+    expect(pending[3]?.path).toBe(pending[2]?.path);
+    expect(pending[3]?.path).toContain(`usage=demo&productId=${productId}`);
+    await act(async () =>
+      pending[3]?.resolve(
+        jsonResponse({
+          items: [
+            {
+              usage: "demo",
+              productId,
+              availability: "ready",
+              previewUrl: "/api/test-private-demo",
+              assetId: "8ae1fe6c-3b5e-41d4-a74e-8ca33d2f6618",
+            },
+          ],
+          nextCursor: null,
+        }),
+      ),
+    );
+    expect(
+      screen.getByRole("link", { name: "View private demo preview" }),
+    ).toHaveProperty("pathname", "/api/test-private-demo");
+    expect(uploadFiles).not.toHaveBeenCalled();
+
+    await act(async () => getButtonByName("Close").click());
+    await act(async () => getButtonByName("Manage demo video").click());
+    await waitFor(() => expect(pending).toHaveLength(5));
+    await act(async () =>
+      pending[4]?.resolve(jsonResponse({ items: [], nextCursor: null })),
+    );
+    expect(
+      screen.getByText("No demo video is attached to this product."),
+    ).toBeTruthy();
+  });
+
   it("retries a failed demo upload and PUT without reselection or changing the command key", async () => {
     const pending = mockFetch();
     const productProfile = profileWithProduct("workspace-a");

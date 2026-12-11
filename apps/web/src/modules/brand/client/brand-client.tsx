@@ -88,6 +88,8 @@ type ProductDemoManagerState = {
   selectionInvalid: boolean;
   asset: ReadyBrandUpload | null;
   attached: BrandMediaView | null;
+  loadingSavedDemo: boolean;
+  savedDemoError: string;
   uploading: boolean;
   saving: boolean;
   error: string;
@@ -1988,6 +1990,40 @@ export function BrandProductsClient(props: ClientProps) {
     });
     void loadProductPhotoCollection(product.id, instance, controller.signal);
   };
+  const loadSavedProductDemo = async (productId: string, instance: number) => {
+    const isCurrent = () =>
+      activeWorkspaceKeyRef.current === workspaceKey &&
+      productDemoManagerInstanceRef.current === instance;
+    const update = (patch: Partial<ProductDemoManagerState>) => {
+      if (!isCurrent()) return;
+      setProductDemoManager((current) =>
+        current?.instance === instance ? { ...current, ...patch } : current,
+      );
+    };
+    update({ loadingSavedDemo: true, savedDemoError: "" });
+    try {
+      const page = await props.request<BrandMediaPage>(
+        `/api/brand/:workspaceId/media?${new URLSearchParams({
+          usage: "demo",
+          productId,
+          limit: "24",
+        }).toString()}`,
+        { method: "GET", cache: "no-store" },
+      );
+      if (
+        !Array.isArray(page.items) ||
+        page.items.length > 1 ||
+        page.nextCursor !== null ||
+        page.items.some(
+          (item) => item.usage !== "demo" || item.productId !== productId,
+        )
+      )
+        throw new Error("The saved demo response is incomplete or invalid.");
+      update({ attached: page.items[0] ?? null, loadingSavedDemo: false });
+    } catch (caught) {
+      update({ loadingSavedDemo: false, savedDemoError: errorMessage(caught) });
+    }
+  };
   const openProductDemoManager = (product: Product) => {
     productDemoUploadAbortRef.current?.abort();
     productDemoUploadAbortRef.current = null;
@@ -2006,58 +2042,13 @@ export function BrandProductsClient(props: ClientProps) {
       selectionInvalid: false,
       asset: null,
       attached,
+      loadingSavedDemo: true,
+      savedDemoError: "",
       uploading: false,
       saving: false,
       error: "",
     });
-    void props
-      .request<BrandMediaPage>(
-        `/api/brand/:workspaceId/media?${new URLSearchParams({
-          usage: "demo",
-          productId: product.id,
-          limit: "24",
-        }).toString()}`,
-        { method: "GET", cache: "no-store" },
-      )
-      .then((page) => {
-        if (
-          activeWorkspaceKeyRef.current !== workspaceKey ||
-          productDemoManagerInstanceRef.current !== instance
-        )
-          return;
-        if (
-          !Array.isArray(page.items) ||
-          page.items.length > 24 ||
-          page.items.some(
-            (item) => item.usage !== "demo" || item.productId !== product.id,
-          )
-        )
-          throw new Error("Creative returned an invalid product demo list.");
-        setProductDemoManager((current) =>
-          current?.instance === instance
-            ? {
-                ...current,
-                attached:
-                  page.items.find(
-                    (item) => item.availability !== "unavailable",
-                  ) ??
-                  page.items[0] ??
-                  null,
-              }
-            : current,
-        );
-      })
-      .catch((caught: unknown) => {
-        if (
-          activeWorkspaceKeyRef.current === workspaceKey &&
-          productDemoManagerInstanceRef.current === instance
-        )
-          setProductDemoManager((current) =>
-            current?.instance === instance
-              ? { ...current, error: errorMessage(caught) }
-              : current,
-          );
-      });
+    void loadSavedProductDemo(product.id, instance);
   };
   const closeProductDemoManager = () => {
     productDemoManagerInstanceRef.current += 1;
@@ -2211,7 +2202,13 @@ export function BrandProductsClient(props: ClientProps) {
     );
   };
   const saveProductDemo = async () => {
-    if (!productDemoManager || productDemoManager.saving) return;
+    if (
+      !productDemoManager ||
+      productDemoManager.saving ||
+      productDemoManager.loadingSavedDemo ||
+      productDemoManager.savedDemoError
+    )
+      return;
     let manager = productDemoManager;
     let asset = manager.asset;
     if (manager.file && !asset) {
@@ -2500,9 +2497,13 @@ export function BrandProductsClient(props: ClientProps) {
                       <span className="field-note">
                         Product demo is {demo.availability}.
                       </span>
-                    ) : (
+                    ) : mediaAvailable && context?.mediaNextCursor === null ? (
                       <span className="field-note">
                         No product demo on file.
+                      </span>
+                    ) : (
+                      <span className="field-note">
+                        Open Manage demo video to check for a saved demo.
                       </span>
                     )}
                     <Button
@@ -2512,7 +2513,7 @@ export function BrandProductsClient(props: ClientProps) {
                       Manage photos
                     </Button>
                     <Button
-                      disabled={!props.mediaUploadPort || state.saving}
+                      disabled={state.saving}
                       onClick={() => openProductDemoManager(product)}
                     >
                       Manage demo video
@@ -3088,6 +3089,25 @@ export function BrandProductsClient(props: ClientProps) {
             Attach one optional MP4 or MOV demo video, up to 100 MiB and 30
             seconds. Creative verifies the media before Brand attaches it.
           </p>
+          {productDemoManager.loadingSavedDemo && (
+            <p role="status">Checking saved demo video…</p>
+          )}
+          {productDemoManager.savedDemoError && (
+            <div className="field-note">
+              <p role="alert">{productDemoManager.savedDemoError}</p>
+              <Button
+                disabled={productDemoManager.saving}
+                onClick={() =>
+                  void loadSavedProductDemo(
+                    productDemoManager.productId,
+                    productDemoManager.instance,
+                  )
+                }
+              >
+                Retry saved demo read
+              </Button>
+            </div>
+          )}
           {productDemoManager.attached ? (
             <div className="surface field-note">
               <p>
@@ -3114,7 +3134,13 @@ export function BrandProductsClient(props: ClientProps) {
               </Button>
             </div>
           ) : (
-            <p>No demo video is attached to this product.</p>
+            !productDemoManager.loadingSavedDemo &&
+            !productDemoManager.savedDemoError && (
+              <p>No demo video is attached to this product.</p>
+            )
+          )}
+          {!props.mediaUploadPort && (
+            <p className="field-note">Creative uploads are unavailable.</p>
           )}
           <label>
             {productDemoManager.attached
@@ -3124,7 +3150,11 @@ export function BrandProductsClient(props: ClientProps) {
               type="file"
               accept="video/mp4,video/quicktime"
               disabled={
-                productDemoManager.saving || productDemoManager.uploading
+                !props.mediaUploadPort ||
+                productDemoManager.saving ||
+                productDemoManager.uploading ||
+                productDemoManager.loadingSavedDemo ||
+                !!productDemoManager.savedDemoError
               }
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0] ?? null;
@@ -3192,6 +3222,9 @@ export function BrandProductsClient(props: ClientProps) {
               disabled={
                 productDemoManager.saving ||
                 productDemoManager.uploading ||
+                productDemoManager.loadingSavedDemo ||
+                !!productDemoManager.savedDemoError ||
+                !props.mediaUploadPort ||
                 !productDemoManager.file ||
                 productDemoManager.selectionInvalid ||
                 state.conflicted
