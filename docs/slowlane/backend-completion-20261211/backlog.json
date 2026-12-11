@@ -1,11 +1,11 @@
 {
   "schema": "mvp-backend-current-overlay/20261211",
-  "source_pin": "5fcfd558a0ffb6f2fb60dc2927695f6a516fdc61",
+  "source_pin": "547c5932373d206103337f816db2b46bbc10cf55",
   "backlog_source_pin": "d6633fbc (artifact inventory implementation evidence itself pins40bf2b62)",
   "manifest_source_pin": "d6633fbc:docs/slowlane/recovery/mvp-journey-manifest-20261029.json",
   "scope_authority": "Original approved finite112-obligation MVP inventory with later agreed deferrals. Current work follows the retained ordered MVP workflows; merged bounded increments do not establish new obligations or whole-obligation acceptance.",
-  "source_delta": "Root-confirmed main5fcfd558 includes merged PR123 research-to-Planning lineage, PR124 captured-output deletion, PR125 default existing Planning invalidation delivery, PR126 persisted retry/age/local-redaction status and PR127 terminal-query24h cleanup. PR128 erasure suppression remains a separate candidate: prefinal review PASS, actual-main integration dc99165b has the same entire tree as633, with final exact-head CI pending. W04 remains a separate unmerged candidate after current-main OAuth regression reproduction and forward0048 bounded repair verification. PR113/122 retain their separate open ownership. No whole-obligation acceptance follows.",
-  "method": "Scoped current-main reconciliation against root-confirmed5fcfd558 and merged PR123/124/125/126/127 source/evidence. Historical evidence/source pins and original112 obligations remain unchanged. Current metadata distinguishes merged bounded terminal-query cleanup from pending PR128 erasure suppression and the separate W04 candidate; no historical test totals are promoted to a current full-tree pass. candidate_delta retains the historical PR123 checkpoint and its activation limits.",
+  "source_delta": "Root-confirmed main547c5932 includes merged PR123 research-to-Planning lineage, PR124 captured-output deletion, PR125 default existing Planning invalidation delivery, PR126 persisted retry/age/local-redaction status, PR127 terminal-query24h cleanup and PR128 keyed erasure/reingestion suppression. PR128 merged after reviewed6f9 exact-head CI3SUCCESS and zero unresolved threads; its entire merge tree equals6f9. Separate PR129 capacity-routing repair still requires final-head CI/main retarget; root proved6f9 ancestry and ancestry-only integration preserving the entire reviewed860 tree. Account-list pagination remains another unmerged candidate with52 native/71 portable passes and bounded review PASS. PR113/122 retain separate open ownership. No whole-obligation acceptance follows.",
+  "method": "Scoped current-main reconciliation against root-confirmed547c5932 and merged PR123/124/125/126/127/128 source/evidence. Historical evidence/source pins, original112 obligations and prior candidate checkpoints remain unchanged. Current metadata distinguishes merged bounded erasure suppression from pending PR129 capacity routing and the separate unmerged pagination candidate; no historical test totals are promoted to a current full-tree pass. candidate_delta retains the historical PR123 checkpoint and its activation limits.",
   "counts": {
     "original_included_groups": 90,
     "supplemental_leaves": 13,
@@ -11120,7 +11120,7 @@
       "dependencies": "W01 pilot admission, W02 Brand context, Intelligence stable IDs/citation invalidation.",
       "next": "Bind actual research budget/readiness/terminal ports; build missing evidence/insight UI; verify existing P05 before replacement. Preserve manual controls and immutable brief.",
       "current_order": 1,
-      "current_next": "Main5fcfd558 contains merged PR123 lineage, PR125 default existing-event delivery, PR126 persisted retry/age/local-redaction status and PR127 terminal-query24h cleanup; PR124 captured-output deletion is also merged. Finish PR128 erasure-suppression exact-head CI/review/merge gate after prefinal review PASS and root-confirmed actual-main integration dc99165b entire-tree equality with633. Content/receipt retention, actual backup/restore operations and new-sharing activation remain unfinished. Keep new sharing unavailable and whole W03 incomplete.",
+      "current_next": "Main547c5932 contains merged PR123 lineage, PR125 existing-event delivery, PR126 retry/age/local-redaction status, PR127 terminal-query24h cleanup and PR128 keyed erasure/reingestion suppression; PR124 deletion is also merged. Preserve their bounded scope and historical proof qualifications. Content/receipt retention, actual backup/restore operations and new-sharing activation remain unfinished; keep new sharing unavailable and whole W03 incomplete. Continue pending W04 gates in retained workflow order.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11170,7 +11170,7 @@
       "dependencies": "W01 membership + one shared five-connection quota + encrypted vault.",
       "next": "Complete existing-account connect/reconnect/select/revoke/readiness through Publishing; no supplier order, fake payment or second allowance.",
       "current_order": 3,
-      "current_next": "Separate W04 candidate reproduced actual current-main33 OAuth18PASS/20FAIL caused by shared capacity-trigger routing; forward0048 repairs only two generic INSERT predicates and has bounded current35 native owner/routing plus populated34-to35 preservation evidence. Complete this candidate exact-source review/current-head CI/merge before claiming merged behavior. Preserve historical20 versus current35 execution distinctions and unverified generic competitor/live OAuth limits. Existing-account connect/reconnect/select/revoke/readiness and whole W04 remain incomplete; no supplier purchase, commercial dependency or second allowance.",
+      "current_next": "Finish PR129 forward0048 capacity-routing repair final-head CI/main retarget/review/merge after root-proved erasure6f9 ancestry and ancestry-only integration preserving entire reviewed860 tree. Then finish the separate account-list pagination candidate gates; its52 native/71 portable passes and bounded review PASS are not merged or whole-W04 acceptance. Preserve actual current-main33 OAuth18PASS/20FAIL historical regression evidence, current35 bounded repair/upgrade checks, historical20 versus current expiry distinctions and unverified generic competitor/live OAuth limits. No supplier purchase, commercial dependency or second allowance.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11604,6 +11604,54 @@
     "w04_existing_account_candidate": {
       "status": "separate_unmerged_candidate_verified_bounded",
       "qualification": "Actual current-main33 OAuth run reproduced18PASS/20FAIL through a shared trigger-routing regression. Forward0048 changes only two generic INSERT predicates; current35 native owner/routing and populated34-to35 preservation checks passed within their documented bounds. Historical20 expiry evidence remains distinct from separate current35 coverage; generic competitor positive and live OAuth remain unverified. No merge or whole-W04 acceptance."
+    },
+    "w03_erasure_suppression": {
+      "path": "w03-erasure-verification.json",
+      "status": "merged_verified_bounded",
+      "scope": "Current PR128 merge metadata supersedes the pending status in the preserved earlier w03_erasure_suppression_candidate historical checkpoint. Whole W03 remains incomplete.",
+      "merge": {
+        "pr": 128,
+        "url": "https://github.com/f1shyfang/pitstop/pull/128",
+        "reviewed_head": "6f9e0fc698a6d359e1bce2b2ea233a21df15a6fa",
+        "main_commit": "547c5932373d206103337f816db2b46bbc10cf55",
+        "workflow_runs": [
+          48767066093,
+          48767065984,
+          48767065931
+        ],
+        "all_checks": "SUCCESS",
+        "unresolved_review_threads": 0,
+        "reviewed_tree_matches_merge": true,
+        "confirmation": "Root fetched actual main and verified the entire547 merge tree equals reviewed6f9 after exact-head CI3SUCCESS and zero unresolved threads. Prior633/dc99165b candidate records remain historical checkpoints, not current pending gates.",
+        "evidence_refs": [
+          "w03-erasure-verification.json",
+          "w03-erasure-suppression-contract.md"
+        ],
+        "scope": "Keyed source erasure/CAS, associated-query scrub and known-content reingestion/late-result suppression only. Missing historical coverage fails new content closed without invented backfill; current active-key further erasure and content-free original financial reconciliation remain available under the reviewed contract. No operational key custody, backups, new sharing or whole-W03 acceptance.",
+        "whole_obligation_accepted": false
+      }
+    },
+    "w04_capacity_routing_pr129": {
+      "status": "candidate_final_head_ci_and_main_retarget_pending",
+      "pr": 129,
+      "reviewed_candidate_head": "860a4a1cbc607a58a8f5691fe1b6975e52497254",
+      "included_erasure_reviewed_head": "6f9e0fc698a6d359e1bce2b2ea233a21df15a6fa",
+      "erasure_reviewed_head_is_ancestor": true,
+      "integration": "Root recorded actual-main ancestry integration; entire integrated head tree equals reviewed860. This ancestry-only equality is not final-head CI or merge proof.",
+      "scope": "Forward0048 two generic INSERT routing predicates only; previous bounded current35 owner/native/populated upgrade evidence remains qualified. No whole W04 acceptance."
+    },
+    "w04_account_list_pagination_candidate": {
+      "status": "separate_unmerged_candidate_verified_bounded",
+      "native": {
+        "passed": 52,
+        "qualification": "Seven native files with explicit historical20 expiry/upgrade producer bounds; controlled transports, not live OAuth or whole-workflow proof."
+      },
+      "portable": {
+        "passed": 71,
+        "qualification": "Separate final portable/client boundary evidence; not native or browser acceptance."
+      },
+      "independent_review": "PASS within bounded source/evidence scope",
+      "scope": "Default bounded account-list pages and coordinated consumers; separate candidate exact-head CI/review/merge gates remain. No whole W04 acceptance."
     }
   },
   "deferral_layers": {
@@ -11654,13 +11702,13 @@
     ]
   },
   "merge_gate": {
-    "priority": "Research-to-Planning PR123 and subsequent PR124/125/126/127 bounded increments are merged. Finish pending PR128 erasure-suppression exact-head gates, then the separate W04 existing-account candidate in retained workflow order; no whole-workflow closure follows.",
+    "priority": "Research-to-Planning PR123 and subsequent bounded PR124/125/126/127/128 increments are merged. Finish pending PR129 capacity-routing exact final-head CI/main retarget gates, then the separate pagination candidate gates in retained workflow order; no whole-workflow closure follows.",
     "required": [
       "Independent exact-source review",
       "Relevant passing portable/native/schema/types/build checks with bounded execution evidence",
       "Fresh CI on actual PR head and review pass"
     ],
-    "current_ci_limit": "PR127 merged after exact reviewed head853751782c97a8ea15f868ec9a8eed0c7fdba34d CI3SUCCESS (48764304771/48764304718/48764305037) and zero unresolved threads. PR128 prefinal review PASS and actual-main integration dc99165b tree equals633, but final exact-head CI remains pending. W04 forward0048 repair is a separate unmerged bounded candidate. Historical PR123 payment-gated or old-head runs do not substitute for these gates.",
+    "current_ci_limit": "PR128 merged at547c5932373d206103337f816db2b46bbc10cf55 after reviewed6f9 exact-head CI3SUCCESS (48767066093/48767065984/48767065931), zero unresolved threads and entire-tree equality. PR129 root-proved ancestry-only integration preserves reviewed860 tree but still requires final-head CI/main retarget. Pagination is separately unmerged despite52 native/71 portable passes and bounded review PASS. Historical prior-head results do not substitute for current required gates.",
     "no_waiver": "Old green head/zero-step run/native skip/mock/source review cannot substitute for required exact-head execution."
   },
   "open_pr_overlays": [
@@ -11800,6 +11848,27 @@
       "w03-query-retention-acceptance.md"
     ],
     "scope": "Terminal Research query24h cleanup on actual scheduled invocation only; active/unknown held financial proof and opaque commitments remain unchanged. No generic receipt retention, backup operations or new-sharing activation.",
+    "whole_obligation_accepted": false
+  },
+  "w03_erasure_suppression_merge": {
+    "pr": 128,
+    "url": "https://github.com/f1shyfang/pitstop/pull/128",
+    "reviewed_head": "6f9e0fc698a6d359e1bce2b2ea233a21df15a6fa",
+    "main_commit": "547c5932373d206103337f816db2b46bbc10cf55",
+    "workflow_runs": [
+      48767066093,
+      48767065984,
+      48767065931
+    ],
+    "all_checks": "SUCCESS",
+    "unresolved_review_threads": 0,
+    "reviewed_tree_matches_merge": true,
+    "confirmation": "Root fetched actual main and verified the entire547 merge tree equals reviewed6f9 after exact-head CI3SUCCESS and zero unresolved threads. Prior633/dc99165b candidate records remain historical checkpoints, not current pending gates.",
+    "evidence_refs": [
+      "w03-erasure-verification.json",
+      "w03-erasure-suppression-contract.md"
+    ],
+    "scope": "Keyed source erasure/CAS, associated-query scrub and known-content reingestion/late-result suppression only. Missing historical coverage fails new content closed without invented backfill; current active-key further erasure and content-free original financial reconciliation remain available under the reviewed contract. No operational key custody, backups, new sharing or whole-W03 acceptance.",
     "whole_obligation_accepted": false
   }
 }

@@ -1,7 +1,7 @@
 {
   "scope": "Restore existing Publishing/Planning capacity validation routing and gate complete existing account native flows; boundedW04 only",
-  "base_main": "5fcfd558a0ffb6f2fb60dc2927695f6a516fdc61",
-  "candidate_dependency": "Erasure1286f9 reviewed/actualmainintegrated, finalCI pending; must integrateactualsquash beforemerge",
+  "base_main": "547c5932373d206103337f816db2b46bbc10cf55",
+  "candidate_dependency": "Erasure128merged547 afterreviewed6f9head3CI; actualmainintegrated4a2800a2 with entiretree identicalreviewed860; finalheadCI required",
   "defect_reproduction": {
     "cases": 38,
     "passed": 18,
