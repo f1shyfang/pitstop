@@ -1,0 +1,112 @@
+{
+  "archive": "main79-integration-evidence.tar.gz",
+  "bytes": 22319,
+  "sha256": "8be7a95623907547b7bf060f5d219a20fdbca4285d5e5d216243e1b60e1563b9",
+  "memberCount": 16,
+  "members": [
+    {
+      "path": "logs/main79-evidence-byte-commit.log",
+      "source": "/Users/mf/.codex/verification/linkedin-outbound/logs/main79-evidence-byte-commit.log",
+      "bytes": 781,
+      "sha256": "ee33a8b6ec85215dcb86b0d3e10c8054cc6884e3682556961e8208fd00ba817e"
+    },
+    {
+      "path": "logs/main79-evidence-byte-preservation.log",
+      "source": "/Users/mf/.codex/verification/linkedin-outbound/logs/main79-evidence-byte-preservation.log",
+      "bytes": 86,
+      "sha256": "b61cf52996867a31f540cade15ec8ee6e39e36f08fc53835594fb4c4b896cc7e"
+    },
+    {
+      "path": "logs/main79-intelligence-planning-missing-extension.log",
+      "source": "/Users/mf/.codex/verification/linkedin-outbound/logs/main79-intelligence-planning-missing-extension.log",
+      "bytes": 11658,
+      "sha256": "45ec87bd8d0abd42f52a95d95f339c1c185049418dd62fd34b32e36465a8a8a2"
+    },
+    {
+      "path": "logs/main79-intelligence-planning.log",
+      "source": "/Users/mf/.codex/verification/linkedin-outbound/logs/main79-intelligence-planning.log",
+      "bytes": 262,
+      "sha256": "4b01daef4ab89855cb0bda1c13a8cffd4b34843f7515c4e9d2b4074fe9595315"
+    },
+    {
+      "path": "logs/main79-merge-commit.log",
+      "source": "/Users/mf/.codex/verification/linkedin-outbound/logs/main79-merge-commit.log",
+      "bytes": 740,
+      "sha256": "be89080bd07bf0ecb4e00a0f0a426a45ea3a1d32ccf05209a8c3fdbe41c8524b"
+    },
+    {
+      "path": "logs/main79-native-server.log",
+      "source": "/Users/mf/.codex/verification/linkedin-outbound/logs/main79-native-server.log",
+      "bytes": 10473,
+      "sha256": "9dfc8334c5eaa0e33aefef064ca8a48eb70d7fb82e7e31bb5e32e75c52f14433"
+    },
+    {
+      "path": "logs/main79-outbound.log",
+      "source": "/Users/mf/.codex/verification/linkedin-outbound/logs/main79-outbound.log",
+      "bytes": 280,
+      "sha256": "64e7d7b3250bd52c5874b7dd3f4b0520183ee3a80952cc4a965733602ec095f1"
+    },
+    {
+      "path": "logs/main79-typecheck.log",
+      "source": "/Users/mf/.codex/verification/linkedin-outbound/logs/main79-typecheck.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "reports/main79-allocations.json",
+      "source": "/Users/mf/.codex/verification/linkedin-outbound/main79-allocations.json",
+      "bytes": 301,
+      "sha256": "9148667e84e603cfbefad13f8aeb5c6140f225ce50dbcea03c4cbc73dcc1f2ac"
+    },
+    {
+      "path": "reports/main79-evidence-byte-preservation.json",
+      "source": "/Users/mf/.codex/verification/linkedin-outbound/main79-evidence-byte-preservation.json",
+      "bytes": 590,
+      "sha256": "5cf8c2548b235b7b4d6e7e6b8f7a997a5378bd5fdf8de6b0029c07e85e8538dd"
+    },
+    {
+      "path": "reports/main79-final-archive-attestation.json",
+      "source": "/Users/mf/.codex/verification/linkedin-outbound/main79-final-archive-attestation.json",
+      "bytes": 26055,
+      "sha256": "f2aa3f257f13f196b735caac2ae1cb3beafb9a5a2017d84963b0d6aa048c03c5"
+    },
+    {
+      "path": "reports/main79-integration-report.json",
+      "source": "/Users/mf/.codex/verification/linkedin-outbound/main79-integration-report.json",
+      "bytes": 3710,
+      "sha256": "e4ae24621a5b980f5948023d0a7e932f0c89d775ad3734125770f5e86d242dc2"
+    },
+    {
+      "path": "reports/main79-native-cleanup.json",
+      "source": "/Users/mf/.codex/verification/linkedin-outbound/main79-native-cleanup.json",
+      "bytes": 319,
+      "sha256": "334ef9ca088505565a03a87c90abc3742b441e16212f44fc65f36484e6f713c0"
+    },
+    {
+      "path": "reports/main79-source-equivalence.json",
+      "source": "/Users/mf/.codex/verification/linkedin-outbound/main79-source-equivalence.json",
+      "bytes": 26491,
+      "sha256": "15d9f574bd8d9f33b50c6e5259cf29185143c67632ccdde45c4c6d5b8921ce43"
+    },
+    {
+      "path": "source/biome.json",
+      "source": "/Users/mf/.codex/worktrees/linkedin-outbound-ready/fastlane-proj/biome.json",
+      "bytes": 949,
+      "sha256": "3b329ba69807d5b354fbcbc35c8a60315dacc2695042f728b2f49f4a62ec90b7"
+    },
+    {
+      "path": "source/w03-default-delivery-verification.json",
+      "source": "/Users/mf/.codex/worktrees/linkedin-outbound-ready/fastlane-proj/docs/slowlane/backend-completion-20261211/w03-default-delivery-verification.json",
+      "bytes": 10774,
+      "sha256": "d5f126a2236ff403a4776904dda96be46c2fe67bf789dbc06a6a92f3b90cbc92"
+    }
+  ],
+  "allMemberBytesVerified": true,
+  "jsonParse": "all JSON members valid",
+  "secretScan": "pass; excluded secret/env paths before read; no key/env files",
+  "componentOnly": true,
+  "sourceCommit": "ee636ad26c720a9aa18bbe40384c2ee92759c037",
+  "outboundSourceTree": "c1fdab62a3a7d5c72908a16eb8c2bc427b895546",
+  "incomingEvidenceByteExact": 42,
+  "incomingManifestHashesVerified": 42
+}
