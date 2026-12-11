@@ -1236,3 +1236,38 @@ describe("Scheduling review and confirmation on real PostgreSQL semantics (PGlit
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });
+
+it("rejects unsupported DCR modes before account, entitlement or media dependencies", async () => {
+  const { db } = await createDatabase();
+  const accounts = vi.fn(async () => {
+    throw new Error("must not read accounts");
+  });
+  const requireEntitlement = vi.fn(async () => {
+    throw new Error("must not read entitlement");
+  });
+  const { creative } = setup();
+  const service = createSchedulingService({
+    creative,
+    accounts,
+    requireEntitlement,
+    campaign: async () => {
+      throw new Error("must not read campaign");
+    },
+  });
+  await expect(
+    review(
+      db,
+      service,
+      reviewInput({
+        distributionRevisionId: "10000000-0000-4000-8000-000000000001",
+      }),
+    ),
+  ).rejects.toMatchObject({
+    code: "PROVIDER_UNAVAILABLE",
+    message:
+      "Distribution content revisions are available only for YouTube Shorts.",
+  });
+  expect(accounts).not.toHaveBeenCalled();
+  expect(requireEntitlement).not.toHaveBeenCalled();
+  expect(creative.loadReadyVersion).not.toHaveBeenCalled();
+});

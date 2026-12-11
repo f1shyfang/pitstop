@@ -587,6 +587,7 @@ export async function createDraft(
     creativeVersionId: string | null;
     mediaId: string | null;
     assetVersion?: string;
+    distributionRevisionId?: string;
   },
 ) {
   ensurePublishingAuditActionsRegistered();
@@ -599,7 +600,8 @@ export async function createDraft(
       if (
         input.creativeVersionId !== null ||
         input.mediaId !== null ||
-        input.assetVersion !== undefined
+        input.assetVersion !== undefined ||
+        input.distributionRevisionId !== undefined
       ) {
         if (!input.creativeVersionId || !input.mediaId || !input.assetVersion)
           throw new PublishingError(
@@ -615,6 +617,9 @@ export async function createDraft(
             creativeVersionId: input.creativeVersionId,
             mediaId: input.mediaId,
             assetVersion: input.assetVersion,
+            ...(input.distributionRevisionId
+              ? { distributionRevisionId: input.distributionRevisionId }
+              : {}),
           },
           linkedDraftCreative,
         );
@@ -675,7 +680,8 @@ export async function editDraft(
     if (
       input.creativeVersionId !== null ||
       input.mediaId !== null ||
-      input.assetVersion !== undefined
+      input.assetVersion !== undefined ||
+      input.distributionRevisionId !== undefined
     ) {
       if (!input.creativeVersionId || !input.mediaId || !input.assetVersion)
         throw new PublishingError(
@@ -693,6 +699,9 @@ export async function editDraft(
           creativeVersionId: input.creativeVersionId,
           mediaId: input.mediaId,
           assetVersion: input.assetVersion,
+          ...(input.distributionRevisionId
+            ? { distributionRevisionId: input.distributionRevisionId }
+            : {}),
         },
         linkedDraftCreative,
       );

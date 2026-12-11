@@ -42,6 +42,10 @@ export async function schedulingOptionsHandler(request: Request) {
 const review = z
   .object({
     requestKey: z.string().uuid(),
+    distributionRevisionId: z
+      .uuid()
+      .transform((value) => value.toLowerCase())
+      .optional(),
     draft: z
       .strictObject({
         id: z

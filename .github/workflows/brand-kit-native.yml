@@ -310,4 +310,5 @@ jobs:
           export CREATIVE_DELETION_CI_EXTENSION_VERSIONS="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_object_agg(e.extname,e.extversion) FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname IN ('vector','pgcrypto') AND n.nspname='public'")"
           pnpm --filter @repo/web exec vitest run \
             src/modules/publishing/infrastructure/linked-draft-workflow.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/generated-content-revision.postgres.integration.test.ts \
             --maxWorkers=1 --no-file-parallelism --disableConsoleIntercept
