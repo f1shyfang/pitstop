@@ -1,10 +1,15 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { ServiceCapability } from "@/lib/jobs/service";
+import { IntelligenceError } from "../domain/errors";
 
 const harness = vi.hoisted(() => ({
   capability: {} as ServiceCapability,
   transaction: vi.fn(),
   pilot: vi.fn(),
+  expireRetainedContent: vi.fn(),
+  expiredRetainedContentSummary: vi.fn(),
+  clearExpiredOrdinaryReceipts: vi.fn(),
+  expiredOrdinaryReceiptCount: vi.fn(),
   clearExpiredTerminalQueries: vi.fn(),
   expiredTerminalQueryCount: vi.fn(),
   pendingInvalidations: vi.fn(),
@@ -33,6 +38,10 @@ vi.mock("@/lib/jobs/service", () => ({
 }));
 vi.mock("./drizzle-repository", () => ({
   IntelligenceRepository: class {
+    expireRetainedContent = harness.expireRetainedContent;
+    expiredRetainedContentSummary = harness.expiredRetainedContentSummary;
+    clearExpiredOrdinaryReceipts = harness.clearExpiredOrdinaryReceipts;
+    expiredOrdinaryReceiptCount = harness.expiredOrdinaryReceiptCount;
     clearExpiredTerminalQueries = harness.clearExpiredTerminalQueries;
     expiredTerminalQueryCount = harness.expiredTerminalQueryCount;
     pendingInvalidations = harness.pendingInvalidations;
@@ -81,6 +90,16 @@ beforeEach(() => {
     jobsFinished: 1,
     continuation: true,
   });
+  harness.expireRetainedContent.mockResolvedValue({
+    evidenceExpired: 0,
+    insightsExpired: 0,
+  });
+  harness.expiredRetainedContentSummary.mockResolvedValue({
+    expiredEvidencePending: 0,
+    expiredInsightsPending: 0,
+  });
+  harness.clearExpiredOrdinaryReceipts.mockResolvedValue(0);
+  harness.expiredOrdinaryReceiptCount.mockResolvedValue(0);
   harness.clearExpiredTerminalQueries.mockResolvedValue(0);
   harness.expiredTerminalQueryCount.mockResolvedValue(0);
   harness.pendingInvalidations.mockResolvedValue([
@@ -100,6 +119,12 @@ beforeEach(() => {
 
 it("preserves the default Pilot batch, remaining legacy budget, and delivers existing Planning work by default", async () => {
   await expect(runIntelligenceWorkerFromCli(options)).resolves.toEqual({
+    evidenceExpired: 0,
+    insightsExpired: 0,
+    ordinaryReceiptsCleared: 0,
+    expiredEvidencePending: 0,
+    expiredInsightsPending: 0,
+    expiredOrdinaryReceiptsPending: 0,
     terminalQueriesCleared: 0,
     terminalQueriesPending: 0,
     jobsClaimed: 1,
@@ -404,4 +429,83 @@ it("rolls maintenance failure back before any provider batch and does not report
   );
   expect(harness.pilot).not.toHaveBeenCalled();
   expect(harness.planningInvalidation).not.toHaveBeenCalled();
+});
+
+it("expires content and ordinary receipts before provider work and reports final due maintenance", async () => {
+  const order: string[] = [];
+  harness.clearExpiredTerminalQueries.mockImplementation(async () => {
+    order.push("query");
+    return 0;
+  });
+  harness.expireRetainedContent.mockImplementation(async () => {
+    order.push("content");
+    return { evidenceExpired: 2, insightsExpired: 1 };
+  });
+  harness.clearExpiredOrdinaryReceipts.mockImplementation(async () => {
+    order.push("receipt");
+    return 3;
+  });
+  harness.pilot.mockImplementation(async () => {
+    order.push("pilot");
+    return {
+      jobsConsidered: 3,
+      jobsClaimed: 0,
+      jobsFinished: 0,
+      continuation: false,
+    };
+  });
+  harness.expiredRetainedContentSummary.mockResolvedValue({
+    expiredEvidencePending: 1,
+    expiredInsightsPending: 2,
+  });
+  harness.expiredOrdinaryReceiptCount.mockResolvedValue(4);
+  expect(
+    await runIntelligenceWorkerFromCli({ ...options, maxOutbox: 0 }),
+  ).toMatchObject({
+    evidenceExpired: 2,
+    insightsExpired: 1,
+    ordinaryReceiptsCleared: 3,
+    expiredEvidencePending: 1,
+    expiredInsightsPending: 2,
+    expiredOrdinaryReceiptsPending: 4,
+    continuation: true,
+  });
+  expect(order).toEqual(["query", "content", "receipt", "pilot"]);
+});
+it("does not start provider work or receipt removal when content maintenance audit fails", async () => {
+  harness.expireRetainedContent.mockRejectedValue(
+    new Error("controlled maintenance audit failure"),
+  );
+  await expect(runIntelligenceWorkerFromCli(options)).rejects.toThrow(
+    "controlled maintenance audit failure",
+  );
+  expect(harness.clearExpiredOrdinaryReceipts).not.toHaveBeenCalled();
+  expect(harness.pilot).not.toHaveBeenCalled();
+});
+
+it("keeps expired sources pending under a missing active key while allowing original Pilot reconciliation", async () => {
+  vi.stubEnv("INTELLIGENCE_ERASURE_HMAC_KEYRING", "");
+  harness.expireRetainedContent.mockImplementation(async (_tx, settings) => {
+    if (settings.canExpireEvidence !== false)
+      throw new IntelligenceError("unavailable", "erasure_keyring_unavailable");
+    return { evidenceExpired: 0, insightsExpired: 1 };
+  });
+  harness.expiredRetainedContentSummary.mockResolvedValue({
+    expiredEvidencePending: 1,
+    expiredInsightsPending: 0,
+  });
+  const result = await runIntelligenceWorkerFromCli({
+    ...options,
+    maxOutbox: 0,
+  });
+  expect(result).toMatchObject({
+    evidenceExpired: 0,
+    insightsExpired: 1,
+    expiredEvidencePending: 1,
+    jobsFinished: 1,
+    continuation: true,
+  });
+  expect(harness.pilot).toHaveBeenCalled();
+  expect(harness.clearExpiredOrdinaryReceipts).toHaveBeenCalled();
+  vi.unstubAllEnvs();
 });
