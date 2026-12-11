@@ -57,7 +57,12 @@ const routes: Array<{
   },
   {
     method: "PATCH",
-    path: /^(audiences|angles|campaigns|threads|preferences|relay-policies)(\/[^/]+)?$/u,
+    path: /^relay-policies\/[^/]+$/u,
+    capability: "planning.approve",
+  },
+  {
+    method: "PATCH",
+    path: /^(audiences|angles|campaigns|threads|preferences)(\/[^/]+)?$/u,
     capability: "planning.edit",
   },
   {

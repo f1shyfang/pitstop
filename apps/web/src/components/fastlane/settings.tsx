@@ -488,7 +488,20 @@ const policyLabels: Record<(typeof policyPlaces)[number], string> = {
 };
 function Agent() {
   const planningFetch = usePlanningFetch();
-  const { generation } = usePlanningWorkspace();
+  const workspace = useWorkspace();
+  const { generation, workspaceId } = usePlanningWorkspace();
+  const canManage =
+    workspace.status === "ready" &&
+    workspace.selectedWorkspace?.role === "owner";
+  const canManageCurrentScope = () => {
+    const current = workspace.current();
+    return (
+      current.status === "ready" &&
+      current.selectedWorkspace?.role === "owner" &&
+      current.selectedWorkspace.id === workspaceId &&
+      current.generation === generation
+    );
+  };
   const generationRef = useRef(generation);
   const [policies, setPolicies] = useState<PersistedRelayPolicy[]>([]);
   const [error, setError] = useState("");
@@ -517,6 +530,7 @@ function Agent() {
     if (changed) {
       setPolicies([]);
       setError("");
+      setBusy("");
     }
     void load();
   }, [generation, load]);
@@ -525,6 +539,8 @@ function Agent() {
     enabled: boolean,
     dailyLimit: number,
   ) => {
+    if (!canManageCurrentScope()) return;
+    const generationAtStart = generation;
     const existing = policies.find((policy) => policy.place === place);
     setBusy(place);
     setError("");
@@ -541,16 +557,18 @@ function Agent() {
           }),
         },
       );
+      if (!canManageCurrentScope()) return;
       setPolicies((current) => [
         ...current.filter((item) => item.place !== place),
         saved,
       ]);
     } catch (cause) {
+      if (!canManageCurrentScope()) return;
       setError(
         cause instanceof Error ? cause.message : "Guido policy could not save.",
       );
     } finally {
-      setBusy("");
+      if (workspace.current().generation === generationAtStart) setBusy("");
     }
   };
   return (
@@ -561,6 +579,11 @@ function Agent() {
         checks the current approval and account rules before any later
         execution.
       </p>
+      {!canManage && (
+        <p className="muted">
+          Workspace owners can change Guido approval policies.
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       {policyPlaces.map((place) => {
         const policy = policies.find((item) => item.place === place);
@@ -582,7 +605,7 @@ function Agent() {
                 min="1"
                 max="10"
                 value={dailyLimit}
-                disabled={!enabled || busy === place}
+                disabled={!canManage || !enabled || busy === place}
                 onChange={(event) => {
                   const next = Number(event.target.value);
                   if (Number.isInteger(next) && next >= 1 && next <= 10)
@@ -590,11 +613,13 @@ function Agent() {
                 }}
               />
             </label>
-            <Toggle
-              label={`Enable ${policyLabels[place]} policy`}
-              value={enabled}
-              onChange={(value) => void update(place, value, dailyLimit)}
-            />
+            {canManage && (
+              <Toggle
+                label={`Enable ${policyLabels[place]} policy`}
+                value={enabled}
+                onChange={(value) => void update(place, value, dailyLimit)}
+              />
+            )}
           </InfoRow>
         );
       })}
