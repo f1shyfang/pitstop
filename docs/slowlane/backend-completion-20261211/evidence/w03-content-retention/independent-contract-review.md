@@ -1,0 +1,29 @@
+# Independent W03 content/ordinary-receipt retention contract review
+
+Disposition: DESIGN / RECEIPT CLASSIFICATION PASS. Read-only source review; no database, provider, browser, test execution or source edits. This approves the finite selected contract for implementation, not completed runtime behavior or overall W03 acceptance.
+
+## Exact ordinary receipt classification
+
+The twelve permitted operation strings are competitor.update; audiences.replace; evidence.create, evidence.correct, evidence.redact; insight.create, insight.edit, insight.accept, insight.archive; opportunity.create, opportunity.revalidate, opportunity.archive. No prefix/negative-binding classifier is accepted.
+
+Actual handlers use executeIdempotently through the expiry-aware generic receipt store. Opportunity POST has a strict bounded schema; PATCH discriminated action permits exactly revalidate/archive (handlers.ts:202–223, 420–456). The generic store reads only expires_at>now and writes 24-hour receipts; existing saveReceipt removes exact composite receipt_sources children before replacing an expired key. Ordinary metadata is restricted to safe IDs/version/outcome/audience references (application/idempotency.ts). Expiry removes the bounded replay guarantee already enforced by the reader; it does not remove domain objects, source links, financial proofs or erasure tokens.
+
+Production direct SQL receipt consumers are confined to Intelligence repository, plus canonical Billing/research validators. The dedicated expiry-ignoring Intelligence Pilot owner reader accepts only competitor.create/archive (pilot-capacity-evidence.ts:145–169). Canonical0035 validates competitor create/archive/restore domain receipts, original opening locators and blocked/scrubbed bindings; all stay outside the allowlist. Canonical0023:732/740 requires original research.create receipt evidence. Repository scrub graph and associateResearchReceiptSources use research.create result.id/source associations. Preserve research.create and research.cancel regardless of expiry, financial terminal state or scrubbed status. Unknown/future operations, including restore, remain untouched. No present absence of a binding proves a receipt disposable.
+
+The receipt_sources foreign key is NO ACTION. Cleanup must lock/recheck the exact workspace/actor/operation/key and expiry, delete only those children then that parent in the same transaction, after the applicable source/job graph scrub. Preserve every other citation, source/job input, research-use, outbox, erasure coverage/token, Billing and protocol record. Existing source graph discovery via protected research.create receipts remains available.
+
+## Source and insight clocks / boundaries
+
+Oldest retained evidence revision captured_at plus365 days is a conservative ceiling: a fresh correction cannot renew old retained text. Independent insight created_at plus365 days avoids treating accept/archive/stale updated_at as a content renewal. Existing scrubEvidence performs version CAS, captures real erasure coverage/tokens before wiping all revisions, traverses actual retained job graph and sets Pilot cancellation intent rather than prematurely terminalizing unknown financial work. Independent insight expiry must preserve healthy cited evidence, scrub its own text/provider metadata, invalidate dependent opportunities and emit real insight-locator redacted events. Canonical0044 permits exactly that redacted insight locator. No migration is needed for this contract.
+
+Existing erasure reason remains redacted; a separate content-free system expiry audit identifies maintenance. No key/tombstone TTL or inferred numeric license policy is introduced. Earlier trusted licensing limits, actual key custody, deployed scheduling and backup/restore operations remain separately unproved; this increment must not claim compliance with unknown earlier limits.
+
+## Implementation acceptance to retain
+
+Run through genuine intelligence.jobs.run capability before slow provider work, independent of removed membership/original owner. Preserve query cleanup placement, existing provider/job/deadline bounds and max10 Planning delivery behavior. New content cap10 and ordinary receipt cap10 are distinct. Use workspace→Intelligence state→eligible rows locking with SKIP LOCKED and post-lock eligibility/capability/deadline rechecks. Deeper busy rows are pending work, not a completion signal or an unproved starvation guarantee.
+
+Final due counts and continuation must reflect all actual remaining eligible work, including busy/deadline-skipped work. Exclude intentionally protected receipts from ordinary due counts. A missing active erasure key must leave source pending/fail closed; never claim evidence expired after rollback. Missing historical lookup keys govern new ingestion separately and must not block otherwise valid further privacy erasure or original financial reconciliation. Audit failure rolls back the new maintenance transaction and prevents provider work in that invocation. No provider/storage I/O, owner impersonation, financial mutation/refund or unbounded table sweep.
+
+Required behavior evidence remains subsequent implementation/portable/native review: genuine expired source and independent insight with fresh related timestamps; exact twelve-family cleanup and protected original receipts across states; source graph/Planning events and healthy evidence preservation; key failure/busy/deadline pending truth; transaction rollback and replay; unknown original financial continuation unchanged. C already reported three genuine default-worker REDs, but this reviewer did not execute them and this report does not certify GREEN.
+
+Reviewed source/contract hashes: /tmp/backend-w03-content-retention-contract-review-hashes-20261211.json. Future source changes require final hash-bound review.

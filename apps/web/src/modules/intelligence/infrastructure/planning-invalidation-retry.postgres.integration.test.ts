@@ -247,7 +247,12 @@ native("persisted invalidation retry and truthful redaction reporting", () => {
     });
     expect(result.outboxOldestPendingAgeSeconds).toBeGreaterThanOrEqual(90000);
     expect(result.outboxOldestPendingAgeSeconds).toBeLessThan(90030);
-    expect(JSON.stringify(result)).not.toMatch(
+    expect(
+      Object.values(result).every(
+        (value) => typeof value === "number" || typeof value === "boolean",
+      ),
+    ).toBe(true);
+    expect(JSON.stringify(Object.values(result))).not.toMatch(
       /private source|unsupported-native|http|excerpt|evidence/,
     );
     expect(await worker(25)).toMatchObject({

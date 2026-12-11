@@ -5,6 +5,14 @@ import type {
   CompetitorInput,
   IntelligenceTransaction,
 } from "../application/commands";
+import {
+  CONTENT_RETENTION_BATCH_LIMIT,
+  type ContentRetentionCounts,
+  type ContentRetentionOptions,
+  type ContentRetentionSummary,
+  ORDINARY_RECEIPT_OPERATIONS,
+  type OrdinaryReceiptRetentionOptions,
+} from "../application/content-retention";
 import type { IntelligenceErasurePort } from "../application/erasure";
 import type {
   Receipt,
@@ -1106,6 +1114,177 @@ export class IntelligenceRepository
       tx,
       sql`SELECT workspace_id,id,requested_by,type FROM intelligence_research_jobs WHERE accounting_protocol='legacy' AND state='queued' AND queued_at>now()-interval '5 minutes' ORDER BY queued_at,id LIMIT ${limit}`,
     );
+  }
+
+  async expiredOrdinaryReceiptCount(tx: AppTxExecutor): Promise<number> {
+    const [result] = await rows<{ count: number }>(
+      tx,
+      sql`SELECT count(*)::int AS count FROM intelligence_mutation_receipts WHERE expires_at<=CURRENT_TIMESTAMP AND operation IN (${sql.join(
+        ORDINARY_RECEIPT_OPERATIONS.map((operation) => sql`${operation}`),
+        sql`,`,
+      )})`,
+    );
+    return result?.count ?? 0;
+  }
+
+  async clearExpiredOrdinaryReceipts(
+    tx: AppTxExecutor,
+    options: OrdinaryReceiptRetentionOptions,
+  ): Promise<number> {
+    if (!options.shouldContinue()) return 0;
+    const allowed = sql`operation IN (${sql.join(
+      ORDINARY_RECEIPT_OPERATIONS.map((operation) => sql`${operation}`),
+      sql`,`,
+    )})`;
+    const workspaces = await rows<{ id: string }>(
+      tx,
+      sql`SELECT w.id FROM identity_workspaces w WHERE EXISTS(SELECT 1 FROM intelligence_mutation_receipts r WHERE r.workspace_id=w.id AND r.expires_at<=CURRENT_TIMESTAMP AND ${allowed}) ORDER BY (SELECT min(r.expires_at) FROM intelligence_mutation_receipts r WHERE r.workspace_id=w.id AND r.expires_at<=CURRENT_TIMESTAMP AND ${allowed}),w.id LIMIT 10 FOR UPDATE OF w SKIP LOCKED`,
+    );
+    let cleared = 0;
+    for (const workspace of workspaces) {
+      if (cleared >= 10 || !options.shouldContinue()) break;
+      const state = await rows<{ workspace_id: string }>(
+        tx,
+        sql`SELECT workspace_id FROM intelligence_workspace_state WHERE workspace_id=${workspace.id}::uuid FOR UPDATE SKIP LOCKED`,
+      );
+      if (!state.length || !options.shouldContinue()) continue;
+      const receipts = await rows<{
+        actor_id: string;
+        operation: string;
+        key: string;
+      }>(
+        tx,
+        sql`SELECT actor_id,operation,key FROM intelligence_mutation_receipts WHERE workspace_id=${workspace.id}::uuid AND expires_at<=CURRENT_TIMESTAMP AND ${allowed} ORDER BY expires_at,actor_id,operation,key LIMIT ${10 - cleared} FOR UPDATE SKIP LOCKED`,
+      );
+      for (const receipt of receipts) {
+        if (!options.shouldContinue()) break;
+        // Keep source graph cleanup before this exact composite-key child/parent removal.
+        await tx.execute(
+          sql`DELETE FROM intelligence_receipt_sources WHERE workspace_id=${workspace.id}::uuid AND actor_id=${receipt.actor_id}::uuid AND operation=${receipt.operation} AND key=${receipt.key}`,
+        );
+        const deleted = await rows<{ key: string }>(
+          tx,
+          sql`DELETE FROM intelligence_mutation_receipts WHERE workspace_id=${workspace.id}::uuid AND actor_id=${receipt.actor_id}::uuid AND operation=${receipt.operation} AND key=${receipt.key} AND expires_at<=CURRENT_TIMESTAMP AND ${allowed} RETURNING key`,
+        );
+        if (deleted.length) {
+          await options.onCleared(workspace.id);
+          cleared++;
+        }
+        if (!options.shouldContinue()) break;
+      }
+    }
+    return cleared;
+  }
+
+  async expiredRetainedContentSummary(
+    tx: AppTxExecutor,
+  ): Promise<ContentRetentionSummary> {
+    const [summary] = await rows<ContentRetentionSummary>(
+      tx,
+      sql`SELECT
+      (SELECT count(*)::int FROM intelligence_evidence e WHERE e.redacted_at IS NULL AND EXISTS(SELECT 1 FROM intelligence_evidence_revisions r WHERE r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.captured_at<=CURRENT_TIMESTAMP-interval '365 days')) AS "expiredEvidencePending",
+      (SELECT count(*)::int FROM intelligence_insights i WHERE i.status<>'redacted' AND i.created_at<=CURRENT_TIMESTAMP-interval '365 days') AS "expiredInsightsPending"`,
+    );
+    return summary ?? { expiredEvidencePending: 0, expiredInsightsPending: 0 };
+  }
+
+  async expireRetainedContent(
+    tx: AppTxExecutor,
+    options: ContentRetentionOptions,
+  ): Promise<ContentRetentionCounts> {
+    const result: ContentRetentionCounts = {
+      evidenceExpired: 0,
+      insightsExpired: 0,
+    };
+    if (!options.shouldContinue()) return result;
+    const canExpireEvidence = options.canExpireEvidence !== false;
+    const workspaces = await rows<{ id: string }>(
+      tx,
+      sql`SELECT w.id FROM identity_workspaces w WHERE
+      (${canExpireEvidence} AND EXISTS(SELECT 1 FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id WHERE e.workspace_id=w.id AND e.redacted_at IS NULL AND r.captured_at<=CURRENT_TIMESTAMP-interval '365 days')) OR
+      EXISTS(SELECT 1 FROM intelligence_insights i WHERE i.workspace_id=w.id AND i.status<>'redacted' AND i.created_at<=CURRENT_TIMESTAMP-interval '365 days')
+      ORDER BY LEAST(
+        (SELECT min(r.captured_at) FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id WHERE e.workspace_id=w.id AND e.redacted_at IS NULL AND r.captured_at<=CURRENT_TIMESTAMP-interval '365 days'),
+        (SELECT min(i.created_at) FROM intelligence_insights i WHERE i.workspace_id=w.id AND i.status<>'redacted' AND i.created_at<=CURRENT_TIMESTAMP-interval '365 days')
+      ),w.id LIMIT ${CONTENT_RETENTION_BATCH_LIMIT} FOR UPDATE OF w SKIP LOCKED`,
+    );
+    for (const workspace of workspaces) {
+      let remaining =
+        CONTENT_RETENTION_BATCH_LIMIT -
+        result.evidenceExpired -
+        result.insightsExpired;
+      if (remaining <= 0 || !options.shouldContinue()) break;
+      const state = await rows<{ workspace_id: string }>(
+        tx,
+        sql`SELECT workspace_id FROM intelligence_workspace_state WHERE workspace_id=${workspace.id}::uuid FOR UPDATE SKIP LOCKED`,
+      );
+      if (!state.length || !options.shouldContinue()) continue;
+      const candidates = await rows<{
+        kind: "evidence" | "insight";
+        id: string;
+      }>(
+        tx,
+        sql`SELECT kind,id FROM (
+        SELECT 'evidence'::text AS kind,e.id,min(r.captured_at) AS born FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id
+          WHERE ${canExpireEvidence} AND e.workspace_id=${workspace.id}::uuid AND e.redacted_at IS NULL GROUP BY e.id HAVING min(r.captured_at)<=CURRENT_TIMESTAMP-interval '365 days'
+        UNION ALL SELECT 'insight'::text,i.id,i.created_at FROM intelligence_insights i WHERE i.workspace_id=${workspace.id}::uuid AND i.status<>'redacted' AND i.created_at<=CURRENT_TIMESTAMP-interval '365 days'
+      ) candidates ORDER BY born,kind,id LIMIT ${remaining}`,
+      );
+      for (const candidate of candidates) {
+        remaining =
+          CONTENT_RETENTION_BATCH_LIMIT -
+          result.evidenceExpired -
+          result.insightsExpired;
+        if (remaining <= 0 || !options.shouldContinue()) break;
+        if (candidate.kind === "evidence") {
+          const [head] = await rows<{ version: number }>(
+            tx,
+            sql`SELECT e.version FROM intelligence_evidence e WHERE e.workspace_id=${workspace.id}::uuid AND e.id=${candidate.id}::uuid AND e.redacted_at IS NULL AND EXISTS(SELECT 1 FROM intelligence_evidence_revisions r WHERE r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.captured_at<=CURRENT_TIMESTAMP-interval '365 days') FOR UPDATE OF e SKIP LOCKED`,
+          );
+          if (!head || !options.shouldContinue()) continue;
+          await this.scrubEvidence(
+            tx,
+            workspace.id,
+            candidate.id,
+            Number(head.version),
+          );
+          await options.onExpired(workspace.id, candidate.id, "evidence");
+          result.evidenceExpired++;
+        } else {
+          // Match the owning source-before-insight order before taking its row lock.
+          await this.lockInsightSources(tx, workspace.id, candidate.id);
+          if (!options.shouldContinue()) break;
+          const [insight] = await rows<{ version: number }>(
+            tx,
+            sql`SELECT version FROM intelligence_insights WHERE workspace_id=${workspace.id}::uuid AND id=${candidate.id}::uuid AND status<>'redacted' AND created_at<=CURRENT_TIMESTAMP-interval '365 days' FOR UPDATE SKIP LOCKED`,
+          );
+          if (!insight || !options.shouldContinue()) continue;
+          await tx.execute(
+            sql`SELECT id FROM intelligence_audience_opportunities WHERE workspace_id=${workspace.id}::uuid AND insight_id=${candidate.id}::uuid ORDER BY id FOR UPDATE`,
+          );
+          await tx.execute(
+            sql`UPDATE intelligence_audience_opportunities SET status='archived',version=version+1,updated_at=now() WHERE workspace_id=${workspace.id}::uuid AND insight_id=${candidate.id}::uuid AND status<>'archived'`,
+          );
+          await tx.execute(
+            sql`UPDATE intelligence_insights SET title='Redacted',body='',provider_metadata=NULL,status='redacted',version=version+1,updated_at=now() WHERE workspace_id=${workspace.id}::uuid AND id=${candidate.id}::uuid AND version=${Number(insight.version)} AND status<>'redacted' AND created_at<=CURRENT_TIMESTAMP-interval '365 days'`,
+          );
+          await tx.execute(sql`UPDATE intelligence_mutation_receipts r SET input_digest=NULL,state='scrubbed',result=NULL
+            WHERE r.workspace_id=${workspace.id}::uuid AND r.operation IN ('insight.create','insight.edit','insight.accept','insight.archive') AND
+            (r.result->>'id'=${candidate.id} OR EXISTS(SELECT 1 FROM intelligence_receipt_sources s WHERE s.workspace_id=r.workspace_id AND s.actor_id=r.actor_id AND s.operation=r.operation AND s.key=r.key AND s.insight_id=${candidate.id}::uuid))`);
+          const [state] = await rows<{ generation: number }>(
+            tx,
+            sql`UPDATE intelligence_workspace_state SET generation=generation+1,updated_at=now() WHERE workspace_id=${workspace.id}::uuid RETURNING generation`,
+          );
+          await tx.execute(
+            sql`INSERT INTO intelligence_invalidation_outbox(workspace_id,generation,event_protocol,event_type,insight_id,destination) VALUES(${workspace.id}::uuid,${state.generation},'research_use_v1','redacted',${candidate.id}::uuid,'planning')`,
+          );
+          await options.onExpired(workspace.id, candidate.id, "insight");
+          result.insightsExpired++;
+        }
+        if (!options.shouldContinue()) break;
+      }
+    }
+    return result;
   }
 
   async expiredTerminalQueryCount(tx: AppTxExecutor) {
