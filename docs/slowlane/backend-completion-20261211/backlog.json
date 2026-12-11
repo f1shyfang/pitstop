@@ -1,11 +1,11 @@
 {
   "schema": "mvp-backend-current-overlay/20261211",
-  "source_pin": "c2c1429368f46dd59e0344aef690078c991bf41f",
+  "source_pin": "5664c7f4ba443bf3ee56b3b6033e4bca42229d46",
   "backlog_source_pin": "d6633fbc (artifact inventory implementation evidence itself pins40bf2b62)",
   "manifest_source_pin": "d6633fbc:docs/slowlane/recovery/mvp-journey-manifest-20261029.json",
   "scope_authority": "Original approved finite112-obligation MVP inventory with later agreed deferrals. Current work follows the retained ordered MVP workflows; merged bounded increments do not establish new obligations or whole-obligation acceptance.",
-  "source_delta": "Main c2c14293 includes PRs 123 through 132. PR131 connects generated sources to saved drafts, same-identity review and default publication. PR132 adds bounded content and ordinary receipt retention.",
-  "method": "Current merge and evidence overlay against main c2c14293. Original obligations, criteria and deferrals are preserved.",
+  "source_delta": "Main 5664c7f4 includes PRs 123 through 133. PR131 connects generated sources to saved drafts, same-identity review and default publication. PR132 adds bounded content and ordinary receipt retention.",
+  "method": "Current merge and evidence overlay against main 5664c7f4. Original obligations, criteria and deferrals are preserved.",
   "counts": {
     "original_included_groups": 90,
     "supplemental_leaves": 13,
@@ -11194,7 +11194,7 @@
       "dependencies": "W04 verified account scopes + W05 exact ready revision + durable effect marker and retention.",
       "next": "Verify source-linked draft admission, bind actual production runner, terminal/revoked reconciliation, unknown lookup-only recovery, then automation policy bridge.",
       "current_order": 4,
-      "current_next": "PR131 generated original-caption linked draft save/source edit/same-identity review/default publication merged. Generated YouTube caption revisions passed local native, portable, schema and build verification. Hosted CI and merge remain pending. Undated queue, owner automation and other retained criteria remain open.",
+      "current_next": "PR131 generated original-caption linked draft save/source edit/same-identity review/default publication merged. PR133 merged generated YouTube caption revisions after exact-head review, all four hosted jobs, local native proof and 36-prefix migration verification. Undated queue, owner automation and other retained criteria remain open.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11702,13 +11702,13 @@
     ]
   },
   "merge_gate": {
-    "priority": "PRs 123 through 132 merged with bounded evidence. Finish generated YouTube caption revisions, then continue the remaining retained workflow criteria.",
+    "priority": "PRs 123 through 133 merged with bounded evidence. Continue the remaining retained workflow criteria.",
     "required": [
       "Independent exact-source review",
       "Relevant passing portable/native/schema/types/build checks with bounded execution evidence",
       "Fresh CI on actual PR head and review pass"
     ],
-    "current_ci_limit": "PR132 passed all three workflows and both native jobs on its reviewed head. Its merge commit has the same tree. PR129 capacity routing, PR130 pagination and PR131 linked drafts are merged.",
+    "current_ci_limit": "PR133 passed all three workflows and both native jobs on its reviewed head. Its merge commit has the same tree. The manual Planning candidate awaits current-head checks.",
     "no_waiver": "Old green head/zero-step run/native skip/mock/source review cannot substitute for required exact-head execution."
   },
   "open_pr_overlays": [
@@ -11954,5 +11954,24 @@
     "all_checks": "SUCCESS",
     "unresolved_review_threads": 0,
     "reviewed_tree_matches_merge": true
+  },
+  "w06_generated_distribution_revision_merge": {
+    "pr": 133,
+    "reviewed_head": "8f2709d64245211845dd42b80f4ab2905f7ba3d8",
+    "main_commit": "5664c7f4ba443bf3ee56b3b6033e4bca42229d46",
+    "workflow_runs": [
+      48793447564,
+      48793447614,
+      48793448133
+    ],
+    "native_jobs": [
+      150012278584,
+      150012278953
+    ],
+    "unresolved_review_threads": 0,
+    "all_checks": "SUCCESS",
+    "reviewed_tree_matches_merge": true,
+    "scope": "Generated YouTube caption revision through linked draft review, publication and original cancellation",
+    "whole_workflow_accepted": false
   }
 }

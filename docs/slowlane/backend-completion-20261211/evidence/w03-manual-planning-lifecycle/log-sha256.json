@@ -1,0 +1,38 @@
+{
+  "w03-manual-native-first.log": {
+    "raw": "347c03f826bcde30588cb3403cfa2346dcbfbd987acf92cf4e93d052721a04f6",
+    "gzip": "e62b1ac20f067bdf199050534753e29f9a882df334da7e5053f4cc267b3b9e8e"
+  },
+  "w03-manual-native-second.log": {
+    "raw": "889a39641037fcbe5d001c5338ffcc82dbe88963710903e40456258b996c7712",
+    "gzip": "8cb81af7a7f2491b736f3e3aa82256e5b86b555bc2e57b76d19df47f1de86c88"
+  },
+  "w03-manual-native-third.log": {
+    "raw": "a2413a463ab8b102b43b02068124eb13ad61543919054db4aef92c95e200f378",
+    "gzip": "1ba8bca801fd4053b5c7d4519b6838325a6a8f092b457269f47be6b2438a0f3f"
+  },
+  "w03-manual-native-fourth.log": {
+    "raw": "4317345ab7471a762a72f60611b5a2ce7979d518be71501c35fb78b54d15f7f1",
+    "gzip": "3ec7a73e1b09613bc87886a752c82c2b50c788e63c9f169a302f45aa28945097"
+  },
+  "w03-manual-native-full.log": {
+    "raw": "85776ffe2652267e8050349061f7c71b60c586175567bef6548672cc4fe9b990",
+    "gzip": "982e2b2794901623958d5fea4bfd90bf39d652915591699859968f844eac4488"
+  },
+  "w03-manual-native-preflight.json": {
+    "raw": "851e1bca478af3156d4d3a2f4eb7d96d29e68e47beef4d656d2db0fc95ff945a",
+    "gzip": "0b97b595ef4adf8b226b33bc9b89c3dbbee891ff0fa4607d32d97b70a3377510"
+  },
+  "w03-manual-native-final-cleanup.json": {
+    "raw": "236b54514a82c0e4431fa2990df53de38cdfc50caf9657d2e812fd34954b1af2",
+    "gzip": "f8af27d084e45270bbb3a8549b023cce6f913a82e1a3c068e3c8b0cee99d2c06"
+  },
+  "w03-manual-portable.log": {
+    "raw": "6ef6e9fdf863a4c0a16be685472fe45aa716bc3733eb73b2e507a37c2eb994fb",
+    "gzip": "fcc7a67c4c583f1a6112c67b2effcc305938eae34a85aa2778e011ac4cd81286"
+  },
+  "w03-manual-planning-current36-native.log": {
+    "raw": "763ffdc7975d75fead7fc9125f8f00cdc9c5accff89a4925ee472ecca701f770",
+    "gzip": "baeb43a11aa28fe5d3d73f3cacbdde5efae6524605fb303a26bc025a2fd173fd"
+  }
+}
