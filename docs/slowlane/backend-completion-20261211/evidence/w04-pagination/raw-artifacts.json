@@ -1,0 +1,110 @@
+[
+  {
+    "file": "w04-pagination-native-red.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-pagination-native-red.log",
+    "sha256": "10e3d2915cfc503edfc46f056d1b56320a911b29c2d5f7279ef956c5c5e1b641",
+    "bytes": 10226
+  },
+  {
+    "file": "w04-pagination-native-first-green-attempt.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-pagination-native-first-green-attempt.log",
+    "sha256": "93e0c42b8c41343447b5d42625dc5aa09f2302935767203afea01623824cb3ff",
+    "bytes": 24062
+  },
+  {
+    "file": "w04-pagination-native-frozen-green.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-pagination-native-frozen-green.log",
+    "sha256": "40eb18b94c2ec876531d526488ffba5f7380347be1a3ac7273588c5308774cf2",
+    "bytes": 69916
+  },
+  {
+    "file": "w04-pagination-native-final-cleanup.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-pagination-native-final-cleanup.json",
+    "sha256": "8191334b23e66eda7100bc0222a87b58a5cd2796c0a9d72b6fba0ff6e62e19fc",
+    "bytes": 572
+  },
+  {
+    "file": "w04-pagination-native-final-source-hashes.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-pagination-native-final-source-hashes.json",
+    "sha256": "a2f35512ad1c550692a55be5ee587ac36fd36705f7e79f0cd15ff0c567201343",
+    "bytes": 1027
+  },
+  {
+    "file": "w04-pagination-inbox-consumer-adaptation.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-pagination-inbox-consumer-adaptation.json",
+    "sha256": "2bc44ecc206048c5095f1e5ca755b2ccde97383992b70f4f38e296d130804b44",
+    "bytes": 485
+  },
+  {
+    "file": "backend-w04-pagination-portable-red-20261211.log.gz",
+    "original": "/tmp/backend-w04-pagination-portable-red-20261211.log",
+    "sha256": "a5e44f3d4242291a039363af8d5b39220b39a4a2e0de6f7fefe9f01ee54b159e",
+    "bytes": 1967
+  },
+  {
+    "file": "backend-w04-pagination-client-red-20261211.log.gz",
+    "original": "/tmp/backend-w04-pagination-client-red-20261211.log",
+    "sha256": "f4100b10ebf375c8376c1fdbf20f38b426de2627975a3f77625092147e708b37",
+    "bytes": 4743
+  },
+  {
+    "file": "backend-w04-pagination-focused-20261211.log.gz",
+    "original": "/tmp/backend-w04-pagination-focused-20261211.log",
+    "sha256": "52d907b75a97ffbd8ef9193ea7060e3fc61343f98f6673da9309c548fb50d42f",
+    "bytes": 272
+  },
+  {
+    "file": "backend-w04-pagination-stale-action-red-20261211.log.gz",
+    "original": "/tmp/backend-w04-pagination-stale-action-red-20261211.log",
+    "sha256": "ae14768fb4dbb6dbbdc975c24418a7058603d45a2d19a342f0dce1350a1febe6",
+    "bytes": 1353
+  },
+  {
+    "file": "w04-pagination-typegen-20261211.log.gz",
+    "original": "/tmp/w04-pagination-typegen-20261211.log",
+    "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "bytes": 59
+  },
+  {
+    "file": "w04-pagination-next-build-20261211.log.gz",
+    "original": "/tmp/w04-pagination-next-build-20261211.log",
+    "sha256": "5fc02b4a2d01f41fa1039a8b01f7d2137bcb0acbe21d07636159a0c1ca3678c8",
+    "bytes": 12046
+  },
+  {
+    "file": "backend-w04-pagination-portable-final-20261211.log.gz",
+    "original": "/tmp/backend-w04-pagination-portable-final-20261211.log",
+    "sha256": "589c48161f86020b8d130df9b711faa099e21ef52f233951c54219c1106e34a9",
+    "bytes": 272
+  },
+  {
+    "file": "backend-w04-pagination-types-final-20261211.log.gz",
+    "original": "/tmp/backend-w04-pagination-types-final-20261211.log",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0
+  },
+  {
+    "file": "backend-w04-pagination-biome-final-20261211.log.gz",
+    "original": "/tmp/backend-w04-pagination-biome-final-20261211.log",
+    "sha256": "f493ca6cdb991473d710db8adbd9f5c693b0f8e43babc940c87ad41feb6885f7",
+    "bytes": 2336
+  },
+  {
+    "file": "w04-pagination-next-build-final-20261211.log.gz",
+    "original": "/tmp/w04-pagination-next-build-final-20261211.log",
+    "sha256": "d8528fc65b1c30a11c2dd85b83d9e8d211194aa7aca40a5ce0661785b755950d",
+    "bytes": 12046
+  },
+  {
+    "file": "w04-pagination-native-preflight.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-pagination-native-preflight.json",
+    "sha256": "8191334b23e66eda7100bc0222a87b58a5cd2796c0a9d72b6fba0ff6e62e19fc",
+    "bytes": 572
+  },
+  {
+    "file": "w04-pagination-native-types-first.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-pagination-native-types-first.log",
+    "sha256": "e0a636fdf67bbbbe251d9f57258cdf78ae2263e3524e2924097c125411477ea1",
+    "bytes": 3682
+  }
+]

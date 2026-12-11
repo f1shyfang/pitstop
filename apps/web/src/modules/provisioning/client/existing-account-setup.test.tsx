@@ -57,7 +57,10 @@ const fixture = vi.hoisted(() => {
         } satisfies PilotConnectionOpeningSummary;
       if (path.endsWith("/connection-flows"))
         return { items: [], nextCursor: null };
-      return fixture.request(path, options);
+      const result = await fixture.request(path, options);
+      return path.endsWith("/accounts") && Array.isArray(result)
+        ? { items: result, nextCursor: null }
+        : result;
     }),
   };
 });

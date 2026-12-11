@@ -186,6 +186,8 @@ jobs:
         run: |
           export PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
           pnpm --filter @repo/web exec vitest run \
+            src/modules/publishing/infrastructure/account-list-pagination.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/inbox-policy-gate.postgres.integration.test.ts \
             src/modules/publishing/infrastructure/pilot-capacity-trigger-routing.postgres.integration.test.ts \
             src/modules/publishing/infrastructure/pilot-oauth-routes.postgres.integration.test.ts \
             src/modules/publishing/infrastructure/pilot-oauth-recovery.postgres.integration.test.ts \
