@@ -26,7 +26,10 @@ export type LinkedDraftInput = DraftSource & {
   caption: string;
 };
 export type LinkedDraftPayload = DraftSource & {
-  protocol: "publishing.linked-generated-draft.v1";
+  protocol:
+    | "publishing.linked-generated-draft.v1"
+    | "publishing.linked-content-draft.v1";
+  distributionContentDigest?: string;
   caption: string;
 };
 export function isLinkedDraftPayload(
@@ -35,9 +38,16 @@ export function isLinkedDraftPayload(
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const v = value as Record<string, unknown>;
   return (
-    Object.keys(v).sort().join(",") ===
-      "assetVersion,caption,creativeVersionId,mediaId,protocol" &&
-    v.protocol === "publishing.linked-generated-draft.v1" &&
+    ((v.protocol === "publishing.linked-generated-draft.v1" &&
+      Object.keys(v).sort().join(",") ===
+        "assetVersion,caption,creativeVersionId,mediaId,protocol") ||
+      (v.protocol === "publishing.linked-content-draft.v1" &&
+        Object.keys(v).sort().join(",") ===
+          "assetVersion,caption,creativeVersionId,distributionContentDigest,distributionRevisionId,mediaId,protocol" &&
+        typeof v.distributionRevisionId === "string" &&
+        uuid.test(v.distributionRevisionId) &&
+        typeof v.distributionContentDigest === "string" &&
+        /^[a-f0-9]{64}$/.test(v.distributionContentDigest))) &&
     typeof v.caption === "string" &&
     v.caption.length <= 5000 &&
     typeof v.creativeVersionId === "string" &&
@@ -60,9 +70,14 @@ function normalize(input: LinkedDraftInput): LinkedDraftInput {
     requestKey: input.requestKey.toLowerCase(),
     creativeVersionId: input.creativeVersionId.toLowerCase(),
     mediaId: input.mediaId.toLowerCase(),
+    ...(input.distributionRevisionId
+      ? { distributionRevisionId: input.distributionRevisionId.toLowerCase() }
+      : {}),
   };
   if (
     !uuid.test(value.requestKey) ||
+    (value.distributionRevisionId !== undefined &&
+      !uuid.test(value.distributionRevisionId)) ||
     !isLinkedDraftPayload({
       protocol: "publishing.linked-generated-draft.v1",
       caption: value.caption,
@@ -97,6 +112,7 @@ function digest(
         input.caption,
         edit?.id ?? null,
         edit?.expectedRevision ?? null,
+        ...(input.distributionRevisionId ? [input.distributionRevisionId] : []),
       ]),
     )
     .digest("hex");
@@ -169,6 +185,9 @@ export async function validateLinkedDraftSource(
     { kind: "user", actor: context.actor, workspace: context },
     {
       creativeVersionId: input.creativeVersionId,
+      ...(input.distributionRevisionId
+        ? { distributionRevisionId: input.distributionRevisionId }
+        : {}),
       assetId: input.mediaId,
       assetVersion: input.assetVersion,
       requiredUsage: "publishing_video",
@@ -192,6 +211,19 @@ export function assertLinkedDraftSource(
       "PROVIDER_UNAVAILABLE",
       "The original generated source is unavailable for this draft.",
     );
+  if (input.distributionRevisionId) {
+    if (
+      !media.distributionRevision ||
+      media.distributionRevision.id !== input.distributionRevisionId ||
+      media.distributionRevision.caption !== input.caption ||
+      !/^[a-f0-9]{64}$/.test(media.distributionRevision.contentDigest)
+    )
+      throw new PublishingError(
+        "CONFLICT",
+        "The selected distribution content changed.",
+      );
+    return media;
+  }
   if (media.originalCaption !== input.caption)
     throw new PublishingError(
       "VALIDATION_ERROR",
@@ -258,7 +290,9 @@ export async function isFirstLinkedDraftReview(
     payload.creativeVersionId !== snapshot.creativeVersionId ||
     payload.mediaId !== snapshot.mediaId ||
     payload.assetVersion !== snapshot.assetVersion ||
-    payload.caption !== snapshot.caption
+    payload.caption !== snapshot.caption ||
+    payload.distributionRevisionId !== snapshot.distributionRevisionId ||
+    payload.distributionContentDigest !== snapshot.distributionContentDigest
   )
     return false;
   const result = await tx.execute(sql`SELECT
@@ -297,7 +331,7 @@ export async function createLinkedDraft(
     )
     .limit(1);
   if (collision) return conflict();
-  await validateLinkedDraftSource(tx, context, input, creative);
+  const source = await validateLinkedDraftSource(tx, context, input, creative);
   const [placement] = await tx
     .insert(publishingPlacements)
     .values({
@@ -306,7 +340,16 @@ export async function createLinkedDraft(
       requestDigest: hash,
       createdBy: context.actor.userId,
       draftPayload: {
-        protocol: "publishing.linked-generated-draft.v1",
+        protocol: input.distributionRevisionId
+          ? "publishing.linked-content-draft.v1"
+          : "publishing.linked-generated-draft.v1",
+        ...(input.distributionRevisionId
+          ? {
+              distributionRevisionId: input.distributionRevisionId,
+              distributionContentDigest:
+                source.distributionRevision!.contentDigest,
+            }
+          : {}),
         caption: input.caption,
         creativeVersionId: input.creativeVersionId,
         mediaId: input.mediaId,
@@ -337,12 +380,21 @@ export async function editLinkedDraft(
   const prior = await replay(tx, context, input.requestKey, hash, edit);
   if (prior) return prior;
   await lockUnreviewedLinkedDraft(tx, context, edit.id, expectedRevision);
-  await validateLinkedDraftSource(tx, context, input, creative);
+  const source = await validateLinkedDraftSource(tx, context, input, creative);
   const [updated] = await tx
     .update(publishingPlacements)
     .set({
       draftPayload: {
-        protocol: "publishing.linked-generated-draft.v1",
+        protocol: input.distributionRevisionId
+          ? "publishing.linked-content-draft.v1"
+          : "publishing.linked-generated-draft.v1",
+        ...(input.distributionRevisionId
+          ? {
+              distributionRevisionId: input.distributionRevisionId,
+              distributionContentDigest:
+                source.distributionRevision!.contentDigest,
+            }
+          : {}),
         caption: input.caption,
         creativeVersionId: input.creativeVersionId,
         mediaId: input.mediaId,

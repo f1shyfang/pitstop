@@ -161,6 +161,82 @@ async function setup() {
   };
 }
 describe("generated-source linked drafts on supplied transactions", () => {
+  it("binds a selected content revision through edit, reload, review and fresh confirmation", async () => {
+    const f = await setup();
+    const base = await f.creative.loadReadyVersion({} as AppTx, {} as never, {
+      creativeVersionId: a.creativeVersionId,
+      assetId: a.mediaId,
+      assetVersion: a.assetVersion,
+      requiredUsage: "publishing_video",
+    });
+    const distributionRevisionId = "60000000-0000-4000-8000-000000000001";
+    const selected = {
+      ...a,
+      caption: "Selected same-source caption",
+      distributionRevisionId,
+    };
+    vi.mocked(f.creative.loadReadyVersion).mockImplementation(
+      async (_tx, _context, input) => ({
+        ...base,
+        ...(input.distributionRevisionId === distributionRevisionId
+          ? {
+              distributionRevision: {
+                id: distributionRevisionId,
+                contentDigest: "c".repeat(64),
+                annotationRevisionId: "70000000-0000-4000-8000-000000000001",
+                caption: selected.caption,
+                mandatoryFacts: { generated: true, syntheticMedia: true },
+                policyRevision: 1,
+              },
+            }
+          : {}),
+      }),
+    );
+    const created = await f.mutate((tx, context) =>
+      createLinkedDraft(
+        tx,
+        context,
+        { requestKey: randomUUID(), ...a },
+        f.creative,
+      ),
+    );
+    await f.mutate((tx, context) =>
+      editLinkedDraft(
+        tx,
+        context,
+        created.id,
+        1,
+        { requestKey: randomUUID(), ...selected },
+        f.creative,
+      ),
+    );
+    expect(
+      await f.mutate((tx) =>
+        new PublishingRepository(tx, workspaceId).getDraftDetail(created.id),
+      ),
+    ).toMatchObject({
+      caption: selected.caption,
+      source: {
+        distributionRevisionId,
+        distributionContentDigest: "c".repeat(64),
+      },
+    });
+    const review = await f.mutate((tx, context) =>
+      f.service.review(tx, context, {
+        ...f.review(selected, { id: created.id, expectedRevision: 2 }),
+        distributionRevisionId,
+      }),
+    );
+    await f.mutate((tx, context) =>
+      f.service.confirm(tx, context, {
+        requestKey: randomUUID(),
+        placementId: created.id,
+        expectedRevision: review.revision,
+        reviewDigest: review.digest,
+      }),
+    );
+    expect(f.creative.retain).toHaveBeenCalled();
+  });
   it("replaces source under CAS, reloads exact source and replays original commands before readiness", async () => {
     const f = await setup(),
       first = { requestKey: randomUUID(), ...a },
