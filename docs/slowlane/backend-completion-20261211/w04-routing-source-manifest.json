@@ -6,5 +6,6 @@
   "apps/web/drizzle/meta/_journal.json": "09146602f22c88f23ce6085bad7d212e5e949f5c8bf83c674b73e6cd1ecca2df",
   "apps/web/src/modules/creative/infrastructure/generated-output-deletion.native-fixture.ts": "2cf6e3868fdfbd25fa4173dd4cd67a24ddce1cb97448c2d4ee101a01b2dc6ed9",
   "apps/web/src/modules/publishing/infrastructure/pilot-capacity-trigger-routing.postgres.integration.test.ts": "972cc10a0ad1b562fdd4bd6c2b77e5b59f667cb09e36c477c8f0a6e0ed314f20",
-  "apps/web/src/modules/publishing/infrastructure/pilot-oauth-expiry-progress.postgres.integration.test.ts": "1f54a2301b22eb68b47fbeb2d5c30308be68a83486636a1ea9190139d579ff6a"
+  "apps/web/src/modules/publishing/infrastructure/pilot-oauth-expiry-progress.postgres.integration.test.ts": "1f54a2301b22eb68b47fbeb2d5c30308be68a83486636a1ea9190139d579ff6a",
+  "apps/web/src/modules/intelligence/infrastructure/pilot-research-protocol.postgres.integration.test.ts": "7d397cf509a8758ea419fb40487fcb7526b863b61287c87ecf2ca6ab5c7e5738"
 }

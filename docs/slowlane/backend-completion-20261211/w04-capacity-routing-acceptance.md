@@ -27,7 +27,7 @@ The branded native workflow now explicitly selects five suites: new owner-routin
 
 ## Integration and remaining workflow boundaries
 
-Query127 is merged into GitHub main as5fcfd558; erasure128 remains an independently reviewed candidate awaiting final CI. This checkout includes both sources; erasure presence is not a merge claim. Root owns their reconciliation and the schema/journal allocation. W04 portable evidence from original main33 remains historical; current native claims must identify the integrated prefix actually exercised.
+Query127 is merged into GitHub main as `5fcfd558`; erasure128 is merged as `547c5932`. GitHub main was checked directly after both merges. This checkout includes their reviewed sources. W04 portable evidence from original main33 remains historical; current native claims must identify the integrated prefix actually exercised.
 
 This increment does not constitute full W04 acceptance. Current mounted browser navigation/reload/session coverage and authorized live OAuth app/grant/redirect prerequisites remain separately scoped; no live provider call or publication is claimed. Existing provider deferrals, PR113/122 overlaps, supplier/commercial/advanced Identity deferrals and the TikTok accounting boundary remain unchanged.
 
@@ -37,3 +37,8 @@ The retained Publishing account-list pagination clause also remains open for a s
 ## Current schema verification
 
 Actual fresh canonical CLI applied35 registered entries and repeat reported35 registered/0pending. Current243-table representable parity passed with zero semantic differences/failed statements and both negative controls detected. All35 historical prefixes passed; generated baseline record and guarded no-op generation passed. An initial record invocation used the wrong report filename and failed before reading native evidence; its raw error and corrected pass are retained. These catalog checks do not replace the native trigger behavior above. Final committed-head CI and independent artifact review remain merge gates.
+
+
+## Current-prefix CI regression and repair
+
+PR129 head `16e5e9a4` failed native CI run48769926944 because the current Research migration test still expected34 entries after0048 made35. The Research/Billing step had141 passes and this one failure. Stacked PR130 showed the same failure. A targeted native reproduction failed before changing only that test title and literal count to35; the whole protocol file then passed10 cases in3.12s. Its historical upgrade checks and deferred-relationship/catalog assertions remain intact. Independent review passed; raw CI/local failure, success and cleanup evidence is retained under evidence/w04-routing. Fresh committed-head CI is still a merge gate. The separately gated legacy schema-parity-deferred-pilot fixture with a19/fulljournal precondition was not run and is not claimed as verification here.
