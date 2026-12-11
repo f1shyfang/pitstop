@@ -30,5 +30,9 @@
   "w03-manual-portable.log": {
     "raw": "6ef6e9fdf863a4c0a16be685472fe45aa716bc3733eb73b2e507a37c2eb994fb",
     "gzip": "fcc7a67c4c583f1a6112c67b2effcc305938eae34a85aa2778e011ac4cd81286"
+  },
+  "w03-manual-planning-current36-native.log": {
+    "raw": "763ffdc7975d75fead7fc9125f8f00cdc9c5accff89a4925ee472ecca701f770",
+    "gzip": "baeb43a11aa28fe5d3d73f3cacbdde5efae6524605fb303a26bc025a2fd173fd"
   }
 }
