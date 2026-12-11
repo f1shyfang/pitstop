@@ -1068,10 +1068,10 @@ export class IntelligenceRepository
     );
   }
 
-  async pendingInvalidationCount(tx: AppTxExecutor, limit: number) {
+  async pendingInvalidationCount(tx: AppTxExecutor) {
     const [row] = await rows<{ count: number }>(
       tx,
-      sql`SELECT count(*)::int AS count FROM (SELECT id FROM intelligence_invalidation_outbox WHERE acknowledged_at IS NULL ORDER BY created_at,id LIMIT ${limit}) pending`,
+      sql`SELECT count(*)::int AS count FROM intelligence_invalidation_outbox WHERE acknowledged_at IS NULL`,
     );
     return row?.count ?? 0;
   }
@@ -1088,7 +1088,18 @@ export class IntelligenceRepository
       destination: string;
     }>(
       tx,
-      sql`SELECT o.id,o.workspace_id,w.owner_user_id,o.generation,o.event_type,o.evidence_id,o.insight_id,o.destination FROM intelligence_invalidation_outbox o JOIN identity_workspaces w ON w.id=o.workspace_id WHERE o.acknowledged_at IS NULL ORDER BY o.created_at,o.id LIMIT ${limit}`,
+      sql`SELECT o.id,o.workspace_id,w.owner_user_id,o.generation,o.event_type,o.evidence_id,o.insight_id,o.destination FROM intelligence_invalidation_outbox o JOIN identity_workspaces w ON w.id=o.workspace_id WHERE o.acknowledged_at IS NULL AND o.destination='planning' ORDER BY o.attempts,o.created_at,o.id LIMIT ${limit}`,
+    );
+  }
+
+  /** Failed delivery has already rolled back; preserve the event for a fair retry. */
+  async recordPlanningInvalidationFailure(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    eventId: string,
+  ) {
+    await tx.execute(
+      sql`UPDATE intelligence_invalidation_outbox SET attempts=attempts+1,safe_error='planning_invalidation_delivery_failed' WHERE workspace_id=${workspaceId}::uuid AND id=${eventId}::uuid AND destination='planning' AND acknowledged_at IS NULL`,
     );
   }
 
