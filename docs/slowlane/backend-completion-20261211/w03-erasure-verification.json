@@ -1,7 +1,7 @@
 {
   "scope": "Local versioned source erasure, associated-query scrub and known-source suppression; not fullprivacy/MVPacceptance",
-  "current_main": "a413e2cab50e16c20556f728d0daa49d9783f949",
-  "candidate_dependency": "Query127 source; actualmainintegration stillpending itsmerge",
+  "current_main": "5fcfd558a0ffb6f2fb60dc2927695f6a516fdc61",
+  "candidate_dependency": "Query127 merged after exact853head CI3SUCCESS and independentreview; actualsquash integrateddc99165b with entiretree identicalreviewed633",
   "schema": {
     "migration": "0047_intelligence_erasure_suppression.sql",
     "sha256": "64ddf55bd91af7cebd4be20b730478ad806daafb72dbcbef755c99bd27e4e218",
