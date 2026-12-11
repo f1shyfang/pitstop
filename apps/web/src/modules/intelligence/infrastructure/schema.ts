@@ -16,6 +16,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { identityWorkspaces } from "@/modules/identity/infrastructure/schema";
 import { users } from "@/modules/users/infrastructure/schema";
+import { intelligenceAudienceOpportunities } from "./audience-opportunity-schema";
 
 const tenantId = () => uuid("workspace_id").notNull();
 const created = (name = "created_at") =>
@@ -843,6 +844,11 @@ export const intelligenceInvalidationOutbox = pgTable(
     id: uuid("id").defaultRandom().notNull(),
     workspaceId: tenantId(),
     generation: integer("generation").notNull(),
+    eventProtocol: varchar("event_protocol", { length: 24 })
+      .default("research_use_v1")
+      .notNull(),
+    audienceId: uuid("audience_id"),
+    opportunityId: uuid("opportunity_id"),
     eventType: varchar("event_type", { length: 16 }).notNull(),
     evidenceId: uuid("evidence_id"),
     insightId: uuid("insight_id"),
@@ -855,6 +861,35 @@ export const intelligenceInvalidationOutbox = pgTable(
     createdAt: created(),
   },
   (t): ParityExtraConfig[] => [
+    parityUniqueIndex("intelligence_outbox_tenant_event_uq").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityCheck(
+      "intelligence_outbox_protocol_ck",
+      paritySql`${t.eventProtocol} IN ('legacy','research_use_v1')`,
+    ),
+    parityCheck(
+      "intelligence_outbox_v1_locator_ck",
+      paritySql`${t.eventProtocol}='legacy' OR (num_nonnulls(${t.evidenceId},${t.insightId},${t.audienceId},${t.opportunityId})=1 AND ((${t.eventType} IN ('corrected','redacted') AND (${t.evidenceId} IS NOT NULL OR ${t.insightId} IS NOT NULL)) OR (${t.eventType}='invalidated' AND (${t.insightId} IS NOT NULL OR ${t.audienceId} IS NOT NULL OR ${t.opportunityId} IS NOT NULL))))`,
+    ),
+    parityForeignKey({
+      name: "intelligence_outbox_audience_fk",
+      columns: [t.workspaceId, t.audienceId],
+      foreignColumns: [
+        intelligenceAudiences.workspaceId,
+        intelligenceAudiences.id,
+      ],
+    }),
+    parityForeignKey({
+      name: "intelligence_outbox_opportunity_fk",
+      columns: [t.workspaceId, t.opportunityId],
+      foreignColumns: [
+        intelligenceAudienceOpportunities.workspaceId,
+        intelligenceAudienceOpportunities.id,
+      ],
+    }),
+
     parityCheck(
       "intelligence_invalidation_outbox_check",
       paritySql.raw(
@@ -862,9 +897,9 @@ export const intelligenceInvalidationOutbox = pgTable(
       ),
     ),
     parityCheck(
-      "intelligence_invalidation_outbox_event_type_check",
+      "intelligence_outbox_event_ck",
       paritySql.raw(
-        "event_type::text = ANY (ARRAY['corrected'::character varying, 'redacted'::character varying]::text[])",
+        "event_type::text = ANY (ARRAY['corrected'::character varying, 'redacted'::character varying, 'invalidated'::character varying]::text[])",
       ),
     ),
     parityPrimaryKey({
@@ -904,4 +939,5 @@ export const intelligenceInvalidationOutbox = pgTable(
   ],
 );
 
+export * from "./audience-opportunity-schema";
 export * from "./pilot-research-schema";

@@ -51,6 +51,8 @@ type PlanningCampaignTable = PgTableWithColumns<{
     pace: AnyPgColumn;
     spokenCaptions: AnyPgColumn;
     currentStep: AnyPgColumn;
+    researchEpoch: AnyPgColumn;
+    researchEpochTransactionId: AnyPgColumn;
     state: AnyPgColumn;
     reviewBriefId: AnyPgColumn;
     archivedAt: AnyPgColumn;
@@ -166,10 +168,18 @@ export const planningCampaigns: PlanningCampaignTable = pgTable(
     spokenCaptions: boolean("spoken_captions"),
     currentStep: integer("current_step").default(1).notNull(),
     state: varchar("state", { length: 16 }).default("draft").notNull(),
+    researchEpoch: integer("research_epoch").default(0).notNull(),
+    researchEpochTransactionId: bigint("research_epoch_transaction_id", {
+      mode: "bigint",
+    }),
     reviewBriefId: uuid("review_brief_id"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
   },
   (t): ParityExtraConfig[] => [
+    parityCheck(
+      "planning_campaign_research_epoch_ck",
+      sql`${t.researchEpoch}>=0`,
+    ),
     parityForeignKey({
       name: "planning_campaign_current_brief_fk",
       columns: [t.reviewBriefId, t.workspaceId, t.id],
@@ -1122,3 +1132,5 @@ export const planningRecommendationReceipts = pgTable(
     ).on(t.workspaceId, t.requestKey),
   ],
 );
+
+export * from "./research-use-schema";

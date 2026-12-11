@@ -1,0 +1,64 @@
+{
+  "kind": "v23-product-ownership-negative-archive",
+  "sourceCommit": "efc9a35fa7a8d27824296811a9451cbe5986c21c",
+  "sourceTreeSha256": "03dee227fd9d7284b055dde3394b9f10b031c0a47455d3db7eb80ac22efe85be",
+  "archive": "v23-product-ownership-negative-dec11.tar.gz",
+  "archiveSha256": "6e3dcf6c5e738ccbe33ee5c63bd122b02603234d16721b982bb977eb0e90555d",
+  "archiveBytes": 131186,
+  "membersVerified": 10,
+  "envPathsRead": 0,
+  "secretPatternFindings": 0,
+  "releaseAcceptanceClaimed": false,
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 1550,
+      "sha256": "34964ba7c89b094e3896d83adafe0396422bf90a594776bf6c8aef251a574c9f"
+    },
+    {
+      "path": "factual-review-efc9a35f-A.json",
+      "bytes": 447962,
+      "sha256": "a6e4c4d01c58ba7ec0b8b0e23e89d885d882f7831c6a5c859d82815421aeb064"
+    },
+    {
+      "path": "factual-review-efc9a35f-B.json",
+      "bytes": 27372,
+      "sha256": "425eb678a9f7ed8b6581153f1a7eac4644aa141eeb4d12f6f9e5cc1665de11f6"
+    },
+    {
+      "path": "logs/quality-full-efc9a35f-dec11.log",
+      "bytes": 17403,
+      "sha256": "8960351e34af21e3736022e934541ee93d46de3fd8770819d8b5001278fe5556"
+    },
+    {
+      "path": "quality-full-efc9a35f-dec11.json",
+      "bytes": 854970,
+      "sha256": "7178971820bf6ed005f777a144b5e91250031a2defa0304d334164469c2df7f3"
+    },
+    {
+      "path": "recover-v23-stop-dec11.mjs",
+      "bytes": 7128,
+      "sha256": "c580074ff05ec87d0f8c8dd88e7de3bfbe383e21153fb47a079edae393a605aa"
+    },
+    {
+      "path": "run-frozen-efc9a35f.mjs",
+      "bytes": 1145,
+      "sha256": "4ca6c60bb900c3ac7242f8852803ac295567fbce43d5f42432f69acd5ca02467"
+    },
+    {
+      "path": "source/openai-provider.ts",
+      "bytes": 41150,
+      "sha256": "e95319e6fd75f35e1a28deef856d053025b11d05cfcc8d01808c19b19a4ec4fe"
+    },
+    {
+      "path": "v23-stop-jobs-dec11.json",
+      "bytes": 565,
+      "sha256": "2feb763b8f361bf357bd14aa539a3e979117590588c642a5c62ee3eae1c7167c"
+    },
+    {
+      "path": "v23-stop-recovery-dec11.json",
+      "bytes": 6106,
+      "sha256": "4839640203725b70cec233caf9a68aaa15b319cd5fff3a5dc88da996ce537908"
+    }
+  ]
+}
