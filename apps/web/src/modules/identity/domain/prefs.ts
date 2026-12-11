@@ -16,3 +16,13 @@ export const LANGUAGES = [
   "Turkish",
   "Vietnamese",
 ] as const;
+
+export const ACTOR_TIME_ZONES = [
+  "Australia/Sydney",
+  "Australia/Perth",
+  "Pacific/Auckland",
+  "Europe/London",
+  "America/New_York",
+  "America/Los_Angeles",
+  "UTC",
+] as const;

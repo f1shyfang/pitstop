@@ -55,6 +55,8 @@ import { createPlanningSqlConnection } from "./planning-sql-connection";
 import {
   PlanningPostgresRepository,
   type PlanningSqlConnection,
+  type ReviewQueueKey,
+  type ReviewQueueView,
 } from "./postgres-repository";
 import {
   PlanningSettingsRepository,
@@ -580,8 +582,40 @@ export function createPlanningIdentityPorts(
           return { data: { items: page.map(campaignDto), nextCursor } };
         }
         if (path === "review-queue" && command.method === "GET") {
-          const items = await repo.listReviewQueue(workspaceId);
-          return { data: { items } };
+          const requestedView = command.query.get("view");
+          if (requestedView !== null && requestedView !== "calendar")
+            throw new PlanningError(
+              "INVALID_INPUT",
+              "Review queue view is invalid.",
+              422,
+            );
+          const view: ReviewQueueView = requestedView ?? "default";
+          const pageSize = boundedPageSize(command.query.get("pageSize"));
+          const cursor = decodeReviewQueueCursor(
+            command.query.get("cursor"),
+            workspaceId,
+            actor.userId,
+            view,
+          );
+          const page = await repo.listReviewQueuePage(
+            workspaceId,
+            view,
+            pageSize,
+            cursor,
+          );
+          return {
+            data: {
+              items: page.items,
+              nextCursor: page.nextKey
+                ? encodeReviewQueueCursor(
+                    workspaceId,
+                    actor.userId,
+                    view,
+                    page.nextKey,
+                  )
+                : null,
+            },
+          };
         }
         if (path.startsWith("briefs/") && command.method === "GET") {
           const briefId = requireUuid(command.segments[1], "briefId");
@@ -1893,6 +1927,82 @@ function boundedPageSize(value: string | null): number {
       422,
     );
   return size;
+}
+// Undated queue scope deliberately has no month or timezone dependency.
+// Preserve both PostgreSQL timestamp strings; JS Date would erase microseconds.
+function encodeReviewQueueCursor(
+  workspaceId: string,
+  actorId: string,
+  view: ReviewQueueView,
+  key: ReviewQueueKey,
+): string {
+  const payload = Buffer.from(
+    JSON.stringify({
+      workspaceId,
+      actorId,
+      kind: "review-queue",
+      view,
+      ...key,
+      expiresAt: Date.now() + 3_600_000,
+    }),
+    "utf8",
+  ).toString("base64url");
+  return `${payload}.${signCursor(payload)}`;
+}
+function decodeReviewQueueCursor(
+  value: string | null,
+  workspaceId: string,
+  actorId: string,
+  view: ReviewQueueView,
+): ReviewQueueKey | null {
+  if (value === null) return null;
+  try {
+    if (value.length > 2048) throw new Error("CURSOR");
+    const [payload, signature, extra] = value.split(".");
+    if (!payload || !signature || extra !== undefined)
+      throw new Error("CURSOR");
+    const expected = Buffer.from(signCursor(payload), "base64url");
+    const actual = Buffer.from(signature, "base64url");
+    if (actual.length !== expected.length || !timingSafeEqual(actual, expected))
+      throw new Error("CURSOR");
+    const parsed = JSON.parse(
+      Buffer.from(payload, "base64url").toString("utf8"),
+    );
+    if (
+      !parsed ||
+      Object.keys(parsed).sort().join(",") !==
+        "actorId,createdAt,expiresAt,id,kind,updatedAt,view,workspaceId" ||
+      parsed.workspaceId !== workspaceId ||
+      parsed.actorId !== actorId ||
+      parsed.kind !== "review-queue" ||
+      parsed.view !== view ||
+      typeof parsed.expiresAt !== "number" ||
+      !Number.isFinite(parsed.expiresAt) ||
+      parsed.expiresAt <= Date.now()
+    )
+      throw new Error("CURSOR");
+    for (const timestamp of [parsed.createdAt, parsed.updatedAt]) {
+      if (
+        typeof timestamp !== "string" ||
+        !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}(?::?\d{2})?)$/u.test(
+          timestamp,
+        ) ||
+        !Number.isFinite(Date.parse(timestamp))
+      )
+        throw new Error("CURSOR");
+    }
+    return {
+      id: requireUuid(parsed.id, "cursor"),
+      createdAt: parsed.createdAt,
+      updatedAt: parsed.updatedAt,
+    };
+  } catch {
+    throw new PlanningError(
+      "INVALID_INPUT",
+      "Cursor is invalid for this review queue.",
+      422,
+    );
+  }
 }
 function decodeCursor(
   value: string | null,

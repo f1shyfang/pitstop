@@ -26,8 +26,10 @@ import {
   withWorkspaceMutation,
 } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
+import { readActorTimeZonePreference } from "@/modules/identity/application/actor-timezone";
 import {
   encodePublishingCalendarCursor,
+  normalizePublishingCalendarTimeZone,
   type PublishingCalendarQuery,
   projectPublishingCalendarItem,
 } from "./application/calendar";
@@ -179,6 +181,7 @@ function repositoryInWorkspace<T>(
   run: (
     repository: PublishingRepository,
     actor: Awaited<ReturnType<typeof requireActor>>,
+    tx: AppTx,
   ) => Promise<T>,
 ) {
   return async () => {
@@ -188,7 +191,7 @@ function repositoryInWorkspace<T>(
       workspaceId,
       "member",
       async (tx, context) =>
-        run(new PublishingRepository(tx, context.workspaceId), actor),
+        run(new PublishingRepository(tx, context.workspaceId), actor, tx),
     );
   };
 }
@@ -450,7 +453,32 @@ export async function listPublishingCalendar(
   ensurePublishingAuditActionsRegistered();
   return repositoryInWorkspace<PublishingCalendarPage>(
     input.workspaceId,
-    async (repository) => {
+    async (repository, actor, tx) => {
+      if (input.preferenceVersion !== undefined) {
+        const preference = await readActorTimeZonePreference(tx, actor.userId);
+        let preferredZone: string;
+        try {
+          preferredZone = normalizePublishingCalendarTimeZone(
+            preference.timezone,
+          );
+        } catch {
+          throw new PublishingError(
+            "CONFLICT",
+            "Calendar timezone is unavailable.",
+            { timezone: "unavailable" },
+          );
+        }
+        if (
+          preference.preferenceVersion !== input.preferenceVersion ||
+          preferredZone !== input.timeZone
+        ) {
+          throw new PublishingError(
+            "CONFLICT",
+            "Calendar timezone preference changed. Refresh and try again.",
+            { preferenceVersion: "stale" },
+          );
+        }
+      }
       const rows = await repository.listCalendar(input);
       const hasMore = rows.length > input.limit;
       const items = rows
@@ -462,6 +490,9 @@ export async function listPublishingCalendar(
         from: input.from,
         to: input.to,
         displayTimeZone: input.timeZone,
+        ...(input.preferenceVersion === undefined
+          ? {}
+          : { preferenceVersion: input.preferenceVersion }),
         coverage: {
           dateBasis: "current_snapshot_scheduled_at",
           plannedDrafts: "unavailable",
