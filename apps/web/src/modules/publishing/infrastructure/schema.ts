@@ -25,6 +25,7 @@ import {
   billingPilotGrants,
   billingPilotReservations,
 } from "@/modules/billing/infrastructure/pilot-schema";
+import { creativeDistributionContentRevisions } from "@/modules/creative/infrastructure/schema";
 import {
   identityAuditEvents,
   identityWorkspaces,
@@ -34,8 +35,6 @@ import {
   publishingInstagramReviewReceipts,
 } from "@/modules/publishing/infrastructure/instagram-schema";
 import { users } from "@/modules/users/infrastructure/schema";
-
-import { creativeDistributionContentRevisions } from "@/modules/creative/infrastructure/schema";
 
 const binary = customType<{ data: Buffer; driverData: Buffer }>({
   dataType: () => "bytea",
@@ -309,8 +308,22 @@ export const publishingPlacementSnapshots = pgTable(
       .defaultNow(),
   },
   (t): ParityExtraConfig[] => [
-    parityCheck("publishing_snapshot_dcr_pair_ck", paritySql.raw("(distribution_revision_id IS NULL AND distribution_content_digest IS NULL) OR (distribution_revision_id IS NOT NULL AND distribution_content_digest IS NOT NULL AND distribution_content_digest ~ '^[0-9a-f]{64}$' AND mode = 'youtube_shorts')")),
-    parityForeignKey({ name: "publishing_snapshot_dcr_fk", columns: [t.workspaceId, t.distributionRevisionId], foreignColumns: [creativeDistributionContentRevisions.workspaceId, creativeDistributionContentRevisions.id] }).onDelete("no action").onUpdate("no action"),
+    parityCheck(
+      "publishing_snapshot_dcr_pair_ck",
+      paritySql.raw(
+        "(distribution_revision_id IS NULL AND distribution_content_digest IS NULL) OR (distribution_revision_id IS NOT NULL AND distribution_content_digest IS NOT NULL AND distribution_content_digest ~ '^[0-9a-f]{64}$' AND mode = 'youtube_shorts')",
+      ),
+    ),
+    parityForeignKey({
+      name: "publishing_snapshot_dcr_fk",
+      columns: [t.workspaceId, t.distributionRevisionId],
+      foreignColumns: [
+        creativeDistributionContentRevisions.workspaceId,
+        creativeDistributionContentRevisions.id,
+      ],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
     parityCheck(
       "publishing_placement_snapshots_audience_check",
       paritySql.raw(

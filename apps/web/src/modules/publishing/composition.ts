@@ -699,7 +699,9 @@ export async function editDraft(
           creativeVersionId: input.creativeVersionId,
           mediaId: input.mediaId,
           assetVersion: input.assetVersion,
-          ...(input.distributionRevisionId ? { distributionRevisionId: input.distributionRevisionId } : {}),
+          ...(input.distributionRevisionId
+            ? { distributionRevisionId: input.distributionRevisionId }
+            : {}),
         },
         linkedDraftCreative,
       );

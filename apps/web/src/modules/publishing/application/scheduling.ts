@@ -207,6 +207,8 @@ function assertSameMedia(
     snapshot.executionApprovalId !== media.executionApprovalId ||
     snapshot.provenanceSourceId !== media.provenance.sourceId ||
     snapshot.provenanceApprovalDigest !== media.provenance.approvalDigest ||
+    (media.distributionRevision !== undefined &&
+      snapshot.caption !== media.distributionRevision.caption) ||
     snapshot.distributionRevisionId !== media.distributionRevision?.id ||
     snapshot.distributionContentDigest !==
       media.distributionRevision?.contentDigest
@@ -583,6 +585,15 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
     });
     if (media.workspaceId !== context.workspaceId)
       throw new PublishingError("NOT_FOUND", "Media not found.");
+    if (
+      input.distributionRevisionId !== media.distributionRevision?.id ||
+      (media.distributionRevision &&
+        input.caption !== media.distributionRevision.caption)
+    )
+      throw new PublishingError(
+        "CONFLICT",
+        "The selected distribution content changed.",
+      );
     const campaign = input.campaignId
       ? await dependencies.campaign(tx, context, input.campaignId)
       : null;
@@ -1284,6 +1295,9 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
             mediaId: snapshot.mediaId,
             assetVersion: snapshot.assetVersion,
             caption: snapshot.caption,
+            ...(snapshot.distributionRevisionId
+              ? { distributionRevisionId: snapshot.distributionRevisionId }
+              : {}),
           },
           media,
         );

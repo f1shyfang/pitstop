@@ -14,7 +14,7 @@ import {
   type GeneratedDistributionRevision,
 } from "../application/distribution-content-revisions";
 import { registerCreativeAuditActions } from "./audit";
-import { distributionDisclosurePolicy } from "./publishing-media";
+import { distributionDisclosurePolicy } from "./distribution-disclosure-policy";
 export type DistributionContentRow = {
   id: string;
   workspace_id: string;

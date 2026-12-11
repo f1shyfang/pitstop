@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppDb } from "@/lib/db";
+import type { AppDb, AppTx } from "@/lib/db";
 import type { GeneratedOutputStoragePort } from "@/modules/creative/application/generated-output-storage";
 import {
   createDeletionNativeDatabase,
@@ -29,6 +30,7 @@ const bound = vi.hoisted(() => ({
   fetch: undefined as typeof fetch | undefined,
   storage: undefined as GeneratedOutputStoragePort | undefined,
   errors: [] as string[],
+  beforeCommit: undefined as ((tx: AppTx) => Promise<void>) | undefined,
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", async (original) => ({
@@ -39,25 +41,36 @@ vi.mock("@/lib/db", async (original) => ({
       get(target, key, receiver) {
         const value = Reflect.get(target, key, receiver);
         if (key !== "transaction") return value;
-        return (...args: unknown[]) =>
-          (Reflect.apply(value, target, args) as Promise<unknown>).catch(
-            (error: unknown) => {
-              const e = error as {
-                message?: string;
-                cause?: { message?: string; code?: string };
-              };
-              bound.errors.push(`${e.message} ${e.cause?.message}`);
-              console.info(
-                "W06 actual transaction error",
-                JSON.stringify({
-                  message: e.message,
-                  causeMessage: e.cause?.message,
-                  causeCode: e.cause?.code,
-                }),
-              );
-              throw error;
-            },
-          );
+        return (run: (tx: AppTx) => Promise<unknown>, ...options: unknown[]) =>
+          (
+            Reflect.apply(value, target, [
+              async (tx: AppTx) => {
+                const result = await run(tx);
+                const fault = bound.beforeCommit;
+                if (fault) {
+                  bound.beforeCommit = undefined;
+                  await fault(tx);
+                }
+                return result;
+              },
+              ...options,
+            ]) as Promise<unknown>
+          ).catch((error: unknown) => {
+            const e = error as {
+              message?: string;
+              cause?: { message?: string; code?: string };
+            };
+            bound.errors.push(`${e.message} ${e.cause?.message}`);
+            console.info(
+              "W06 actual transaction error",
+              JSON.stringify({
+                message: e.message,
+                causeMessage: e.cause?.message,
+                causeCode: e.cause?.code,
+              }),
+            );
+            throw error;
+          });
       },
     });
   },
@@ -132,10 +145,12 @@ native("generated same-source distribution caption revision", () => {
     bound.fetch = transport.fetch;
     bound.storage = transport.generation.storage;
     bound.errors = [];
+    bound.beforeCommit = undefined;
     vi.resetModules();
   }, 120000);
   afterEach(async () => {
     bound.database = undefined;
+    bound.beforeCommit = undefined;
     bound.fetch = undefined;
     bound.storage = undefined;
     if (db) await db.close();
@@ -223,6 +238,13 @@ native("generated same-source distribution caption revision", () => {
       )[0].used,
     ).toBe("1");
     expect(response.status, JSON.stringify(body)).toBe(400);
+    const newerAnnotation = await appendDistributionAnnotation(
+      db,
+      f,
+      "Newer annotation intentionally not selected for distribution",
+    );
+    expect(newerAnnotation.revisionId).not.toBe(annotation.revisionId);
+    expect(await generatedOriginalProof(db, f.id)).toEqual(proof);
     const revisions = await import(
       "@/app/api/workspaces/[workspaceId]/creative/distribution-revisions/route"
     );
@@ -377,13 +399,77 @@ native("generated same-source distribution caption revision", () => {
     await db.client.unsafe(
       "DROP TRIGGER dcr_audit_fault ON identity_audit_events; DROP FUNCTION dcr_audit_fault();",
     );
+    let observedBirth: { id: string; birth_audit_id: string } | undefined;
+    let observedConstraintError:
+      | { code?: string; message?: string }
+      | undefined;
+    bound.beforeCommit = async (tx) => {
+      const [birth] = await tx.execute(sql`
+        SELECT r.id,r.birth_audit_id FROM creative_distribution_content_revisions r
+        JOIN identity_audit_events a ON a.id=r.birth_audit_id
+        WHERE r.workspace_id=${f.id}::uuid AND r.created_by=${member.actor.userId}::uuid
+          AND r.request_key=${command.requestKey}::uuid
+          AND a.action='creative.distribution_revision.created'
+          AND a.target_id=r.id::text
+      `);
+      expect(birth).toBeDefined();
+      observedBirth = birth as { id: string; birth_audit_id: string };
+      const removed = await tx.execute(sql`
+        DELETE FROM identity_memberships
+        WHERE workspace_id=${f.id}::uuid AND user_id=${member.actor.userId}::uuid
+        RETURNING user_id
+      `);
+      expect(removed).toHaveLength(1);
+      try {
+        await tx.execute(sql`SET CONSTRAINTS ALL IMMEDIATE`);
+      } catch (error) {
+        let cause = error as {
+          code?: string;
+          message?: string;
+          cause?: unknown;
+        };
+        while (cause.cause) cause = cause.cause as typeof cause;
+        observedConstraintError = cause;
+        throw error;
+      }
+    };
+    expect((await post()).status).toBe(500);
+    expect(observedBirth).toBeDefined();
+    expect(observedConstraintError).toMatchObject({
+      code: "23514",
+      message:
+        "Distribution content requires current generated proof, member and original audit",
+    });
+    expect(
+      await db.client`SELECT id FROM creative_distribution_content_revisions WHERE workspace_id=${f.id}`,
+    ).toHaveLength(0);
+    expect(
+      await db.client`SELECT id FROM identity_audit_events WHERE workspace_id=${f.id} AND action='creative.distribution_revision.created'`,
+    ).toHaveLength(0);
+    expect(
+      await db.client`SELECT user_id FROM identity_memberships WHERE workspace_id=${f.id} AND user_id=${member.actor.userId}`,
+    ).toHaveLength(1);
+    expect(await generatedOriginalProof(db, f.id)).toEqual(proof);
     const revision = await linkedData(await post());
     expect(revision.caption).toBe(annotation.caption);
+    const exact = await import(
+      "@/app/api/workspaces/[workspaceId]/creative/distribution-revisions/[revisionId]/route"
+    );
+    const get = (workspaceId: string, revisionId = revision.id) =>
+      exact.GET(
+        new Request(
+          `https://creative-deletion.test.invalid/api/workspaces/${workspaceId}/creative/distribution-revisions/${revisionId}`,
+        ),
+      );
+    expect(await linkedData(await get(f.id))).toEqual(revision);
+    expect((await get(f.id, randomUUID())).status).toBe(404);
+    // The actor is a current member of both workspaces: the ID alone cannot cross scope.
+    expect((await get(member.id)).status).toBe(404);
+    vi.stubEnv("CREATIVE_MEDIA_R2_BUCKET", "");
     vi.resetModules();
     route = await import(
       "@/app/api/workspaces/[workspaceId]/creative/distribution-revisions/route"
     );
-    vi.stubEnv("CREATIVE_MEDIA_R2_BUCKET", "");
     expect(await linkedData(await post())).toEqual(revision);
     expect(
       (await post({ ...command, annotationRevisionId: f.annotationId })).status,
@@ -397,6 +483,7 @@ native("generated same-source distribution caption revision", () => {
     expect(JSON.stringify(audits)).not.toContain(annotation.caption);
     await db.client`DELETE FROM identity_memberships WHERE workspace_id=${f.id} AND user_id=${member.actor.userId}`;
     expect((await post()).status).toBe(404);
+    expect((await get(f.id)).status).toBe(404);
     expect(await generatedOriginalProof(db, f.id)).toEqual(proof);
   }, 90000);
   it("denies invented captions, caller digests, unrelated annotations, stale media and unsupported DCR modes before writes", async () => {
@@ -439,7 +526,7 @@ native("generated same-source distribution caption revision", () => {
         requestKey: randomUUID(),
         ...patch,
       });
-      expect([404, 409], await response.text()).toContain(response.status);
+      expect(response.status, await response.text()).toBe(409);
     }
     expect(
       await db.client`SELECT id FROM creative_distribution_content_revisions WHERE workspace_id=${f.id}`,
@@ -456,16 +543,19 @@ native("generated same-source distribution caption revision", () => {
       distributionRevisionId: revision.id,
       caption: annotation.caption,
     };
-    expect(
-      (
-        await drafts.POST(
-          linkedRequest(f.id, "drafts", {
-            ...linked,
-            caption: "unbound caption",
-          }),
-        )
-      ).status,
-    ).toBe(400);
+    const unboundCaption = await drafts.POST(
+      linkedRequest(f.id, "drafts", {
+        ...linked,
+        caption: "unbound caption",
+      }),
+    );
+    expect(unboundCaption.status).toBe(409);
+    expect(await unboundCaption.json()).toMatchObject({
+      error: {
+        code: "CONFLICT",
+        message: "The selected distribution content changed.",
+      },
+    });
     const saved = await linkedData(
       await drafts.POST(linkedRequest(f.id, "drafts", linked)),
     );
@@ -492,7 +582,7 @@ native("generated same-source distribution caption revision", () => {
       });
     }
     expect(
-      await db.client`SELECT id FROM publishing_placement_snapshots WHERE workspace_id=${f.id}`,
+      await db.client`SELECT placement_id FROM publishing_placement_snapshots WHERE workspace_id=${f.id}`,
     ).toHaveLength(0);
     expect(
       await db.client`SELECT id FROM publishing_jobs WHERE workspace_id=${f.id}`,
@@ -585,7 +675,7 @@ native("generated same-source distribution caption revision", () => {
           requestKey: randomUUID(),
         }),
       );
-      expect([404, 409], await fresh.text()).toContain(fresh.status);
+      expect(fresh.status, await fresh.text()).toBe(409);
       const review = await import(
         "@/app/api/publishing/workspaces/[workspaceId]/placements/review/route"
       );
@@ -604,11 +694,41 @@ native("generated same-source distribution caption revision", () => {
         await db.client`SELECT id FROM publishing_jobs WHERE workspace_id=${f.id}`,
       ).toHaveLength(0);
       expect(
-        await db.client`SELECT id FROM publishing_reviews WHERE workspace_id=${f.id}`,
+        await db.client`SELECT placement_id FROM publishing_reviews WHERE workspace_id=${f.id}`,
       ).toHaveLength(0);
       const after = await generationCaptureProof(db, f.id);
       delete after.creative_media;
-      expect(after).toEqual(proof);
+      if (kind === "delete") {
+        const [originalJob] = proof.creative_jobs as {
+          version: number;
+          updated_at: string;
+          materialization_intents: Record<string, Record<string, unknown>>;
+        }[];
+        const [deletedJob] = after.creative_jobs as (typeof originalJob)[];
+        expect(Date.parse(deletedJob.updated_at)).toBeGreaterThan(
+          Date.parse(originalJob.updated_at),
+        );
+        expect(deletedJob.version).toBe(originalJob.version + 1);
+        const cleanupIntents = Object.fromEntries(
+          Object.entries(originalJob.materialization_intents).map(
+            ([index, intent]) => [
+              index,
+              { ...intent, cleanupState: "pending" },
+            ],
+          ),
+        );
+        expect(after).toEqual({
+          ...proof,
+          creative_jobs: [
+            {
+              ...originalJob,
+              materialization_intents: cleanupIntents,
+              version: originalJob.version + 1,
+              updated_at: deletedJob.updated_at,
+            },
+          ],
+        });
+      } else expect(after).toEqual(proof);
       expect(
         (
           await db.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${f.id} AND meter='publishing.posts'`
@@ -617,6 +737,156 @@ native("generated same-source distribution caption revision", () => {
     },
     90000,
   );
+  it("cancels actual DCR scheduling after optional storage config loss and replays both hold releases without generation changes", async () => {
+    const f = await produceLinkedSource(
+      db,
+      (id) => {
+        bound.clerkUserId = id;
+      },
+      transport,
+    );
+    const originalProof = await generationCaptureProof(db, f.id);
+    const providerCalls = transport.generation.providerRequests.length;
+    const puts = transport.generation.storageRequests.filter(
+      (request) => request.method === "PUT",
+    ).length;
+    const annotation = await appendDistributionAnnotation(
+      db,
+      f,
+      "Selected caption cancelled before dispatch",
+    );
+    const revisions = await import(
+      "@/app/api/workspaces/[workspaceId]/creative/distribution-revisions/route"
+    );
+    const revision = await linkedData(
+      await revisions.POST(
+        mutationRequest(
+          f,
+          "distribution-revisions",
+          distributionCommand(f, annotation.revisionId),
+        ),
+      ),
+    );
+    const drafts = await import(
+      "@/app/api/publishing/workspaces/[workspaceId]/drafts/route"
+    );
+    const saved = await linkedData(
+      await drafts.POST(
+        linkedRequest(f.id, "drafts", {
+          requestKey: randomUUID(),
+          creativeVersionId: f.variantId,
+          mediaId: f.mediaId,
+          assetVersion: f.assetVersion,
+          caption: annotation.caption,
+          distributionRevisionId: revision.id,
+        }),
+      ),
+    );
+    const review = await import(
+      "@/app/api/publishing/workspaces/[workspaceId]/placements/review/route"
+    );
+    const reviewed = await linkedData(
+      await review.POST(
+        linkedRequest(f.id, "placements/review", {
+          ...distributionReview(f, annotation.caption, revision.id, {
+            id: saved.id,
+            expectedRevision: 1,
+          }),
+          localDateTime: new Date(Date.now() + 600000)
+            .toISOString()
+            .slice(0, 19),
+        }),
+      ),
+    );
+    expect(
+      Date.parse(reviewed.snapshot.scheduledAt) - Date.now(),
+    ).toBeGreaterThan(300000);
+    const [reviewHold] =
+      await db.client`SELECT to_jsonb(r) AS value FROM publishing_review_retentions r WHERE workspace_id=${f.id} AND placement_id=${saved.id} AND revision=2`;
+    expect(reviewHold.value.released_at).toBeNull();
+    const confirm = await import(
+      "@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route"
+    );
+    await linkedData(
+      await confirm.POST(
+        linkedRequest(f.id, "placements/confirm", {
+          requestKey: randomUUID(),
+          placementId: saved.id,
+          expectedRevision: 2,
+          reviewDigest: reviewed.digest,
+        }),
+      ),
+    );
+    const usage = async () =>
+      (
+        await db.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${f.id} AND meter='publishing.posts'`
+      )[0];
+    const holds = () =>
+      db.client`SELECT 'distribution' AS kind,to_jsonb(r) AS value FROM creative_distribution_retentions r WHERE workspace_id=${f.id} AND placement_id=${saved.id} AND placement_revision=2 UNION ALL SELECT 'review' AS kind,to_jsonb(r) AS value FROM publishing_review_retentions r WHERE workspace_id=${f.id} AND placement_id=${saved.id} AND revision=2 ORDER BY kind`;
+    const beforeHolds = await holds();
+    expect(beforeHolds).toHaveLength(2);
+    expect(beforeHolds[0].value.released_at).toBeNull();
+    expect(beforeHolds[1]).toEqual({
+      kind: "review",
+      value: { ...reviewHold.value, released_at: expect.any(String) },
+    });
+    expect(beforeHolds[0].value).toMatchObject({
+      distribution_revision_id: revision.id,
+      distribution_content_digest: revision.contentDigest,
+    });
+    expect(await usage()).toEqual({ used: "0", held: "1" });
+    vi.stubEnv("CREATIVE_MEDIA_R2_BUCKET", "");
+    vi.resetModules();
+    const cancel = await import(
+      "@/app/api/publishing/workspaces/[workspaceId]/placements/cancel/route"
+    );
+    const command = {
+      requestKey: randomUUID(),
+      placementId: saved.id,
+      expectedRevision: 2,
+    };
+    const post = () =>
+      cancel.POST(linkedRequest(f.id, "placements/cancel", command));
+    const cancelled = await linkedData(await post());
+    expect(cancelled).toEqual({
+      placementId: saved.id,
+      revision: 2,
+      state: "cancelled",
+    });
+    const releasedHolds = await holds();
+    expect(releasedHolds).toEqual(
+      beforeHolds.map((hold) => ({
+        ...hold,
+        value:
+          hold.kind === "distribution"
+            ? { ...hold.value, released_at: expect.any(String) }
+            : hold.value,
+      })),
+    );
+    expect(await usage()).toEqual({ used: "0", held: "0" });
+    const [operation] =
+      await db.client`SELECT state,final_outcome_id FROM publishing_pilot_post_operations WHERE workspace_id=${f.id} AND placement_id=${saved.id}`;
+    expect(operation).toMatchObject({ state: "cancelled" });
+    expect(operation.final_outcome_id).toBeTruthy();
+    const [job] =
+      await db.client`SELECT status,reason,effect_started_at FROM publishing_jobs WHERE workspace_id=${f.id} AND placement_id=${saved.id}`;
+    expect(job).toEqual({
+      status: "complete",
+      reason: "cancelled_by_member",
+      effect_started_at: null,
+    });
+    expect(await linkedData(await post())).toEqual(cancelled);
+    expect(await holds()).toEqual(releasedHolds);
+    expect(await usage()).toEqual({ used: "0", held: "0" });
+    expect(await generationCaptureProof(db, f.id)).toEqual(originalProof);
+    expect(transport.generation.providerRequests).toHaveLength(providerCalls);
+    expect(
+      transport.generation.storageRequests.filter(
+        (request) => request.method === "PUT",
+      ),
+    ).toHaveLength(puts);
+    expect(transport.publicationCalls).toHaveLength(0);
+  }, 90000);
   it("SQL rejects forged digests, immutable DCR mutations and partial or substituted snapshot/retention bindings", async () => {
     const f = await produceLinkedSource(
       db,
@@ -687,6 +957,10 @@ native("generated same-source distribution caption revision", () => {
     );
     const before =
       await db.client`SELECT to_jsonb(r) AS value FROM creative_distribution_content_revisions r WHERE workspace_id=${f.id} AND id=${revision.id}`;
+    const originalProof = await generatedOriginalProof(db, f.id);
+    const auditBefore =
+      await db.client`SELECT to_jsonb(a) AS value FROM identity_audit_events a JOIN creative_distribution_content_revisions r ON r.birth_audit_id=a.id WHERE r.workspace_id=${f.id} AND r.id=${revision.id}`;
+    expect(auditBefore).toHaveLength(1);
     async function rejected(
       query: PromiseLike<unknown>,
       code: string,
@@ -703,6 +977,31 @@ native("generated same-source distribution caption revision", () => {
         message: expect.stringContaining(message),
       });
     }
+    await rejected(
+      db.client`UPDATE identity_audit_events SET metadata='{}'::jsonb WHERE id=(SELECT birth_audit_id FROM creative_distribution_content_revisions WHERE workspace_id=${f.id} AND id=${revision.id})`,
+      "55000",
+      "Distribution revision birth audit is immutable",
+    );
+    await rejected(
+      db.client`DELETE FROM identity_audit_events WHERE id=(SELECT birth_audit_id FROM creative_distribution_content_revisions WHERE workspace_id=${f.id} AND id=${revision.id})`,
+      "55000",
+      "Distribution revision birth audit is immutable",
+    );
+    await rejected(
+      db.client`UPDATE creative_jobs SET input_snapshot=jsonb_set(input_snapshot,'{annotationRevisionId}',to_jsonb(${annotation.revisionId}::text)),input_hash=repeat('0',64) WHERE workspace_id=${f.id} AND id=(SELECT source_job_id FROM creative_distribution_content_revisions WHERE workspace_id=${f.id} AND id=${revision.id})`,
+      "55000",
+      "Original Creative job input is immutable",
+    );
+    await rejected(
+      db.client`UPDATE creative_quotes SET input_snapshot=jsonb_set(input_snapshot,'{annotationRevisionId}',to_jsonb(${annotation.revisionId}::text)),input_hash=repeat('0',64) WHERE workspace_id=${f.id} AND id=(SELECT execution_approval_id FROM creative_distribution_content_revisions WHERE workspace_id=${f.id} AND id=${revision.id})`,
+      "55000",
+      "Original Creative quote input is immutable",
+    );
+    await rejected(
+      db.client`UPDATE creative_quotes SET consumed_by_job_id=NULL,approved_at=NULL WHERE workspace_id=${f.id} AND id=(SELECT execution_approval_id FROM creative_distribution_content_revisions WHERE workspace_id=${f.id} AND id=${revision.id})`,
+      "55000",
+      "Original Creative quote input is immutable",
+    );
     await rejected(
       db.client`UPDATE creative_distribution_content_revisions SET caption='tampered' WHERE workspace_id=${f.id} AND id=${revision.id}`,
       "55000",
@@ -742,6 +1041,11 @@ native("generated same-source distribution caption revision", () => {
       );
     }
     await rejected(
+      db.client`INSERT INTO creative_distribution_retentions SELECT (jsonb_populate_record(NULL::creative_distribution_retentions,to_jsonb(r)||'{"distribution_revision_id":null,"distribution_content_digest":null}'::jsonb)).* FROM creative_distribution_retentions r WHERE workspace_id=${f.id} AND placement_id=${saved.id} AND placement_revision=2`,
+      "23514",
+      "Retention missing selected content revision",
+    );
+    await rejected(
       db.client`UPDATE publishing_placement_snapshots SET distribution_content_digest=repeat('0',64) WHERE workspace_id=${f.id} AND placement_id=${saved.id} AND revision=2`,
       "55000",
       "Immutable distribution revision snapshot",
@@ -757,6 +1061,10 @@ native("generated same-source distribution caption revision", () => {
     expect(
       await db.client`SELECT id FROM creative_distribution_content_revisions WHERE workspace_id=${f.id}`,
     ).toHaveLength(1);
+    expect(
+      await db.client`SELECT to_jsonb(a) AS value FROM identity_audit_events a JOIN creative_distribution_content_revisions r ON r.birth_audit_id=a.id WHERE r.workspace_id=${f.id} AND r.id=${revision.id}`,
+    ).toEqual(auditBefore);
+    expect(await generatedOriginalProof(db, f.id)).toEqual(originalProof);
     expect(transport.publicationCalls).toHaveLength(0);
   }, 90000);
 });

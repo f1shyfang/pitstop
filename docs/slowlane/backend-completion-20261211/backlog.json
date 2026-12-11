@@ -1,11 +1,11 @@
 {
   "schema": "mvp-backend-current-overlay/20261211",
-  "source_pin": "92f9a6960bfdbd65997a6257287999baa4c7ec9c",
+  "source_pin": "c2c1429368f46dd59e0344aef690078c991bf41f",
   "backlog_source_pin": "d6633fbc (artifact inventory implementation evidence itself pins40bf2b62)",
   "manifest_source_pin": "d6633fbc:docs/slowlane/recovery/mvp-journey-manifest-20261029.json",
   "scope_authority": "Original approved finite112-obligation MVP inventory with later agreed deferrals. Current work follows the retained ordered MVP workflows; merged bounded increments do not establish new obligations or whole-obligation acceptance.",
-  "source_delta": "Actual GitHub main92f9 includes merged PR123 through131. PR131 connects generated sources to saved drafts, same-identity review and default publication. Content/ordinary receipt retention is an independently verified candidate pending final CI. Whole workflow acceptance and agreed deferrals unchanged.",
-  "method": "Current bounded merge/evidence overlay against actual main92f9; original112 obligations,134criteria, historical evidence and acceptance fields preserved. New candidate evidence is not whole-workflow acceptance.",
+  "source_delta": "Main c2c14293 includes PRs 123 through 132. PR131 connects generated sources to saved drafts, same-identity review and default publication. PR132 adds bounded content and ordinary receipt retention.",
+  "method": "Current merge and evidence overlay against main c2c14293. Original obligations, criteria and deferrals are preserved.",
   "counts": {
     "original_included_groups": 90,
     "supplemental_leaves": 13,
@@ -11120,7 +11120,7 @@
       "dependencies": "W01 pilot admission, W02 Brand context, Intelligence stable IDs/citation invalidation.",
       "next": "Bind actual research budget/readiness/terminal ports; build missing evidence/insight UI; verify existing P05 before replacement. Preserve manual controls and immutable brief.",
       "current_order": 1,
-      "current_next": "Main92f9 includes Research lineage, default invalidation delivery/retry, terminal query cleanup and keyed erasure. Content/ordinary receipt retention candidate passes145native/51portable/types/build and review; final integrated CI pending. Earlier licensing, deployed key/backup restore proof and other retained clauses remain open.",
+      "current_next": "Main92f9 includes Research lineage, default invalidation delivery/retry, terminal query cleanup and keyed erasure. Content and ordinary receipt retention merged as PR132 after review and all current-head CI checks passed. Earlier licensing, deployed key/backup restore proof and other retained clauses remain open.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11194,7 +11194,7 @@
       "dependencies": "W04 verified account scopes + W05 exact ready revision + durable effect marker and retention.",
       "next": "Verify source-linked draft admission, bind actual production runner, terminal/revoked reconciliation, unknown lookup-only recovery, then automation policy bridge.",
       "current_order": 4,
-      "current_next": "PR131 generated original-caption linked draft save/source edit/same-identity review/default publication merged. Next generated-only DistributionContentRevision/new-caption workflow is designed and genuine native RED reproduced; undated queue, owner automation and other retained criteria remain unfinished.",
+      "current_next": "PR131 generated original-caption linked draft save/source edit/same-identity review/default publication merged. Generated YouTube caption revisions passed local native, portable, schema and build verification. Hosted CI and merge remain pending. Undated queue, owner automation and other retained criteria remain open.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11702,13 +11702,13 @@
     ]
   },
   "merge_gate": {
-    "priority": "PR123 through131 merged with bounded evidence. Finish content/ordinary receipt retention current-head CI/review, then continue remaining finite MVP workflow criteria.",
+    "priority": "PRs 123 through 132 merged with bounded evidence. Finish generated YouTube caption revisions, then continue the remaining retained workflow criteria.",
     "required": [
       "Independent exact-source review",
       "Relevant passing portable/native/schema/types/build checks with bounded execution evidence",
       "Fresh CI on actual PR head and review pass"
     ],
-    "current_ci_limit": "PR128 merged at547c5932373d206103337f816db2b46bbc10cf55 after reviewed6f9 exact-head CI3SUCCESS (48767066093/48767065984/48767065931), zero unresolved threads and entire-tree equality. PR129 root-proved ancestry-only integration preserves reviewed860 tree but still requires final-head CI/main retarget. Pagination is separately unmerged despite52 native/71 portable passes and bounded review PASS. Historical prior-head results do not substitute for current required gates.",
+    "current_ci_limit": "PR132 passed all three workflows and both native jobs on its reviewed head. Its merge commit has the same tree. PR129 capacity routing, PR130 pagination and PR131 linked drafts are merged.",
     "no_waiver": "Old green head/zero-step run/native skip/mock/source review cannot substitute for required exact-head execution."
   },
   "open_pr_overlays": [
@@ -11912,8 +11912,16 @@
     "unresolved_review_threads": 0,
     "reviewed_tree_matches_merge": true
   },
-  "w03_content_retention_candidate": {
-    "state": "implemented and bounded verified; independent package review and hosted CI pending",
+  "w03_content_retention_merge": {
+    "pr": 132,
+    "state": "merged after independent exact-head review and hosted CI",
+    "reviewed_head": "e0adae37338025ea796ee89b411738e761f56a54",
+    "main_commit": "c2c1429368f46dd59e0344aef690078c991bf41f",
+    "workflow_runs": [48782754256, 48782754284, 48782754368],
+    "native_jobs": [149975186049, 149975186476],
+    "all_checks": "SUCCESS",
+    "unresolved_review_threads": 0,
+    "reviewed_tree_matches_merge": true,
     "scope": "Conservative oldest retained evidence capture and insight creation365-day ceiling; exact12 ordinary receipt cleanup; original financial reconciliation preserved under erasure key loss",
     "source_parent": "95027cd0629752d8506e944ffb00d60f3558eb71",
     "acceptance": "w03-content-retention-acceptance.md",

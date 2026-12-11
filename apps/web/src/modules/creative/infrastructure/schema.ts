@@ -22,7 +22,10 @@ import {
   billingPilotGrants,
 } from "@/modules/billing/infrastructure/pilot-schema";
 
-import { identityAuditEvents, identityWorkspaces } from "@/modules/identity/infrastructure/schema";
+import {
+  identityAuditEvents,
+  identityWorkspaces,
+} from "@/modules/identity/infrastructure/schema";
 import { users } from "@/modules/users/infrastructure/schema";
 
 const time = (name: string) =>
@@ -1240,7 +1243,9 @@ export const creativeDistributionContentRevisions = pgTable(
     createdBy: uuid("created_by").notNull(),
     requestKey: uuid("request_key").notNull(),
     requestDigest: text("request_digest").notNull(),
-    protocol: text("protocol").default("creative_generated_content_v1").notNull(),
+    protocol: text("protocol")
+      .default("creative_generated_content_v1")
+      .notNull(),
     provenanceTag: text("provenance_tag").default("generated").notNull(),
     creativeVersionId: uuid("creative_version_id").notNull(),
     mediaId: uuid("media_id").notNull(),
@@ -1250,7 +1255,9 @@ export const creativeDistributionContentRevisions = pgTable(
     caption: text("caption").notNull(),
     sourceJobId: uuid("source_job_id").notNull(),
     executionApprovalId: uuid("execution_approval_id").notNull(),
-    originalAnnotationRevisionId: uuid("original_annotation_revision_id").notNull(),
+    originalAnnotationRevisionId: uuid(
+      "original_annotation_revision_id",
+    ).notNull(),
     originalSourceRevision: integer("original_source_revision").notNull(),
     originalApprovalDigest: text("original_approval_digest").notNull(),
     objectKey: text("object_key").notNull(),
@@ -1266,24 +1273,125 @@ export const creativeDistributionContentRevisions = pgTable(
     createdAt: time("created_at"),
   },
   (t): ParityExtraConfig[] => [
-    parityPrimaryKey({ name: "creative_dcr_pkey", columns: [t.workspaceId, t.id] }),
-    parityUnique("creative_dcr_request_uq").on(t.workspaceId, t.createdBy, t.requestKey),
+    parityPrimaryKey({
+      name: "creative_dcr_pkey",
+      columns: [t.workspaceId, t.id],
+    }),
+    parityUnique("creative_dcr_request_uq").on(
+      t.workspaceId,
+      t.createdBy,
+      t.requestKey,
+    ),
     parityUnique("creative_dcr_audit_uq").on(t.birthAuditId),
-    parityCheck("creative_dcr_protocol_ck", paritySql.raw("protocol = 'creative_generated_content_v1' AND provenance_tag = 'generated'")),
-    parityCheck("creative_dcr_versions_ck", paritySql.raw("media_version > 0 AND annotation_revision > 0 AND original_source_revision > 0")),
-    parityCheck("creative_dcr_caption_ck", paritySql.raw("length(caption) <= 5000")),
-    parityCheck("creative_dcr_digests_ck", paritySql.raw("request_digest ~ '^[0-9a-f]{64}$' AND original_approval_digest ~ '^[0-9a-f]{64}$' AND checksum_sha256 ~ '^[0-9a-f]{64}$' AND content_digest ~ '^[0-9a-f]{64}$'")),
-    parityCheck("creative_dcr_object_ck", paritySql.raw("length(object_key) BETWEEN 1 AND 2048 AND length(object_version) BETWEEN 1 AND 1024 AND byte_size BETWEEN 1 AND 52428800 AND content_type = 'video/mp4'")),
-    parityCheck("creative_dcr_policy_ck", paritySql.raw("policy_revision = 1 AND mandatory_disclosures = '[\"synthetic_media\"]'::jsonb AND mandatory_facts = '{\"generated\":true,\"syntheticMedia\":true}'::jsonb")),
-    parityForeignKey({name: "creative_dcr_workspace_fk", columns: [t.workspaceId], foreignColumns: [identityWorkspaces.id]}).onDelete("no action").onUpdate("no action"),
-    parityForeignKey({name: "creative_dcr_actor_fk", columns: [t.createdBy], foreignColumns: [users.id]}).onDelete("no action").onUpdate("no action"),
-    parityForeignKey({name: "creative_dcr_audit_fk", columns: [t.birthAuditId], foreignColumns: [identityAuditEvents.id]}).onDelete("no action").onUpdate("no action"),
-    parityForeignKey({name: "creative_dcr_variant_fk", columns: [t.workspaceId, t.creativeVersionId], foreignColumns: [creativeVariants.workspaceId, creativeVariants.id]}).onDelete("no action").onUpdate("no action"),
-    parityForeignKey({name: "creative_dcr_media_fk", columns: [t.workspaceId, t.mediaId], foreignColumns: [creativeMedia.workspaceId, creativeMedia.id]}).onDelete("no action").onUpdate("no action"),
-    parityForeignKey({name: "creative_dcr_job_fk", columns: [t.workspaceId, t.sourceJobId], foreignColumns: [creativeJobs.workspaceId, creativeJobs.id]}).onDelete("no action").onUpdate("no action"),
-    parityForeignKey({name: "creative_dcr_approval_fk", columns: [t.workspaceId, t.executionApprovalId], foreignColumns: [creativeQuotes.workspaceId, creativeQuotes.id]}).onDelete("no action").onUpdate("no action"),
-    parityForeignKey({name: "creative_dcr_annotation_fk", columns: [t.workspaceId, t.creativeVersionId, t.annotationRevisionId], foreignColumns: [creativeAnnotationRevisions.workspaceId, creativeAnnotationRevisions.variantId, creativeAnnotationRevisions.id]}).onDelete("no action").onUpdate("no action"),
-    parityForeignKey({name: "creative_dcr_original_annotation_fk", columns: [t.workspaceId, t.creativeVersionId, t.originalAnnotationRevisionId], foreignColumns: [creativeAnnotationRevisions.workspaceId, creativeAnnotationRevisions.variantId, creativeAnnotationRevisions.id]}).onDelete("no action").onUpdate("no action"),
+    parityCheck(
+      "creative_dcr_protocol_ck",
+      paritySql.raw(
+        "protocol = 'creative_generated_content_v1' AND provenance_tag = 'generated'",
+      ),
+    ),
+    parityCheck(
+      "creative_dcr_versions_ck",
+      paritySql.raw(
+        "media_version > 0 AND annotation_revision > 0 AND original_source_revision > 0",
+      ),
+    ),
+    parityCheck(
+      "creative_dcr_caption_ck",
+      paritySql.raw("length(caption) <= 5000"),
+    ),
+    parityCheck(
+      "creative_dcr_digests_ck",
+      paritySql.raw(
+        "request_digest ~ '^[0-9a-f]{64}$' AND original_approval_digest ~ '^[0-9a-f]{64}$' AND checksum_sha256 ~ '^[0-9a-f]{64}$' AND content_digest ~ '^[0-9a-f]{64}$'",
+      ),
+    ),
+    parityCheck(
+      "creative_dcr_object_ck",
+      paritySql.raw(
+        "length(object_key) BETWEEN 1 AND 2048 AND length(object_version) BETWEEN 1 AND 1024 AND byte_size BETWEEN 1 AND 52428800 AND content_type = 'video/mp4'",
+      ),
+    ),
+    parityCheck(
+      "creative_dcr_policy_ck",
+      paritySql.raw(
+        'policy_revision = 1 AND mandatory_disclosures = \'["synthetic_media"]\'::jsonb AND mandatory_facts = \'{"generated":true,"syntheticMedia":true}\'::jsonb',
+      ),
+    ),
+    parityForeignKey({
+      name: "creative_dcr_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "creative_dcr_actor_fk",
+      columns: [t.createdBy],
+      foreignColumns: [users.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "creative_dcr_audit_fk",
+      columns: [t.birthAuditId],
+      foreignColumns: [identityAuditEvents.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "creative_dcr_variant_fk",
+      columns: [t.workspaceId, t.creativeVersionId],
+      foreignColumns: [creativeVariants.workspaceId, creativeVariants.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "creative_dcr_media_fk",
+      columns: [t.workspaceId, t.mediaId],
+      foreignColumns: [creativeMedia.workspaceId, creativeMedia.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "creative_dcr_job_fk",
+      columns: [t.workspaceId, t.sourceJobId],
+      foreignColumns: [creativeJobs.workspaceId, creativeJobs.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "creative_dcr_approval_fk",
+      columns: [t.workspaceId, t.executionApprovalId],
+      foreignColumns: [creativeQuotes.workspaceId, creativeQuotes.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "creative_dcr_annotation_fk",
+      columns: [t.workspaceId, t.creativeVersionId, t.annotationRevisionId],
+      foreignColumns: [
+        creativeAnnotationRevisions.workspaceId,
+        creativeAnnotationRevisions.variantId,
+        creativeAnnotationRevisions.id,
+      ],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "creative_dcr_original_annotation_fk",
+      columns: [
+        t.workspaceId,
+        t.creativeVersionId,
+        t.originalAnnotationRevisionId,
+      ],
+      foreignColumns: [
+        creativeAnnotationRevisions.workspaceId,
+        creativeAnnotationRevisions.variantId,
+        creativeAnnotationRevisions.id,
+      ],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
   ],
 );
 
@@ -1314,8 +1422,22 @@ export const creativeDistributionRetentions = pgTable(
     releasedAt: timestamp("released_at", { withTimezone: true }),
   },
   (t): ParityExtraConfig[] => [
-    parityCheck("creative_retention_dcr_pair_ck", paritySql.raw("(distribution_revision_id IS NULL AND distribution_content_digest IS NULL) OR (distribution_revision_id IS NOT NULL AND distribution_content_digest IS NOT NULL AND distribution_content_digest ~ '^[0-9a-f]{64}$')")),
-    parityForeignKey({ name: "creative_retention_dcr_fk", columns: [t.workspaceId, t.distributionRevisionId], foreignColumns: [creativeDistributionContentRevisions.workspaceId, creativeDistributionContentRevisions.id] }).onDelete("no action").onUpdate("no action"),
+    parityCheck(
+      "creative_retention_dcr_pair_ck",
+      paritySql.raw(
+        "(distribution_revision_id IS NULL AND distribution_content_digest IS NULL) OR (distribution_revision_id IS NOT NULL AND distribution_content_digest IS NOT NULL AND distribution_content_digest ~ '^[0-9a-f]{64}$')",
+      ),
+    ),
+    parityForeignKey({
+      name: "creative_retention_dcr_fk",
+      columns: [t.workspaceId, t.distributionRevisionId],
+      foreignColumns: [
+        creativeDistributionContentRevisions.workspaceId,
+        creativeDistributionContentRevisions.id,
+      ],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
     parityForeignKey({
       name: "creative_distribution_retenti_workspace_id_creative_versio_fkey",
       columns: [t.workspaceId, t.creativeVersionId],

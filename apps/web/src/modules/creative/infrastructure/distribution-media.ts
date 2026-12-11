@@ -404,6 +404,15 @@ export function createDistributionMediaPort(
         JSON.stringify(original.evidence.mandatoryDisclosures)
     )
       throw new DistributionMediaUnavailableError();
+    const [selected] = await tx.execute(
+      sql`SELECT id, revision, caption FROM creative_annotation_revisions WHERE workspace_id=${workspaceId}::uuid AND variant_id=${revision.creative_version_id}::uuid AND id=${revision.annotation_revision_id}::uuid FOR SHARE`,
+    );
+    if (
+      !selected ||
+      Number(selected.revision) !== Number(revision.annotation_revision) ||
+      selected.caption !== revision.caption
+    )
+      throw new DistributionMediaUnavailableError();
     return projectDistributionContentRevision(revision);
   }
 
@@ -551,6 +560,9 @@ export function createDistributionMediaPort(
               placementRevision: request.revision,
               creativeVersionId: snapshot.creative_version_id,
               mediaId: request.assetId,
+              distributionRevisionId: snapshot.distribution_revision_id ?? null,
+              distributionContentDigest:
+                snapshot.distribution_content_digest ?? null,
             })
           )
             throw new DistributionMediaUnavailableError();
@@ -621,7 +633,7 @@ export function createDistributionMediaPort(
              AND ps.media_content_type = r.content_type AND ps.source_revision = r.source_revision
              AND ps.distribution_revision_id IS NOT DISTINCT FROM r.distribution_revision_id
              AND ps.distribution_content_digest IS NOT DISTINCT FROM r.distribution_content_digest
-             AND (r.distribution_revision_id IS NULL OR EXISTS(SELECT 1 FROM creative_distribution_content_revisions d WHERE d.workspace_id=r.workspace_id AND d.id=r.distribution_revision_id AND d.content_digest=r.distribution_content_digest AND d.caption=ps.caption AND d.creative_version_id=r.creative_version_id AND d.media_id=r.media_id AND d.media_version=r.media_version AND d.source_job_id=r.source_job_id AND d.execution_approval_id=r.execution_approval_id AND d.original_source_revision=r.source_revision AND d.checksum_sha256=r.checksum_sha256 AND d.object_key=r.object_key AND d.object_version=r.object_version AND d.policy_revision=r.disclosure_policy_revision AND d.mandatory_disclosures=r.mandatory_disclosures))
+             AND (r.distribution_revision_id IS NULL OR EXISTS(SELECT 1 FROM creative_distribution_content_revisions d JOIN creative_annotation_revisions selected ON selected.workspace_id=d.workspace_id AND selected.variant_id=d.creative_version_id AND selected.id=d.annotation_revision_id AND selected.revision=d.annotation_revision AND selected.caption=d.caption WHERE d.workspace_id=r.workspace_id AND d.id=r.distribution_revision_id AND d.content_digest=r.distribution_content_digest AND d.caption=ps.caption AND d.creative_version_id=r.creative_version_id AND d.media_id=r.media_id AND d.media_version=r.media_version AND d.source_job_id=r.source_job_id AND d.execution_approval_id=r.execution_approval_id AND d.original_source_revision=r.source_revision AND d.checksum_sha256=r.checksum_sha256 AND d.object_key=r.object_key AND d.object_version=r.object_version AND d.policy_revision=r.disclosure_policy_revision AND d.mandatory_disclosures=r.mandatory_disclosures AND d.original_annotation_revision_id=a.id AND d.original_approval_digest=q.input_hash AND d.byte_size=r.byte_size AND d.content_type=r.content_type AND d.protocol='creative_generated_content_v1' AND d.provenance_tag='generated' AND d.mandatory_facts='{"generated":true,"syntheticMedia":true}'::jsonb))
            FOR SHARE OF r, m, j, q, v, a, pj, pp, ps, pr
         `)) as unknown as Iterable<CurrentReadRow>,
         );
@@ -636,10 +648,36 @@ export function createDistributionMediaPort(
         )
           return null;
         if (row.distribution_revision_id) {
-          const proof = coherentInputSnapshots({jobSnapshot: row.job_input_snapshot,jobHash: row.job_input_hash,quoteSnapshot: row.quote_input_snapshot,quoteHash: row.approval_digest});
-          if (!proof || typeof proof.jobSnapshot.annotationRevisionId !== "string") return null;
-          const policy = await input.resolveEvidence(tx,{workspaceId:scope.workspaceId,creativeVersionId:row.creative_version_id,mediaId:row.media_id,sourceJobId:row.source_job_id,executionApprovalId:row.execution_approval_id,annotationRevisionId:proof.jobSnapshot.annotationRevisionId,sourceRevision:Number(row.source_revision),inputSnapshot:proof.jobSnapshot});
-          if (!policy || !validEvidence(policy) || policy.disclosurePolicyRevision!==Number(row.disclosure_policy_revision) || JSON.stringify(policy.mandatoryDisclosures)!==JSON.stringify(row.mandatory_disclosures)) return null;
+          const proof = coherentInputSnapshots({
+            jobSnapshot: row.job_input_snapshot,
+            jobHash: row.job_input_hash,
+            quoteSnapshot: row.quote_input_snapshot,
+            quoteHash: row.approval_digest,
+          });
+          if (
+            !proof ||
+            typeof proof.jobSnapshot.annotationRevisionId !== "string"
+          )
+            return null;
+          const policy = await input.resolveEvidence(tx, {
+            workspaceId: scope.workspaceId,
+            creativeVersionId: row.creative_version_id,
+            mediaId: row.media_id,
+            sourceJobId: row.source_job_id,
+            executionApprovalId: row.execution_approval_id,
+            annotationRevisionId: proof.jobSnapshot.annotationRevisionId,
+            sourceRevision: Number(row.source_revision),
+            inputSnapshot: proof.jobSnapshot,
+          });
+          if (
+            !policy ||
+            !validEvidence(policy) ||
+            policy.disclosurePolicyRevision !==
+              Number(row.disclosure_policy_revision) ||
+            JSON.stringify(policy.mandatoryDisclosures) !==
+              JSON.stringify(row.mandatory_disclosures)
+          )
+            return null;
         }
         return row;
       });
@@ -744,9 +782,15 @@ function retentionMatches(
     placementRevision: number;
     creativeVersionId: string;
     mediaId: string;
+    distributionRevisionId: string | null;
+    distributionContentDigest: string | null;
   },
 ): boolean {
   return (
+    (retained.distribution_revision_id ?? null) ===
+      ids.distributionRevisionId &&
+    (retained.distribution_content_digest ?? null) ===
+      ids.distributionContentDigest &&
     retained.workspace_id === ids.workspaceId &&
     retained.placement_id === ids.placementId &&
     Number(retained.placement_revision) === ids.placementRevision &&

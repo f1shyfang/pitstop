@@ -465,7 +465,7 @@ export async function reviewPlacement(
   input: PlacementReviewRequest,
   options: { signal?: AbortSignal } = {},
 ) {
-  if (input.mode === "instagram_reels") {
+  if (input.mode === "instagram_reels" && !input.distributionRevisionId) {
     const { requestInstagramPlacementReview } = await import(
       "./infrastructure/instagram-review-factory"
     );

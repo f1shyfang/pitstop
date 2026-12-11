@@ -3,6 +3,21 @@ import type { PlacementSnapshot } from "../contracts";
 import { PublishingError } from "./errors";
 
 export function canonicalSnapshot(snapshot: PlacementSnapshot): string {
+  const hasRevision = snapshot.distributionRevisionId !== undefined;
+  const hasDigest = snapshot.distributionContentDigest !== undefined;
+  if (
+    hasRevision !== hasDigest ||
+    (hasRevision &&
+      (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        snapshot.distributionRevisionId ?? "",
+      ) ||
+        !/^[0-9a-f]{64}$/.test(snapshot.distributionContentDigest ?? "") ||
+        snapshot.mode !== "youtube_shorts"))
+  )
+    throw new PublishingError(
+      "CONFLICT",
+      "Distribution content revision binding is invalid.",
+    );
   return JSON.stringify({
     creativeVersionId: snapshot.creativeVersionId,
     mediaId: snapshot.mediaId,
@@ -11,7 +26,7 @@ export function canonicalSnapshot(snapshot: PlacementSnapshot): string {
     mediaContentType: snapshot.mediaContentType,
     accountId: snapshot.accountId,
     mode: snapshot.mode,
-    caption: snapshot.caption.normalize("NFC"),
+    caption: hasRevision ? snapshot.caption : snapshot.caption.normalize("NFC"),
     audience: snapshot.audience,
     disclosures: [...new Set(snapshot.disclosures)].sort(),
     disclosurePolicyRevision: snapshot.disclosurePolicyRevision,

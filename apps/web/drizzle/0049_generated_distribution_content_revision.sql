@@ -116,14 +116,75 @@ BEGIN
  OR NOT EXISTS(SELECT 1 FROM identity_audit_events a WHERE a.id=NEW.birth_audit_id AND a.workspace_id=NEW.workspace_id
    AND a.actor_user_id=NEW.created_by AND a.actor_kind='user' AND a.action='creative.distribution_revision.created'
    AND a.target_type='distribution_revision' AND a.target_id=NEW.id::text
-   AND a.metadata=jsonb_build_object('protocol','creative_generated_content_v1')
-   AND a.xmin::text::bigint=mod(txid_current(),4294967296)) THEN
+   AND a.metadata=jsonb_build_object('protocol','creative_generated_content_v1')) THEN
   RAISE EXCEPTION 'Distribution content requires current generated proof, member and original audit' USING ERRCODE='23514';
  END IF;
  RETURN NULL;
 END $$;
 --> statement-breakpoint
 CREATE CONSTRAINT TRIGGER creative_dcr_commit_guard AFTER INSERT ON creative_distribution_content_revisions DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION creative_dcr_commit_guard();
+--> statement-breakpoint
+-- Both records require each other at commit. With no preexisting audit actions
+-- and immutable bindings, a new revision and its audit must commit together.
+DO $$
+BEGIN
+ IF EXISTS(SELECT 1 FROM identity_audit_events WHERE action='creative.distribution_revision.created') THEN
+  RAISE EXCEPTION 'Distribution revision audit action already exists' USING ERRCODE='23514';
+ END IF;
+END $$;
+--> statement-breakpoint
+CREATE FUNCTION creative_dcr_audit_commit_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM creative_distribution_content_revisions r
+   WHERE r.birth_audit_id=NEW.id AND r.workspace_id=NEW.workspace_id
+     AND r.created_by=NEW.actor_user_id AND r.id::text=NEW.target_id) THEN
+  RAISE EXCEPTION 'Distribution revision audit requires its original revision' USING ERRCODE='23514';
+ END IF;
+ RETURN NULL;
+END $$;
+--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER creative_dcr_audit_commit_guard AFTER INSERT ON identity_audit_events
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+ WHEN (NEW.action='creative.distribution_revision.created') EXECUTE FUNCTION creative_dcr_audit_commit_guard();
+--> statement-breakpoint
+CREATE FUNCTION creative_dcr_audit_mutation_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF OLD.action='creative.distribution_revision.created'
+ OR (TG_OP='UPDATE' AND NEW.action='creative.distribution_revision.created') THEN
+  RAISE EXCEPTION 'Distribution revision birth audit is immutable' USING ERRCODE='55000';
+ END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER creative_dcr_audit_mutation_guard BEFORE UPDATE OR DELETE ON identity_audit_events
+ FOR EACH ROW EXECUTE FUNCTION creative_dcr_audit_mutation_guard();
+--> statement-breakpoint
+-- Capture keeps the quoted Creative input available as original distribution proof.
+CREATE FUNCTION creative_dcr_job_input_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF ROW(NEW.quote_id,NEW.input_snapshot,NEW.input_hash)
+ IS DISTINCT FROM ROW(OLD.quote_id,OLD.input_snapshot,OLD.input_hash) THEN
+  RAISE EXCEPTION 'Original Creative job input is immutable' USING ERRCODE='55000';
+ END IF;
+ RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER creative_dcr_job_input_guard BEFORE UPDATE OF quote_id,input_snapshot,input_hash ON creative_jobs
+ FOR EACH ROW EXECUTE FUNCTION creative_dcr_job_input_guard();
+--> statement-breakpoint
+CREATE FUNCTION creative_dcr_quote_input_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF ROW(NEW.input_snapshot,NEW.input_hash) IS DISTINCT FROM ROW(OLD.input_snapshot,OLD.input_hash)
+ OR (OLD.consumed_by_job_id IS NOT NULL AND ROW(NEW.consumed_by_job_id,NEW.approved_at)
+   IS DISTINCT FROM ROW(OLD.consumed_by_job_id,OLD.approved_at)) THEN
+  RAISE EXCEPTION 'Original Creative quote input is immutable' USING ERRCODE='55000';
+ END IF;
+ RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER creative_dcr_quote_input_guard BEFORE UPDATE OF input_snapshot,input_hash,consumed_by_job_id,approved_at ON creative_quotes
+ FOR EACH ROW EXECUTE FUNCTION creative_dcr_quote_input_guard();
 --> statement-breakpoint
 CREATE FUNCTION creative_dcr_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION 'Distribution content revision is immutable' USING ERRCODE='55000'; END $$;
@@ -183,7 +244,7 @@ BEGIN
  IF TG_OP='UPDATE' THEN
   IF NEW.distribution_revision_id IS DISTINCT FROM OLD.distribution_revision_id OR NEW.distribution_content_digest IS DISTINCT FROM OLD.distribution_content_digest THEN RAISE EXCEPTION 'Immutable retention content binding' USING ERRCODE='55000'; END IF;
   IF OLD.distribution_revision_id IS NOT NULL AND ((to_jsonb(NEW)-'released_at') IS DISTINCT FROM (to_jsonb(OLD)-'released_at') OR (OLD.released_at IS NOT NULL AND NEW.released_at IS DISTINCT FROM OLD.released_at)) THEN RAISE EXCEPTION 'Immutable distribution retention proof' USING ERRCODE='55000'; END IF;
-  RETURN NEW;
+  IF NEW.distribution_revision_id IS NOT NULL THEN RETURN NEW; END IF;
  END IF;
  IF NEW.distribution_revision_id IS NOT NULL AND NOT EXISTS(
  SELECT 1 FROM creative_distribution_content_revisions r JOIN publishing_placement_snapshots s ON s.workspace_id=r.workspace_id AND s.distribution_revision_id=r.id
@@ -215,3 +276,25 @@ CREATE OR REPLACE FUNCTION publishing_post_assert_bound(w uuid,op uuid) RETURNS 
  SELECT (CASE WHEN EXISTS(SELECT 1 FROM publishing_pilot_post_operations WHERE workspace_id=w AND id=op AND protocol='pilot_publishing_post_v3') THEN publishing_post_v3_assert_bound(w,op) ELSE publishing_post_assert_bound_registered25(w,op) END)
  AND EXISTS(SELECT 1 FROM publishing_pilot_post_operations o JOIN publishing_placement_snapshots s ON s.workspace_id=o.workspace_id AND s.placement_id=o.placement_id AND s.revision=o.placement_revision WHERE o.workspace_id=w AND o.id=op AND creative_dcr_snapshot_matches(s))
 $$;
+
+--> statement-breakpoint
+CREATE FUNCTION creative_dcr_content_dispatch_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF EXISTS(
+  SELECT 1 FROM publishing_pilot_post_operations o
+  JOIN publishing_placement_snapshots s ON s.workspace_id=o.workspace_id AND s.placement_id=o.placement_id AND s.revision=o.placement_revision
+  WHERE o.workspace_id=NEW.workspace_id AND o.id=NEW.operation_id AND s.distribution_revision_id IS NOT NULL
+  AND NOT EXISTS(
+   SELECT 1 FROM creative_distribution_retentions t WHERE t.workspace_id=s.workspace_id
+   AND t.placement_id=s.placement_id AND t.placement_revision=s.revision AND t.media_id=s.media_id
+   AND t.distribution_revision_id=s.distribution_revision_id AND t.distribution_content_digest=s.distribution_content_digest
+   AND t.released_at IS NULL
+  )
+ ) THEN
+  RAISE EXCEPTION 'Current distribution content retention unavailable' USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER creative_dcr_content_dispatch_guard BEFORE INSERT ON publishing_pilot_post_phases
+ FOR EACH ROW WHEN (NEW.kind IN ('initialize','upload')) EXECUTE FUNCTION creative_dcr_content_dispatch_guard();
