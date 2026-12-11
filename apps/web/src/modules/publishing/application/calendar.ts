@@ -9,7 +9,14 @@ const MAX_INSTANT = Temporal.Instant.from("+010000-01-01T00:00:00Z");
 // PostgreSQL uuid accepts every 128-bit value; do not impose RFC version or
 // variant bits on identifiers emitted by a real placement row.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const PARAMETER_NAMES = new Set(["from", "to", "timezone", "limit", "cursor"]);
+const PARAMETER_NAMES = new Set([
+  "from",
+  "to",
+  "timezone",
+  "limit",
+  "cursor",
+  "preferenceVersion",
+]);
 
 export type CalendarCursor = Readonly<{
   scheduledAt: string;
@@ -21,6 +28,7 @@ export type PublishingCalendarQuery = Readonly<{
   from: string;
   to: string;
   timeZone: string;
+  preferenceVersion?: number;
   limit: number;
   cursor: CalendarCursor | null;
 }>;
@@ -62,7 +70,7 @@ function normalizeInstant(value: string): string {
   return parseSupportedInstant(value).toString({ fractionalSecondDigits: 6 });
 }
 
-function canonicalTimeZone(value: string): string {
+export function normalizePublishingCalendarTimeZone(value: string): string {
   if (
     value.length < 1 ||
     value.length > 64 ||
@@ -118,12 +126,21 @@ export function parsePublishingCalendarQuery(
 
   const limitValue = values.get("limit") ?? "50";
   if (!/^(?:[1-9]|[1-9][0-9]|100)$/.test(limitValue)) throw validationError();
-  const timeZone = canonicalTimeZone(timeZoneValue);
+  const timeZone = normalizePublishingCalendarTimeZone(timeZoneValue);
+  const preferenceVersionValue = values.get("preferenceVersion");
+  let preferenceVersion: number | undefined;
+  if (preferenceVersionValue !== undefined) {
+    if (!/^[1-9][0-9]{0,9}$/.test(preferenceVersionValue))
+      throw validationError();
+    preferenceVersion = Number(preferenceVersionValue);
+    if (preferenceVersion > 2_147_483_647) throw validationError();
+  }
   const queryWithoutCursor = {
     workspaceId,
     from,
     to,
     timeZone,
+    ...(preferenceVersion === undefined ? {} : { preferenceVersion }),
     limit: Number(limitValue),
   };
   const cursorValue = values.get("cursor");
@@ -138,7 +155,7 @@ export function parsePublishingCalendarQuery(
 
 type CursorScope = Pick<
   PublishingCalendarQuery,
-  "workspaceId" | "from" | "to" | "timeZone"
+  "workspaceId" | "from" | "to" | "timeZone" | "preferenceVersion"
 >;
 type CursorPayload = CursorScope & {
   v: 1;
@@ -156,6 +173,9 @@ export function encodePublishingCalendarCursor(
     from: scope.from,
     to: scope.to,
     timeZone: scope.timeZone,
+    ...(scope.preferenceVersion === undefined
+      ? {}
+      : { preferenceVersion: scope.preferenceVersion }),
     scheduledAt: normalizeInstant(item.scheduledAt),
     placementId: item.placementId,
   };
@@ -176,6 +196,7 @@ export function parsePublishingCalendarCursor(
       "from",
       "to",
       "timeZone",
+      ...(scope.preferenceVersion === undefined ? [] : ["preferenceVersion"]),
       "scheduledAt",
       "placementId",
     ];
@@ -187,6 +208,7 @@ export function parsePublishingCalendarCursor(
       parsed.from !== scope.from ||
       parsed.to !== scope.to ||
       parsed.timeZone !== scope.timeZone ||
+      parsed.preferenceVersion !== scope.preferenceVersion ||
       typeof parsed.scheduledAt !== "string" ||
       typeof parsed.placementId !== "string" ||
       !UUID.test(parsed.placementId)
@@ -211,6 +233,9 @@ export function parsePublishingCalendarCursor(
       from: scope.from,
       to: scope.to,
       timeZone: scope.timeZone,
+      ...(scope.preferenceVersion === undefined
+        ? {}
+        : { preferenceVersion: scope.preferenceVersion }),
       ...cursor,
     };
     if (

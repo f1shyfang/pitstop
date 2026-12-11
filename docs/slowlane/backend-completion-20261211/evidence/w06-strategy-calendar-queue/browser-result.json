@@ -1,0 +1,36 @@
+{
+  "focus": "planning",
+  "results": {
+    "auth-bootstrap": "passed",
+    "workspace-create-rename": "passed",
+    "workspace-selection-both-entries": "passed",
+    "workspace-producer-baseline": "passed",
+    "instagram-owner-connection": "not-run",
+    "pilot-usage": "not-run",
+    "connections-service-http-auth": "not-run",
+    "connections-pilot-empty": "not-run",
+    "performance-pilot-consent": "not-run",
+    "studio-discovery": "not-run",
+    "studio-draft-library": "not-run",
+    "studio-private-video-preview": "not-run",
+    "planning-create-audience-campaign": "passed",
+    "planning-five-angles-persist": "passed",
+    "planning-brand-reference": "passed",
+    "planning-review-completion": "passed",
+    "planning-calendar-undated-review-and-timezone": "passed",
+    "planning-approval-availability": "passed",
+    "planning-calendar-queue-removes-approved-brief": "passed",
+    "planning-audience-entry-incomplete-calendar": "passed",
+    "instagram-compatible-copy-schedule": "not-run",
+    "publishing-review-confirm-calendar": "not-run",
+    "relay-home-send-reopen": "not-run",
+    "relay-new-chat-stop": "not-run"
+  },
+  "authCleanup": {
+    "status": "passed",
+    "ownedTestUserDeleted": true,
+    "ownedTestOrganizationDeleted": true
+  },
+  "sourceBase": "c2c1429368f46dd59e0344aef690078c991bf41f",
+  "stagedDiff": "ddb5b7c8fa92cca960e3ff77659e41212dde3802d8b134cf7149ba2540f51a9a"
+}

@@ -104,6 +104,7 @@ export type PublishingCalendarPage = Readonly<{
   from: string;
   to: string;
   displayTimeZone: string;
+  preferenceVersion?: number;
   coverage: Readonly<{
     dateBasis: "current_snapshot_scheduled_at";
     plannedDrafts: "unavailable";

@@ -10,6 +10,22 @@ export function normalizeCalendarTimeZone(value: string): string {
     .timeZone;
 }
 
+/** Missing Identity preference defaults to UTC; an invalid stored value stays unavailable. */
+export function actorCalendarTimeZone(
+  value: string | null | undefined,
+): string | null {
+  try {
+    return normalizeCalendarTimeZone(value ?? "UTC");
+  } catch {
+    return null;
+  }
+}
+
+export function calendarCurrentMonth(timeZone: string, now = new Date()) {
+  const [year, month] = calendarToday(timeZone, now).split("-").map(Number);
+  return { year, month };
+}
+
 export function calendarMonthBounds(
   year: number,
   month: number,
