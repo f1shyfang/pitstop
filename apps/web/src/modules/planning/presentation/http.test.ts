@@ -194,3 +194,87 @@ describe("Planning angle lifecycle HTTP routes", () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 });
+
+describe("owner-only relay policy HTTP capability", () => {
+  it.each([false, true])(
+    "rejects member policy mutation enabled=%s before dispatch",
+    async (enabled) => {
+      const dispatch = vi.fn(async () => ({ data: {} }));
+      const handler = createPlanningHttpHandler({
+        guardMutation: vi.fn(),
+        resolveScope: vi.fn(async () => ({
+          ...scope,
+          role: "member" as const,
+        })),
+        dispatch,
+      });
+      const response = await handler(
+        new Request(
+          "https://app.test/api/planning/relay-policies/youtube?workspaceId=workspace-1",
+          {
+            method: "PATCH",
+            headers: {
+              "content-type": "application/json",
+              "idempotency-key": "10000000-0000-4000-8000-000000000001",
+            },
+            body: JSON.stringify({
+              enabled,
+              dailyLimit: 2,
+              expectedVersion: 1,
+            }),
+          },
+        ),
+      );
+      expect(response.status).toBe(403);
+      expect(dispatch).not.toHaveBeenCalled();
+    },
+  );
+  it("allows member reads while routing owner changes through owner capability", async () => {
+    const resolveScope = vi.fn(
+      async (_request: Request, _capability: unknown) => ({
+        ...scope,
+        capabilities: new Set([
+          ...scope.capabilities,
+          "planning.approve" as const,
+        ]),
+      }),
+    );
+    const handler = createPlanningHttpHandler({
+      guardMutation: vi.fn(),
+      resolveScope,
+      dispatch: vi.fn(async () => ({ data: {} })),
+    });
+    expect(
+      (
+        await handler(
+          new Request(
+            "https://app.test/api/planning/relay-policies?workspaceId=workspace-1",
+          ),
+        )
+      ).status,
+    ).toBe(200);
+    expect(resolveScope.mock.calls[0]?.[1]).toBe("planning.read");
+    expect(
+      (
+        await handler(
+          new Request(
+            "https://app.test/api/planning/relay-policies/youtube?workspaceId=workspace-1",
+            {
+              method: "PATCH",
+              headers: {
+                "content-type": "application/json",
+                "idempotency-key": "10000000-0000-4000-8000-000000000001",
+              },
+              body: JSON.stringify({
+                enabled: false,
+                dailyLimit: 2,
+                expectedVersion: 1,
+              }),
+            },
+          ),
+        )
+      ).status,
+    ).toBe(200);
+    expect(resolveScope.mock.calls[1]?.[1]).toBe("planning.approve");
+  });
+});
