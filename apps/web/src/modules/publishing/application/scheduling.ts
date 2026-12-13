@@ -19,6 +19,7 @@ import type { AccountSummary, PlacementSnapshot } from "../contracts";
 import {
   assertPlacementCanBeApproved,
   snapshotDigest,
+  supportsDistributionRevisionMode,
 } from "../domain/approval";
 import { PublishingError } from "../domain/errors";
 import {
@@ -542,10 +543,13 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
     context: WorkspaceContext,
     input: PlacementReviewRequest,
   ) {
-    if (input.distributionRevisionId && input.mode !== "youtube_shorts")
+    if (
+      input.distributionRevisionId &&
+      !supportsDistributionRevisionMode(input.mode)
+    )
       throw new PublishingError(
         "PROVIDER_UNAVAILABLE",
-        "Distribution content revisions are available only for YouTube Shorts.",
+        "Distribution content revisions are available only for YouTube Shorts and TikTok Direct.",
       );
     const now = await databaseNow(tx);
     const chosen = chooseLocalInstant(
