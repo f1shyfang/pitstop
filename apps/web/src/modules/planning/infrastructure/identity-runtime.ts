@@ -10,12 +10,21 @@ import {
   withWorkspaceMutation,
 } from "@/lib/auth/workspace";
 import { type AppTx, getDb } from "@/lib/db";
+import { readActorTimeZonePreference } from "@/modules/identity/application/actor-timezone";
 import type { UserId, WorkspaceId } from "@/modules/identity/domain/ids";
 import { IntelligenceError } from "@/modules/intelligence/domain/errors";
 import {
   type AppTxExecutor,
   IntelligenceRepository,
 } from "@/modules/intelligence/infrastructure/drizzle-repository";
+import {
+  normalizePublishingCalendarTimeZone,
+  type PublishingCalendarQuery,
+  parsePublishingCalendarCursor,
+  parsePublishingCalendarQuery,
+} from "@/modules/publishing/application/calendar";
+import { calendarRange } from "@/modules/publishing/domain/time";
+import { readPlanningCalendarProjection } from "@/modules/publishing/infrastructure/planning-calendar-projection";
 import { parseCurrentBrandKitReference } from "../application/brand-snapshot";
 import { createCampaignReviewService } from "../application/campaign-review";
 import type { PlanningCapability } from "../domain/contracts";
@@ -580,6 +589,98 @@ export function createPlanningIdentityPorts(
               ? encodeCursor(workspaceId, last.created_at, last.id, "campaigns")
               : null;
           return { data: { items: page.map(campaignDto), nextCursor } };
+        }
+        if (path === "calendar" && command.method === "GET") {
+          const parameters = command.query;
+          const allowed = new Set([
+            "workspaceId",
+            "month",
+            "pageSize",
+            "cursor",
+          ]);
+          const seen = new Set<string>();
+          for (const [name] of parameters) {
+            if (!allowed.has(name) || seen.has(name))
+              throw new PlanningError(
+                "INVALID_INPUT",
+                "Calendar query is invalid.",
+                422,
+              );
+            seen.add(name);
+          }
+          const month = parameters.get("month");
+          if (!month || !/^(?:20[0-9]{2}|2100)-(?:0[1-9]|1[0-2])$/u.test(month))
+            throw new PlanningError(
+              "INVALID_INPUT",
+              "Calendar month must be between 2000-01 and 2100-12.",
+              422,
+            );
+          const limit = boundedPageSize(parameters.get("pageSize"));
+          const preference = await readActorTimeZonePreference(
+            tx,
+            actor.userId,
+          );
+          let timeZone: string;
+          try {
+            timeZone = normalizePublishingCalendarTimeZone(preference.timezone);
+            if (
+              !Number.isSafeInteger(preference.preferenceVersion) ||
+              preference.preferenceVersion < 1
+            )
+              throw new Error("PREFERENCE");
+          } catch {
+            throw new PlanningError(
+              "DEPENDENCY_UNAVAILABLE",
+              "Calendar timezone is unavailable.",
+              503,
+            );
+          }
+          const [year, monthNumber] = month.split("-").map(Number);
+          const bounds = calendarRange(year, monthNumber, timeZone);
+          const owner = parsePublishingCalendarQuery(
+            new URLSearchParams({
+              from: bounds.start,
+              to: bounds.end,
+              timezone: timeZone,
+              preferenceVersion: String(preference.preferenceVersion),
+              limit: String(limit),
+            }),
+            workspaceId,
+          );
+          const scope: PlanningCalendarCursorScope = {
+            actorId: actor.userId,
+            workspaceId,
+            month,
+            timeZone,
+            preferenceVersion: preference.preferenceVersion,
+            from: owner.from,
+            to: owner.to,
+          };
+          const innerCursor = decodePlanningCalendarCursor(
+            parameters.get("cursor"),
+            scope,
+          );
+          const page = await readPlanningCalendarProjection(tx, {
+            ...owner,
+            month,
+            cursor:
+              innerCursor === null
+                ? null
+                : parsePlanningOwnerCursor(innerCursor, owner),
+          });
+          return {
+            data: {
+              items: page.items,
+              nextCursor:
+                page.nextCursor === null
+                  ? null
+                  : encodePlanningCalendarCursor(scope, page.nextCursor),
+              timezone: timeZone,
+              preferenceVersion: preference.preferenceVersion,
+              month,
+              coverage: { publishing: "available" },
+            },
+          };
         }
         if (path === "review-queue" && command.method === "GET") {
           const requestedView = command.query.get("view");
@@ -1928,6 +2029,89 @@ function boundedPageSize(value: string | null): number {
       422,
     );
   return size;
+}
+type PlanningCalendarCursorScope = Readonly<{
+  actorId: string;
+  workspaceId: string;
+  month: string;
+  timeZone: string;
+  preferenceVersion: number;
+  from: string;
+  to: string;
+}>;
+function encodePlanningCalendarCursor(
+  scope: PlanningCalendarCursorScope,
+  ownerCursor: string,
+): string {
+  const payload = Buffer.from(
+    JSON.stringify({
+      ...scope,
+      kind: "planning-calendar-v1",
+      ownerCursor,
+      expiresAt: Date.now() + 3_600_000,
+    }),
+    "utf8",
+  ).toString("base64url");
+  return `${payload}.${signCursor(payload)}`;
+}
+function decodePlanningCalendarCursor(
+  value: string | null,
+  scope: PlanningCalendarCursorScope,
+): string | null {
+  if (value === null) return null;
+  try {
+    if (value.length > 8192) throw new Error("CURSOR");
+    const [payload, signature, extra] = value.split(".");
+    if (!payload || !signature || extra !== undefined)
+      throw new Error("CURSOR");
+    const expected = Buffer.from(signCursor(payload), "base64url");
+    const actual = Buffer.from(signature, "base64url");
+    if (actual.length !== expected.length || !timingSafeEqual(actual, expected))
+      throw new Error("CURSOR");
+    const parsed = JSON.parse(
+      Buffer.from(payload, "base64url").toString("utf8"),
+    );
+    if (
+      !parsed ||
+      Object.keys(parsed).sort().join(",") !==
+        "actorId,expiresAt,from,kind,month,ownerCursor,preferenceVersion,timeZone,to,workspaceId" ||
+      parsed.kind !== "planning-calendar-v1" ||
+      typeof parsed.ownerCursor !== "string" ||
+      parsed.ownerCursor.length < 1 ||
+      parsed.ownerCursor.length > 2048 ||
+      typeof parsed.expiresAt !== "number" ||
+      !Number.isFinite(parsed.expiresAt) ||
+      parsed.expiresAt <= Date.now() ||
+      Object.entries(scope).some(([key, value]) => parsed[key] !== value)
+    )
+      throw new Error("CURSOR");
+    return parsed.ownerCursor;
+  } catch (error) {
+    if (
+      error instanceof PlanningError &&
+      error.code === "FOUNDATION_UNAVAILABLE"
+    )
+      throw error;
+    throw new PlanningError(
+      "INVALID_INPUT",
+      "Cursor is invalid for this calendar month.",
+      422,
+    );
+  }
+}
+function parsePlanningOwnerCursor(
+  value: string,
+  query: PublishingCalendarQuery,
+) {
+  try {
+    return parsePublishingCalendarCursor(value, query);
+  } catch {
+    throw new PlanningError(
+      "INVALID_INPUT",
+      "Calendar source cursor is invalid.",
+      422,
+    );
+  }
 }
 // Undated queue scope deliberately has no month or timezone dependency.
 // Preserve both PostgreSQL timestamp strings; JS Date would erase microseconds.

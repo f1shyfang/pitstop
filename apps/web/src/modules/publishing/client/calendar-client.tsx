@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { useWorkspaceApi } from "@/lib/client/api-fetch";
 import { ACTOR_TIME_ZONES } from "@/modules/identity/domain/prefs";
@@ -13,6 +21,7 @@ import {
   calendarCurrentMonth,
   calendarMonthBounds,
   calendarMonthLabel,
+  calendarPlacementDeepLink,
   calendarToday,
   calendarWeekStart,
   mergeCalendarItems,
@@ -32,6 +41,18 @@ type Snapshot = Readonly<{
 }>;
 
 export function CalendarClient() {
+  return (
+    <Suspense fallback={<p role="status">Loading your publishing calendar…</p>}>
+      <CalendarContent />
+    </Suspense>
+  );
+}
+
+function CalendarContent() {
+  const deepLink = calendarPlacementDeepLink(useSearchParams());
+  const linkKey = deepLink
+    ? `${deepLink.year}-${deepLink.month}:${deepLink.placementId}`
+    : "";
   const workspace = useWorkspace();
   const { request } = useWorkspaceApi();
   const actorId = workspace.actor?.id ?? "";
@@ -47,6 +68,7 @@ export function CalendarClient() {
   ].join("\u0000");
   const [navigation, setNavigation] = useState<{
     scope: string;
+    linkKey: string;
     year: number;
     month: number;
   } | null>(null);
@@ -57,13 +79,17 @@ export function CalendarClient() {
   const explicitZone = override?.scope === preferenceKey ? override.zone : null;
   const canonicalZone = actorZone ? (explicitZone ?? actorZone) : null;
   const monthDate =
-    navigation?.scope === preferenceKey
+    navigation?.scope === preferenceKey && navigation.linkKey === linkKey
       ? navigation
       : canonicalZone
-        ? calendarCurrentMonth(canonicalZone)
+        ? (deepLink ?? calendarCurrentMonth(canonicalZone))
         : { year: 2000, month: 1 };
-  const setMonthDate = (date: { year: number; month: number }) =>
-    setNavigation({ scope: preferenceKey, ...date });
+  const deepLinkScope = `${preferenceKey}\u0000${linkKey}`;
+  const handledDeepLink = useRef("");
+  const setMonthDate = (date: { year: number; month: number }) => {
+    handledDeepLink.current = deepLinkScope;
+    setNavigation({ scope: preferenceKey, linkKey, ...date });
+  };
   const livePreferenceKey = useRef(preferenceKey);
   livePreferenceKey.current = preferenceKey;
   const [preferenceSave, setPreferenceSave] = useState<{
@@ -163,6 +189,7 @@ export function CalendarClient() {
   const [selectedDay, setSelectedDay] = useState<{
     key: string;
     date: string;
+    placementId?: string;
   } | null>(null);
   const key = [
     actorId,
@@ -330,6 +357,27 @@ export function CalendarClient() {
   }, [key]);
 
   const visible = snapshot?.key === key ? snapshot : null;
+  useEffect(() => {
+    if (
+      !deepLink ||
+      handledDeepLink.current === deepLinkScope ||
+      !visible ||
+      visible.phase !== "ready" ||
+      monthDate.year !== deepLink.year ||
+      monthDate.month !== deepLink.month
+    )
+      return;
+    const item = visible.items.find(
+      (item) => item.placementId === deepLink.placementId,
+    );
+    if (!item) return;
+    handledDeepLink.current = deepLinkScope;
+    setSelectedDay({
+      key,
+      date: item.displayDate,
+      placementId: item.placementId,
+    });
+  }, [deepLink, deepLinkScope, visible, monthDate.year, monthDate.month, key]);
   const today = canonicalZone ? calendarToday(canonicalZone) : null;
   const label = canonicalZone
     ? calendarMonthLabel(monthDate.year, monthDate.month, canonicalZone)
@@ -341,7 +389,10 @@ export function CalendarClient() {
   const dayItems =
     visible?.items.filter(
       (item) =>
-        selectedDay?.key === key && item.displayDate === selectedDay.date,
+        selectedDay?.key === key &&
+        item.displayDate === selectedDay.date &&
+        (!selectedDay.placementId ||
+          item.placementId === selectedDay.placementId),
     ) ?? [];
   const days = new Map<string, number>();
   for (const item of visible?.items ?? [])
@@ -389,13 +440,14 @@ export function CalendarClient() {
         <select
           value={explicitZone ?? "preferred"}
           disabled={saveBusy}
-          onChange={(event) =>
+          onChange={(event) => {
+            handledDeepLink.current = deepLinkScope;
             setOverride(
               event.target.value === "preferred"
                 ? null
                 : { scope: preferenceKey, zone: event.target.value },
-            )
-          }
+            );
+          }}
         >
           <option value="preferred">
             Saved timezone ({actorZone ?? "unavailable"})
@@ -506,7 +558,10 @@ export function CalendarClient() {
                     type="button"
                     className={`calendar-day ${day === today ? "today" : ""}`}
                     key={day}
-                    onClick={() => setSelectedDay({ key, date: day })}
+                    onClick={() => {
+                      handledDeepLink.current = deepLinkScope;
+                      setSelectedDay({ key, date: day });
+                    }}
                     aria-label={`${day}${day === today ? ", Today" : ""}`}
                   >
                     <span>{dayNumber}</span>
@@ -526,7 +581,14 @@ export function CalendarClient() {
             <section className="surface section-space">
               <div className="inline">
                 <h3>{selectedDay.date}</h3>
-                <Button onClick={() => setSelectedDay(null)}>Close</Button>
+                <Button
+                  onClick={() => {
+                    handledDeepLink.current = deepLinkScope;
+                    setSelectedDay(null);
+                  }}
+                >
+                  Close
+                </Button>
               </div>
               {dayItems.length ? (
                 dayItems.map((item) => (
