@@ -47,6 +47,8 @@ let calls: Array<{
 }> = [];
 let failNextCompetitorCreate = false;
 let failNextCompetitorEdit = false;
+let failNextCompetitorArchive = false;
+let commitFailedCompetitorArchive = false;
 let holdNextCompetitorRead: "success" | "error" | null = null;
 let releaseHeldCompetitorRead: (() => void) | null = null;
 let holdWorkspaceA = false;
@@ -80,6 +82,8 @@ beforeEach(() => {
   calls = [];
   failNextCompetitorCreate = false;
   failNextCompetitorEdit = false;
+  failNextCompetitorArchive = false;
+  commitFailedCompetitorArchive = false;
   holdNextCompetitorRead = null;
   releaseHeldCompetitorRead = null;
   holdWorkspaceA = false;
@@ -206,6 +210,28 @@ beforeEach(() => {
         return response(rows[index]);
       }
       if (path.includes("/competitors/") && method === "DELETE") {
+        if (failNextCompetitorArchive) {
+          failNextCompetitorArchive = false;
+          if (commitFailedCompetitorArchive) {
+            const id = path.split("/").at(-1);
+            competitors.set(
+              workspaceId,
+              (competitors.get(workspaceId) ?? []).filter(
+                (item) => item.id !== id,
+              ),
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              error: {
+                code: "INTERNAL_ERROR",
+                message: "Temporary archive error",
+                requestId: "test",
+              },
+            }),
+            { status: 500, headers: { "Content-Type": "application/json" } },
+          );
+        }
         const id = path.split("/").at(-1);
         competitors.set(
           workspaceId,
@@ -354,6 +380,7 @@ describe("workspace-backed Intelligence clients", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Northwind Labs/ }));
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm remove" }));
     await screen.findByText("No competitors yet");
     expect(calls.some((call) => call.method === "DELETE")).toBe(true);
   });
@@ -588,6 +615,171 @@ describe("workspace-backed Intelligence clients", () => {
         );
       } finally {
         authoritative.mockRestore();
+      }
+    },
+  );
+
+  it.each([false, true])(
+    "confirms competitor archive, cancels without writes, and retries the exact confirmed request (lost response %s)",
+    async (lostResponse) => {
+      competitors.set("workspace-a", [
+        {
+          id: "archive-competitor",
+          name: "Archive candidate",
+          website: null,
+          description: "Saved history",
+          metaPageId: null,
+          version: 7,
+        },
+      ]);
+      renderClient(<CompetitorClient notify={vi.fn()} />);
+      await screen.findByText("Saved history");
+      fireEvent.click(
+        screen.getByRole("button", { name: /Archive candidate/ }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+      expect(calls.some((call) => call.method === "DELETE")).toBe(false);
+      expect(screen.getByText("Remove Archive candidate?")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.getByRole("dialog", { name: "Competitor" })).toBeTruthy();
+      expect(
+        (screen.getByLabelText("Description") as HTMLTextAreaElement).value,
+      ).toBe("Saved history");
+      expect(calls.some((call) => call.method === "DELETE")).toBe(false);
+      fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+      failNextCompetitorArchive = true;
+      commitFailedCompetitorArchive = lostResponse;
+      fireEvent.click(screen.getByRole("button", { name: "Confirm remove" }));
+      await screen.findAllByText("Temporary archive error");
+      if (lostResponse) {
+        act(() =>
+          window.dispatchEvent(new Event("intelligence:competitors-changed")),
+        );
+        await screen.findByText("No competitors yet");
+        await waitFor(() =>
+          expect(
+            (
+              screen.getByRole("button", {
+                name: "Retry remove",
+              }) as HTMLButtonElement
+            ).disabled,
+          ).toBe(false),
+        );
+      }
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByText("Remove Archive candidate?")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Retry remove" }));
+      fireEvent.click(screen.getByRole("button", { name: "Retry remove" }));
+      await screen.findByText("No competitors yet");
+      const deletes = calls.filter((call) => call.method === "DELETE");
+      expect(deletes).toHaveLength(2);
+      expect(deletes[0].key).toBeTruthy();
+      expect(deletes[1]).toEqual(deletes[0]);
+      expect(JSON.parse(deletes[0].body)).toEqual({ expectedVersion: 7 });
+    },
+  );
+
+  it("discards an archive confirmation when switching workspaces", async () => {
+    competitors.set("workspace-a", [
+      {
+        id: "archive-competitor",
+        name: "Archive candidate",
+        website: null,
+        description: "Saved history",
+        metaPageId: null,
+        version: 7,
+      },
+    ]);
+    renderClient(<CompetitorClient notify={vi.fn()} />);
+    await screen.findByText("Saved history");
+    fireEvent.click(screen.getByRole("button", { name: /Archive candidate/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    fireEvent.click(screen.getByRole("button", { name: /Switch workspace/ }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(
+        (screen.getByRole("button", { name: /^Add$/ }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false);
+      expect(
+        calls.some(
+          (call) =>
+            call.method === "GET" &&
+            call.path.includes("workspace-b/competitors"),
+        ),
+      ).toBe(true);
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+    expect(screen.queryByRole("button", { name: "Confirm remove" })).toBeNull();
+    expect(calls.some((call) => call.method === "DELETE")).toBe(false);
+    expect(competitors.get("workspace-a")).toHaveLength(1);
+  });
+
+  it.each(["role", "workspace", "version"] as const)(
+    "denies confirmed archive after %s changes",
+    async (change) => {
+      workspaceCapture.snapshot = undefined;
+      competitors.set("workspace-a", [
+        {
+          id: "archive-competitor",
+          name: "Archive candidate",
+          website: null,
+          description: "Saved history",
+          metaPageId: null,
+          version: 7,
+        },
+      ]);
+      renderClient(
+        <>
+          <CaptureWorkspace />
+          <CompetitorClient notify={vi.fn()} />
+        </>,
+      );
+      await screen.findByText("Saved history");
+      fireEvent.click(
+        screen.getByRole("button", { name: /Archive candidate/ }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+      expect(calls.some((call) => call.method === "DELETE")).toBe(false);
+      const snapshot = capturedWorkspace();
+      const selectedWorkspace = snapshot?.selectedWorkspace;
+      if (!snapshot || !selectedWorkspace)
+        throw Error("Workspace fixture unavailable");
+      if (change === "version") {
+        const rows = competitors.get("workspace-a");
+        if (!rows?.[0]) throw Error("Competitor fixture unavailable");
+        rows[0].version = 8;
+        act(() =>
+          window.dispatchEvent(new Event("intelligence:competitors-changed")),
+        );
+        await waitFor(() =>
+          expect(
+            (
+              screen.getByRole("button", {
+                name: "Confirm remove",
+              }) as HTMLButtonElement
+            ).disabled,
+          ).toBe(false),
+        );
+      }
+      const authoritative =
+        change === "version"
+          ? null
+          : vi.spyOn(snapshot, "current").mockReturnValue({
+              ...snapshot,
+              selectedWorkspace: {
+                ...selectedWorkspace,
+                ...(change === "role"
+                  ? { role: "member" as const }
+                  : { id: "workspace-b" }),
+              },
+            });
+      try {
+        fireEvent.click(screen.getByRole("button", { name: "Confirm remove" }));
+        expect(calls.some((call) => call.method === "DELETE")).toBe(false);
+        expect(competitors.get("workspace-a")).toHaveLength(1);
+      } finally {
+        authoritative?.mockRestore();
       }
     },
   );

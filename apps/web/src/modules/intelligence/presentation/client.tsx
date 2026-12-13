@@ -95,6 +95,12 @@ function ConnectedCompetitors({
     null,
   );
   const [archiveKey, setArchiveKey] = useState<string | null>(null);
+  const [archiveTarget, setArchiveTarget] = useState<{
+    id: string;
+    version: number;
+    workspaceId: string;
+    generation: number;
+  } | null>(null);
   const reloadSequence = useRef(0);
   const reload = useCallback(async () => {
     const sequence = ++reloadSequence.current;
@@ -120,6 +126,7 @@ function ConnectedCompetitors({
     setItems([]);
     setPending(null);
     setArchiveKey(null);
+    setArchiveTarget(null);
     setOpen(false);
     setSelected(null);
     setName("");
@@ -144,10 +151,18 @@ function ConnectedCompetitors({
     setMetaPageId("");
     setPending(null);
     setArchiveKey(null);
+    setArchiveTarget(null);
   };
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (busy || loading || !canManageCurrentScope()) return;
+    if (
+      busy ||
+      loading ||
+      archiveTarget ||
+      archiveKey ||
+      !canManageCurrentScope()
+    )
+      return;
     setBusy(true);
     setError("");
     const mutationSequence = ++reloadSequence.current;
@@ -190,7 +205,27 @@ function ConnectedCompetitors({
     }
   };
   const archive = async () => {
-    if (!selected || busy || loading || !canManageCurrentScope()) return;
+    if (
+      !selected ||
+      !archiveTarget ||
+      pending ||
+      busy ||
+      loading ||
+      !canManageCurrentScope() ||
+      archiveTarget.id !== selected.id ||
+      archiveTarget.version !== selected.version ||
+      archiveTarget.workspaceId !== workspace.selectedWorkspace?.id ||
+      archiveTarget.generation !== workspace.generation
+    )
+      return;
+    if (
+      !archiveKey &&
+      items.find((item) => item.id === archiveTarget.id)?.version !==
+        archiveTarget.version
+    ) {
+      setError("Competitor changed. Cancel and reopen it before removing.");
+      return;
+    }
     setBusy(true);
     setError("");
     const mutationSequence = ++reloadSequence.current;
@@ -198,8 +233,8 @@ function ConnectedCompetitors({
       const requestKey = archiveKey ?? key();
       setArchiveKey(requestKey);
       await request(
-        `${competitorsPath}/${selected.id}`,
-        json("DELETE", { expectedVersion: selected.version }, requestKey),
+        `${competitorsPath}/${archiveTarget.id}`,
+        json("DELETE", { expectedVersion: archiveTarget.version }, requestKey),
       );
       await reload();
       close();
@@ -290,7 +325,8 @@ function ConnectedCompetitors({
                   busy ||
                   loading ||
                   Boolean(pending) ||
-                  Boolean(archiveKey)
+                  Boolean(archiveKey) ||
+                  Boolean(archiveTarget)
                 }
                 onChange={(event) => setName(event.target.value)}
               />
@@ -305,7 +341,8 @@ function ConnectedCompetitors({
                   busy ||
                   loading ||
                   Boolean(pending) ||
-                  Boolean(archiveKey)
+                  Boolean(archiveKey) ||
+                  Boolean(archiveTarget)
                 }
                 onChange={(event) => setSite(event.target.value)}
                 placeholder="example.com"
@@ -321,7 +358,8 @@ function ConnectedCompetitors({
                   busy ||
                   loading ||
                   Boolean(pending) ||
-                  Boolean(archiveKey)
+                  Boolean(archiveKey) ||
+                  Boolean(archiveTarget)
                 }
                 onChange={(event) => setDescription(event.target.value)}
               />
@@ -338,39 +376,72 @@ function ConnectedCompetitors({
                   busy ||
                   loading ||
                   Boolean(pending) ||
-                  Boolean(archiveKey)
+                  Boolean(archiveKey) ||
+                  Boolean(archiveTarget)
                 }
                 onChange={(event) => setMetaPageId(event.target.value)}
                 placeholder="Optional, for Ad Library lookup"
               />
             </label>
             {error && <p role="alert">{error}</p>}
+            {archiveTarget && selected && <p>Remove {selected.name}?</p>}
             <div className="modal-actions">
               {selected && (
                 <Button
                   className="danger"
                   disabled={!canManage || busy || loading || Boolean(pending)}
-                  onClick={() => void archive()}
+                  onClick={() => {
+                    if (archiveTarget) void archive();
+                    else if (
+                      canManageCurrentScope() &&
+                      !busy &&
+                      !loading &&
+                      !pending &&
+                      workspace.selectedWorkspace
+                    )
+                      setArchiveTarget({
+                        id: selected.id,
+                        version: selected.version,
+                        workspaceId: workspace.selectedWorkspace.id,
+                        generation: workspace.generation,
+                      });
+                  }}
                 >
-                  {archiveKey ? "Retry remove" : "Remove"}
+                  {archiveKey
+                    ? "Retry remove"
+                    : archiveTarget
+                      ? "Confirm remove"
+                      : "Remove"}
                 </Button>
               )}
-              <Button disabled={busy} onClick={close}>
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  if (archiveTarget) {
+                    setArchiveTarget(null);
+                    setError("");
+                  } else close();
+                }}
+              >
                 Cancel
               </Button>
-              <Button
-                className="dark"
-                type="submit"
-                disabled={!canManage || busy || loading || Boolean(archiveKey)}
-              >
-                {busy
-                  ? "Saving…"
-                  : pending
-                    ? "Retry save"
-                    : selected
-                      ? "Save"
-                      : "Add competitor"}
-              </Button>
+              {!archiveTarget && (
+                <Button
+                  className="dark"
+                  type="submit"
+                  disabled={
+                    !canManage || busy || loading || Boolean(archiveKey)
+                  }
+                >
+                  {busy
+                    ? "Saving…"
+                    : pending
+                      ? "Retry save"
+                      : selected
+                        ? "Save"
+                        : "Add competitor"}
+                </Button>
+              )}
             </div>
           </form>
         </Modal>
