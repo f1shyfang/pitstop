@@ -162,6 +162,93 @@ const creative = {
   createdAt: "2026-10-29T00:00:00.000Z",
 };
 
+describe("Studio catalog AI mode availability", () => {
+  afterEach(cleanup);
+
+  beforeEach(() => {
+    request.mockReset();
+  });
+
+  it.each([
+    { enabledMode: "ai:image", enabledName: "Images", blockedName: "Videos" },
+    { enabledMode: "ai:video", enabledName: "Videos", blockedName: "Images" },
+  ])(
+    "matches $enabledMode without borrowing the other AI mode's availability",
+    async ({ enabledMode, enabledName, blockedName }) => {
+      // Runtime capabilities use the canonical format key plus an exact mode;
+      // the two catalog links retain their public query-specific identities.
+      request.mockImplementation((path: string) => {
+        if (path.endsWith("/creative/capabilities"))
+          return Promise.resolve({
+            capabilities: [
+              ...["ai:video", "ai:image"].map((modeKey) => ({
+                formatKey: "ai",
+                modeKey,
+                available: modeKey === enabledMode,
+                reason:
+                  modeKey === enabledMode
+                    ? undefined
+                    : `${blockedName} generation is not configured for this workspace.`,
+                models: [
+                  modeKey === "ai:image"
+                    ? {
+                        id: "openai-brand-image",
+                        label: "Brand reference image",
+                        operation: "image",
+                      }
+                    : {
+                        id: "replicate-video",
+                        label: "Configured video",
+                        operation: "video",
+                      },
+                ],
+                options: [],
+              })),
+              {
+                formatKey: "slideshow",
+                modeKey: "slideshow",
+                available: false,
+                reason: "Slideshow composition is unavailable.",
+              },
+            ],
+          });
+        if (path.includes("/creative/creatives?"))
+          return Promise.resolve({ creatives: [], nextCursor: null });
+        throw new Error(`Unexpected catalog request: ${path}`);
+      });
+
+      render(<Studio path="/studio/create" notify={vi.fn()} />);
+      await waitFor(() => {
+        const enabledCard = screen
+          .getByRole("heading", { name: enabledName })
+          .closest("a");
+        const blockedCard = screen
+          .getByRole("heading", { name: blockedName })
+          .closest("a");
+        expect(enabledCard?.textContent).toContain(
+          "Configured · quote required",
+        );
+        expect(blockedCard?.textContent).toContain(
+          `${blockedName} generation is not configured for this workspace.`,
+        );
+        expect(blockedCard?.textContent).not.toContain(
+          "Configured · quote required",
+        );
+        expect(enabledCard?.getAttribute("href")).toBe(
+          `/studio/create/ai?tab=${enabledName.toLowerCase()}`,
+        );
+        expect(blockedCard?.getAttribute("href")).toBe(
+          `/studio/create/ai?tab=${blockedName.toLowerCase()}`,
+        );
+        expect(
+          screen.getByRole("heading", { name: "Slideshow" }).closest("a")
+            ?.textContent,
+        ).toContain("Slideshow composition is unavailable.");
+      });
+    },
+  );
+});
+
 const initialScriptText = "First line\nSecond line";
 const revisedScriptText = "Edited opening: First line\nSecond line";
 const reloadedScriptText = "Updated revision after reload";
