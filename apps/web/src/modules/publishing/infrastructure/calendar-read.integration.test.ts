@@ -515,7 +515,7 @@ describe("authenticated Publishing snapshot calendar GET", () => {
       displayTimeZone: "UTC",
       coverage: {
         dateBasis: "current_snapshot_scheduled_at",
-        plannedDrafts: "unavailable",
+        plannedDrafts: "dated_current_snapshots",
       },
     });
     expect(firstPage.items.map((item) => item.placementId)).toEqual([
