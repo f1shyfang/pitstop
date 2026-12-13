@@ -3,7 +3,18 @@ import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { requireActor } from "@/lib/auth/actor";
+import { withWorkspaceMutation } from "@/lib/auth/workspace";
 import { applyPublishingConnectionComponentColumns } from "@/modules/publishing/infrastructure/component-connection-columns.test-fixture";
+import {
+  listPlanningOrganicAccountsInTransaction,
+  projectAccountCapabilities,
+} from "../composition";
+import { PublishingRepository } from "./repository";
+import {
+  createDurableCredentialVault,
+  publishingKeyringFromEnvironment,
+} from "./secrets";
 
 const fixture = vi.hoisted(() => ({
   db: undefined as unknown,
@@ -119,6 +130,220 @@ afterEach(async () => {
 });
 
 describe("bound Publishing account summaries", () => {
+  it("keeps a genuinely encrypted current account ready while its historical vault key is retained", async () => {
+    const providerEffect = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(
+        new Error("Provider I/O is forbidden in account summary proof"),
+      );
+    try {
+      const actor = await requireActor();
+      const binding = {
+        workspaceId,
+        provider: "tiktok",
+        purpose: "publishing" as const,
+        subjectRef: accountId,
+      };
+      const payload = {
+        accessToken: "controlled-private-access",
+        refreshToken: "controlled-private-refresh",
+        scopes: ["video.publish"],
+        expiresAt: "2040-01-01T00:00:00.000Z",
+      };
+      const keyring = () => {
+        const configured = publishingKeyringFromEnvironment();
+        if (!configured) throw new Error("Controlled keyring is invalid");
+        return configured;
+      };
+      const stored = await withWorkspaceMutation(
+        actor,
+        workspaceId,
+        "owner",
+        (tx, context) =>
+          createDurableCredentialVault(keyring()).store(tx, binding, payload, {
+            actorKind: "user",
+            actorUserId: context.actor.userId,
+          }),
+      );
+      await database().query(
+        `INSERT INTO publishing_accounts(id,workspace_id,provider,provider_subject,display_name,status,granted_scopes,mode_capabilities,credential_id)
+         VALUES($1,$2,'tiktok','retained-key-subject','Retained key account','connected',ARRAY['video.publish'],'{"tiktok_direct":true}'::jsonb,$3)`,
+        [accountId, workspaceId, stored.credentialRef],
+      );
+      const durable = async () =>
+        (
+          await database().query<{
+            id: string;
+            account_revision: string;
+            credential_id: string;
+            key_id: string;
+            credential_revision: number;
+            sealed_payload: Uint8Array;
+          }>(
+            `SELECT a.id,a.revision::text AS account_revision,v.id AS credential_id,v.key_id,v.revision AS credential_revision,v.sealed_payload
+         FROM publishing_accounts a JOIN publishing_credential_vault v ON v.workspace_id=a.workspace_id AND v.id=a.credential_id
+         WHERE a.workspace_id=$1 AND a.id=$2`,
+            [workspaceId, accountId],
+          )
+        ).rows;
+      const original = await durable();
+      const planning = () =>
+        withWorkspaceMutation(actor, workspaceId, "owner", (tx) =>
+          listPlanningOrganicAccountsInTransaction(tx, actor, workspaceId),
+        );
+      const originalPlanning = await planning();
+      expect(
+        Buffer.from(original[0].sealed_payload).includes(
+          Buffer.from(payload.accessToken),
+        ),
+      ).toBe(false);
+      expect((await listedAccounts())[0].capabilities[0]).toMatchObject({
+        mode: "tiktok_direct",
+        available: true,
+        reason: "ready",
+      });
+
+      const retained = JSON.stringify({
+        "account-test-key": Buffer.alloc(32, 23).toString("base64"),
+        "next-account-key": Buffer.alloc(32, 42).toString("base64"),
+      });
+      vi.stubEnv("PUBLISHING_KEYRING_ACTIVE_ID", "next-account-key");
+      vi.stubEnv("PUBLISHING_KEYRING_KEYS", retained);
+      const loadOriginal = () =>
+        withWorkspaceMutation(actor, workspaceId, "owner", (tx, context) =>
+          createDurableCredentialVault(keyring()).load(
+            tx,
+            binding,
+            stored.credentialRef,
+            { actorKind: "user", actorUserId: context.actor.userId },
+          ),
+        );
+      await expect(loadOriginal()).resolves.toMatchObject({
+        payload,
+        revision: 1,
+        keyId: "account-test-key",
+      });
+      const beforeRead = await durableSnapshot();
+      const listed = await listedAccounts();
+      expect(listed[0].capabilities[0]).toMatchObject({
+        mode: "tiktok_direct",
+        available: true,
+        reason: "ready",
+      });
+      expect(await durable()).toEqual(original);
+      expect(await durableSnapshot()).toEqual(beforeRead);
+      expect(await planning()).toEqual(originalPlanning);
+      expect(originalPlanning.items[0]).toMatchObject({
+        id: accountId,
+        connected: true,
+        usable: true,
+      });
+      const schedulingCapabilities = await withWorkspaceMutation(
+        actor,
+        workspaceId,
+        "owner",
+        async (tx, context) => {
+          const [row] = await new PublishingRepository(
+            tx,
+            context.workspaceId,
+          ).listAccounts();
+          return projectAccountCapabilities(row);
+        },
+      );
+      expect(schedulingCapabilities[0]).toMatchObject({
+        mode: "tiktok_direct",
+        available: true,
+        reason: "ready",
+      });
+      expect(JSON.stringify(listed)).not.toMatch(
+        /controlled-private|account-test-key|next-account-key|sealed_payload/,
+      );
+
+      vi.stubEnv(
+        "PUBLISHING_KEYRING_KEYS",
+        JSON.stringify({
+          "next-account-key": Buffer.alloc(32, 42).toString("base64"),
+        }),
+      );
+      expect((await listedAccounts())[0].capabilities[0]).toMatchObject({
+        available: false,
+        reason: "reconnect_required",
+      });
+      const missingKeyPlanning = await planning();
+      expect(missingKeyPlanning.items[0]).toMatchObject({
+        id: accountId,
+        connected: true,
+        usable: false,
+      });
+      expect(missingKeyPlanning.items[0].version).not.toBe(
+        originalPlanning.items[0].version,
+      );
+      await expect(loadOriginal()).rejects.toMatchObject({
+        code: "CREDENTIAL_KEY_UNAVAILABLE",
+      });
+      for (const invalid of [
+        "{invalid-keyring",
+        JSON.stringify({
+          "account-test-key": Buffer.alloc(32, 23).toString("base64"),
+        }),
+        JSON.stringify({
+          "account-test-key": "invalid-key-bytes",
+          "next-account-key": Buffer.alloc(32, 42).toString("base64"),
+        }),
+      ]) {
+        vi.stubEnv("PUBLISHING_KEYRING_KEYS", invalid);
+        expect(publishingKeyringFromEnvironment()).toBeNull();
+        expect((await listedAccounts())[0].capabilities[0].available).toBe(
+          false,
+        );
+      }
+
+      vi.stubEnv("PUBLISHING_KEYRING_KEYS", retained);
+      const newWrite = await withWorkspaceMutation(
+        actor,
+        workspaceId,
+        "owner",
+        (tx, context) =>
+          createDurableCredentialVault(keyring()).store(tx, binding, payload, {
+            actorKind: "user",
+            actorUserId: context.actor.userId,
+          }),
+      );
+      expect(newWrite.keyId).toBe("next-account-key");
+      const rotated = await withWorkspaceMutation(
+        actor,
+        workspaceId,
+        "owner",
+        (tx, context) =>
+          createDurableCredentialVault(keyring()).rotate(
+            tx,
+            binding,
+            stored.credentialRef,
+            1,
+            { actorKind: "user", actorUserId: context.actor.userId },
+          ),
+      );
+      expect(rotated).toEqual({ revision: 2, keyId: "next-account-key" });
+      await expect(loadOriginal()).resolves.toMatchObject({
+        payload,
+        revision: 2,
+        keyId: "next-account-key",
+      });
+      expect((await listedAccounts())[0].capabilities[0]).toMatchObject({
+        available: true,
+        reason: "ready",
+      });
+      expect((await durable())[0]).toMatchObject({
+        id: accountId,
+        account_revision: "1",
+        credential_id: stored.credentialRef,
+      });
+      expect(providerEffect).not.toHaveBeenCalled();
+    } finally {
+      providerEffect.mockRestore();
+    }
+  });
+
   it("defaults to a bounded account page without hiding disconnected history", async () => {
     await database().exec(`
       INSERT INTO publishing_accounts(id,workspace_id,provider,provider_subject,display_name,status)
