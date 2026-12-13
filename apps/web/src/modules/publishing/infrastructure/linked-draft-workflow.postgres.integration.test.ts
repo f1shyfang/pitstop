@@ -224,6 +224,155 @@ native("genuine ready video to same linked draft workflow", () => {
     }
     return result;
   }
+  it("attaches a genuine ready source to the same caption-only draft without reopening reviewed history", async () => {
+    const f = await source(),
+      before = await financial(f);
+    const drafts = await import(
+      "@/app/api/publishing/workspaces/[workspaceId]/drafts/route"
+    );
+    const saved = await linkedData(
+      await drafts.POST(
+        linkedRequest(f.id, "drafts", {
+          requestKey: randomUUID(),
+          caption: "Unlinked working note",
+          creativeVersionId: null,
+          mediaId: null,
+        }),
+      ),
+    );
+    expect(saved).toMatchObject({ state: "draft", revision: 1 });
+    const initial = await linkedData(await detail(f, saved.id));
+    expect(initial.caption).toBe("Unlinked working note");
+    expect(initial.source).toBeUndefined();
+    expect(
+      (
+        await review(f, {
+          ...reviewBody(f, { id: saved.id, expectedRevision: 1 }),
+          localDateTime: new Date(Date.now() + 120000)
+            .toISOString()
+            .slice(0, 19),
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await patch(f, saved.id, {
+          ...payload(f),
+          expectedRevision: 1,
+          caption: "Unapproved free override",
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await patch(f, saved.id, {
+          ...payload(f),
+          expectedRevision: 1,
+          assetVersion: "999",
+        })
+      ).status,
+    ).toBe(409);
+    const command = { ...payload(f), expectedRevision: 1 };
+    const attachedResponse = await patch(f, saved.id, command);
+    expect(attachedResponse.status).toBe(200);
+    const attached = await linkedData(attachedResponse);
+    expect(attached).toEqual({ id: saved.id, state: "draft", revision: 2 });
+    expect(await linkedData(await detail(f, saved.id))).toMatchObject({
+      id: saved.id,
+      revision: 2,
+      caption: f.caption,
+      source: {
+        creativeVersionId: f.variantId,
+        mediaId: f.mediaId,
+        assetVersion: f.assetVersion,
+      },
+    });
+    expect(await linkedData(await patch(f, saved.id, command))).toEqual(
+      attached,
+    );
+    expect(
+      (await patch(f, saved.id, { ...command, caption: "Changed same key" }))
+        .status,
+    ).toBe(409);
+    expect(
+      (await patch(f, saved.id, { ...payload(f), expectedRevision: 1 })).status,
+    ).toBe(409);
+    expect(
+      (
+        await patch(f, saved.id, {
+          requestKey: randomUUID(),
+          expectedRevision: 2,
+          caption: "Unlink is not admitted",
+          creativeVersionId: null,
+          mediaId: null,
+        })
+      ).status,
+    ).toBe(409);
+    expect(await financial(f)).toEqual(before);
+    for (const table of [
+      "publishing_placement_snapshots",
+      "publishing_reviews",
+      "publishing_jobs",
+      "publishing_review_retentions",
+      "publishing_attempts",
+    ])
+      expect(
+        await db.client`SELECT * FROM ${db.client(table)} WHERE workspace_id=${f.id}`,
+      ).toHaveLength(0);
+    expect(
+      await db.client`SELECT id FROM publishing_placements WHERE workspace_id=${f.id}`,
+    ).toHaveLength(1);
+    expect(
+      await db.client`SELECT command_key FROM publishing_commands WHERE workspace_id=${f.id} AND command_key=${command.requestKey}`,
+    ).toHaveLength(1);
+
+    const reviewInput = {
+      ...reviewBody(f, { id: saved.id, expectedRevision: 2 }),
+      localDateTime: new Date(Date.now() + 120000).toISOString().slice(0, 19),
+    };
+    const reviewed = await linkedData(await review(f, reviewInput));
+    expect(reviewed).toMatchObject({ placementId: saved.id, revision: 3 });
+    expect(
+      (await patch(f, saved.id, { ...payload(f), expectedRevision: 3 })).status,
+    ).toBe(409);
+    const confirmation = await linkedData(
+      await confirm(f, {
+        requestKey: randomUUID(),
+        placementId: saved.id,
+        expectedRevision: 3,
+        reviewDigest: reviewed.digest,
+      }),
+    );
+    expect(confirmation).toMatchObject({
+      placementId: saved.id,
+      revision: 3,
+      state: "scheduled",
+    });
+    expect(
+      await db.client`SELECT placement_id FROM publishing_jobs WHERE workspace_id=${f.id}`,
+    ).toEqual([{ placement_id: saved.id }]);
+    expect(await linkedData(await patch(f, saved.id, command))).toEqual(
+      attached,
+    );
+    expect(await financial(f)).toEqual(before);
+    expect(transport.publicationCalls).toHaveLength(0);
+
+    const foreign = await createDeletionWorkspace(db);
+    bound.clerkUserId = foreign.actor.clerkUserId;
+    expect(
+      (await patch({ ...f, id: foreign.id }, saved.id, command)).status,
+    ).toBe(404);
+    await db.client.begin(async (tx) => {
+      await tx`SELECT id FROM identity_workspaces WHERE id=${f.id} FOR UPDATE`;
+      await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${f.id},${foreign.actor.userId})`;
+      await tx`UPDATE identity_workspaces SET owner_user_id=${foreign.actor.userId} WHERE id=${f.id}`;
+      await tx`DELETE FROM identity_memberships WHERE workspace_id=${f.id} AND user_id=${f.actor.userId}`;
+    });
+    bound.clerkUserId = f.actor.clerkUserId;
+    expect((await patch(f, saved.id, command)).status).toBe(404);
+    expect(await financial(f)).toEqual(before);
+  }, 90000);
+
   it("admits actual default direct review then saves the exact genuinely captured source as a linked draft", async () => {
     const f = await produceLinkedSource(
       db,
