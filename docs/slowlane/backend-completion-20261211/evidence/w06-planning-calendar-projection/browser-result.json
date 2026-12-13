@@ -1,0 +1,145 @@
+{
+  "revision": "ef152b7b6ec28b2b339e20c1bcbf1d67212b0c6d",
+  "migrations": 36,
+  "cleaned": true,
+  "authCleanup": {
+    "status": "passed",
+    "ownedTestUserDeleted": true,
+    "ownedTestOrganizationDeleted": true
+  },
+  "projection": {
+    "item": {
+      "source": "publishing",
+      "id": "72afd759-0f30-4dc1-aa44-14a3541f5b0a",
+      "campaignId": "a9fe9730-b1ef-4d46-868e-6183b3c76dcd",
+      "scheduledAt": "2026-12-11T15:13:00.000000Z",
+      "status": "scheduled",
+      "reason": null,
+      "title": "Synthetic producer fixture for scheduling verification.",
+      "accountRef": {
+        "kind": "organic",
+        "id": "d97dcd7e-3dc3-4cc8-8179-584e6b6d06ef"
+      },
+      "sourceVersion": "1",
+      "href": "/strategy/calendar?month=2026-12&placementId=72afd759-0f30-4dc1-aa44-14a3541f5b0a"
+    },
+    "timezone": "Australia/Sydney",
+    "preferenceVersion": 7
+  },
+  "focus": "planning,publishing",
+  "results": [
+    {
+      "id": "auth-bootstrap",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-create-rename",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-selection-both-entries",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-producer-baseline",
+      "status": "passed"
+    },
+    {
+      "id": "instagram-owner-connection",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=planning,publishing"
+    },
+    {
+      "id": "pilot-usage",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=planning,publishing"
+    },
+    {
+      "id": "connections-service-http-auth",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=planning,publishing"
+    },
+    {
+      "id": "connections-pilot-empty",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=planning,publishing"
+    },
+    {
+      "id": "performance-pilot-consent",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=planning,publishing"
+    },
+    {
+      "id": "studio-discovery",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=planning,publishing"
+    },
+    {
+      "id": "studio-draft-library",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=planning,publishing"
+    },
+    {
+      "id": "studio-private-video-preview",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=planning,publishing"
+    },
+    {
+      "id": "planning-create-audience-campaign",
+      "status": "passed"
+    },
+    {
+      "id": "planning-five-angles-persist",
+      "status": "passed"
+    },
+    {
+      "id": "planning-brand-reference",
+      "status": "passed"
+    },
+    {
+      "id": "planning-review-completion",
+      "status": "passed"
+    },
+    {
+      "id": "planning-calendar-undated-review-and-timezone",
+      "status": "passed"
+    },
+    {
+      "id": "planning-approval-availability",
+      "status": "passed"
+    },
+    {
+      "id": "planning-calendar-queue-removes-approved-brief",
+      "status": "passed"
+    },
+    {
+      "id": "planning-audience-entry-incomplete-calendar",
+      "status": "passed"
+    },
+    {
+      "id": "instagram-compatible-copy-schedule",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=planning,publishing"
+    },
+    {
+      "id": "publishing-review-confirm-calendar",
+      "status": "passed"
+    },
+    {
+      "id": "relay-home-send-reopen",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=planning,publishing"
+    },
+    {
+      "id": "relay-new-chat-stop",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=planning,publishing"
+    }
+  ],
+  "retainedProofSha256": {
+    "authenticated-calendar-projection-local.mjs.txt": "e63d66a40ebbcdf2efd01febf44ae4e9724ac76e77811449b3b9f4d16641d62b",
+    "planning-calendar-exact-deep-link-reloaded.aria.txt": "defe00bd9bf4c2de468e01b332bb5996ea3abfd35bac1987f2f9e21a948d786b",
+    "scheduled-database-proof.json": "585dbba777616b021afe28f5d3778c66aad85e59fc3004b8b4b6594a087fbf65",
+    "scheduled-original-pilot-reservation.json": "92ff5dfdf12706af59436176e1300f5031108d6499429215fa2d092916d2b978"
+  }
+}
