@@ -1,0 +1,16 @@
+{
+  ".github/workflows/brand-kit-native.yml": "5cb12e279e8c2ee4db36303ec924f281bd10dd0f08ad773067a83e3514288fa7",
+  "apps/web/drizzle-native-baseline.json": "f5e0e20f7125cf32c509979ae3d9ac9584a2fbb6e86f3cc836e0ccbd6c7a6cfe",
+  "apps/web/drizzle/0051_tiktok_generated_distribution_revision.sql": "ec1686ffe77cc5c0cd2b12c54dbac4dfd26f42a1b051a390a7ad8ddb5eac3cba",
+  "apps/web/drizzle/meta/0037_snapshot.json": "fdc9fc464432667a24ee37d0a9bb5e46c2da4f715cde20782eedeace09e2f824",
+  "apps/web/drizzle/meta/_journal.json": "49b56cc97ac3f4fd64ad86f0b9be2e07f5137083c311010d68018957d9b52a19",
+  "apps/web/src/modules/creative/infrastructure/generated-output-deletion.native-fixture.ts": "7a97eaecf4f7bbabbe7f318a9d6afad311766f52b161cb46068ce320d6a30062",
+  "apps/web/src/modules/intelligence/infrastructure/pilot-research-protocol.postgres.integration.test.ts": "ecdd534c1d703f402409f970b2466622a3592bb33adfd8447927a7fdfbef2b40",
+  "apps/web/src/modules/publishing/application/scheduling.test.ts": "9437fe876ec21004b649474e9efc9f2043d92bacf69b0f43fcc8f8b3dfafef0a",
+  "apps/web/src/modules/publishing/application/scheduling.ts": "a818b315fbad082304ba7245187f5f73bef5a7f0bc4fec217acc37bd605a9f9e",
+  "apps/web/src/modules/publishing/domain/approval.test.ts": "035639d973483bef9c91d64fb0c3f5d0407c5c41ce558cecbfd79c30e889090f",
+  "apps/web/src/modules/publishing/domain/approval.ts": "8c7977322dee6314a7fee26206656b512dd1ff576dcbd97867e79c5413db1028",
+  "apps/web/src/modules/publishing/infrastructure/generated-content-revision.postgres.integration.test.ts": "776dad798dc8653ea3cf052dca6b46bea9fa650d408cabdf9db5acd9206f7f23",
+  "apps/web/src/modules/publishing/infrastructure/schema.ts": "d3b26a8580629eab5865d384caad1b2b71f6cf94613016a118e865567ba17058",
+  "apps/web/src/modules/publishing/infrastructure/tiktok-generated-content.test-fixture.ts": "655bbf6c7a9f84984997aea15d04eb6c5a76b6e7b3fbf28ef2ed6f5eee892dcf"
+}

@@ -49,12 +49,30 @@ describe("distribution snapshot canonical binding", () => {
       }),
     );
   });
+  it("binds TikTok Direct to the exact revision caption bytes without changing legacy TikTok snapshots", () => {
+    const selected = { ...legacy, ...pair, mode: "tiktok_direct" as const };
+    const serialized = canonicalSnapshot(selected);
+    expect(JSON.parse(serialized)).toMatchObject({
+      mode: "tiktok_direct",
+      caption: "e\u0301",
+      ...pair,
+    });
+    expect(snapshotDigest(selected)).not.toBe(
+      snapshotDigest({ ...selected, caption: "é" }),
+    );
+    const oldTikTok = canonicalSnapshot({ ...legacy, mode: "tiktok_direct" });
+    expect(oldTikTok).toBe(
+      canonicalSnapshot(legacy).replace('"youtube_shorts"', '"tiktok_direct"'),
+    );
+  });
   it("rejects partial, malformed and unsupported bindings", () => {
     for (const extra of [
       { distributionRevisionId: pair.distributionRevisionId },
       { distributionContentDigest: pair.distributionContentDigest },
       { ...pair, distributionContentDigest: "bad" },
       { ...pair, mode: "instagram_reels" },
+      { ...pair, mode: "tiktok_inbox" },
+      { ...pair, mode: "linkedin_video" },
       { ...pair, distributionRevisionId: null },
     ])
       expect(() =>

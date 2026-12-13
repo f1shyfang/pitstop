@@ -109,7 +109,7 @@ export type PublishingCalendarPage = Readonly<{
   preferenceVersion?: number;
   coverage: Readonly<{
     dateBasis: "current_snapshot_scheduled_at";
-    plannedDrafts: "unavailable";
+    plannedDrafts: "dated_current_snapshots" | "unavailable";
   }>;
   items: readonly PublishingCalendarItem[];
   nextCursor: string | null;
