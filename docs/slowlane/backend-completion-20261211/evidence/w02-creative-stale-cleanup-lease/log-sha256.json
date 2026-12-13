@@ -42,5 +42,29 @@
   "w02-creative-stale-lease-main142-types.log": {
     "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  },
+  "pr148-native-failure.log": {
+    "raw": "96644239206b4bb487e2e86378161d5b9ab01af2390c5757bd8b1e7a76fb7cc9",
+    "gzip": "0205282de913c8e13f6238d11ebe74d296eb0b5fffedeb92847ac318d1f98440"
+  },
+  "w02-creative-repair-portable.log": {
+    "raw": "d09e2188c48237bd7114fc58df7abc583e8716e0872d415bbb1cd00be88e4066",
+    "gzip": "25913353188a7a9692f3d185ec40f2757d1e03d543ddc2d4ae228f0243799ca0"
+  },
+  "w02-creative-repair-native.log": {
+    "raw": "3603d725d6c66bea366d32dbca4e4bb391e5eb48f7e9e730bb05822d445061a4",
+    "gzip": "4473c852d75129260d5d2282fbbc6a1e6a71004bde12e26d8447dcdb3b2e8c26"
+  },
+  "w02-creative-repair-deletion.log": {
+    "raw": "108bb2240202c83ef29f99f8f6c824b3c1cb7a7a55af178d56c74f388f9a2212",
+    "gzip": "7bdfa118a35e1239cd4cdb869315251f4aa88e6fe2e754d458f9d2b161f9a6b2"
+  },
+  "w02-creative-repair-deletion-preflight.txt": {
+    "raw": "5dbc9a580504f5a2b64d4b2b6bbe7cc200502454dcb509aa3b5e3f08065419ca",
+    "gzip": "fff7a3086666ce9ca221dc14cad9213b916ced8408134317de286f1a1d427821"
+  },
+  "w02-creative-repair-deletion-cleanup.txt": {
+    "raw": "5dbc9a580504f5a2b64d4b2b6bbe7cc200502454dcb509aa3b5e3f08065419ca",
+    "gzip": "fff7a3086666ce9ca221dc14cad9213b916ced8408134317de286f1a1d427821"
   }
 }

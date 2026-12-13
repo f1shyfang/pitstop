@@ -1693,7 +1693,10 @@ export function createGenerationRunner(dependencies: {
           });
           completed += 1;
         } catch (error) {
-          if (error instanceof GenerationLeaseLostError) continue;
+          if (error instanceof GenerationLeaseLostError) {
+            if (work.kind === "cleanup") continue;
+            throw error;
+          }
           const code =
             error instanceof Error ? error.name.slice(0, 80) : "worker_error";
           try {
@@ -1704,7 +1707,10 @@ export function createGenerationRunner(dependencies: {
               errorCode: code,
             });
           } catch (rescheduleError) {
-            if (!(rescheduleError instanceof GenerationLeaseLostError))
+            if (
+              work.kind !== "cleanup" ||
+              !(rescheduleError instanceof GenerationLeaseLostError)
+            )
               throw rescheduleError;
           }
         }
