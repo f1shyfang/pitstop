@@ -257,6 +257,57 @@ afterEach(async () => {
 });
 
 describe("authenticated Publishing snapshot calendar GET", () => {
+  it("binds the preferred calendar read to the authenticated actor's saved timezone and version", async () => {
+    fixture.clerkUserId = "clerk-member";
+    await engine!.query(
+      "INSERT INTO identity_preferences(user_id,timezone,version) VALUES ($1,'UTC',7),($2,'Australia/Sydney',7)",
+      [ownerId, memberId],
+    );
+    const query = "from=2026-10-01T00:00:00Z&to=2026-10-02T00:00:00Z";
+    const requested = (timezone: string, version?: number) =>
+      calendarRoute(
+        request(
+          workspaceId,
+          `${query}&timezone=${encodeURIComponent(timezone)}${version === undefined ? "" : `&preferenceVersion=${version}`}`,
+        ),
+      );
+    const response = await requested("Australia/Sydney", 7);
+    expect(response.status).toBe(200);
+    expect(await responseData(response)).toMatchObject({
+      data: { displayTimeZone: "Australia/Sydney", preferenceVersion: 7 },
+    });
+
+    const wrongActorZone = await requested("UTC", 7);
+    expect(wrongActorZone.status).toBe(409);
+    expect(await responseData(wrongActorZone)).toMatchObject({
+      error: { code: "CONFLICT", fields: { preferenceVersion: "stale" } },
+    });
+
+    await engine!.query(
+      "UPDATE identity_preferences SET timezone='Pacific/Auckland',version=8 WHERE user_id=$1",
+      [memberId],
+    );
+    expect((await requested("Australia/Sydney", 7)).status).toBe(409);
+    const refreshed = await requested("Pacific/Auckland", 8);
+    expect(await responseData(refreshed)).toMatchObject({
+      data: { displayTimeZone: "Pacific/Auckland", preferenceVersion: 8 },
+    });
+
+    await engine!.query(
+      "UPDATE identity_preferences SET timezone='Invalid/Zone',version=9 WHERE user_id=$1",
+      [memberId],
+    );
+    const unavailable = await requested("UTC", 9);
+    expect(unavailable.status).toBe(409);
+    expect(await responseData(unavailable)).toMatchObject({
+      error: { code: "CONFLICT", fields: { timezone: "unavailable" } },
+    });
+
+    const temporaryOverride = await responseData(await requested("UTC"));
+    expect(temporaryOverride.data?.displayTimeZone).toBe("UTC");
+    expect(temporaryOverride.data).not.toHaveProperty("preferenceVersion");
+  });
+
   it("reads current persisted snapshots in a stable microsecond keyset without provider credentials", async () => {
     const ids = [
       "40000000-0000-4000-8000-000000000001",
