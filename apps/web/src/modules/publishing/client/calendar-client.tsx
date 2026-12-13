@@ -3,18 +3,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { useWorkspaceApi } from "@/lib/client/api-fetch";
+import { ACTOR_TIME_ZONES } from "@/modules/identity/domain/prefs";
 import type {
   PublishingCalendarItem,
   PublishingCalendarPage,
 } from "../contracts";
 import {
+  actorCalendarTimeZone,
+  calendarCurrentMonth,
   calendarMonthBounds,
   calendarMonthLabel,
   calendarToday,
   calendarWeekStart,
   mergeCalendarItems,
-  normalizeCalendarTimeZone,
 } from "./calendar-model";
+import { CalendarReviewQueue } from "./calendar-review-queue";
 import { PlacementEditor } from "./placement-editor";
 import { PublicationDelivery } from "./publication-delivery";
 
@@ -25,30 +28,142 @@ type Snapshot = Readonly<{
   exhausted: boolean;
   plannedDraftsUnavailable: boolean;
   phase: "loading" | "ready" | "error";
+  preferenceStale?: boolean;
 }>;
 
 export function CalendarClient() {
   const workspace = useWorkspace();
   const { request } = useWorkspaceApi();
-  const [monthDate, setMonthDate] = useState(() => {
-    const now = new Date();
-    return { year: now.getFullYear(), month: now.getMonth() + 1 };
-  });
-  const deviceZone = useMemo(
-    () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-    [],
+  const actorId = workspace.actor?.id ?? "";
+  const workspaceId = workspace.selectedWorkspace?.id ?? "";
+  const actorZone = actorCalendarTimeZone(workspace.actor?.timezone);
+  const preferenceVersion = workspace.preferenceVersion;
+  const preferenceKey = [
+    actorId,
+    workspaceId,
+    workspace.generation,
+    preferenceVersion,
+    actorZone,
+  ].join("\u0000");
+  const [navigation, setNavigation] = useState<{
+    scope: string;
+    year: number;
+    month: number;
+  } | null>(null);
+  const [override, setOverride] = useState<{
+    scope: string;
+    zone: string;
+  } | null>(null);
+  const explicitZone = override?.scope === preferenceKey ? override.zone : null;
+  const canonicalZone = actorZone ? (explicitZone ?? actorZone) : null;
+  const monthDate =
+    navigation?.scope === preferenceKey
+      ? navigation
+      : canonicalZone
+        ? calendarCurrentMonth(canonicalZone)
+        : { year: 2000, month: 1 };
+  const setMonthDate = (date: { year: number; month: number }) =>
+    setNavigation({ scope: preferenceKey, ...date });
+  const livePreferenceKey = useRef(preferenceKey);
+  livePreferenceKey.current = preferenceKey;
+  const [preferenceSave, setPreferenceSave] = useState<{
+    scope: string;
+    phase: "saving" | "error";
+    message?: string;
+  } | null>(null);
+  const activeSave = useRef<{
+    scope: string;
+    controller: AbortController;
+  } | null>(null);
+  useEffect(
+    () => () => {
+      if (activeSave.current?.scope === preferenceKey) {
+        activeSave.current.controller.abort();
+        activeSave.current = null;
+      }
+    },
+    [preferenceKey],
   );
-  const [timeZone, setTimeZone] = useState(deviceZone);
+  const saveBusy =
+    preferenceSave?.scope === preferenceKey &&
+    preferenceSave.phase === "saving";
+  const saveError =
+    preferenceSave?.scope === preferenceKey && preferenceSave.phase === "error"
+      ? preferenceSave.message
+      : null;
+  const eligibleDefault =
+    explicitZone !== null &&
+    ACTOR_TIME_ZONES.some((zone) => zone === explicitZone) &&
+    explicitZone !== actorZone;
+  const refreshSavedTimeZone = async () => {
+    const live = workspace.current();
+    if (
+      livePreferenceKey.current !== preferenceKey ||
+      live.status !== "ready" ||
+      live.actor?.id !== actorId ||
+      live.selectedWorkspace?.id !== workspaceId ||
+      live.generation !== workspace.generation ||
+      live.preferenceVersion !== preferenceVersion
+    )
+      return;
+    await workspace.refresh();
+  };
+  const saveDefaultTimeZone = async () => {
+    if (
+      !eligibleDefault ||
+      !explicitZone ||
+      activeSave.current ||
+      workspace.status !== "ready"
+    )
+      return;
+    const scope = preferenceKey;
+    const controller = new AbortController();
+    activeSave.current = { scope, controller };
+    const current = () => {
+      const live = workspace.current();
+      return (
+        !controller.signal.aborted &&
+        livePreferenceKey.current === scope &&
+        live.status === "ready" &&
+        live.actor?.id === actorId &&
+        live.generation === workspace.generation &&
+        live.selectedWorkspace?.id === workspaceId &&
+        live.preferenceVersion === preferenceVersion
+      );
+    };
+    setPreferenceSave({ scope, phase: "saving" });
+    try {
+      await request("/api/identity/me/preferences", {
+        method: "PATCH",
+        signal: controller.signal,
+        body: JSON.stringify({
+          version: preferenceVersion,
+          timezone: explicitZone,
+        }),
+      });
+      if (!current()) return;
+      // Bootstrap owns the persisted actor zone/version; no optimistic local preference.
+      await workspace.refresh();
+      if (current()) setPreferenceSave(null);
+    } catch (error) {
+      if (current())
+        setPreferenceSave({
+          scope,
+          phase: "error",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Default timezone could not be saved.",
+        });
+    } finally {
+      if (activeSave.current?.controller === controller)
+        activeSave.current = null;
+    }
+  };
   const [selectedDay, setSelectedDay] = useState<{
     key: string;
     date: string;
   } | null>(null);
-  const actorId = workspace.actor?.id ?? "";
-  const workspaceId = workspace.selectedWorkspace?.id ?? "";
-  let canonicalZone = "UTC";
-  try {
-    canonicalZone = normalizeCalendarTimeZone(timeZone);
-  } catch {}
   const key = [
     actorId,
     workspaceId,
@@ -57,9 +172,14 @@ export function CalendarClient() {
     monthDate.year,
     monthDate.month,
     canonicalZone,
+    preferenceVersion,
+    explicitZone === null ? "preferred" : "override",
   ].join("\u0000");
   const bounds = useMemo(
-    () => calendarMonthBounds(monthDate.year, monthDate.month, canonicalZone),
+    () =>
+      canonicalZone
+        ? calendarMonthBounds(monthDate.year, monthDate.month, canonicalZone)
+        : null,
     [monthDate.year, monthDate.month, canonicalZone],
   );
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -77,7 +197,13 @@ export function CalendarClient() {
       cursor: string | null,
       existing: readonly PublishingCalendarItem[],
     ) => {
-      if (scopeKey !== liveKey.current || busy.current) return;
+      if (
+        scopeKey !== liveKey.current ||
+        busy.current ||
+        !bounds ||
+        !canonicalZone
+      )
+        return;
       const scopeOrdinal = ++ordinal.current;
       active.current?.controller.abort();
       const controller = new AbortController();
@@ -94,6 +220,7 @@ export function CalendarClient() {
       });
       const valid = () =>
         scopeKey === liveKey.current && scopeOrdinal === ordinal.current;
+      let rejectedScope = false;
       try {
         const query = new URLSearchParams({
           timezone: canonicalZone,
@@ -101,12 +228,27 @@ export function CalendarClient() {
           to: bounds.end,
           limit: "50",
         });
+        if (explicitZone === null)
+          query.set("preferenceVersion", String(preferenceVersion));
         if (cursor !== null) query.set("cursor", cursor);
-        const page = await request<PublishingCalendarPage>(
+        const page = await request<
+          PublishingCalendarPage & { preferenceVersion?: number }
+        >(
           `/api/publishing/workspaces/:workspaceId/calendar?${query.toString()}`,
           { signal: controller.signal },
         );
         if (!valid()) return;
+        if (
+          page.workspaceId !== workspaceId ||
+          page.displayTimeZone !== canonicalZone ||
+          Date.parse(page.from) !== Date.parse(bounds.start) ||
+          Date.parse(page.to) !== Date.parse(bounds.end) ||
+          (explicitZone === null &&
+            page.preferenceVersion !== preferenceVersion)
+        ) {
+          rejectedScope = true;
+          throw Error("calendar_scope_changed");
+        }
         setSnapshot({
           key: scopeKey,
           items: mergeCalendarItems(existing, page.items),
@@ -116,18 +258,23 @@ export function CalendarClient() {
             page.coverage.plannedDrafts === "unavailable",
           phase: "ready",
         });
-      } catch {
+      } catch (error) {
         if (!valid()) return;
+        const stalePreference =
+          rejectedScope ||
+          (error as { fields?: Record<string, string> } | null)?.fields
+            ?.preferenceVersion === "stale";
         setSnapshot({
           key: scopeKey,
-          items: existing,
-          cursor,
+          items: stalePreference ? [] : existing,
+          cursor: stalePreference ? null : cursor,
           exhausted: false,
           plannedDraftsUnavailable:
             snapshot?.key === scopeKey
               ? snapshot.plannedDraftsUnavailable
               : false,
           phase: "error",
+          preferenceStale: stalePreference,
         });
       } finally {
         if (valid()) {
@@ -136,13 +283,24 @@ export function CalendarClient() {
         }
       }
     },
-    [bounds.end, bounds.start, canonicalZone, request, snapshot],
+    [
+      bounds,
+      canonicalZone,
+      explicitZone,
+      preferenceVersion,
+      workspaceId,
+      request,
+      snapshot,
+    ],
   );
   const loadPageLatest = useRef(loadPage);
   loadPageLatest.current = loadPage;
   const scopeCanLoad = useRef(false);
   scopeCanLoad.current =
-    workspace.status === "ready" && Boolean(actorId) && Boolean(workspaceId);
+    workspace.status === "ready" &&
+    Boolean(actorId) &&
+    Boolean(workspaceId) &&
+    Boolean(canonicalZone);
 
   useEffect(() => {
     ordinal.current += 1;
@@ -172,12 +330,10 @@ export function CalendarClient() {
   }, [key]);
 
   const visible = snapshot?.key === key ? snapshot : null;
-  const today = calendarToday(canonicalZone);
-  const label = calendarMonthLabel(
-    monthDate.year,
-    monthDate.month,
-    canonicalZone,
-  );
+  const today = canonicalZone ? calendarToday(canonicalZone) : null;
+  const label = canonicalZone
+    ? calendarMonthLabel(monthDate.year, monthDate.month, canonicalZone)
+    : "Calendar timezone unavailable";
   const firstDay = calendarWeekStart(monthDate.year, monthDate.month);
   const totalDays = new Date(
     Date.UTC(monthDate.year, monthDate.month, 0),
@@ -190,21 +346,23 @@ export function CalendarClient() {
   const days = new Map<string, number>();
   for (const item of visible?.items ?? [])
     days.set(item.displayDate, (days.get(item.displayDate) ?? 0) + 1);
-  const changeMonth = (delta: number) =>
-    setMonthDate((current) => {
-      const next = new Date(
-        Date.UTC(current.year, current.month - 1 + delta, 1),
-      );
-      return { year: next.getUTCFullYear(), month: next.getUTCMonth() + 1 };
+  const changeMonth = (delta: number) => {
+    const next = new Date(
+      Date.UTC(monthDate.year, monthDate.month - 1 + delta, 1),
+    );
+    setMonthDate({
+      year: next.getUTCFullYear(),
+      month: next.getUTCMonth() + 1,
     });
+  };
   const retryOrNext = () => {
     if (!visible || busy.current) return;
     void loadPage(key, visible.cursor, visible.items);
   };
   const zones = [
     ...new Set([
-      deviceZone,
-      canonicalZone,
+      ...ACTOR_TIME_ZONES,
+      ...(canonicalZone ? [canonicalZone] : []),
       "UTC",
       "America/Los_Angeles",
       "America/New_York",
@@ -218,40 +376,30 @@ export function CalendarClient() {
 
   return (
     <>
-      <div className="calendar-toolbar">
-        <h2>{label}</h2>
-        <div className="inline">
-          <Button onClick={() => changeMonth(-1)} title="Previous month">
-            ‹
-          </Button>
-          <Button
-            onClick={() => {
-              const parts = new Intl.DateTimeFormat("en", {
-                timeZone: canonicalZone,
-                year: "numeric",
-                month: "numeric",
-              }).formatToParts(new Date());
-              setMonthDate({
-                year: Number(parts.find((part) => part.type === "year")?.value),
-                month: Number(
-                  parts.find((part) => part.type === "month")?.value,
-                ),
-              });
-            }}
-          >
-            Today
-          </Button>
-          <Button onClick={() => changeMonth(1)} title="Next month">
-            ›
-          </Button>
-        </div>
-      </div>
+      <CalendarReviewQueue
+        key={[
+          actorId,
+          workspaceId,
+          workspace.generation,
+          workspace.status,
+        ].join(":")}
+      />
       <label className="inline">
         Display timezone{" "}
         <select
-          value={canonicalZone}
-          onChange={(event) => setTimeZone(event.target.value)}
+          value={explicitZone ?? "preferred"}
+          disabled={saveBusy}
+          onChange={(event) =>
+            setOverride(
+              event.target.value === "preferred"
+                ? null
+                : { scope: preferenceKey, zone: event.target.value },
+            )
+          }
         >
+          <option value="preferred">
+            Saved timezone ({actorZone ?? "unavailable"})
+          </option>
           {zones.map((zone) => (
             <option key={zone} value={zone}>
               {zone}
@@ -259,107 +407,169 @@ export function CalendarClient() {
           ))}
         </select>
       </label>
-      <p className="muted">
-        Calendar days and times follow {canonicalZone}. Items show the server
-        supplied local time and UTC offset.
-      </p>
-      {visible?.phase === "loading" && (
-        <p className="muted" role="status">
-          Loading your publishing calendar…
+
+      {eligibleDefault && (
+        <Button disabled={saveBusy} onClick={() => void saveDefaultTimeZone()}>
+          {saveBusy ? "Saving default timezone…" : "Save as default timezone"}
+        </Button>
+      )}
+      {saveError && (
+        <p role="alert">
+          {saveError}{" "}
+          <Button onClick={() => void refreshSavedTimeZone()}>
+            Refresh saved timezone
+          </Button>
         </p>
       )}
-      {visible?.phase === "error" && (
-        <div className="inline-notice" role="alert">
-          {visible.items.length
-            ? "This calendar page could not load. Your loaded placements are still shown. "
-            : "Calendar could not load. "}
-          <Button onClick={retryOrNext}>Retry</Button>
-        </div>
-      )}
-      <div className="calendar-grid">
-        {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((weekday) => (
-          <div className="calendar-weekday" key={weekday}>
-            {weekday}
-          </div>
-        ))}
-        {Array.from(
-          { length: Math.ceil((firstDay + totalDays) / 7) * 7 },
-          (_, index) => {
-            const dayNumber = index - firstDay + 1;
-            if (dayNumber < 1 || dayNumber > totalDays)
-              return (
-                <div
-                  className="calendar-blank"
-                  key={`blank-${monthDate.year}-${monthDate.month}-${dayNumber}`}
-                />
-              );
-            const day = `${monthDate.year.toString().padStart(4, "0")}-${monthDate.month.toString().padStart(2, "0")}-${dayNumber.toString().padStart(2, "0")}`;
-            return (
-              <button
-                type="button"
-                className={`calendar-day ${day === today ? "today" : ""}`}
-                key={day}
-                onClick={() => setSelectedDay({ key, date: day })}
-                aria-label={`${day}${day === today ? ", Today" : ""}`}
-              >
-                <span>{dayNumber}</span>
-                {day === today && <strong>Today</strong>}
-                {days.has(day) && (
-                  <small>
-                    {days.get(day)} placement{days.get(day) === 1 ? "" : "s"}
-                  </small>
-                )}
-              </button>
-            );
-          },
+      {explicitZone &&
+        !ACTOR_TIME_ZONES.some((zone) => zone === explicitZone) && (
+          <p className="muted">
+            This timezone is available for temporary display only.
+          </p>
         )}
-      </div>
-      {selectedDay?.key === key && (
-        <section className="surface section-space">
-          <div className="inline">
-            <h3>{selectedDay.date}</h3>
-            <Button onClick={() => setSelectedDay(null)}>Close</Button>
+      {!canonicalZone && (
+        <p role="alert">
+          Your saved timezone is unavailable. Select a supported timezone and
+          save it as your default to view calendar dates.
+        </p>
+      )}
+      {canonicalZone && (
+        <>
+          <div className="calendar-toolbar">
+            <h2>{label}</h2>
+            <div className="inline">
+              <Button onClick={() => changeMonth(-1)} title="Previous month">
+                ‹
+              </Button>
+              <Button
+                onClick={() => {
+                  setMonthDate(calendarCurrentMonth(canonicalZone));
+                }}
+              >
+                Today
+              </Button>
+              <Button onClick={() => changeMonth(1)} title="Next month">
+                ›
+              </Button>
+            </div>
           </div>
-          {dayItems.length ? (
-            dayItems.map((item) => (
-              <div key={item.placementId}>
-                <p>
-                  {item.displayTime} {item.displayOffset} ·{" "}
-                  {item.state.replaceAll("_", " ")}
-                  {item.reason ? ` · ${item.reason}` : ""}
-                </p>
-                <PlacementEditor
-                  key={`${item.placementId}:${item.revision}:${item.state}`}
-                  placementId={item.placementId}
-                  onChanged={() => {
-                    if (key === liveKey.current)
-                      void loadPageLatest.current(key, null, []);
-                  }}
-                />
-                <PublicationDelivery
-                  placementId={item.placementId}
-                  refreshKey={`${item.revision}:${item.state}`}
-                />
+          <p className="muted">
+            Calendar days and times follow {canonicalZone}. Items show the
+            server supplied local time and UTC offset.
+          </p>
+          {visible?.phase === "loading" && (
+            <p className="muted" role="status">
+              Loading your publishing calendar…
+            </p>
+          )}
+          {visible?.phase === "error" && (
+            <div className="inline-notice" role="alert">
+              {visible.preferenceStale ? (
+                <>
+                  Calendar could not load because your saved timezone changed.{" "}
+                  <Button onClick={() => void refreshSavedTimeZone()}>
+                    Refresh saved timezone
+                  </Button>
+                </>
+              ) : (
+                <>
+                  {visible.items.length
+                    ? "This calendar page could not load. Your loaded placements are still shown. "
+                    : "Calendar could not load. "}
+                  <Button onClick={retryOrNext}>Retry</Button>
+                </>
+              )}
+            </div>
+          )}
+          <div className="calendar-grid">
+            {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(
+              (weekday) => (
+                <div className="calendar-weekday" key={weekday}>
+                  {weekday}
+                </div>
+              ),
+            )}
+            {Array.from(
+              { length: Math.ceil((firstDay + totalDays) / 7) * 7 },
+              (_, index) => {
+                const dayNumber = index - firstDay + 1;
+                if (dayNumber < 1 || dayNumber > totalDays)
+                  return (
+                    <div
+                      className="calendar-blank"
+                      key={`blank-${monthDate.year}-${monthDate.month}-${dayNumber}`}
+                    />
+                  );
+                const day = `${monthDate.year.toString().padStart(4, "0")}-${monthDate.month.toString().padStart(2, "0")}-${dayNumber.toString().padStart(2, "0")}`;
+                return (
+                  <button
+                    type="button"
+                    className={`calendar-day ${day === today ? "today" : ""}`}
+                    key={day}
+                    onClick={() => setSelectedDay({ key, date: day })}
+                    aria-label={`${day}${day === today ? ", Today" : ""}`}
+                  >
+                    <span>{dayNumber}</span>
+                    {day === today && <strong>Today</strong>}
+                    {days.has(day) && (
+                      <small>
+                        {days.get(day)} placement
+                        {days.get(day) === 1 ? "" : "s"}
+                      </small>
+                    )}
+                  </button>
+                );
+              },
+            )}
+          </div>
+          {selectedDay?.key === key && (
+            <section className="surface section-space">
+              <div className="inline">
+                <h3>{selectedDay.date}</h3>
+                <Button onClick={() => setSelectedDay(null)}>Close</Button>
               </div>
-            ))
-          ) : visible?.phase === "ready" && visible.exhausted ? (
-            <p className="muted">No placements on this day.</p>
-          ) : null}
-        </section>
-      )}
-      {visible && !visible.exhausted && visible.phase === "ready" && (
-        <p>
-          <Button onClick={retryOrNext}>Load more placements</Button>
-        </p>
-      )}
-      {visible?.exhausted && visible.items.length === 0 && (
-        <p className="muted">Nothing scheduled in {label}.</p>
-      )}
-      {visible?.plannedDraftsUnavailable && (
-        <p className="muted">
-          Planned drafts are unavailable in this calendar. Unscheduled drafts
-          remain in the Library.
-        </p>
+              {dayItems.length ? (
+                dayItems.map((item) => (
+                  <div key={item.placementId}>
+                    <p>
+                      {item.displayTime} {item.displayOffset} ·{" "}
+                      {item.state.replaceAll("_", " ")}
+                      {item.reason ? ` · ${item.reason}` : ""}
+                    </p>
+                    <PlacementEditor
+                      key={`${item.placementId}:${item.revision}:${item.state}`}
+                      placementId={item.placementId}
+                      onChanged={() => {
+                        if (key === liveKey.current)
+                          void loadPageLatest.current(key, null, []);
+                      }}
+                    />
+                    <PublicationDelivery
+                      placementId={item.placementId}
+                      refreshKey={`${item.revision}:${item.state}`}
+                    />
+                  </div>
+                ))
+              ) : visible?.phase === "ready" && visible.exhausted ? (
+                <p className="muted">No placements on this day.</p>
+              ) : null}
+            </section>
+          )}
+          {visible && !visible.exhausted && visible.phase === "ready" && (
+            <p>
+              <Button onClick={retryOrNext}>Load more placements</Button>
+            </p>
+          )}
+          {visible?.exhausted && visible.items.length === 0 && (
+            <p className="muted">Nothing scheduled in {label}.</p>
+          )}
+          {visible?.plannedDraftsUnavailable && (
+            <p className="muted">
+              Planned drafts are unavailable in this calendar. Unscheduled
+              drafts remain in the Library.
+            </p>
+          )}
+        </>
       )}
     </>
   );
