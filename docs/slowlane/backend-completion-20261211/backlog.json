@@ -1,11 +1,11 @@
 {
   "schema": "mvp-backend-current-overlay/20261211",
-  "source_pin": "66b9258d29ccb59cf8b82362f9e077a53ba07285",
+  "source_pin": "ef72005952cd678a3409c5b5584ca5480f3c0c6a",
   "backlog_source_pin": "d6633fbc (artifact inventory implementation evidence itself pins40bf2b62)",
   "manifest_source_pin": "d6633fbc:docs/slowlane/recovery/mvp-journey-manifest-20261029.json",
   "scope_authority": "Original approved finite112-obligation MVP inventory with later agreed deferrals. Current work follows the retained ordered MVP workflows; merged bounded increments do not establish new obligations or whole-obligation acceptance.",
-  "source_delta": "Main 66b9258d includes PRs 123 through 134. PR134 verifies the mounted manual Planning approval lifecycle on native PostgreSQL.",
-  "method": "Current merge and evidence overlay against main 66b9258d. Original obligations, criteria and deferrals are preserved.",
+  "source_delta": "Main ef720059 includes the verified manual Planning lifecycle, undated Calendar review queue and owner-only Relay policy updates.",
+  "method": "Current merge and evidence overlay against main ef720059. Original obligations, criteria and deferrals are preserved.",
   "counts": {
     "original_included_groups": 90,
     "supplemental_leaves": 13,
@@ -11170,7 +11170,7 @@
       "dependencies": "W01 membership + one shared five-connection quota + encrypted vault.",
       "next": "Complete existing-account connect/reconnect/select/revoke/readiness through Publishing; no supplier order, fake payment or second allowance.",
       "current_order": 3,
-      "current_next": "PR129 capacity routing and PR130 account history pagination merged with current-commit CI and independent verification. Full browser/live OAuth and remaining retained acceptance remain unverified; preserve five-slot shared allowance and original deferrals.",
+      "current_next": "PR129 capacity routing and PR130 account history pagination merged with current-commit CI and independent verification. An isolated current-chain browser verified five-slot empty capacity, missing-provider denial, and workspace isolation. Live OAuth and remaining retained acceptance stay open. Preserve the five-slot shared allowance and original deferrals.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11194,7 +11194,7 @@
       "dependencies": "W04 verified account scopes + W05 exact ready revision + durable effect marker and retention.",
       "next": "Verify source-linked draft admission, bind actual production runner, terminal/revoked reconciliation, unknown lookup-only recovery, then automation policy bridge.",
       "current_order": 4,
-      "current_next": "PR131 generated original-caption linked draft save/source edit/same-identity review/default publication merged. PR133 merged generated YouTube caption revisions after exact-head review, all four hosted jobs, local native proof and 36-prefix migration verification. Undated queue, owner automation and other retained criteria remain open.",
+      "current_next": "PR131 generated original-caption linked draft save/source edit/same-identity review/default publication merged. PR133 merged generated YouTube caption revisions after exact-head review, all four hosted jobs, local native proof and 36-prefix migration verification. PR135 merged the undated queue and saved Identity timezone. PR137 merged owner-only policy writes and exact replay without a duplicate audit. Automated placement execution and other retained criteria remain open.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11789,6 +11789,18 @@
       48796226537
     ],
     "evidence": "w03-manual-planning-lifecycle.md",
+    "whole_workflow_accepted": false
+  },
+  "w06_calendar_review_queue_merge": {
+    "pr": 135,
+    "merge_commit": "2d5dd2a250990dc16583d2b7c46c49333c115e78",
+    "reviewed_head": "660045fba6681fa70adc0501de14e7ef7ab2a9de",
+    "whole_workflow_accepted": false
+  },
+  "w06_relay_policy_owner_merge": {
+    "pr": 137,
+    "merge_commit": "ef72005952cd678a3409c5b5584ca5480f3c0c6a",
+    "reviewed_head": "75e50a4a9f4425a567b72ae9288091043ae770ec",
     "whole_workflow_accepted": false
   },
   "creative_deletion_merge": {

@@ -1,0 +1,28 @@
+{
+  "main": "2d5dd2a250990dc16583d2b7c46c49333c115e78",
+  "verified_source_head": "660045fba6681fa70adc0501de14e7ef7ab2a9de",
+  "migrations": 36,
+  "focused_passes": [
+    "connections-service-http-auth",
+    "connections-pilot-empty",
+    "performance-pilot-consent"
+  ],
+  "proof_sha256": {
+    "publishing-connections-pilot-browser.json": "8d62270b796a70d17530f69ff72d5516ee00cb569acb79a4f312506643cdd185",
+    "performance-consent-pilot-lifecycle.json": "a331c916607769852a60286fdc5e8358caf2ea806e67dc797a7ac89b857b3bcf",
+    "performance-consent-workspace-isolation.json": "32a089fd77ec6eda688b779395540d4d26078d50c0cf38f3473ddd5aa3ef059a",
+    "authenticated-result.json": "41ee6afe7b14d52181e40fea4d4bafcb12d3fcaca320f1ce40330986c25e9a74",
+    "auth-cleanup.json": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0"
+  },
+  "app_and_database_cleaned": true,
+  "auth_cleanup": {
+    "status": "passed",
+    "ownedTestUserDeleted": true,
+    "ownedTestOrganizationDeleted": true
+  },
+  "limits": [
+    "Development Clerk boundary",
+    "Missing-provider admission and no live OAuth",
+    "Consent toggle and scope only; no synced provider metrics or purge-worker execution"
+  ]
+}
