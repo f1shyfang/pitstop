@@ -299,6 +299,37 @@ native("genuine ready video to same linked draft workflow", () => {
       }),
     );
     expect(response.status, JSON.stringify(body)).toBe(200);
+
+    const at = new Date(reviewed.snapshot.scheduledAt).getTime();
+    const query = new URLSearchParams({
+      from: new Date(at - 1000).toISOString(),
+      to: new Date(at + 1000).toISOString(),
+      timezone: "UTC",
+    });
+    const calendar = await import(
+      "@/app/api/publishing/workspaces/[workspaceId]/calendar/route"
+    );
+    const page = await linkedData(
+      await calendar.GET(linkedRequest(f.id, `calendar?${query}`)),
+    );
+    expect(page.coverage).toMatchObject({
+      plannedDrafts: "dated_current_snapshots",
+    });
+    expect(page.items).toMatchObject([
+      {
+        placementId: reviewed.placementId,
+        revision: reviewed.revision,
+        state: "draft",
+        scheduledAt: new Date(at).toISOString().replace(/Z$/, "000Z"),
+      },
+    ]);
+    expect(page.items).toHaveLength(1);
+    expect(body.data.id).not.toBe(reviewed.placementId);
+    expect(
+      (
+        await db.client`SELECT (SELECT count(*)::int FROM publishing_jobs WHERE workspace_id=${f.id}) AS jobs, (SELECT used::text FROM billing_pilot_usage WHERE workspace_id=${f.id} AND meter='publishing.posts') AS posts_used, (SELECT held::text FROM billing_pilot_usage WHERE workspace_id=${f.id} AND meter='publishing.posts') AS posts_held`
+      )[0],
+    ).toMatchObject({ jobs: 0, posts_used: "0", posts_held: "0" });
   }, 90000);
   it("replaces with a second genuine source then reviews the same UUID and publishes its exact original caption and bytes", async () => {
     const first = await source();
