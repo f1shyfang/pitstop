@@ -42,6 +42,9 @@ vi.mock("@/modules/intelligence/presentation/client", async () => {
     RadarClient: () => <p>Radar content</p>,
   };
 });
+vi.mock("@/modules/intelligence/presentation/manual-evidence", () => ({
+  ManualEvidenceClient: () => <section aria-label="Manual evidence" />,
+}));
 vi.mock("./brand", () => ({
   Competitors: () => <p>Competitor editor</p>,
 }));
@@ -70,6 +73,9 @@ describe("Radar research audience entrypoint", () => {
       screen.getByRole("button", { name: "Your competitors" }),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: /Add competitor/ })).toBeTruthy();
+    expect(
+      screen.getByRole("region", { name: "Manual evidence" }),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Research audiences" }));
     expect(
       screen.getByRole("dialog", { name: "Research audiences" }),
@@ -152,6 +158,9 @@ describe("Radar research audience entrypoint", () => {
     expect(screen.queryByText("Support panel boundary")).toBeNull();
     view.rerender(<Extras path="/analytics" notify={vi.fn()} />);
     expect(screen.queryByText("Support panel boundary")).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: "Manual evidence" }),
+    ).toBeNull();
     view.rerender(<Extras path="/refer" notify={vi.fn()} />);
     expect(screen.queryByText("Support panel boundary")).toBeNull();
     expect(getSpy).not.toHaveBeenCalled();

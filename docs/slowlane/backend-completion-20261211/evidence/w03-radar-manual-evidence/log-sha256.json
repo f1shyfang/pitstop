@@ -1,0 +1,22 @@
+{
+  "radar-manual-evidence-red.log": {
+    "raw": "34c48608a01411845f576cea8bfde9de2b80a1bec917bf978aa322ae1dae198c",
+    "gzip": "7a3694301d99a9decf8e51a91c833251186b5eed02c78f87b6ab26fc556a27d9"
+  },
+  "w03-radar-evidence-mount-red.log": {
+    "raw": "e864bcf03d75512fa378989a9d42ccfd3abbac4e44218cd2f074801d636a84dd",
+    "gzip": "7605ec7aa592008deb4c869f25da3a21231c45bf92d0d20c66d61a8ded233105"
+  },
+  "w03-radar-evidence-mount-green.log": {
+    "raw": "7dc2128302f5cf6f35cbc86210dfeec769481e50c9bfa2c68d8338d9cc4e6c48",
+    "gzip": "de94ba4bb69049e109f5adb3627664388edc50bcaf22f40bd613f1cd4f9f4d89"
+  },
+  "w03-radar-evidence-typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w03-radar-evidence-combined.log": {
+    "raw": "8b2ad2f0ec96c2ae51d288b4d6673db3f0a946745a853fa98a9b91cdfda3e78b",
+    "gzip": "503f99582357b8e9ae4b5ce7e2fa61a8eaf62895a69a16c5adeddf91a9c6b914"
+  }
+}
