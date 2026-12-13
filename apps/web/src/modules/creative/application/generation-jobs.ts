@@ -685,6 +685,13 @@ export class GenerationConflictError extends Error {
   }
 }
 
+export class GenerationLeaseLostError extends GenerationConflictError {
+  constructor() {
+    super("Worker lease was lost.");
+    this.name = "GenerationLeaseLostError";
+  }
+}
+
 export class GenerationValidationError extends Error {
   constructor(message: string) {
     super(message);
@@ -1686,14 +1693,26 @@ export function createGenerationRunner(dependencies: {
           });
           completed += 1;
         } catch (error) {
+          if (error instanceof GenerationLeaseLostError) {
+            if (work.kind === "cleanup") continue;
+            throw error;
+          }
           const code =
             error instanceof Error ? error.name.slice(0, 80) : "worker_error";
-          await dependencies.repository.rescheduleWork({
-            workId: work.id,
-            leaseToken: token,
-            delayMs: 15_000,
-            errorCode: code,
-          });
+          try {
+            await dependencies.repository.rescheduleWork({
+              workId: work.id,
+              leaseToken: token,
+              delayMs: 15_000,
+              errorCode: code,
+            });
+          } catch (rescheduleError) {
+            if (
+              work.kind !== "cleanup" ||
+              !(rescheduleError instanceof GenerationLeaseLostError)
+            )
+              throw rescheduleError;
+          }
         }
       }
       return { claimed: claimedCount, completed };
