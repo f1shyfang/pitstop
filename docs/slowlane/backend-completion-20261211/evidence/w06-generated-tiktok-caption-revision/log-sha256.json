@@ -70,5 +70,17 @@
   "w06-current-capacity-ledger-38.log": {
     "raw": "5a16e84be751ac8e88ec6f371994d6cf6cc68316e015bd2a09e4ea4487a6563c",
     "gzip": "1b96a9afc0cd54fcad474567a43fc62fe47a9d54a023d603190ba860d0ae44cb"
+  },
+  "w06-tiktok-dcr-legacy-tiktok-current38.log": {
+    "raw": "b199681f3fb2a48b22fa42ebf110f3420e4728d3fe6c19e0e565a065e633764c",
+    "gzip": "3129ae9f9dbbc4246d896e81a218f29491d4fdf437e0b6e0f38530eae4e0c63f"
+  },
+  "w06-tiktok-dcr-legacy-tiktok-current38-cleanup.json": {
+    "raw": "4568a2ac2637b298cce769930451db74e218c85b2fefb4798b3d6edf72444a39",
+    "gzip": "df1867aabd238370ba95927518809a7edc124b424890f2958b09a14d0d2fc4d3"
+  },
+  "w06-baseline37-deletion-ownership-isolated.log": {
+    "raw": "41b2b57cddefb7f896aab202092d419f767a7027fd362b4f964deafe7272a29a",
+    "gzip": "d977af2d733c430e0c4fe35e3b3037c909fa5290b290ad9ff397fb890756e6c9"
   }
 }
