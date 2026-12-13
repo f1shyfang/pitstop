@@ -1,0 +1,70 @@
+{
+  "server-red.log": {
+    "raw": "88f97ef42d18cd33e61bc2309c3f7a582d0423a26a9068739670d0307e1c0008",
+    "gzip": "3c0c9af9798ba763298efbfdc1658eb8432145451dd4fe83bd0327c5a62fdfd7"
+  },
+  "client-red.log": {
+    "raw": "d1ff58effce4357e298f6ef68ab79499eb3ee158c93cc92a9caaaf3e46fcda34",
+    "gzip": "6fb360bc1d841dc0945c7113abe6a647228a99394e9bf28479630ba9c3116efc"
+  },
+  "native-first.log": {
+    "raw": "dd5f768fa89d356d83bb859bac2d21aae8cb03c04a955d19e99c2510b17cf6a3",
+    "gzip": "4f80d81c3ad751b52d9158379547480983832d05b5720030831b51b02669a2b5"
+  },
+  "native-diagnostic.log": {
+    "raw": "014059ccf7ae4c2104b700fafe7b352c6d564a517da047be32aae1376b1988f0",
+    "gzip": "ef55b11956c469e4d35edd83b11dd0c8c3dfb2a0f209a08505ceb5c0eb2b446b"
+  },
+  "native-second.log": {
+    "raw": "502a893cdda21d34ade1ab7678d5adcf8abab67b58b4be5d5000e22bbd54b8d4",
+    "gzip": "dae468cb1ef63646eaedc90d360322b0528aea65cb524a48f74f4902a29990fe"
+  },
+  "native-selected.log": {
+    "raw": "4f30248fae896bb19b1d5d519349a44d79c3ca34b8fd77196aab10fef220bc25",
+    "gzip": "b8fb8bef2728ceb367f597ac123dffd6f7bcb262e975c834f7bf3b79545bbe51"
+  },
+  "native-full.log": {
+    "raw": "adc19257226e1766ef0e5597b92293f414fc4572a70cb29cbaa5c725c7377bf6",
+    "gzip": "f92053b656f3b23f11357ef24be03e30a199400af27e4fd8d81a3214bc2b88f8"
+  },
+  "native-cleanup.txt": {
+    "raw": "358c90a6d30afefa44e3e075f01716944faf6ec40f792c78db493041a18ea733",
+    "gzip": "822102d9c8bab400bf16115577ebbef74ca70b74e773057a95aed1a959ff1030"
+  },
+  "portable-combined.log": {
+    "raw": "4a31c1cda8f0a32e16b034b7776ac6ec5ae23feb7f567f90ac3ee5e16853d742",
+    "gzip": "285e71395207ff4341b72e3d61140e2ed74e0303d6fbb91e092c58a8610efe1b"
+  },
+  "typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w08-metric-draft-build.log": {
+    "raw": "63a7f1e808aac1ab4006592e92b89a38488cc113886f17b12a109c1c354db59c",
+    "gzip": "16c21489b5d07ab7c0193a37932864b5c5f58a105e62f1b369a3ba331e96d84e"
+  },
+  "w08-metric-draft-build-rerun.log": {
+    "raw": "3b1187104598b42ae924e405d2a2e70bb51f593a5283cef742aea22014fd85a7",
+    "gzip": "2e920b07e9bf3bb45961970109ca4773cd039064a71ef816db161ed329504b03"
+  },
+  "handed-off-client-red.log": {
+    "raw": "19d56707e978b3dacde695c9a3fc2b204651000f9362ec8d918d778b9f2dd7c1",
+    "gzip": "256acc744e63f296fb1b71369e20ba4b78c0ce66f1c1f91a63277ac4871bf01d"
+  },
+  "handed-off-client-green.log": {
+    "raw": "86cbaca58ae5336469ab0ce3bb5048e29952c22b8444a673dded4c61d614619f",
+    "gzip": "b92970dfb3ac889eebde57ae9939487868b27132eab91c0bde69ba4aa4c5cf60"
+  },
+  "current36-native.log": {
+    "raw": "25b04f6b7ffe97e007785e153df617712d659f757dbd4ff64d3390630d09ae2b",
+    "gzip": "7b7e0528c89ad0f961be57833ef08a654e10d06aece9ad4d9259294e3b075bb6"
+  },
+  "portable-final.log": {
+    "raw": "74f66e5634948bbfbda78bdda994c28f1ea6184af8ad00a1a27e9cebd5a9d977",
+    "gzip": "06a34a27117f8b262e0505017dfdd8a58154f958e0a2c432bddf7db1f72a074b"
+  },
+  "typegen-final.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  }
+}
