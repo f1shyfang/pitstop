@@ -155,8 +155,19 @@ native(
     }
     it("uses current canonical producers while forged meter/producer/domain routes and immutable crossdomain changes fail closed", async () => {
       await open();
-      expect(await h.client`SELECT id FROM __drizzle_migrations`).toHaveLength(
-        36,
+      const journal = JSON.parse(
+        await readFile(
+          new URL("../../../../drizzle/meta/_journal.json", import.meta.url),
+          "utf8",
+        ),
+      ) as { entries: { tag: string; when: number }[] };
+      expect(journal.entries.map(({ tag }) => tag)).toContain(
+        "0048_pilot_capacity_owner_routing",
+      );
+      const ledger =
+        await h.client`SELECT created_at::text AS created_at FROM __drizzle_migrations ORDER BY id`;
+      expect(ledger.map(({ created_at }) => created_at)).toEqual(
+        journal.entries.map(({ when }) => String(when)),
       );
       const p = await producer();
       const actual = await attach(p);

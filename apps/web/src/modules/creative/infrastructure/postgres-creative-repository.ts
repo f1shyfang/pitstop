@@ -266,8 +266,8 @@ export function createPostgresCreativeRepository(): CreativeRepository {
     },
 
     async listVariants(tx, principal, creativeId) {
-      const [exists] = await tx.unsafe<{ id: string }>(
-        `SELECT id FROM creative_creatives WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL`,
+      const [exists] = await tx.unsafe<{ id: string; format_key: string }>(
+        `SELECT id,format_key FROM creative_creatives WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL`,
         [principal.workspaceId, creativeId],
       );
       if (!exists) return null;
@@ -328,6 +328,14 @@ export function createPostgresCreativeRepository(): CreativeRepository {
         createdAt: new Date(row.created_at).toISOString(),
         version: Number(row.version),
         submittedInput: row.submitted_input,
+        ...(exists.format_key === "custom" &&
+        row.result_manifest?.kind === "custom_attachment" &&
+        typeof row.result_manifest.attachmentId === "string" &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          row.result_manifest.attachmentId,
+        )
+          ? { customAttachmentId: row.result_manifest.attachmentId }
+          : {}),
         script: row.script_id
           ? {
               id: row.script_id,
