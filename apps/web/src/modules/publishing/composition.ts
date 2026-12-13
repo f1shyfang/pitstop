@@ -495,7 +495,7 @@ export async function listPublishingCalendar(
           : { preferenceVersion: input.preferenceVersion }),
         coverage: {
           dateBasis: "current_snapshot_scheduled_at",
-          plannedDrafts: "unavailable",
+          plannedDrafts: "dated_current_snapshots",
         },
         items,
         nextCursor:

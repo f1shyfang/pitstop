@@ -1,0 +1,118 @@
+{
+  "source": "c9a23141900209f46bd123c7e2b82c249f848013",
+  "migrations": 36,
+  "cleanup": {
+    "status": "passed",
+    "ownedTestUserDeleted": true,
+    "ownedTestOrganizationDeleted": true
+  },
+  "result": [
+    {
+      "id": "auth-bootstrap",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-create-rename",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-selection-both-entries",
+      "status": "passed"
+    },
+    {
+      "id": "instagram-owner-connection",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=evidence"
+    },
+    {
+      "id": "pilot-usage",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=evidence"
+    },
+    {
+      "id": "evidence-private-read-authoring-gate",
+      "status": "passed"
+    },
+    {
+      "id": "connections-service-http-auth",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=evidence"
+    },
+    {
+      "id": "connections-pilot-empty",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=evidence"
+    },
+    {
+      "id": "performance-pilot-consent",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=evidence"
+    },
+    {
+      "id": "studio-discovery",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=evidence"
+    },
+    {
+      "id": "studio-draft-library",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=evidence"
+    },
+    {
+      "id": "studio-private-video-preview",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=evidence"
+    },
+    {
+      "id": "planning-create-audience-campaign",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=evidence"
+    },
+    {
+      "id": "planning-five-angles-persist",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=evidence"
+    },
+    {
+      "id": "planning-review-completion",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=evidence"
+    },
+    {
+      "id": "planning-approval-availability",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=evidence"
+    },
+    {
+      "id": "planning-audience-entry-incomplete-calendar",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=evidence"
+    },
+    {
+      "id": "instagram-compatible-copy-schedule",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=evidence"
+    },
+    {
+      "id": "publishing-review-confirm-calendar",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=evidence"
+    },
+    {
+      "id": "relay-home-send-reopen",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=evidence"
+    },
+    {
+      "id": "relay-new-chat-stop",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=evidence"
+    }
+  ],
+  "artifact_sha256": {
+    "authenticated-evidence-proof-local.mjs.txt": "f61a40137590f9468408ac1aec3f4f1f48aea49587adebf25927f2553c9308af",
+    "radar-manual-evidence-gated.json": "71d1a68910cc301ac1e633a6dd31d75c764d5c784ead914cf73b7b9c573752ac",
+    "authenticated-result.json": "8e6baa9140a4231fbc5f188b087527acf31049d913e95e066adfe0fbd1b5b80c",
+    "evidence-private-read-authoring-gate.aria.txt": "2624556ef5b0dfecd737c33a6b1c952889027c6a36a793d116321471839ce08d"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "calendar-planned-draft-ui-red.log": {
+    "raw": "e0d438dd57d376e93bfe5e347695e770e31c1511b67825398907a90a1adbb00b",
+    "gzip": "8b3462e14f2dc9a14d6b58ce03c4bd01eb731aee9aba77ab336774b53063afb6"
+  },
+  "calendar-planned-draft-ui-green.log": {
+    "raw": "1a4276415825dad5bdf9e26a16ce0ade715ef18b6c7f2fe6343c96d250fdd059",
+    "gzip": "e20cf0836d31ea6b13deb6c355ab7616443a5543eb234e2b5839ce034d745d17"
+  },
+  "w06-calendar-dated-draft-mounted-red.log": {
+    "raw": "2276e6ee26110af32df5f07ebe7e2007e32e3b84f37ab56f8b45f7e86bf7153f",
+    "gzip": "2b9193ca76243dc18f2d930ad29bcde94d456a6a0e407fe05699c2c56c5fb477"
+  },
+  "w06-calendar-dated-draft-server-green.log": {
+    "raw": "9206dde100fcef06c5e3b74a08aa402f51075d81acca9dcb856260f3ebd2f116",
+    "gzip": "6bc59af479a9e186afb224958f607b3966103a4872e023d3c1b1d6e41bfc844c"
+  },
+  "w06-calendar-dated-draft-native-first.log": {
+    "raw": "873febdfa873256137ae07c1ac56dc06e2ad56e8d55bc91329ff8f54cce68eda",
+    "gzip": "9e429f67a6dcf6bcc1b99414ce0a40349f52d3813d2ab15c6d065b4d0cac86fc"
+  },
+  "w06-calendar-dated-draft-native-preflight.json": {
+    "raw": "4568a2ac2637b298cce769930451db74e218c85b2fefb4798b3d6edf72444a39",
+    "gzip": "df1867aabd238370ba95927518809a7edc124b424890f2958b09a14d0d2fc4d3"
+  },
+  "w06-calendar-dated-draft-native-cleanup.json": {
+    "raw": "4568a2ac2637b298cce769930451db74e218c85b2fefb4798b3d6edf72444a39",
+    "gzip": "df1867aabd238370ba95927518809a7edc124b424890f2958b09a14d0d2fc4d3"
+  }
+}

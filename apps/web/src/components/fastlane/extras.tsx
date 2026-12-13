@@ -6,6 +6,7 @@ import {
   AudienceClient,
   RadarClient,
 } from "@/modules/intelligence/presentation/client";
+import { ManualEvidenceClient } from "@/modules/intelligence/presentation/manual-evidence";
 import { AnalyticsDashboard } from "@/modules/performance/client/AnalyticsDashboard";
 import { AttributionConsent } from "@/modules/performance/client/AttributionConsent";
 import { MetricsSources } from "@/modules/performance/client/MetricsSources";
@@ -51,6 +52,7 @@ export function Extras({
           )}
         </PageHeader>
         <RadarClient notify={notify} />
+        <ManualEvidenceClient />
         {modal && (
           <Modal
             title="Your competitors"
