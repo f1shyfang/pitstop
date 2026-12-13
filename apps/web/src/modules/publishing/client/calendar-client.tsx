@@ -394,9 +394,16 @@ function CalendarContent() {
         (!selectedDay.placementId ||
           item.placementId === selectedDay.placementId),
     ) ?? [];
-  const days = new Map<string, number>();
-  for (const item of visible?.items ?? [])
-    days.set(item.displayDate, (days.get(item.displayDate) ?? 0) + 1);
+  const days = new Map<string, { placements: number; plannedDrafts: number }>();
+  for (const item of visible?.items ?? []) {
+    const counts = days.get(item.displayDate) ?? {
+      placements: 0,
+      plannedDrafts: 0,
+    };
+    if (item.state === "draft") counts.plannedDrafts++;
+    else counts.placements++;
+    days.set(item.displayDate, counts);
+  }
   const changeMonth = (delta: number) => {
     const next = new Date(
       Date.UTC(monthDate.year, monthDate.month - 1 + delta, 1),
@@ -553,6 +560,7 @@ function CalendarContent() {
                     />
                   );
                 const day = `${monthDate.year.toString().padStart(4, "0")}-${monthDate.month.toString().padStart(2, "0")}-${dayNumber.toString().padStart(2, "0")}`;
+                const counts = days.get(day);
                 return (
                   <button
                     type="button"
@@ -566,10 +574,16 @@ function CalendarContent() {
                   >
                     <span>{dayNumber}</span>
                     {day === today && <strong>Today</strong>}
-                    {days.has(day) && (
+                    {Boolean(counts?.placements) && (
                       <small>
-                        {days.get(day)} placement
-                        {days.get(day) === 1 ? "" : "s"}
+                        {counts?.placements} placement
+                        {counts?.placements === 1 ? "" : "s"}
+                      </small>
+                    )}
+                    {Boolean(counts?.plannedDrafts) && (
+                      <small>
+                        {counts?.plannedDrafts} planned draft
+                        {counts?.plannedDrafts === 1 ? "" : "s"}
                       </small>
                     )}
                   </button>
@@ -595,9 +609,16 @@ function CalendarContent() {
                   <div key={item.placementId}>
                     <p>
                       {item.displayTime} {item.displayOffset} ·{" "}
-                      {item.state.replaceAll("_", " ")}
+                      {item.state === "draft"
+                        ? "Planned draft"
+                        : item.state.replaceAll("_", " ")}
                       {item.reason ? ` · ${item.reason}` : ""}
                     </p>
+                    {item.state === "draft" && (
+                      <p className="muted">
+                        This planned draft is not approved for publishing.
+                      </p>
+                    )}
                     <PlacementEditor
                       key={`${item.placementId}:${item.revision}:${item.state}`}
                       placementId={item.placementId}
@@ -625,12 +646,16 @@ function CalendarContent() {
           {visible?.exhausted && visible.items.length === 0 && (
             <p className="muted">Nothing scheduled in {label}.</p>
           )}
-          {visible?.plannedDraftsUnavailable && (
-            <p className="muted">
-              Planned drafts are unavailable in this calendar. Unscheduled
-              drafts remain in the Library.
-            </p>
-          )}
+          {visible &&
+            (visible.plannedDraftsUnavailable || visible.phase === "ready") && (
+              <p className="muted">
+                {visible.plannedDraftsUnavailable && (
+                  <>Planned drafts are unavailable in this calendar. </>
+                )}
+                Unscheduled drafts remain in the{" "}
+                <a href="/studio/library">Library</a>.
+              </p>
+            )}
         </>
       )}
     </>
