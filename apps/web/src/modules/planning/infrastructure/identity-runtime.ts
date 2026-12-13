@@ -111,7 +111,7 @@ export function createPlanningIdentityPorts(
         (path.endsWith("/research") && command.method !== "GET") ||
         path === "audiences" ||
         path.startsWith("audiences/") ||
-        (path.startsWith("relay-policies/") && body.enabled === true)
+        (path.startsWith("relay-policies/") && command.method === "PATCH")
           ? "owner"
           : "member";
       const runMutation = async (
@@ -1578,16 +1578,17 @@ export function createPlanningIdentityPorts(
             idempotencyKey: requireKey(command.idempotencyKey),
             ...policy,
           });
-          await recordAudit(
-            tx,
-            context.workspaceId,
-            actor.userId,
-            "relay_policy.updated",
-            "relay_policy",
-            `${workspaceId}:${place}`,
-            { fields: ["enabled", "daily_limit"] },
-          );
-          return { data: policyDto(updated) };
+          if (!updated.replayed)
+            await recordAudit(
+              tx,
+              context.workspaceId,
+              actor.userId,
+              "relay_policy.updated",
+              "relay_policy",
+              `${workspaceId}:${place}`,
+              { fields: ["enabled", "daily_limit"] },
+            );
+          return { data: policyDto(updated.policy) };
         }
         if (
           [
