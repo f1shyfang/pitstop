@@ -31,7 +31,7 @@ export function Extras({
     workspace.generation,
     identity.selectedWorkspace?.role ?? null,
   ]);
-  const canManageAudiences =
+  const isWorkspaceOwner =
     workspace.status === "ready" &&
     identity.selectedWorkspace?.role === "owner";
   if (path === "/radar")
@@ -42,10 +42,12 @@ export function Extras({
           description="Public competitor observations from the Meta Ad Library"
         >
           <Button onClick={() => setModal(true)}>Your competitors</Button>
-          <Button onClick={() => setModal(true)}>
-            <Icon name="plus" size={18} /> Add competitor
-          </Button>
-          {canManageAudiences && (
+          {isWorkspaceOwner && (
+            <Button onClick={() => setModal(true)}>
+              <Icon name="plus" size={18} /> Add competitor
+            </Button>
+          )}
+          {isWorkspaceOwner && (
             <Button onClick={() => setAudiencesScope(audienceScope)}>
               Research audiences
             </Button>
@@ -62,7 +64,7 @@ export function Extras({
             <Competitors notify={notify} />
           </Modal>
         )}
-        {canManageAudiences && audiencesScope === audienceScope && (
+        {isWorkspaceOwner && audiencesScope === audienceScope && (
           <Modal
             title="Research audiences"
             drawer
