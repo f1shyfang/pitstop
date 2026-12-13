@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/pglite";
@@ -161,6 +161,139 @@ async function setup() {
   };
 }
 describe("generated-source linked drafts on supplied transactions", () => {
+  it("attaches a source under CAS while keeping caption-only review unavailable", async () => {
+    const f = await setup();
+    const draftPayload = {
+      caption: "Unlinked working note",
+      creativeVersionId: null,
+      mediaId: null,
+    };
+    const plain = await f.mutate((tx, context) =>
+      new PublishingRepository(tx, context.workspaceId).createDraft({
+        requestKey: randomUUID(),
+        requestDigest: createHash("sha256")
+          .update(JSON.stringify(draftPayload))
+          .digest("hex"),
+        draftPayload,
+        actorUserId: context.actor.userId,
+      }),
+    );
+    await expect(
+      f.mutate((tx, context) =>
+        f.service.review(
+          tx,
+          context,
+          f.review(a, { id: plain.id, expectedRevision: 1 }),
+        ),
+      ),
+    ).rejects.toThrow("immutable publishing history");
+    expect(f.creative.loadReadyVersion).not.toHaveBeenCalled();
+    const input = { requestKey: randomUUID(), ...a };
+    await expect(
+      f.mutate((tx, context) =>
+        editLinkedDraft(
+          tx,
+          context,
+          plain.id,
+          1,
+          { ...input, caption: "Unapproved override" },
+          f.creative,
+        ),
+      ),
+    ).rejects.toThrow("original caption");
+    expect(
+      await f.mutate((tx) =>
+        new PublishingRepository(tx, workspaceId).getDraftDetail(plain.id),
+      ),
+    ).toMatchObject({ caption: draftPayload.caption, revision: 1 });
+    const attached = await f.mutate((tx, context) =>
+      editLinkedDraft(tx, context, plain.id, 1, input, f.creative),
+    );
+    expect(attached).toEqual({ id: plain.id, state: "draft", revision: 2 });
+    expect(
+      await f.mutate((tx) =>
+        new PublishingRepository(tx, workspaceId).getDraftDetail(plain.id),
+      ),
+    ).toMatchObject({
+      caption: a.caption,
+      revision: 2,
+      source: {
+        creativeVersionId: a.creativeVersionId,
+        mediaId: a.mediaId,
+        assetVersion: a.assetVersion,
+      },
+    });
+    f.unavailable();
+    expect(
+      await f.mutate((tx, context) =>
+        editLinkedDraft(tx, context, plain.id, 1, input, f.creative),
+      ),
+    ).toEqual(attached);
+    await expect(
+      f.mutate((tx, context) =>
+        editLinkedDraft(
+          tx,
+          context,
+          plain.id,
+          1,
+          { ...input, caption: "Changed same key" },
+          f.creative,
+        ),
+      ),
+    ).rejects.toThrow("immutable publishing history");
+  });
+
+  it("rolls back caption-only attachment and its receipt when the actual audit insert fails", async () => {
+    const f = await setup();
+    const draftPayload = {
+      caption: "Unlinked note",
+      creativeVersionId: null,
+      mediaId: null,
+    };
+    const plain = await f.mutate((tx, context) =>
+      new PublishingRepository(tx, context.workspaceId).createDraft({
+        requestKey: randomUUID(),
+        requestDigest: createHash("sha256")
+          .update(JSON.stringify(draftPayload))
+          .digest("hex"),
+        draftPayload,
+        actorUserId: context.actor.userId,
+      }),
+    );
+    await f.client.exec(
+      `CREATE FUNCTION deny_attach_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'controlled attachment audit failure'; END $$; CREATE TRIGGER deny_attach_audit BEFORE INSERT ON identity_audit_events FOR EACH ROW EXECUTE FUNCTION deny_attach_audit()`,
+    );
+    const input = { requestKey: randomUUID(), ...a };
+    await expect(
+      f.mutate((tx, context) =>
+        editLinkedDraft(tx, context, plain.id, 1, input, f.creative),
+      ),
+    ).rejects.toMatchObject({
+      cause: { message: "controlled attachment audit failure" },
+    });
+    expect(
+      await f.mutate((tx) =>
+        new PublishingRepository(tx, workspaceId).getDraftDetail(plain.id),
+      ),
+    ).toMatchObject({ caption: draftPayload.caption, revision: 1 });
+    expect(
+      (
+        await f.client.query(
+          "SELECT command_key FROM publishing_commands WHERE workspace_id=$1",
+          [workspaceId],
+        )
+      ).rows,
+    ).toHaveLength(0);
+    await f.client.exec(
+      "DROP TRIGGER deny_attach_audit ON identity_audit_events; DROP FUNCTION deny_attach_audit()",
+    );
+    expect(
+      await f.mutate((tx, context) =>
+        editLinkedDraft(tx, context, plain.id, 1, input, f.creative),
+      ),
+    ).toEqual({ id: plain.id, state: "draft", revision: 2 });
+  });
+
   it("binds a selected content revision through edit, reload, review and fresh confirmation", async () => {
     const f = await setup();
     const base = await f.creative.loadReadyVersion({} as AppTx, {} as never, {
