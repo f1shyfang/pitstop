@@ -179,37 +179,39 @@ describe("Studio catalog AI mode availability", () => {
       // the two catalog links retain their public query-specific identities.
       request.mockImplementation((path: string) => {
         if (path.endsWith("/creative/capabilities"))
-          return Promise.resolve([
-            ...["ai:video", "ai:image"].map((modeKey) => ({
-              formatKey: "ai",
-              modeKey,
-              available: modeKey === enabledMode,
-              reason:
-                modeKey === enabledMode
-                  ? undefined
-                  : `${blockedName} generation is not configured for this workspace.`,
-              models: [
-                modeKey === "ai:image"
-                  ? {
-                      id: "openai-brand-image",
-                      label: "Brand reference image",
-                      operation: "image",
-                    }
-                  : {
-                      id: "replicate-video",
-                      label: "Configured video",
-                      operation: "video",
-                    },
-              ],
-              options: [],
-            })),
-            {
-              formatKey: "slideshow",
-              modeKey: "slideshow",
-              available: false,
-              reason: "Slideshow composition is unavailable.",
-            },
-          ]);
+          return Promise.resolve({
+            capabilities: [
+              ...["ai:video", "ai:image"].map((modeKey) => ({
+                formatKey: "ai",
+                modeKey,
+                available: modeKey === enabledMode,
+                reason:
+                  modeKey === enabledMode
+                    ? undefined
+                    : `${blockedName} generation is not configured for this workspace.`,
+                models: [
+                  modeKey === "ai:image"
+                    ? {
+                        id: "openai-brand-image",
+                        label: "Brand reference image",
+                        operation: "image",
+                      }
+                    : {
+                        id: "replicate-video",
+                        label: "Configured video",
+                        operation: "video",
+                      },
+                ],
+                options: [],
+              })),
+              {
+                formatKey: "slideshow",
+                modeKey: "slideshow",
+                available: false,
+                reason: "Slideshow composition is unavailable.",
+              },
+            ],
+          });
         if (path.includes("/creative/creatives?"))
           return Promise.resolve({ creatives: [], nextCursor: null });
         throw new Error(`Unexpected catalog request: ${path}`);
@@ -239,9 +241,8 @@ describe("Studio catalog AI mode availability", () => {
           `/studio/create/ai?tab=${blockedName.toLowerCase()}`,
         );
         expect(
-          screen
-            .getByRole("heading", { name: "Slideshow" })
-            .closest("a")?.textContent,
+          screen.getByRole("heading", { name: "Slideshow" }).closest("a")
+            ?.textContent,
         ).toContain("Slideshow composition is unavailable.");
       });
     },
