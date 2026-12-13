@@ -1,0 +1,118 @@
+{
+  "source": "0c85efc1901dd398755223cdbb6826a195b4d5a7",
+  "migrations": 36,
+  "cleaned": true,
+  "auth_cleanup": {
+    "status": "passed",
+    "ownedTestUserDeleted": true,
+    "ownedTestOrganizationDeleted": true
+  },
+  "proof_sha256": {
+    "competitor-versioned-reload.json": "b23dedf4c1455c422f036ff042df3ba73c37cf3d699fb4874027ba3b107113a6",
+    "competitor-archive-reload.json": "13c2ec017624adeb21762c486d921a1a2ed71d65513d17ffcb8110bb897c20a0",
+    "authenticated-result.json": "91686c8281305f7be22b3d53339381cfff16a346a98346723ed663855fc22966"
+  },
+  "result": [
+    {
+      "id": "auth-bootstrap",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-create-rename",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-selection-both-entries",
+      "status": "passed"
+    },
+    {
+      "id": "instagram-owner-connection",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=competitor"
+    },
+    {
+      "id": "pilot-usage",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=competitor"
+    },
+    {
+      "id": "competitor-description-brand-radar-reload",
+      "status": "passed"
+    },
+    {
+      "id": "connections-service-http-auth",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=competitor"
+    },
+    {
+      "id": "connections-pilot-empty",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=competitor"
+    },
+    {
+      "id": "performance-pilot-consent",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=competitor"
+    },
+    {
+      "id": "studio-discovery",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=competitor"
+    },
+    {
+      "id": "studio-draft-library",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=competitor"
+    },
+    {
+      "id": "studio-private-video-preview",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=competitor"
+    },
+    {
+      "id": "planning-create-audience-campaign",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=competitor"
+    },
+    {
+      "id": "planning-five-angles-persist",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=competitor"
+    },
+    {
+      "id": "planning-review-completion",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=competitor"
+    },
+    {
+      "id": "planning-approval-availability",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=competitor"
+    },
+    {
+      "id": "planning-audience-entry-incomplete-calendar",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=competitor"
+    },
+    {
+      "id": "instagram-compatible-copy-schedule",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=competitor"
+    },
+    {
+      "id": "publishing-review-confirm-calendar",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=competitor"
+    },
+    {
+      "id": "relay-home-send-reopen",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=competitor"
+    },
+    {
+      "id": "relay-new-chat-stop",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=competitor"
+    }
+  ]
+}
