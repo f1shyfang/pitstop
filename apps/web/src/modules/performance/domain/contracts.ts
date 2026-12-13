@@ -10,6 +10,18 @@ export type PerformancePlanningDestination = Readonly<{
   planningCampaignId: string | null;
 }>;
 
+export type PerformanceConsentPurgeStatus =
+  | "none"
+  | "pending"
+  | "blocked"
+  | "complete";
+export type PerformanceConsentState = Readonly<{
+  enabled: boolean;
+  generation: string;
+  changedAt: string | null;
+  purgeStatus: PerformanceConsentPurgeStatus;
+}>;
+
 export type PerformancePermission =
   | "performance:read"
   | "performance:write"

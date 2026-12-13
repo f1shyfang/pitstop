@@ -208,6 +208,22 @@ jobs:
             src/modules/publishing/infrastructure/metrics-owner-meta-oauth.postgres.integration.test.ts \
             src/modules/performance/infrastructure/metrics-configuration.postgres.integration.test.ts \
             --maxWorkers=1 --no-file-parallelism --disableConsoleIntercept
+      - name: Performance consent recovery and privacy worker
+        timeout-minutes: 4
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          SLOWLANE_PERFORMANCE_CONSENT_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          PERFORMANCE_PILOT_ANALYTICS_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        shell: bash
+        run: |
+          test -n "$SLOWLANE_PERFORMANCE_CONSENT_DATABASE_URL"
+          test -n "$PERFORMANCE_PILOT_ANALYTICS_TEST_DATABASE_URL"
+          PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS
+          env -u TEST_DATABASE_URL -u TEST_DATABASE_URL_UNPOOLED pnpm --filter @repo/web exec vitest run \
+            src/modules/performance/infrastructure/consent-recovery.postgres.integration.test.ts \
+            src/modules/performance/infrastructure/consent-jobs.postgres.integration.test.ts \
+            --maxWorkers=1 --no-file-parallelism --disableConsoleIntercept
       - name: Planning PostgreSQL repository and relay regressions
         run: >-
           pnpm --filter @repo/web exec vitest run

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { POST as runJobs } from "@/app/api/performance/jobs/route";
 import {
   GET,
   PUT,
@@ -82,6 +83,7 @@ describe.skipIf(!databaseUrl)(
       boundary.db = canonical.db;
       boundary.actorId = ownerId;
       vi.stubEnv("APP_ORIGIN", "https://slowlane.invalid");
+      vi.stubEnv("INTERNAL_JOB_SCOPES", "performance.jobs.run");
       const query = sql();
       await query`insert into users(id,email) values(${ownerId},'owner@consent.invalid'),(${memberId},'member@consent.invalid'),(${outsiderId},'outsider@consent.invalid')`;
       await query.begin(async (transaction) => {
@@ -123,7 +125,12 @@ describe.skipIf(!databaseUrl)(
       const disabled = await PUT(request(false), route);
       expect(disabled.status).toBe(200);
       expect(await disabled.json()).toMatchObject({
-        data: { enabled: false, generation: "4", changed: true },
+        data: {
+          enabled: false,
+          generation: "4",
+          changed: true,
+          purgeStatus: "pending",
+        },
       });
       expect(
         await query`select enabled,generation::text from performance_attribution_consent where workspace_id=${workspaceId}`,
@@ -175,6 +182,45 @@ describe.skipIf(!databaseUrl)(
       await query`insert into billing_workspace_links(account_id,workspace_id,ownership_version,state) values(${accountId},${workspaceId},${ownerId},'active')`;
       await query`insert into billing_catalog_versions(version,snapshot,source_hash,approved_by,approved_at,enabled_at) values('synthetic-consent-fixture',${JSON.stringify({ features: { analytics: true } })}::jsonb,${tokenHash},'isolated-test',now(),now())`;
       await query`insert into billing_subscriptions(account_id,provider,status,catalog_version,paid_period_start,paid_period_end) values(${accountId},'synthetic-fixture','active','synthetic-consent-fixture',now()-interval '1 day',now()+interval '1 day')`;
+      const auditBeforeAttempt =
+        await query`select action,metadata from identity_audit_events where workspace_id=${workspaceId} order by id`;
+      const jobsBeforeAttempt =
+        await query`select * from performance_consent_jobs where workspace_id=${workspaceId} order by generation,job_kind`;
+      const pending = await PUT(request(true), route);
+      expect(pending.status).toBe(409);
+      expect(await pending.json()).toMatchObject({
+        error: { code: "CONFLICT" },
+      });
+      expect(
+        await query`select action,metadata from identity_audit_events where workspace_id=${workspaceId} order by id`,
+      ).toEqual(auditBeforeAttempt);
+      expect(
+        await query`select * from performance_consent_jobs where workspace_id=${workspaceId} order by generation,job_kind`,
+      ).toEqual(jobsBeforeAttempt);
+
+      boundary.actorId = memberId;
+      expect(await (await GET(request(), route)).json()).toMatchObject({
+        data: { enabled: false, generation: "4", purgeStatus: "pending" },
+      });
+      boundary.actorId = ownerId;
+      const run = await runJobs(
+        new Request("https://slowlane.invalid/api/performance/jobs", {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${process.env.INTERNAL_JOB_TOKEN}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ limit: 1 }),
+        }),
+      );
+      expect(run.status).toBe(200);
+      expect(
+        await query`select status from performance_consent_jobs where workspace_id=${workspaceId} and generation=4 and job_kind='erase_linkage'`,
+      ).toEqual([{ status: "done" }]);
+      expect(await (await GET(request(), route)).json()).toMatchObject({
+        data: { enabled: false, generation: "4", purgeStatus: "complete" },
+      });
+
       const reenabled = await PUT(request(true), route);
       expect(reenabled.status).toBe(200);
       expect(await reenabled.json()).toMatchObject({

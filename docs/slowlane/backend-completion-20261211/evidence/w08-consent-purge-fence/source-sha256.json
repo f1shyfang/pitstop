@@ -1,0 +1,9 @@
+{
+  ".github/workflows/brand-kit-native.yml": "ca703220cf678f07c94731d4015ae950e4a1a9b0a1415c81a4c60c026307beca",
+  "apps/web/src/modules/performance/client/AttributionConsent.test.tsx": "e1b9314ae82171dbb3cb29a7955c57e75cbc284e9229263683a4f22e5326ceba",
+  "apps/web/src/modules/performance/client/AttributionConsent.tsx": "f0e09012345a8da6fd7dd761e0b78740693b8142c649891f9d422d9f7509e119",
+  "apps/web/src/modules/performance/domain/contracts.ts": "5aa0bb3182053799caad33e0f886a4e3fe070208e047ddc1bca0d22b29037d9d",
+  "apps/web/src/modules/performance/infrastructure/consent-jobs.postgres.integration.test.ts": "97e54094296bbec01e3dbf3b29feec99ed06b4da5d9a7af6d9717f91bcaffd54",
+  "apps/web/src/modules/performance/infrastructure/consent-recovery.postgres.integration.test.ts": "a51ec89c32774358be816d9f6a0bf9c42bf100b5c637406c0a51a065e18ca22d",
+  "apps/web/src/modules/performance/infrastructure/repository.ts": "ef0c03ec5a2f219edf362ceeb050aa0f6a43057adfcea8f65c8910ef14e88114"
+}
