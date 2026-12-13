@@ -38,11 +38,11 @@ native("canonical research protocol with actual registered verifier", () => {
   afterAll(async () => {
     if (h) await h.close();
   });
-  it("installs 36 migrations, reruns unchanged and models required deferred relationships", async () => {
+  it("installs 37 migrations, reruns unchanged and models required deferred relationships", async () => {
     const before = await h.client.unsafe(
       `SELECT * FROM "${h.namespace}".__drizzle_migrations ORDER BY id`,
     );
-    expect(before).toHaveLength(36);
+    expect(before).toHaveLength(37);
     const catalog = async () => ({
       relations:
         await h.client`SELECT relname,relkind FROM pg_class WHERE relnamespace=${h.namespace}::regnamespace ORDER BY relname`,

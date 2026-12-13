@@ -20,6 +20,7 @@ import {
 import {
   billingPilotCreativeOperations,
   billingPilotGrants,
+  billingPilotReservations,
 } from "@/modules/billing/infrastructure/pilot-schema";
 
 import {
@@ -143,6 +144,11 @@ export const creativeVariants = pgTable(
     ),
     parityUnique("creative_variants_workspace_id_id_key").on(
       t.workspaceId,
+      t.id,
+    ),
+    parityUnique("creative_variants_custom_parent_uq").on(
+      t.workspaceId,
+      t.creativeId,
       t.id,
     ),
     parityIndex("creative_variants_workspace_created_idx").using(
@@ -1229,6 +1235,124 @@ export const creativeProviderInbox = pgTable(
       name: "creative_provider_inbox_workspace_id_job_id_fkey",
       columns: [t.workspaceId, t.jobId],
       foreignColumns: [creativeJobs.workspaceId, creativeJobs.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+  ],
+);
+
+export const creativeCustomSourceAttachments = pgTable(
+  "creative_custom_source_attachments",
+  {
+    id: uuid("id").defaultRandom().notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    creativeId: uuid("creative_id").notNull(),
+    variantId: uuid("variant_id").notNull(),
+    createdBy: uuid("created_by").notNull(),
+    requestKey: uuid("request_key").notNull(),
+    requestDigest: text("request_digest").notNull(),
+    creativeVersion: integer("creative_version").notNull(),
+    variantVersion: integer("variant_version").notNull(),
+    draftInputHash: text("draft_input_hash").notNull(),
+    mediaId: uuid("media_id").notNull(),
+    mediaVersion: integer("media_version").notNull(),
+    sourceUploaderId: uuid("source_uploader_id").notNull(),
+    reservationId: uuid("reservation_id").notNull(),
+    objectKey: text("object_key").notNull(),
+    objectVersion: text("object_version").notNull(),
+    checksumSha256: text("checksum_sha256").notNull(),
+    byteSize: bigint("byte_size", { mode: "number" }).notNull(),
+    mime: text("mime").notNull(),
+    kind: text("kind").$type<"image" | "video">().notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    durationMs: integer("duration_ms"),
+    rightsPolicyVersion: integer("rights_policy_version").notNull(),
+    birthAuditId: uuid("birth_audit_id").notNull(),
+    createdAt: time("created_at"),
+  },
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "creative_csa_pkey",
+      columns: [t.workspaceId, t.id],
+    }),
+    parityUnique("creative_csa_variant_uq").on(t.workspaceId, t.variantId),
+    parityUnique("creative_csa_request_uq").on(
+      t.workspaceId,
+      t.createdBy,
+      t.requestKey,
+    ),
+    parityUnique("creative_csa_audit_uq").on(t.birthAuditId),
+    parityCheck(
+      "creative_csa_versions_ck",
+      paritySql.raw(
+        "creative_version > 0 AND variant_version > 0 AND media_version > 0 AND rights_policy_version = 1",
+      ),
+    ),
+    parityCheck(
+      "creative_csa_digests_ck",
+      paritySql.raw(
+        "request_digest ~ '^[0-9a-f]{64}$' AND draft_input_hash ~ '^[0-9a-f]{64}$' AND checksum_sha256 ~ '^[0-9a-f]{64}$'",
+      ),
+    ),
+    parityCheck(
+      "creative_csa_object_ck",
+      paritySql.raw(
+        "length(object_key) BETWEEN 1 AND 2048 AND length(object_version) BETWEEN 1 AND 1024 AND byte_size BETWEEN 1 AND 104857600 AND width > 0 AND height > 0",
+      ),
+    ),
+    parityCheck(
+      "creative_csa_kind_ck",
+      paritySql.raw(
+        "(kind = 'image' AND mime IN ('image/jpeg', 'image/png', 'image/webp') AND duration_ms IS NULL) OR (kind = 'video' AND mime IN ('video/mp4', 'video/quicktime') AND duration_ms IS NOT NULL AND duration_ms > 0)",
+      ),
+    ),
+    parityForeignKey({
+      name: "creative_csa_variant_fk",
+      columns: [t.workspaceId, t.creativeId, t.variantId],
+      foreignColumns: [
+        creativeVariants.workspaceId,
+        creativeVariants.creativeId,
+        creativeVariants.id,
+      ],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "creative_csa_media_fk",
+      columns: [t.workspaceId, t.mediaId],
+      foreignColumns: [creativeMedia.workspaceId, creativeMedia.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "creative_csa_reservation_fk",
+      columns: [t.reservationId, t.workspaceId],
+      foreignColumns: [
+        billingPilotReservations.id,
+        billingPilotReservations.workspaceId,
+      ],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "creative_csa_actor_fk",
+      columns: [t.createdBy],
+      foreignColumns: [users.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "creative_csa_uploader_fk",
+      columns: [t.sourceUploaderId],
+      foreignColumns: [users.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "creative_csa_audit_fk",
+      columns: [t.birthAuditId],
+      foreignColumns: [identityAuditEvents.id],
     })
       .onDelete("no action")
       .onUpdate("no action"),
