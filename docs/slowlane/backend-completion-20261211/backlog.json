@@ -1,11 +1,11 @@
 {
   "schema": "mvp-backend-current-overlay/20261211",
-  "source_pin": "66b9258d29ccb59cf8b82362f9e077a53ba07285",
+  "source_pin": "5c5ec7add0df62744b92197227d3bb107c0d357e",
   "backlog_source_pin": "d6633fbc (artifact inventory implementation evidence itself pins40bf2b62)",
   "manifest_source_pin": "d6633fbc:docs/slowlane/recovery/mvp-journey-manifest-20261029.json",
   "scope_authority": "Original approved finite112-obligation MVP inventory with later agreed deferrals. Current work follows the retained ordered MVP workflows; merged bounded increments do not establish new obligations or whole-obligation acceptance.",
-  "source_delta": "Main 66b9258d includes PRs 123 through 134. PR134 verifies the mounted manual Planning approval lifecycle on native PostgreSQL.",
-  "method": "Current merge and evidence overlay against main 66b9258d. Original obligations, criteria and deferrals are preserved.",
+  "source_delta": "Main 5c5ec7ad includes manual Planning, the undated Calendar review queue, owner-only Relay policy updates, Brand demo read recovery and the exact Performance-to-Planning draft destination.",
+  "method": "Current merge and evidence overlay against main 5c5ec7ad. Original obligations, criteria and deferrals are preserved.",
   "counts": {
     "original_included_groups": 90,
     "supplemental_leaves": 13,
@@ -11149,7 +11149,7 @@
       "dependencies": "W01 + real storage/decoder + quota + source revision/context.",
       "next": "Audit merged Brand/Creative changes; open54/60/52/46 historical drafts overlap same files, never overlay stale whole hooks. Complete upload/reload/private preview/recovery and durable real extractor.",
       "current_order": 2,
-      "current_next": "Captured-output deletion mergedPR124 ate66d7a9f after exactheaddc38f9d9 CI3/3SUCCESS and independentreview. Nativeworkflow/canonicalupgrade/readerproof remains bounded; wholeW02incomplete. Continue nextorderedworkflow before unrelatedCreativepolish.",
+      "current_next": "PR124 captured-output deletion and PR138 Brand demo partial-read recovery are merged with current-head CI and independent verification. Preserve private link, retry, preview and detach boundaries. Remaining Creative and Brand acceptance stays open.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11170,7 +11170,7 @@
       "dependencies": "W01 membership + one shared five-connection quota + encrypted vault.",
       "next": "Complete existing-account connect/reconnect/select/revoke/readiness through Publishing; no supplier order, fake payment or second allowance.",
       "current_order": 3,
-      "current_next": "PR129 capacity routing and PR130 account history pagination merged with current-commit CI and independent verification. Full browser/live OAuth and remaining retained acceptance remain unverified; preserve five-slot shared allowance and original deferrals.",
+      "current_next": "PR129 capacity routing and PR130 account history pagination merged with current-commit CI and independent verification. An isolated current-chain browser verified five-slot empty capacity, missing-provider denial, and workspace isolation. Live OAuth and remaining retained acceptance stay open. Preserve the five-slot shared allowance and original deferrals.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11194,7 +11194,7 @@
       "dependencies": "W04 verified account scopes + W05 exact ready revision + durable effect marker and retention.",
       "next": "Verify source-linked draft admission, bind actual production runner, terminal/revoked reconciliation, unknown lookup-only recovery, then automation policy bridge.",
       "current_order": 4,
-      "current_next": "PR131 generated original-caption linked draft save/source edit/same-identity review/default publication merged. PR133 merged generated YouTube caption revisions after exact-head review, all four hosted jobs, local native proof and 36-prefix migration verification. Undated queue, owner automation and other retained criteria remain open.",
+      "current_next": "PR131 generated original-caption linked draft save/source edit/same-identity review/default publication merged. PR133 merged generated YouTube caption revisions after exact-head review, all four hosted jobs, local native proof and 36-prefix migration verification. PR135 merged the undated queue and saved Identity timezone. PR137 merged owner-only policy writes and exact replay without a duplicate audit. Automated placement execution and other retained criteria remain open.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11216,7 +11216,7 @@
       "dependencies": "W04/W07 authorized source identity + scoped config + privacy authority; W03 durable Planning intake.",
       "next": "Complete owner source setup/CAS/revoke + actual sync ports, privacy disable despite grant/entitlement loss, purge/re-enable, durable accepted\u2192worker\u2192ack handoff.",
       "current_order": 5,
-      "current_next": "Preserve genuine current Metrics/default connections, entitlement-independent consent withdrawal and capability jobs. Complete setup/CAS/revoke/sync/coverage/privacy/purge/re-enable/general retention and accepted learning\u2192one draft/reload. Preserve synchronous atomic handoff; separately finish queued outbox recovery.",
+      "current_next": "PR136 merged exact same-workspace receipt-to-Planning-draft navigation and reload proof. Current acceptance writes the draft, receipt and acknowledgment atomically. Queued outbox recovery and consent/privacy lifecycle, sync, coverage and retention acceptance remain open.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11791,6 +11791,18 @@
     "evidence": "w03-manual-planning-lifecycle.md",
     "whole_workflow_accepted": false
   },
+  "w06_calendar_review_queue_merge": {
+    "pr": 135,
+    "merge_commit": "2d5dd2a250990dc16583d2b7c46c49333c115e78",
+    "reviewed_head": "660045fba6681fa70adc0501de14e7ef7ab2a9de",
+    "whole_workflow_accepted": false
+  },
+  "w06_relay_policy_owner_merge": {
+    "pr": 137,
+    "merge_commit": "ef72005952cd678a3409c5b5584ca5480f3c0c6a",
+    "reviewed_head": "75e50a4a9f4425a567b72ae9288091043ae770ec",
+    "whole_workflow_accepted": false
+  },
   "creative_deletion_merge": {
     "pr": 124,
     "url": "https://github.com/f1shyfang/pitstop/pull/124",
@@ -11984,6 +11996,30 @@
     "all_checks": "SUCCESS",
     "reviewed_tree_matches_merge": true,
     "scope": "Generated YouTube caption revision through linked draft review, publication and original cancellation",
+    "whole_workflow_accepted": false
+  },
+  "w08_accepted_draft_destination_merge": {
+    "pr": 136,
+    "merge_commit": "5c5ec7add0df62744b92197227d3bb107c0d357e",
+    "reviewed_head": "925b3d27bbd74a6a2c07b99caab738ad44b58848",
+    "hosted_runs": [
+      49064871404,
+      49064871437,
+      49064871467
+    ],
+    "evidence": "docs/slowlane/backend-completion-20261211/w08-accepted-draft-destination.md",
+    "whole_workflow_accepted": false
+  },
+  "w02_brand_demo_read_recovery_merge": {
+    "pr": 138,
+    "merge_commit": "582a3f83b3bbf3e7a834294d635f253e8e61a576",
+    "reviewed_head": "16de97b4eaf87ce1bd11c09f485e61e1a5fead2a",
+    "hosted_runs": [
+      49063577036,
+      49063577039,
+      49063577081
+    ],
+    "evidence": "docs/slowlane/backend-completion-20261211/w02-brand-demo-read-recovery.md",
     "whole_workflow_accepted": false
   }
 }

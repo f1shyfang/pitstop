@@ -18,6 +18,7 @@ import {
   actorCalendarTimeZone,
   calendarCurrentMonth,
   calendarMonthBounds,
+  calendarPlacementDeepLink,
   calendarToday,
   instantIsInRange,
   mergeCalendarItems,
@@ -32,10 +33,14 @@ const mock = vi.hoisted(() => ({
     generation: 1,
     preferenceVersion: 1,
   },
+  search: "",
   request: vi.fn(),
   queueRequest: vi.fn(),
   refresh: vi.fn(),
   current: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(mock.search),
 }));
 vi.mock("@/components/providers/workspace-provider", () => ({
   useWorkspace: () =>
@@ -129,6 +134,24 @@ function deferred<T>() {
 }
 
 describe("calendar model", () => {
+  it("accepts only one exact placement UUID and bounded month for a Calendar deep link", () => {
+    const placementId = "00000000-0000-4000-8000-000000000001";
+    expect(
+      calendarPlacementDeepLink(
+        new URLSearchParams({ month: "2026-10", placementId }),
+      ),
+    ).toEqual({ year: 2026, month: 10, placementId });
+    for (const search of [
+      "month=2026-10",
+      `month=2026-13&placementId=${placementId}`,
+      `month=1999-12&placementId=${placementId}`,
+      `month=2026-10&placementId=//other.example`,
+      `month=2026-10&month=2026-11&placementId=${placementId}`,
+      `month=2026-10&placementId=${placementId}&placementId=${placementId}`,
+    ])
+      expect(calendarPlacementDeepLink(new URLSearchParams(search))).toBeNull();
+  });
+
   it("uses persisted actor zones, defaults only absent preferences and derives the local month", () => {
     expect(actorCalendarTimeZone(undefined)).toBe("UTC");
     expect(actorCalendarTimeZone(null)).toBe("UTC");
@@ -207,6 +230,7 @@ describe("Publishing calendar client", () => {
       generation: 1,
       preferenceVersion: 1,
     };
+    mock.search = "";
     mock.current.mockImplementation(() => mock.workspace);
     mock.refresh.mockReset();
     mock.refresh.mockResolvedValue(undefined);
@@ -1072,5 +1096,97 @@ describe("Publishing calendar client", () => {
     expect(latest.has("cursor")).toBe(false);
     expect(screen.queryByText(/saved timezone changed/)).toBeNull();
     expect(screen.getByText("No campaigns need review.")).toBeTruthy();
+  });
+  it("opens only the exact linked placement on its authorized server date in the requested month", async () => {
+    const placementId = "00000000-0000-4000-8000-000000000001";
+    mock.search = `month=2026-10&placementId=${placementId}`;
+    const target = utcItem({
+      placementId,
+      scheduledAt: "2026-10-04T07:30:00.000000Z",
+      displayDate: "2026-10-04",
+      reason: "linked placement",
+    });
+    const other = utcItem({
+      placementId: "00000000-0000-4000-8000-000000000002",
+      scheduledAt: "2026-10-04T08:30:00.000000Z",
+      displayDate: "2026-10-04",
+      reason: "other same day",
+    });
+    mock.request.mockImplementation((path: string) =>
+      Promise.resolve(pageForRequest(path, [target, other])),
+    );
+    render(<CalendarClient />);
+    expect(screen.getByRole("heading", { name: "October 2026" })).toBeTruthy();
+    await screen.findByText(/07:30:00.*linked placement/);
+    expect(screen.queryByText(/other same day/)).toBeNull();
+    expect(screen.getByRole("heading", { name: "2026-10-04" })).toBeTruthy();
+    const query = new URL(`https://local${mock.request.mock.calls[0][0]}`)
+      .searchParams;
+    expect(query.get("from")).toBe("2026-10-01T00:00:00Z");
+    fireEvent.click(screen.getByRole("button", { name: "2026-10-04" }));
+    await screen.findByText(/other same day/);
+  });
+
+  it("waits for the linked item's cursor page without opening another placement", async () => {
+    const placementId = "00000000-0000-4000-8000-000000000001";
+    mock.search = `month=2026-10&placementId=${placementId}`;
+    const next = deferred<PublishingCalendarPage>();
+    mock.request.mockImplementation((path: string) => {
+      const query = new URL(`https://local${path}`).searchParams;
+      if (query.has("cursor")) return next.promise;
+      return Promise.resolve(pageForRequest(path, [], "next-page"));
+    });
+    render(<CalendarClient />);
+    fireEvent.click(await screen.findByText("Load more placements"));
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    const cursorPath = mock.request.mock.calls.find(([path]) =>
+      path.includes("cursor="),
+    )?.[0];
+    await act(async () =>
+      next.resolve(
+        pageForRequest(cursorPath, [
+          utcItem({
+            placementId,
+            scheduledAt: "2026-10-04T07:30:00.000000Z",
+            displayDate: "2026-10-04",
+            reason: "later linked page",
+          }),
+        ]),
+      ),
+    );
+    await screen.findByText(/later linked page/);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByText(/later linked page/)).toBeNull();
+  });
+
+  it("keeps an explicit day selection when a delayed deep-link target page arrives", async () => {
+    const placementId = "00000000-0000-4000-8000-000000000001";
+    mock.search = `month=2026-10&placementId=${placementId}`;
+    const next = deferred<PublishingCalendarPage>();
+    mock.request.mockImplementation((path: string) =>
+      new URL(`https://local${path}`).searchParams.has("cursor")
+        ? next.promise
+        : Promise.resolve(pageForRequest(path, [], "next-page")),
+    );
+    render(<CalendarClient />);
+    fireEvent.click(await screen.findByText("Load more placements"));
+    const cursorPath = mock.request.mock.calls.find(([path]) =>
+      path.includes("cursor="),
+    )?.[0];
+    fireEvent.click(screen.getByRole("button", { name: "2026-10-05" }));
+    await act(async () =>
+      next.resolve(
+        pageForRequest(cursorPath, [
+          utcItem({
+            placementId,
+            scheduledAt: "2026-10-04T07:30:00.000000Z",
+            displayDate: "2026-10-04",
+            reason: "late linked item",
+          }),
+        ]),
+      ),
+    );
+    expect(screen.getByRole("heading", { name: "2026-10-05" })).toBeTruthy();
+    expect(screen.queryByText(/late linked item/)).toBeNull();
   });
 });
