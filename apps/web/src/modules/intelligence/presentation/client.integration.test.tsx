@@ -277,9 +277,10 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
-let capturedWorkspace: ReturnType<typeof useWorkspace> | undefined;
+const workspaceCapture: { snapshot?: ReturnType<typeof useWorkspace> } = {};
+const capturedWorkspace = () => workspaceCapture.snapshot;
 function CaptureWorkspace() {
-  capturedWorkspace = useWorkspace();
+  workspaceCapture.snapshot = useWorkspace();
   return null;
 }
 
@@ -541,7 +542,7 @@ describe("workspace-backed Intelligence clients", () => {
   it.each(["save", "remove"] as const)(
     "blocks a stale owner's %s callback after authoritative role loss",
     async (action) => {
-      capturedWorkspace = undefined;
+      workspaceCapture.snapshot = undefined;
       competitors.set("workspace-a", [
         {
           id: "stale-owner-competitor",
@@ -565,10 +566,10 @@ describe("workspace-backed Intelligence clients", () => {
       fireEvent.change(screen.getByLabelText("Description"), {
         target: { value: "Stale edit" },
       });
-      if (!capturedWorkspace?.selectedWorkspace)
+      const snapshot = capturedWorkspace();
+      const selectedWorkspace = snapshot?.selectedWorkspace;
+      if (!snapshot || !selectedWorkspace)
         throw Error("Workspace fixture unavailable");
-      const snapshot = capturedWorkspace;
-      const selectedWorkspace = capturedWorkspace.selectedWorkspace;
       const authoritative = vi.spyOn(snapshot, "current").mockReturnValue({
         ...snapshot,
         selectedWorkspace: { ...selectedWorkspace, role: "member" },
