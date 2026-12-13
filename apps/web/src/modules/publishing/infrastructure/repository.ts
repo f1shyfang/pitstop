@@ -346,6 +346,9 @@ export class PublishingRepository {
         END`,
         sourceTimeZone: publishingPlacementSnapshots.timeZone,
         chosenOffset: publishingPlacementSnapshots.chosenOffset,
+        campaignId: publishingPlacementSnapshots.campaignId,
+        accountId: publishingPlacementSnapshots.accountId,
+        caption: publishingPlacementSnapshots.caption,
       })
       .from(publishingPlacements)
       .innerJoin(
