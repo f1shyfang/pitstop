@@ -46,6 +46,7 @@ let calls: Array<{
   key: string | null;
 }> = [];
 let failNextCompetitorCreate = false;
+let failNextCompetitorEdit = false;
 let holdNextCompetitorRead: "success" | "error" | null = null;
 let releaseHeldCompetitorRead: (() => void) | null = null;
 let holdWorkspaceA = false;
@@ -67,6 +68,7 @@ function response(data: unknown, status = 200) {
 }
 
 beforeEach(() => {
+  for (const workspace of workspaceRows) workspace.role = "owner";
   competitors = new Map([
     ["workspace-a", []],
     ["workspace-b", []],
@@ -77,6 +79,7 @@ beforeEach(() => {
   ]);
   calls = [];
   failNextCompetitorCreate = false;
+  failNextCompetitorEdit = false;
   holdNextCompetitorRead = null;
   releaseHeldCompetitorRead = null;
   holdWorkspaceA = false;
@@ -175,14 +178,27 @@ beforeEach(() => {
         }
         const item = {
           id: "competitor-1",
-          ...JSON.parse(body),
           description: "",
+          ...JSON.parse(body),
           version: 1,
         };
         competitors.get(workspaceId)?.push(item);
         return response(item, 201);
       }
       if (path.includes("/competitors/") && method === "PATCH") {
+        if (failNextCompetitorEdit) {
+          failNextCompetitorEdit = false;
+          return new Response(
+            JSON.stringify({
+              error: {
+                code: "INTERNAL_ERROR",
+                message: "Temporary edit error",
+                requestId: "test",
+              },
+            }),
+            { status: 500, headers: { "Content-Type": "application/json" } },
+          );
+        }
         const id = path.split("/").at(-1);
         const rows = competitors.get(workspaceId) ?? [];
         const index = rows.findIndex((item) => item.id === id);
@@ -261,6 +277,12 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
+let capturedWorkspace: ReturnType<typeof useWorkspace> | undefined;
+function CaptureWorkspace() {
+  capturedWorkspace = useWorkspace();
+  return null;
+}
+
 function SwitchWorkspace() {
   const workspace = useWorkspace();
   return (
@@ -334,6 +356,240 @@ describe("workspace-backed Intelligence clients", () => {
     await screen.findByText("No competitors yet");
     expect(calls.some((call) => call.method === "DELETE")).toBe(true);
   });
+
+  it("retains competitor descriptions through create retry, edit retry, cancel and clearing", async () => {
+    failNextCompetitorCreate = true;
+    renderClient(<CompetitorClient notify={vi.fn()} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("workspace-status").textContent).toBe("ready");
+      expect(screen.queryByText("Loading competitors…")).toBeNull();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Description competitor" },
+    });
+    const description = screen.getByLabelText(
+      "Description",
+    ) as HTMLTextAreaElement;
+    expect(description.maxLength).toBe(4000);
+    expect(description.required).toBe(false);
+    const original = "A retained description\nwith another line";
+    fireEvent.change(description, { target: { value: original } });
+    fireEvent.click(screen.getByRole("button", { name: "Add competitor" }));
+    await screen.findAllByText("Temporary save error");
+    expect(description.value).toBe(original);
+    expect(description.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Retry save" }));
+    await screen.findByRole("button", { name: /Description competitor/ });
+    const posts = calls.filter(
+      (call) => call.method === "POST" && call.path.endsWith("/competitors"),
+    );
+    expect(posts).toHaveLength(2);
+    expect(posts[1].body).toBe(posts[0].body);
+    expect(posts[1].key).toBe(posts[0].key);
+    expect(JSON.parse(posts[0].body).description).toBe(original);
+    expect(competitors.get("workspace-a")?.[0].description).toBe(original);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Description competitor/ }),
+    );
+    expect(
+      (screen.getByLabelText("Description") as HTMLTextAreaElement).value,
+    ).toBe(original);
+    fireEvent.change(screen.getByLabelText("Description"), {
+      target: { value: "Discard this" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(calls.some((call) => call.method === "PATCH")).toBe(false);
+    fireEvent.click(
+      screen.getByRole("button", { name: /Description competitor/ }),
+    );
+    expect(
+      (screen.getByLabelText("Description") as HTMLTextAreaElement).value,
+    ).toBe(original);
+    const revised = "Revised description";
+    fireEvent.change(screen.getByLabelText("Description"), {
+      target: { value: revised },
+    });
+    failNextCompetitorEdit = true;
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findAllByText("Temporary edit error");
+    expect(
+      (screen.getByLabelText("Description") as HTMLTextAreaElement).value,
+    ).toBe(revised);
+    expect(
+      (screen.getByLabelText("Description") as HTMLTextAreaElement).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Retry save" }));
+    await screen.findByText(revised);
+    const patches = calls.filter((call) => call.method === "PATCH");
+    expect(patches).toHaveLength(2);
+    expect(patches[1].body).toBe(patches[0].body);
+    expect(patches[1].key).toBe(patches[0].key);
+    expect(JSON.parse(patches[0].body)).toMatchObject({
+      description: revised,
+      expectedVersion: 1,
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Description competitor/ }),
+    );
+    fireEvent.change(screen.getByLabelText("Description"), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(competitors.get("workspace-a")?.[0].description).toBe("");
+    expect(
+      JSON.parse(
+        calls.filter((call) => call.method === "PATCH").at(-1)?.body ?? "{}",
+      ).description,
+    ).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+    expect(
+      (screen.getByLabelText("Description") as HTMLTextAreaElement).value,
+    ).toBe("");
+  });
+
+  it.each([false, true])(
+    "discards competitor description drafts on workspace switch (pending retry %s)",
+    async (pendingRetry) => {
+      renderClient(<CompetitorClient notify={vi.fn()} />);
+      await waitFor(() => {
+        expect(screen.getByTestId("workspace-status").textContent).toBe(
+          "ready",
+        );
+        expect(screen.queryByText("Loading competitors…")).toBeNull();
+      });
+      fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+      fireEvent.change(screen.getByLabelText("Name"), {
+        target: { value: "Workspace A draft" },
+      });
+      fireEvent.change(screen.getByLabelText("Description"), {
+        target: { value: "Private workspace A description" },
+      });
+      if (pendingRetry) {
+        failNextCompetitorCreate = true;
+        fireEvent.click(screen.getByRole("button", { name: "Add competitor" }));
+        await screen.findAllByText("Temporary save error");
+      }
+      fireEvent.click(screen.getByRole("button", { name: /Switch workspace/ }));
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(screen.getByTestId("workspace-status").textContent).toBe(
+          "ready",
+        );
+        expect(screen.queryByText("Loading competitors…")).toBeNull();
+        expect(
+          (screen.getByRole("button", { name: /^Add$/ }) as HTMLButtonElement)
+            .disabled,
+        ).toBe(false);
+        expect(
+          calls.some(
+            (call) =>
+              call.method === "GET" &&
+              call.path.includes("workspace-b/competitors"),
+          ),
+        ).toBe(true);
+      });
+      fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+      expect(
+        (screen.getByLabelText("Description") as HTMLTextAreaElement).value,
+      ).toBe("");
+      expect(
+        (screen.getByLabelText("Description") as HTMLTextAreaElement).disabled,
+      ).toBe(false);
+      expect(
+        calls.some(
+          (call) => call.method === "POST" && call.path.includes("workspace-b"),
+        ),
+      ).toBe(false);
+    },
+  );
+
+  it("shows members persisted competitor details with read-only controls", async () => {
+    workspaceRows[0].role = "member";
+    competitors.set("workspace-a", [
+      {
+        id: "member-competitor",
+        name: "Saved competitor",
+        website: "https://saved.example",
+        description: "Saved description",
+        metaPageId: null,
+        version: 1,
+      },
+    ]);
+    renderClient(<CompetitorClient notify={vi.fn()} />);
+    await screen.findByText("Saved description");
+    expect(
+      (screen.getByRole("button", { name: /^Add$/ }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    const row = screen.getByRole("button", { name: /Saved competitor/ });
+    expect((row as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(row);
+    fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      calls.some(
+        (call) =>
+          ["POST", "PATCH", "DELETE"].includes(call.method) &&
+          call.path.includes("/competitors"),
+      ),
+    ).toBe(false);
+  });
+
+  it.each(["save", "remove"] as const)(
+    "blocks a stale owner's %s callback after authoritative role loss",
+    async (action) => {
+      capturedWorkspace = undefined;
+      competitors.set("workspace-a", [
+        {
+          id: "stale-owner-competitor",
+          name: "Existing competitor",
+          website: null,
+          description: "Persisted description",
+          metaPageId: null,
+          version: 1,
+        },
+      ]);
+      renderClient(
+        <>
+          <CaptureWorkspace />
+          <CompetitorClient notify={vi.fn()} />
+        </>,
+      );
+      await screen.findByText("Persisted description");
+      fireEvent.click(
+        screen.getByRole("button", { name: /Existing competitor/ }),
+      );
+      fireEvent.change(screen.getByLabelText("Description"), {
+        target: { value: "Stale edit" },
+      });
+      if (!capturedWorkspace?.selectedWorkspace)
+        throw Error("Workspace fixture unavailable");
+      const snapshot = capturedWorkspace;
+      const selectedWorkspace = capturedWorkspace.selectedWorkspace;
+      const authoritative = vi.spyOn(snapshot, "current").mockReturnValue({
+        ...snapshot,
+        selectedWorkspace: { ...selectedWorkspace, role: "member" },
+      });
+      try {
+        if (action === "save") {
+          const form = screen.getByRole("dialog").querySelector("form");
+          if (!form) throw Error("Competitor form unavailable");
+          fireEvent.submit(form);
+        } else fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+        expect(
+          calls.some((call) => ["PATCH", "DELETE"].includes(call.method)),
+        ).toBe(false);
+        expect(competitors.get("workspace-a")?.[0].description).toBe(
+          "Persisted description",
+        );
+      } finally {
+        authoritative.mockRestore();
+      }
+    },
+  );
 
   it.each(["success", "error"] as const)(
     "does not let an older %s competitor read replace a newer mutation readback",

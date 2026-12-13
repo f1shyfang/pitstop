@@ -94,6 +94,11 @@ describe("Radar research audience entrypoint", () => {
       screen.queryByRole("button", { name: "Research audiences" }),
     ).toBeNull();
 
+    expect(screen.queryByRole("button", { name: /Add competitor/ })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Your competitors" }),
+    ).toBeTruthy();
+
     fixture.workspace.selectedWorkspace.role = "owner";
     rerender(<Extras path="/radar" notify={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Research audiences" }));
