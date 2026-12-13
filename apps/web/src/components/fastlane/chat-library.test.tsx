@@ -74,7 +74,8 @@ describe("main Guido library stream", () => {
     );
     render(<ChatThread id={saved.id} workspace="harbourhack" />);
     await screen.findByText("Original saved response");
-    window.dispatchEvent(new Event("focus"));
+    await act(async () => {});
+    fireEvent.focus(window);
     await waitFor(() => expect(status).toHaveBeenCalledTimes(1));
     expect(get).toHaveBeenCalledTimes(1);
     saved = {
@@ -88,7 +89,7 @@ describe("main Guido library stream", () => {
         },
       ],
     };
-    window.dispatchEvent(new Event("focus"));
+    fireEvent.focus(window);
     await screen.findByText("Response saved on another device");
     expect(get).toHaveBeenCalledTimes(2);
   });
