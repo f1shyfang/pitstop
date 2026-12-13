@@ -61,7 +61,10 @@ import {
 } from "./infrastructure/audit";
 import { createDefaultPilotOAuthConnections } from "./infrastructure/pilot-oauth-runtime";
 import { PublishingRepository } from "./infrastructure/repository";
-import { publishingKeyringFromEnvironment } from "./infrastructure/secrets";
+import {
+  type ConfiguredPublishingKeyring,
+  publishingKeyringFromEnvironment,
+} from "./infrastructure/secrets";
 
 const providerByMode: Readonly<Record<PublishingMode, string>> = {
   tiktok_direct: "tiktok",
@@ -116,12 +119,13 @@ const modeScopeGroups: Readonly<
   linkedin_video: [["w_member_social", "w_organization_social"]],
 };
 
-function providerConfigured(provider: string): boolean {
+function providerConfigured(
+  provider: string,
+  keyring: ConfiguredPublishingKeyring | null,
+): boolean {
   const keys = configKeys[provider];
   return Boolean(
-    keys?.length &&
-      keys.every((key) => Boolean(process.env[key])) &&
-      publishingKeyringFromEnvironment(),
+    keys?.length && keys.every((key) => Boolean(process.env[key])) && keyring,
   );
 }
 
@@ -135,13 +139,15 @@ function capabilities(
     expiresAt: Date | null;
     revokedAt: Date | null;
   },
+  keyring: ConfiguredPublishingKeyring | null = publishingKeyringFromEnvironment(),
 ): Capability[] {
+  const configuredProvider = providerConfigured(provider, keyring);
   const credentialReady = Boolean(
     credential.keyId &&
       credential.revokedAt === null &&
       credential.expiresAt &&
       credential.expiresAt.getTime() > Date.now() &&
-      credential.keyId === process.env.PUBLISHING_KEYRING_ACTIVE_ID,
+      keyring?.hasKey(credential.keyId),
   );
   const modes = Object.entries(providerByMode)
     .filter(([, modeProvider]) => modeProvider === provider)
@@ -151,7 +157,7 @@ function capabilities(
     available:
       status === "connected" &&
       credentialReady &&
-      providerConfigured(provider) &&
+      configuredProvider &&
       modeCapabilities[mode] === true &&
       modeScopeGroups[mode].every((group) =>
         group.some((scope) => grantedScopes.includes(scope)),
@@ -163,7 +169,7 @@ function capabilities(
           : "reconnect_required"
         : !credentialReady
           ? "reconnect_required"
-          : !providerConfigured(provider)
+          : !configuredProvider
             ? "provider_unconfigured"
             : modeCapabilities[mode] !== true
               ? "unsupported"
@@ -275,6 +281,7 @@ export async function listAccounts(
   ensurePublishingAuditActionsRegistered();
   return repositoryInWorkspace(workspaceId, async (repository) => {
     const rows = await repository.listAccountPage(query);
+    const keyring = publishingKeyringFromEnvironment();
     const accounts = rows.slice(0, query.limit);
     const last = accounts.at(-1);
     return {
@@ -296,6 +303,7 @@ export async function listAccounts(
             expiresAt: account.credentialExpiresAt,
             revokedAt: account.credentialRevokedAt,
           },
+          keyring,
         ),
       })),
       nextCursor:
@@ -354,6 +362,7 @@ export async function listPlanningOrganicAccountsInTransaction(
 function projectPlanningOrganicAccounts(
   rows: Awaited<ReturnType<PublishingRepository["listPlanningAccountOptions"]>>,
 ) {
+  const keyring = publishingKeyringFromEnvironment();
   return {
     available: true as const,
     items: rows.map((account) => {
@@ -367,6 +376,7 @@ function projectPlanningOrganicAccounts(
           expiresAt: account.credentialExpiresAt,
           revokedAt: account.credentialRevokedAt,
         },
+        keyring,
       );
       const version = createHash("sha256")
         .update(
@@ -392,7 +402,7 @@ function projectPlanningOrganicAccounts(
               expiresAt: account.credentialExpiresAtExact,
               revokedAt: account.credentialRevokedAtExact,
             },
-            providerConfigured: providerConfigured(account.provider),
+            providerConfigured: providerConfigured(account.provider, keyring),
             credentialExpired:
               account.credentialExpiresAtExact === null ||
               Date.parse(account.credentialExpiresAtExact) <= Date.now(),
