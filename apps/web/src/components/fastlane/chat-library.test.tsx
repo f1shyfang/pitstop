@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -142,7 +143,9 @@ describe("main Guido library stream", () => {
     await screen.findByText(
       "This post library answer is no longer available. Its sources or your access have changed.",
     );
-    window.dispatchEvent(new Event("focus"));
+    // Let the loaded chat install its focus listener before simulating focus.
+    await act(async () => {});
+    fireEvent.focus(window);
     await screen.findByText("Library access recovered");
     expect(read).toHaveBeenCalledTimes(2);
     expect(saved.version).toBe(1);

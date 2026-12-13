@@ -245,6 +245,62 @@ describe("Publishing calendar client", () => {
     vi.useRealTimers();
   });
 
+  it("labels dated planned drafts distinctly in month and day without implying approval", async () => {
+    mock.request.mockResolvedValue({
+      ...page([
+        utcItem({ state: "draft" }),
+        utcItem({ placementId: "10000000-0000-4000-8000-000000000002" }),
+      ]),
+      coverage: {
+        dateBasis: "current_snapshot_scheduled_at",
+        plannedDrafts: "dated_current_snapshots",
+      },
+    });
+    render(<CalendarClient />);
+    await screen.findByText("1 planned draft");
+    expect(screen.getByText("1 placement")).toBeTruthy();
+    expect(screen.queryByText(/Planned drafts are unavailable/)).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Library" }).getAttribute("href"),
+    ).toBe("/studio/library");
+    expect(mock.request).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: /2026-03-08/ }));
+    expect(
+      await screen.findByText("07:30:00 +00:00 · Planned draft"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("This planned draft is not approved for publishing."),
+    ).toBeTruthy();
+    expect(screen.getByText("07:30:00 +00:00 · scheduled")).toBeTruthy();
+    expect(
+      mock.request.mock.calls.some(([path]) => path.includes("/drafts")),
+    ).toBe(false);
+    expect(
+      mock.request.mock.calls.every(
+        ([, options]) => !options?.method || options.method === "GET",
+      ),
+    ).toBe(true);
+  });
+
+  it("replaces a planned draft count with its newer placement state on the next dated page", async () => {
+    mock.request
+      .mockResolvedValueOnce(page([utcItem({ state: "draft" })], "next"))
+      .mockResolvedValueOnce(
+        page([utcItem({ revision: 2, state: "scheduled" })]),
+      );
+    render(<CalendarClient />);
+    await screen.findByText("1 planned draft");
+    expect(screen.getByText(/Planned drafts are unavailable/)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Load more placements" }),
+    );
+    await screen.findByText("1 placement");
+    expect(screen.queryByText("1 planned draft")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /2026-03-08/ }));
+    expect(await screen.findByText("07:30:00 +00:00 · scheduled")).toBeTruthy();
+    expect(screen.queryByText(/not approved for publishing/)).toBeNull();
+  });
+
   it("queries the calendar endpoint, groups by server date, and shows each server time and offset", async () => {
     const rows = [
       item({

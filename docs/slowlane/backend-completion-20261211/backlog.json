@@ -1,11 +1,11 @@
 {
   "schema": "mvp-backend-current-overlay/20261211",
-  "source_pin": "5c5ec7add0df62744b92197227d3bb107c0d357e",
+  "source_pin": "ba038fd962fbe9eb03dbee817e31a69192beb9ad",
   "backlog_source_pin": "d6633fbc (artifact inventory implementation evidence itself pins40bf2b62)",
   "manifest_source_pin": "d6633fbc:docs/slowlane/recovery/mvp-journey-manifest-20261029.json",
   "scope_authority": "Original approved finite112-obligation MVP inventory with later agreed deferrals. Current work follows the retained ordered MVP workflows; merged bounded increments do not establish new obligations or whole-obligation acceptance.",
-  "source_delta": "Main 5c5ec7ad includes manual Planning, the undated Calendar review queue, owner-only Relay policy updates, Brand demo read recovery and the exact Performance-to-Planning draft destination.",
-  "method": "Current merge and evidence overlay against main 5c5ec7ad. Original obligations, criteria and deferrals are preserved.",
+  "source_delta": "Main ba038fd9 includes the exact Performance Planning destination, Brand demo recovery, Planning Calendar delegation and private Custom original source attachment.",
+  "method": "Current merge and evidence overlay against main ba038fd9. Original obligations, criteria and deferrals are preserved.",
   "counts": {
     "original_included_groups": 90,
     "supplemental_leaves": 13,
@@ -11194,7 +11194,7 @@
       "dependencies": "W04 verified account scopes + W05 exact ready revision + durable effect marker and retention.",
       "next": "Verify source-linked draft admission, bind actual production runner, terminal/revoked reconciliation, unknown lookup-only recovery, then automation policy bridge.",
       "current_order": 4,
-      "current_next": "PR131 generated original-caption linked draft save/source edit/same-identity review/default publication merged. PR133 merged generated YouTube caption revisions after exact-head review, all four hosted jobs, local native proof and 36-prefix migration verification. PR135 merged the undated queue and saved Identity timezone. PR137 merged owner-only policy writes and exact replay without a duplicate audit. Automated placement execution and other retained criteria remain open.",
+      "current_next": "PR131 linked generated drafts, PR133 generated YouTube revisions, PR135 the undated review queue, PR137 owner policy and PR139 authoritative Calendar delegation are merged with exact source verification. Full provider rollout, automated placement, recovery and remaining criteria stay open.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11246,7 +11246,7 @@
       "dependencies": "W01 quotas, W02 private input/output storage, W03 approved snapshots when used.",
       "next": "Audit default runtime/output capacity and each46 slug semantic composition. Complete genuine persona base AND training; no generic video stand-in.",
       "current_order": 6,
-      "current_next": "Complete retained46 catalog slug semantics family by family with genuine authorized input/draft/output/reload/fault proofs. Reuse configured50static/10video default runner/terminal. Technical persona lifecycle retained; new training admission gated on explicit accounting rule.",
+      "current_next": "PR142 merged private Custom original attachment with existing upload rights, immutable source and frozen variant. Native image and bounded video evidence remain distinct. Continue the 46-slug catalog proof without alias-based acceptance, and keep existing output, training and dispatch boundaries.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -12020,6 +12020,30 @@
       49063577081
     ],
     "evidence": "docs/slowlane/backend-completion-20261211/w02-brand-demo-read-recovery.md",
+    "whole_workflow_accepted": false
+  },
+  "w06_planning_calendar_delegation_merge": {
+    "pr": 139,
+    "merge_commit": "cae786e93ad253d4cafdc9afeba7a3ac4bfd80f8",
+    "reviewed_head": "e407340f9d2752bfcc1dd21be00561b2052b3fc0",
+    "hosted_runs": [
+      49066395662,
+      49066395664,
+      49066395774
+    ],
+    "evidence": "docs/slowlane/backend-completion-20261211/w06-planning-calendar-projection.md",
+    "whole_workflow_accepted": false
+  },
+  "w05_direct_custom_attachment_merge": {
+    "pr": 142,
+    "merge_commit": "ba038fd962fbe9eb03dbee817e31a69192beb9ad",
+    "reviewed_head": "652d5f1758d14c3acd9a0387fbda29aace8110d2",
+    "hosted_runs": [
+      49067950234,
+      49067950261,
+      49067950262
+    ],
+    "evidence": "docs/slowlane/backend-completion-20261211/w05-direct-custom-attachment.md",
     "whole_workflow_accepted": false
   }
 }
