@@ -446,6 +446,79 @@ describe("reopened Custom source drafts", () => {
     });
   }
 
+  it("uses the mounted variant input response for exact Custom preview and attachment", async () => {
+    setup();
+    const { draftInput, ...stored } = variant(
+      "mounted-custom",
+      "Saved caption",
+    );
+    const original = request.getMockImplementation();
+    request.mockImplementation((path, init) => {
+      if (path.endsWith(`/creative/creatives/${custom.id}/variants`))
+        return Promise.resolve({
+          variants: [{ ...stored, input: draftInput }],
+        });
+      if (path.includes("/custom-attachment?"))
+        return Promise.reject(
+          Object.assign(new Error("No saved attachment"), { status: 404 }),
+        );
+      if (!original) throw Error("Fixture unavailable");
+      return original(path, init);
+    });
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Custom source/ }),
+    );
+    await screen.findByRole("img", { name: "Saved Custom source" });
+    await screen.findByRole("button", { name: "Attach source without AI" });
+    expect(
+      request.mock.calls.some(([path]) =>
+        path.includes("/creative/media/media-exact/access?version=4"),
+      ),
+    ).toBe(true);
+    expect(
+      screen.queryByText(
+        "Save one supported Custom source before attaching it.",
+      ),
+    ).toBeNull();
+  });
+
+  it.each(["pending", "unavailable"])(
+    "suppresses scheduling from a persisted Custom attachment while its proof read is %s",
+    async (state) => {
+      const attached = {
+        ...variant("attached-custom", "Saved caption"),
+        customAttachmentId: "22222222-2222-4222-8222-222222222222",
+      };
+      setup(undefined, [attached]);
+      const original = request.getMockImplementation();
+      request.mockImplementation((path, init) => {
+        if (path.includes("/custom-attachment?"))
+          return state === "pending"
+            ? new Promise(() => {})
+            : Promise.reject(
+                Object.assign(new Error("Proof unavailable"), { status: 503 }),
+              );
+        if (!original) throw Error("Fixture unavailable");
+        return original(path, init);
+      });
+      render(<Studio path="/studio/library" notify={vi.fn()} />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: /Custom source/ }),
+      );
+      await screen.findByRole("img", { name: "Saved Custom source" });
+      if (state === "pending")
+        await screen.findByText("Checking saved attachment…");
+      else await screen.findByText("Proof unavailable");
+      expect(
+        screen.queryByRole("button", { name: "Schedule post" }),
+      ).toBeNull();
+      expect(
+        request.mock.calls.some(([, init]) => init?.method === "POST"),
+      ).toBe(false);
+    },
+  );
+
   it("reopens the exact authorized source and reloads the saved caption and feedback revision", async () => {
     setup();
     const notify = vi.fn();

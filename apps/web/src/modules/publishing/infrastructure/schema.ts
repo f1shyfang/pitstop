@@ -311,7 +311,7 @@ export const publishingPlacementSnapshots = pgTable(
     parityCheck(
       "publishing_snapshot_dcr_pair_ck",
       paritySql.raw(
-        "(distribution_revision_id IS NULL AND distribution_content_digest IS NULL) OR (distribution_revision_id IS NOT NULL AND distribution_content_digest IS NOT NULL AND distribution_content_digest ~ '^[0-9a-f]{64}$' AND mode = 'youtube_shorts')",
+        "(distribution_revision_id IS NULL AND distribution_content_digest IS NULL) OR (distribution_revision_id IS NOT NULL AND distribution_content_digest IS NOT NULL AND distribution_content_digest ~ '^[0-9a-f]{64}$' AND mode IN ('youtube_shorts', 'tiktok_direct'))",
       ),
     ),
     parityForeignKey({

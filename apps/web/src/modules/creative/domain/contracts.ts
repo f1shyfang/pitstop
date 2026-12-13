@@ -85,6 +85,8 @@ export type CreativeVariantRecord = {
   version?: number;
   submittedInput?: Record<string, unknown> | null;
   resultManifest?: Record<string, unknown> | null;
+  /** Local attachment marker only; not generation or distribution readiness. */
+  customAttachmentId?: string;
   script?: {
     id: string;
     revision: number;
