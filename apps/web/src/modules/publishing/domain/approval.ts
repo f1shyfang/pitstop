@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
-import type { PlacementSnapshot } from "../contracts";
+import type { PlacementSnapshot, PublishingMode } from "../contracts";
 import { PublishingError } from "./errors";
+
+export function supportsDistributionRevisionMode(
+  mode: PublishingMode,
+): boolean {
+  return mode === "youtube_shorts" || mode === "tiktok_direct";
+}
 
 export function canonicalSnapshot(snapshot: PlacementSnapshot): string {
   const hasRevision = snapshot.distributionRevisionId !== undefined;
@@ -12,7 +18,7 @@ export function canonicalSnapshot(snapshot: PlacementSnapshot): string {
         snapshot.distributionRevisionId ?? "",
       ) ||
         !/^[0-9a-f]{64}$/.test(snapshot.distributionContentDigest ?? "") ||
-        snapshot.mode !== "youtube_shorts"))
+        !supportsDistributionRevisionMode(snapshot.mode)))
   )
     throw new PublishingError(
       "CONFLICT",
