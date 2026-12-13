@@ -13,6 +13,8 @@ import {
 } from "../domain/attribution";
 import {
   type PerformanceActorContext,
+  type PerformanceConsentPurgeStatus,
+  type PerformanceConsentState,
   PerformanceError,
   type PerformancePlanningDestination,
   type PlanningHandoffPort,
@@ -2376,40 +2378,89 @@ export async function persistProviderPage(input: {
   });
 }
 
-export async function getConsent(context: PerformanceActorContext) {
-  const [row] = await withPerformanceTx(
-    context.transaction,
-    (sql) =>
-      sql`SELECT enabled,generation,changed_at FROM performance_attribution_consent WHERE workspace_id=${context.workspaceId}`,
-  );
-  return row
-    ? {
-        enabled: row.enabled,
-        generation: String(row.generation),
-        changedAt: row.changed_at,
-      }
-    : { enabled: false, generation: "0", changedAt: null };
+/** Completed erasure jobs may expire under retention. Absence means no
+ * outstanding erasure proof, rather than a claim about historical completion. */
+async function consentPurgeStatus(
+  sql: PerformanceQuery,
+  workspace: string,
+  generation: string,
+): Promise<PerformanceConsentPurgeStatus> {
+  const [row] = await sql`SELECT CASE
+    WHEN bool_or(status='blocked') THEN 'blocked'
+    WHEN bool_or(status<>'done') THEN 'pending'
+    WHEN count(*)>0 THEN 'complete'
+    ELSE 'none' END AS purge_status
+    FROM performance_consent_jobs WHERE workspace_id=${workspace}
+      AND generation<=${generation}::bigint AND job_kind='erase_linkage'`;
+  return row.purge_status as PerformanceConsentPurgeStatus;
+}
+
+export async function getConsent(
+  context: PerformanceActorContext,
+): Promise<PerformanceConsentState> {
+  return withPerformanceTx(context.transaction, async (sql) => {
+    const [row] = await sql`SELECT enabled,generation,changed_at
+      FROM performance_attribution_consent WHERE workspace_id=${context.workspaceId}`;
+    const generation = row ? String(row.generation) : "0";
+    return {
+      enabled: row ? Boolean(row.enabled) : false,
+      generation,
+      changedAt: row?.changed_at
+        ? performanceDate(row.changed_at).toISOString()
+        : null,
+      purgeStatus: await consentPurgeStatus(
+        sql,
+        context.workspaceId,
+        generation,
+      ),
+    };
+  });
 }
 
 export async function updateConsent(
   context: PerformanceActorContext,
   enabled: boolean,
-) {
+): Promise<PerformanceConsentState & { changed: boolean }> {
   return withPerformanceTx(context.transaction, async (sql) => {
-    const [consent] =
-      await sql`INSERT INTO performance_attribution_consent(workspace_id,enabled,generation,changed_by)
-      VALUES(${context.workspaceId},false,0,${context.actorId}) ON CONFLICT(workspace_id) DO UPDATE SET updated_at=now()
-      RETURNING enabled,generation`;
+    // The owning HTTP/service context already holds the workspace lock. Match
+    // the privacy worker's workspace -> consent -> job order before deciding
+    // whether an erase obligation permits a new consent generation.
+    // Preserve atomic initialization for supported standalone transactions,
+    // without writing an already-existing consent row on a no-op request.
+    await sql`INSERT INTO performance_attribution_consent(workspace_id,enabled,generation,changed_by)
+      VALUES(${context.workspaceId},false,0,${context.actorId}) ON CONFLICT(workspace_id) DO NOTHING`;
+    const [consent] = await sql`SELECT enabled,generation,changed_at
+      FROM performance_attribution_consent WHERE workspace_id=${context.workspaceId} FOR UPDATE`;
+    const priorGeneration = String(consent.generation);
+    const purgeStatus = await consentPurgeStatus(
+      sql,
+      context.workspaceId,
+      priorGeneration,
+    );
+    if (
+      enabled &&
+      !consent.enabled &&
+      (purgeStatus === "pending" || purgeStatus === "blocked")
+    )
+      throw new PerformanceError(
+        "CONFLICT",
+        "Attribution cannot be enabled until prior linkage erasure completes.",
+        409,
+      );
     if (Boolean(consent.enabled) === enabled)
       return {
         enabled: Boolean(consent.enabled),
         generation: String(consent.generation),
+        changedAt: consent.changed_at
+          ? performanceDate(consent.changed_at).toISOString()
+          : null,
+        purgeStatus,
         changed: false,
       };
     const generation = Number(consent.generation) + 1;
     const [updated] =
       await sql`UPDATE performance_attribution_consent SET enabled=${enabled},generation=${generation},changed_by=${context.actorId},changed_at=now(),updated_at=now()
-      WHERE workspace_id=${context.workspaceId} RETURNING enabled,generation`;
+      WHERE workspace_id=${context.workspaceId} RETURNING enabled,generation,changed_at`;
     if (!enabled) {
       await sql`INSERT INTO performance_consent_jobs(workspace_id,generation,job_kind,status)
         VALUES(${context.workspaceId},${generation},'erase_linkage','queued') ON CONFLICT DO NOTHING`;
@@ -2442,6 +2493,14 @@ export async function updateConsent(
     return {
       enabled: Boolean(updated.enabled),
       generation: String(updated.generation),
+      changedAt: updated.changed_at
+        ? performanceDate(updated.changed_at).toISOString()
+        : null,
+      purgeStatus: await consentPurgeStatus(
+        sql,
+        context.workspaceId,
+        String(updated.generation),
+      ),
       changed: true,
     };
   });
