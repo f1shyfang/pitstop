@@ -10,7 +10,10 @@ import {
   vi,
 } from "vitest";
 import { POST as privacyJobsRoute } from "@/app/api/performance/jobs/route";
-import { PUT as putConsent } from "@/app/api/workspaces/[workspaceId]/performance/consent/route";
+import {
+  GET as getConsent,
+  PUT as putConsent,
+} from "@/app/api/workspaces/[workspaceId]/performance/consent/route";
 import type { Actor } from "@/lib/auth/actor";
 import type { AppDb, AppTx } from "@/lib/db";
 import {
@@ -301,7 +304,16 @@ describe.skipIf(!databaseUrl)(
       };
       await putConsent(consentRequest(true), route);
       await putConsent(consentRequest(false), route);
-      await putConsent(consentRequest(true), route);
+      const erase = {
+        ...currentJob(owner.workspaceId, "2"),
+        jobKind: "erase_linkage" as const,
+      };
+      expect(await runPersistedConsentJob(capability(), erase)).toEqual({
+        state: "done",
+      });
+      expect((await putConsent(consentRequest(true), route)).status).toBe(200);
+      // A legacy persisted erase can be rediscovered after consent advances.
+      await h.client`UPDATE performance_consent_jobs SET status='queued',next_attempt_at=clock_timestamp() WHERE workspace_id=${owner.workspaceId} AND generation=2 AND job_kind='erase_linkage'`;
       await seedConversions(1, true);
       const before =
         await h.client`SELECT * FROM performance_conversion_revisions WHERE workspace_id=${owner.workspaceId}`;
@@ -322,6 +334,46 @@ describe.skipIf(!databaseUrl)(
       expect(
         await h.client`SELECT * FROM performance_attribution_results WHERE workspace_id=${owner.workspaceId}`,
       ).toHaveLength(0);
+    });
+    it("fences older running and blocked erasure while ignoring a foreign workspace", async () => {
+      const wid = owner.workspaceId;
+      const route = { params: Promise.resolve({ workspaceId: wid }) };
+      const foreign = await h.ownerFixture();
+      await h.client`INSERT INTO performance_attribution_consent(workspace_id,enabled,generation) VALUES(${foreign.workspaceId},false,1)`;
+      await h.client`INSERT INTO performance_consent_jobs(workspace_id,generation,job_kind,status) VALUES(${foreign.workspaceId},1,'erase_linkage','blocked')`;
+      expect((await putConsent(consentRequest(true), route)).status).toBe(200);
+      expect((await putConsent(consentRequest(false), route)).status).toBe(200);
+      expect(
+        await runPersistedConsentJob(capability(), {
+          ...currentJob(wid, "2"),
+          jobKind: "erase_linkage",
+        }),
+      ).toEqual({ state: "done" });
+
+      // Previously persisted obligations can outlive the current generation.
+      await h.client`INSERT INTO performance_consent_jobs(workspace_id,generation,job_kind,status,attempts,fence,next_attempt_at) VALUES(${wid},1,'erase_linkage','running',1,1,clock_timestamp()+interval '1 minute')`;
+      for (const [status, publicStatus] of [
+        ["running", "pending"],
+        ["blocked", "blocked"],
+      ]) {
+        await h.client`UPDATE performance_consent_jobs SET status=${status} WHERE workspace_id=${wid} AND generation=1 AND job_kind='erase_linkage'`;
+        const [{ consent_before, jobs_before }] = await h.client`SELECT
+          (SELECT to_jsonb(c) FROM performance_attribution_consent c WHERE workspace_id=${wid}) AS consent_before,
+          (SELECT jsonb_agg(to_jsonb(j) ORDER BY generation,job_kind) FROM performance_consent_jobs j WHERE workspace_id=${wid}) AS jobs_before`;
+        expect((await putConsent(consentRequest(true), route)).status).toBe(
+          409,
+        );
+        expect(
+          await (await getConsent(consentRequest(), route)).json(),
+        ).toMatchObject({
+          data: { enabled: false, generation: "2", purgeStatus: publicStatus },
+        });
+        const [{ consent_after, jobs_after }] = await h.client`SELECT
+          (SELECT to_jsonb(c) FROM performance_attribution_consent c WHERE workspace_id=${wid}) AS consent_after,
+          (SELECT jsonb_agg(to_jsonb(j) ORDER BY generation,job_kind) FROM performance_consent_jobs j WHERE workspace_id=${wid}) AS jobs_after`;
+        expect(consent_after).toEqual(consent_before);
+        expect(jobs_after).toEqual(jobs_before);
+      }
     });
     it("rejects stale and expired fences, reclaims a DB-expired lease, and rolls projection changes back with its supplied transaction", async () => {
       await putConsent(consentRequest(true), {

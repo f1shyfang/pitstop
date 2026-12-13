@@ -1,0 +1,42 @@
+{
+  "w08-consent-purge-native-red.log": {
+    "raw": "b0fbe60d5cf73b615f0236c9b6f9fa6a3906a3957a94b7834a59ef217ad04b3e",
+    "gzip": "be7f88af2e18a3709ec2eddd39eaf98f5a89ad00e15d0da75cca5cd9cd43b413"
+  },
+  "w08-consent-purge-native-first-green.log": {
+    "raw": "0ea9f72c7474a90c505cfec69a70c34ea2466690e8f092b26af42c4e52a88205",
+    "gzip": "dcc701e9d392388f8e9f9ea5249a10c25d8b2ccb9637a3eb6597d82b9b6f2a17"
+  },
+  "w08-consent-purge-native-final.log": {
+    "raw": "1bdd01b2a36e56c0c03ad2a80ae761ea8b44bb5140cfde59840df0db42607d93",
+    "gzip": "64ebe58c1166e28e54bbf6880afd91b1b6934858025285ea021714740d7bf959"
+  },
+  "w08-consent-purge-native-final-corrected.log": {
+    "raw": "74ed261e2670c5b935c21a4e72fb01f3f4de6c906c8c5cd6475308304ac31412",
+    "gzip": "68531d1664afe310cb748385bffd779ce0255e762177ecbaa7b002f8dac4926a"
+  },
+  "w08-consent-purge-native-final-corrected-preflight.json": {
+    "raw": "4568a2ac2637b298cce769930451db74e218c85b2fefb4798b3d6edf72444a39",
+    "gzip": "df1867aabd238370ba95927518809a7edc124b424890f2958b09a14d0d2fc4d3"
+  },
+  "w08-consent-purge-native-final-corrected-cleanup.json": {
+    "raw": "4568a2ac2637b298cce769930451db74e218c85b2fefb4798b3d6edf72444a39",
+    "gzip": "df1867aabd238370ba95927518809a7edc124b424890f2958b09a14d0d2fc4d3"
+  },
+  "w08-consent-purge-final-portable.log": {
+    "raw": "9bf00789bae36007a664ad9c75ea80a604bc089ebeb5e5d1af67e1cdbdc0657c",
+    "gzip": "a0788d2478a1e2804de76f0fa23c7d6f2dd75e3eebeffdf3ecb72fb9a95d750b"
+  },
+  "performance-consent-ui-red.log": {
+    "raw": "90e0bcb3926d4d2e0dc6bc5f47281979a7c657719d432212acca5c3d72e823b3",
+    "gzip": "3814af8822f952b24a73c6bbf1adc879ede1643630f3b3741ae90c2c836f77b5"
+  },
+  "w08-consent-purge-final-typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w08-consent-purge-final-types.log": {
+    "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  }
+}
