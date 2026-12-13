@@ -17,7 +17,7 @@ import {
   publishingCommands,
   publishingPlacements,
 } from "../infrastructure/schema";
-import { hasImmutableHistory } from "./draft-edit";
+import { hasImmutableHistory, isSavedOnlyPayload } from "./draft-edit";
 import type { CreativePort, CreativeReadyMedia } from "./ports";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -231,7 +231,7 @@ export function assertLinkedDraftSource(
     );
   return media;
 }
-export async function lockUnreviewedLinkedDraft(
+async function lockDraftForSourceEdit(
   tx: AppTx,
   context: WorkspaceContext,
   id: string,
@@ -266,10 +266,26 @@ export async function lockUnreviewedLinkedDraft(
     placement.approvedDigest !== null ||
     placement.automationRequested ||
     placement.reason !== null ||
-    !isLinkedDraftPayload(placement.draftPayload) ||
+    (!isLinkedDraftPayload(placement.draftPayload) &&
+      !isSavedOnlyPayload(placement.draftPayload)) ||
     (await hasImmutableHistory(tx, context.workspaceId, id))
   )
     return conflict();
+  return placement;
+}
+export async function lockUnreviewedLinkedDraft(
+  tx: AppTx,
+  context: WorkspaceContext,
+  id: string,
+  expectedRevision: number,
+) {
+  const placement = await lockDraftForSourceEdit(
+    tx,
+    context,
+    id,
+    expectedRevision,
+  );
+  if (!isLinkedDraftPayload(placement.draftPayload)) return conflict();
   return { placement, payload: placement.draftPayload };
 }
 /** A later draft CAS revision is not reschedule history: prove this is its only pending review. */
@@ -379,7 +395,7 @@ export async function editLinkedDraft(
     hash = digest(context, "edit", input, edit);
   const prior = await replay(tx, context, input.requestKey, hash, edit);
   if (prior) return prior;
-  await lockUnreviewedLinkedDraft(tx, context, edit.id, expectedRevision);
+  await lockDraftForSourceEdit(tx, context, edit.id, expectedRevision);
   const source = await validateLinkedDraftSource(tx, context, input, creative);
   const [updated] = await tx
     .update(publishingPlacements)
