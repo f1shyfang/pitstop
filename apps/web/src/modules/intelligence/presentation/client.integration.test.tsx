@@ -390,7 +390,10 @@ describe("workspace-backed Intelligence clients", () => {
     renderClient(<CompetitorClient notify={vi.fn()} />);
     await waitFor(() => {
       expect(screen.getByTestId("workspace-status").textContent).toBe("ready");
-      expect(screen.queryByText("Loading competitors…")).toBeNull();
+      expect(
+        (screen.getByRole("button", { name: /^Add$/ }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false);
     });
     fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
     fireEvent.change(screen.getByLabelText("Name"), {
@@ -486,7 +489,10 @@ describe("workspace-backed Intelligence clients", () => {
         expect(screen.getByTestId("workspace-status").textContent).toBe(
           "ready",
         );
-        expect(screen.queryByText("Loading competitors…")).toBeNull();
+        expect(
+          (screen.getByRole("button", { name: /^Add$/ }) as HTMLButtonElement)
+            .disabled,
+        ).toBe(false);
       });
       fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
       fireEvent.change(screen.getByLabelText("Name"), {
