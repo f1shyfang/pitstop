@@ -9,6 +9,7 @@ import {
   type DeletionDatabase,
   mutationRequest,
 } from "@/modules/creative/infrastructure/generated-output-deletion.native-fixture";
+import { openResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
 import {
   appendDistributionAnnotation,
   distributionCommand,
@@ -21,8 +22,13 @@ import {
   configureLinkedWorkflow,
   linkedData,
   linkedRequest,
+  observeProducedObjectReads,
   produceLinkedSource,
 } from "./linked-draft-workflow.test-fixture";
+import {
+  configureGeneratedTikTokTransport,
+  connectGeneratedTikTokAccount,
+} from "./tiktok-generated-content.test-fixture";
 
 const bound = vi.hoisted(() => ({
   database: undefined as AppDb | undefined,
@@ -158,6 +164,263 @@ native("generated same-source distribution caption revision", () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   }, 30000);
+  it("publishes a genuine generated TikTok caption revision through linked draft, creator consent and the default terminal worker", async () => {
+    const tiktok = configureGeneratedTikTokTransport(transport);
+    bound.fetch = tiktok.fetch;
+    const owner = await createDeletionWorkspace(db);
+    bound.clerkUserId = owner.actor.clerkUserId;
+    const account = await connectGeneratedTikTokAccount(owner, tiktok.subject);
+    const f = await produceLinkedSource(
+      db,
+      (id) => {
+        bound.clerkUserId = id;
+      },
+      transport,
+      { owner, accountId: account.accountId },
+    );
+    const [media] =
+      await db.client`SELECT object_key,storage_version,checksum_sha256,byte_size::text FROM creative_media WHERE workspace_id=${f.id} AND id=${f.mediaId}`;
+    const produced = [...transport.generation.objects.entries()].find(
+      ([path]) => path.endsWith(`/${media.object_key}`),
+    )?.[1];
+    if (!produced) throw Error("actual_generated_object_required");
+    tiktok.expectSource(produced.bytes);
+    const original = await generationCaptureProof(db, f.id);
+    const originalCreativeOccupancy = async () => ({
+      reservations: [
+        ...(await db.client`SELECT to_jsonb(r) AS row FROM billing_pilot_reservations r WHERE workspace_id=${f.id} AND producer='creative' ORDER BY id`),
+      ],
+      lines: [
+        ...(await db.client`SELECT to_jsonb(l) AS row FROM billing_pilot_reservation_lines l JOIN billing_pilot_reservations r ON r.workspace_id=l.workspace_id AND r.id=l.reservation_id WHERE r.workspace_id=${f.id} AND r.producer='creative' ORDER BY l.reservation_id,l.meter`),
+      ],
+      storage: [
+        ...(await db.client`SELECT to_jsonb(u) AS row FROM billing_pilot_usage u WHERE workspace_id=${f.id} AND meter='storage.bytes'`),
+      ],
+    });
+    const originalOccupancy = await originalCreativeOccupancy();
+    const providerCalls = transport.generation.providerRequests.length;
+    const puts = transport.generation.storageRequests.filter(
+      (r) => r.method === "PUT",
+    ).length;
+    const reads = observeProducedObjectReads(transport);
+    try {
+      const caption = "Revised generated TikTok caption selected after capture";
+      const annotation = await appendDistributionAnnotation(db, f, caption);
+      const revisions = await import(
+        "@/app/api/workspaces/[workspaceId]/creative/distribution-revisions/route"
+      );
+      const revision = await linkedData(
+        await revisions.POST(
+          mutationRequest(
+            f,
+            "distribution-revisions",
+            distributionCommand(f, annotation.revisionId),
+          ),
+        ),
+      );
+      const drafts = await import(
+        "@/app/api/publishing/workspaces/[workspaceId]/drafts/route"
+      );
+      const saved = await linkedData(
+        await drafts.POST(
+          linkedRequest(f.id, "drafts", {
+            requestKey: randomUUID(),
+            caption,
+            creativeVersionId: f.variantId,
+            mediaId: f.mediaId,
+            assetVersion: f.assetVersion,
+            distributionRevisionId: revision.id,
+          }),
+        ),
+      );
+      const [accountVersion] =
+        await db.client`SELECT revision::text FROM publishing_accounts WHERE workspace_id=${f.id} AND id=${account.accountId}`;
+      const creator = await import(
+        "@/app/api/publishing/workspaces/[workspaceId]/accounts/[accountId]/tiktok-creator-review/route"
+      );
+      const creatorReceipt = await linkedData(
+        await creator.POST(
+          linkedRequest(
+            f.id,
+            `accounts/${account.accountId}/tiktok-creator-review`,
+            {
+              requestKey: randomUUID(),
+              expectedAccountRevision: accountVersion.revision,
+            },
+          ),
+        ),
+      );
+      const review = await import(
+        "@/app/api/publishing/workspaces/[workspaceId]/placements/review/route"
+      );
+      const reviewCommand = {
+        requestKey: randomUUID(),
+        draft: { id: saved.id, expectedRevision: saved.revision },
+        creativeVersionId: f.variantId,
+        mediaId: f.mediaId,
+        assetVersion: f.assetVersion,
+        distributionRevisionId: revision.id,
+        campaignId: null,
+        accountId: account.accountId,
+        mode: "tiktok_direct",
+        caption,
+        audience: "public",
+        disclosures: ["synthetic_media"],
+        providerOptions: {
+          disableComments: true,
+          disableDuet: true,
+          disableStitch: true,
+        },
+        tiktokDirectConsent: {
+          creatorReceiptId: creatorReceipt.receiptId,
+          creatorReceiptDigest: creatorReceipt.digest,
+          privacyLevel: "PUBLIC_TO_EVERYONE",
+          allowComment: false,
+          allowDuet: false,
+          allowStitch: false,
+          commercialContent: false,
+          brandOrganic: false,
+          brandContent: false,
+          musicUsageConfirmed: true,
+          brandedContentTermsConfirmed: false,
+        },
+        localDateTime: new Date(Date.now() + 5000).toISOString().slice(0, 19),
+        timeZone: "UTC",
+      };
+      const response = await review.POST(
+        linkedRequest(f.id, "placements/review", reviewCommand),
+      );
+      const body = await response.json();
+      expect(response.status, JSON.stringify(body.error ?? null)).toBe(200);
+      const reviewed = body.data;
+      expect(reviewed).toMatchObject({
+        placementId: saved.id,
+        revision: saved.revision + 1,
+        snapshot: {
+          mode: "tiktok_direct",
+          caption,
+          distributionRevisionId: revision.id,
+          distributionContentDigest: revision.contentDigest,
+        },
+      });
+      expect(
+        await linkedData(
+          await review.POST(
+            linkedRequest(f.id, "placements/review", reviewCommand),
+          ),
+        ),
+      ).toEqual(reviewed);
+      expect(
+        await db.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${f.id} AND meter='publishing.posts'`,
+      ).toEqual([{ used: "0", held: "0" }]);
+      const confirm = await import(
+        "@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route"
+      );
+      const confirmation = {
+        requestKey: randomUUID(),
+        placementId: saved.id,
+        expectedRevision: reviewed.revision,
+        reviewDigest: reviewed.digest,
+      };
+      const confirmed = await linkedData(
+        await confirm.POST(
+          linkedRequest(f.id, "placements/confirm", confirmation),
+        ),
+      );
+      expect(
+        await linkedData(
+          await confirm.POST(
+            linkedRequest(f.id, "placements/confirm", confirmation),
+          ),
+        ),
+      ).toEqual(confirmed);
+      expect(
+        await db.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${f.id} AND meter='publishing.posts'`,
+      ).toEqual([{ used: "0", held: "1" }]);
+      const runner = await import(
+        "@/app/api/internal/jobs/publishing/run/route"
+      );
+      const run = () =>
+        runner.POST(
+          new Request(
+            "https://creative-deletion.test.invalid/api/internal/jobs/publishing/run",
+            {
+              method: "POST",
+              headers: {
+                authorization: `Bearer ${process.env.INTERNAL_JOB_TOKEN}`,
+                "content-type": "application/json",
+              },
+              body: JSON.stringify({ maxJobs: 1 }),
+            },
+          ),
+        );
+      if (Date.parse(reviewed.snapshot.scheduledAt) > Date.now()) {
+        await linkedData(await run());
+        expect(tiktok.initializeBodies).toHaveLength(0);
+      }
+      const wait = Math.max(
+        0,
+        Date.parse(reviewed.snapshot.scheduledAt) - Date.now() + 20,
+      );
+      expect(wait).toBeLessThan(6000);
+      await new Promise((done) => setTimeout(done, wait));
+      for (let attempt = 0; attempt < 8; attempt++) {
+        await db.client`UPDATE publishing_jobs SET not_before=clock_timestamp() WHERE id=${confirmed.jobId} AND status='waiting'`;
+        await linkedData(await run());
+        const [state] =
+          await db.client`SELECT state FROM publishing_pilot_post_operations WHERE workspace_id=${f.id} AND placement_id=${saved.id}`;
+        if (state?.state === "published") break;
+      }
+      const [operation] =
+        await db.client`SELECT protocol,provider,state,provider_operation_id,remote_id,final_outcome_id FROM publishing_pilot_post_operations WHERE workspace_id=${f.id} AND placement_id=${saved.id}`;
+      expect(operation).toMatchObject({
+        protocol: "pilot_publishing_post_v2",
+        provider: "tiktok",
+        state: "published",
+        provider_operation_id: tiktok.publishId,
+        remote_id: tiktok.publicId,
+      });
+      expect(operation.final_outcome_id).toBeTruthy();
+      expect(tiktok.initializeBodies).toHaveLength(1);
+      expect(tiktok.initializeBodies[0]?.post_info.title).toBe(caption);
+      expect(tiktok.pulls).toEqual([produced.bytes]);
+      expect(tiktok.statusReads).toBe(2);
+      expect(tiktok.creatorReads).toBe(2);
+      expect(reads.reads.length).toBeGreaterThan(0);
+      expect(reads.reads.every((read) => read.key === media.object_key)).toBe(
+        true,
+      );
+      expect(await generationCaptureProof(db, f.id)).toEqual(original);
+      expect(await originalCreativeOccupancy()).toEqual(originalOccupancy);
+      expect(transport.generation.providerRequests).toHaveLength(providerCalls);
+      expect(
+        transport.generation.storageRequests.filter((r) => r.method === "PUT"),
+      ).toHaveLength(puts);
+      expect(
+        await db.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${f.id} AND meter='publishing.posts'`,
+      ).toEqual([{ used: "1", held: "0" }]);
+      const [retained] =
+        await db.client`SELECT distribution_revision_id,distribution_content_digest,source_job_id,media_id,object_version,released_at FROM creative_distribution_retentions WHERE workspace_id=${f.id} AND placement_id=${saved.id}`;
+      expect(retained).toMatchObject({
+        distribution_revision_id: revision.id,
+        distribution_content_digest: revision.contentDigest,
+        source_job_id: f.jobId,
+        media_id: f.mediaId,
+        object_version: media.storage_version,
+        released_at: null,
+      });
+      const calls = tiktok.calls.length;
+      await linkedData(await run());
+      expect(tiktok.calls).toHaveLength(calls);
+      expect(await db.client`SELECT id FROM billing_accounts`).toHaveLength(0);
+      expect(
+        await db.client`SELECT id FROM billing_subscriptions`,
+      ).toHaveLength(0);
+    } finally {
+      reads.restore();
+    }
+  }, 45000);
+
   it("publishes an actual same-source distribution revision with its new caption and unchanged generation capture", async () => {
     const f = await produceLinkedSource(
       db,
@@ -562,7 +825,7 @@ native("generated same-source distribution caption revision", () => {
     const review = await import(
       "@/app/api/publishing/workspaces/[workspaceId]/placements/review/route"
     );
-    for (const mode of ["tiktok_direct", "instagram_reels"]) {
+    for (const mode of ["instagram_reels"]) {
       const response = await review.POST(
         linkedRequest(f.id, "placements/review", {
           ...distributionReview(f, annotation.caption, revision.id, {
@@ -577,7 +840,7 @@ native("generated same-source distribution caption revision", () => {
         error: {
           code: "PROVIDER_UNAVAILABLE",
           message:
-            "Distribution content revisions are available only for YouTube Shorts.",
+            "Distribution content revisions are available only for YouTube Shorts and TikTok Direct.",
         },
       });
     }
@@ -1067,4 +1330,184 @@ native("generated same-source distribution caption revision", () => {
     expect(await generatedOriginalProof(db, f.id)).toEqual(originalProof);
     expect(transport.publicationCalls).toHaveLength(0);
   }, 90000);
+});
+
+// Separate from the full-current-journal cases above: this owns one canonical
+// populated prefix37 fixture and never invokes the publication dispatch worker.
+native("populated generated distribution revision upgrade", () => {
+  it("preserves genuine held YouTube originals while upgrading the 37-entry prefix twice", async () => {
+    if (!url) throw Error("explicit_upgrade_URL_required");
+    const h = await openResearchFixture(url, 37);
+    const db: DeletionDatabase = {
+      client: h.client,
+      namespace: h.namespace,
+      database: h.db,
+      close: h.close,
+    };
+    try {
+      const transport = configureLinkedWorkflow();
+      bound.database = h.db;
+      bound.fetch = transport.fetch;
+      bound.storage = transport.generation.storage;
+      bound.errors = [];
+      bound.beforeCommit = undefined;
+      vi.resetModules();
+      const f = await produceLinkedSource(
+        db,
+        (id) => {
+          bound.clerkUserId = id;
+        },
+        transport,
+      );
+      const annotation = await appendDistributionAnnotation(
+        db,
+        f,
+        "Pre-upgrade selected YouTube caption",
+      );
+      const revisions = await import(
+        "@/app/api/workspaces/[workspaceId]/creative/distribution-revisions/route"
+      );
+      const revision = await linkedData(
+        await revisions.POST(
+          mutationRequest(
+            f,
+            "distribution-revisions",
+            distributionCommand(f, annotation.revisionId),
+          ),
+        ),
+      );
+      const drafts = await import(
+        "@/app/api/publishing/workspaces/[workspaceId]/drafts/route"
+      );
+      const saved = await linkedData(
+        await drafts.POST(
+          linkedRequest(f.id, "drafts", {
+            requestKey: randomUUID(),
+            caption: annotation.caption,
+            creativeVersionId: f.variantId,
+            mediaId: f.mediaId,
+            assetVersion: f.assetVersion,
+            distributionRevisionId: revision.id,
+          }),
+        ),
+      );
+      const review = await import(
+        "@/app/api/publishing/workspaces/[workspaceId]/placements/review/route"
+      );
+      const reviewed = await linkedData(
+        await review.POST(
+          linkedRequest(f.id, "placements/review", {
+            ...distributionReview(f, annotation.caption, revision.id, {
+              id: saved.id,
+              expectedRevision: saved.revision,
+            }),
+            localDateTime: new Date(Date.now() + 60000)
+              .toISOString()
+              .slice(0, 19),
+          }),
+        ),
+      );
+      const confirm = await import(
+        "@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route"
+      );
+      const confirmed = await linkedData(
+        await confirm.POST(
+          linkedRequest(f.id, "placements/confirm", {
+            requestKey: randomUUID(),
+            placementId: saved.id,
+            expectedRevision: reviewed.revision,
+            reviewDigest: reviewed.digest,
+          }),
+        ),
+      );
+      expect(
+        await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${f.id} AND meter='publishing.posts'`,
+      ).toEqual([{ used: "0", held: "1" }]);
+      expect(
+        await h.client`SELECT protocol,state,job_id FROM publishing_pilot_post_operations WHERE workspace_id=${f.id} AND placement_id=${saved.id}`,
+      ).toEqual([
+        {
+          protocol: "pilot_publishing_post_v1",
+          state: "ready",
+          job_id: confirmed.jobId,
+        },
+      ]);
+      expect(
+        await h.client`SELECT id FROM publishing_pilot_post_phases WHERE workspace_id=${f.id}`,
+      ).toHaveLength(0);
+      expect(transport.publicationCalls).toHaveLength(0);
+
+      const oldTables = await h.client<
+        { tablename: string }[]
+      >`SELECT tablename FROM pg_tables WHERE schemaname=${h.namespace} AND tablename<>'__drizzle_migrations' ORDER BY tablename`;
+      const snapshot = async () => {
+        const result: Record<string, string[]> = {};
+        for (const { tablename } of oldTables) {
+          // Metadata comes only from this fixture's generated namespace. Quote
+          // identifiers; raw row values remain server-side JSON serialization.
+          const table = tablename.replaceAll('"', '""');
+          const rows = await h.client.unsafe<{ row: string }[]>(
+            `SELECT to_jsonb(t)::text AS row FROM "${h.namespace}"."${table}" t ORDER BY to_jsonb(t)::text COLLATE "C"`,
+          );
+          result[tablename] = rows.map(({ row }) => row);
+        }
+        return result;
+      };
+      const matches = async () => {
+        const [row] =
+          await h.client`SELECT creative_dcr_snapshot_matches(s) AS youtube,
+          creative_dcr_snapshot_matches(jsonb_populate_record(NULL::publishing_placement_snapshots,to_jsonb(s)||'{"mode":"tiktok_direct"}'::jsonb)) AS tiktok,
+          creative_dcr_snapshot_matches(jsonb_populate_record(NULL::publishing_placement_snapshots,to_jsonb(s)||'{"mode":"instagram_reels"}'::jsonb)) AS instagram
+          FROM publishing_placement_snapshots s WHERE s.workspace_id=${f.id} AND s.placement_id=${saved.id} AND s.revision=${reviewed.revision}`;
+        return row;
+      };
+      expect(await matches()).toEqual({
+        youtube: true,
+        tiktok: false,
+        instagram: false,
+      });
+      const before = await snapshot();
+      expect(before.creative_distribution_content_revisions).toHaveLength(1);
+      expect(before.publishing_placement_snapshots).toHaveLength(1);
+      expect(before.creative_distribution_retentions).toHaveLength(1);
+      expect(before.publishing_pilot_post_operations).toHaveLength(1);
+      const oldLedger = [
+        ...(await h.client`SELECT id,hash,created_at::text AS created_at FROM __drizzle_migrations ORDER BY id`),
+      ];
+      expect(oldLedger).toHaveLength(37);
+
+      await h.upgrade(38);
+      expect(await snapshot()).toEqual(before);
+      const appended = [
+        ...(await h.client`SELECT id,hash,created_at::text AS created_at FROM __drizzle_migrations ORDER BY id`),
+      ];
+      expect(appended).toHaveLength(38);
+      expect(appended.slice(0, 37)).toEqual(oldLedger);
+      // These are virtual matcher inputs, not seeded TikTok placement proofs.
+      // The separate genuine TikTok case supplies full creator/provider binding.
+      expect(await matches()).toEqual({
+        youtube: true,
+        tiktok: true,
+        instagram: false,
+      });
+      await h.upgrade(38);
+      expect(await snapshot()).toEqual(before);
+      expect([
+        ...(await h.client`SELECT id,hash,created_at::text AS created_at FROM __drizzle_migrations ORDER BY id`),
+      ]).toEqual(appended);
+      expect(transport.publicationCalls).toHaveLength(0);
+      expect(await h.client`SELECT id FROM billing_accounts`).toHaveLength(0);
+      expect(await h.client`SELECT id FROM billing_subscriptions`).toHaveLength(
+        0,
+      );
+    } finally {
+      bound.database = undefined;
+      bound.fetch = undefined;
+      bound.storage = undefined;
+      bound.beforeCommit = undefined;
+      await h.close();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  }, 120000);
 });
