@@ -382,12 +382,14 @@ function Catalog({ overview = false }: { overview?: boolean }) {
   useEffect(() => {
     let alive = true;
     api
-      .request<CreativeCapability[]>(
+      .request<{ capabilities: CreativeCapability[] }>(
         "/api/workspaces/:workspaceId/creative/capabilities",
       )
       .then((result) => {
         if (!alive) return;
-        setCapabilities(Array.isArray(result) ? result : []);
+        setCapabilities(
+          Array.isArray(result?.capabilities) ? result.capabilities : [],
+        );
         setCapabilityError("");
       })
       .catch((error) => {
@@ -1985,6 +1987,13 @@ function formatForKey(key: string) {
 }
 
 function findCapability(capabilities: CreativeCapability[], format: Format) {
+  if (format.slug === "ai?tab=images" || format.slug === "ai?tab=videos") {
+    const modeKey = format.slug === "ai?tab=images" ? "ai:image" : "ai:video";
+    return capabilities.find(
+      (capability) =>
+        capability.formatKey === "ai" && capability.modeKey === modeKey,
+    );
+  }
   return capabilities.find(
     (capability) => capability.formatKey === format.slug,
   );
