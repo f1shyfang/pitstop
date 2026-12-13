@@ -17,7 +17,11 @@ export const createCreativeSchema = z
     modeKey: creativeModeSchema,
     origin: z.record(z.string(), z.unknown()).default({}),
   })
-  .strict();
+  .strict()
+  .refine(
+    (input) => input.formatKey !== "wall-of-text" || input.modeKey === "image",
+    { message: "Wall of Text drafts use image mode.", path: ["modeKey"] },
+  );
 
 export const createVariantSchema = z
   .object({

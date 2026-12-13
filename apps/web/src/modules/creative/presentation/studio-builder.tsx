@@ -152,7 +152,7 @@ function StudioBuilderForm({
 }: {
   slug: string;
   format: Format;
-  modeKey: "ai:image" | "ai:video" | "video" | "slideshow" | "custom";
+  modeKey: "ai:image" | "ai:video" | "video" | "image" | "slideshow" | "custom";
   notify: (message: string) => void;
   onSaved: () => void;
 }) {
@@ -166,7 +166,8 @@ function StudioBuilderForm({
     slug,
     modeKey,
   ]);
-  const operation = modeKey === "ai:image" ? "image" : "video";
+  const operation =
+    modeKey === "ai:image" || modeKey === "image" ? "image" : "video";
   const [title, setTitle] = useState(`${format.name} draft`);
   const [prompt, setPrompt] = useState("");
   const [language, setLanguage] = useState("en");
@@ -1480,8 +1481,10 @@ function StudioBuilderForm({
                 ) : (
                   !modeAvailable && (
                     <div className="inline-notice">
-                      {capability?.reason ||
-                        "No configured provider model is available for this format and mode."}
+                      {slug === "wall-of-text"
+                        ? "Wall of Text static image composition is unavailable. You can save an image draft; generation is not enabled."
+                        : capability?.reason ||
+                          "No configured provider model is available for this format and mode."}
                     </div>
                   )
                 )}
@@ -1587,7 +1590,8 @@ function StudioBuilderForm({
 function getModeKey(
   slug: string,
   queryTab: string | null,
-): "ai:image" | "ai:video" | "video" | "slideshow" | "custom" {
+): "ai:image" | "ai:video" | "video" | "image" | "slideshow" | "custom" {
+  if (slug === "wall-of-text") return "image";
   if (slug === "slideshow") return "slideshow";
   if (slug === "custom") return "custom";
   if (slug === "ai") return queryTab === "videos" ? "ai:video" : "ai:image";
