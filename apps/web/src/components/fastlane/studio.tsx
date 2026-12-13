@@ -10,6 +10,7 @@ import {
   useWorkspaceApi,
   workspaceScopeKey,
 } from "@/modules/creative/client/workspace-client";
+import { CustomAttachment } from "@/modules/creative/presentation/custom-attachment";
 import { CustomSourcePreview } from "@/modules/creative/presentation/custom-source-preview";
 import { StudioBuilder } from "@/modules/creative/presentation/studio-builder";
 import { SchedulePlacement } from "@/modules/publishing/client/schedule-placement";
@@ -47,10 +48,12 @@ type CreativeListFilters = { kind: string; search: string };
 
 type StudioVariant = {
   id: string;
+  customAttachmentId?: string;
   creativeId: string;
   parentVariantId: string | null;
   lifecycle: string;
   draftInput: Record<string, unknown>;
+  input?: Record<string, unknown>;
   submittedInput: Record<string, unknown> | null;
   inputHash: string | null;
   version: number;
@@ -902,6 +905,9 @@ function PostDetail({
   const [savingAnnotation, setSavingAnnotation] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [attachedCustomVariantId, setAttachedCustomVariantId] = useState<
+    string | null
+  >(null);
   const [error, setError] = useState("");
   const [errorOwner, setErrorOwner] = useState("");
   const [errorVariantOwner, setErrorVariantOwner] = useState("");
@@ -1010,7 +1016,11 @@ function PostDetail({
         ]);
         if (!current()) return;
         const nextVariants = Array.isArray(variantResponse.variants)
-          ? variantResponse.variants
+          ? variantResponse.variants.map((variant) => ({
+              ...variant,
+              // The mounted Creative API returns input; retain older client DTOs.
+              draftInput: variant.draftInput ?? variant.input ?? {},
+            }))
           : [];
         setCreative(detail.creative);
         setVariants(nextVariants);
@@ -1426,8 +1436,30 @@ function PostDetail({
                   </select>
                 </label>
               )}
+              {creative.formatKey === "custom" && selectedVariant && (
+                <CustomAttachment
+                  api={api}
+                  creativeId={creative.id}
+                  variantId={selectedVariant.id}
+                  expectedCreativeVersion={creative.version}
+                  expectedVariantVersion={selectedVariant.version}
+                  input={selectedVariant.draftInput}
+                  onSaved={() => {
+                    void loadDetails();
+                    onSaved();
+                  }}
+                  onAttachedChange={(attached) =>
+                    setAttachedCustomVariantId(
+                      attached ? selectedVariant.id : null,
+                    )
+                  }
+                />
+              )}
               <div className="inline wrap">
-                {selectedVariant ? (
+                {creative.formatKey === "custom" &&
+                (Boolean(selectedVariant?.customAttachmentId) ||
+                  attachedCustomVariantId ===
+                    selectedVariant?.id) ? null : selectedVariant ? (
                   <SchedulePlacement
                     creativeVersionId={selectedVariant.id}
                     caption={selectedVariant.annotation?.caption ?? ""}
