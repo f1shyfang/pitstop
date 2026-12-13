@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { Button, Empty, Icon, Modal } from "@/components/fastlane/ui";
+import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
 
 type Competitor = {
@@ -66,6 +67,20 @@ function ConnectedCompetitors({
   notify: (message: string) => void;
 }) {
   const { request } = useWorkspaceApi();
+  const workspace = useWorkspace();
+  const canManage =
+    workspace.status === "ready" &&
+    workspace.selectedWorkspace?.role === "owner";
+  const canManageCurrentScope = () => {
+    const current = workspace.current();
+    return (
+      current.status === "ready" &&
+      current.selectedWorkspace?.role === "owner" &&
+      current.selectedWorkspace.id === workspace.selectedWorkspace?.id &&
+      current.actor?.id === workspace.actor?.id &&
+      current.generation === workspace.generation
+    );
+  };
   const [items, setItems] = useState<Competitor[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -73,12 +88,19 @@ function ConnectedCompetitors({
   const [selected, setSelected] = useState<Competitor | null>(null);
   const [name, setName] = useState("");
   const [site, setSite] = useState("");
+  const [description, setDescription] = useState("");
   const [metaPageId, setMetaPageId] = useState("");
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<{ key: string; body: string } | null>(
     null,
   );
   const [archiveKey, setArchiveKey] = useState<string | null>(null);
+  const [archiveTarget, setArchiveTarget] = useState<{
+    id: string;
+    version: number;
+    workspaceId: string;
+    generation: number;
+  } | null>(null);
   const reloadSequence = useRef(0);
   const reload = useCallback(async () => {
     const sequence = ++reloadSequence.current;
@@ -104,10 +126,12 @@ function ConnectedCompetitors({
     setItems([]);
     setPending(null);
     setArchiveKey(null);
+    setArchiveTarget(null);
     setOpen(false);
     setSelected(null);
     setName("");
     setSite("");
+    setDescription("");
     setMetaPageId("");
     void reload();
     return () => {
@@ -123,13 +147,22 @@ function ConnectedCompetitors({
     setSelected(null);
     setName("");
     setSite("");
+    setDescription("");
     setMetaPageId("");
     setPending(null);
     setArchiveKey(null);
+    setArchiveTarget(null);
   };
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (busy || loading) return;
+    if (
+      busy ||
+      loading ||
+      archiveTarget ||
+      archiveKey ||
+      !canManageCurrentScope()
+    )
+      return;
     setBusy(true);
     setError("");
     const mutationSequence = ++reloadSequence.current;
@@ -137,6 +170,7 @@ function ConnectedCompetitors({
       const body = JSON.stringify({
         name,
         website: site || null,
+        description,
         metaPageId: metaPageId || null,
         ...(selected ? { expectedVersion: selected.version } : {}),
       });
@@ -171,7 +205,27 @@ function ConnectedCompetitors({
     }
   };
   const archive = async () => {
-    if (!selected || busy || loading) return;
+    if (
+      !selected ||
+      !archiveTarget ||
+      pending ||
+      busy ||
+      loading ||
+      !canManageCurrentScope() ||
+      archiveTarget.id !== selected.id ||
+      archiveTarget.version !== selected.version ||
+      archiveTarget.workspaceId !== workspace.selectedWorkspace?.id ||
+      archiveTarget.generation !== workspace.generation
+    )
+      return;
+    if (
+      !archiveKey &&
+      items.find((item) => item.id === archiveTarget.id)?.version !==
+        archiveTarget.version
+    ) {
+      setError("Competitor changed. Cancel and reopen it before removing.");
+      return;
+    }
     setBusy(true);
     setError("");
     const mutationSequence = ++reloadSequence.current;
@@ -179,8 +233,8 @@ function ConnectedCompetitors({
       const requestKey = archiveKey ?? key();
       setArchiveKey(requestKey);
       await request(
-        `${competitorsPath}/${selected.id}`,
-        json("DELETE", { expectedVersion: selected.version }, requestKey),
+        `${competitorsPath}/${archiveTarget.id}`,
+        json("DELETE", { expectedVersion: archiveTarget.version }, requestKey),
       );
       await reload();
       close();
@@ -204,10 +258,18 @@ function ConnectedCompetitors({
         <h2>
           Competitors <span className="tag">{items.length}</span>
         </h2>
-        <Button disabled={loading || busy} onClick={() => setOpen(true)}>
+        <Button
+          disabled={!canManage || loading || busy}
+          onClick={() => {
+            if (canManageCurrentScope()) setOpen(true);
+          }}
+        >
           <Icon name="plus" size={16} /> Add
         </Button>
       </div>
+      {!canManage && (
+        <p className="muted">Workspace owners can change competitors.</p>
+      )}
       {error && <p role="alert">{error}</p>}
       {loading ? (
         <p role="status">Loading competitors…</p>
@@ -216,13 +278,15 @@ function ConnectedCompetitors({
           {items.map((item) => (
             <button
               className="competitor-row"
-              disabled={loading || busy}
+              disabled={!canManage || loading || busy}
               key={item.id}
               type="button"
               onClick={() => {
+                if (!canManageCurrentScope()) return;
                 setSelected(item);
                 setName(item.name);
                 setSite(item.website ?? "");
+                setDescription(item.description);
                 setMetaPageId(item.metaPageId ?? "");
                 setOpen(true);
               }}
@@ -257,7 +321,12 @@ function ConnectedCompetitors({
                 maxLength={160}
                 value={name}
                 disabled={
-                  busy || loading || Boolean(pending) || Boolean(archiveKey)
+                  !canManage ||
+                  busy ||
+                  loading ||
+                  Boolean(pending) ||
+                  Boolean(archiveKey) ||
+                  Boolean(archiveTarget)
                 }
                 onChange={(event) => setName(event.target.value)}
               />
@@ -268,10 +337,31 @@ function ConnectedCompetitors({
                 maxLength={2048}
                 value={site}
                 disabled={
-                  busy || loading || Boolean(pending) || Boolean(archiveKey)
+                  !canManage ||
+                  busy ||
+                  loading ||
+                  Boolean(pending) ||
+                  Boolean(archiveKey) ||
+                  Boolean(archiveTarget)
                 }
                 onChange={(event) => setSite(event.target.value)}
                 placeholder="example.com"
+              />
+            </label>
+            <label>
+              Description
+              <textarea
+                maxLength={4000}
+                value={description}
+                disabled={
+                  !canManage ||
+                  busy ||
+                  loading ||
+                  Boolean(pending) ||
+                  Boolean(archiveKey) ||
+                  Boolean(archiveTarget)
+                }
+                onChange={(event) => setDescription(event.target.value)}
               />
             </label>
             <label>
@@ -282,39 +372,76 @@ function ConnectedCompetitors({
                 maxLength={32}
                 value={metaPageId}
                 disabled={
-                  busy || loading || Boolean(pending) || Boolean(archiveKey)
+                  !canManage ||
+                  busy ||
+                  loading ||
+                  Boolean(pending) ||
+                  Boolean(archiveKey) ||
+                  Boolean(archiveTarget)
                 }
                 onChange={(event) => setMetaPageId(event.target.value)}
                 placeholder="Optional, for Ad Library lookup"
               />
             </label>
             {error && <p role="alert">{error}</p>}
+            {archiveTarget && selected && <p>Remove {selected.name}?</p>}
             <div className="modal-actions">
               {selected && (
                 <Button
                   className="danger"
-                  disabled={busy || loading || Boolean(pending)}
-                  onClick={() => void archive()}
+                  disabled={!canManage || busy || loading || Boolean(pending)}
+                  onClick={() => {
+                    if (archiveTarget) void archive();
+                    else if (
+                      canManageCurrentScope() &&
+                      !busy &&
+                      !loading &&
+                      !pending &&
+                      workspace.selectedWorkspace
+                    )
+                      setArchiveTarget({
+                        id: selected.id,
+                        version: selected.version,
+                        workspaceId: workspace.selectedWorkspace.id,
+                        generation: workspace.generation,
+                      });
+                  }}
                 >
-                  {archiveKey ? "Retry remove" : "Remove"}
+                  {archiveKey
+                    ? "Retry remove"
+                    : archiveTarget
+                      ? "Confirm remove"
+                      : "Remove"}
                 </Button>
               )}
-              <Button disabled={busy} onClick={close}>
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  if (archiveTarget) {
+                    setArchiveTarget(null);
+                    setError("");
+                  } else close();
+                }}
+              >
                 Cancel
               </Button>
-              <Button
-                className="dark"
-                type="submit"
-                disabled={busy || loading || Boolean(archiveKey)}
-              >
-                {busy
-                  ? "Saving…"
-                  : pending
-                    ? "Retry save"
-                    : selected
-                      ? "Save"
-                      : "Add competitor"}
-              </Button>
+              {!archiveTarget && (
+                <Button
+                  className="dark"
+                  type="submit"
+                  disabled={
+                    !canManage || busy || loading || Boolean(archiveKey)
+                  }
+                >
+                  {busy
+                    ? "Saving…"
+                    : pending
+                      ? "Retry save"
+                      : selected
+                        ? "Save"
+                        : "Add competitor"}
+                </Button>
+              )}
             </div>
           </form>
         </Modal>
