@@ -503,6 +503,128 @@ describe.skipIf(!target)(
         "original cleanup complete",
       );
     }, 90_000);
+    it("recovers an expired original cleanup claim after requester removal without a batch 500 or duplicate effects", async ({
+      onTestFinished,
+    }) => {
+      const f = await makeCaptured();
+      const requestKey = randomUUID();
+      expect((await deletion(f, requestKey)).status).toBe(202);
+      const successor = await createDeletionWorkspace(db);
+      await db.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${f.id},${successor.actor.userId})`;
+      await db.client.begin(async (tx) => {
+        await tx`UPDATE identity_workspaces SET owner_user_id=${successor.actor.userId},version=version+1 WHERE id=${f.id}`;
+        await tx`DELETE FROM identity_memberships WHERE workspace_id=${f.id} AND user_id=${f.actor.userId}`;
+      });
+      expect((await deletion(f, requestKey)).status).toBe(404);
+      const charged = await facts(f);
+      const originalReceipts = [
+        ...(await db.client`SELECT id FROM creative_generation_receipts WHERE workspace_id=${f.id} AND job_id=${f.jobId} ORDER BY id`),
+      ];
+      const providerCalls = transport.providerRequests.length;
+      let expiredToken = "";
+      let originalFence = 0;
+      const expireClaim = async (workId: string, leaseToken: string) => {
+        const [claimed] =
+          await db.client`SELECT o.job_id,o.kind,o.operation_key,j.claim_fence FROM creative_outbox o JOIN creative_jobs j ON j.workspace_id=o.workspace_id AND j.id=o.job_id WHERE o.id=${workId} AND o.workspace_id=${f.id} AND o.lease_token=${leaseToken} AND j.lease_token=${leaseToken}`;
+        expect(claimed).toMatchObject({
+          job_id: f.jobId,
+          kind: "cleanup",
+          operation_key: `creative:${f.jobId}:output-cleanup`,
+        });
+        expiredToken = leaseToken;
+        originalFence = Number(claimed.claim_fence);
+        await db.client.begin(async (tx) => {
+          expect(
+            await tx`UPDATE creative_jobs SET lease_until=clock_timestamp()-interval '1 second' WHERE workspace_id=${f.id} AND id=${f.jobId} AND lease_token=${leaseToken} RETURNING id`,
+          ).toHaveLength(1);
+          expect(
+            await tx`UPDATE creative_outbox SET lease_until=clock_timestamp()-interval '1 second' WHERE workspace_id=${f.id} AND id=${workId} AND job_id=${f.jobId} AND lease_token=${leaseToken} RETURNING id`,
+          ).toHaveLength(1);
+        });
+      };
+      vi.resetModules();
+      vi.doMock("./postgres-generation-repository", async () => {
+        const actual = await vi.importActual<
+          typeof import("./postgres-generation-repository")
+        >("./postgres-generation-repository");
+        return {
+          ...actual,
+          createPostgresGenerationRepository(
+            ...args: Parameters<
+              typeof actual.createPostgresGenerationRepository
+            >
+          ) {
+            const repository = actual.createPostgresGenerationRepository(
+              ...args,
+            );
+            return {
+              ...repository,
+              async claimWork(
+                input: Parameters<typeof repository.claimWork>[0],
+              ) {
+                const claimed = await repository.claimWork(input);
+                // Change only the committed test lease, once, before processing.
+                if (claimed && !expiredToken)
+                  await expireClaim(input.workId, input.leaseToken);
+                return claimed;
+              },
+            };
+          },
+        };
+      });
+      onTestFinished(() => {
+        vi.doUnmock("./postgres-generation-repository");
+      });
+      const stale = await runDefault();
+      expect(stale).toMatchObject({ data: { claimed: 1, completed: 0 } });
+      expect(expiredToken).not.toBe("");
+      expect(await facts(f)).toEqual(charged);
+      expect([
+        ...(await db.client`SELECT id FROM creative_generation_receipts WHERE workspace_id=${f.id} AND job_id=${f.jobId} ORDER BY id`),
+      ]).toEqual(originalReceipts);
+      expect(
+        transport.storageRequests.filter((r) => r.method === "DELETE"),
+      ).toHaveLength(0);
+      expect(transport.providerRequests).toHaveLength(providerCalls);
+      const [expired] =
+        await db.client`SELECT o.status,o.lease_token,(o.lease_until<=clock_timestamp()) AS expired FROM creative_outbox o WHERE o.workspace_id=${f.id} AND o.job_id=${f.jobId} AND o.kind='cleanup'`;
+      expect(expired).toMatchObject({
+        status: "leased",
+        lease_token: expiredToken,
+        expired: true,
+      });
+
+      // Expired leased work is naturally due: the fresh actual claim must use
+      // the admitted deletion and original occupancy after membership loss.
+      const recovered = await runDefault();
+      expect(recovered).toMatchObject({ data: { claimed: 1, completed: 1 } });
+      expect(await facts(f)).toMatchObject({
+        quota_state: "deleted",
+        storage_used: f.remainingBytes,
+        action_used: "1",
+        action_state: "captured",
+        byte_releases: 1,
+        deletions: 1,
+        paid_rows: 0,
+      });
+      const [finished] =
+        await db.client`SELECT j.claim_fence,o.status,o.lease_token FROM creative_jobs j JOIN creative_outbox o ON o.workspace_id=j.workspace_id AND o.job_id=j.id WHERE j.workspace_id=${f.id} AND j.id=${f.jobId} AND o.kind='cleanup'`;
+      expect(Number(finished.claim_fence)).toBe(originalFence + 1);
+      expect(finished).toMatchObject({ status: "done", lease_token: null });
+      expect(
+        transport.storageRequests.filter((r) => r.method === "DELETE"),
+      ).toHaveLength(1);
+      const completed = await facts(f);
+      expect(await runDefault()).toMatchObject({
+        data: { claimed: 0, completed: 0 },
+      });
+      expect(await facts(f)).toEqual(completed);
+      expect(
+        transport.storageRequests.filter((r) => r.method === "DELETE"),
+      ).toHaveLength(1);
+      expect(transport.providerRequests).toHaveLength(providerCalls);
+      expect((await deletion(f, requestKey)).status).toBe(404);
+    }, 90_000);
     it("rolls back byte release before finalizer, then retries committed confirmation without DELETE", async () => {
       const f = await makeCaptured();
       expect((await deletion(f)).status).toBe(202);
