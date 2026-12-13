@@ -36,6 +36,16 @@ async function rows<T>(tx: AppTxExecutor, query: SQL): Promise<T[]> {
   return Array.isArray(result) ? result : (result.rows ?? []);
 }
 
+function requireDistinctInsightSources(
+  sources: readonly { evidenceId: string }[],
+) {
+  if (
+    new Set(sources.map((source) => source.evidenceId.toLowerCase())).size !==
+    sources.length
+  )
+    throw new IntelligenceError("validation", "duplicate_insight_source");
+}
+
 // Actual admission stores query text in top-level array objects. Opaque accepted
 // commitments live separately and are never modified by terminal retention.
 const expiredTerminalQuery = sql`j.accounting_protocol IN ('legacy','pilot_research_v1')
@@ -746,8 +756,7 @@ export class IntelligenceRepository
     const refs = [...input.sources].sort((a, b) =>
       a.evidenceId.localeCompare(b.evidenceId),
     );
-    if (new Set(refs.map((r) => r.evidenceId)).size !== refs.length)
-      throw new IntelligenceError("validation", "duplicate_insight_source");
+    requireDistinctInsightSources(refs);
     for (const ref of refs) {
       const [current] = await rows<{
         current_revision: number;
@@ -857,6 +866,7 @@ export class IntelligenceRepository
       input.sources.length > 100
     )
       throw new IntelligenceError("validation", "invalid_insight");
+    requireDistinctInsightSources(input.sources);
     for (const ref of input.sources) {
       const [current] = await rows<{
         current_revision: number;
