@@ -197,7 +197,7 @@ export class PlanningSettingsRepository {
     dailyLimit: number;
     expectedVersion: number;
     idempotencyKey: string;
-  }): Promise<RelayPolicyRow> {
+  }): Promise<{ policy: RelayPolicyRow; replayed: boolean }> {
     const operation = `relay-policy.${input.place}.patch`;
     const digest = createHash("sha256")
       .update(
@@ -230,7 +230,8 @@ export class PlanningSettingsRepository {
           "This Guido policy key was already used for different values.",
           409,
         );
-      if (prior?.result) return prior.result as RelayPolicyRow;
+      if (prior?.result)
+        return { policy: prior.result as RelayPolicyRow, replayed: true };
       throw new PlanningError(
         "VERSION_CONFLICT",
         "The earlier Guido policy save is still being reconciled.",
@@ -259,7 +260,7 @@ export class PlanningSettingsRepository {
           digest,
           inserted.rows[0],
         );
-        return inserted.rows[0];
+        return { policy: inserted.rows[0], replayed: false };
       }
       throw new PlanningError(
         "VERSION_CONFLICT",
@@ -294,7 +295,7 @@ export class PlanningSettingsRepository {
       digest,
       result.rows[0],
     );
-    return result.rows[0];
+    return { policy: result.rows[0], replayed: false };
   }
 
   private async find(
