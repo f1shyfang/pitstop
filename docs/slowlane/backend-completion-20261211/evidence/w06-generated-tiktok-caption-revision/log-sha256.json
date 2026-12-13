@@ -1,0 +1,74 @@
+{
+  "w06-tiktok-dcr-scheduling-red.log": {
+    "raw": "94d86026cdd4323d715c08514be58811bbad999e4655d48124274de0c46f006c",
+    "gzip": "cc47e2a67308c2cb52cd536f4eafb9cfc06bf6d019bac7e70590c6180a4f3044"
+  },
+  "w06-tiktok-dcr-canonical-red.log": {
+    "raw": "5c8001d93ceeb8d81a3f017e3e960d0a8d7b3b2df3af8fd7e160f60a880eef4d",
+    "gzip": "9dc33cc7b70e9b26f081ce5b9dd66a30aaff9e8903698325b70af70d3223924d"
+  },
+  "w06-tiktok-dcr-scheduling-green.log": {
+    "raw": "e6cd1e353d5988e8684902ce3ca46f24280276146cf822171cb46cb2d882d1c8",
+    "gzip": "0d983de3e2e62f7de2f33a4028938f0ab5fbb4beafd7aab5951c87dc41539549"
+  },
+  "w06-tiktok-dcr-production-build.log": {
+    "raw": "cae2f32815e76fbed5008094790a0bb035351a59c86b58afc5f739372520beb8",
+    "gzip": "f78fbd4fde08ca8e5993897d58e8bf85e529d68a76e5d10486d59ba2f85f721a"
+  },
+  "w06-tiktok-dcr-parity38.log": {
+    "raw": "aaed3d71666e2ad55f8f19dfce952cf5bc4061dda54f84b02c47bd25c3605c3f",
+    "gzip": "fe66782dbffa48c330ab4a51e955ad24ed71fc49e0e25bd89c3a1e2a45408a06"
+  },
+  "w06-tiktok-dcr-canonical38-fresh.log": {
+    "raw": "bfed4d5bbe63ec8d4fa60afe0caac0a995458ad8ba15aca64794816138f1203d",
+    "gzip": "96cb9287db81ca3024f0ae79a80d62d8814cc0601e4420c6d79442de0161ab55"
+  },
+  "w06-tiktok-dcr-canonical38-rerun.log": {
+    "raw": "7f32be55599fb4f98721b4f453c1057fd64673335fef9e1bfe3f73023a3be475",
+    "gzip": "f5057ddc8ae369e03e956033d916474e58b535a313fd7a2b1a131e5ed4f42cb7"
+  },
+  "w06-tiktok-dcr-history38.log": {
+    "raw": "79531b27d5b3104e1e9c45c3d07799a71ed8de2934710ffda471bd55e030f7a3",
+    "gzip": "46878dbcfe5abd391583e2298ed93cbc3e08399c00ef678e971476d64d1a8619"
+  },
+  "w06-tiktok-dcr-baseline38.log": {
+    "raw": "4202932dcc91a2c66efb0b4cfcebec6e3e06a7c46f3860ae30c01b68792cba01",
+    "gzip": "7232fd7c763a9ae907d79cd7199f097156d9a8aa734061fae3de83d0785a840e"
+  },
+  "w06-tiktok-dcr-generation-noop38.log": {
+    "raw": "5b669ea3ee81d32f6a73609a70e4fa0038f0183cd3eb965db0305e6ca365805f",
+    "gzip": "338118f5162c1bbe0bcab3a9694cdad1a7e14ffac44a23001b0921b69853a39f"
+  },
+  "w06-tiktok-dcr-native-first.log": {
+    "raw": "ab5c475ba30f2cd52b01a83790d7b53a7ab88fb9b02db5e6f5f9f980adb3ce3e",
+    "gzip": "f749e105a9814662ca45feeb41a6871dea896b1cbf9b4b3d13ec42aed1aa6d80"
+  },
+  "w06-tiktok-dcr-native-combined.log": {
+    "raw": "100e1e5c06e2b6f9feb5c7591604a79140ccba24b3958d2a712b03ec1ffe911b",
+    "gzip": "08c2a5ded38e24fe5dfb23de4d0efb8852960a579152df8e8411e1187339043c"
+  },
+  "w06-tiktok-dcr-native-combined-cleanup.json": {
+    "raw": "4568a2ac2637b298cce769930451db74e218c85b2fefb4798b3d6edf72444a39",
+    "gzip": "df1867aabd238370ba95927518809a7edc124b424890f2958b09a14d0d2fc4d3"
+  },
+  "w06-tiktok-dcr-populated-upgrade.log": {
+    "raw": "fefa43ecced9f9f703ea32f2ba3cf07adfc60fe56bd54ef69943adb3842400e9",
+    "gzip": "c708336f4755a629b83539890878b208b3a7fd76b63007ebbf9256c4faa45d90"
+  },
+  "w06-tiktok-dcr-upgrade-research-cleanup.txt": {
+    "raw": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "gzip": "7f263c77ae02ddc3d97e11239a2b2f34ffcf1acbf5bc5eef487d51f5c03744c3"
+  },
+  "w06-tiktok-dcr-deletion-ownership-isolated.log": {
+    "raw": "8e1cd6f1de89ad4cdf58506efe1a7cb087edbdff905819ede741c145d296a81d",
+    "gzip": "9202941ac48a83b614a442ebdb7dd4718025482a5cc0e323d655517561522734"
+  },
+  "w06-current-capacity-ledger-37.log": {
+    "raw": "98d22636c99f8359e21eab5eef4438ef7ecec77d811cb81c15253051251b4da0",
+    "gzip": "d4bf6ff1124f14265da80d134ada5d08991512cf012cf589a5da4744a9a58e1a"
+  },
+  "w06-current-capacity-ledger-38.log": {
+    "raw": "5a16e84be751ac8e88ec6f371994d6cf6cc68316e015bd2a09e4ea4487a6563c",
+    "gzip": "1b96a9afc0cd54fcad474567a43fc62fe47a9d54a023d603190ba860d0ae44cb"
+  }
+}
