@@ -419,11 +419,16 @@ export function getCreativeRuntime() {
             const modeKeys =
               formatKey === "ai"
                 ? ["ai:image", "ai:video"]
-                : formatKey === "slideshow"
-                  ? ["slideshow"]
-                  : ["video"];
+                : formatKey === "wall-of-text"
+                  ? ["image"]
+                  : formatKey === "slideshow"
+                    ? ["slideshow"]
+                    : ["video"];
             return modeKeys.map((modeKey) => {
-              const operation = modeKey === "ai:image" ? "image" : "video";
+              const operation =
+                modeKey === "ai:image" || modeKey === "image"
+                  ? "image"
+                  : "video";
               const supportedModels = models.filter(
                 (model) => model.operation === operation,
               );
@@ -440,11 +445,13 @@ export function getCreativeRuntime() {
                   ? {}
                   : {
                       reason:
-                        formatKey === "ai" && modeKey === "ai:image"
-                          ? "Image generation is not configured for this workspace."
-                          : formatKey === "ai" && modeKey === "ai:video"
-                            ? "Video generation is not configured for this workspace."
-                            : "This generation format is unavailable.",
+                        formatKey === "wall-of-text"
+                          ? "Wall of Text static image composition is unavailable. You can save an image draft; generation is not enabled."
+                          : formatKey === "ai" && modeKey === "ai:image"
+                            ? "Image generation is not configured for this workspace."
+                            : formatKey === "ai" && modeKey === "ai:video"
+                              ? "Video generation is not configured for this workspace."
+                              : "This generation format is unavailable.",
                     }),
                 models: supportedModels,
                 options: [],
