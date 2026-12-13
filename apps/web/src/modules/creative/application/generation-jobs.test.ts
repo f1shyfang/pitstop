@@ -6,6 +6,7 @@ import {
   type GenerationBillingPort,
   GenerationConflictError,
   type GenerationJob,
+  GenerationLeaseLostError,
   type GenerationRepository,
   GenerationUnavailableError,
   GenerationValidationError,
@@ -1400,6 +1401,44 @@ describe("captured cleanup runner", () => {
     expect(f.billing.release).not.toHaveBeenCalled();
     expect(f.job.settlementState).toBe("captured");
   });
+  it("lets a later claim finish when cleanup discovers its claim was lost", async () => {
+    const f = fixture(true);
+    f.repository.getDueWork.mockResolvedValueOnce([
+      { id: "expired", jobId: f.job.id, kind: "cleanup" },
+      { id: "current", jobId: f.job.id, kind: "cleanup" },
+    ]);
+    f.cleanup.mockRejectedValueOnce(new GenerationLeaseLostError());
+    await expect(f.runner.runBatch()).resolves.toEqual({
+      claimed: 2,
+      completed: 1,
+    });
+    expect(f.repository.rescheduleWork).not.toHaveBeenCalled();
+    expect(f.repository.finishWork).toHaveBeenCalledExactlyOnceWith({
+      workId: "current",
+      leaseToken: "lease",
+    });
+    expect(f.release).toHaveBeenCalledOnce();
+  });
+
+  it("treats lease loss during reschedule as incomplete and propagates other reschedule errors", async () => {
+    const f = fixture(true);
+    f.cleanup.mockRejectedValue(new Error("OUTPUT_DELETE_OUTCOME_UNKNOWN"));
+    f.repository.rescheduleWork.mockRejectedValueOnce(
+      new GenerationLeaseLostError(),
+    );
+    await expect(f.runner.runBatch()).resolves.toEqual({
+      claimed: 1,
+      completed: 0,
+    });
+    const authorityError = new GenerationConflictError(
+      "Cleanup proof changed.",
+    );
+    f.repository.rescheduleWork.mockRejectedValueOnce(authorityError);
+    await expect(f.runner.runBatch()).rejects.toBe(authorityError);
+    expect(f.repository.finishWork).not.toHaveBeenCalled();
+    expect(f.release).not.toHaveBeenCalled();
+  });
+
   it("keeps captured cleanup pending before any storage effect when terminal coordination is unavailable", async () => {
     const f = fixture(false);
     await expect(f.runner.runBatch()).resolves.toEqual({

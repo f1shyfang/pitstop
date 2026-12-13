@@ -4,7 +4,10 @@ import type {
   GenerationRepository,
   GenerationWorkItem,
 } from "../application/generation-jobs";
-import { GenerationConflictError } from "../application/generation-jobs";
+import {
+  GenerationConflictError,
+  GenerationLeaseLostError,
+} from "../application/generation-jobs";
 import {
   appendCreativeGenerationReceipt,
   type GenerationReceiptInsert,
@@ -1131,7 +1134,7 @@ export function createPostgresGenerationRepository(
           }>(
             `UPDATE creative_outbox SET status='pending',lease_token=NULL,lease_until=NULL,
             next_attempt_at=now()+($3::text||' milliseconds')::interval,last_error_code=$4,updated_at=now()
-            WHERE id=$1 AND workspace_id=$5 AND status='leased' AND lease_token=$2 AND lease_until>now()
+            WHERE id=$1 AND workspace_id=$5 AND status='leased' AND lease_token=$2 AND lease_until>clock_timestamp()
             RETURNING workspace_id,job_id`,
             [
               input.workId,
@@ -1141,8 +1144,7 @@ export function createPostgresGenerationRepository(
               scope.workspace_id,
             ],
           );
-          if (!work)
-            throw new GenerationConflictError("Worker lease was lost.");
+          if (!work) throw new GenerationLeaseLostError();
           if (work.job_id) {
             await tx.unsafe(
               `UPDATE creative_jobs SET lease_token=NULL,lease_until=NULL,updated_at=now()
