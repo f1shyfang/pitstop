@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -50,6 +51,10 @@ const newAccount = {
   revision: 1,
   verifiedAt: "2026-10-01T00:00:00.000Z",
 };
+let includeAdDrafts = false;
+let adSaveFailure = false;
+let holdAdSave = false;
+let releaseAdSave: ((response: Response) => void) | undefined;
 let accountId = oldAccount.id;
 let revision = 6;
 const campaign = (id = campaignId) => ({
@@ -62,7 +67,18 @@ const campaign = (id = campaignId) => ({
   amountMinor: id === campaignId ? "2500" : null,
   currency: id === campaignId ? "USD" : null,
   activationState: "unavailable",
-  adSets: [],
+  adSets: includeAdDrafts
+    ? [
+        {
+          id: "bbbbbbbb-4444-4444-8444-bbbbbbbbbbbb",
+          name: "Saved ad set",
+          targeting: {},
+          placements: {},
+          ads: [],
+          archivedAt: null,
+        },
+      ]
+    : [],
   startsAt: null,
   endsAt: null,
   displayTimezone: "UTC",
@@ -143,8 +159,32 @@ function installFetch() {
             activationState: "unavailable",
           },
         ];
-      else if (url.pathname.endsWith("/creative-assets")) data = [];
-      else if (url.pathname.endsWith("/connections/meta/pending"))
+      else if (url.pathname.endsWith("/creative-assets"))
+        data = includeAdDrafts
+          ? [
+              {
+                id: "cccccccc-4444-4444-8444-cccccccccccc",
+                version: "1",
+                mimeType: "image/png",
+                bytes: 100,
+                width: 2,
+                height: 2,
+              },
+            ]
+          : [];
+      else if (url.pathname.endsWith("/ads") && init.method === "POST") {
+        if (holdAdSave)
+          return await new Promise<Response>((resolve) => {
+            releaseAdSave = resolve;
+          });
+        if (adSaveFailure)
+          return apiError(
+            "VALIDATION_ERROR",
+            "Ad copy requires correction.",
+            422,
+          );
+        return envelope({ id: "dddddddd-4444-4444-8444-dddddddddddd" });
+      } else if (url.pathname.endsWith("/connections/meta/pending"))
         data = page([]);
       else if (url.pathname.endsWith("/connections/meta"))
         data = page(
@@ -221,6 +261,10 @@ function installFetch() {
 }
 
 beforeEach(() => {
+  includeAdDrafts = false;
+  adSaveFailure = false;
+  holdAdSave = false;
+  releaseAdSave = undefined;
   accountId = oldAccount.id;
   revision = 6;
   failureMode = "none";
@@ -415,4 +459,153 @@ describe("PaidAdvertisingSettings account attachment", () => {
       ).disabled,
     ).toBe(true);
   });
+});
+
+async function openAdDraft(id = campaignId) {
+  fireEvent.change(await screen.findByLabelText("Open campaign draft"), {
+    target: { value: id },
+  });
+  await screen.findByLabelText("Copy");
+}
+function enterPrivateAdDraft(prefix = "Workspace A") {
+  for (const [label, value] of [
+    ["New ad set", `${prefix} ad set`],
+    ["Country code", "AU"],
+    ["New ad", `${prefix} ad`],
+    ["Copy", `${prefix} private copy`],
+    ["Destination URL", "https://workspace-a.example/private"],
+  ])
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+function expectEmptyAdDraft() {
+  for (const label of ["New ad set", "New ad", "Copy", "Destination URL"])
+    expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe("");
+  expect(
+    (screen.getByLabelText("Country code") as HTMLInputElement).value,
+  ).toBe("US");
+  expect(
+    (screen.getByLabelText("Ready image") as HTMLSelectElement).value,
+  ).toBe("");
+}
+it.each(["workspace", "session", "campaign"] as const)(
+  "does not carry local hierarchy draft content across a %s change",
+  async (change) => {
+    includeAdDrafts = true;
+    installFetch();
+    const view = render(<PaidAdvertisingSettings />);
+    await openAdDraft();
+    enterPrivateAdDraft();
+    const before = context.fetch.mock.calls.length;
+    if (change === "workspace")
+      context.workspace = {
+        ...context.workspace,
+        generation: 2,
+        selectedWorkspace: {
+          ...context.workspace.selectedWorkspace,
+          id: "bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb",
+        },
+      };
+    if (change === "session")
+      context.auth = { ...context.auth, sessionId: "session-b" };
+    if (change !== "campaign") view.rerender(<PaidAdvertisingSettings />);
+    await openAdDraft(change === "session" ? campaignId : secondCampaignId);
+    await waitFor(expectEmptyAdDraft);
+    expect(
+      context.fetch.mock.calls
+        .slice(before)
+        .every(([, init]) => !init?.method || init.method === "GET"),
+    ).toBe(true);
+  },
+);
+it("retains local ad fields after same-scope validation and rerender", async () => {
+  includeAdDrafts = true;
+  adSaveFailure = true;
+  installFetch();
+  const view = render(<PaidAdvertisingSettings />);
+  await openAdDraft();
+  enterPrivateAdDraft();
+  fireEvent.change(screen.getByLabelText("Ready image"), {
+    target: { value: "cccccccc-4444-4444-8444-cccccccccccc" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save ad draft" }));
+  await screen.findByText("Ad copy requires correction.");
+  view.rerender(<PaidAdvertisingSettings />);
+  expect((screen.getByLabelText("Copy") as HTMLTextAreaElement).value).toBe(
+    "Workspace A private copy",
+  );
+  expect((screen.getByLabelText("New ad") as HTMLInputElement).value).toBe(
+    "Workspace A ad",
+  );
+  expect((screen.getByLabelText("New ad set") as HTMLInputElement).value).toBe(
+    "Workspace A ad set",
+  );
+});
+
+it.each(["success", "error"] as const)(
+  "does not clear a new campaign's local ad draft when an earlier campaign save returns %s",
+  async (outcome) => {
+    includeAdDrafts = true;
+    holdAdSave = true;
+    installFetch();
+    render(<PaidAdvertisingSettings />);
+    await openAdDraft();
+    enterPrivateAdDraft();
+    fireEvent.change(screen.getByLabelText("Ready image"), {
+      target: { value: "cccccccc-4444-4444-8444-cccccccccccc" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save ad draft" }));
+    await waitFor(() => expect(releaseAdSave).toBeDefined());
+    await openAdDraft(secondCampaignId);
+    enterPrivateAdDraft("Campaign B");
+    holdAdSave = false;
+    await act(async () =>
+      releaseAdSave?.(
+        outcome === "success"
+          ? envelope({ id: "dddddddd-4444-4444-8444-dddddddddddd" })
+          : apiError("INTERNAL_ERROR", "Old campaign save failed.", 500),
+      ),
+    );
+    await waitFor(() =>
+      expect((screen.getByLabelText("Copy") as HTMLTextAreaElement).value).toBe(
+        "Campaign B private copy",
+      ),
+    );
+    expect((screen.getByLabelText("New ad") as HTMLInputElement).value).toBe(
+      "Campaign B ad",
+    );
+    expect(
+      screen.queryByText(/Ad and ready image saved to the offline draft/),
+    ).toBeNull();
+    expect(screen.queryByText("Old campaign save failed.")).toBeNull();
+  },
+);
+
+it("retains a new draft after a same-session A to B to A round trip while the original A save finishes", async () => {
+  includeAdDrafts = true;
+  holdAdSave = true;
+  installFetch();
+  render(<PaidAdvertisingSettings />);
+  await openAdDraft();
+  enterPrivateAdDraft();
+  fireEvent.change(screen.getByLabelText("Ready image"), {
+    target: { value: "cccccccc-4444-4444-8444-cccccccccccc" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save ad draft" }));
+  await waitFor(() => expect(releaseAdSave).toBeDefined());
+  await openAdDraft(secondCampaignId);
+  await openAdDraft(campaignId);
+  enterPrivateAdDraft("Returned campaign A");
+  holdAdSave = false;
+  await act(async () =>
+    releaseAdSave?.(envelope({ id: "dddddddd-4444-4444-8444-dddddddddddd" })),
+  );
+  expect((screen.getByLabelText("Copy") as HTMLTextAreaElement).value).toBe(
+    "Returned campaign A private copy",
+  );
+  expect((screen.getByLabelText("New ad") as HTMLInputElement).value).toBe(
+    "Returned campaign A ad",
+  );
+  expect(
+    screen.queryByText(/Ad and ready image saved to the offline draft/),
+  ).toBeNull();
 });

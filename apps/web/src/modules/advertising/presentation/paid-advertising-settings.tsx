@@ -2,7 +2,14 @@
 
 import { useAuth } from "@clerk/nextjs";
 import type { FormEvent } from "react";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
 import { formatMinorUnits } from "../domain/advertising";
@@ -246,6 +253,32 @@ export function PaidAdvertisingSettings() {
   const accountSaveUnresolved =
     accountSaveUnresolvedState?.scopeKey === accountScopeKey &&
     accountSaveUnresolvedState.campaignId === campaignId;
+
+  const localDraftScope = JSON.stringify([accountScopeKey, campaignId]);
+  const previousDraftScope = useRef(localDraftScope);
+  const localDraftGeneration = useRef(0);
+  useLayoutEffect(() => {
+    if (previousDraftScope.current === localDraftScope) return;
+    previousDraftScope.current = localDraftScope;
+    localDraftGeneration.current++;
+    // Uncommitted hierarchy fields belong to one authenticated campaign scope.
+    // Refreshes and validation failures within that scope retain the draft.
+    setEditedName("");
+    setAdSetName("");
+    setCountry("US");
+    setAdSetForNewAd("");
+    setAdName("");
+    setAdMessage("");
+    setDestinationUrl("");
+    setSelectedImageId("");
+    setBudgetAmount("");
+    setBudgetMode("daily");
+    setBudgetCurrency("USD");
+    setStartsAt("");
+    setEndsAt("");
+    setTimezone("UTC");
+    setAcknowledgeBudgetClear(false);
+  }, [localDraftScope]);
 
   useEffect(() => {
     mounted.current = true;
@@ -519,11 +552,24 @@ export function PaidAdvertisingSettings() {
       });
   };
 
+  function captureLocalDraftScope() {
+    const scope = accountScopeKey;
+    const selectedCampaign = campaignId;
+    const generation = localDraftGeneration.current;
+    return () =>
+      mounted.current &&
+      localDraftGeneration.current === generation &&
+      liveAccountScope.current === scope &&
+      liveCampaignId.current === selectedCampaign;
+  }
+
   function saveCampaign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!detail || !editedName.trim()) return;
+    const valid = captureLocalDraftScope();
     startTransition(async () => {
       try {
+        if (!valid()) return;
         await requestRef.current<Campaign>(
           `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(detail.id)}`,
           {
@@ -534,9 +580,11 @@ export function PaidAdvertisingSettings() {
             }),
           },
         );
+        if (!valid()) return;
         setMessage("Campaign draft saved.");
         await Promise.all([refresh(), reloadDetail()]);
       } catch (error) {
+        if (!valid()) return;
         setMessage(
           error instanceof ApiError
             ? error.message
@@ -554,8 +602,10 @@ export function PaidAdvertisingSettings() {
       !/^[A-Z]{2}$/.test(country.trim().toUpperCase())
     )
       return;
+    const valid = captureLocalDraftScope();
     startTransition(async () => {
       try {
+        if (!valid()) return;
         await requestRef.current<AdSet>(
           `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(detail.id)}/ad-sets`,
           {
@@ -575,10 +625,12 @@ export function PaidAdvertisingSettings() {
             }),
           },
         );
+        if (!valid()) return;
         setAdSetName("");
         setMessage("Ad set saved to the offline draft.");
         await Promise.all([refresh(), reloadDetail()]);
       } catch (error) {
+        if (!valid()) return;
         setMessage(
           error instanceof ApiError
             ? error.message
@@ -591,8 +643,10 @@ export function PaidAdvertisingSettings() {
   function createAd(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!detail || !adSetForNewAd || !adName.trim()) return;
+    const valid = captureLocalDraftScope();
     startTransition(async () => {
       try {
+        if (!valid()) return;
         await requestRef.current<Ad>(
           `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(detail.id)}/ad-sets/${encodeURIComponent(adSetForNewAd)}/ads`,
           {
@@ -609,6 +663,7 @@ export function PaidAdvertisingSettings() {
             }),
           },
         );
+        if (!valid()) return;
         setAdName("");
         setAdMessage("");
         setDestinationUrl("");
@@ -618,6 +673,7 @@ export function PaidAdvertisingSettings() {
         );
         await Promise.all([refresh(), reloadDetail()]);
       } catch (error) {
+        if (!valid()) return;
         setMessage(
           error instanceof ApiError ? error.message : "Ad could not be saved.",
         );
@@ -805,8 +861,10 @@ export function PaidAdvertisingSettings() {
       );
       return;
     }
+    const valid = captureLocalDraftScope();
     startTransition(async () => {
       try {
+        if (!valid()) return;
         await requestRef.current<Campaign>(
           `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(detail.id)}`,
           {
@@ -825,10 +883,12 @@ export function PaidAdvertisingSettings() {
             }),
           },
         );
+        if (!valid()) return;
         setAcknowledgeBudgetClear(false);
         setMessage("Budget and schedule saved to the offline draft.");
         await Promise.all([refresh(), reloadDetail()]);
       } catch (error) {
+        if (!valid()) return;
         setMessage(
           error instanceof ApiError
             ? error.message
@@ -844,15 +904,19 @@ export function PaidAdvertisingSettings() {
       !window.confirm(`Archive this ${label} from the unsent draft?`)
     )
       return;
+    const valid = captureLocalDraftScope();
     startTransition(async () => {
       try {
+        if (!valid()) return;
         await requestRef.current(path, {
           method: "DELETE",
           body: JSON.stringify({ expectedRevision: detail.revision }),
         });
+        if (!valid()) return;
         setMessage(`${label} archived from the offline draft.`);
         await Promise.all([refresh(), reloadDetail()]);
       } catch (error) {
+        if (!valid()) return;
         setMessage(
           error instanceof ApiError
             ? error.message
