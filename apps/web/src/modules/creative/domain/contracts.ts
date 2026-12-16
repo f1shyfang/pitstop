@@ -1,6 +1,12 @@
 import { z } from "zod";
 import type { WorkspaceContext } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
+import type { VariantCreationReceipt } from "./variant-creation";
+import {
+  type DraftWritingLanguage,
+  optionLanguage,
+  writingLanguageSchema,
+} from "./writing-language";
 
 export const creativeModeSchema = z.enum([
   "slideshow",
@@ -50,12 +56,41 @@ const draftInput = z
 
 export const createVariantSchema = z
   .object({
+    creationId: z
+      .uuid()
+      .transform((value) => value.toLowerCase())
+      .optional(),
     parentVariantId: z.string().uuid().optional(),
     input: draftInput.default({}),
     script: z.string().trim().max(10_000).optional(),
-    language: z.enum(["en", "es", "fr", "de"]).default("en"),
+    language: writingLanguageSchema.optional(),
+    languagePreference: z
+      .strictObject({
+        language: writingLanguageSchema,
+        version: z.number().int().positive().max(2_147_483_647),
+      })
+      .optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    ({ language, languagePreference, input, creationId, parentVariantId }) => {
+      if (creationId && !parentVariantId) return false;
+      if (language && languagePreference) return false;
+      // Only the server can attach provenance. Older clients may have sent
+      // their explicit choice solely in the options.
+      if (
+        Object.hasOwn(input, "writingLanguage") ||
+        Object.hasOwn(input, "creationReceipt")
+      )
+        return false;
+      const option = optionLanguage(input);
+      return (
+        option !== null &&
+        (!option ||
+          option === (language ?? languagePreference?.language ?? option))
+      );
+    },
+  );
 
 export type CreateCreative = z.infer<typeof createCreativeSchema>;
 export type CreateVariant = z.infer<typeof createVariantSchema>;
@@ -109,6 +144,9 @@ export type CreativeVariantRecord = {
   lifecycle: "draft" | "queued" | "running" | "ready" | "failed" | "archived";
   input: Record<string, unknown>;
   inputHash: string;
+  writingLanguage?: DraftWritingLanguage;
+  creationReceipt?: VariantCreationReceipt;
+  replayed?: boolean;
   scriptId: string | null;
   createdAt: string;
   version?: number;
@@ -222,8 +260,8 @@ export class CreativeNotFoundError extends Error {
 }
 
 export class CreativeConflictError extends Error {
-  constructor() {
-    super("Creative changed. Refresh and try again.");
+  constructor(message = "Creative changed. Refresh and try again.") {
+    super(message);
     this.name = "CreativeConflictError";
   }
 }

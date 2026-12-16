@@ -308,7 +308,7 @@ export function createCreativeVariantHandler(dependencies: {
               parsed.data,
             ),
         );
-        return successResponse({ variant }, 201);
+        return successResponse({ variant }, variant.replayed ? 200 : 201);
       } catch (error) {
         return mapError(error, dependencies.logError);
       }

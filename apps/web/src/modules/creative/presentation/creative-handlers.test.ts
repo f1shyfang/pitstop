@@ -129,3 +129,64 @@ describe("creative collection HTTP boundary", () => {
     });
   });
 });
+
+it("returns 200 only for an original saved-child replay and retains 201 for fresh creation", async () => {
+  const { createCreativeVariantHandler } = await import("./creative-handlers");
+  const id = "10000000-0000-4000-8000-000000000001";
+  const createVariant = vi
+    .fn()
+    .mockResolvedValueOnce({ id, replayed: true })
+    .mockResolvedValueOnce({ id });
+  const handlers = createCreativeVariantHandler({
+    identity: {
+      guardMutation: vi.fn(),
+      withWorkspaceRead: vi.fn(),
+      withWorkspaceMutation: async <T>(
+        _request: Request,
+        _role: "member" | "owner",
+        run: (
+          principal: CreativePrincipal,
+          tx: CreativeTransaction,
+        ) => Promise<T>,
+      ) => run(principal, { unsafe: vi.fn() }),
+    },
+    service: { createVariant } as unknown as ReturnType<
+      typeof createCreativeService
+    >,
+  });
+  const post = () =>
+    handlers.POST(
+      new Request(
+        `http://local/api/workspaces/${principal.workspaceId}/creative/creatives/${id}/variants`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            creationId: id,
+            parentVariantId: id,
+            input: { prompt: "Exact" },
+            language: "en",
+          }),
+        },
+      ),
+      { params: Promise.resolve({ creativeId: id }) },
+    );
+  expect((await post()).status).toBe(200);
+  expect((await post()).status).toBe(201);
+  const invalid = await handlers.POST(
+    new Request("http://local/api/creative/creatives/x/variants", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        creationId: id,
+        parentVariantId: id,
+        input: {
+          creationReceipt: { creationId: id, requestHash: "a".repeat(64) },
+        },
+      }),
+    }),
+    { params: Promise.resolve({ creativeId: id }) },
+  );
+  expect(invalid.status).toBe(400);
+  expect(createVariant).toHaveBeenCalledTimes(2);
+});

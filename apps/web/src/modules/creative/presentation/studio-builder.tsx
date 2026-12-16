@@ -25,6 +25,7 @@ import {
   invalidateGenerationQuote,
   isQuoteResponseCurrent,
 } from "./quote-state";
+import { useDraftWritingLanguage } from "./use-draft-writing-language";
 
 type Capability = {
   formatKey: string;
@@ -181,7 +182,7 @@ function StudioBuilderForm({
     modeKey === "ai:image" || modeKey === "image" ? "image" : "video";
   const [title, setTitle] = useState(`${format.name} draft`);
   const [prompt, setPrompt] = useState("");
-  const [language, setLanguage] = useState("en");
+
   const [duration, setDuration] = useState("15");
   const [captionStyle, setCaptionStyle] = useState("Classic");
   const [ratio, setRatio] = useState("9:16");
@@ -291,6 +292,13 @@ function StudioBuilderForm({
       },
     };
   }, [api, identityKey, auth.isLoaded, auth.isSignedIn, auth.sessionId]);
+
+  const hasWritingLanguage = slug !== "custom" && modeKey !== "ai:image";
+  const writingLanguage = useDraftWritingLanguage(
+    sessionBoundApi,
+    hasWritingLanguage,
+  );
+  const language = writingLanguage.language;
 
   const invalidateQuote = () => {
     const invalidation = invalidateGenerationQuote({
@@ -699,7 +707,9 @@ function StudioBuilderForm({
     ...(supportsOption("durationSeconds") && modeKey !== "slideshow"
       ? { durationSeconds: Number(duration) }
       : {}),
-    ...(supportsOption("language") ? { language } : {}),
+    ...(hasWritingLanguage && language && supportsOption("language")
+      ? { language }
+      : {}),
     ...(supportsOption("captionStyle") ? { captionStyle } : {}),
     ...(supportsOption("mentionBrand")
       ? { mentionBrand: mentionBrand === "Yes" }
@@ -889,7 +899,14 @@ function StudioBuilderForm({
 
   const saveDraft = async () => {
     if (slug === "custom") return saveCustomDraft();
-    if (mediaRecovery || mediaLoading || uploadBusy.current) return;
+    if (
+      mediaRecovery ||
+      mediaLoading ||
+      uploadBusy.current ||
+      savingDraft ||
+      !writingLanguage.ready
+    )
+      return;
     if (
       directMedia.length !== selectedMedia.length ||
       selectedSetSnapshots.length !== selectedSets.length
@@ -919,6 +936,10 @@ function StudioBuilderForm({
       );
       return;
     }
+    const capturedOwner = currentOwner.current;
+    const sequence = ++operationSequence.current;
+    const valid = () =>
+      isOwnerCurrent(capturedOwner, sequence) && sessionBoundApi.isCurrent();
     let savingLinkedVariant = false;
     const requestRevision = inputRevision.current;
     setSavingDraft(true);
@@ -929,22 +950,24 @@ function StudioBuilderForm({
     try {
       let creative = savedCreative;
       if (!creative) {
-        const result = await api.request<{ creative: CreativeDraft }>(
-          "/api/workspaces/:workspaceId/creative/creatives",
-          {
-            method: "POST",
-            body: JSON.stringify({
-              title: title.trim(),
-              formatKey: slug,
-              modeKey,
-              origin: { source: "studio" },
-            }),
-          },
-        );
+        const result = await sessionBoundApi.request<{
+          creative: CreativeDraft;
+        }>("/api/workspaces/:workspaceId/creative/creatives", {
+          method: "POST",
+          body: JSON.stringify({
+            title: title.trim(),
+            formatKey: slug,
+            modeKey,
+            origin: { source: "studio" },
+          }),
+        });
+        if (!valid()) return;
         creative = result.creative;
         setSavedCreative(creative);
       } else if (creative.title !== title.trim()) {
-        const result = await api.request<{ creative: CreativeDraft }>(
+        const result = await sessionBoundApi.request<{
+          creative: CreativeDraft;
+        }>(
           `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(creative.id)}`,
           {
             method: "PATCH",
@@ -954,14 +977,20 @@ function StudioBuilderForm({
             }),
           },
         );
+        if (!valid()) return;
         creative = result.creative;
         setSavedCreative(creative);
       }
-      if (!isQuoteResponseCurrent(requestRevision, inputRevision.current))
+      if (
+        !valid() ||
+        !isQuoteResponseCurrent(requestRevision, inputRevision.current)
+      )
         return;
       savingLinkedVariant =
         directMedia.length > 0 || selectedSetSnapshots.length > 0;
-      const variantResult = await api.request<{ variant: VariantDraft }>(
+      const variantResult = await sessionBoundApi.request<{
+        variant: VariantDraft;
+      }>(
         `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(creative.id)}/variants`,
         {
           method: "POST",
@@ -975,11 +1004,14 @@ function StudioBuilderForm({
               sets: selectedSetSnapshots,
             },
             ...(modeKey.startsWith("ai:") ? {} : { script: prompt.trim() }),
-            language,
+            ...writingLanguage.payload,
           }),
         },
       );
-      if (!isQuoteResponseCurrent(requestRevision, inputRevision.current))
+      if (
+        !valid() ||
+        !isQuoteResponseCurrent(requestRevision, inputRevision.current)
+      )
         return;
       setSavedVariant({
         ...variantResult.variant,
@@ -988,7 +1020,18 @@ function StudioBuilderForm({
       notify("Draft saved to the active workspace.");
       onSaved();
     } catch (error) {
+      if (!valid()) return;
+      const languageConflict =
+        hasWritingLanguage &&
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.message === "Workspace writing language changed.";
+      if (languageConflict && writingLanguage.choice === "workspace") {
+        writingLanguage.rejectDefault();
+        invalidateQuote();
+      }
       if (
+        !languageConflict &&
         savingLinkedVariant &&
         error instanceof ApiError &&
         error.status === 409 &&
@@ -1001,7 +1044,7 @@ function StudioBuilderForm({
       }
       setDraftError(apiMessage(error));
     } finally {
-      setSavingDraft(false);
+      if (valid()) setSavingDraft(false);
     }
   };
 
@@ -1278,22 +1321,72 @@ function StudioBuilderForm({
                     />
                   </>
                 )}
-                {supportsOption("language") && (
+                {hasWritingLanguage && (
                   <label>
                     Language
                     <select
-                      value={language}
+                      value={writingLanguage.choice}
                       onChange={(event) => {
-                        setLanguage(event.target.value);
+                        writingLanguage.choose(event.target.value);
                         invalidateQuote();
                       }}
                     >
+                      <option value="workspace">Use workspace default</option>
                       <option value="en">English</option>
                       <option value="es">Spanish</option>
                       <option value="fr">French</option>
                       <option value="de">German</option>
                     </select>
                   </label>
+                )}
+                {hasWritingLanguage && (
+                  <div className="muted">
+                    {writingLanguage.loading ? (
+                      <p>Loading writing language…</p>
+                    ) : (
+                      writingLanguage.preference && (
+                        <p>
+                          Workspace default {writingLanguage.preference.name}
+                        </p>
+                      )
+                    )}
+                    {writingLanguage.preference &&
+                      !writingLanguage.preference.language && (
+                        <p>
+                          Choose a supported writing language for this draft.
+                        </p>
+                      )}
+                    {writingLanguage.error && (
+                      <p role="alert">{writingLanguage.error}</p>
+                    )}
+                    {(writingLanguage.error ||
+                      writingLanguage.review === "reload") && (
+                      <Button
+                        disabled={writingLanguage.loading || savingDraft}
+                        onClick={() => {
+                          invalidateQuote();
+                          writingLanguage.reload();
+                        }}
+                      >
+                        Reload writing language
+                      </Button>
+                    )}
+                    {writingLanguage.choice === "workspace" &&
+                      writingLanguage.review === "confirm" && (
+                        <Button
+                          disabled={
+                            writingLanguage.loading ||
+                            !writingLanguage.preference?.language
+                          }
+                          onClick={() => {
+                            invalidateQuote();
+                            writingLanguage.confirm();
+                          }}
+                        >
+                          Use current workspace default
+                        </Button>
+                      )}
+                  </div>
                 )}
                 {supportsOption("durationSeconds") &&
                   modeKey !== "slideshow" && (
@@ -1619,6 +1712,7 @@ function StudioBuilderForm({
                   className="dark"
                   disabled={
                     savingDraft ||
+                    !writingLanguage.ready ||
                     uploading ||
                     mediaRecovery ||
                     mediaLoading ||

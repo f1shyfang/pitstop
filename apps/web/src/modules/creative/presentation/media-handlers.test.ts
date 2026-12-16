@@ -96,3 +96,102 @@ describe("private media preview HTTP boundary", () => {
     });
   });
 });
+
+describe("metadata for an exact saved input", () => {
+  const id = "aaaa0000-bbbb-4000-8000-000000000003";
+  const row = {
+    id,
+    context: "library",
+    status: "ready",
+    version: 7,
+    objectKey: "private/key",
+    storageVersion: "private-version",
+    mime: "video/mp4",
+    byteSize: 1024,
+  };
+  function setup(value: unknown = row) {
+    const getReadyForAccess = vi.fn(async () => value);
+    const issueRead = vi.fn(),
+      quotaForRequest = vi.fn();
+    const tx = { unsafe: vi.fn() } as unknown as CreativeTransaction;
+    const handlers = createMediaHandlers({
+      identity: {
+        guardMutation: vi.fn(),
+        withWorkspaceMutation: vi.fn(),
+        withWorkspaceRead: async (_request, run) => run(principal, tx),
+      },
+      mediaAvailable: false,
+      storageAvailable: false,
+      quotaForRequest,
+      media: { storage: { issueRead } as never, probe: {} as never },
+      mediaRepository: (scoped) => {
+        expect(scoped).toBe(tx);
+        return { getReadyForAccess } as never;
+      },
+      setRepository: vi.fn(),
+      personaRepository: vi.fn(),
+    });
+    const read = (query = "version=7", mediaId = id) =>
+      handlers.mediaItem.GET(
+        new Request(
+          `https://app.test/api/workspaces/${principal.workspaceId}/creative/media/${mediaId}?${query}`,
+        ),
+        { params: Promise.resolve({ mediaId }) },
+      );
+    return { getReadyForAccess, issueRead, quotaForRequest, read };
+  }
+  it("returns only current member metadata without requesting storage access or quota", async () => {
+    const { read, getReadyForAccess, issueRead, quotaForRequest } = setup();
+    const response = await read("version=7", id.toUpperCase());
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect((await response.json()).data).toEqual({
+      media: {
+        id,
+        context: "library",
+        status: "ready",
+        version: 7,
+        mimeType: "video/mp4",
+        mediaType: "video",
+        bytes: 1024,
+      },
+    });
+    expect(getReadyForAccess).toHaveBeenCalledExactlyOnceWith({
+      workspaceId: principal.workspaceId,
+      uploadId: id,
+      expectedVersion: 7,
+    });
+    expect(issueRead).not.toHaveBeenCalled();
+    expect(quotaForRequest).not.toHaveBeenCalled();
+  });
+  it("declines ambiguous or noncanonical versions and invalid IDs before lookup", async () => {
+    const { read, getReadyForAccess } = setup();
+    for (const query of [
+      "",
+      "version=0",
+      "version=7&version=8",
+      "version=07",
+      "version=7.0",
+      "version=7e0",
+      "version=2147483648",
+    ])
+      expect((await read(query)).status).toBe(400);
+    expect((await read("version=7", "bad")).status).toBe(400);
+    expect(getReadyForAccess).not.toHaveBeenCalled();
+  });
+  it.each([
+    null,
+    { ...row, version: 6 },
+    { ...row, status: "archived" },
+    { ...row, id: principal.actorId },
+    { ...row, storageVersion: "" },
+  ])("does not substitute unavailable saved media %#", async (value) => {
+    const { read, issueRead } = setup(value);
+    const response = await read();
+    expect(response.status).toBe(404);
+    const text = await response.text();
+    expect(text).not.toContain("private/key");
+    expect(text).not.toContain("private-version");
+    expect(issueRead).not.toHaveBeenCalled();
+  });
+});

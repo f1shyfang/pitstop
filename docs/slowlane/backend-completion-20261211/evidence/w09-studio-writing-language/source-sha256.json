@@ -1,0 +1,16 @@
+{
+  "apps/web/src/components/fastlane/studio.test.tsx": "654efe85cd7dee90c981d0d6e3789fb709578e89e707e15bf56ab40661de336c",
+  "apps/web/src/components/fastlane/studio.tsx": "28890b81c9120e2d34f2405df5e8a08361122e8bcd2000d3d88ebe54663ca4a4",
+  "apps/web/src/modules/creative/domain/contracts.ts": "cbc4098a97d5e20560fc326e206c7131640e9a184f636a56116fa870499d1158",
+  "apps/web/src/modules/creative/domain/writing-language.test.ts": "4b0149e586f0f557e7eb79fdd6e15563c572f491e817518489a34af634b830fe",
+  "apps/web/src/modules/creative/domain/writing-language.ts": "3bceb5fa12e30e55e5c35ef93d958bc36ef470c5fb04085e6076a50edc4b1da5",
+  "apps/web/src/modules/creative/infrastructure/draft-writing-language.ts": "30f18e9f186922b96f04553214e50ef42b2a175eb6f15d15c7d791dc91e4c8eb",
+  "apps/web/src/modules/creative/infrastructure/media/pilot-storage-runtime.postgres.integration.test.ts": "f888dd3b722af7b7ba9fcc7d5f7433fc89df6cc3a889aa2209cdfc5c23537066",
+  "apps/web/src/modules/creative/infrastructure/postgres-creative-repository.ts": "3b98d1eb3478b874716dd2b940e9c2c214b2365c6f24b8fb3129f9dd817b8d03",
+  "apps/web/src/modules/creative/presentation/custom-source-draft.test.tsx": "846ef6a438921e3c6d8261156e6e9030c3ff0b3b182a083558806e01b6b3deef",
+  "apps/web/src/modules/creative/presentation/saved-variant-inputs.test.tsx": "4f922a723a3c9ece902b94825cd46e86c67ec22641b466a0141c198e752e675f",
+  "apps/web/src/modules/creative/presentation/saved-variant-inputs.tsx": "1e30c5396fb901a188f51b3fe12be44f693adeaefadd4fa32374bd9046ec182f",
+  "apps/web/src/modules/creative/presentation/studio-builder.test.tsx": "4b5120e46de4cefe1a7160cfcaa0c1e4be173bb0cdd161ef33ce2efaf95a42aa",
+  "apps/web/src/modules/creative/presentation/studio-builder.tsx": "50012237eadca305d450ac7b3336959bd0ad56e615b9326144d9015aeb45726a",
+  "apps/web/src/modules/creative/presentation/use-draft-writing-language.ts": "e478a47f3671b8608617a89cf2e30ed4ee3c284454b00e7c883f5b505e35b941"
+}

@@ -12,6 +12,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/client/api-fetch";
 import { StudioBuilder } from "./studio-builder";
 
+const scopeState = vi.hoisted(() => ({
+  actorId: "actor",
+  id: "workspace",
+  generation: 1,
+  sessionId: "checked-session",
+}));
 const uploadState = vi.hoisted(() => ({
   upload: vi.fn(),
   onFiles: null as null | ((files: File[]) => void),
@@ -25,7 +31,7 @@ vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({
     isLoaded: true,
     isSignedIn: true,
-    sessionId: "checked-session",
+    sessionId: scopeState.sessionId,
   }),
 }));
 const navigation = vi.hoisted(() => ({ query: "" }));
@@ -35,12 +41,12 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/modules/creative/client/workspace-client", () => ({
   useWorkspace: () => ({
     status: "ready",
-    id: "workspace",
-    actorId: "actor",
-    generation: 1,
+    id: scopeState.id,
+    actorId: scopeState.actorId,
+    generation: scopeState.generation,
   }),
   useWorkspaceApi: () => api,
-  workspaceScopeKey: () => "checked-workspace",
+  workspaceScopeKey: () => JSON.stringify(scopeState),
   uploadCreativeMedia: uploadState.upload,
 }));
 vi.mock("@/components/fastlane/app", () => ({
@@ -101,6 +107,12 @@ vi.mock("@/components/fastlane/ui", () => ({
 afterEach(() => {
   navigation.query = "";
   cleanup();
+  Object.assign(scopeState, {
+    actorId: "actor",
+    id: "workspace",
+    generation: 1,
+    sessionId: "checked-session",
+  });
   uploadState.upload.mockReset();
   uploadState.onFiles = null;
 });
@@ -125,6 +137,8 @@ it("loads older compatible sets and saves the selected member versions in order 
   };
   let pages = 0;
   request.mockImplementation(async (path) => {
+    if (path.endsWith("/preferences"))
+      return { workspace: { language: "English", version: 1 } };
     if (path.endsWith("/creative/capabilities")) return { capabilities: [] };
     if (path.includes("/creative/media?")) return { media: [] };
     if (path.includes("/creative/sets?")) {
@@ -264,6 +278,8 @@ it.each([
 it("saves Wall of Text as an image draft while its static renderer remains unavailable", async () => {
   request.mockReset();
   request.mockImplementation(async (path, init) => {
+    if (path.endsWith("/preferences"))
+      return { workspace: { language: "English", version: 1 } };
     if (path.endsWith("/creative/capabilities")) return { capabilities: [] };
     if (path.includes("/creative/media?")) return { media: [] };
     if (path.includes("/creative/sets?")) return { sets: [] };
@@ -323,7 +339,7 @@ it("saves Wall of Text as an image draft while its static renderer remains unava
         sets: [],
       },
       script: "A clear statement",
-      language: "en",
+      languagePreference: { language: "en", version: 1 },
     },
   ]);
   expect(
@@ -366,6 +382,8 @@ function configureBuilder({
   let variantWrites = 0;
   let setReads = 0;
   request.mockImplementation(async (path, init) => {
+    if (path.endsWith("/preferences"))
+      return { workspace: { language: "English", version: 1 } };
     if (path.endsWith("/capabilities"))
       return {
         capabilities: [
@@ -976,3 +994,451 @@ it.each(["media", "set"] as const)(
     ).toMatchObject({ operation: "video", media: [], sets: [] });
   },
 );
+
+function languageTransport(language = "Spanish", version = 3) {
+  configureBuilder();
+  const original = request.getMockImplementation();
+  if (!original) throw Error("Missing transport");
+  request.mockImplementation((path, init) =>
+    path.endsWith("/preferences")
+      ? Promise.resolve({ workspace: { language, version } })
+      : original(path, init),
+  );
+}
+const variantBodies = () =>
+  request.mock.calls
+    .filter(([path]) => path.endsWith("/variants"))
+    .map(([, init]) => JSON.parse(String(init?.body)));
+it("inherits the workspace writing language with its exact version while generation is unavailable", async () => {
+  languageTransport();
+  render(<StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />);
+  await screen.findByText("Workspace default Spanish");
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(variantBodies()).toHaveLength(1));
+  expect(variantBodies()[0]).toMatchObject({
+    languagePreference: { version: 3, language: "es" },
+    input: { options: { language: "es" } },
+  });
+  expect(variantBodies()[0]).not.toHaveProperty("language");
+});
+it("requires a deliberate supported choice for an unsupported default", async () => {
+  languageTransport("Japanese");
+  render(<StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />);
+  await screen.findByText(/Choose a supported writing language/);
+  expect(screen.getByRole("button", { name: "Save draft" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  fireEvent.change(screen.getByLabelText("Language"), {
+    target: { value: "de" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(variantBodies()).toHaveLength(1));
+  expect(variantBodies()[0]).toMatchObject({ language: "de" });
+  expect(variantBodies()[0]).not.toHaveProperty("languagePreference");
+});
+it("reloads and reviews a rejected inherited version without writing or losing edited text", async () => {
+  languageTransport();
+  const original = request.getMockImplementation();
+  if (!original) throw Error("Missing transport");
+  let conflict = true;
+  request.mockImplementation((path, init) => {
+    if (path.endsWith("/preferences") && !conflict)
+      return Promise.resolve({ workspace: { language: "French", version: 4 } });
+    if (path.endsWith("/variants") && conflict) {
+      conflict = false;
+      return Promise.reject(
+        new ApiError("CONFLICT", "Workspace writing language changed.", 409),
+      );
+    }
+    return original(path, init);
+  });
+  render(<StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />);
+  await screen.findByText("Workspace default Spanish");
+  fireEvent.change(screen.getByLabelText("Script or prompt"), {
+    target: { value: "Keep this script" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByText("Workspace writing language changed.");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Reload writing language" }),
+  );
+  await screen.findByRole("button", { name: "Use current workspace default" });
+  expect(variantBodies()).toHaveLength(1);
+  expect(screen.getByLabelText("Script or prompt")).toHaveProperty(
+    "value",
+    "Keep this script",
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Use current workspace default" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(variantBodies()).toHaveLength(2));
+  expect(variantBodies()[1].languagePreference).toEqual({
+    language: "fr",
+    version: 4,
+  });
+});
+
+async function heldLanguageConflict() {
+  languageTransport();
+  const original = request.getMockImplementation();
+  if (!original) throw Error("Missing transport");
+  let reject!: (failure: unknown) => void;
+  let submitted = false;
+  let current = { language: "Spanish", version: 3 };
+  request.mockImplementation((path, init) => {
+    if (path.endsWith("/preferences"))
+      return Promise.resolve({ workspace: current });
+    if (path.endsWith("/variants") && !submitted) {
+      submitted = true;
+      return new Promise((_, fail) => {
+        reject = fail;
+      });
+    }
+    return original(path, init);
+  });
+  const view = render(
+    <StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />,
+  );
+  await screen.findByText("Workspace default Spanish");
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(reject).toBeTypeOf("function"));
+  return {
+    view,
+    fail: () =>
+      act(async () => {
+        reject(
+          new ApiError("CONFLICT", "Workspace writing language changed.", 409),
+        );
+      }),
+    readFrench: () => {
+      current = { language: "French", version: 4 };
+    },
+  };
+}
+
+it.each(["prompt", "language"])(
+  "remembers a rejected workspace default across an in-flight %s edit",
+  async (edit) => {
+    const { fail } = await heldLanguageConflict();
+    if (edit === "prompt")
+      fireEvent.change(screen.getByLabelText("Script or prompt"), {
+        target: { value: "Edited while saving" },
+      });
+    else
+      fireEvent.change(screen.getByLabelText("Language"), {
+        target: { value: "de" },
+      });
+    await fail();
+    const button = screen.getByRole("button", { name: "Save draft" });
+    if (edit === "language") {
+      expect(screen.getByLabelText("Language")).toHaveProperty("value", "de");
+      expect(button).toHaveProperty("disabled", false);
+      fireEvent.change(screen.getByLabelText("Language"), {
+        target: { value: "workspace" },
+      });
+    } else
+      expect(screen.getByLabelText("Script or prompt")).toHaveProperty(
+        "value",
+        "Edited while saving",
+      );
+    expect(button).toHaveProperty("disabled", true);
+    expect(
+      screen.getByRole("button", { name: "Reload writing language" }),
+    ).toBeTruthy();
+    fireEvent.click(button);
+    expect(variantBodies()).toHaveLength(1);
+  },
+);
+
+it("keeps a rejected default blocked through a stale reread and never offers its confirmation for an override", async () => {
+  const { fail, readFrench } = await heldLanguageConflict();
+  await fail();
+  const reload = () =>
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload writing language" }),
+    );
+  reload();
+  await screen.findByText("Workspace default Spanish");
+  expect(
+    screen.queryByRole("button", { name: "Use current workspace default" }),
+  ).toBeNull();
+  expect(screen.getByRole("button", { name: "Save draft" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  readFrench();
+  reload();
+  await screen.findByText("Workspace default French");
+  expect(
+    screen.getByRole("button", { name: "Use current workspace default" }),
+  ).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Language"), {
+    target: { value: "de" },
+  });
+  expect(
+    screen.queryByRole("button", { name: "Use current workspace default" }),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(variantBodies()).toHaveLength(2));
+  expect(variantBodies()[1]).toMatchObject({
+    language: "de",
+    input: { options: { language: "de" } },
+  });
+  expect(variantBodies()[1]).not.toHaveProperty("languagePreference");
+});
+
+it("ignores a previous actor's late language rejection", async () => {
+  const { view, fail, readFrench } = await heldLanguageConflict();
+  readFrench();
+  scopeState.actorId = "new-actor";
+  view.rerender(
+    <StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />,
+  );
+  await screen.findByText("Workspace default French");
+  await fail();
+  expect(screen.queryByText("Workspace writing language changed.")).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Reload writing language" }),
+  ).toBeNull();
+  expect(screen.getByRole("button", { name: "Save draft" })).toHaveProperty(
+    "disabled",
+    false,
+  );
+});
+
+it("offers read retry without writing and preserves a deliberate override and edited prompt", async () => {
+  languageTransport();
+  const original = request.getMockImplementation();
+  if (!original) throw Error("Missing transport");
+  let failed = true;
+  request.mockImplementation((path, init) =>
+    path.endsWith("/preferences") && failed
+      ? Promise.reject(Error("Preferences unavailable"))
+      : original(path, init),
+  );
+  render(<StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />);
+  await screen.findByText("Preferences unavailable");
+  fireEvent.change(screen.getByLabelText("Language"), {
+    target: { value: "fr" },
+  });
+  fireEvent.change(screen.getByLabelText("Script or prompt"), {
+    target: { value: "Keep my edit" },
+  });
+  failed = false;
+  fireEvent.click(
+    screen.getByRole("button", { name: "Reload writing language" }),
+  );
+  await screen.findByText("Workspace default Spanish");
+  expect(screen.getByLabelText("Language")).toHaveProperty("value", "fr");
+  expect(screen.getByLabelText("Script or prompt")).toHaveProperty(
+    "value",
+    "Keep my edit",
+  );
+  expect(request.mock.calls.some(([, init]) => init?.method === "POST")).toBe(
+    false,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(variantBodies()).toHaveLength(1));
+  expect(variantBodies()[0]).toMatchObject({ language: "fr" });
+});
+it.each(["actorId", "id", "generation", "sessionId"] as const)(
+  "discards late writing language reads after %s changes",
+  async (field) => {
+    languageTransport();
+    const original = request.getMockImplementation();
+    if (!original) throw Error("Missing transport");
+    let finish!: (value: unknown) => void;
+    let reads = 0;
+    request.mockImplementation((path, init) =>
+      path.endsWith("/preferences") && ++reads === 1
+        ? new Promise((resolve) => {
+            finish = resolve;
+          })
+        : original(path, init),
+    );
+    const view = render(
+      <StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />,
+    );
+    await waitFor(() => expect(finish).toBeTypeOf("function"));
+    if (field === "generation") scopeState.generation++;
+    else scopeState[field] = "changed";
+    view.rerender(
+      <StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />,
+    );
+    await screen.findByText("Workspace default Spanish");
+    await act(async () =>
+      finish({ workspace: { language: "German", version: 99 } }),
+    );
+    expect(screen.queryByText("Workspace default German")).toBeNull();
+  },
+);
+it("omits writing language for AI image drafts", async () => {
+  configureBuilder();
+  render(<StudioBuilder slug="ai" notify={vi.fn()} onSaved={vi.fn()} />);
+  await screen.findByRole("button", { name: "Save draft" });
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Save draft" })).toHaveProperty(
+      "disabled",
+      false,
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(variantBodies()).toHaveLength(1));
+  expect(
+    request.mock.calls.some(([path]) => path.endsWith("/preferences")),
+  ).toBe(false);
+  expect(variantBodies()[0]).not.toHaveProperty("language");
+  expect(variantBodies()[0]).not.toHaveProperty("languagePreference");
+  expect(variantBodies()[0].input.options).not.toHaveProperty("language");
+});
+
+it.each([0, -1, 1.5, 2147483648, "3", null])(
+  "rejects malformed preference version %s",
+  async (version) => {
+    languageTransport();
+    const original = request.getMockImplementation();
+    if (!original) throw Error("Missing transport");
+    request.mockImplementation((path, init) =>
+      path.endsWith("/preferences")
+        ? Promise.resolve({ workspace: { language: "French", version } })
+        : original(path, init),
+    );
+    render(
+      <StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />,
+    );
+    await screen.findByText("Workspace writing language is unavailable.");
+    expect(screen.getByRole("button", { name: "Save draft" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(
+      screen.getByRole("button", { name: "Reload writing language" }),
+    ).toBeTruthy();
+    expect(request.mock.calls.some(([, init]) => init?.method === "POST")).toBe(
+      false,
+    );
+  },
+);
+it("discards a late preference failure from the previous session", async () => {
+  languageTransport();
+  const original = request.getMockImplementation();
+  if (!original) throw Error("Missing transport");
+  let reject!: (failure: Error) => void;
+  let first = true;
+  request.mockImplementation((path, init) => {
+    if (path.endsWith("/preferences") && first) {
+      first = false;
+      return new Promise((_, fail) => {
+        reject = fail;
+      });
+    }
+    return original(path, init);
+  });
+  const view = render(
+    <StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />,
+  );
+  scopeState.sessionId = "next-session";
+  view.rerender(
+    <StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />,
+  );
+  await screen.findByText("Workspace default Spanish");
+  await act(async () => reject(Error("Old session failed")));
+  expect(screen.queryByText("Old session failed")).toBeNull();
+});
+it("discards a late draft save completion after a session change", async () => {
+  languageTransport();
+  const original = request.getMockImplementation();
+  if (!original) throw Error("Missing transport");
+  let finish!: (value: unknown) => void;
+  request.mockImplementation((path, init) =>
+    path.endsWith("/variants")
+      ? new Promise((resolve) => {
+          finish = resolve;
+        })
+      : original(path, init),
+  );
+  const notify = vi.fn();
+  const onSaved = vi.fn();
+  const view = render(
+    <StudioBuilder slug="slideshow" notify={notify} onSaved={onSaved} />,
+  );
+  await screen.findByText("Workspace default Spanish");
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(finish).toBeTypeOf("function"));
+  scopeState.sessionId = "next-session";
+  view.rerender(
+    <StudioBuilder slug="slideshow" notify={notify} onSaved={onSaved} />,
+  );
+  await screen.findByText("Workspace default Spanish");
+  await act(async () => finish({ variant: { id: "old-variant" } }));
+  expect(notify).not.toHaveBeenCalled();
+  expect(onSaved).not.toHaveBeenCalled();
+  expect(
+    screen.queryByRole("button", { name: "Save a new draft revision" }),
+  ).toBeNull();
+});
+it("invalidates a saved draft and pending quote when the user changes language", async () => {
+  languageTransport();
+  const original = request.getMockImplementation();
+  if (!original) throw Error("Missing transport");
+  let finish!: (value: unknown) => void;
+  request.mockImplementation((path, init) =>
+    path.endsWith("/capabilities")
+      ? Promise.resolve({
+          capabilities: [
+            {
+              formatKey: "slideshow",
+              modeKey: "slideshow",
+              available: true,
+              models: [{ key: "checked-model", operation: "video" }],
+              options: ["language"],
+            },
+          ],
+        })
+      : path.endsWith("/quotes")
+        ? new Promise((resolve) => {
+            finish = resolve;
+          })
+        : original(path, init),
+  );
+  render(<StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />);
+  fireEvent.click(
+    await screen.findByRole("checkbox", { name: /Reference set/ }),
+  );
+  fireEvent.change(screen.getByLabelText("Script or prompt"), {
+    target: { value: "Script" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByRole("button", { name: "Save a new draft revision" });
+  fireEvent.click(screen.getByRole("button", { name: "Get current quote" }));
+  await waitFor(() => expect(finish).toBeTypeOf("function"));
+  fireEvent.change(screen.getByLabelText("Language"), {
+    target: { value: "fr" },
+  });
+  await act(async () => finish({ quoteId: "old-quote", price: {} }));
+  expect(screen.queryByText("Server quote")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Get current quote" }),
+  ).toHaveProperty("disabled", true);
+  expect(screen.getByRole("button", { name: "Save draft" })).toBeTruthy();
+});
+it("sends no option language when the provider does not support it", async () => {
+  languageTransport("French", 2147483647);
+  const original = request.getMockImplementation();
+  if (!original) throw Error("Missing transport");
+  request.mockImplementation((path, init) =>
+    path.endsWith("/capabilities")
+      ? Promise.resolve({ capabilities: [] })
+      : original(path, init),
+  );
+  render(<StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />);
+  await screen.findByText("Workspace default French");
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(variantBodies()).toHaveLength(1));
+  expect(variantBodies()[0]).toMatchObject({
+    languagePreference: { language: "fr", version: 2147483647 },
+  });
+  expect(variantBodies()[0].input.options).not.toHaveProperty("language");
+});

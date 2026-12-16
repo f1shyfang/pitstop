@@ -7,8 +7,14 @@ import {
   GET as getCustomAttachment,
   POST as postCustomAttachment,
 } from "@/app/api/creative/creatives/[creativeId]/variants/[variantId]/custom-attachment/route";
-import { POST as saveVariant } from "@/app/api/workspaces/[workspaceId]/creative/creatives/[creativeId]/variants/route";
+import { PATCH as changeWritingLanguage } from "@/app/api/identity/workspaces/[workspaceId]/preferences/route";
+import { DELETE as archiveCreative } from "@/app/api/workspaces/[workspaceId]/creative/creatives/[creativeId]/route";
+import {
+  GET as readSavedVariants,
+  POST as saveVariant,
+} from "@/app/api/workspaces/[workspaceId]/creative/creatives/[creativeId]/variants/route";
 import { POST as createCreative } from "@/app/api/workspaces/[workspaceId]/creative/creatives/route";
+import { GET as readSavedMedia } from "@/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/route";
 import { POST as reviewPersona } from "@/app/api/workspaces/[workspaceId]/creative/personas/[personaId]/base-review/route";
 import {
   DELETE as archivePersona,
@@ -375,6 +381,454 @@ describe.skipIf(!nativeUrl)(
       expect(media.id).toBe(session.uploadId);
       return { mediaId: String(media.id), mediaVersion: Number(media.version) };
     }
+    it("replays one exact saved-child creation across preference/source changes and rejects scoped collisions", async () => {
+      const scope = await workspace();
+      const originalClerkId = fixture.clerkId;
+      const source = await uploadImage(scope);
+      const setResponse = await createSet(
+        scope.request("sets", {
+          name: "Child source",
+          mediaType: "image",
+          members: [{ ...source, position: 0 }],
+        }),
+      );
+      expect(setResponse.status).toBe(201);
+      const { set } = (await setResponse.json()).data;
+      const created = await createCreative(
+        scope.request("creatives", {
+          title: "Exact child",
+          formatKey: "slideshow",
+          modeKey: "slideshow",
+        }),
+      );
+      expect(created.status).toBe(201);
+      const { creative } = (await created.json()).data;
+      const context = { params: Promise.resolve({ creativeId: creative.id }) };
+      const path = `creatives/${creative.id}/variants`;
+      const parentResponse = await saveVariant(
+        scope.request(path, {
+          input: { prompt: "Parent draft" },
+          language: "en",
+        }),
+        context,
+      );
+      expect(parentResponse.status).toBe(201);
+      const parent = (await parentResponse.json()).data.variant;
+      const creationId = randomUUID();
+      const body = {
+        creationId,
+        parentVariantId: parent.id,
+        input: {
+          formatKey: "slideshow",
+          modeKey: "slideshow",
+          prompt: "Private child request",
+          sets: [
+            {
+              setId: set.id,
+              version: set.version,
+              members: [
+                { assetId: source.mediaId, version: source.mediaVersion },
+              ],
+            },
+          ],
+        },
+        script: "Exact child script",
+        languagePreference: { language: "en", version: 1 },
+      };
+      const submit = (command: Record<string, unknown> = body) =>
+        saveVariant(scope.request(path, command), context);
+      const usageBefore =
+        await client`SELECT meter,used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${scope.id} ORDER BY meter`;
+      const reservationsBefore =
+        await client`SELECT to_jsonb(r) row FROM billing_pilot_reservations r WHERE workspace_id=${scope.id} ORDER BY id`;
+      const outbound = vi
+        .spyOn(globalThis, "fetch")
+        .mockRejectedValue(Error("Saved children must not call providers"));
+      try {
+        const responses = await Promise.all([submit(), submit()]);
+        expect(responses.map((value) => value.status).sort()).toEqual([
+          200, 201,
+        ]);
+        const results = await Promise.all(
+          responses.map(async (value) => (await value.json()).data.variant),
+        );
+        expect(results.map((value) => value.id)).toEqual([
+          creationId,
+          creationId,
+        ]);
+        expect(results[0].creationReceipt).toEqual(results[1].creationReceipt);
+        expect(results[0].creationReceipt).toMatchObject({
+          creationId,
+          requestHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+        });
+        const original =
+          await client`SELECT draft_input,draft_input_hash,script_revision_id FROM creative_variants WHERE workspace_id=${scope.id} AND id=${creationId}`;
+        const changed = await changeWritingLanguage(
+          new Request(
+            `https://pilot.test.invalid/api/identity/workspaces/${scope.id}/preferences`,
+            {
+              method: "PATCH",
+              headers: {
+                origin: "https://pilot.test.invalid",
+                "sec-fetch-site": "same-origin",
+                "content-type": "application/json",
+              },
+              body: JSON.stringify({
+                language: "Spanish",
+                workspaceVersion: 1,
+              }),
+            },
+          ),
+        );
+        expect(changed.status).toBe(200);
+        expect(
+          (
+            await archiveSet(
+              new Request(
+                scope.request(`sets/${set.id}`, {
+                  expectedVersion: set.version,
+                }),
+                { method: "DELETE" },
+              ),
+              { params: Promise.resolve({ setId: set.id }) },
+            )
+          ).status,
+        ).toBe(200);
+        const replay = await submit();
+        expect(replay.status).toBe(200);
+        expect((await replay.json()).data.variant).toMatchObject({
+          id: creationId,
+          replayed: true,
+          writingLanguage: { source: "default", language: "en", version: 1 },
+        });
+        expect(
+          (await submit({ ...body, creationId: randomUUID() })).status,
+        ).toBe(409);
+        expect(
+          (
+            await submit({
+              ...body,
+              creationId: randomUUID(),
+              languagePreference: undefined,
+              language: "en",
+            })
+          ).status,
+        ).toBe(409);
+        for (const change of [
+          { script: "Changed" },
+          { languagePreference: undefined, language: "en" },
+          { input: { ...body.input, prompt: "Changed" } },
+          { parentVariantId: randomUUID() },
+        ])
+          expect((await submit({ ...body, ...change })).status).toBe(409);
+        const listed = await readSavedVariants(scope.request(path), context);
+        expect(listed.status).toBe(200);
+        const saved = (await listed.json()).data.variants.find(
+          (row: { id: string }) => row.id === creationId,
+        );
+        expect(saved.creationReceipt).toEqual(results[0].creationReceipt);
+        expect(saved.input).not.toHaveProperty("creationReceipt");
+        expect(saved.input).not.toHaveProperty("writingLanguage");
+        expect(
+          await client`SELECT draft_input,draft_input_hash,script_revision_id FROM creative_variants WHERE workspace_id=${scope.id} AND id=${creationId}`,
+        ).toEqual(original);
+        const [counts] = await client`SELECT
+          (SELECT count(*)::int FROM creative_variants WHERE workspace_id=${scope.id}) variants,
+          (SELECT count(*)::int FROM creative_scripts WHERE workspace_id=${scope.id}) scripts,
+          (SELECT count(*)::int FROM creative_annotation_revisions WHERE workspace_id=${scope.id}) annotations,
+          (SELECT count(*)::int FROM identity_audit_events WHERE workspace_id=${scope.id} AND target_id=${creationId} AND action='creative.variant.created') audits,
+          (SELECT count(*)::int FROM creative_jobs WHERE workspace_id=${scope.id}) jobs,
+          (SELECT count(*)::int FROM creative_quotes WHERE workspace_id=${scope.id}) quotes`;
+        expect(counts).toEqual({
+          variants: 2,
+          scripts: 1,
+          annotations: 2,
+          audits: 1,
+          jobs: 0,
+          quotes: 0,
+        });
+        expect(
+          await client`SELECT meter,used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${scope.id} ORDER BY meter`,
+        ).toEqual(usageBefore);
+        expect(
+          await client`SELECT to_jsonb(r) row FROM billing_pilot_reservations r WHERE workspace_id=${scope.id} ORDER BY id`,
+        ).toEqual(reservationsBefore);
+        const other = await workspace(false);
+        await client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${scope.id},${other.actorId})`;
+        const denied = await submit();
+        expect(denied.status).toBe(409);
+        expect(JSON.stringify(await denied.json())).not.toContain(
+          "Private child request",
+        );
+        const foreignCreative = await createCreative(
+          other.request("creatives", {
+            title: "Other",
+            formatKey: "slideshow",
+            modeKey: "slideshow",
+          }),
+        );
+        const otherId = (await foreignCreative.json()).data.creative.id;
+        const collision = await saveVariant(
+          other.request(`creatives/${otherId}/variants`, body),
+          { params: Promise.resolve({ creativeId: otherId }) },
+        );
+        expect(collision.status).toBe(409);
+        expect(JSON.stringify(await collision.json())).not.toContain(
+          "Private child request",
+        );
+        await client`DELETE FROM identity_memberships WHERE workspace_id=${scope.id} AND user_id=${other.actorId}`;
+        expect((await submit()).status).toBe(404);
+        fixture.clerkId = originalClerkId;
+        const archived = await archiveCreative(
+          new Request(
+            scope.request(`creatives/${creative.id}`, { expectedVersion: 1 }),
+            { method: "DELETE" },
+          ),
+          context,
+        );
+        expect(archived.status).toBe(200);
+        expect((await submit()).status).toBe(409);
+        expect(
+          await client`SELECT id FROM creative_variants WHERE workspace_id=${scope.id} AND id=${creationId}`,
+        ).toEqual([{ id: creationId }]);
+        expect(outbound).not.toHaveBeenCalled();
+      } finally {
+        fixture.clerkId = originalClerkId;
+        outbound.mockRestore();
+      }
+    }, 30000);
+
+    it("rolls back keyed child receipt, script and annotation when its actual creation audit fails", async () => {
+      const scope = await workspace(false);
+      const created = await createCreative(
+        scope.request("creatives", {
+          title: "Atomic child",
+          formatKey: "slideshow",
+          modeKey: "slideshow",
+        }),
+      );
+      expect(created.status).toBe(201);
+      const id = (await created.json()).data.creative.id;
+      const context = { params: Promise.resolve({ creativeId: id }) };
+      const path = `creatives/${id}/variants`;
+      const parentResponse = await saveVariant(
+        scope.request(path, { input: { prompt: "Original" }, language: "en" }),
+        context,
+      );
+      expect(parentResponse.status).toBe(201);
+      const parent = (await parentResponse.json()).data.variant;
+      const creationId = randomUUID();
+      const body = {
+        creationId,
+        parentVariantId: parent.id,
+        input: { prompt: "Atomic child" },
+        script: "Atomic script",
+        language: "fr",
+      };
+      await client.unsafe(
+        `CREATE FUNCTION ${namespace}.reject_child_creation_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.target_id='${creationId}' AND NEW.action='creative.variant.created' THEN RAISE EXCEPTION 'controlled child audit failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER reject_child_creation_audit BEFORE INSERT ON identity_audit_events FOR EACH ROW EXECUTE FUNCTION ${namespace}.reject_child_creation_audit();`,
+      );
+      try {
+        expect(
+          (await saveVariant(scope.request(path, body), context)).status,
+        ).toBe(500);
+        expect(
+          await client`SELECT id FROM creative_variants WHERE workspace_id=${scope.id}`,
+        ).toEqual([{ id: parent.id }]);
+        expect(
+          await client`SELECT id FROM creative_scripts WHERE workspace_id=${scope.id}`,
+        ).toHaveLength(0);
+        expect(
+          await client`SELECT id FROM creative_annotation_revisions WHERE workspace_id=${scope.id}`,
+        ).toHaveLength(1);
+        expect(
+          await client`SELECT target_id FROM identity_audit_events WHERE workspace_id=${scope.id} AND target_id=${creationId}`,
+        ).toHaveLength(0);
+      } finally {
+        await client.unsafe(
+          `DROP TRIGGER reject_child_creation_audit ON identity_audit_events; DROP FUNCTION ${namespace}.reject_child_creation_audit()`,
+        );
+      }
+      const retried = await saveVariant(scope.request(path, body), context);
+      expect(retried.status).toBe(201);
+      expect((await retried.json()).data.variant.id).toBe(creationId);
+    }, 30000);
+
+    it("binds new writing languages to current preferences or explicit overrides without changing saved Studio inputs", async () => {
+      const scope = await workspace(false);
+      const setPreference = async (
+        language: string,
+        workspaceVersion: number,
+      ) => {
+        const change = await changeWritingLanguage(
+          new Request(
+            `https://pilot.test.invalid/api/identity/workspaces/${scope.id}/preferences`,
+            {
+              method: "PATCH",
+              headers: {
+                origin: "https://pilot.test.invalid",
+                "sec-fetch-site": "same-origin",
+                "content-type": "application/json",
+              },
+              body: JSON.stringify({ language, workspaceVersion }),
+            },
+          ),
+        );
+        expect(change.status).toBe(200);
+        const [row] =
+          await client`SELECT language,version FROM identity_workspace_preferences WHERE workspace_id=${scope.id}`;
+        expect(row.language).toBe(language);
+        return Number(row.version);
+      };
+      const create = await createCreative(
+        scope.request("creatives", {
+          title: "Workspace writing language",
+          formatKey: "wall-of-text",
+          modeKey: "image",
+        }),
+      );
+      expect(create.status).toBe(201);
+      const creativeId = (await create.json()).data.creative.id;
+      const context = { params: Promise.resolve({ creativeId }) };
+      const route = `creatives/${creativeId}/variants`;
+      const input = {
+        formatKey: "wall-of-text",
+        modeKey: "image",
+        prompt: "Preserve this exact text",
+      };
+      const post = (choice: Record<string, unknown> = {}) =>
+        saveVariant(
+          scope.request(route, {
+            input,
+            script: "Keep these words unchanged",
+            ...choice,
+          }),
+          context,
+        );
+      const list = async () => {
+        const result = await readSavedVariants(scope.request(route), context);
+        expect(result.status).toBe(200);
+        return (await result.json()).data.variants as Array<{
+          id: string;
+          input: unknown;
+          writingLanguage: unknown;
+          script: unknown;
+          inputHash: string;
+        }>;
+      };
+      const original = await post();
+      expect(original.status).toBe(201);
+      expect((await original.json()).data.variant.writingLanguage).toEqual({
+        language: "en",
+        source: "default",
+        version: 1,
+      });
+      const version = await setPreference("Spanish", 1);
+      // A first stored row may also be version one. Language must match too.
+      expect(
+        (await post({ languagePreference: { language: "en", version: 1 } }))
+          .status,
+      ).toBe(409);
+      const spanish = await post({
+        languagePreference: { language: "es", version },
+      });
+      expect(spanish.status).toBe(201);
+      const first = (await spanish.json()).data.variant;
+      expect(first.writingLanguage).toEqual({
+        language: "es",
+        source: "workspace",
+        version,
+      });
+      const scriptless = await post({ script: undefined });
+      const parent = (await scriptless.json()).data.variant;
+      expect(parent.writingLanguage).toEqual(first.writingLanguage);
+      expect(parent.scriptId).toBeNull();
+      const unqualified = await post();
+      expect((await unqualified.json()).data.variant.writingLanguage).toEqual(
+        first.writingLanguage,
+      );
+      const before = await list();
+      expect(before).toHaveLength(4);
+      expect(before.find((row) => row.id === first.id)).toMatchObject({
+        input,
+        inputHash: first.inputHash,
+        writingLanguage: first.writingLanguage,
+        script: {
+          language: "es",
+          body: { text: "Keep these words unchanged" },
+        },
+      });
+      expect(before.find((row) => row.id === first.id)?.input).toEqual(input);
+      const updated = await setPreference("Spanish", version);
+      const stale = await post({
+        languagePreference: { language: "es", version },
+      });
+      expect(stale.status).toBe(409);
+      expect((await stale.json()).error.message).toBe(
+        "Workspace writing language changed.",
+      );
+      await setPreference("Japanese", updated);
+      expect((await post()).status).toBe(409);
+      expect(
+        (
+          await post({
+            language: "fr",
+            input: { ...input, options: { language: "de" } },
+          })
+        ).status,
+      ).toBe(400);
+      expect(await list()).toEqual(before);
+      const foreign = await workspace(false);
+      expect((await post({ language: "fr" })).status).toBe(404);
+      await client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${scope.id},${foreign.actorId})`;
+      const override = await post({ language: "fr" });
+      expect(override.status).toBe(201);
+      const saved = (await override.json()).data.variant;
+      expect(saved.writingLanguage).toEqual({
+        language: "fr",
+        source: "override",
+        version: null,
+      });
+      const after = await list();
+      expect(after.find((row) => row.id === saved.id)).toMatchObject({
+        writingLanguage: saved.writingLanguage,
+        script: { language: "fr" },
+      });
+      expect(after.filter((row) => row.id !== saved.id)).toEqual(before);
+      // A copy keeps the reviewed source language as an explicit choice even
+      // though the workspace has since switched to an unsupported language.
+      const copy = await post({
+        parentVariantId: parent.id,
+        script: undefined,
+        language: parent.writingLanguage.language,
+      });
+      expect(copy.status).toBe(201);
+      const child = (await copy.json()).data.variant;
+      expect(child.id).not.toBe(parent.id);
+      const rows = await list();
+      expect(rows.find((row) => row.id === child.id)).toMatchObject({
+        parentVariantId: parent.id,
+        input,
+        writingLanguage: { language: "es", source: "override", version: null },
+        script: null,
+      });
+      expect(rows.filter((row) => row.id !== child.id)).toEqual(after);
+      await client`DELETE FROM identity_memberships WHERE workspace_id=${scope.id} AND user_id=${foreign.actorId}`;
+      expect((await post({ language: "fr" })).status).toBe(404);
+      const [counts] = await client`SELECT
+         (SELECT count(*)::int FROM creative_variants WHERE workspace_id=${scope.id}) AS variants,
+         (SELECT count(*)::int FROM creative_scripts WHERE workspace_id=${scope.id}) AS scripts,
+         (SELECT count(*)::int FROM creative_quotes WHERE workspace_id=${scope.id}) AS quotes,
+         (SELECT count(*)::int FROM creative_jobs WHERE workspace_id=${scope.id}) AS jobs,
+         (SELECT count(*)::int FROM billing_pilot_reservations WHERE workspace_id=${scope.id}) AS reservations`;
+      expect(counts).toEqual({
+        variants: 6,
+        scripts: 4,
+        quotes: 0,
+        jobs: 0,
+        reservations: 0,
+      });
+    });
     it("pins the actual opening source and runs public upload/finalize without commercial rows", async () => {
       const expected = JSON.parse(
         await readFile(
@@ -851,6 +1305,156 @@ describe.skipIf(!nativeUrl)(
       ).toBe(404);
       expect((await listSets(scope.request("sets"))).status).toBe(404);
     });
+    it("reopens versioned draft inputs and saves an independent child after exact media reads", async () => {
+      const scope = await workspace();
+      const a = await uploadImage(scope),
+        b = await uploadImage(scope),
+        cover = await uploadImage(scope);
+      const readMedia = (target: typeof scope, id: string, version: number) =>
+        readSavedMedia(target.request(`media/${id}?version=${version}`), {
+          params: Promise.resolve({ workspaceId: target.id, mediaId: id }),
+        });
+      const ordered = [
+        { ...b, position: 0 },
+        { ...a, position: 1 },
+      ];
+      const created = await createSet(
+        scope.request("sets", {
+          name: "Scenes",
+          mediaType: "image",
+          members: ordered,
+        }),
+      );
+      expect(created.status).toBe(201);
+      const { set } = (await created.json()).data;
+      const members = ordered.map(({ mediaId, mediaVersion }) => ({
+        assetId: mediaId,
+        version: mediaVersion,
+      }));
+      const input = {
+        formatKey: "slideshow",
+        modeKey: "slideshow",
+        prompt: "Opening scene",
+        options: { captionStyle: "Outline", language: "fr" },
+        media: [{ assetId: cover.mediaId, version: cover.mediaVersion }],
+        sets: [{ setId: set.id, version: set.version, members }],
+      };
+      const parent = await createCreative(
+        scope.request("creatives", {
+          title: "Trip",
+          formatKey: "slideshow",
+          modeKey: "slideshow",
+        }),
+      );
+      expect(parent.status).toBe(201);
+      const { creative } = (await parent.json()).data;
+      const path = `creatives/${creative.id}/variants`,
+        context = { params: Promise.resolve({ creativeId: creative.id }) };
+      const save = (body: Record<string, unknown>) =>
+        saveVariant(scope.request(path, body), context);
+      const list = async () => {
+        const response = await readSavedVariants(scope.request(path), context);
+        expect(response.status).toBe(200);
+        return (await response.json()).data.variants;
+      };
+      const original = await save({ input, script: "Premier", language: "fr" });
+      expect(original.status).toBe(201);
+      const originalId = (await original.json()).data.variant.id;
+      const [saved] = await list();
+      expect(saved).toMatchObject({
+        id: originalId,
+        creativeId: creative.id,
+        lifecycle: "draft",
+        parentVariantId: null,
+        input,
+        script: { body: { text: "Premier" }, language: "fr" },
+        job: null,
+      });
+      expect(saved.input).toEqual(input);
+      for (const ref of [
+        ...saved.input.media,
+        ...saved.input.sets[0].members,
+      ]) {
+        const response = await readMedia(
+          scope,
+          ref.assetId.toUpperCase(),
+          ref.version,
+        );
+        expect(response.status).toBe(200);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect((await response.json()).data).toEqual({
+          media: {
+            id: ref.assetId,
+            version: ref.version,
+            context: "product_image",
+            status: "ready",
+            mimeType: "image/png",
+            mediaType: "image",
+            bytes: 10,
+          },
+        });
+      }
+      expect(
+        (await readMedia(scope, a.mediaId, a.mediaVersion + 1)).status,
+      ).toBe(404);
+      const childInput = { ...saved.input, prompt: "One more scene" };
+      const resume = {
+        parentVariantId: originalId,
+        input: childInput,
+        language: saved.script.language,
+        script: "Deuxième",
+      };
+      const child = await save(resume);
+      expect(child.status).toBe(201);
+      const childId = (await child.json()).data.variant.id;
+      expect(childId).not.toBe(originalId);
+      const reloaded = await list();
+      expect(reloaded).toHaveLength(2);
+      expect(reloaded).toContainEqual(saved);
+      expect(reloaded).toContainEqual(
+        expect.objectContaining({
+          id: childId,
+          creativeId: creative.id,
+          parentVariantId: originalId,
+          lifecycle: "draft",
+          input: childInput,
+          script: expect.objectContaining({
+            language: "fr",
+            body: { text: "Deuxième" },
+          }),
+          job: null,
+        }),
+      );
+      const removed = await archiveSet(
+        new Request(
+          scope.request(`sets/${set.id}`, { expectedVersion: set.version }),
+          { method: "DELETE" },
+        ),
+        { params: Promise.resolve({ setId: set.id }) },
+      );
+      expect(removed.status).toBe(200);
+      expect((await save(resume)).status).toBe(409);
+      expect(
+        (await save({ ...resume, parentVariantId: randomUUID() })).status,
+      ).toBe(404);
+      expect(await list()).toEqual(reloaded);
+      expect(
+        await client`SELECT count(*)::int AS n FROM creative_jobs WHERE workspace_id=${scope.id}`,
+      ).toEqual([{ n: 0 }]);
+      expect(
+        await client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${scope.id} AND meter='storage.bytes'`,
+      ).toEqual([{ used: "30", held: "0" }]);
+      const foreign = await workspace();
+      expect((await readMedia(foreign, a.mediaId, a.mediaVersion)).status).toBe(
+        404,
+      );
+      expect((await readMedia(scope, a.mediaId, a.mediaVersion)).status).toBe(
+        404,
+      );
+      expect(
+        (await readSavedVariants(scope.request(path), context)).status,
+      ).toBe(404);
+    }, 30000);
     it("saves only exact active set snapshots and preserves earlier drafts after reorder or archive", async () => {
       const scope = await workspace();
       const a = await uploadImage(scope);
@@ -903,7 +1507,15 @@ describe.skipIf(!nativeUrl)(
       const originalId = (await original.json()).data.variant.id;
       const firstState =
         await client`SELECT id,draft_input,draft_input_hash FROM creative_variants WHERE workspace_id=${scope.id} AND id=${originalId}`;
-      expect(firstState[0].draft_input).toEqual({ sets: [snapshot] });
+      expect(firstState[0].draft_input).toEqual({
+        sets: [snapshot],
+        writingLanguage: {
+          source: "default",
+          language: "en",
+          version: 1,
+          variantId: originalId,
+        },
+      });
       const state = async () =>
         (
           await client`SELECT

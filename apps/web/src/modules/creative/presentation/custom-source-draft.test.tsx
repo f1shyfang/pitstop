@@ -142,6 +142,8 @@ beforeEach(() => {
   mocks.request.mockImplementation(async (path: string, init?: RequestInit) => {
     if (mediaPath(path)) return page(path);
     if (path.endsWith("/creative/sets?limit=100")) return { sets: [] };
+    if (path === "/api/identity/workspaces/:workspaceId/preferences")
+      return { workspace: { language: "Spanish", version: 4 } };
     if (path.endsWith("/creative/capabilities"))
       return {
         capabilities: [
@@ -234,6 +236,10 @@ describe("Custom source draft flow", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(saveVariantBodies()[0]).toMatchObject({
+      languagePreference: { version: 4, language: "es" },
+    });
+    expect(saveVariantBodies()[0].input.options).not.toHaveProperty("language");
     fireEvent.click(screen.getByRole("button", { name: "Get current quote" }));
     await screen.findByText("Server quote");
     const quoteCall = mocks.request.mock.calls.find(([path]) =>

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createHash } from "node:crypto";
 import {
   act,
   cleanup,
@@ -11,9 +12,15 @@ import {
 import type { ComponentProps, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { uploadCreativeMedia } from "@/modules/creative/client/workspace-client";
+import { createVariantSchema } from "@/modules/creative/domain/contracts";
+import {
+  canonicalCreationJson,
+  variantCreationIntent,
+} from "@/modules/creative/domain/variant-creation";
 import { MediaSetEditor } from "./media-set-editor";
 import { Studio, synchronizeStudioScriptDraft } from "./studio";
 
+beforeEach(() => sessionStorage.clear());
 type TestWorkspace = {
   status: "ready";
   actor: { id: string };
@@ -55,7 +62,8 @@ vi.mock("@clerk/nextjs", () => ({
   useAuth: () => authState,
 }));
 
-vi.mock("@/lib/client/api-fetch", () => ({
+vi.mock("@/lib/client/api-fetch", async (original) => ({
+  ...(await original<typeof import("@/lib/client/api-fetch")>()),
   useWorkspaceApi: () => ({
     request: (path: string, init?: RequestInit) => request(path, init),
     isCurrent: () => true,
@@ -428,6 +436,57 @@ describe("Studio script revision editor", () => {
       scriptText: "Other variant script",
       variantChanged: true,
     });
+  });
+
+  it("writes a separate script revision in the recorded language of a scriptless draft", async () => {
+    const original = request.getMockImplementation();
+    if (!original) throw Error("Missing transport");
+    request.mockImplementation((path: string, init?: RequestInit) => {
+      if (path.endsWith("/creative/creatives/creative-1/variants"))
+        return Promise.resolve({
+          variants: [
+            {
+              id: "variant-1",
+              creativeId: creative.id,
+              parentVariantId: null,
+              lifecycle: "draft",
+              input: {},
+              createdAt: creative.createdAt,
+              script: null,
+              writingLanguage: {
+                language: "fr",
+                source: "workspace",
+                version: 3,
+              },
+            },
+          ],
+        });
+      return original(path, init);
+    });
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Saved draft/ }));
+    await screen.findByRole("option", { name: /Variant 1/ });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "New script revision" }),
+    );
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "New script revision" }),
+      { target: { value: "Texte de remplacement" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save new revision" }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        expect.stringContaining("/creative/creatives/creative-1/scripts"),
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            expectedCreativeVersion: 2,
+            body: "Texte de remplacement",
+            language: "fr",
+          }),
+        }),
+      ),
+    );
   });
 
   it("opens the stored text body, posts plain text, and reads the new revision", async () => {
@@ -1824,5 +1883,940 @@ describe("retained persona draft lifecycle", () => {
     expect(
       screen.getByRole("button", { name: "Archive persona" }),
     ).toBeTruthy();
+  });
+});
+
+describe("ordinary saved variant input resumption", () => {
+  afterEach(cleanup);
+  it("inspects persisted exact ordered source references and exposes an explicit resume action after reload", async () => {
+    request.mockReset();
+    const member = "10000000-0000-4000-8000-000000000001";
+    request.mockImplementation(async (path) => {
+      if (path.includes("/creatives?"))
+        return { creatives: [creative], nextCursor: null };
+      if (path.endsWith("/creatives/creative-1")) return { creative };
+      if (path.endsWith("/creatives/creative-1/variants"))
+        return {
+          variants: [
+            {
+              id: "20000000-0000-4000-8000-000000000002",
+              creativeId: creative.id,
+              lifecycle: "draft",
+              input: {
+                formatKey: "slideshow",
+                modeKey: "slideshow",
+                prompt: "Saved captions",
+                options: {},
+                media: [],
+                sets: [
+                  {
+                    setId: "30000000-0000-4000-8000-000000000003",
+                    version: 4,
+                    members: [{ assetId: member, version: 7 }],
+                  },
+                ],
+              },
+              version: 1,
+              createdAt: creative.createdAt,
+              script: null,
+              annotation: null,
+              job: null,
+            },
+          ],
+        };
+      if (path.includes("/media?")) return { media: [], nextCursor: null };
+      if (path.includes("/sets?")) return { sets: [], nextCursor: null };
+      return {};
+    });
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    fireEvent.click(await screen.findByText(/Slideshow · Saved draft/));
+    expect(await screen.findByText("Saved captions")).toBeTruthy();
+    expect(screen.getByText(`Media ${member} · version 7`)).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Resume selected variant inputs" }),
+    ).toBeTruthy();
+    expect(request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  });
+});
+
+describe("mounted saved input recovery", () => {
+  afterEach(cleanup);
+  const parentId = "20000000-0000-4000-8000-000000000002",
+    siblingId = "20000000-0000-4000-8000-000000000003";
+  function fixture() {
+    request.mockReset();
+    let failRead = false,
+      held = false,
+      lose = false,
+      variantReads = 0;
+    let finish!: (value: unknown) => void;
+    let heldChild: unknown;
+    let postCount = 0;
+    let omitChildren = false;
+    let unprovenChildren = false;
+    const annotation = {
+      revisionId: "head-1",
+      revision: 1,
+      headVersion: 1,
+      caption: "Original caption",
+      feedback: null,
+    };
+    const parent = {
+      id: parentId,
+      parentVariantId: null as string | null,
+      creationReceipt: undefined as
+        | undefined
+        | { creationId: string; requestHash: string },
+      creativeId: creative.id,
+      lifecycle: "draft",
+      input: {
+        formatKey: "slideshow",
+        modeKey: "slideshow",
+        prompt: "Original saved prompt",
+        options: {},
+        media: [],
+        sets: [],
+      },
+      version: 1,
+      createdAt: creative.createdAt,
+      script: null,
+      annotation,
+      job: null,
+    };
+    const sibling = {
+      ...parent,
+      id: siblingId,
+      input: { ...parent.input, prompt: "Sibling prompt" },
+    };
+    let variants = [parent, sibling];
+    request.mockImplementation(async (path, init) => {
+      if (path.includes("/creatives?"))
+        return { creatives: [creative], nextCursor: null };
+      if (path.endsWith("/creatives/creative-1")) return { creative };
+      if (path.endsWith("/creatives/creative-1/variants")) {
+        if (init?.method === "POST") {
+          const body = JSON.parse(String(init.body));
+          const source =
+            variants.find((row) => row.id === body.parentVariantId) ?? parent;
+          const parsed = createVariantSchema.parse(body);
+          const creationReceipt = {
+            creationId: body.creationId,
+            requestHash: createHash("sha256")
+              .update(
+                canonicalCreationJson(
+                  variantCreationIntent(
+                    {
+                      actorId: identityWorkspace.snapshot.actor.id,
+                      workspaceId:
+                        identityWorkspace.snapshot.selectedWorkspace.id,
+                    },
+                    creative.id,
+                    parsed,
+                  ),
+                ),
+              )
+              .digest("hex"),
+          };
+          postCount++;
+          const child = {
+            ...source,
+            id: body.creationId,
+            creationReceipt,
+            parentVariantId: body.parentVariantId,
+            input: body.input,
+            annotation: {
+              ...annotation,
+              revisionId: `child-head-${postCount}`,
+              caption: "",
+            },
+          };
+          variants = [child, ...variants];
+          if (held) {
+            heldChild = child;
+            return new Promise((resolve) => {
+              finish = resolve;
+            });
+          }
+          if (lose) {
+            lose = false;
+            throw Error("Child response lost");
+          }
+          return { variant: child };
+        }
+        variantReads++;
+        if (failRead) throw Error("Variant reload failed");
+        return {
+          variants: variants
+            .filter(
+              (value) =>
+                !omitChildren ||
+                value.id === parentId ||
+                value.id === siblingId,
+            )
+            .map((value) => ({
+              ...value,
+              creationReceipt: unprovenChildren
+                ? undefined
+                : value.creationReceipt,
+              annotation: { ...value.annotation },
+            })),
+        };
+      }
+      if (path.endsWith(`/variants/${parentId}/annotations`)) {
+        parent.annotation = {
+          ...parent.annotation,
+          caption: JSON.parse(String(init?.body)).caption,
+          revisionId: "head-2",
+          revision: 2,
+          headVersion: 2,
+        };
+        return { annotation: parent.annotation };
+      }
+      if (path.includes("/media?")) return { media: [], nextCursor: null };
+      if (path.includes("/sets?")) return { sets: [], nextCursor: null };
+      return {};
+    });
+    return {
+      parent,
+      get reads() {
+        return variantReads;
+      },
+      hold() {
+        held = true;
+      },
+      lose() {
+        lose = true;
+      },
+      fail() {
+        failRead = true;
+      },
+      resolve() {
+        held = false;
+        finish({ variant: heldChild });
+      },
+      unproveChildren() {
+        unprovenChildren = true;
+      },
+      omitChildren(value: boolean) {
+        omitChildren = value;
+      },
+      get posts() {
+        return request.mock.calls.filter(([, init]) => init?.method === "POST");
+      },
+    };
+  }
+  async function openDetail() {
+    fireEvent.click(await screen.findByText(/Slideshow · Saved draft/));
+    await screen.findByRole("heading", { name: "Saved variant inputs" });
+    await screen.findByLabelText("Caption");
+    const selection = screen.getByLabelText(
+      "Saved variant",
+    ) as HTMLSelectElement;
+    if (selection.value !== parentId)
+      fireEvent.change(selection, { target: { value: parentId } });
+    await screen.findAllByText("Original saved prompt");
+    await screen.findByLabelText("Caption");
+  }
+  function resume() {
+    fireEvent.click(
+      screen.getByRole("button", { name: "Resume selected variant inputs" }),
+    );
+  }
+  function save() {
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save as new variant" }),
+    );
+  }
+  async function siblingThenParent() {
+    fireEvent.change(screen.getByLabelText("Saved variant"), {
+      target: { value: siblingId },
+    });
+    await screen.findByText("Sibling prompt");
+    fireEvent.change(screen.getByLabelText("Saved variant"), {
+      target: { value: parentId },
+    });
+    await screen.findAllByText("Original saved prompt");
+  }
+  it.each(["selection", "close"])(
+    "does not admit a second held child write after %s changes",
+    async (change) => {
+      const f = fixture();
+      f.hold();
+      render(<Studio path="/studio/library" notify={vi.fn()} />);
+      await openDetail();
+      resume();
+      save();
+      await waitFor(() => expect(f.posts).toHaveLength(1));
+      if (change === "selection") await siblingThenParent();
+      else {
+        fireEvent.click(screen.getByRole("button", { name: "Close detail" }));
+        await openDetail();
+      }
+      const reopen = screen.queryByRole("button", {
+        name: "Resume selected variant inputs",
+      });
+      if (reopen) fireEvent.click(reopen);
+      const again = screen.queryByRole("button", {
+        name: "Save as new variant",
+      });
+      if (again) fireEvent.click(again);
+      expect(f.posts).toHaveLength(1);
+      expect(f.reads).toBe(change === "selection" ? 1 : 2);
+      await act(async () => f.resolve());
+      const reconcile = await screen.findByRole("button", {
+        name: "Reload saved variants",
+      });
+      expect(reconcile).toHaveProperty("disabled", false);
+      const heldEditor = screen.queryByRole("button", {
+        name: "Save as new variant",
+      });
+      if (heldEditor) expect(heldEditor).toHaveProperty("disabled", true);
+      expect(f.posts).toHaveLength(1);
+      fireEvent.click(reconcile);
+      await waitFor(() =>
+        expect(
+          screen.queryByText(/Reload saved variants to reconcile/),
+        ).toBeNull(),
+      );
+    },
+  );
+  it("keeps uncertain writes blocked when reconciliation fails", async () => {
+    const f = fixture();
+    f.lose();
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    resume();
+    save();
+    await screen.findByText("Child response lost");
+    f.fail();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved variants" }),
+    );
+    await screen.findAllByText("Variant reload failed");
+    const reopen = screen.queryByRole("button", {
+      name: "Resume selected variant inputs",
+    });
+    if (reopen) fireEvent.click(reopen);
+    const again = screen.queryByRole("button", { name: "Save as new variant" });
+    if (again) fireEvent.click(again);
+    expect(f.posts).toHaveLength(1);
+  });
+  it("keeps resumed text when the selected parent's annotation changes", async () => {
+    fixture();
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    resume();
+    fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+      target: { value: "Unsaved resumed text" },
+    });
+    fireEvent.change(screen.getByLabelText("Caption"), {
+      target: { value: "New caption" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Save caption and feedback · revision 1",
+      }),
+    );
+    await screen.findByRole("button", {
+      name: "Save caption and feedback · revision 2",
+    });
+    expect(screen.getByLabelText("Resumed prompt")).toHaveProperty(
+      "value",
+      "Unsaved resumed text",
+    );
+  });
+  it("keeps an unsaved parent caption after child creation reloads unchanged parent", async () => {
+    fixture();
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    fireEvent.change(screen.getByLabelText("Caption"), {
+      target: { value: "Unsaved caption" },
+    });
+    resume();
+    save();
+    await waitFor(() =>
+      expect(
+        screen.queryByText(/Reload saved variants to reconcile/),
+      ).toBeNull(),
+    );
+    await screen.findByRole("button", {
+      name: "Resume selected variant inputs",
+    });
+    expect(screen.getByLabelText("Saved variant")).toHaveProperty(
+      "value",
+      parentId,
+    );
+    expect(screen.getByLabelText("Caption")).toHaveProperty(
+      "value",
+      "Unsaved caption",
+    );
+  });
+  it("preserves resumed text across sibling selection until explicit cancel", async () => {
+    fixture();
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    resume();
+    fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+      target: { value: "Unsaved resumed text" },
+    });
+    await siblingThenParent();
+    const reopen = screen.queryByRole("button", {
+      name: "Resume selected variant inputs",
+    });
+    if (reopen) fireEvent.click(reopen);
+    expect(screen.getByLabelText("Resumed prompt")).toHaveProperty(
+      "value",
+      "Unsaved resumed text",
+    );
+  });
+  it.each(["selection", "close"])(
+    "retires an acknowledged edited parent draft while away through %s",
+    async (change) => {
+      const f = fixture();
+      f.hold();
+      render(<Studio path="/studio/library" notify={vi.fn()} />);
+      await openDetail();
+      resume();
+      fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+        target: { value: "Edited A" },
+      });
+      save();
+      await waitFor(() => expect(f.posts).toHaveLength(1));
+      if (change === "selection") {
+        fireEvent.change(screen.getByLabelText("Saved variant"), {
+          target: { value: siblingId },
+        });
+        await screen.findByText("Sibling prompt");
+      } else
+        fireEvent.click(screen.getByRole("button", { name: "Close detail" }));
+      await act(async () => f.resolve());
+      if (change === "close") await openDetail();
+      fireEvent.change(screen.getByLabelText("Saved variant"), {
+        target: { value: parentId },
+      });
+      await screen.findAllByText("Original saved prompt");
+      expect(screen.queryByDisplayValue("Edited A")).toBeNull();
+      const reload = screen.queryByRole("button", {
+        name: "Reload saved variants",
+      });
+      if (reload) fireEvent.click(reload);
+      await screen.findByRole("button", {
+        name: "Resume selected variant inputs",
+      });
+      resume();
+      expect(screen.getByLabelText("Resumed prompt")).toHaveProperty(
+        "value",
+        "Original saved prompt",
+      );
+      expect(f.posts).toHaveLength(1);
+    },
+  );
+  it.each(["reload", "sibling"])(
+    "requires informed outcome review after an unknown committed A save and %s readback",
+    async (mode) => {
+      const f = fixture();
+      f.unproveChildren();
+      f.lose();
+      render(<Studio path="/studio/library" notify={vi.fn()} />);
+      await openDetail();
+      resume();
+      fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+        target: { value: "Edited A" },
+      });
+      save();
+      await screen.findByText("Child response lost");
+      if (mode === "reload")
+        fireEvent.click(
+          screen.getByRole("button", { name: "Reload saved variants" }),
+        );
+      else {
+        fireEvent.change(screen.getByLabelText("Saved variant"), {
+          target: { value: siblingId },
+        });
+        await screen.findByText("Sibling prompt");
+        resume();
+        save();
+      }
+      await waitFor(() => expect(f.reads).toBeGreaterThan(1));
+      await waitFor(() =>
+        expect(screen.queryByText("Loading saved state…")).toBeNull(),
+      );
+      fireEvent.change(screen.getByLabelText("Saved variant"), {
+        target: { value: parentId },
+      });
+      await screen.findAllByText("Original saved prompt");
+      const reopen = screen.queryByRole("button", {
+        name: "Resume selected variant inputs",
+      });
+      if (reopen) fireEvent.click(reopen);
+      const retry = screen.queryByRole("button", {
+        name: "Save as new variant",
+      });
+      if (retry) fireEvent.click(retry);
+      expect(
+        f.posts.filter(
+          ([, init]) =>
+            JSON.parse(String(init?.body)).parentVariantId === parentId,
+        ),
+      ).toHaveLength(1);
+      expect(screen.getByText(/earlier save outcome is unknown/)).toBeTruthy();
+    },
+  );
+  it("requires explicit informed review for a child lacking verified creation proof", async () => {
+    const f = fixture();
+    f.unproveChildren();
+    f.lose();
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    resume();
+    fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+      target: { value: "Edited A" },
+    });
+    save();
+    await screen.findByText("Child response lost");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved variants" }),
+    );
+    await screen.findByRole("region", { name: "Review earlier save outcome" });
+    const match = screen.getByText(
+      JSON.parse(String(f.posts[0][1]?.body)).creationId,
+    );
+    const childOption = Array.from(
+      screen
+        .getByLabelText("Saved variant", { selector: "select" })
+        .querySelectorAll("option"),
+    ).find(
+      (option) =>
+        option.value === JSON.parse(String(f.posts[0][1]?.body)).creationId,
+    );
+    expect(childOption).toBeDefined();
+    expect(match.closest("li")?.textContent).toContain(
+      childOption?.textContent?.split(" · ")[0],
+    );
+
+    const proceed = screen.getByRole("button", {
+      name: "Start a new parent copy after review",
+    });
+    expect(proceed).toHaveProperty("disabled", true);
+    fireEvent.click(
+      screen.getByLabelText(
+        "I reviewed the saved variants and understand another copy may duplicate an earlier save",
+      ),
+    );
+    fireEvent.click(proceed);
+    expect(f.posts).toHaveLength(1);
+    expect(screen.queryByDisplayValue("Edited A")).toBeNull();
+    resume();
+    expect(screen.getByLabelText("Resumed prompt")).toHaveProperty(
+      "value",
+      "Original saved prompt",
+    );
+    expect(f.posts).toHaveLength(1);
+  });
+  it("keeps a missing acknowledged-child warning while permitting an informed new-copy intent, then clears it only when observed", async () => {
+    const f = fixture();
+    f.omitChildren(true);
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    resume();
+    fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+      target: { value: "Edited A" },
+    });
+    save();
+    await screen.findByRole("region", { name: "Review earlier save outcome" });
+    expect(screen.queryByDisplayValue("Edited A")).toBeNull();
+    fireEvent.click(
+      screen.getByLabelText(
+        "I reviewed the saved variants and understand another copy may duplicate an earlier save",
+      ),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Start a new parent copy after review",
+      }),
+    );
+    await screen.findByText(
+      new RegExp(
+        `Saved child ${JSON.parse(String(f.posts[0][1]?.body)).creationId} is still absent`,
+      ),
+    );
+    expect(
+      screen.getByRole("button", { name: "Resume selected variant inputs" }),
+    ).toBeTruthy();
+    expect(f.posts).toHaveLength(1);
+    f.omitChildren(false);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved variants" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByText(
+          new RegExp(
+            `Saved child ${JSON.parse(String(f.posts[0][1]?.body)).creationId} is still absent`,
+          ),
+        ),
+      ).toBeNull(),
+    );
+    expect(f.posts).toHaveLength(1);
+  });
+  it("reconciles a committed lost response after a full Studio remount by exact receipt", async () => {
+    const f = fixture();
+    f.lose();
+    const view = render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    resume();
+    fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+      target: { value: "Private edited child" },
+    });
+    save();
+    await screen.findByText("Child response lost");
+    const command = JSON.parse(String(f.posts[0][1]?.body));
+    view.unmount();
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    await screen.findByRole("button", {
+      name: "Resume selected variant inputs",
+    });
+    expect(f.posts).toHaveLength(1);
+    expect(screen.queryByText(/Earlier child save/)).toBeNull();
+    expect(
+      Array.from(
+        screen.getByLabelText("Saved variant").querySelectorAll("option"),
+      ).some((option) => option.value === command.creationId),
+    ).toBe(true);
+    expect(JSON.stringify({ ...sessionStorage })).not.toContain(
+      command.creationId,
+    );
+  });
+  it("keeps a reload marker blocked while the original response is held and authoritative reads omit the child", async () => {
+    const f = fixture();
+    f.hold();
+    f.omitChildren(true);
+    const view = render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    resume();
+    save();
+    await waitFor(() => expect(f.posts).toHaveLength(1));
+    view.unmount();
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    await screen.findByText(/Earlier child save/);
+    expect(
+      screen.queryByRole("button", { name: "Resume selected variant inputs" }),
+    ).toBeNull();
+    expect(f.posts).toHaveLength(1);
+    await act(async () => f.resolve());
+    expect(screen.getByText(/Earlier child save/)).toBeTruthy();
+    f.omitChildren(false);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved variants" }),
+    );
+    await screen.findByRole("button", {
+      name: "Resume selected variant inputs",
+    });
+    expect(f.posts).toHaveLength(1);
+  });
+  it("does not reconcile a reloaded UUID or content match without its exact server receipt", async () => {
+    const f = fixture();
+    f.lose();
+    f.unproveChildren();
+    const view = render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    resume();
+    save();
+    await screen.findByText("Child response lost");
+    view.unmount();
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    await screen.findByText(/Earlier child save/);
+    expect(f.posts).toHaveLength(1);
+    expect(
+      screen.queryByRole("button", { name: "Resume selected variant inputs" }),
+    ).toBeNull();
+  });
+  it("allows reviewed separate-copy recovery when earlier text cannot be reconstructed", async () => {
+    const f = fixture();
+    f.lose();
+    f.omitChildren(true);
+    const view = render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    resume();
+    fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+      target: { value: "Text that cannot be recalled" },
+    });
+    save();
+    await screen.findByText("Child response lost");
+    view.unmount();
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    await screen.findByText(/Earlier child save/);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved variants" }),
+    );
+    await waitFor(() => expect(f.reads).toBeGreaterThan(2));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reconstruct earlier save" }),
+    );
+    fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+      target: { value: "Different reconstructed text" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry reconstructed save" }),
+    );
+    await screen.findByText(/These inputs differ from the earlier save/);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel resume" }));
+    const checked = await screen.findByRole("checkbox", {
+      name: /reviewed the saved variants/i,
+    });
+    fireEvent.click(checked);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Start a new parent copy after review",
+      }),
+    );
+    await screen.findByRole("button", {
+      name: "Resume selected variant inputs",
+    });
+    expect(f.posts).toHaveLength(1);
+  });
+  it("allows explicit reviewed recovery from a malformed marker after a fresh read", async () => {
+    const f = fixture();
+    const key = `creative.saved-child.v1:${JSON.stringify([identityWorkspace.snapshot.selectedWorkspace.id, identityWorkspace.snapshot.actor.id, creative.id, parentId])}`;
+    sessionStorage.setItem(key, '{"creationId":"broken"}');
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    await screen.findByText(/Earlier save recovery data is invalid/);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved variants" }),
+    );
+    await waitFor(() => expect(f.reads).toBeGreaterThan(1));
+    const checked = await screen.findByRole("checkbox", {
+      name: /reviewed the saved variants/i,
+    });
+    fireEvent.click(checked);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Start a new parent copy after review",
+      }),
+    );
+    await screen.findByRole("button", {
+      name: "Resume selected variant inputs",
+    });
+    expect(sessionStorage.getItem(key)).toBeNull();
+    expect(f.posts).toHaveLength(0);
+  });
+  it("invalidates the earlier reviewed absence when an exact retry loses its response", async () => {
+    const f = fixture();
+    f.lose();
+    f.omitChildren(true);
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    resume();
+    save();
+    await screen.findByText("Child response lost");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved variants" }),
+    );
+    const checked = await screen.findByRole("checkbox", {
+      name: /reviewed the saved variants/i,
+    });
+    fireEvent.click(checked);
+    expect(
+      screen.getByRole("button", {
+        name: "Start a new parent copy after review",
+      }),
+    ).toHaveProperty("disabled", false);
+    f.lose();
+    fireEvent.click(screen.getByRole("button", { name: "Retry earlier save" }));
+    await waitFor(() => expect(f.posts).toHaveLength(2));
+    await screen.findByText("Child response lost");
+    const stale = screen.queryByRole("button", {
+      name: "Start a new parent copy after review",
+    });
+    if (stale) expect(stale).toHaveProperty("disabled", true);
+    expect(
+      screen.queryByRole("button", { name: "Resume selected variant inputs" }),
+    ).toBeNull();
+    expect(f.posts[0][1]?.body).toBe(f.posts[1][1]?.body);
+  });
+  it("keeps reconstructed edits explicit when readback finds the original child", async () => {
+    const f = fixture();
+    f.lose();
+    f.omitChildren(true);
+    const view = render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    resume();
+    fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+      target: { value: "Earlier child prompt" },
+    });
+    save();
+    await screen.findByText("Child response lost");
+    view.unmount();
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    await screen.findByText(/Earlier child save/);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reconstruct earlier save" }),
+    );
+    fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+      target: { value: "Earlier child prompt" },
+    });
+    f.omitChildren(false);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved variants" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText(/Earlier child save/)).toBeNull(),
+    );
+    expect(screen.getByLabelText("Resumed prompt")).toHaveProperty(
+      "value",
+      "Earlier child prompt",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Save as new variant" }),
+    ).toBeNull();
+    expect(f.posts).toHaveLength(1);
+  });
+
+  it("does not clear a replacement marker using an earlier reviewed read", async () => {
+    const f = fixture();
+    const key = `creative.saved-child.v1:${JSON.stringify([identityWorkspace.snapshot.selectedWorkspace.id, identityWorkspace.snapshot.actor.id, creative.id, parentId])}`;
+    sessionStorage.setItem(key, '{"creationId":"first-invalid"}');
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    await screen.findByText(/Earlier save recovery data is invalid/);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved variants" }),
+    );
+    const consent = await screen.findByRole("checkbox", {
+      name: /reviewed the saved variants/i,
+    });
+    fireEvent.click(consent);
+    const replacement = '{"creationId":"replacement-invalid"}';
+    sessionStorage.setItem(key, replacement);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Start a new parent copy after review",
+      }),
+    );
+    await screen.findByText(/Recovery data changed/);
+    expect(sessionStorage.getItem(key)).toBe(replacement);
+    expect(
+      screen.queryByRole("button", { name: "Resume selected variant inputs" }),
+    ).toBeNull();
+    expect(f.posts).toHaveLength(0);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved variants" }),
+    );
+    const fresh = await screen.findByRole("checkbox", {
+      name: /reviewed the saved variants/i,
+    });
+    expect(fresh).toHaveProperty("checked", false);
+    fireEvent.click(fresh);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Start a new parent copy after review",
+      }),
+    );
+    await screen.findByRole("button", {
+      name: "Resume selected variant inputs",
+    });
+    expect(sessionStorage.getItem(key)).toBeNull();
+  });
+  it.each(["getItem", "removeItem"] as const)(
+    "retains recovery and active inputs when reviewed marker %s fails",
+    async (operation) => {
+      const f = fixture();
+      const key = `creative.saved-child.v1:${JSON.stringify([identityWorkspace.snapshot.selectedWorkspace.id, identityWorkspace.snapshot.actor.id, creative.id, parentId])}`;
+      const marker = '{"creationId":"invalid"}';
+      sessionStorage.setItem(key, marker);
+      render(<Studio path="/studio/library" notify={vi.fn()} />);
+      await openDetail();
+      await screen.findByText(/Earlier save recovery data is invalid/);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Reload saved variants" }),
+      );
+      fireEvent.click(
+        await screen.findByRole("checkbox", {
+          name: /reviewed the saved variants/i,
+        }),
+      );
+      const storage = vi
+        .spyOn(Storage.prototype, operation)
+        .mockImplementation(() => {
+          throw Error("Storage denied");
+        });
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Start a new parent copy after review",
+        }),
+      );
+      await screen.findByText(/Recovery data could not be cleared/);
+      storage.mockRestore();
+      expect(sessionStorage.getItem(key)).toBe(marker);
+      expect(f.posts).toHaveLength(0);
+      expect(
+        screen.queryByRole("button", {
+          name: "Resume selected variant inputs",
+        }),
+      ).toBeNull();
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Start a new parent copy after review",
+        }),
+      );
+      await screen.findByRole("button", {
+        name: "Resume selected variant inputs",
+      });
+      expect(sessionStorage.getItem(key)).toBeNull();
+    },
+  );
+  it("keeps edited reconstruction local until separate-copy consent after finding its child", async () => {
+    const f = fixture();
+    f.lose();
+    f.omitChildren(true);
+    const view = render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    resume();
+    fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+      target: { value: "Earlier saved text" },
+    });
+    save();
+    await screen.findByText("Child response lost");
+    view.unmount();
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Reconstruct earlier save" }),
+    );
+    fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+      target: { value: "New unsaved reconstructed edit" },
+    });
+    f.omitChildren(false);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved variants" }),
+    );
+    await screen.findByText(/was found by exact receipt/);
+    expect(screen.getByLabelText("Resumed prompt")).toHaveProperty(
+      "value",
+      "New unsaved reconstructed edit",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Save as new variant" }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /reviewed the saved variants/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Start a new parent copy after review",
+      }),
+    );
+    await screen.findByRole("button", { name: "Save as new variant" });
+    expect(screen.getByLabelText("Resumed prompt")).toHaveProperty(
+      "value",
+      "New unsaved reconstructed edit",
+    );
+    expect(f.posts).toHaveLength(1);
   });
 });
