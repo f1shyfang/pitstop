@@ -192,7 +192,7 @@ describe("Radar research audience entrypoint", () => {
 });
 
 it.each(["manual removal", "redacted receipt"])(
-  "clears both Radar panels after %s",
+  "rechecks public findings and clears private Radar panels after %s",
   async (scenario) => {
     const source = {
       id: "11111111-1111-4111-8111-111111111111",
@@ -214,7 +214,38 @@ it.each(["manual removal", "redacted receipt"])(
       sources: [{ evidence_id: source.id, revision: 1 }],
     };
     let removed = false;
+    const job = {
+      id: "33333333-3333-4333-8333-333333333333",
+      type: "customer_sources",
+      state: "succeeded",
+      billing_state: "settled",
+      pilotSource: true,
+      cancelRequested: false,
+    };
     fixture.request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/research-jobs")) return [job];
+      if (path.endsWith(job.id))
+        return {
+          ...job,
+          sourceResults: {
+            deliveredCount: 1,
+            unavailableCount: removed ? 1 : 0,
+            findings: removed
+              ? []
+              : [
+                  {
+                    evidenceId: "44444444-4444-4444-8444-444444444444",
+                    revision: 1,
+                    excerpt: "Controlled public finding",
+                    referenceUrl: "https://example.test/finding",
+                    capturedAt: "2026-12-15T00:00:00Z",
+                    provider: "tavily",
+                    providerVersion: "search",
+                    sourceClass: "discovered_source",
+                  },
+                ],
+          },
+        };
       if (path.endsWith("/capabilities"))
         return { research: { privacy: true } };
       if (init?.method === "DELETE") {
@@ -240,6 +271,16 @@ it.each(["manual removal", "redacted receipt"])(
     const insights = within(
       screen.getByRole("region", { name: "Customer insights" }),
     );
+    const research = within(
+      screen.getByRole("region", { name: "Public source research" }),
+    );
+    fireEvent.click(
+      await research.findByRole("button", { name: `Open research ${job.id}` }),
+    );
+    await research.findByText("Controlled public finding");
+    expect(
+      research.getByRole("button", { name: "Search public sources" }),
+    ).toHaveProperty("disabled", true);
     await sources.findByText("Private source statement");
     fireEvent.click(
       await insights.findByRole("button", { name: "Open insight" }),
@@ -261,5 +302,83 @@ it.each(["manual removal", "redacted receipt"])(
     expect(screen.queryByText(/Private source statement/)).toBeNull();
     expect(screen.queryByText("Private derived statement")).toBeNull();
     expect(screen.queryByText("Interpretation")).toBeNull();
+    await research.findByText(/1 delivered · 1 unavailable/);
+    expect(screen.queryByText("Controlled public finding")).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: "Open public source" }),
+    ).toBeNull();
   },
 );
+
+it("rechecks the accepted interpretation when a public job has delivered a newer citation", async () => {
+  let revised = false;
+  const id = "11111111-1111-4111-8111-111111111111";
+  const job = {
+    id: "job-1",
+    state: "succeeded",
+    billing_state: "settled",
+    type: "customer_sources",
+    pilotSource: true,
+  };
+  fixture.request.mockImplementation(async (path) => {
+    const insight = {
+      id: "saved-interpretation",
+      title: "Customer interpretation",
+      body: "Previous body",
+      kind: "customer",
+      derivation: "manual",
+      status: revised ? "stale" : "accepted",
+      version: revised ? 2 : 1,
+      sources: [{ evidence_id: id, revision: 1 }],
+    };
+    if (path.endsWith("/capabilities")) return { research: { privacy: true } };
+    if (path.endsWith("/research-jobs")) return [job];
+    if (path.endsWith(job.id)) {
+      revised = true;
+      return {
+        ...job,
+        sourceResults: {
+          deliveredCount: 1,
+          unavailableCount: 0,
+          findings: [
+            {
+              evidenceId: id,
+              revision: 2,
+              excerpt: "Updated source",
+              referenceUrl: "https://example.test/public",
+              capturedAt: "2026-12-15T00:00:00Z",
+              provider: "tavily",
+              providerVersion: "search",
+              sourceClass: "discovered_source",
+            },
+          ],
+        },
+      };
+    }
+    if (path.endsWith("/insights")) return [insight];
+    if (path.endsWith(insight.id)) return insight;
+    if (path.endsWith("/evidence")) return [];
+    if (path.endsWith(id))
+      return {
+        id,
+        kind: "manual_customer",
+        origin: "provider",
+        current_revision: revised ? 2 : 1,
+        excerpt: revised ? "Updated source" : "Obsolete source",
+      };
+    throw Error("Unexpected Radar request");
+  });
+  render(<Extras path="/radar" notify={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Open insight" }));
+  await screen.findByText(/Obsolete source/);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Open research job-1" }),
+  );
+  await screen.findByText("Updated source");
+  await screen.findByText(/stale · Version 2/);
+  expect(screen.queryByText(/Obsolete source/)).toBeNull();
+  expect(screen.queryByText(/accepted · Version 1/)).toBeNull();
+  expect(
+    fixture.request.mock.calls.filter(([path]) => path.endsWith(job.id)),
+  ).toHaveLength(1);
+});
