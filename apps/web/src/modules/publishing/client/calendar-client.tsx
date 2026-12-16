@@ -1,5 +1,6 @@
 "use client";
 
+import { Temporal } from "@js-temporal/polyfill";
 import { useSearchParams } from "next/navigation";
 import {
   Suspense,
@@ -24,6 +25,7 @@ import {
   calendarPlacementDeepLink,
   calendarToday,
   calendarWeekStart,
+  instantIsInRange,
   mergeCalendarItems,
 } from "./calendar-model";
 import { CalendarReviewQueue } from "./calendar-review-queue";
@@ -39,6 +41,24 @@ type Snapshot = Readonly<{
   phase: "loading" | "ready" | "error";
   preferenceStale?: boolean;
 }>;
+
+// Only a reschedule increments the revision. Confirmation and cancellation
+// can supersede a draft at the same revision.
+function newerPlacement(
+  previous: PublishingCalendarItem,
+  next: PublishingCalendarItem,
+) {
+  if (previous.revision !== next.revision)
+    return previous.revision > next.revision ? previous : next;
+  if (previous.state !== "draft" && next.state === "draft") return previous;
+  if (
+    previous.state !== "draft" &&
+    previous.state !== "scheduled" &&
+    next.state === "scheduled"
+  )
+    return previous;
+  return next;
+}
 
 export function CalendarClient() {
   return (
@@ -59,6 +79,7 @@ function CalendarContent() {
   const workspaceId = workspace.selectedWorkspace?.id ?? "";
   const actorZone = actorCalendarTimeZone(workspace.actor?.timezone);
   const preferenceVersion = workspace.preferenceVersion;
+  const generation = workspace.generation;
   const preferenceKey = [
     actorId,
     workspaceId,
@@ -210,6 +231,24 @@ function CalendarContent() {
     [monthDate.year, monthDate.month, canonicalZone],
   );
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  // Retain evidence for submitted reviews only. Pagination and closing the
+  // editor must not reinstate a superseded placement from a late response.
+  const reviews = useMemo(
+    () => ({ key, rows: new Map<string, PublishingCalendarItem>() }),
+    [key],
+  );
+  const reconcilePage = useCallback(
+    (items: readonly PublishingCalendarItem[]) => {
+      if (!bounds) return [];
+      return mergeCalendarItems(
+        [],
+        items.map((row) => reviews.rows.get(row.placementId) ?? row),
+      ).filter((row) =>
+        instantIsInRange(row.scheduledAt, bounds.start, bounds.end),
+      );
+    },
+    [bounds, reviews],
+  );
   const liveKey = useRef(key);
   liveKey.current = key;
   const ordinal = useRef(0);
@@ -217,16 +256,42 @@ function CalendarContent() {
     null,
   );
   const busy = useRef(false);
+  const commandOwners = useRef(
+    new Map<
+      object,
+      {
+        key: string;
+        item: PublishingCalendarItem;
+        pending: boolean;
+        recoverable?: boolean;
+      }
+    >(),
+  );
+  const [, setCommandRevision] = useState(0);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      requestedReload.current = null;
+    };
+  }, []);
+  const requestedReload = useRef<string | null>(null);
+  const [reloadScope, setReloadScope] = useState<string | null>(null);
+  const flushReload = useRef<() => void>(() => {});
 
   const loadPage = useCallback(
     async (
       scopeKey: string,
       cursor: string | null,
       existing: readonly PublishingCalendarItem[],
+      supersede = false,
     ) => {
       if (
+        !mounted.current ||
         scopeKey !== liveKey.current ||
-        busy.current ||
+        (busy.current && !supersede) ||
+        (supersede && (cursor !== null || existing.length !== 0)) ||
         !bounds ||
         !canonicalZone
       )
@@ -246,7 +311,9 @@ function CalendarContent() {
         phase: existing.length === 0 && cursor === null ? "loading" : "ready",
       });
       const valid = () =>
-        scopeKey === liveKey.current && scopeOrdinal === ordinal.current;
+        mounted.current &&
+        scopeKey === liveKey.current &&
+        scopeOrdinal === ordinal.current;
       let rejectedScope = false;
       try {
         const query = new URLSearchParams({
@@ -276,9 +343,14 @@ function CalendarContent() {
           rejectedScope = true;
           throw Error("calendar_scope_changed");
         }
+        for (const row of page.items) {
+          const prior = reviews.rows.get(row.placementId);
+          if (prior)
+            reviews.rows.set(row.placementId, newerPlacement(prior, row));
+        }
         setSnapshot({
           key: scopeKey,
-          items: mergeCalendarItems(existing, page.items),
+          items: reconcilePage(mergeCalendarItems(existing, page.items)),
           cursor: page.nextCursor,
           exhausted: page.nextCursor === null,
           plannedDraftsUnavailable:
@@ -318,6 +390,8 @@ function CalendarContent() {
       workspaceId,
       request,
       snapshot,
+      reviews,
+      reconcilePage,
     ],
   );
   const loadPageLatest = useRef(loadPage);
@@ -329,11 +403,35 @@ function CalendarContent() {
     Boolean(workspaceId) &&
     Boolean(canonicalZone);
 
+  flushReload.current = () => {
+    const current = workspace.current();
+    if (
+      !mounted.current ||
+      requestedReload.current !== key ||
+      key !== liveKey.current ||
+      [...commandOwners.current.values()].some(
+        (owner) => owner.key === key && owner.pending,
+      ) ||
+      current.status !== "ready" ||
+      current.actor?.id !== actorId ||
+      current.selectedWorkspace?.id !== workspaceId ||
+      current.generation !== generation ||
+      current.preferenceVersion !== preferenceVersion ||
+      actorCalendarTimeZone(current.actor?.timezone) !== actorZone
+    )
+      return;
+    requestedReload.current = null;
+    setReloadScope(null);
+    void loadPageLatest.current(key, null, [], true);
+  };
+
   useEffect(() => {
     ordinal.current += 1;
     active.current?.controller.abort();
     active.current = null;
     busy.current = false;
+    requestedReload.current = null;
+    setReloadScope(null);
     setSelectedDay(null);
     if (scopeCanLoad.current) {
       setSnapshot({
@@ -356,6 +454,21 @@ function CalendarContent() {
     };
   }, [key]);
 
+  const retireReadyEditors = useCallback(() => {
+    for (const [token, owner] of commandOwners.current) {
+      if (owner.key === key && !owner.pending && !owner.recoverable)
+        commandOwners.current.delete(token);
+    }
+    if (mounted.current) setCommandRevision((value) => value + 1);
+  }, [key]);
+  const previousLinkScope = useRef(deepLinkScope);
+  useEffect(() => {
+    if (previousLinkScope.current === deepLinkScope) return;
+    previousLinkScope.current = deepLinkScope;
+    handledDeepLink.current = "";
+    retireReadyEditors();
+    setSelectedDay(null);
+  }, [deepLinkScope, retireReadyEditors]);
   const visible = snapshot?.key === key ? snapshot : null;
   useEffect(() => {
     if (
@@ -394,6 +507,56 @@ function CalendarContent() {
         (!selectedDay.placementId ||
           item.placementId === selectedDay.placementId),
     ) ?? [];
+  const retainedItems = [...commandOwners.current.values()]
+    .filter((owner) => owner.key === key)
+    .map((owner) => reviews.rows.get(owner.item.placementId) ?? owner.item);
+  const editorItems = mergeCalendarItems(retainedItems, dayItems);
+  function observeReview(
+    placementId: string,
+    value: {
+      revision: number;
+      state: string;
+      scheduledAt: string;
+      timeZone: string;
+      chosenOffset: string;
+    },
+  ) {
+    const prior = reviews.rows.get(placementId);
+    if (
+      !mounted.current ||
+      liveKey.current !== reviews.key ||
+      !canonicalZone ||
+      !prior
+    )
+      return;
+    if (prior.revision === value.revision && prior.state === value.state)
+      return;
+    const local = Temporal.Instant.from(value.scheduledAt).toZonedDateTimeISO(
+      canonicalZone,
+    );
+    const current = newerPlacement(prior, {
+      placementId,
+      revision: value.revision,
+      state: value.state,
+      reason: value.state === "draft" ? "reschedule_requires_approval" : null,
+      scheduledAt: value.scheduledAt,
+      sourceTimeZone: value.timeZone,
+      chosenOffset: value.chosenOffset,
+      displayDate: local.toPlainDate().toString(),
+      displayTime: local
+        .toPlainTime()
+        .toString({ fractionalSecondDigits: "auto" }),
+      displayOffset: local.offset,
+    });
+    if (current === prior) return;
+    reviews.rows.set(placementId, current);
+    setSnapshot((previous) =>
+      previous?.key === reviews.key
+        ? { ...previous, items: reconcilePage(previous.items) }
+        : previous,
+    );
+    setCommandRevision((value) => value + 1);
+  }
   const days = new Map<string, { placements: number; plannedDrafts: number }>();
   for (const item of visible?.items ?? []) {
     const counts = days.get(item.displayDate) ?? {
@@ -516,6 +679,13 @@ function CalendarContent() {
             Calendar days and times follow {canonicalZone}. Items show the
             server supplied local time and UTC offset.
           </p>
+          {reloadScope === key && (
+            <p role="status">
+              Saved placement changes are awaiting calendar readback. Previous
+              states remain visible while other placement commands finish or are
+              resolved.
+            </p>
+          )}
           {visible?.phase === "loading" && (
             <p className="muted" role="status">
               Loading your publishing calendar…
@@ -568,6 +738,8 @@ function CalendarContent() {
                     key={day}
                     onClick={() => {
                       handledDeepLink.current = deepLinkScope;
+                      if (selectedDay?.key !== key || selectedDay.date !== day)
+                        retireReadyEditors();
                       setSelectedDay({ key, date: day });
                     }}
                     aria-label={`${day}${day === today ? ", Today" : ""}`}
@@ -591,22 +763,32 @@ function CalendarContent() {
               },
             )}
           </div>
-          {selectedDay?.key === key && (
+          {(selectedDay?.key === key || retainedItems.length > 0) && (
             <section className="surface section-space">
               <div className="inline">
-                <h3>{selectedDay.date}</h3>
-                <Button
-                  onClick={() => {
-                    handledDeepLink.current = deepLinkScope;
-                    setSelectedDay(null);
-                  }}
-                >
-                  Close
-                </Button>
+                <h3>
+                  {selectedDay?.key === key
+                    ? selectedDay.date
+                    : "Saved placement editors"}
+                </h3>
+                {selectedDay?.key === key && (
+                  <Button
+                    onClick={() => {
+                      handledDeepLink.current = deepLinkScope;
+                      retireReadyEditors();
+                      setSelectedDay(null);
+                    }}
+                  >
+                    Close
+                  </Button>
+                )}
               </div>
-              {dayItems.length ? (
-                dayItems.map((item) => (
+              {editorItems.length ? (
+                editorItems.map((item) => (
                   <div key={item.placementId}>
+                    {!dayItems.some(
+                      (row) => row.placementId === item.placementId,
+                    ) && <p>Saved placement editor for {item.displayDate}.</p>}
                     <p>
                       {item.displayTime} {item.displayOffset} ·{" "}
                       {item.state === "draft"
@@ -620,11 +802,69 @@ function CalendarContent() {
                       </p>
                     )}
                     <PlacementEditor
-                      key={`${item.placementId}:${item.revision}:${item.state}`}
+                      key={item.placementId}
                       placementId={item.placementId}
-                      onChanged={() => {
-                        if (key === liveKey.current)
-                          void loadPageLatest.current(key, null, []);
+                      observedPlacement={
+                        reviews.rows.get(item.placementId) ??
+                        (visible?.phase === "ready"
+                          ? (visible.items.find(
+                              (row) => row.placementId === item.placementId,
+                            ) ?? null)
+                          : null)
+                      }
+                      onRead={(value) => observeReview(item.placementId, value)}
+                      onCommandStart={(kind) => {
+                        if (
+                          kind === "review" &&
+                          !reviews.rows.has(item.placementId)
+                        )
+                          reviews.rows.set(item.placementId, item);
+                        const token = {};
+                        commandOwners.current.set(token, {
+                          key,
+                          item,
+                          pending: true,
+                        });
+                        if (mounted.current)
+                          setCommandRevision((value) => value + 1);
+                        return (keepEditor = false, recoverable = false) => {
+                          const owner = commandOwners.current.get(token);
+                          if (!owner) return;
+                          if (keepEditor)
+                            commandOwners.current.set(token, {
+                              ...owner,
+                              pending: false,
+                              recoverable,
+                            });
+                          else commandOwners.current.delete(token);
+                          if (mounted.current)
+                            setCommandRevision((value) => value + 1);
+                          flushReload.current();
+                        };
+                      }}
+                      onChanged={(draft) => {
+                        const current = workspace.current();
+                        if (
+                          key === liveKey.current &&
+                          current.status === "ready" &&
+                          current.actor?.id === actorId &&
+                          current.selectedWorkspace?.id === workspaceId &&
+                          current.generation === generation &&
+                          current.preferenceVersion === preferenceVersion &&
+                          actorCalendarTimeZone(current.actor?.timezone) ===
+                            actorZone
+                        ) {
+                          if (draft)
+                            observeReview(item.placementId, {
+                              ...draft,
+                              state: "draft",
+                            });
+                          requestedReload.current = key;
+                          setReloadScope(key);
+                          // Replacing rows would abort other editors' scoped hooks.
+                          // Read once their submitted commands have settled.
+                          flushReload.current();
+                        }
                       }}
                     />
                     <PublicationDelivery

@@ -16,6 +16,7 @@ import {
   originalFinancialProof,
   sourceOperation,
 } from "./erasure-suppression.test-fixture";
+import { withManualAuthoring } from "./manual-authoring.test-fixture";
 import {
   openResearchFixture,
   type ResearchFixture,
@@ -611,26 +612,28 @@ native("bounded content expiry and proof-aware ordinary receipts", () => {
       "@/app/api/intelligence/workspaces/[workspaceId]/insights/route"
     );
     const key = randomUUID();
-    const result = await POST(
-      new Request(
-        `http://127.0.0.1:1/api/intelligence/workspaces/${f.workspaceId}/insights`,
-        {
-          method: "POST",
-          headers: {
-            origin: "http://127.0.0.1:1",
-            "sec-fetch-site": "same-origin",
-            "content-type": "application/json",
-            "idempotency-key": key,
+    const result = await withManualAuthoring(() =>
+      POST(
+        new Request(
+          `http://127.0.0.1:1/api/intelligence/workspaces/${f.workspaceId}/insights`,
+          {
+            method: "POST",
+            headers: {
+              origin: "http://127.0.0.1:1",
+              "sec-fetch-site": "same-origin",
+              "content-type": "application/json",
+              "idempotency-key": key,
+            },
+            body: JSON.stringify({
+              kind: "customer",
+              title: "Original independent text",
+              body: "Original independent body",
+              sources: [{ evidenceId: f.evidenceId, revision: 1 }],
+            }),
           },
-          body: JSON.stringify({
-            kind: "customer",
-            title: "Original independent text",
-            body: "Original independent body",
-            sources: [{ evidenceId: f.evidenceId, revision: 1 }],
-          }),
-        },
+        ),
+        { params: Promise.resolve({ workspaceId: f.workspaceId }) },
       ),
-      { params: Promise.resolve({ workspaceId: f.workspaceId }) },
     );
     const body = await result.json();
     expect(result.status, JSON.stringify(body)).toBeLessThan(300);

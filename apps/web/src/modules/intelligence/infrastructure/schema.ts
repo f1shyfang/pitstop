@@ -271,6 +271,19 @@ export const intelligenceEvidence = pgTable(
   ],
 );
 
+// Historical observations without a window stay explicitly incomplete.
+const observationPeriod = () => ({
+  windowStart: timestamp("window_start", { withTimezone: true }),
+  windowEnd: timestamp("window_end", { withTimezone: true }),
+  limitations: varchar("limitations", { length: 2000 }),
+});
+const periodOrder = paritySql.raw(
+  "(window_start IS NULL AND window_end IS NULL) OR (window_start IS NOT NULL AND window_end IS NOT NULL AND isfinite(window_start) AND isfinite(window_end) AND window_start <= window_end)",
+);
+const limitsPresent = paritySql.raw(
+  "limitations IS NULL OR limitations::text ~ '[^[:space:]]'::text",
+);
+
 export const intelligenceEvidenceRevisions = pgTable(
   "intelligence_evidence_revisions",
   {
@@ -290,8 +303,11 @@ export const intelligenceEvidenceRevisions = pgTable(
     providerVersion: varchar("provider_version", { length: 64 }),
     externalId: varchar("external_id", { length: 256 }),
     dedupeDigest: varchar("dedupe_digest", { length: 128 }),
+    ...observationPeriod(),
   },
   (t): ParityExtraConfig[] => [
+    parityCheck("intelligence_revision_window_ck", periodOrder),
+    parityCheck("intelligence_revision_limits_ck", limitsPresent),
     parityCheck(
       "intelligence_evidence_revisions_payload_check",
       paritySql.raw("payload IS NULL OR octet_length(payload::text) <= 65536"),
@@ -347,8 +363,29 @@ export const intelligenceInsights = pgTable(
     version: integer("version").default(1).notNull(),
     createdAt: created(),
     updatedAt: created("updated_at"),
+    ...observationPeriod(),
+    method: varchar("method", { length: 2000 }),
+    sampleCount: integer("sample_count"),
   },
   (t): ParityExtraConfig[] => [
+    parityCheck("intelligence_insight_window_ck", periodOrder),
+    parityCheck("intelligence_insight_limits_ck", limitsPresent),
+    parityCheck(
+      "intelligence_insight_method_ck",
+      paritySql.raw("method IS NULL OR method::text ~ '[^[:space:]]'::text"),
+    ),
+    parityCheck(
+      "intelligence_insight_count_ck",
+      paritySql.raw(
+        "sample_count IS NULL OR (sample_count >= 1 AND sample_count <= 1000000)",
+      ),
+    ),
+    parityCheck(
+      "intelligence_insight_redacted_details_ck",
+      paritySql.raw(
+        "status::text <> 'redacted'::text OR (window_start IS NULL AND window_end IS NULL AND limitations IS NULL AND method IS NULL AND sample_count IS NULL)",
+      ),
+    ),
     parityForeignKey({
       name: "intelligence_insight_workspace_fk",
       columns: [t.workspaceId],

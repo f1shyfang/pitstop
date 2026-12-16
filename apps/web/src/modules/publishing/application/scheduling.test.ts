@@ -23,6 +23,7 @@ import type { CreativePort, CreativeReadyMedia } from "./ports";
 import {
   createSchedulingService,
   expirePlacementReviews,
+  type SchedulingDependencies,
   toSnapshot,
 } from "./scheduling";
 
@@ -117,6 +118,7 @@ function setup(
     campaignAccountIds?: string[];
     reviewExpiry?: Date;
   } = {},
+  overrides: Partial<SchedulingDependencies> = {},
 ) {
   const creative: CreativePort = {
     loadReadyVersion: vi.fn(async () => options.media ?? readyMedia),
@@ -177,6 +179,7 @@ function setup(
       if (options.entitlementError) throw options.entitlementError;
       return { decision: "allowed" };
     },
+    ...overrides,
   });
   return { service, creative };
 }
@@ -1874,5 +1877,187 @@ it("binds explicit state into exact cancellation replay", async () => {
   ).rejects.toMatchObject({ code: "CONFLICT" });
   await expect(cancel(db, service, reviewed)).rejects.toMatchObject({
     code: "CONFLICT",
+  });
+});
+
+describe("single confirmation completion boundaries", () => {
+  async function pendingReview(
+    boundary: "review" | "hold" | "provider" | "schedule",
+    mode: "tiktok_direct" | "instagram_reels" = "tiktok_direct",
+  ) {
+    const { db, client } = await createDatabase();
+    await client.exec(
+      "CREATE TABLE single_confirmation_reservations(job_id uuid PRIMARY KEY, placement_id uuid NOT NULL)",
+    );
+    if (mode === "instagram_reels")
+      await client.query(
+        "UPDATE publishing_accounts SET provider='instagram' WHERE id=$1",
+        [accountId],
+      );
+    let deadline = Date.now() + 600000;
+    const approved = vi.fn(async () => deadline);
+    const reserve = vi.fn(
+      async (
+        tx: AppTx,
+        _context: unknown,
+        input: { jobId: string; placementId: string },
+      ) => {
+        await tx.execute(
+          sql`INSERT INTO single_confirmation_reservations VALUES(${input.jobId}::uuid,${input.placementId}::uuid)`,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 1250));
+      },
+    );
+    const { service, creative } = setup(
+      {},
+      {
+        accounts: async () => [
+          {
+            id: accountId,
+            provider: mode === "instagram_reels" ? "instagram" : "tiktok",
+            displayName: "Controlled account",
+            handle: "controlled",
+            status: "connected",
+            grantedScopes: [],
+            capabilities: [{ mode, available: true, reason: "ready" }],
+            sourceVersion: "connection-r4",
+          },
+        ],
+        assertReviewStillApproved: approved,
+        reserveConfirmedPost: reserve,
+      },
+    );
+    const reviewed = await review(
+      db,
+      service,
+      reviewInput({
+        mode,
+        providerOptions:
+          mode === "instagram_reels"
+            ? { shareToFeed: true }
+            : { disableComments: true },
+        ...(boundary === "schedule"
+          ? {
+              localDateTime: new Date(Date.now() + 1000)
+                .toISOString()
+                .replace(/Z$/u, ""),
+            }
+          : {}),
+      }),
+    );
+    if (boundary === "review")
+      await client.query(
+        "UPDATE publishing_placement_snapshots SET review_expires_at=clock_timestamp()+interval '1 second' WHERE placement_id=$1",
+        [reviewed.placementId],
+      );
+    if (boundary === "hold")
+      await client.query(
+        "UPDATE publishing_review_retentions SET expires_at=clock_timestamp()+interval '1 second' WHERE placement_id=$1",
+        [reviewed.placementId],
+      );
+    if (boundary === "provider") deadline = Date.now() + 1000;
+    const before = await client.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM identity_audit_events",
+    );
+    return {
+      db,
+      client,
+      service,
+      creative,
+      reviewed,
+      approved,
+      reserve,
+      audits: before.rows[0].n,
+    };
+  }
+  it.each(["review", "hold", "provider", "schedule"] as const)(
+    "rolls back a fresh single command when %s expires during reservation",
+    async (boundary) => {
+      const h = await pendingReview(boundary);
+      await expect(confirm(h.db, h.service, h.reviewed)).rejects.toMatchObject({
+        code: boundary === "schedule" ? "VALIDATION_ERROR" : "CONFLICT",
+      });
+      expect(h.reserve).toHaveBeenCalledTimes(1);
+      expect(h.approved).toHaveBeenCalledTimes(1);
+      expect(h.creative.retain).toHaveBeenCalledTimes(1);
+      const state = await h.client.query<{
+        state: string;
+        approved_digest: string | null;
+        released_at: Date | null;
+        reviews: number;
+        jobs: number;
+        receipts: number;
+        reservations: number;
+        audits: number;
+      }>(
+        `SELECT p.state,p.approved_digest,h.released_at,
+   (SELECT count(*)::int FROM publishing_reviews WHERE placement_id=p.id) AS reviews,
+   (SELECT count(*)::int FROM publishing_jobs WHERE placement_id=p.id) AS jobs,
+   (SELECT count(*)::int FROM publishing_commands WHERE command_key='80000000-0000-4000-8000-000000000001') AS receipts,
+   (SELECT count(*)::int FROM single_confirmation_reservations) AS reservations,
+   (SELECT count(*)::int FROM identity_audit_events) AS audits
+   FROM publishing_placements p JOIN publishing_review_retentions h ON h.placement_id=p.id WHERE p.id=$1`,
+        [h.reviewed.placementId],
+      );
+      expect(state.rows[0]).toEqual({
+        state: "draft",
+        approved_digest: null,
+        released_at: null,
+        reviews: 0,
+        jobs: 0,
+        receipts: 0,
+        reservations: 0,
+        audits: h.audits,
+      });
+    },
+  );
+  it("uses the captured Instagram provider deadline without repeating duplicate-risk approval", async () => {
+    const h = await pendingReview("provider", "instagram_reels");
+    await expect(confirm(h.db, h.service, h.reviewed)).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    expect(h.reserve).toHaveBeenCalledTimes(1);
+    expect(h.approved).toHaveBeenCalledTimes(1);
+  });
+  it.each([undefined, Number.NaN, Number.POSITIVE_INFINITY, 1.25])(
+    "fails closed on configured provider deadline %s",
+    async (deadline) => {
+      const { db } = await createDatabase();
+      const approved = vi.fn(async () => deadline),
+        reserve = vi.fn(async () => {});
+      const { service } = setup(
+        {},
+        { assertReviewStillApproved: approved, reserveConfirmedPost: reserve },
+      );
+      const reviewed = await review(db, service);
+      await expect(confirm(db, service, reviewed)).rejects.toMatchObject({
+        code: "CONFLICT",
+      });
+      expect(reserve).not.toHaveBeenCalled();
+    },
+  );
+  it("keeps a positive provider approval singular and replays before expired or unavailable prerequisites", async () => {
+    const { db, client } = await createDatabase();
+    const approved = vi.fn(async () => Date.now() + 600000),
+      reserve = vi.fn(async () => {});
+    const { service, creative } = setup(
+      {},
+      { assertReviewStillApproved: approved, reserveConfirmedPost: reserve },
+    );
+    const reviewed = await review(db, service);
+    const first = await confirm(db, service, reviewed);
+    expect(first.state).toBe("scheduled");
+    expect(approved).toHaveBeenCalledTimes(1);
+    expect(reserve).toHaveBeenCalledTimes(1);
+    await client.query(
+      "UPDATE publishing_placement_snapshots SET review_expires_at=clock_timestamp()-interval '1 second' WHERE placement_id=$1",
+      [reviewed.placementId],
+    );
+    approved.mockRejectedValueOnce(Error("No current provider approval"));
+    reserve.mockRejectedValueOnce(Error("No new reservation"));
+    await expect(confirm(db, service, reviewed)).resolves.toEqual(first);
+    expect(approved).toHaveBeenCalledTimes(1);
+    expect(reserve).toHaveBeenCalledTimes(1);
+    expect(creative.retain).toHaveBeenCalledTimes(1);
   });
 });

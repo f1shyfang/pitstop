@@ -1327,12 +1327,30 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
         },
         media,
       );
-    await dependencies.assertReviewStillApproved?.(
+    const providerValidUntil = await dependencies.assertReviewStillApproved?.(
       tx,
       context,
       snapshot,
       placement.id,
     );
+    let expiresAt = Math.min(
+      stored.reviewExpiresAt.getTime(),
+      hold.expiresAt.getTime(),
+    );
+    if (
+      dependencies.assertReviewStillApproved &&
+      (snapshot.mode === "instagram_reels" || snapshot.mode === "tiktok_direct")
+    ) {
+      if (
+        typeof providerValidUntil !== "number" ||
+        !Number.isSafeInteger(providerValidUntil)
+      )
+        throw new PublishingError(
+          "CONFLICT",
+          "The provider review deadline is unavailable. Request a fresh review.",
+        );
+      expiresAt = Math.min(expiresAt, providerValidUntil);
+    }
     await tx.insert(publishingReviews).values({
       workspaceId: context.workspaceId,
       placementId: placement.id,
@@ -1361,10 +1379,7 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
       assetVersion: media.assetVersion,
     });
     const commitNow = await databaseNow(tx);
-    if (
-      stored.reviewExpiresAt.getTime() <= commitNow.getTime() ||
-      hold.expiresAt.getTime() <= commitNow.getTime()
-    )
+    if (expiresAt <= commitNow.getTime())
       throw new PublishingError(
         "CONFLICT",
         "This placement review expired before confirmation completed. Review it again.",
@@ -1434,10 +1449,7 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
     return {
       result,
       snapshot,
-      expiresAt: Math.min(
-        stored.reviewExpiresAt.getTime(),
-        hold.expiresAt.getTime(),
-      ),
+      expiresAt,
     };
   }
 
@@ -1458,11 +1470,24 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
       );
       if (prior) return prior;
       await expirePlacementReviews(tx, context.workspaceId);
-      const { result } = await confirmDestination(tx, context, input, {
+      const approval = await confirmDestination(tx, context, input, {
         key: input.requestKey,
         digest,
       });
-      return result;
+      // Reservation and the final writes can wait past any captured approval.
+      // Reuse the original bounds rather than matching this newly scheduled
+      // placement against its own duplicate-risk evidence.
+      const now = await databaseNow(tx);
+      if (approval.expiresAt <= now.getTime())
+        throw new PublishingError(
+          "CONFLICT",
+          "This placement review expired before confirmation completed. Review it again.",
+        );
+      assertScheduleWindow(
+        approval.snapshot.scheduledAt,
+        Temporal.Instant.from(now.toISOString()),
+      );
+      return approval.result;
     },
     async confirmBatch(
       tx: AppTx,
