@@ -1,0 +1,14 @@
+{
+  "apps/web/src/components/fastlane/studio.test.tsx": "5079f019092e9aae68bb6030c4d11c327405e1d6b2bf37bde3cf71a54e79e343",
+  "apps/web/src/components/fastlane/studio.tsx": "b20a939b9f3c265a655281afc7ce19cb6d43201e485101e159b19c7deecba5d7",
+  "apps/web/src/modules/creative/domain/contracts.ts": "9a5ab46de33be407ec398d9a27d4162c0fa7e6f6e4598c63fc838374cb5e9467",
+  "apps/web/src/modules/creative/domain/variant-creation.ts": "d3f21ed6d6550d232b447008a8805b495b45d129c32499dd6120c80010e9e041",
+  "apps/web/src/modules/creative/infrastructure/media/pilot-storage-runtime.postgres.integration.test.ts": "749e241227f9fa9c49179c4d531f9afafaee043fbf99866c226c4bd33f9cd405",
+  "apps/web/src/modules/creative/infrastructure/postgres-creative-repository.ts": "48df7ad3202687e5e2d9671ecbfd809d903791e3e909802d60cfae49b5a13106",
+  "apps/web/src/modules/creative/infrastructure/variant-creation.pglite.test.ts": "d417d50de8ba30e22fd320e6ab09b584c5b4747ce5c64b9391eab3bd4db927ef",
+  "apps/web/src/modules/creative/presentation/creative-handlers.test.ts": "ca38f66fbcc6d74c7dc57277a9d2dfdb62587be1092c980d30d20f01fb317e31",
+  "apps/web/src/modules/creative/presentation/creative-handlers.ts": "79510c262e0c4aeaf0ed4e23c7d55cb89957530fd177b29e4f3d62c79fed9718",
+  "apps/web/src/modules/creative/presentation/saved-child-command.ts": "7741f373d6d7ac42d74fbad3308ad3a5248c4d3c9eb0e15cd564aaa7442ddb92",
+  "apps/web/src/modules/creative/presentation/saved-variant-inputs.test.tsx": "36a65b40cc62afa692ab3f22af7930a94d27b05718aff4fe7cc180547a0183bb",
+  "apps/web/src/modules/creative/presentation/saved-variant-inputs.tsx": "902b9567569f12059b87219565a5aa7ca9c5a724a3a2285f5f0e0584b9acfbe8"
+}
