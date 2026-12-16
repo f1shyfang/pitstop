@@ -25,6 +25,7 @@ import {
   invalidateGenerationQuote,
   isQuoteResponseCurrent,
 } from "./quote-state";
+import { ReviewedBrandGeneration } from "./reviewed-brand-generation";
 import { useDraftWritingLanguage } from "./use-draft-writing-language";
 
 type Capability = {
@@ -38,6 +39,7 @@ type Capability = {
     model?: string;
     label?: string;
     operation?: "image" | "video";
+    inputRequirement?: unknown;
   }[];
   options?: string[];
 };
@@ -223,6 +225,8 @@ function StudioBuilderForm({
   const [capability, setCapability] = useState<Capability | null>(null);
   const [capabilityError, setCapabilityError] = useState("");
   const [capabilityLoading, setCapabilityLoading] = useState(true);
+  const [brandCommandLocked, setBrandCommandLocked] = useState(false);
+  const brandLockRef = useRef(false);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteError, setQuoteError] = useState("");
   const [quoting, setQuoting] = useState(false);
@@ -301,6 +305,7 @@ function StudioBuilderForm({
   const language = writingLanguage.language;
 
   const invalidateQuote = () => {
+    if (brandLockRef.current) return;
     const invalidation = invalidateGenerationQuote({
       inputRevision: inputRevision.current,
       hasQuote: Boolean(quote),
@@ -499,6 +504,8 @@ function StudioBuilderForm({
   const selectedModel = modelOptions.find(
     (model) => model.operation === operation,
   );
+  const hasAdvertisedRequirement =
+    selectedModel?.inputRequirement !== undefined;
   const modelKey =
     selectedModel?.key ?? selectedModel?.id ?? selectedModel?.model ?? "";
   const supportsOption = (key: string) =>
@@ -664,7 +671,13 @@ function StudioBuilderForm({
     selectedMedia.includes(id) ||
     (selectedMedia.length < 10 && !selectedSetMembers.has(id));
   const reloadMediaChoices = () => {
-    if (savingDraft || uploadBusy.current || mediaLoading) return;
+    if (
+      brandLockRef.current ||
+      savingDraft ||
+      uploadBusy.current ||
+      mediaLoading
+    )
+      return;
     setSelectedMedia([]);
     setSelectedSets([]);
     if (slug === "custom") setCustomSource(null);
@@ -898,6 +911,7 @@ function StudioBuilderForm({
   };
 
   const saveDraft = async () => {
+    if (brandLockRef.current) return;
     if (slug === "custom") return saveCustomDraft();
     if (
       mediaRecovery ||
@@ -1049,6 +1063,7 @@ function StudioBuilderForm({
   };
 
   const getQuote = async () => {
+    if (hasAdvertisedRequirement || brandLockRef.current) return;
     if (!savedCreative || !savedVariant) {
       setQuoteError("Save a draft before requesting a quote.");
       return;
@@ -1128,6 +1143,7 @@ function StudioBuilderForm({
   };
 
   const approveAndGenerate = async () => {
+    if (hasAdvertisedRequirement || brandLockRef.current) return;
     if (!quote || !priceLabel || !jobIdempotencyKey) return;
     setApproving(true);
     setQuoteError("");
@@ -1153,7 +1169,13 @@ function StudioBuilderForm({
   };
 
   const onUpload = async (files: File[]) => {
-    if (mediaLoading || mediaRecovery || uploadBusy.current || savingDraft)
+    if (
+      brandLockRef.current ||
+      mediaLoading ||
+      mediaRecovery ||
+      uploadBusy.current ||
+      savingDraft
+    )
       return;
     uploadBusy.current = true;
     const capturedOwner = ownerKey;
@@ -1222,7 +1244,11 @@ function StudioBuilderForm({
   return (
     <>
       <div className="builder-top">
-        <Button href="/studio/create">‹ Studio</Button>
+        {brandCommandLocked ? (
+          <span>Resolve the original request before leaving this draft.</span>
+        ) : (
+          <Button href="/studio/create">‹ Studio</Button>
+        )}
         <span className="muted">
           Workspace drafts are saved only when you choose Save draft.
         </span>
@@ -1234,433 +1260,464 @@ function StudioBuilderForm({
       <div className="builder-layout">
         <div className="builder-form">
           <section className="form-panel">
-            <label>
-              Draft title
-              <input
-                value={title}
-                maxLength={200}
-                onChange={(event) => {
-                  if (slug === "custom") {
-                    operationSequence.current++;
-                    draftController.current?.abort();
-                    draftController.current = null;
-                    setSavingDraft(false);
-                    setDraftError("");
-                    inputRevision.current++;
-                  }
-                  setTitle(event.target.value);
-                }}
-              />
-            </label>
-            {slug === "custom" ? (
-              <>
-                <p className="control-label">Source type</p>
-                <Pills
-                  items={["image", "video"]}
-                  value={customKind}
-                  onChange={(value) =>
-                    changeCustomKind(value as "image" | "video")
-                  }
-                />
-                {savedCreative && savedCreative.modeKey !== customKind && (
-                  <div className="inline-notice" role="alert">
-                    This saved draft is locked to {savedCreative.modeKey}.
-                    Choose Start new draft to switch source type.
-                  </div>
-                )}
-                {savedCreative && (
-                  <Button onClick={startNewCustomDraft}>Start new draft</Button>
-                )}
-                <label>
-                  Optional notes
-                  <textarea
-                    rows={3}
-                    maxLength={2000}
-                    value={customNotes}
-                    onChange={(event) => {
+            <fieldset
+              disabled={brandCommandLocked}
+              style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+            >
+              <label>
+                Draft title
+                <input
+                  value={title}
+                  maxLength={200}
+                  onChange={(event) => {
+                    if (brandLockRef.current) return;
+                    if (slug === "custom") {
                       operationSequence.current++;
                       draftController.current?.abort();
                       draftController.current = null;
                       setSavingDraft(false);
                       setDraftError("");
-                      setCustomNotes(event.target.value);
                       inputRevision.current++;
-                    }}
-                  />
-                </label>
-              </>
-            ) : (
-              <>
-                <label>
-                  {modeKey.startsWith("ai:") ? "Prompt" : "Script or prompt"}
-                  <textarea
-                    rows={5}
-                    maxLength={10_000}
-                    value={prompt}
-                    onChange={(event) => {
-                      setPrompt(event.target.value);
-                      invalidateQuote();
-                    }}
-                    placeholder={
-                      modeKey.startsWith("ai:")
-                        ? "Describe the image or video you want"
-                        : "Write your script or describe your idea"
+                    }
+                    setTitle(event.target.value);
+                  }}
+                />
+              </label>
+              {slug === "custom" ? (
+                <>
+                  <p className="control-label">Source type</p>
+                  <Pills
+                    items={["image", "video"]}
+                    value={customKind}
+                    onChange={(value) =>
+                      changeCustomKind(value as "image" | "video")
                     }
                   />
-                </label>
-                {supportsOption("aspectRatio") && modeKey.startsWith("ai:") && (
-                  <>
-                    <p className="control-label">Aspect ratio</p>
-                    <Pills
-                      items={["9:16", "1:1", "16:9"]}
-                      value={ratio}
-                      onChange={(value) => {
-                        setRatio(value);
-                        invalidateQuote();
+                  {savedCreative && savedCreative.modeKey !== customKind && (
+                    <div className="inline-notice" role="alert">
+                      This saved draft is locked to {savedCreative.modeKey}.
+                      Choose Start new draft to switch source type.
+                    </div>
+                  )}
+                  {savedCreative && (
+                    <Button onClick={startNewCustomDraft}>
+                      Start new draft
+                    </Button>
+                  )}
+                  <label>
+                    Optional notes
+                    <textarea
+                      rows={3}
+                      maxLength={2000}
+                      value={customNotes}
+                      onChange={(event) => {
+                        if (brandLockRef.current) return;
+                        operationSequence.current++;
+                        draftController.current?.abort();
+                        draftController.current = null;
+                        setSavingDraft(false);
+                        setDraftError("");
+                        setCustomNotes(event.target.value);
+                        inputRevision.current++;
                       }}
                     />
-                  </>
-                )}
-                {hasWritingLanguage && (
+                  </label>
+                </>
+              ) : (
+                <>
                   <label>
-                    Language
-                    <select
-                      value={writingLanguage.choice}
+                    {modeKey.startsWith("ai:") ? "Prompt" : "Script or prompt"}
+                    <textarea
+                      rows={5}
+                      maxLength={10_000}
+                      value={prompt}
                       onChange={(event) => {
-                        writingLanguage.choose(event.target.value);
+                        if (brandLockRef.current) return;
+                        setPrompt(event.target.value);
                         invalidateQuote();
                       }}
-                    >
-                      <option value="workspace">Use workspace default</option>
-                      <option value="en">English</option>
-                      <option value="es">Spanish</option>
-                      <option value="fr">French</option>
-                      <option value="de">German</option>
-                    </select>
+                      placeholder={
+                        modeKey.startsWith("ai:")
+                          ? "Describe the image or video you want"
+                          : "Write your script or describe your idea"
+                      }
+                    />
                   </label>
-                )}
-                {hasWritingLanguage && (
-                  <div className="muted">
-                    {writingLanguage.loading ? (
-                      <p>Loading writing language…</p>
-                    ) : (
-                      writingLanguage.preference && (
-                        <p>
-                          Workspace default {writingLanguage.preference.name}
-                        </p>
-                      )
-                    )}
-                    {writingLanguage.preference &&
-                      !writingLanguage.preference.language && (
-                        <p>
-                          Choose a supported writing language for this draft.
-                        </p>
-                      )}
-                    {writingLanguage.error && (
-                      <p role="alert">{writingLanguage.error}</p>
-                    )}
-                    {(writingLanguage.error ||
-                      writingLanguage.review === "reload") && (
-                      <Button
-                        disabled={writingLanguage.loading || savingDraft}
-                        onClick={() => {
-                          invalidateQuote();
-                          writingLanguage.reload();
-                        }}
-                      >
-                        Reload writing language
-                      </Button>
-                    )}
-                    {writingLanguage.choice === "workspace" &&
-                      writingLanguage.review === "confirm" && (
-                        <Button
-                          disabled={
-                            writingLanguage.loading ||
-                            !writingLanguage.preference?.language
-                          }
-                          onClick={() => {
+                  {supportsOption("aspectRatio") &&
+                    modeKey.startsWith("ai:") && (
+                      <>
+                        <p className="control-label">Aspect ratio</p>
+                        <Pills
+                          items={["9:16", "1:1", "16:9"]}
+                          value={ratio}
+                          onChange={(value) => {
+                            if (brandLockRef.current) return;
+                            setRatio(value);
                             invalidateQuote();
-                            writingLanguage.confirm();
                           }}
-                        >
-                          Use current workspace default
-                        </Button>
-                      )}
-                  </div>
-                )}
-                {supportsOption("durationSeconds") &&
-                  modeKey !== "slideshow" && (
+                        />
+                      </>
+                    )}
+                  {hasWritingLanguage && (
                     <label>
-                      Duration
+                      Language
                       <select
-                        value={duration}
+                        value={writingLanguage.choice}
                         onChange={(event) => {
-                          setDuration(event.target.value);
+                          if (brandLockRef.current) return;
+                          writingLanguage.choose(event.target.value);
                           invalidateQuote();
                         }}
                       >
-                        <option value="15">15 seconds</option>
-                        <option value="30">30 seconds</option>
-                        <option value="60">60 seconds</option>
+                        <option value="workspace">Use workspace default</option>
+                        <option value="en">English</option>
+                        <option value="es">Spanish</option>
+                        <option value="fr">French</option>
+                        <option value="de">German</option>
                       </select>
                     </label>
                   )}
-                {supportsOption("captionStyle") && (
-                  <label>
-                    Caption style
-                    <select
-                      value={captionStyle}
-                      onChange={(event) => {
-                        setCaptionStyle(event.target.value);
-                        invalidateQuote();
-                      }}
-                    >
-                      <option>Classic</option>
-                      <option>Outline</option>
-                      <option>Yellow Pop</option>
-                      <option>Off</option>
-                    </select>
-                  </label>
-                )}
-                {supportsOption("mentionBrand") && (
-                  <>
-                    <p className="control-label">Mention brand</p>
-                    <Pills
-                      items={["Yes", "No"]}
-                      value={mentionBrand}
-                      onChange={(value) => {
-                        setMentionBrand(value);
-                        invalidateQuote();
-                      }}
-                    />
-                  </>
-                )}
-                {!capabilityLoading && !capability?.options?.length && (
-                  <p className="muted small">
-                    No generation options are configured for this format.
-                  </p>
-                )}
-              </>
-            )}
+                  {hasWritingLanguage && (
+                    <div className="muted">
+                      {writingLanguage.loading ? (
+                        <p>Loading writing language…</p>
+                      ) : (
+                        writingLanguage.preference && (
+                          <p>
+                            Workspace default {writingLanguage.preference.name}
+                          </p>
+                        )
+                      )}
+                      {writingLanguage.preference &&
+                        !writingLanguage.preference.language && (
+                          <p>
+                            Choose a supported writing language for this draft.
+                          </p>
+                        )}
+                      {writingLanguage.error && (
+                        <p role="alert">{writingLanguage.error}</p>
+                      )}
+                      {(writingLanguage.error ||
+                        writingLanguage.review === "reload") && (
+                        <Button
+                          disabled={writingLanguage.loading || savingDraft}
+                          onClick={() => {
+                            invalidateQuote();
+                            writingLanguage.reload();
+                          }}
+                        >
+                          Reload writing language
+                        </Button>
+                      )}
+                      {writingLanguage.choice === "workspace" &&
+                        writingLanguage.review === "confirm" && (
+                          <Button
+                            disabled={
+                              writingLanguage.loading ||
+                              !writingLanguage.preference?.language
+                            }
+                            onClick={() => {
+                              invalidateQuote();
+                              writingLanguage.confirm();
+                            }}
+                          >
+                            Use current workspace default
+                          </Button>
+                        )}
+                    </div>
+                  )}
+                  {supportsOption("durationSeconds") &&
+                    modeKey !== "slideshow" && (
+                      <label>
+                        Duration
+                        <select
+                          value={duration}
+                          onChange={(event) => {
+                            if (brandLockRef.current) return;
+                            setDuration(event.target.value);
+                            invalidateQuote();
+                          }}
+                        >
+                          <option value="15">15 seconds</option>
+                          <option value="30">30 seconds</option>
+                          <option value="60">60 seconds</option>
+                        </select>
+                      </label>
+                    )}
+                  {supportsOption("captionStyle") && (
+                    <label>
+                      Caption style
+                      <select
+                        value={captionStyle}
+                        onChange={(event) => {
+                          if (brandLockRef.current) return;
+                          setCaptionStyle(event.target.value);
+                          invalidateQuote();
+                        }}
+                      >
+                        <option>Classic</option>
+                        <option>Outline</option>
+                        <option>Yellow Pop</option>
+                        <option>Off</option>
+                      </select>
+                    </label>
+                  )}
+                  {supportsOption("mentionBrand") && (
+                    <>
+                      <p className="control-label">Mention brand</p>
+                      <Pills
+                        items={["Yes", "No"]}
+                        value={mentionBrand}
+                        onChange={(value) => {
+                          if (brandLockRef.current) return;
+                          setMentionBrand(value);
+                          invalidateQuote();
+                        }}
+                      />
+                    </>
+                  )}
+                  {!capabilityLoading && !capability?.options?.length && (
+                    <p className="muted small">
+                      No generation options are configured for this format.
+                    </p>
+                  )}
+                </>
+              )}
+            </fieldset>
           </section>
           <section className="form-panel">
-            <h3 className="label">
-              {slug === "custom" ? "Choose a source" : "Verified media"}
-            </h3>
-            <p>
-              {slug === "custom"
-                ? "Select one ready image or video from this workspace. The saved draft keeps that exact source reference."
-                : "Select actual workspace media. Unsupported or unverified files are not generation inputs."}
-            </p>
             <fieldset
-              disabled={
-                mediaLoading || mediaRecovery || uploading || savingDraft
-              }
+              disabled={brandCommandLocked}
               style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
             >
-              <UploadArea
-                label={uploading ? "Uploading and verifying…" : "Upload media"}
-                accept={mediaAccept}
-                onFiles={onUpload}
-              />
-            </fieldset>
-            {mediaActionError && (
-              <div className="inline-notice" role="alert">
-                {mediaActionError}
-              </div>
-            )}
-            {slug === "custom" && (
-              <label>
-                Find in workspace media
-                <input
-                  type="search"
-                  value={customSearch}
-                  onChange={(event) => changeCustomSearch(event.target.value)}
+              <h3 className="label">
+                {slug === "custom" ? "Choose a source" : "Verified media"}
+              </h3>
+              <p>
+                {slug === "custom"
+                  ? "Select one ready image or video from this workspace. The saved draft keeps that exact source reference."
+                  : "Select actual workspace media. Unsupported or unverified files are not generation inputs."}
+              </p>
+              <fieldset
+                disabled={
+                  mediaLoading || mediaRecovery || uploading || savingDraft
+                }
+                style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+              >
+                <UploadArea
+                  label={
+                    uploading ? "Uploading and verifying…" : "Upload media"
+                  }
+                  accept={mediaAccept}
+                  onFiles={onUpload}
                 />
-              </label>
-            )}
-            {(slug !== "custom" || mediaIdentity === customQueryKey) &&
-              mediaError && (
+              </fieldset>
+              {mediaActionError && (
                 <div className="inline-notice" role="alert">
-                  {mediaError}
-                  <p>
-                    Retrying the lists clears current selections. Uploaded files
-                    remain saved.
-                  </p>
-                  <Button
-                    disabled={mediaLoading || uploading || savingDraft}
-                    onClick={reloadMediaChoices}
-                  >
-                    Retry media choices
-                  </Button>
+                  {mediaActionError}
                 </div>
               )}
-            {mediaLoading ||
-            (slug === "custom" && mediaIdentity !== customQueryKey) ? (
-              <p role="status">Loading verified media…</p>
-            ) : savedMedia.length ? (
-              <div className="list-surface">
-                {savedMedia.map((item) => (
-                  <div className="info-row" key={`${item.id}:${item.version}`}>
-                    {slug === "custom" ? (
-                      <input
-                        type="radio"
-                        aria-label={`Select ${item.mediaType} source version ${item.version}`}
-                        name="custom-source"
-                        checked={
-                          customSource?.assetId === item.id &&
-                          customSource.version === item.version
-                        }
-                        onChange={() => {
-                          operationSequence.current++;
-                          draftController.current?.abort();
-                          draftController.current = null;
-                          setSavingDraft(false);
-                          setDraftError("");
-                          setCustomSource({
-                            assetId: item.id,
-                            version: item.version,
-                            mediaType: item.mediaType as "image" | "video",
-                          });
-                          inputRevision.current++;
-                        }}
-                      />
-                    ) : (
-                      <input
-                        type="checkbox"
-                        aria-label={`Select media ${item.id} version ${item.version}`}
-                        disabled={
-                          mediaLoading ||
-                          mediaRecovery ||
-                          !canSelectMedia(item.id)
-                        }
-                        checked={selectedMedia.includes(item.id)}
-                        onChange={(event) => {
-                          if (event.target.checked && !canSelectMedia(item.id))
-                            return;
-                          invalidateQuote();
-                          setSelectedMedia((current) =>
-                            event.target.checked
-                              ? [...new Set([...current, item.id])]
-                              : current.filter((id) => id !== item.id),
-                          );
-                        }}
-                      />
-                    )}
-                    <span>
-                      {item.mediaType} · {item.mimeType} ·{" "}
-                      {item.bytes.toLocaleString()} bytes
-                    </span>
-                    {slug !== "custom" && (
-                      <Button onClick={() => void showPreview(item)}>
-                        Preview
-                      </Button>
-                    )}
-                    {slug !== "custom" &&
-                      previewUrls[item.id] &&
-                      (item.mediaType === "image" ? (
-                        <Image
-                          src={previewUrls[item.id]}
-                          alt={`Workspace media ${item.id}`}
-                          width={600}
-                          height={600}
-                          unoptimized
+              {slug === "custom" && (
+                <label>
+                  Find in workspace media
+                  <input
+                    type="search"
+                    value={customSearch}
+                    onChange={(event) => changeCustomSearch(event.target.value)}
+                  />
+                </label>
+              )}
+              {(slug !== "custom" || mediaIdentity === customQueryKey) &&
+                mediaError && (
+                  <div className="inline-notice" role="alert">
+                    {mediaError}
+                    <p>
+                      Retrying the lists clears current selections. Uploaded
+                      files remain saved.
+                    </p>
+                    <Button
+                      disabled={mediaLoading || uploading || savingDraft}
+                      onClick={reloadMediaChoices}
+                    >
+                      Retry media choices
+                    </Button>
+                  </div>
+                )}
+              {mediaLoading ||
+              (slug === "custom" && mediaIdentity !== customQueryKey) ? (
+                <p role="status">Loading verified media…</p>
+              ) : savedMedia.length ? (
+                <div className="list-surface">
+                  {savedMedia.map((item) => (
+                    <div
+                      className="info-row"
+                      key={`${item.id}:${item.version}`}
+                    >
+                      {slug === "custom" ? (
+                        <input
+                          type="radio"
+                          aria-label={`Select ${item.mediaType} source version ${item.version}`}
+                          name="custom-source"
+                          checked={
+                            customSource?.assetId === item.id &&
+                            customSource.version === item.version
+                          }
+                          onChange={() => {
+                            operationSequence.current++;
+                            draftController.current?.abort();
+                            draftController.current = null;
+                            setSavingDraft(false);
+                            setDraftError("");
+                            setCustomSource({
+                              assetId: item.id,
+                              version: item.version,
+                              mediaType: item.mediaType as "image" | "video",
+                            });
+                            inputRevision.current++;
+                          }}
                         />
                       ) : (
-                        <CreativeVideo src={previewUrls[item.id]} />
-                      ))}
-                  </div>
-                ))}
-              </div>
-            ) : !mediaError ? (
-              <Empty
-                title={
-                  slug === "custom"
-                    ? "No ready workspace sources"
-                    : "No verified media"
-                }
-                description={
-                  slug === "custom"
-                    ? "Select a ready image or video from the active workspace to save a source draft."
-                    : "Upload or select verified workspace media before using it in a quote."
-                }
-              />
-            ) : null}
-            {mediaIdentity ===
-              (slug === "custom" ? customQueryKey : identityKey) &&
-              mediaNextCursor && (
-                <Button
-                  onClick={() => void loadMore("media")}
-                  disabled={mediaPageLoading}
-                >
-                  {mediaPageLoading ? "Loading more…" : "Load more"}
-                </Button>
-              )}
-            {mediaPageErrorOwner.current === customQueryKey &&
-              mediaPageError && (
-                <div className="inline-notice" role="alert">
-                  {mediaPageError}
-                  {mediaNextCursor && (
-                    <Button
-                      disabled={mediaPageLoading}
-                      onClick={() => void loadMore("media")}
-                    >
-                      Retry page
-                    </Button>
-                  )}
-                </div>
-              )}
-            {slug !== "custom" && (
-              <p className="muted small">
-                Select each asset once. Choose up to 10 media and 10 nonempty
-                sets.
-              </p>
-            )}
-            {supportedSets.length > 0 && (
-              <>
-                <h3 className="label">Saved sets</h3>
-                <div className="list-surface">
-                  {supportedSets.map((set) => (
-                    <label className="info-row" key={set.id}>
-                      <input
-                        type="checkbox"
-                        disabled={
-                          mediaLoading || mediaRecovery || !canSelectSet(set)
-                        }
-                        checked={selectedSets.includes(set.id)}
-                        onChange={(event) => {
-                          if (event.target.checked && !canSelectSet(set))
-                            return;
-                          invalidateQuote();
-                          setSelectedSets((current) =>
-                            event.target.checked
-                              ? [...new Set([...current, set.id])]
-                              : current.filter((id) => id !== set.id),
-                          );
-                        }}
-                      />
+                        <input
+                          type="checkbox"
+                          aria-label={`Select media ${item.id} version ${item.version}`}
+                          disabled={
+                            mediaLoading ||
+                            mediaRecovery ||
+                            !canSelectMedia(item.id)
+                          }
+                          checked={selectedMedia.includes(item.id)}
+                          onChange={(event) => {
+                            if (brandLockRef.current) return;
+                            if (
+                              event.target.checked &&
+                              !canSelectMedia(item.id)
+                            )
+                              return;
+                            invalidateQuote();
+                            setSelectedMedia((current) =>
+                              event.target.checked
+                                ? [...new Set([...current, item.id])]
+                                : current.filter((id) => id !== item.id),
+                            );
+                          }}
+                        />
+                      )}
                       <span>
-                        {set.name} · {set.mediaType} · {set.members.length}{" "}
-                        items
+                        {item.mediaType} · {item.mimeType} ·{" "}
+                        {item.bytes.toLocaleString()} bytes
                       </span>
-                    </label>
+                      {slug !== "custom" && (
+                        <Button onClick={() => void showPreview(item)}>
+                          Preview
+                        </Button>
+                      )}
+                      {slug !== "custom" &&
+                        previewUrls[item.id] &&
+                        (item.mediaType === "image" ? (
+                          <Image
+                            src={previewUrls[item.id]}
+                            alt={`Workspace media ${item.id}`}
+                            width={600}
+                            height={600}
+                            unoptimized
+                          />
+                        ) : (
+                          <CreativeVideo src={previewUrls[item.id]} />
+                        ))}
+                    </div>
                   ))}
                 </div>
-              </>
-            )}
-            {setsPageError && (
-              <div className="inline-notice" role="alert">
-                {setsPageError}
-              </div>
-            )}
-            {setsNextCursor && (
-              <Button
-                disabled={mediaPageLoading}
-                onClick={() => void loadMore("sets")}
-              >
-                {setsPageError ? "Retry sets" : "Load more sets"}
-              </Button>
-            )}
+              ) : !mediaError ? (
+                <Empty
+                  title={
+                    slug === "custom"
+                      ? "No ready workspace sources"
+                      : "No verified media"
+                  }
+                  description={
+                    slug === "custom"
+                      ? "Select a ready image or video from the active workspace to save a source draft."
+                      : "Upload or select verified workspace media before using it in a quote."
+                  }
+                />
+              ) : null}
+              {mediaIdentity ===
+                (slug === "custom" ? customQueryKey : identityKey) &&
+                mediaNextCursor && (
+                  <Button
+                    onClick={() => void loadMore("media")}
+                    disabled={mediaPageLoading}
+                  >
+                    {mediaPageLoading ? "Loading more…" : "Load more"}
+                  </Button>
+                )}
+              {mediaPageErrorOwner.current === customQueryKey &&
+                mediaPageError && (
+                  <div className="inline-notice" role="alert">
+                    {mediaPageError}
+                    {mediaNextCursor && (
+                      <Button
+                        disabled={mediaPageLoading}
+                        onClick={() => void loadMore("media")}
+                      >
+                        Retry page
+                      </Button>
+                    )}
+                  </div>
+                )}
+              {slug !== "custom" && (
+                <p className="muted small">
+                  Select each asset once. Choose up to 10 media and 10 nonempty
+                  sets.
+                </p>
+              )}
+              {supportedSets.length > 0 && (
+                <>
+                  <h3 className="label">Saved sets</h3>
+                  <div className="list-surface">
+                    {supportedSets.map((set) => (
+                      <label className="info-row" key={set.id}>
+                        <input
+                          type="checkbox"
+                          disabled={
+                            mediaLoading || mediaRecovery || !canSelectSet(set)
+                          }
+                          checked={selectedSets.includes(set.id)}
+                          onChange={(event) => {
+                            if (brandLockRef.current) return;
+                            if (event.target.checked && !canSelectSet(set))
+                              return;
+                            invalidateQuote();
+                            setSelectedSets((current) =>
+                              event.target.checked
+                                ? [...new Set([...current, set.id])]
+                                : current.filter((id) => id !== set.id),
+                            );
+                          }}
+                        />
+                        <span>
+                          {set.name} · {set.mediaType} · {set.members.length}{" "}
+                          items
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </>
+              )}
+              {setsPageError && (
+                <div className="inline-notice" role="alert">
+                  {setsPageError}
+                </div>
+              )}
+              {setsNextCursor && (
+                <Button
+                  disabled={mediaPageLoading}
+                  onClick={() => void loadMore("sets")}
+                >
+                  {setsPageError ? "Retry sets" : "Load more sets"}
+                </Button>
+              )}
+            </fieldset>
           </section>
           <section className="form-panel">
             <h3 className="label">
@@ -1711,6 +1768,7 @@ function StudioBuilderForm({
                 <Button
                   className="dark"
                   disabled={
+                    brandCommandLocked ||
                     savingDraft ||
                     !writingLanguage.ready ||
                     uploading ||
@@ -1754,52 +1812,114 @@ function StudioBuilderForm({
                 {unsupportedVideoReferences && (
                   <p role="status">{unsupportedVideoReferencesMessage}</p>
                 )}
-                <Button
-                  disabled={
-                    unsupportedVideoReferences ||
-                    !savedVariantMatchesCapability ||
-                    !modeAvailable ||
-                    quoting ||
-                    (requiresMedia && !hasRequiredMedia)
-                  }
-                  onClick={() => void getQuote()}
-                >
-                  {quoting ? "Requesting quote…" : "Get current quote"}
-                </Button>
-                {capabilityError ? (
-                  <div className="inline-notice">
-                    Generation availability is unavailable. {capabilityError}
-                  </div>
+                {hasAdvertisedRequirement ? (
+                  <>
+                    {!modeAvailable && (
+                      <p role="status">
+                        {capabilityError ||
+                          capability?.reason ||
+                          "Generation is unavailable for this configured model."}
+                      </p>
+                    )}
+                    <ReviewedBrandGeneration
+                      key={`${identityKey}:${modelKey}`}
+                      api={sessionBoundApi}
+                      scopeKey={identityKey}
+                      workspaceId={workspace.id ?? ""}
+                      model={modelKey}
+                      formatKey={slug}
+                      modeKey={modeKey}
+                      requirement={selectedModel?.inputRequirement}
+                      disabled={
+                        savingDraft ||
+                        uploading ||
+                        mediaRecovery ||
+                        mediaLoading ||
+                        capabilityLoading ||
+                        !modeAvailable
+                      }
+                      draft={
+                        savedCreative &&
+                        savedVariant &&
+                        savedVariantMatchesCapability
+                          ? {
+                              creativeId: savedCreative.id,
+                              variantId: savedVariant.id,
+                              prompt: prompt.trim(),
+                              options,
+                              media: directMedia,
+                              sets: selectedSetSnapshots,
+                            }
+                          : null
+                      }
+                      onLockedChange={(locked) => {
+                        brandLockRef.current = locked;
+                        setBrandCommandLocked(locked);
+                      }}
+                      onJob={(result) => {
+                        if (!sessionBoundApi.isCurrent()) return;
+                        setJob({
+                          jobId: result.jobId,
+                          executionState: result.state,
+                        });
+                        setJobError("");
+                        notify(
+                          "Generation request submitted. Status will update from the workspace job record.",
+                        );
+                      }}
+                    />
+                  </>
                 ) : (
-                  !modeAvailable && (
-                    <div className="inline-notice">
-                      {slug === "wall-of-text"
-                        ? "Wall of Text static image composition is unavailable. You can save an image draft; generation is not enabled."
-                        : capability?.reason ||
-                          "No configured provider model is available for this format and mode."}
-                    </div>
-                  )
-                )}
-                {quote && (
-                  <div className="surface">
-                    <strong>Server quote</strong>
-                    <p>{priceLabel || "Price unavailable"}</p>
-                    <p>Expires {formatDate(quote.expiresAt)}</p>
+                  <>
                     <Button
-                      className="dark"
-                      disabled={!priceLabel || approving}
-                      onClick={() => void approveAndGenerate()}
+                      disabled={
+                        unsupportedVideoReferences ||
+                        !savedVariantMatchesCapability ||
+                        !modeAvailable ||
+                        quoting ||
+                        (requiresMedia && !hasRequiredMedia)
+                      }
+                      onClick={() => void getQuote()}
                     >
-                      {approving
-                        ? "Submitting…"
-                        : `Approve and generate · ${priceLabel || "price unavailable"}`}
+                      {quoting ? "Requesting quote…" : "Get current quote"}
                     </Button>
-                  </div>
-                )}
-                {quoteError && (
-                  <div className="inline-notice" role="alert">
-                    {quoteError}
-                  </div>
+                    {capabilityError ? (
+                      <div className="inline-notice">
+                        Generation availability is unavailable.{" "}
+                        {capabilityError}
+                      </div>
+                    ) : (
+                      !modeAvailable && (
+                        <div className="inline-notice">
+                          {slug === "wall-of-text"
+                            ? "Wall of Text static image composition is unavailable. You can save an image draft; generation is not enabled."
+                            : capability?.reason ||
+                              "No configured provider model is available for this format and mode."}
+                        </div>
+                      )
+                    )}
+                    {quote && (
+                      <div className="surface">
+                        <strong>Server quote</strong>
+                        <p>{priceLabel || "Price unavailable"}</p>
+                        <p>Expires {formatDate(quote.expiresAt)}</p>
+                        <Button
+                          className="dark"
+                          disabled={!priceLabel || approving}
+                          onClick={() => void approveAndGenerate()}
+                        >
+                          {approving
+                            ? "Submitting…"
+                            : `Approve and generate · ${priceLabel || "price unavailable"}`}
+                        </Button>
+                      </div>
+                    )}
+                    {quoteError && (
+                      <div className="inline-notice" role="alert">
+                        {quoteError}
+                      </div>
+                    )}
+                  </>
                 )}
               </>
             )}

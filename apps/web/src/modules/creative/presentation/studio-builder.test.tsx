@@ -212,6 +212,8 @@ it.each([
     navigation.query = query;
     request.mockReset();
     request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/preferences"))
+        return { workspace: { language: "English", version: 1 } };
       if (path.endsWith("/capabilities"))
         return {
           capabilities: [
@@ -891,6 +893,8 @@ it.each(["media", "set"] as const)(
     navigation.query = "tab=videos";
     request.mockReset();
     request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/preferences"))
+        return { workspace: { language: "English", version: 1 } };
       if (path.endsWith("/capabilities"))
         return {
           capabilities: [
