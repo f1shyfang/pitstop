@@ -44,6 +44,7 @@ import {
   PageHeader,
   useStored,
 } from "./ui";
+import { WorkspaceChats } from "./workspace-chats";
 
 const toastScope = (state: WorkspaceState) =>
   JSON.stringify([
@@ -386,7 +387,17 @@ function WorkspaceContent({
 }) {
   const home = path === "/" || path === "/home";
   const thread = path.startsWith("/home/");
-  if (home) return <Home workspace={workspace} dark={dark} setDark={setDark} />;
+  const auth = useAuth();
+  const identity = useWorkspace();
+  if (home)
+    return auth.isLoaded && auth.isSignedIn && auth.sessionId ? (
+      <Home
+        key={JSON.stringify([auth.sessionId, identity.selectedWorkspace?.role])}
+        workspace={workspace}
+        dark={dark}
+        setDark={setDark}
+      />
+    ) : null;
   if (path === "/home/new") return <Thread threadId={null} />;
   if (path === "/home/personal") return <PersonalGuido workspace={workspace} />;
   if (path.startsWith("/home/planning/"))
@@ -458,33 +469,19 @@ function Home({
   dark: boolean;
   setDark: (v: boolean) => void;
 }) {
-  const planningFetch = usePlanningFetch();
-  const { generation } = usePlanningWorkspace();
-  const generationRef = useRef(generation);
+  const planningFetch = usePlanningFetch("resource-denied");
+  const currentFetch = useRef(planningFetch);
+  currentFetch.current = planningFetch;
   const [goal, setGoal] = useState("");
-  const [threads, setThreads] = useState<
-    Array<{ id: string; title: string; updatedAt?: string }>
-  >([]);
   const [reviewCount, setReviewCount] = useState<number | null>(null);
   const [goalError, setGoalError] = useState("");
-  const [threadsError, setThreadsError] = useState("");
   const [queueError, setQueueError] = useState("");
   useEffect(() => {
     let active = true;
-    if (generationRef.current !== generation) {
-      generationRef.current = generation;
-      setGoal("");
-      setThreads([]);
-      setReviewCount(null);
-      setGoalError("");
-      setThreadsError("");
-      setQueueError("");
-    }
     void Promise.allSettled([
-      planningFetch<{ text: string } | null>("/api/planning/objective"),
-      planningFetch<{ items: typeof threads }>("/api/planning/threads"),
-      planningFetch<{ items: unknown[] }>("/api/planning/review-queue"),
-    ]).then(([objective, threadPage, queue]) => {
+      currentFetch.current<{ text: string } | null>("/api/planning/objective"),
+      currentFetch.current<{ items: unknown[] }>("/api/planning/review-queue"),
+    ]).then(([objective, queue]) => {
       if (!active) return;
       if (objective.status === "fulfilled") {
         setGoal(objective.value?.text ?? "");
@@ -492,13 +489,6 @@ function Home({
       } else
         setGoalError(
           errorMessage(objective.reason, "Workspace goal could not load."),
-        );
-      if (threadPage.status === "fulfilled") {
-        setThreads(threadPage.value.items);
-        setThreadsError("");
-      } else
-        setThreadsError(
-          errorMessage(threadPage.reason, "Recent chats could not load."),
         );
       if (queue.status === "fulfilled") {
         setReviewCount(queue.value.items.length);
@@ -511,7 +501,7 @@ function Home({
     return () => {
       active = false;
     };
-  }, [generation, planningFetch]);
+  }, []);
   return (
     <>
       <header className="home-header">
@@ -564,28 +554,7 @@ function Home({
         </section>
         <HomeSummary />
       </div>
-      <section className="surface section-space">
-        <div className="inline">
-          <h2 className="label">Recent chats</h2>
-          <Button href="/home/new">New chat</Button>
-        </div>
-        {threadsError ? (
-          <p role="status">Recent chats unavailable: {threadsError}</p>
-        ) : threads.length ? (
-          threads.slice(0, 8).map((item) => (
-            <Link
-              className="info-row"
-              href={`/home/planning/${item.id}`}
-              key={item.id}
-            >
-              <strong>{item.title}</strong>
-              <Icon name="chevron" size={18} />
-            </Link>
-          ))
-        ) : (
-          <p>No workspace chats yet.</p>
-        )}
-      </section>
+      <WorkspaceChats />
       <div className="home-composer">
         <Composer large />
       </div>

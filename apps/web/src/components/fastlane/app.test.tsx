@@ -20,7 +20,8 @@ const fixture = vi.hoisted(() => {
     planningCalls.push(path);
     if (path === "/api/planning/objective")
       return { text: "Grow thoughtfully" };
-    if (path === "/api/planning/threads") return { items: [] };
+    if (path === "/api/planning/threads?pageSize=8")
+      return { items: [], nextCursor: null };
     if (path === "/api/planning/review-queue") return { items: [] };
     if (path === "/api/planning/requests/request-1")
       return {
@@ -1491,4 +1492,208 @@ it("preserves the explicit legacy welcome route without synthetic sidebar histor
     api.mock.calls.filter(([path]) => String(path).startsWith("/api/chats")),
   ).toHaveLength(0);
   expect(screen.queryByText(/Hi Michael/)).toBeNull();
+});
+
+const firstPagePath = "/api/planning/threads?pageSize=8";
+const nextPagePath = `${firstPagePath}&cursor=opaque.A_B-1`;
+const chats = (
+  first: number,
+  count: number,
+  nextCursor: string | null = null,
+) => ({
+  items: Array.from({ length: count }, (_, index) => ({
+    id: `10000000-0000-4000-8000-${String(first + index).padStart(12, "0")}`,
+    title: `Review ${first + index}`,
+    version: 1,
+    createdAt: "2026-12-16T09:00:00.012Z",
+  })),
+  nextCursor,
+});
+function homeReads(page: (path: string) => unknown) {
+  fixture.planningFetch.mockImplementation(async (path, init) => {
+    if (path.startsWith("/api/planning/threads") && !init?.method)
+      return page(path);
+    return originalPlanningFetch?.(path, init);
+  });
+}
+it("loads every workspace conversation through a signed page without dropping the current draft", async () => {
+  const read = vi.fn(async (path: string) =>
+    path === firstPagePath ? chats(1, 8, "opaque.A_B-1") : chats(9, 2),
+  );
+  homeReads(read);
+  render(<Pitstop />);
+  await screen.findByText("Review 8");
+  expect(screen.queryByText("Review 9")).toBeNull();
+  const input = screen.getByRole("textbox", {
+    name: "Message Guido",
+  }) as HTMLTextAreaElement;
+  fireEvent.change(input, { target: { value: "Keep this draft" } });
+  fireEvent.click(screen.getByRole("button", { name: "Load older chats" }));
+  const ninth = await screen.findByRole("link", { name: /Review 9/ });
+  expect(ninth.getAttribute("href")).toBe(
+    "/home/planning/10000000-0000-4000-8000-000000000009",
+  );
+  expect(screen.getByText("Review 10")).toBeTruthy();
+  expect(screen.getByText("Review 1")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Load older chats" })).toBeNull();
+  expect(input.value).toBe("Keep this draft");
+  expect(read.mock.calls.map(([path]) => path)).toEqual([
+    firstPagePath,
+    nextPagePath,
+  ]);
+});
+it("retains the loaded chats through a transient error and retries the same page once", async () => {
+  let page = 0;
+  const held = deferred<ReturnType<typeof chats>>();
+  const read = vi.fn(async (path: string) => {
+    if (path === firstPagePath) return chats(1, 8, "opaque.A_B-1");
+    if (!page++)
+      throw Object.assign(Error("Temporarily unavailable."), { status: 503 });
+    return held.promise;
+  });
+  homeReads(read);
+  render(<Pitstop />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Load older chats" }),
+  );
+  const button = await screen.findByRole("button", {
+    name: "Retry loading chats",
+  });
+  expect(screen.getByText("Review 1")).toBeTruthy();
+  fireEvent.click(button);
+  fireEvent.click(button);
+  await act(async () => held.resolve(chats(9, 1)));
+  expect(screen.getByText("Review 9")).toBeTruthy();
+  expect(read.mock.calls.map(([path]) => path)).toEqual([
+    firstPagePath,
+    nextPagePath,
+    nextPagePath,
+  ]);
+});
+it.each([403, 404])(
+  "withdraws workspace titles after a %i page and retries from the beginning",
+  async (status) => {
+    let count = 0;
+    homeReads((path) => {
+      if (path === firstPagePath)
+        return ++count === 1 ? chats(1, 8, "opaque.A_B-1") : chats(100, 1);
+      throw Object.assign(Error("Missing"), { status });
+    });
+    render(<Pitstop />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Load older chats" }),
+    );
+    const retry = await screen.findByRole("button", {
+      name: "Retry loading chats",
+    });
+    expect(screen.queryByText("Review 1")).toBeNull();
+    expect(screen.queryByText("No workspace chats yet.")).toBeNull();
+    fireEvent.click(retry);
+    await screen.findByText("Review 100");
+    expect(count).toBe(2);
+  },
+);
+it.each(["same cursor", "duplicate chat", "invalid link", "expired"] as const)(
+  "restarts an invalid conversation page (%s) without appending it",
+  async (reason) => {
+    let count = 0;
+    homeReads((path) => {
+      if (path === firstPagePath)
+        return ++count === 1 ? chats(1, 8, "opaque.A_B-1") : chats(20, 1);
+      if (reason === "expired")
+        throw Object.assign(Error("Expired"), { status: 422 });
+      if (reason === "duplicate chat") return chats(8, 2);
+      const next = chats(
+        9,
+        1,
+        reason === "same cursor" ? "opaque.A_B-1" : null,
+      );
+      if (reason === "invalid link") next.items[0].id = "../other";
+      return next;
+    });
+    render(<Pitstop />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Load older chats" }),
+    );
+    const reload = await screen.findByRole("button", { name: "Reload chats" });
+    expect(screen.queryByText("Review 9")).toBeNull();
+    expect(screen.getByText("Review 1")).toBeTruthy();
+    fireEvent.click(reload);
+    await screen.findByText("Review 20");
+    expect(screen.queryByText("Review 1")).toBeNull();
+  },
+);
+it.each(["session", "actor", "workspace", "role", "generation"] as const)(
+  "does not show late Home pages after a change of %s",
+  async (change) => {
+    const late = deferred<ReturnType<typeof chats>>();
+    let count = 0;
+    homeReads((path) =>
+      path === firstPagePath
+        ? ++count === 1
+          ? chats(1, 8, "opaque.A_B-1")
+          : chats(30, 1)
+        : late.promise,
+    );
+    const view = render(<Pitstop />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Load older chats" }),
+    );
+    if (change === "session") fixture.sessionId = "new-session";
+    if (change === "actor")
+      fixture.state.actor = {
+        id: "actor-b",
+        displayName: "Bea",
+        email: "bea@example.test",
+      };
+    if (change === "role")
+      fixture.state.selectedWorkspace = {
+        id: "workspace-1",
+        name: "Studio",
+        role: "member",
+      };
+    if (change === "generation") fixture.state.generation++;
+    if (change === "workspace")
+      fixture.state.selectedWorkspace = {
+        id: "workspace-2",
+        name: "Studio",
+        role: "owner",
+      };
+    view.rerender(<Pitstop />);
+    await screen.findByText("Review 30");
+    await act(async () => late.resolve(chats(9, 2)));
+    expect(screen.queryByText("Review 9")).toBeNull();
+    expect(screen.queryByText("Review 1")).toBeNull();
+    expect(screen.getByText("Review 30")).toBeTruthy();
+  },
+);
+
+it("keeps a first-page reload on the first page if the refresh fails", async () => {
+  let attempts = 0;
+  const read = vi.fn((path: string) => {
+    if (path === firstPagePath) {
+      if (++attempts === 1) return chats(1, 8, "opaque.A_B-1");
+      if (attempts === 2) throw Error("Temporary read failure");
+      return chats(40, 1);
+    }
+    throw Object.assign(Error("Expired"), { status: 422 });
+  });
+  homeReads(read);
+  render(<Pitstop />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Load older chats" }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Reload chats" }));
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: /Retry loading chats|Reload chats/,
+    }),
+  );
+  await screen.findByText("Review 40");
+  expect(read.mock.calls.map(([p]) => p)).toEqual([
+    firstPagePath,
+    nextPagePath,
+    firstPagePath,
+    firstPagePath,
+  ]);
 });
