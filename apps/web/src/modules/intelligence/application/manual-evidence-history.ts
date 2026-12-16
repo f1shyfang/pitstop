@@ -2,13 +2,18 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { IntelligenceError } from "../domain/errors";
 
-export type ManualHistoryQuery = { limit: number; token?: string };
+export type ManualHistoryQuery = {
+  limit: number;
+  token?: string;
+  trend?: true;
+};
 export type ManualHistoryPosition = { t: string; id: string };
 function invalid(): never {
   throw new IntelligenceError("validation", "invalid_manual_history");
 }
 const payloadSchema = z.strictObject({
   protocol: z.literal("intelligence.manual-history.v1"),
+  trend: z.literal(true).optional(),
   workspaceId: z.uuid(),
   actorId: z.uuid(),
   limit: z.number().int().min(1).max(100),
@@ -26,7 +31,8 @@ export function parseManualHistoryQuery(
       invalid();
     seen.add(name);
   }
-  if (params.get("view") !== "manual") invalid();
+  const view = params.get("view");
+  if (view !== "manual" && view !== "manual-trends") invalid();
   const text = params.get("limit") ?? "25";
   if (!/^(?:[1-9]|[1-9][0-9]|100)$/.test(text)) invalid();
   const token = params.get("cursor");
@@ -37,7 +43,11 @@ export function parseManualHistoryQuery(
       !/^[A-Za-z0-9_-]+\.[a-f0-9]{64}$/.test(token))
   )
     invalid();
-  return { limit: Number(text), ...(token ? { token } : {}) };
+  return {
+    limit: Number(text),
+    ...(view === "manual-trends" ? { trend: true } : {}),
+    ...(token ? { token } : {}),
+  };
 }
 const sign = (payload: string, secret: string) =>
   createHmac("sha256", secret)
@@ -60,6 +70,7 @@ export async function readManualEvidenceHistory<
   read: (query: {
     limit: number;
     cursor: ManualHistoryPosition | null;
+    trend?: true;
   }) => Promise<T[]>;
 }) {
   if (!query) invalid();
@@ -92,7 +103,8 @@ export async function readManualEvidenceHistory<
       if (
         payload.workspaceId !== workspaceId ||
         payload.actorId !== actorId ||
-        payload.limit !== query.limit
+        payload.limit !== query.limit ||
+        payload.trend !== query.trend
       )
         invalid();
       cursor = { t: payload.t, id: payload.id };
@@ -100,13 +112,15 @@ export async function readManualEvidenceHistory<
       invalid();
     }
   }
-  const rows = await read({ limit: query.limit, cursor });
+  const scope = query.trend ? { trend: true as const } : {};
+  const rows = await read({ limit: query.limit, cursor, ...scope });
   const selected = rows.slice(0, query.limit);
   const last = selected.at(-1);
   let nextCursor: string | null = null;
   if (rows.length > query.limit && last) {
     const payload = payloadSchema.parse({
       protocol: "intelligence.manual-history.v1",
+      ...scope,
       workspaceId,
       actorId,
       limit: query.limit,
