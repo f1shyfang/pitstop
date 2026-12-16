@@ -5,12 +5,13 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { Button, Empty, Icon, Modal } from "@/components/fastlane/ui";
 import { useWorkspace } from "@/components/providers/workspace-provider";
-import { useWorkspaceApi } from "@/lib/client/api-fetch";
+import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
 import { CompetitorRadarClient } from "./competitor-radar";
 
 type Competitor = {
@@ -463,11 +464,65 @@ export function CompetitorClient({
   );
 }
 
-function ConnectedAudiences({ notify }: { notify: (message: string) => void }) {
+export type AudienceEditState = {
+  dirty: boolean;
+  pending: boolean;
+  busy: boolean;
+};
+type AudienceSnapshot = { setVersion: number; items: Audience[] };
+type StagedAudience = Audience & { draftKey?: string };
+function checkedAudiences(value: AudienceSnapshot): AudienceSnapshot {
+  if (
+    !value ||
+    !Number.isSafeInteger(value.setVersion) ||
+    value.setVersion < 1 ||
+    !Array.isArray(value.items) ||
+    value.items.length > 50 ||
+    value.items.some(
+      (row) =>
+        !row ||
+        typeof row.id !== "string" ||
+        !row.id ||
+        typeof row.name !== "string" ||
+        row.name.length > 160 ||
+        typeof row.description !== "string" ||
+        row.description.length > 4000 ||
+        !Number.isSafeInteger(row.version) ||
+        row.version < 1 ||
+        !Number.isSafeInteger(row.position) ||
+        row.position < 0,
+    ) ||
+    new Set(value.items.map((row) => row.id)).size !== value.items.length
+  )
+    throw Error(
+      "Audience readback could not be verified. Reload current audiences.",
+    );
+  return value;
+}
+const audienceItems = (items: Audience[]) =>
+  items.map(({ id, name, description }) => ({
+    ...(id ? { id } : {}),
+    name,
+    description,
+  }));
+function ConnectedAudiences({
+  notify,
+  onStateChange,
+}: {
+  notify: (message: string) => void;
+  onStateChange?: (state: AudienceEditState) => void;
+}) {
+  const workspace = useWorkspace();
   const { request } = useWorkspaceApi();
-  const [setVersion, setSetVersion] = useState(1);
-  const [savedDraft, setSavedDraft] = useState<Audience[]>([]);
-  const [draft, setDraft] = useState<Audience[]>([]);
+  const requestRef = useRef(request);
+  requestRef.current = request;
+  const alive = useRef(false);
+  const sequence = useRef(0);
+  const readFlight = useRef(false);
+  const writeFlight = useRef(false);
+  const pendingRef = useRef<{ key: string; body: string } | null>(null);
+  const [snapshot, setSnapshot] = useState<AudienceSnapshot | null>(null);
+  const [draft, setDraft] = useState<StagedAudience[]>([]);
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -475,82 +530,161 @@ function ConnectedAudiences({ notify }: { notify: (message: string) => void }) {
   const [pending, setPending] = useState<{ key: string; body: string } | null>(
     null,
   );
-  const reload = useCallback(async () => {
-    setLoading(true);
-    try {
-      const result = await request<{ setVersion: number; items: Audience[] }>(
-        audiencesPath,
-      );
-      setSetVersion(result.setVersion);
-      setDraft(result.items);
-      setSavedDraft(result.items);
-      setPending(null);
-      setError("");
-    } catch (cause) {
-      if (cause instanceof Error && cause.name === "AbortError") return;
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Audiences could not be loaded.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [request]);
-  useEffect(() => {
-    setDraft([]);
-    setPending(null);
-    void reload();
-  }, [reload]);
-  const add = () => {
-    const clean = name.trim();
-    if (!clean) return;
-    setDraft((current) => [
-      ...current,
-      {
-        id: "",
-        name: clean,
-        description: "",
-        position: current.length,
-        version: 1,
-      },
-    ]);
-    setName("");
+  const [conflicted, setConflicted] = useState(false);
+  const [reloadReview, setReloadReview] = useState(false);
+  const actorId = workspace.actor?.id;
+  const workspaceId = workspace.selectedWorkspace?.id;
+  const role = workspace.selectedWorkspace?.role;
+  const generation = workspace.generation;
+  const current = () => {
+    const now = workspace.current();
+    return (
+      alive.current &&
+      now.status === "ready" &&
+      now.actor?.id === actorId &&
+      now.selectedWorkspace?.id === workspaceId &&
+      now.selectedWorkspace?.role === role &&
+      now.generation === generation
+    );
   };
-  const save = async () => {
-    setBusy(true);
+  const currentRef = useRef(current);
+  currentRef.current = current;
+  const owner = workspace.selectedWorkspace?.role === "owner";
+  const dirty =
+    !!name ||
+    JSON.stringify(audienceItems(draft)) !==
+      JSON.stringify(audienceItems(snapshot?.items ?? []));
+  useLayoutEffect(() => {
+    onStateChange?.({ dirty, pending: !!pending, busy });
+  }, [onStateChange, dirty, pending, busy]);
+  const reload = useCallback(async () => {
+    if (!currentRef.current() || readFlight.current || writeFlight.current)
+      return;
+    readFlight.current = true;
+    const ticket = ++sequence.current;
+    setLoading(true);
     setError("");
     try {
-      const body = JSON.stringify({
-        expectedSetVersion: setVersion,
-        items: draft.map(({ id, name: itemName, description }) => ({
-          ...(id ? { id } : {}),
-          name: itemName,
-          description,
-        })),
-      });
-      if (pending && pending.body !== body)
-        throw new Error("Retry the saved change or reload before editing.");
-      const requestKey = pending?.key ?? key();
-      setPending({ key: requestKey, body });
-      const result = await request<{ setVersion: number; items: Audience[] }>(
-        audiencesPath,
-        json("PUT", JSON.parse(body), requestKey),
+      const value = checkedAudiences(
+        await requestRef.current<AudienceSnapshot>(audiencesPath),
       );
-      setSetVersion(result.setVersion);
-      setDraft(result.items);
-      setSavedDraft(result.items);
+      if (!currentRef.current() || ticket !== sequence.current) return;
+      setSnapshot(value);
+      setDraft(value.items);
+      setName("");
+      pendingRef.current = null;
       setPending(null);
+      setConflicted(false);
+      setReloadReview(false);
+    } catch (cause) {
+      if (currentRef.current() && ticket === sequence.current)
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Audiences could not be loaded.",
+        );
+    } finally {
+      if (currentRef.current() && ticket === sequence.current) {
+        readFlight.current = false;
+        setLoading(false);
+      }
+    }
+  }, []);
+  useEffect(() => {
+    alive.current = true;
+    void reload();
+    return () => {
+      alive.current = false;
+      sequence.current++;
+      readFlight.current = false;
+    };
+  }, [reload]);
+  const editable = () =>
+    current() &&
+    owner &&
+    !!snapshot &&
+    !readFlight.current &&
+    !writeFlight.current &&
+    !pendingRef.current &&
+    !conflicted;
+  const locked =
+    !owner || !snapshot || loading || busy || !!pending || conflicted;
+  const change = (update: (rows: StagedAudience[]) => StagedAudience[]) => {
+    if (!editable()) return;
+    setReloadReview(false);
+    setDraft(update);
+  };
+  const move = (index: number, step: number) =>
+    change((rows) => {
+      const other = index + step;
+      if (other < 0 || other >= rows.length) return rows;
+      const next = [...rows];
+      [next[index], next[other]] = [next[other], next[index]];
+      return next.map((row, position) => ({ ...row, position }));
+    });
+  const save = async () => {
+    if (
+      !current() ||
+      !owner ||
+      !snapshot ||
+      readFlight.current ||
+      writeFlight.current ||
+      conflicted ||
+      name.trim()
+    )
+      return;
+    const command = pendingRef.current ?? {
+      key: key(),
+      body: JSON.stringify({
+        expectedSetVersion: snapshot.setVersion,
+        items: audienceItems(draft),
+      }),
+    };
+    writeFlight.current = true;
+    pendingRef.current = command;
+    setPending(command);
+    setBusy(true);
+    setError("");
+    setReloadReview(false);
+    try {
+      const result = checkedAudiences(
+        await requestRef.current<AudienceSnapshot>(audiencesPath, {
+          method: "PUT",
+          body: command.body,
+          headers: { "Idempotency-Key": command.key },
+        }),
+      );
+      if (!current()) return;
+      if (result.setVersion <= JSON.parse(command.body).expectedSetVersion)
+        throw Error("The saved audience version could not be confirmed.");
+      setSnapshot(result);
+      setDraft(result.items);
+      pendingRef.current = null;
+      setPending(null);
+      setConflicted(false);
       notify("Audiences saved");
     } catch (cause) {
-      if (cause instanceof Error && cause.name === "AbortError") return;
+      if (!current()) return;
       setError(
         cause instanceof Error
           ? cause.message
           : "Audiences could not be saved.",
       );
+      if (
+        cause instanceof ApiError &&
+        cause.status >= 400 &&
+        cause.status < 500 &&
+        cause.status !== 408
+      ) {
+        pendingRef.current = null;
+        setPending(null);
+        setConflicted(![400, 422].includes(cause.status));
+      }
     } finally {
-      setBusy(false);
+      if (current()) {
+        writeFlight.current = false;
+        setBusy(false);
+      }
     }
   };
   return (
@@ -559,90 +693,207 @@ function ConnectedAudiences({ notify }: { notify: (message: string) => void }) {
         <h2>Audiences</h2>
         <div className="modal-actions">
           <Button
-            disabled={busy || loading || Boolean(pending)}
-            onClick={() => setDraft(savedDraft)}
+            disabled={locked}
+            onClick={() => {
+              if (!editable()) return;
+              setDraft(snapshot?.items ?? []);
+              setName("");
+              setReloadReview(false);
+            }}
           >
             Discard
           </Button>
+          {owner && (
+            <Button
+              className="dark"
+              disabled={
+                !snapshot || loading || busy || conflicted || !!name.trim()
+              }
+              onClick={() => void save()}
+            >
+              {pending ? "Retry Done" : "Done"}
+            </Button>
+          )}
           <Button
-            className="dark"
-            disabled={busy || loading}
-            onClick={() => void save()}
+            disabled={loading || busy}
+            onClick={() => {
+              if (!current() || readFlight.current || writeFlight.current)
+                return;
+              if (dirty || pending || conflicted) setReloadReview(true);
+              else void reload();
+            }}
           >
-            {pending ? "Retry Done" : "Done"}
+            Reload current audiences
           </Button>
         </div>
       </div>
       <p>
-        Keep the audience order and edits together; Done saves the whole set
-        atomically.
+        Keep audience descriptions, order and edits together. Done saves the
+        whole set atomically.
       </p>
       {error && <p role="alert">{error}</p>}
-      {loading ? (
-        <p role="status">Loading audiences…</p>
-      ) : (
-        <>
-          {draft.map((item, index) => (
-            <div className="inline" key={item.id || `draft-${index}`}>
-              <input
-                aria-label="Audience name"
-                value={item.name}
-                disabled={busy || Boolean(pending)}
-                onChange={(event) =>
-                  setDraft((current) =>
-                    current.map((row, rowIndex) =>
-                      rowIndex === index
-                        ? { ...row, name: event.target.value }
-                        : row,
-                    ),
-                  )
-                }
-              />
-              <Button
-                disabled={busy || Boolean(pending)}
-                onClick={() =>
-                  setDraft((current) =>
-                    current.filter((_, rowIndex) => rowIndex !== index),
-                  )
-                }
-              >
-                Remove
-              </Button>
-            </div>
-          ))}
-          <form
-            className="inline"
-            onSubmit={(event) => {
-              event.preventDefault();
-              add();
-            }}
-          >
-            <input
-              aria-label="New audience"
-              value={name}
-              disabled={busy || Boolean(pending)}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Add an audience"
-              maxLength={160}
-            />
-            <Button type="submit" disabled={busy || Boolean(pending)}>
-              Add
-            </Button>
-          </form>
-        </>
+      {pending && !busy && (
+        <p role="status">
+          The save could not be confirmed. Retry Done sends the same staged
+          request. The earlier save may still finish.
+        </p>
       )}
+      {conflicted && (
+        <p role="status">
+          The audience set changed. Review and reload current audiences before
+          another save. Your staged edits remain here.
+        </p>
+      )}
+      {reloadReview && (
+        <section aria-label="Review audience reload">
+          <p>Reload replaces your staged edits with current saved audiences.</p>
+          {pending && (
+            <p>
+              The earlier save may still finish. Reload retires its exact retry
+              after the current read succeeds.
+            </p>
+          )}
+          <Button disabled={loading || busy} onClick={() => void reload()}>
+            Confirm reload and replace edits
+          </Button>
+          <Button
+            disabled={loading || busy}
+            onClick={() => setReloadReview(false)}
+          >
+            Keep staged edits
+          </Button>
+        </section>
+      )}
+      {loading && <p role="status">Loading audiences…</p>}
+      {draft.map((item, index) => (
+        <div className="section-space" key={item.id || item.draftKey}>
+          <label>
+            Audience name
+            <input
+              aria-label="Audience name"
+              maxLength={160}
+              value={item.name}
+              disabled={locked}
+              onChange={(event) =>
+                change((rows) =>
+                  rows.map((row, i) =>
+                    i === index ? { ...row, name: event.target.value } : row,
+                  ),
+                )
+              }
+            />
+          </label>
+          <label>
+            Audience description
+            <textarea
+              aria-label="Audience description"
+              maxLength={4000}
+              value={item.description}
+              disabled={locked}
+              onChange={(event) =>
+                change((rows) =>
+                  rows.map((row, i) =>
+                    i === index
+                      ? { ...row, description: event.target.value }
+                      : row,
+                  ),
+                )
+              }
+            />
+          </label>
+          <div className="inline">
+            <Button
+              disabled={locked || index === 0}
+              onClick={() => move(index, -1)}
+            >
+              Move audience up
+            </Button>
+            <Button
+              disabled={locked || index === draft.length - 1}
+              onClick={() => move(index, 1)}
+            >
+              Move audience down
+            </Button>
+            <Button
+              disabled={locked}
+              onClick={() =>
+                change((rows) => rows.filter((_, i) => i !== index))
+              }
+            >
+              Remove
+            </Button>
+          </div>
+        </div>
+      ))}
+      <form
+        className="inline"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!editable() || draft.length >= 50 || !name.trim()) return;
+          setDraft((rows) => [
+            ...rows,
+            {
+              id: "",
+              draftKey: key(),
+              name: name.trim(),
+              description: "",
+              position: rows.length,
+              version: 1,
+            },
+          ]);
+          setName("");
+          setReloadReview(false);
+        }}
+      >
+        <input
+          aria-label="New audience"
+          value={name}
+          disabled={locked || draft.length >= 50}
+          onChange={(event) => {
+            if (!editable()) return;
+            setName(event.target.value);
+            setReloadReview(false);
+          }}
+          placeholder="Add an audience"
+          maxLength={160}
+        />
+        <Button type="submit" disabled={locked || draft.length >= 50}>
+          Add
+        </Button>
+      </form>
+      {name.trim() && <p>Add or clear the new audience before Done.</p>}
     </section>
   );
 }
 
 export function AudienceClient({
   notify,
+  onStateChange,
 }: {
   notify: (message: string) => void;
+  onStateChange?: (state: AudienceEditState) => void;
 }) {
+  const workspace = useWorkspace();
+  const scope = JSON.stringify([
+    workspace.status,
+    workspace.actor?.id,
+    workspace.selectedWorkspace?.id,
+    workspace.selectedWorkspace?.role,
+    workspace.generation,
+  ]);
   return (
     <WorkspaceUnavailableBoundary>
-      <ConnectedAudiences notify={notify} />
+      {workspace.status === "ready" &&
+      workspace.actor &&
+      workspace.selectedWorkspace ? (
+        <ConnectedAudiences
+          key={scope}
+          notify={notify}
+          onStateChange={onStateChange}
+        />
+      ) : (
+        <p role="status">Loading audiences…</p>
+      )}
     </WorkspaceUnavailableBoundary>
   );
 }
