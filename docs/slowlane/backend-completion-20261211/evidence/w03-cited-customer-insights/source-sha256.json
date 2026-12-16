@@ -5,6 +5,6 @@
   "apps/web/src/modules/intelligence/infrastructure/pilot-research-route.postgres.integration.test.ts": "2e9cf9470aa7a58a8575e6536273c3f74f75fb6ea7da6102a4e905e9b9530f12",
   "apps/web/src/modules/intelligence/presentation/manual-evidence.test.tsx": "0818f68af3c80fbaf46c079e85d3c8fe5b97ec3ecb8db04f3b80c1c59bac2300",
   "apps/web/src/modules/intelligence/presentation/manual-evidence.tsx": "ffdfb044496b33b637863a9a70d49ffb8ee8b71b21a0cb5b9ada179f69c0123c",
-  "apps/web/src/modules/intelligence/presentation/manual-insights.test.tsx": "cbd081bf763a06c5a8897646805ea584efc6d0cec6ce55f66b7efb65ec645f73",
-  "apps/web/src/modules/intelligence/presentation/manual-insights.tsx": "34adb78aaf129b9795f1a026949682bc34854308e10bc86e6bbe114e5e13da92"
+  "apps/web/src/modules/intelligence/presentation/manual-insights.test.tsx": "572d2ea73e81d62ce2f0e3db37fef1c7747713543bda608768b4e8e2b75b031e",
+  "apps/web/src/modules/intelligence/presentation/manual-insights.tsx": "3b0ed4e4f4376335a4d9f28fa1fcc64cf44f19a685f050bcf8c6d25e14ac01a3"
 }

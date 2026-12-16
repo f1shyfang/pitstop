@@ -21,3 +21,7 @@ On `ee14c2536190d607c0dd4982c0d8985dcd7d5ebd`, the six focused suites passed all
 ## Integration with current main
 
 Checked source `ae656d299924a35e0447bbb7d4144156b8ef13fa` against `ff219c9388b018e066b24f3b39c20230d2745864`. All 94 focused tests and 15 PostgreSQL route cases passed. Route generation, TypeScript and scoped Biome passed. The integrated rerun covers the same cases as the focused results above.
+
+## Draft refresh concurrency
+
+Follow-up review reproduced a second way to interrupt a list refresh. A draft could request another source check as soon as the privacy capability returned. The action and handler now wait for the outstanding source reads to finish. The new regression checks that the draft remains editable and can still be saved. On `718360b005527c66d61559799c1057ea61da1b68` with the same integrated base, all 95 focused cases, 15 native route cases, route generation, TypeScript and scoped Biome passed.
