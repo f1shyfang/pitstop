@@ -89,6 +89,7 @@ type PendingFetch = {
   headers: Headers;
   signal: AbortSignal | null;
   resolve(response: Response): void;
+  reject(error: Error): void;
 };
 
 let activeWorkspace: WorkspaceContext;
@@ -164,7 +165,7 @@ function mockFetch() {
     "fetch",
     vi.fn(
       (input: RequestInfo | URL, init?: RequestInit) =>
-        new Promise<Response>((resolve) => {
+        new Promise<Response>((resolve, reject) => {
           pending.push({
             path: String(input),
             method: init?.method ?? "GET",
@@ -172,6 +173,7 @@ function mockFetch() {
             headers: new Headers(init?.headers),
             signal: init?.signal ?? null,
             resolve,
+            reject,
           });
         }),
     ),
@@ -334,7 +336,7 @@ function resolveWorkspaceLoad(
   profileRequest.resolve(jsonResponse(profileData, profileStatus));
   contextRequest.resolve(
     jsonResponse({
-      revision: 0,
+      revision: profileData.revision,
       timezone: "UTC",
       timezoneSource: "utc-fallback",
       promotion: null,
@@ -2064,4 +2066,494 @@ describe("recording conflict recovery scope and permission fences", () => {
     expect(port.uploadFiles).toHaveBeenCalledTimes(1);
     expect(notify).not.toHaveBeenCalled();
   });
+});
+it("surfaces a failed current context read and offers a read-only retry for product photos", async () => {
+  const pending = mockFetch();
+  render(<BrandHost />);
+  await waitFor(() => expect(pending).toHaveLength(2));
+  pending[0].resolve(jsonResponse(profileWithProduct("workspace-a", 4)));
+  pending[1].resolve(jsonResponse({}, 500));
+  await screen.findByRole("heading", { name: "Products" });
+  expect(getButtonByName("Manage photos").disabled).toBe(true);
+  expect(
+    screen.getByRole("button", { name: /Retry.*context|Reload.*context/i }),
+  ).toBeTruthy();
+});
+it("offers current website job readback after a definite stale-result apply conflict", async () => {
+  const pending = mockFetch();
+  render(<BrandProfileHost />);
+  await waitFor(() => expect(pending).toHaveLength(2));
+  pending[0].resolve(jsonResponse(profileWithWebsite("workspace-a")));
+  pending[1].resolve(
+    jsonResponse({
+      revision: 0,
+      timezone: "UTC",
+      timezoneSource: "utc-fallback",
+      promotion: null,
+      pronunciation: { confirmed: false },
+      media: [],
+      mediaAvailable: true,
+      mediaNextCursor: null,
+    }),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Refresh brand profile" }),
+  );
+  await waitFor(() => expect(pending).toHaveLength(3));
+  const id = "f7fc6d72-093d-4c7d-9bef-1304c9dd0ac3";
+  pending[2].resolve(
+    jsonResponse({ jobId: id, replayed: false, status: "queued" }),
+  );
+  await waitFor(() => expect(pending).toHaveLength(4));
+  pending[3].resolve(
+    jsonResponse({
+      id,
+      status: "succeeded",
+      jobRevision: 2,
+      baseKnowledgeRevision: 0,
+      suggestions: [
+        {
+          id: "fd07c2b3-f02f-45d5-b513-feb5c94d7981",
+          field: "name",
+          value: "Suggested name",
+          sourceUrl: "https://example.test",
+          retrievedAt: "2026-12-01T00:00:00.000Z",
+        },
+      ],
+      errorCode: null,
+    }),
+  );
+  fireEvent.click(await screen.findByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Apply selected" }));
+  await waitFor(() => expect(pending).toHaveLength(5));
+  pending[4].resolve(
+    jsonFailure(
+      "CONFLICT",
+      "Refresh result changed. Reload it before applying.",
+      {},
+      409,
+    ),
+  );
+  await screen.findByText(
+    "The refresh result or Brand profile changed. Reload the current refresh result before selecting suggestions again.",
+  );
+  expect(
+    screen.getByRole("button", {
+      name: /Reload.*refresh|Refresh.*result|Check status/i,
+    }),
+  ).toBeTruthy();
+});
+
+function currentContext(revision = 0, mediaAvailable = true) {
+  return {
+    revision,
+    timezone: "UTC",
+    timezoneSource: "utc-fallback",
+    promotion: null,
+    pronunciation: { confirmed: false },
+    media: [],
+    mediaAvailable,
+    mediaNextCursor: null,
+  };
+}
+const refreshId = "f7fc6d72-093d-4c7d-9bef-1304c9dd0ac3";
+function completedRefresh(overrides: Record<string, unknown> = {}) {
+  return {
+    id: refreshId,
+    status: "succeeded",
+    jobRevision: 2,
+    baseKnowledgeRevision: 0,
+    suggestions: [
+      {
+        id: "fd07c2b3-f02f-45d5-b513-feb5c94d7981",
+        field: "name",
+        value: "Suggested name",
+        sourceUrl: "https://example.test",
+        retrievedAt: "2026-12-01T00:00:00.000Z",
+      },
+    ],
+    errorCode: null,
+    ...overrides,
+  };
+}
+async function openCompletedRefresh() {
+  const pending = mockFetch();
+  const view = render(<BrandProfileHost />);
+  await waitFor(() => expect(pending).toHaveLength(2));
+  await act(async () => {
+    pending[0].resolve(jsonResponse(profileWithWebsite("workspace-a")));
+    pending[1].resolve(jsonResponse(currentContext()));
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Refresh brand profile" }),
+  );
+  await waitFor(() => expect(pending).toHaveLength(3));
+  pending[2].resolve(
+    jsonResponse({ jobId: refreshId, replayed: false, status: "queued" }),
+  );
+  await waitFor(() => expect(pending).toHaveLength(4));
+  pending[3].resolve(jsonResponse(completedRefresh()));
+  await screen.findByRole("checkbox");
+  return { pending, view };
+}
+async function resolveRefreshRead(
+  pending: PendingFetch[],
+  from: number,
+  profileRevision = 0,
+) {
+  await waitFor(() => expect(pending).toHaveLength(from + 2));
+  await act(async () => {
+    pending[from].resolve(
+      jsonResponse({
+        ...profileWithWebsite("workspace-a"),
+        revision: profileRevision,
+      }),
+    );
+    pending[from + 1].resolve(jsonResponse(currentContext(profileRevision)));
+  });
+  await waitFor(() => expect(pending).toHaveLength(from + 3));
+  return pending[from + 2];
+}
+it("recovers context independently with one GET and unlocks photos without a write", async () => {
+  const pending = mockFetch();
+  render(<BrandHost />);
+  await waitFor(() => expect(pending).toHaveLength(2));
+  pending[0].resolve(jsonResponse(profileWithProduct("workspace-a", 4)));
+  pending[1].resolve(jsonResponse({}, 500));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Retry Brand context" }),
+  );
+  await waitFor(() => expect(pending).toHaveLength(3));
+  expect(pending[2].method).toBe("GET");
+  expect(pending[2].path).toContain("/context");
+  pending[2].resolve(jsonResponse(currentContext(4)));
+  await waitFor(() =>
+    expect(getButtonByName("Manage photos").disabled).toBe(false),
+  );
+  expect(pending.every((item) => item.method === "GET")).toBe(true);
+});
+it("renders the profile while an independent context read is held and serializes context refresh clicks", async () => {
+  const pending = mockFetch();
+  render(<BrandHost />);
+  await waitFor(() => expect(pending).toHaveLength(2));
+  pending[0].resolve(jsonResponse(profileWithProduct("workspace-a", 4)));
+  await screen.findByRole("heading", { name: "Products" });
+  expect(getButtonByName("Refresh Brand context").disabled).toBe(true);
+  pending[1].resolve(jsonResponse(currentContext(4)));
+  await waitFor(() =>
+    expect(getButtonByName("Refresh Brand context").disabled).toBe(false),
+  );
+  act(() => {
+    getButtonByName("Refresh Brand context").click();
+    getButtonByName("Refresh Brand context").click();
+  });
+  await waitFor(() => expect(pending).toHaveLength(3));
+  pending[2].resolve(jsonResponse(currentContext(4, false)));
+  await waitFor(() =>
+    expect(getButtonByName("Manage photos").disabled).toBe(true),
+  );
+  expect(screen.queryByText(/could not be loaded/)).toBeNull();
+});
+it("does not adopt a mismatched context and permits explicit coherent profile reload", async () => {
+  const pending = mockFetch();
+  render(<BrandHost />);
+  await waitFor(() => expect(pending).toHaveLength(2));
+  pending[0].resolve(jsonResponse(profileWithProduct("workspace-a", 4)));
+  pending[1].resolve(jsonResponse(currentContext(5)));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Reload current Brand profile" }),
+  );
+  await waitFor(() => expect(pending).toHaveLength(4));
+  expect(getButtonByName("Manage photos").disabled).toBe(true);
+  pending[2].resolve(jsonResponse(profileWithProduct("workspace-a", 5)));
+  pending[3].resolve(jsonResponse(currentContext(5)));
+  await waitFor(() =>
+    expect(getButtonByName("Manage photos").disabled).toBe(false),
+  );
+});
+it("preserves website editor text while retrying context", async () => {
+  const pending = mockFetch();
+  render(<BrandProfileHost />);
+  await waitFor(() => expect(pending).toHaveLength(2));
+  pending[0].resolve(jsonResponse(profileWithWebsite("workspace-a")));
+  pending[1].resolve(jsonResponse({}, 500));
+  fireEvent.click(await screen.findByRole("button", { name: "Edit website" }));
+  fireEvent.change(screen.getByLabelText("Website"), {
+    target: { value: "https://my-unsaved.test" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Retry Brand context" }));
+  await waitFor(() => expect(pending).toHaveLength(3));
+  pending[2].resolve(jsonResponse(currentContext()));
+  await waitFor(() =>
+    expect(screen.queryByText(/context could not/)).toBeNull(),
+  );
+  expect((screen.getByLabelText("Website") as HTMLTextAreaElement).value).toBe(
+    "https://my-unsaved.test",
+  );
+});
+it.each(["actor", "workspace", "generation"])(
+  "ignores context retry after %s switch",
+  async (change) => {
+    const pending = mockFetch();
+    const view = render(<BrandProfileHost />);
+    await waitFor(() => expect(pending).toHaveLength(2));
+    pending[0].resolve(jsonResponse(profileWithWebsite("workspace-a")));
+    pending[1].resolve(jsonResponse({}, 500));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Retry Brand context" }),
+    );
+    await waitFor(() => expect(pending).toHaveLength(3));
+    activeWorkspace = makeWorkspace({
+      actor: { id: change === "actor" ? "actor-b" : "actor-a" },
+      selectedWorkspace: {
+        id: change === "workspace" ? "workspace-b" : "workspace-a",
+      },
+      generation: 2,
+    });
+    view.rerender(<BrandProfileHost key="new-scope" />);
+    await waitFor(() => expect(pending).toHaveLength(5));
+    pending[3].resolve(
+      jsonResponse(
+        profileWithWebsite(
+          activeWorkspace.selectedWorkspace?.id ?? "workspace-a",
+        ),
+      ),
+    );
+    pending[4].resolve(jsonResponse(currentContext()));
+    await act(async () =>
+      pending[2].resolve(
+        jsonResponse({ ...currentContext(), timezone: "Private/Old" }),
+      ),
+    );
+    expect(screen.queryByText(/Private\/Old/)).toBeNull();
+  },
+);
+it("reads a job completed elsewhere without another admission or apply", async () => {
+  const { pending } = await openCompletedRefresh();
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Apply selected" }));
+  await waitFor(() => expect(pending).toHaveLength(5));
+  pending[4].resolve(
+    jsonFailure(
+      "CONFLICT",
+      "Refresh result changed. Reload it before applying.",
+      {},
+      409,
+    ),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: "Reload current refresh result",
+    }),
+  );
+  const read = await resolveRefreshRead(pending, 5, 1);
+  read.resolve(
+    jsonResponse(completedRefresh({ status: "applied", jobRevision: 3 })),
+  );
+  await screen.findByText("Selected suggestions were applied.");
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(pending.slice(5).every((item) => item.method === "GET")).toBe(true);
+  expect(
+    pending.filter(
+      (item) => item.path.endsWith("/refresh") && item.method === "POST",
+    ),
+  ).toHaveLength(1);
+});
+it("keeps old choices blocked after failed job readback and requires fresh selection after recovery", async () => {
+  const { pending } = await openCompletedRefresh();
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Reload current refresh result" }),
+  );
+  const failed = await resolveRefreshRead(pending, 4);
+  failed.reject(Error("private read failure"));
+  await screen.findByText(
+    "Current refresh result could not be loaded. Retry readback before choosing suggestions.",
+  );
+  expect((screen.getByRole("checkbox") as HTMLInputElement).disabled).toBe(
+    true,
+  );
+  expect(screen.queryByText(/private read/)).toBeNull();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Reload current refresh result" }),
+  );
+  const read = await resolveRefreshRead(pending, 7);
+  read.resolve(jsonResponse(completedRefresh({ jobRevision: 3 })));
+  await waitFor(() =>
+    expect((screen.getByRole("checkbox") as HTMLInputElement).disabled).toBe(
+      false,
+    ),
+  );
+  expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(
+    false,
+  );
+  expect(getButtonByName("Apply selected").disabled).toBe(true);
+});
+it("does not rebase old website suggestions onto a newer profile", async () => {
+  const { pending } = await openCompletedRefresh();
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Reload current refresh result" }),
+  );
+  const read = await resolveRefreshRead(pending, 4, 1);
+  read.resolve(jsonResponse(completedRefresh()));
+  await screen.findByText(/Brand knowledge or the saved website changed since/);
+  expect((screen.getByRole("checkbox") as HTMLInputElement).disabled).toBe(
+    true,
+  );
+  expect(getButtonByName("Apply selected").disabled).toBe(true);
+  expect(pending.slice(4).every((item) => item.method === "GET")).toBe(true);
+});
+it("keeps an uncertain apply's exact command through readback and retries without a fresh key", async () => {
+  const { pending } = await openCompletedRefresh();
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Apply selected" }));
+  await waitFor(() => expect(pending).toHaveLength(5));
+  pending[4].reject(Error("lost apply reply"));
+  await screen.findByRole("button", { name: "Retry exact apply" });
+  expect((screen.getByRole("checkbox") as HTMLInputElement).disabled).toBe(
+    true,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Reload current refresh result" }),
+  );
+  const read = await resolveRefreshRead(pending, 5, 1);
+  read.resolve(jsonResponse(completedRefresh()));
+  await waitFor(() =>
+    expect(getButtonByName("Retry exact apply").disabled).toBe(false),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Retry exact apply" }));
+  await waitFor(() => expect(pending).toHaveLength(9));
+  expect(pending[8].body).toBe(pending[4].body);
+  expect(pending[8].headers.get("Idempotency-Key")).toBe(
+    pending[4].headers.get("Idempotency-Key"),
+  );
+  pending[8].resolve(
+    jsonResponse({
+      profile: { ...profileWithWebsite("workspace-a"), revision: 1 },
+      replayed: true,
+    }),
+  );
+  await screen.findByText("Selected suggestions were applied.");
+  expect(
+    pending.filter(
+      (item) => item.path.endsWith("/refresh") && item.method === "POST",
+    ),
+  ).toHaveLength(1);
+});
+it("serializes held apply against repeated apply and status readback", async () => {
+  const { pending } = await openCompletedRefresh();
+  fireEvent.click(screen.getByRole("checkbox"));
+  const apply = screen.getByRole("button", { name: "Apply selected" });
+  act(() => {
+    fireEvent.click(apply);
+    fireEvent.click(apply);
+  });
+  await waitFor(() => expect(pending).toHaveLength(5));
+  expect(getButtonByName("Reload current refresh result").disabled).toBe(true);
+  expect((screen.getByRole("checkbox") as HTMLInputElement).disabled).toBe(
+    true,
+  );
+  pending[4].resolve(
+    jsonResponse({
+      profile: { ...profileWithWebsite("workspace-a"), revision: 1 },
+    }),
+  );
+  await screen.findByText("Selected suggestions were applied.");
+});
+
+it("keeps result choices blocked when the profile readback fails without requesting another job", async () => {
+  const { pending } = await openCompletedRefresh();
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Reload current refresh result" }),
+  );
+  await waitFor(() => expect(pending).toHaveLength(6));
+  pending[4].resolve(jsonResponse({}, 500));
+  pending[5].resolve(jsonResponse(currentContext()));
+  await screen.findByText(
+    "Current refresh result could not be loaded. Retry readback before choosing suggestions.",
+  );
+  expect(pending).toHaveLength(6);
+  expect(getButtonByName("Apply selected").disabled).toBe(true);
+  expect((screen.getByRole("checkbox") as HTMLInputElement).disabled).toBe(
+    true,
+  );
+});
+it("does not wait for unrelated held context when reading current website job status", async () => {
+  const { pending } = await openCompletedRefresh();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Reload current refresh result" }),
+  );
+  await waitFor(() => expect(pending).toHaveLength(6));
+  pending[4].resolve(jsonResponse(profileWithWebsite("workspace-a")));
+  await waitFor(() => expect(pending).toHaveLength(7));
+  pending[6].resolve(
+    jsonResponse(completedRefresh({ status: "dismissed", jobRevision: 3 })),
+  );
+  await screen.findByText("Refresh result dismissed.");
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  pending[5].resolve(jsonResponse(currentContext()));
+});
+it.each(["actor", "workspace", "generation"])(
+  "does not attach late job readback after %s changes",
+  async (change) => {
+    const { pending, view } = await openCompletedRefresh();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload current refresh result" }),
+    );
+    const read = await resolveRefreshRead(pending, 4);
+    activeWorkspace = makeWorkspace({
+      actor: { id: change === "actor" ? "actor-b" : "actor-a" },
+      selectedWorkspace: {
+        id: change === "workspace" ? "workspace-b" : "workspace-a",
+      },
+      generation: 2,
+    });
+    view.rerender(<BrandProfileHost key="switched-job-scope" />);
+    await waitFor(() => expect(pending).toHaveLength(9));
+    pending[7].resolve(
+      jsonResponse(
+        profileWithWebsite(
+          activeWorkspace.selectedWorkspace?.id ?? "workspace-a",
+        ),
+      ),
+    );
+    pending[8].resolve(jsonResponse(currentContext()));
+    await screen.findByRole("button", { name: "Refresh brand profile" });
+    await act(async () =>
+      read.resolve(
+        jsonResponse(completedRefresh({ status: "applied", jobRevision: 3 })),
+      ),
+    );
+    expect(screen.queryByText("Selected suggestions were applied.")).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  },
+);
+it("keeps the uncertain selection locked after failed readback and does not print transport errors", async () => {
+  const { pending } = await openCompletedRefresh();
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Apply selected" }));
+  await waitFor(() => expect(pending).toHaveLength(5));
+  pending[4].reject(Error("private transport token"));
+  await screen.findByRole("button", { name: "Retry exact apply" });
+  expect(screen.queryByText(/private transport/)).toBeNull();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Reload current refresh result" }),
+  );
+  const read = await resolveRefreshRead(pending, 5);
+  read.reject(Error("private status error"));
+  await screen.findByText(
+    "Current refresh result could not be loaded. Retry readback before choosing suggestions.",
+  );
+  expect(getButtonByName("Retry exact apply").disabled).toBe(false);
+  expect((screen.getByRole("checkbox") as HTMLInputElement).disabled).toBe(
+    true,
+  );
+  expect(getButtonByName("Refresh brand profile").disabled).toBe(true);
+  expect(
+    pending.filter(
+      (item) => item.path.endsWith("/refresh") && item.method === "POST",
+    ),
+  ).toHaveLength(1);
 });
