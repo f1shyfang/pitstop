@@ -30,6 +30,15 @@ import {
   readBrandRecovery,
   useBrandRecoveryScope,
 } from "./reviewed-brand-recovery";
+import {
+  appendSlideSources,
+  type SlideDraft,
+  type SlideSources,
+  SlideshowDraftEditor,
+  slideDraftProblem,
+  slideRequestProblem,
+  supportsSlideDraft,
+} from "./slideshow-draft-editor";
 import { useDraftWritingLanguage } from "./use-draft-writing-language";
 
 type Capability = {
@@ -37,6 +46,7 @@ type Capability = {
   modeKey: string;
   available: boolean;
   reason?: string;
+  draftInput?: unknown;
   models?: {
     id?: string;
     key?: string;
@@ -192,7 +202,11 @@ function StudioBuilderForm({
     modeKey === "ai:image" || modeKey === "image" ? "image" : "video";
   const [title, setTitle] = useState(restored?.title ?? `${format.name} draft`);
   const [prompt, setPrompt] = useState(restored?.prompt ?? "");
-
+  const [slideDraft, setSlideDraft] = useState<SlideDraft>();
+  const [slideError, setSlideError] = useState("");
+  const [savedSlideSignature, setSavedSlideSignature] = useState("");
+  const [leaveSlides, setLeaveSlides] = useState(false);
+  const allowSlideLeave = useRef(false);
   const [duration, setDuration] = useState(restored?.duration ?? "15");
   const [captionStyle, setCaptionStyle] = useState(
     restored?.captionStyle ?? "Classic",
@@ -320,6 +334,32 @@ function StudioBuilderForm({
     hasWritingLanguage,
   );
   const language = writingLanguage.language;
+  const slideSignature = slideDraft
+    ? JSON.stringify({
+        slideDraft,
+        title,
+        prompt,
+        duration,
+        captionStyle,
+        ratio,
+        mentionBrand,
+        language: writingLanguage.choice,
+      })
+    : "";
+  const slideDirty = Boolean(
+    slideDraft && slideSignature !== savedSlideSignature,
+  );
+  useEffect(() => {
+    if (!slideDirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!allowSlideLeave.current && sessionBoundApi.isCurrent()) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [slideDirty, sessionBoundApi]);
 
   const invalidateQuote = () => {
     if (brandLockRef.current) return;
@@ -682,7 +722,7 @@ function StudioBuilderForm({
     [mediaSets, modeKey, requiredMediaType, slug],
   );
   const modeAvailable = Boolean(capability?.available && modelKey);
-  const selectedSetSnapshots = selectedSets.flatMap((setId) => {
+  const visibleSetSnapshots = selectedSets.flatMap((setId) => {
     const set = supportedSets.find((candidate) => candidate.id === setId);
     return set
       ? [
@@ -697,10 +737,64 @@ function StudioBuilderForm({
         ]
       : [];
   });
-  const directMedia = selectedMedia.flatMap((mediaId) => {
+  const visibleDirectMedia = selectedMedia.flatMap((mediaId) => {
     const item = savedMedia.find((candidate) => candidate.id === mediaId);
     return item ? [{ assetId: item.id, version: item.version }] : [];
   });
+  const selectedSetSnapshots = slideDraft?.sources.sets ?? visibleSetSnapshots;
+  const directMedia = slideDraft?.sources.media ?? visibleDirectMedia;
+  const slideSupported = supportsSlideDraft(capability?.draftInput);
+  const changeSlideDraft = (next: SlideDraft) => {
+    if (
+      savingDraft ||
+      brandLockRef.current ||
+      !sessionBoundApi.isCurrent() ||
+      !slideSupported
+    )
+      return;
+    if (JSON.stringify(next.sources) !== JSON.stringify(slideDraft?.sources))
+      setMediaRecovery(false);
+    setSlideDraft(next);
+    setSelectedMedia(next.sources.media.map((ref) => ref.assetId));
+    setSelectedSets(next.sources.sets.map((set) => set.setId));
+    setSlideError("");
+    invalidateQuote();
+  };
+  const addSlideSources = (sources: SlideSources) => {
+    if (!slideDraft) return false;
+    const next = appendSlideSources(slideDraft, sources);
+    if (!next) {
+      setSlideError(
+        "Keep existing card text and order. Use sequence removal controls before changing an exact source, and choose at most 50 images.",
+      );
+      return true;
+    }
+    changeSlideDraft(next);
+    return true;
+  };
+  const retrySlideCapability = async () => {
+    if (capabilityLoading || savingDraft || !sessionBoundApi.isCurrent())
+      return;
+    setCapabilityLoading(true);
+    try {
+      const result = await sessionBoundApi.request<{
+        capabilities: Capability[];
+      }>("/api/workspaces/:workspaceId/creative/capabilities", {
+        cache: "no-store",
+      });
+      if (!sessionBoundApi.isCurrent()) return;
+      setCapability(
+        result.capabilities.find(
+          (row) => row.formatKey === slug && row.modeKey === modeKey,
+        ) ?? null,
+      );
+      setCapabilityError("");
+    } catch (cause) {
+      if (sessionBoundApi.isCurrent()) setCapabilityError(apiMessage(cause));
+    } finally {
+      if (sessionBoundApi.isCurrent()) setCapabilityLoading(false);
+    }
+  };
   const unsupportedVideoReferences = hasUnsupportedVideoReferences(
     operation,
     modeKey,
@@ -734,8 +828,10 @@ function StudioBuilderForm({
       mediaLoading
     )
       return;
-    setSelectedMedia([]);
-    setSelectedSets([]);
+    if (!slideDraft) {
+      setSelectedMedia([]);
+      setSelectedSets([]);
+    }
     if (slug === "custom") setCustomSource(null);
     setPreviewUrls({});
     invalidateQuote();
@@ -1006,6 +1102,28 @@ function StudioBuilderForm({
       );
       return;
     }
+    if (slideDraft) {
+      const issue = !slideSupported
+        ? "Slide authoring support must be verified before saving. Text and sources are unchanged."
+        : slideDraftProblem(slideDraft) ||
+          slideRequestProblem({
+            input: {
+              formatKey: slug,
+              modeKey,
+              prompt: prompt.trim(),
+              options,
+              media: directMedia,
+              sets: selectedSetSnapshots,
+              slideComposition: slideDraft.composition,
+            },
+            script: prompt.trim(),
+            ...writingLanguage.payload,
+          });
+      if (issue) {
+        setSlideError(issue);
+        return;
+      }
+    }
     const capturedOwner = currentOwner.current;
     const sequence = ++operationSequence.current;
     const valid = () =>
@@ -1072,6 +1190,9 @@ function StudioBuilderForm({
               options,
               media: directMedia,
               sets: selectedSetSnapshots,
+              ...(slideDraft
+                ? { slideComposition: slideDraft.composition }
+                : {}),
             },
             ...(modeKey.startsWith("ai:") ? {} : { script: prompt.trim() }),
             ...writingLanguage.payload,
@@ -1087,6 +1208,7 @@ function StudioBuilderForm({
         ...variantResult.variant,
         supportedOptionKey,
       });
+      if (slideDraft) setSavedSlideSignature(slideSignature);
       notify("Draft saved to the active workspace.");
       onSaved();
     } catch (error) {
@@ -1119,7 +1241,7 @@ function StudioBuilderForm({
   };
 
   const getQuote = async () => {
-    if (hasAdvertisedRequirement || brandLockRef.current) return;
+    if (slideDraft || hasAdvertisedRequirement || brandLockRef.current) return;
     if (!savedCreative || !savedVariant) {
       setQuoteError("Save a draft before requesting a quote.");
       return;
@@ -1199,7 +1321,7 @@ function StudioBuilderForm({
   };
 
   const approveAndGenerate = async () => {
-    if (hasAdvertisedRequirement || brandLockRef.current) return;
+    if (slideDraft || hasAdvertisedRequirement || brandLockRef.current) return;
     if (!quote || !priceLabel || !jobIdempotencyKey) return;
     setApproving(true);
     setQuoteError("");
@@ -1265,7 +1387,7 @@ function StudioBuilderForm({
               mediaType: item.mediaType,
             });
             inputRevision.current++;
-          } else {
+          } else if (!slideDraft) {
             setSelectedMedia((current) => [...new Set([...current, item.id])]);
           }
         } catch (error) {
@@ -1302,6 +1424,8 @@ function StudioBuilderForm({
       <div className="builder-top">
         {brandCommandLocked ? (
           <span>Resolve the original request before leaving this draft.</span>
+        ) : slideDirty ? (
+          <Button onClick={() => setLeaveSlides(true)}>‹ Studio</Button>
         ) : (
           <Button href="/studio/create">‹ Studio</Button>
         )}
@@ -1313,6 +1437,33 @@ function StudioBuilderForm({
         title={slug === "ai" ? "AI Studio" : format.name}
         description={`${format.description}.`}
       />
+      {leaveSlides && (
+        <div role="alert">
+          <p>
+            Leave this unsaved slide draft? Its current card text and order will
+            be discarded.
+          </p>
+          <a
+            className="button"
+            href="/studio/create"
+            onClick={(event) => {
+              if (
+                event.button === 0 &&
+                !event.metaKey &&
+                !event.ctrlKey &&
+                !event.shiftKey &&
+                !event.altKey
+              )
+                allowSlideLeave.current = true;
+            }}
+          >
+            Leave without saving slides
+          </a>
+          <Button onClick={() => setLeaveSlides(false)}>
+            Keep editing slides
+          </Button>
+        </div>
+      )}
       <div className="builder-layout">
         <div className="builder-form">
           <section className="form-panel">
@@ -1641,7 +1792,15 @@ function StudioBuilderForm({
                             mediaRecovery ||
                             !canSelectMedia(item.id)
                           }
-                          checked={selectedMedia.includes(item.id)}
+                          checked={
+                            slideDraft
+                              ? directMedia.some(
+                                  (ref) =>
+                                    ref.assetId === item.id &&
+                                    ref.version === item.version,
+                                )
+                              : selectedMedia.includes(item.id)
+                          }
                           onChange={(event) => {
                             if (brandLockRef.current) return;
                             if (
@@ -1649,6 +1808,32 @@ function StudioBuilderForm({
                               !canSelectMedia(item.id)
                             )
                               return;
+                            if (slideDraft) {
+                              if (!event.target.checked) {
+                                setSlideError(
+                                  "Use Remove slide to review discarding this card text.",
+                                );
+                                return;
+                              }
+                              if (
+                                directMedia.some(
+                                  (ref) => ref.assetId === item.id,
+                                )
+                              ) {
+                                setSlideError(
+                                  "Remove the saved exact source before selecting a revised version.",
+                                );
+                                return;
+                              }
+                              addSlideSources({
+                                media: [
+                                  ...directMedia,
+                                  { assetId: item.id, version: item.version },
+                                ],
+                                sets: selectedSetSnapshots,
+                              });
+                              return;
+                            }
                             invalidateQuote();
                             setSelectedMedia((current) =>
                               event.target.checked
@@ -1738,11 +1923,52 @@ function StudioBuilderForm({
                           disabled={
                             mediaLoading || mediaRecovery || !canSelectSet(set)
                           }
-                          checked={selectedSets.includes(set.id)}
+                          checked={
+                            slideDraft
+                              ? selectedSetSnapshots.some(
+                                  (ref) =>
+                                    ref.setId === set.id &&
+                                    ref.version === set.version,
+                                )
+                              : selectedSets.includes(set.id)
+                          }
                           onChange={(event) => {
                             if (brandLockRef.current) return;
                             if (event.target.checked && !canSelectSet(set))
                               return;
+                            if (slideDraft) {
+                              if (!event.target.checked) {
+                                setSlideError(
+                                  "Use sequence removal controls to review discarding source-set cards and text.",
+                                );
+                                return;
+                              }
+                              if (
+                                selectedSetSnapshots.some(
+                                  (ref) => ref.setId === set.id,
+                                )
+                              ) {
+                                setSlideError(
+                                  "Remove the old exact source set before selecting a revised version.",
+                                );
+                                return;
+                              }
+                              addSlideSources({
+                                media: directMedia,
+                                sets: [
+                                  ...selectedSetSnapshots,
+                                  {
+                                    setId: set.id,
+                                    version: set.version,
+                                    members: set.members.map((ref) => ({
+                                      assetId: ref.mediaId,
+                                      version: ref.mediaVersion,
+                                    })),
+                                  },
+                                ],
+                              });
+                              return;
+                            }
                             invalidateQuote();
                             setSelectedSets((current) =>
                               event.target.checked
@@ -1752,8 +1978,8 @@ function StudioBuilderForm({
                           }}
                         />
                         <span>
-                          {set.name} · {set.mediaType} · {set.members.length}{" "}
-                          items
+                          {set.name} · version {set.version} · {set.mediaType} ·{" "}
+                          {set.members.length} items
                         </span>
                       </label>
                     ))}
@@ -1775,6 +2001,21 @@ function StudioBuilderForm({
               )}
             </fieldset>
           </section>
+          {slug === "slideshow" && (
+            <SlideshowDraftEditor
+              api={sessionBoundApi}
+              draft={slideDraft}
+              sources={{ media: directMedia, sets: selectedSetSnapshots }}
+              supported={slideSupported}
+              disabled={
+                savingDraft || uploading || mediaLoading || capabilityLoading
+              }
+              loading={capabilityLoading}
+              onRetry={() => void retrySlideCapability()}
+              error={slideError || capabilityError}
+              onChange={changeSlideDraft}
+            />
+          )}
           <section className="form-panel">
             <h3 className="label">
               {slug === "custom" ? "Save source draft" : "Save and generate"}
@@ -1830,7 +2071,11 @@ function StudioBuilderForm({
                     uploading ||
                     mediaRecovery ||
                     mediaLoading ||
-                    !title.trim()
+                    !title.trim() ||
+                    Boolean(
+                      slideDraft &&
+                        (!slideSupported || slideDraftProblem(slideDraft)),
+                    )
                   }
                   onClick={() => void saveDraft()}
                 >
@@ -1950,6 +2195,7 @@ function StudioBuilderForm({
                   <>
                     <Button
                       disabled={
+                        Boolean(slideDraft) ||
                         unsupportedVideoReferences ||
                         !savedVariantMatchesCapability ||
                         !modeAvailable ||

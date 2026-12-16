@@ -1,7 +1,6 @@
 "use client";
 
 import { useAuth } from "@clerk/nextjs";
-import Image from "next/image";
 import {
   useEffect,
   useId,
@@ -22,6 +21,10 @@ import {
 import { type CreateVariant, createVariantSchema } from "../domain/contracts";
 import { draftMediaType } from "../domain/format-input";
 import {
+  hasExactSlideSelection,
+  slideCompositionSchema,
+} from "../domain/slideshow-draft";
+import {
   creationReceiptSchema,
   type VariantCreationReceipt,
 } from "../domain/variant-creation";
@@ -31,7 +34,15 @@ import {
   type WritingLanguage,
   writingLanguageSchema,
 } from "../domain/writing-language";
+import { ExactSourcePreview as SavedSource } from "./exact-source-preview";
 import { childRequestHash } from "./saved-child-command";
+import {
+  type SlideDraft,
+  SlideshowDraftEditor,
+  slideDraftProblem,
+  slideRequestProblem,
+  useSlideDiscovery,
+} from "./slideshow-draft-editor";
 
 const base = "/api/workspaces/:workspaceId/creative";
 const reference = z.strictObject({
@@ -41,7 +52,8 @@ const reference = z.strictObject({
 const savedInput = z.strictObject({
   formatKey: z.string(),
   modeKey: z.string(),
-  prompt: z.string().max(10_000),
+  prompt: z.string().max(10_000).optional(),
+  slideComposition: slideCompositionSchema.optional(),
   options: z
     .strictObject({
       aspectRatio: z.enum(["9:16", "1:1", "16:9"]).optional(),
@@ -105,6 +117,14 @@ export function parseSavedVariantInput(
   )
     return null;
   const input = parsed.data;
+  if (input.prompt === undefined && !input.slideComposition) return null;
+  if (
+    input.slideComposition &&
+    (input.formatKey !== "slideshow" ||
+      input.modeKey !== "slideshow" ||
+      !hasExactSlideSelection(input.slideComposition, input))
+  )
+    return null;
   if (
     !formats.some(
       (format) => format.slug.split("?")[0] === creative.formatKey,
@@ -185,6 +205,7 @@ type ResumeDraft = {
   prompt: string;
   script: string;
   options: Record<string, unknown> | undefined;
+  slideDraft?: SlideDraft;
 };
 type ChildWrite = {
   command: CreateVariant;
@@ -707,6 +728,15 @@ function SavedInputs({
         language: savedLanguage,
         script: parsed?.script ?? "",
         options: parsed?.input.options,
+        slideDraft: parsed?.input.slideComposition
+          ? {
+              composition: parsed.input.slideComposition,
+              sources: {
+                media: parsed.input.media ?? [],
+                sets: parsed.input.sets ?? [],
+              },
+            }
+          : undefined,
       },
   );
   const draft = session.drafts.get(identity) ?? localDraft;
@@ -716,6 +746,50 @@ function SavedInputs({
     setDraft(next);
   };
   const { editing, prompt, script, options, language } = draft;
+  const slideDiscovery = useSlideDiscovery(
+    api,
+    identity,
+    editing && Boolean(parsed?.input.slideComposition),
+  );
+  const originalSlideDraft: SlideDraft | undefined = parsed?.input
+    .slideComposition
+    ? {
+        composition: parsed.input.slideComposition,
+        sources: {
+          media: parsed.input.media ?? [],
+          sets: parsed.input.sets ?? [],
+        },
+      }
+    : undefined;
+  const slideResumeDirty = Boolean(
+    editing &&
+      draft.slideDraft &&
+      stableInput({
+        prompt,
+        script,
+        options,
+        language,
+        slideDraft: draft.slideDraft,
+      }) !==
+        stableInput({
+          prompt: parsed?.input.prompt ?? "",
+          script: parsed?.script ?? "",
+          options: parsed?.input.options,
+          language: savedLanguage,
+          slideDraft: originalSlideDraft,
+        }),
+  );
+  useEffect(() => {
+    if (!slideResumeDirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (api.isCurrent?.() !== false) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [api, slideResumeDirty]);
   const setEditing = (value: boolean) => changeDraft({ editing: value });
   const setPrompt = (value: string) => changeDraft({ prompt: value });
   const setScript = (value: string) => changeDraft({ script: value });
@@ -782,6 +856,17 @@ function SavedInputs({
       return;
     if (language === null) return;
     if (
+      draft.slideDraft &&
+      (!slideDiscovery.supported || slideDraftProblem(draft.slideDraft))
+    ) {
+      setError(
+        !slideDiscovery.supported
+          ? "Verify slide authoring support before saving. Text and exact sources are unchanged."
+          : slideDraftProblem(draft.slideDraft),
+      );
+      return;
+    }
+    if (
       draft.reconstruction &&
       recovery &&
       (draft.reconstruction.creationId !== recovery.creationId ||
@@ -800,6 +885,12 @@ function SavedInputs({
     }
     const input = {
       ...parsed.input,
+      ...(draft.slideDraft
+        ? {
+            ...draft.slideDraft.sources,
+            slideComposition: draft.slideDraft.composition,
+          }
+        : {}),
       prompt,
       ...(options
         ? {
@@ -809,6 +900,11 @@ function SavedInputs({
           }
         : {}),
     };
+    const byteIssue = slideRequestProblem({ input, script, language });
+    if (draft.slideDraft && byteIssue) {
+      setError(byteIssue);
+      return;
+    }
     const checked = parseSavedVariantInput(creative, {
       ...variant,
       draftInput: input,
@@ -835,6 +931,8 @@ function SavedInputs({
         ...(checked.script === undefined ? {} : { script: checked.script }),
         ...(language ? { language } : {}),
       });
+      if (draft.slideDraft && slideRequestProblem(command))
+        throw Error(slideRequestProblem(command));
       if (!session.scope)
         throw Error("Reload the current workspace before saving.");
       requestHash = await childRequestHash(session.scope, creative.id, command);
@@ -864,9 +962,10 @@ function SavedInputs({
       {
         editing: false,
         language: savedLanguage,
-        prompt: parsed.input.prompt,
+        prompt: parsed.input.prompt ?? "",
         script: parsed.script ?? "",
         options: parsed.input.options,
+        slideDraft: originalSlideDraft,
       },
       command,
       { creationId: command.creationId ?? "", requestHash },
@@ -1027,33 +1126,52 @@ function SavedInputs({
           generated output.
         </p>
       )}
-      <ol aria-label="Saved direct media">
-        {(parsed.input.media ?? []).map((ref) => (
-          <li key={ref.assetId}>
-            <SavedSource api={api} source={ref} requiredType={requiredType} />
-          </li>
-        ))}
-      </ol>
-      <ol aria-label="Saved ordered sets">
-        {(parsed.input.sets ?? []).map((set) => (
-          <li key={set.setId}>
-            <p>
-              Set {set.setId} · version {set.version}
-            </p>
-            <ol aria-label={`Saved members ${set.setId}`}>
-              {set.members.map((ref) => (
-                <li key={ref.assetId}>
-                  <SavedSource
-                    api={api}
-                    source={ref}
-                    requiredType={requiredType}
-                  />
-                </li>
-              ))}
-            </ol>
-          </li>
-        ))}
-      </ol>
+      {originalSlideDraft && (
+        <SlideshowDraftEditor
+          api={api}
+          draft={originalSlideDraft}
+          sources={originalSlideDraft.sources}
+          supported={false}
+          disabled={false}
+          readOnly
+          onChange={() => {}}
+        />
+      )}
+      {!originalSlideDraft && (
+        <>
+          <ol aria-label="Saved direct media">
+            {(parsed.input.media ?? []).map((ref) => (
+              <li key={ref.assetId}>
+                <SavedSource
+                  api={api}
+                  source={ref}
+                  requiredType={requiredType}
+                />
+              </li>
+            ))}
+          </ol>
+          <ol aria-label="Saved ordered sets">
+            {(parsed.input.sets ?? []).map((set) => (
+              <li key={set.setId}>
+                <p>
+                  Set {set.setId} · version {set.version}
+                </p>
+                <ol aria-label={`Saved members ${set.setId}`}>
+                  {set.members.map((ref) => (
+                    <li key={ref.assetId}>
+                      <SavedSource
+                        api={api}
+                        source={ref}
+                        requiredType={requiredType}
+                      />
+                    </li>
+                  ))}
+                </ol>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
       <p>
         Source previews check the exact saved version. Sets and source readiness
         are checked again when a new variant is saved.
@@ -1147,6 +1265,24 @@ function SavedInputs({
               </label>
             </>
           )}
+          {creative.formatKey === "slideshow" && (
+            <SlideshowDraftEditor
+              api={api}
+              draft={draft.slideDraft}
+              sources={
+                draft.slideDraft?.sources ?? {
+                  media: parsed.input.media ?? [],
+                  sets: parsed.input.sets ?? [],
+                }
+              }
+              supported={slideDiscovery.supported}
+              loading={slideDiscovery.loading}
+              error={slideDiscovery.error}
+              disabled={busy || Boolean(trackedWrite)}
+              onRetry={() => void slideDiscovery.load()}
+              onChange={(slideDraft) => changeDraft({ slideDraft })}
+            />
+          )}
           {Object.entries(options ?? {}).map(([key, value]) => {
             if (key === "language") return null;
             const choices: Record<string, string[]> = {
@@ -1200,7 +1336,12 @@ function SavedInputs({
               busy ||
               Boolean(trackedWrite) ||
               language === null ||
-              Boolean(draft.reconstruction && !recovery)
+              Boolean(draft.reconstruction && !recovery) ||
+              Boolean(
+                draft.slideDraft &&
+                  (!slideDiscovery.supported ||
+                    slideDraftProblem(draft.slideDraft)),
+              )
             }
             onClick={() => void save()}
           >
@@ -1221,9 +1362,10 @@ function SavedInputs({
                 defaultRejected: false,
                 reconstruction: undefined,
                 separateCopy: false,
-                prompt: parsed.input.prompt,
+                prompt: parsed.input.prompt ?? "",
                 script: parsed.script ?? "",
                 options: parsed.input.options,
+                slideDraft: originalSlideDraft,
               });
               if (!blocked) setError("");
             }}
@@ -1419,127 +1561,5 @@ function SavedInputs({
         </p>
       ))}
     </section>
-  );
-}
-
-function SavedSource({
-  api,
-  source,
-  requiredType,
-}: {
-  api: CreativeWorkspaceApi;
-  source: z.infer<typeof reference>;
-  requiredType?: "image" | "video";
-}) {
-  const [state, setState] = useState<{
-    kind?: "image" | "video" | "audio";
-    loading?: boolean;
-    error?: string;
-  }>({});
-  const alive = useRef(true),
-    sequence = useRef(0),
-    pending = useRef(false);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-      sequence.current++;
-    };
-  }, []);
-  const current = () => alive.current && api.isCurrent?.() !== false;
-  async function preview() {
-    if (!current() || pending.current) return;
-    pending.current = true;
-    const attempt = ++sequence.current;
-    setState({ loading: true });
-    try {
-      const { media } = await api.request<{
-        media: {
-          id: string;
-          version: number;
-          status: string;
-          mimeType: string;
-          mediaType: string;
-        };
-      }>(
-        `${base}/media/${encodeURIComponent(source.assetId)}?version=${source.version}`,
-      );
-      if (!current() || attempt !== sequence.current) return;
-      if (
-        media.id !== source.assetId ||
-        media.version !== source.version ||
-        media.status !== "ready" ||
-        !["image", "video", "audio"].includes(media.mediaType) ||
-        !media.mimeType.startsWith(`${media.mediaType}/`) ||
-        (requiredType && media.mediaType !== requiredType)
-      )
-        throw Error(
-          "The exact saved source is unavailable or incompatible. Current media was not substituted.",
-        );
-      setState({ kind: media.mediaType as "image" | "video" | "audio" });
-    } catch (cause) {
-      if (current() && attempt === sequence.current)
-        setState({
-          error:
-            cause instanceof Error
-              ? cause.message
-              : "Exact source preview is unavailable.",
-        });
-    } finally {
-      pending.current = false;
-    }
-  }
-  const workspace = useWorkspace();
-  const src = `/api/workspaces/${encodeURIComponent(workspace.id ?? "")}/creative/media/${encodeURIComponent(source.assetId)}/preview?version=${source.version}`;
-  const fail = () => {
-    if (current())
-      setState({
-        error:
-          "Exact source preview could not be loaded. Retry to check current access.",
-      });
-  };
-  return (
-    <div>
-      <p>
-        Media {source.assetId} · version {source.version}
-      </p>
-      <Button disabled={state.loading} onClick={() => void preview()}>
-        {state.error
-          ? "Retry exact source preview"
-          : state.kind
-            ? "Refresh exact source preview"
-            : "Preview exact source"}
-      </Button>
-      {state.loading && <p role="status">Checking exact source access…</p>}
-      {state.error && <p role="alert">{state.error}</p>}
-      {state.kind === "image" && (
-        <Image
-          src={src}
-          alt={`Saved source ${source.assetId} version ${source.version}`}
-          width={480}
-          height={480}
-          unoptimized
-          onError={fail}
-        />
-      )}
-      {state.kind === "audio" && (
-        // biome-ignore lint/a11y/useMediaCaption: saved media exposes no transcript resource
-        <audio
-          src={src}
-          controls
-          aria-label={`Saved source ${source.assetId} version ${source.version}`}
-          onError={fail}
-        />
-      )}
-      {state.kind === "video" && (
-        // biome-ignore lint/a11y/useMediaCaption: saved media exposes no transcript resource
-        <video
-          src={src}
-          controls
-          aria-label={`Saved source ${source.assetId} version ${source.version}`}
-          onError={fail}
-        />
-      )}
-    </div>
   );
 }
