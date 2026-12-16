@@ -265,6 +265,15 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
         "utf8",
       ),
     );
+    await client.exec(
+      await readFile(
+        resolve(
+          process.cwd(),
+          "drizzle/0059_private_research_observations.sql",
+        ),
+        "utf8",
+      ),
+    );
     // This legacy protocol fixture has no Pilot deliveries; retain an empty
     // locator relation for source-erasure graph discovery, never positive proof.
     await client.exec(
