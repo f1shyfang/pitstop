@@ -21,7 +21,10 @@ const fixture = vi.hoisted(() => ({
   request: vi.fn(),
 }));
 vi.mock("@/components/providers/workspace-provider", () => ({
-  useWorkspace: () => fixture.workspace,
+  useWorkspace: () => ({
+    ...fixture.workspace,
+    current: () => fixture.workspace,
+  }),
 }));
 vi.mock("./api", async (original) => ({
   ...(await original<object>()),
@@ -317,4 +320,286 @@ it("does not label an ineligible recorded candidate as a current winner or offer
   expect(
     screen.queryByRole("button", { name: "Propose to Planning" }),
   ).toBeNull();
+});
+
+it.each([
+  ["queued", "Planning handoff is queued."],
+  ["running", "Planning handoff is in progress."],
+])(
+  "shows accepted %s handoff without guessing a draft or accepting again",
+  async (handoff, text) => {
+    fixture.request.mockImplementation(
+      reads(() => [
+        decision({
+          state: "accepted",
+          handoff_status: handoff,
+          acknowledgment_id: acknowledgementId,
+        }),
+      ]),
+    );
+    render(<AnalyticsDashboard />);
+    await screen.findByText(text);
+    expect(
+      screen.getByRole("button", { name: "Refresh handoff status" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Open draft" })).toBeNull();
+  },
+);
+it("explains a blocked handoff with safe source-configuration copy", async () => {
+  fixture.request.mockImplementation(
+    reads(() => [
+      decision({
+        state: "blocked",
+        learning_status: "stale",
+        handoff_status: "blocked",
+        sanitized_error: "source_configuration_changed",
+      }),
+    ]),
+  );
+  render(<AnalyticsDashboard />);
+  await screen.findByText(/metric source configuration changed/);
+  expect(screen.queryByText("source_configuration_changed")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+});
+it("keeps stale accepted learning blocked and does not echo arbitrary handoff errors", async () => {
+  fixture.request.mockImplementation(
+    reads(() => [
+      decision({
+        state: "blocked",
+        learning_status: "stale",
+        handoff_status: "queued",
+        sanitized_error: "private SQL detail token abc123",
+      }),
+    ]),
+  );
+  render(<AnalyticsDashboard />);
+  await screen.findByText(/learning evidence is no longer ready/);
+  expect(screen.queryByText(/private SQL detail/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Open draft" })).toBeNull();
+});
+it("refreshes only decision readback and opens the exact later acknowledged destination", async () => {
+  let stored = decision({ state: "accepted", handoff_status: "queued" });
+  fixture.request.mockImplementation(reads(() => [stored]));
+  render(<AnalyticsDashboard />);
+  await screen.findByText("Planning handoff is queued.");
+  const before = fixture.request.mock.calls.length;
+  stored = decision({
+    state: "handed_off",
+    version: 2,
+    handoff_status: "acknowledged",
+    acknowledgment_id: acknowledgementId,
+    planningCampaignId: campaignId,
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Refresh handoff status" }),
+  );
+  const link = await screen.findByRole("link", { name: "Open draft" });
+  expect(link.getAttribute("href")).toBe(`/strategy/campaign/${campaignId}`);
+  expect(fixture.request.mock.calls.slice(before)).toHaveLength(1);
+  expect(fixture.request.mock.calls.slice(before)[0]?.[0]).toBe(
+    "/api/workspaces/:workspaceId/performance/decisions",
+  );
+  expect(fixture.request.mock.calls.some(([, init]) => init?.method)).toBe(
+    false,
+  );
+});
+it("preserves a genuine historical link and reports a safe read-only status error", async () => {
+  const stored = decision({
+    state: "handed_off",
+    learning_status: "stale",
+    handoff_status: "acknowledged",
+    acknowledgment_id: acknowledgementId,
+    planningCampaignId: campaignId,
+  });
+  let fail = false;
+  fixture.request.mockImplementation((path, init) =>
+    path.endsWith("/decisions") && fail
+      ? Promise.reject(Error("private database implementation detail"))
+      : reads(() => [stored])(path, init),
+  );
+  render(<AnalyticsDashboard />);
+  await screen.findByRole("link", { name: "Open draft" });
+  fail = true;
+  fireEvent.click(
+    screen.getByRole("button", { name: "Refresh handoff status" }),
+  );
+  await screen.findByText(
+    "Planning handoff status could not be refreshed. Try again.",
+  );
+  expect(
+    screen.getByRole("link", { name: "Open draft" }).getAttribute("href"),
+  ).toBe(`/strategy/campaign/${campaignId}`);
+  expect(screen.queryByText(/private database/)).toBeNull();
+  expect(fixture.request.mock.calls.some(([, init]) => init?.method)).toBe(
+    false,
+  );
+});
+
+it.each([
+  ["actor", "success"],
+  ["actor", "failure"],
+  ["workspace", "success"],
+  ["workspace", "failure"],
+  ["session", "success"],
+  ["session", "failure"],
+] as const)(
+  "ignores handoff status %s scope change with late %s",
+  async (change, outcome) => {
+    const pending = deferred<unknown[]>();
+    let count = 0;
+    fixture.request.mockImplementation((path, init) => {
+      if (path.endsWith("/decisions")) {
+        count++;
+        return count === 1
+          ? Promise.resolve([
+              decision({ state: "accepted", handoff_status: "queued" }),
+            ])
+          : count === 2
+            ? pending.promise
+            : Promise.resolve([]);
+      }
+      return reads(() => [])(path, init);
+    });
+    const view = render(<AnalyticsDashboard />);
+    await screen.findByText("Planning handoff is queued.");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh handoff status" }),
+    );
+    fixture.workspace = {
+      ...fixture.workspace,
+      ...(change === "actor"
+        ? { actor: { id: "actor-b" } }
+        : change === "workspace"
+          ? { selectedWorkspace: { id: "workspace-b" } }
+          : { generation: 2 }),
+    };
+    view.rerender(<AnalyticsDashboard />);
+    await screen.findByText("No proposals.");
+    await act(async () => {
+      if (outcome === "success")
+        pending.resolve([
+          decision({ state: "handed_off", planningCampaignId: campaignId }),
+        ]);
+      else pending.reject(Error("private old-scope failure"));
+    });
+    expect(screen.queryByRole("link", { name: "Open draft" })).toBeNull();
+    expect(screen.queryByText(/could not be refreshed/)).toBeNull();
+  },
+);
+it("checks authoritative workspace state before a status request even before rerender", async () => {
+  fixture.request.mockImplementation(
+    reads(() => [decision({ state: "accepted", handoff_status: "queued" })]),
+  );
+  render(<AnalyticsDashboard />);
+  await screen.findByText("Planning handoff is queued.");
+  const count = fixture.request.mock.calls.length;
+  fixture.workspace = { ...fixture.workspace, generation: 2 };
+  fireEvent.click(
+    screen.getByRole("button", { name: "Refresh handoff status" }),
+  );
+  expect(fixture.request.mock.calls).toHaveLength(count);
+});
+it("keeps newer status readback when an earlier dashboard read completes", async () => {
+  const old = deferred<unknown[]>();
+  let count = 0;
+  fixture.request.mockImplementation((path, init) => {
+    if (path.endsWith("/decisions"))
+      return ++count === 1
+        ? old.promise
+        : Promise.resolve([
+            decision({ state: "handed_off", planningCampaignId: campaignId }),
+          ]);
+    return reads(() => [])(path, init);
+  });
+  render(<AnalyticsDashboard />);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Refresh handoff status" }),
+  );
+  await screen.findByRole("link", { name: "Open draft" });
+  await act(async () =>
+    old.resolve([decision({ state: "accepted", handoff_status: "queued" })]),
+  );
+  expect(
+    screen.getByRole("link", { name: "Open draft" }).getAttribute("href"),
+  ).toBe(`/strategy/campaign/${campaignId}`);
+  expect(screen.queryByText("Planning handoff is queued.")).toBeNull();
+});
+it("retries failed status readback without mutations and serializes repeated clicks", async () => {
+  const pending = deferred<unknown[]>();
+  let count = 0;
+  fixture.request.mockImplementation((path, init) => {
+    if (path.endsWith("/decisions")) {
+      count++;
+      if (count === 1)
+        return Promise.resolve([
+          decision({ state: "accepted", handoff_status: "queued" }),
+        ]);
+      if (count === 2) return Promise.reject(Error("private transport error"));
+      return pending.promise;
+    }
+    return reads(() => [])(path, init);
+  });
+  render(<AnalyticsDashboard />);
+  await screen.findByText("Planning handoff is queued.");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Refresh handoff status" }),
+  );
+  await screen.findByText(
+    "Planning handoff status could not be refreshed. Try again.",
+  );
+  const retry = screen.getByRole("button", { name: "Refresh handoff status" });
+  act(() => {
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+  });
+  expect(count).toBe(3);
+  await act(async () =>
+    pending.resolve([
+      decision({ state: "accepted", handoff_status: "running" }),
+    ]),
+  );
+  await screen.findByText("Planning handoff is in progress.");
+  expect(screen.queryByText(/could not be refreshed/)).toBeNull();
+  expect(screen.queryByText(/private transport/)).toBeNull();
+  expect(fixture.request.mock.calls.some(([, init]) => init?.method)).toBe(
+    false,
+  );
+});
+it("can read handoff status independently when the initial analytics request failed", async () => {
+  fixture.request.mockImplementation((path, init) =>
+    path.includes("/analytics?")
+      ? Promise.reject(Error("private analytics failure"))
+      : reads(() => [
+          decision({ state: "accepted", handoff_status: "queued" }),
+        ])(path, init),
+  );
+  render(<AnalyticsDashboard />);
+  await screen.findByText("Analytics could not be loaded. Try refreshing.");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Refresh handoff status" }),
+  );
+  await screen.findByText("Planning handoff is queued.");
+  expect(screen.queryByText(/private analytics/)).toBeNull();
+  expect(fixture.request.mock.calls.some(([, init]) => init?.method)).toBe(
+    false,
+  );
+});
+
+it("shows generic blocked status for an unknown server reason without exposing it", async () => {
+  fixture.request.mockImplementation(
+    reads(() => [
+      decision({
+        state: "accepted",
+        handoff_status: "blocked",
+        sanitized_error: "internal_secret_reason",
+      }),
+    ]),
+  );
+  render(<AnalyticsDashboard />);
+  await screen.findByText(/Current evidence or workspace access needs review/);
+  expect(screen.queryByText(/internal_secret/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Open draft" })).toBeNull();
 });

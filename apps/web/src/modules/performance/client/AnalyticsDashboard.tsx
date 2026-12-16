@@ -42,9 +42,31 @@ type Decision = PerformancePlanningDestination & {
   learning_id: string;
   learning_query: Learning["canonical_query"];
   learning_status: string;
+  handoff_status?: "queued" | "running" | "acknowledged" | "blocked" | null;
+  sanitized_error?: string | null;
   numerator: string | null;
   denominator: string | null;
 };
+function handoffMessage(decision: Decision): string | null {
+  if (decision.state === "handed_off")
+    return decision.planningCampaignId
+      ? null
+      : "The recommendation was acknowledged, but its Planning draft destination is unavailable. Refresh status to check current readback.";
+  if (decision.state !== "accepted" && decision.state !== "blocked")
+    return null;
+  if (decision.sanitized_error === "source_configuration_changed")
+    return "Planning handoff is blocked because the metric source configuration changed. Review current evidence before proceeding.";
+  if (decision.learning_status !== "ready")
+    return "Planning handoff is blocked because the learning evidence is no longer ready. No new Planning draft has been confirmed.";
+  if (decision.state === "blocked" || decision.handoff_status === "blocked")
+    return "Planning handoff is blocked. Current evidence or workspace access needs review; no new Planning draft has been confirmed.";
+  if (decision.handoff_status === "queued")
+    return "Planning handoff is queued.";
+  if (decision.handoff_status === "running")
+    return "Planning handoff is in progress.";
+  return "The accepted recommendation is awaiting verified Planning handoff status. No draft destination has been confirmed.";
+}
+
 type SyncRun = {
   id: string;
   status: string;
@@ -64,6 +86,11 @@ export function AnalyticsDashboard() {
   const workspace = useWorkspace();
   const requestRef = useRef(request);
   requestRef.current = request;
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
+  const mounted = useRef(false);
+  const decisionReadSequence = useRef(0);
+  const handoffFlight = useRef<{ scope: string; ticket: number } | null>(null);
   const scopeKey = [
     workspace.actor?.id,
     workspace.selectedWorkspace?.id,
@@ -82,6 +109,13 @@ export function AnalyticsDashboard() {
   const [learnings, setLearnings] = useState<Learning[] | null>(null);
   const [decisions, setDecisions] = useState<Decision[] | null>(null);
   const [decisionScope, setDecisionScope] = useState("");
+  const [handoffRead, setHandoffRead] = useState({
+    scope: "",
+    loading: false,
+    error: false,
+  });
+  const handoffLoading = handoffRead.scope === scopeKey && handoffRead.loading;
+  const handoffError = handoffRead.scope === scopeKey && handoffRead.error;
   const visibleDecisions =
     decisionScope === scopeKey && workspace.status === "ready"
       ? decisions
@@ -93,8 +127,58 @@ export function AnalyticsDashboard() {
   const [selectedSourceId, setSelectedSourceId] = useState("");
   const [syncRun, setSyncRun] = useState<SyncRun | null>(null);
 
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      decisionReadSequence.current++;
+    };
+  }, []);
+
+  const refreshHandoffStatus = async () => {
+    const requestedScope = scopeKey;
+    const current = () => {
+      const snapshot = workspaceRef.current.current?.() ?? workspaceRef.current;
+      return (
+        mounted.current &&
+        scopeRef.current === requestedScope &&
+        snapshot.status === "ready" &&
+        [
+          snapshot.actor?.id,
+          snapshot.selectedWorkspace?.id,
+          snapshot.status,
+          snapshot.generation,
+        ].join("\u0000") === requestedScope
+      );
+    };
+    if (!current() || handoffFlight.current?.scope === requestedScope) return;
+    const ticket = ++decisionReadSequence.current;
+    handoffFlight.current = { scope: requestedScope, ticket };
+    setHandoffRead({ scope: requestedScope, loading: true, error: false });
+    try {
+      const next = await requestRef.current<Decision[]>(
+        "/api/workspaces/:workspaceId/performance/decisions",
+      );
+      if (!current() || ticket !== decisionReadSequence.current) return;
+      if (!Array.isArray(next)) throw new Error("Invalid decision list");
+      setDecisions(next);
+      setDecisionScope(requestedScope);
+    } catch {
+      if (current() && ticket === decisionReadSequence.current)
+        setHandoffRead({ scope: requestedScope, loading: false, error: true });
+    } finally {
+      if (handoffFlight.current?.ticket === ticket)
+        handoffFlight.current = null;
+      if (current() && ticket === decisionReadSequence.current)
+        setHandoffRead((previous) => ({ ...previous, loading: false }));
+    }
+  };
+
   const load = useCallback(
     async (signal?: AbortSignal) => {
+      const decisionTicket = ++decisionReadSequence.current;
+      handoffFlight.current = null;
+      setHandoffRead({ scope: scopeKey, loading: false, error: false });
       setLoading(true);
       setSummary(null);
       setConversions(null);
@@ -140,20 +224,18 @@ export function AnalyticsDashboard() {
         );
         setConversions(nextConversions);
         setLearnings(nextLearnings);
-        setDecisions(nextDecisions);
-        setDecisionScope(scopeKey);
-      } catch (reason) {
+        if (decisionTicket === decisionReadSequence.current) {
+          setDecisions(nextDecisions);
+          setDecisionScope(scopeKey);
+        }
+      } catch {
         if (
           signal?.aborted ||
           generationRef.current !== generation ||
           scopeRef.current !== scopeKey
         )
           return;
-        setError(
-          reason instanceof Error
-            ? reason.message
-            : "Analytics could not be loaded",
-        );
+        setError("Analytics could not be loaded. Try refreshing.");
       } finally {
         if (
           generationRef.current === generation &&
@@ -631,7 +713,27 @@ export function AnalyticsDashboard() {
         className="surface section-space"
         aria-labelledby="performance-decisions-title"
       >
-        <h2 id="performance-decisions-title">Planning proposals</h2>
+        <div className="split-heading">
+          <h2 id="performance-decisions-title">Planning proposals</h2>
+          <button
+            className="button"
+            type="button"
+            disabled={busy || handoffLoading || workspace.status !== "ready"}
+            onClick={() => void refreshHandoffStatus()}
+          >
+            {handoffLoading
+              ? "Refreshing handoff status…"
+              : "Refresh handoff status"}
+          </button>
+        </div>
+        {handoffError && (
+          <p role="alert">
+            Planning handoff status could not be refreshed. Try again.
+          </p>
+        )}
+        {handoffLoading && (
+          <p role="status">Checking current Planning handoff status…</p>
+        )}
         {visibleDecisions?.length ? (
           visibleDecisions.map((decision) => (
             <div className="split-heading" key={decision.id}>
@@ -647,6 +749,9 @@ export function AnalyticsDashboard() {
                   {decision.numerator ?? "unknown"}/
                   {decision.denominator ?? "unknown"}
                 </p>
+                {handoffMessage(decision) && (
+                  <p role="status">{handoffMessage(decision)}</p>
+                )}
               </div>
               {decision.state === "handed_off" &&
                 decision.planningCampaignId && (
