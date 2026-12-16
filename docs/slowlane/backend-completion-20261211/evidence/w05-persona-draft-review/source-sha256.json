@@ -1,0 +1,11 @@
+{
+  "apps/web/src/components/fastlane/studio.test.tsx": "574cf7961257b1c12c6027f0e088e16003ee118321e605c22b63421df985adb7",
+  "apps/web/src/components/fastlane/studio.tsx": "433c72225fa72d2aab10dc9bdc7a481fd5c41e5e471cbc285fa2f587db1bebbd",
+  "apps/web/src/modules/creative/application/media-service.ts": "81896c57bad2983eaedaabb6c24aa1b0a3ec6fd12915398140022dd421311580",
+  "apps/web/src/modules/creative/application/persona-service.ts": "f827387b01e7e1fc93d19699d03bb50bd799acb101b0cd86e81d7fed95171c45",
+  "apps/web/src/modules/creative/infrastructure/media/pilot-storage-runtime.postgres.integration.test.ts": "41ec92a355c2f2782a793469dffcb48ccec7e6251ee3dc535e4228177a6177db",
+  "apps/web/src/modules/creative/infrastructure/media/postgres-persona-repository.ts": "e0b6d0add31ccd9043a1eed68b92ba4695b82564d25c6d689c804f40e325f073",
+  "apps/web/src/modules/creative/presentation/media-handlers.ts": "e1aadf6e89dfedc0638d9e64a816ebd38d8ec61ac325e9a030693d944d9f953c",
+  "apps/web/src/modules/creative/presentation/persona-workspace.test.tsx": "5636b04ba49d62cf913c81e2343f9b1d7ebeeb991dc7756fecb596fd8ddaad06",
+  "apps/web/src/modules/creative/presentation/persona-workspace.tsx": "1b950e112a79aac788def6606c9d45be65a7c46a46aac08aac536a19becb5ec1"
+}

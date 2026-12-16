@@ -1,0 +1,46 @@
+{
+  "w05-persona-draft-red.log": {
+    "raw": "32b9cb364c175ca9857df97dd528a956421cb4450f0d86b79c193dedacad9f7c",
+    "gzip": "de25fe940f8bc36c084b880a4b4e82ca772f8a77974491ae45a01c588dd0d299"
+  },
+  "w05-persona-draft-final.log": {
+    "raw": "b76a5e565599c5fcd83ebde230a54d947f19e2338e6d42a0c8a097b88bbaf202",
+    "gzip": "3556e6720e94dac987dbbd322e9e0a4238d7f2be80afbba1d2d8cdd2103a4ef3"
+  },
+  "w05-persona-draft-retry-red.log": {
+    "raw": "4acf77d4d60f04affffcf91d00f6b04d800c871a9cef9f17fd938c4438ef7596",
+    "gzip": "486a38995fcc89593ee194bdd02696c41b9df7c590cb53ffecd01fce4856667f"
+  },
+  "w05-persona-draft-retry-final.log": {
+    "raw": "b3af8a9515a77c96caa59bad56a5c67d3d07d6cbcb868cfc8a07e79b00b09cdc",
+    "gzip": "6c1d80b593d5ca910b482684a96081b5b9cf122f58405ab308f9de40bc6f9a81"
+  },
+  "w05-persona-mounted-red.log": {
+    "raw": "f4b8fe1d8f5ed17c7ec920deb102e57a01654687e67286858dbf1b9e6f4fd368",
+    "gzip": "53eb7b75b4ad91fb6f580724b591ecd09507f570cc022aedb094ee27f4fe199a"
+  },
+  "w05-persona-mounted-first.log": {
+    "raw": "151ec9caba573c2524beb7191d4cf853fff3c2ed7a547c2fc87fb663f54ca9b7",
+    "gzip": "08c627a9a4d44b7fee21486e19c3ae17c89bce76d8db11f2b4b303c2e434164f"
+  },
+  "w05-persona-full-portable.log": {
+    "raw": "97e01d556e4272a85970d1b48470c1eba0d68710a65fd8d75f6207d530c3102c",
+    "gzip": "41edb4a9a3d0bcbf4b87c7835a673d9e62b47bbe3395f76273ab0b7fb8b500d2"
+  },
+  "w05-persona-full-types.log": {
+    "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  },
+  "w05-persona-full-typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w05-persona-final-biome.log": {
+    "raw": "1e5732a97f64e681e19be0594ac4fd63fe1c523ee7d0e5b6ff7d496e9bea030d",
+    "gzip": "264efe682ff6a59c621667c6269b835a2769f0a5f78041538bf3ff416f40829f"
+  },
+  "w05-persona-final-native.log": {
+    "raw": "925bfbc3f9c04150ae176c53a65ffd18b868753f9bc0370fd9e5e449cfd2ad83",
+    "gzip": "5568df3e0ce0a9f5c9883cfb4fd15f9a78a32aff2551db0d780c9798e8af1ade"
+  }
+}
