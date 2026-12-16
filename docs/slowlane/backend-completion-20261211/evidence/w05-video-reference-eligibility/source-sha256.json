@@ -1,0 +1,8 @@
+{
+  "apps/web/src/modules/creative/application/generation-jobs.test.ts": "a7c7ec99d7a48cc3310b3dfb1e68ff7059589d43eb6d40cbff4dfb0f5472db6a",
+  "apps/web/src/modules/creative/application/generation-jobs.ts": "4b84d85558a0e8e8895a6d03aa0107363e2ffdb53d479be387ac77ef1030dc9a",
+  "apps/web/src/modules/creative/domain/video-reference-support.ts": "6c0a220331ef87fe626c07066a1d6d638a9da15c2f92202938aee04d6a54809d",
+  "apps/web/src/modules/creative/infrastructure/generation-reservation.postgres.integration.test.ts": "5b22a271d19618d879b6224c5a5bac4066d0245008a179602414bd878435e33b",
+  "apps/web/src/modules/creative/presentation/studio-builder.test.tsx": "65b4d2bd8b0d50f41a25ad2735d16c1620e1ba612a0a148e0b6d88e060c376ea",
+  "apps/web/src/modules/creative/presentation/studio-builder.tsx": "0c5e0fa9112c66c9b1c7541bca571daef28294b6dbf8ef2be93b6cc003708447"
+}
