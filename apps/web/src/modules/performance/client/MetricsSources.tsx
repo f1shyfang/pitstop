@@ -27,6 +27,12 @@ const pageSchema = z.object({
   items: z.array(sourceSchema).max(200),
   nextCursor: z.uuid().nullable(),
 });
+const metadataSchema = z.object({
+  accountId: z.uuid(),
+  accountRevision: z.number().int().positive().safe(),
+  availability: z.enum(["available", "unavailable"]),
+  verifiedAt: z.iso.datetime(),
+});
 const receiptSchema = z.object({
   sourceId: z.uuid(),
   configurationRevision: z.number().int().positive().safe(),
@@ -212,8 +218,10 @@ function MetricsSourceControl({
     floors = useRef(new Map<string, Source>()),
     receiptFloors = useRef(new Map<string, Receipt>());
   const optionEpoch = useRef(0),
-    providerRef = useRef(provider);
+    providerRef = useRef(provider),
+    accountRef = useRef(account);
   providerRef.current = provider;
+  accountRef.current = account;
   const canManage = enabled && workspace.selectedWorkspace?.role === "owner";
   const updateIntent = (next: Intent | null) => {
     intentRef.current = next;
@@ -476,17 +484,31 @@ function MetricsSourceControl({
     setBusy(true);
     setMessage("");
     if (accessNotice?.identity === identity) accessNotice = null;
+    const sameAccount = () =>
+      current() &&
+      providerRef.current === "meta" &&
+      accountRef.current === account;
     try {
-      await requestRef.current(
-        `/api/advertising/:workspaceId/accounts/${account}/metrics-metadata`,
-        { method: "POST", body: "{}" },
+      const response = metadataSchema.safeParse(
+        await requestRef.current<unknown>(
+          `/api/advertising/:workspaceId/accounts/${encodeURIComponent(account)}/metrics-metadata`,
+          { method: "POST", body: "{}" },
+        ),
       );
-      if (current())
+      if (!sameAccount()) return;
+      if (!response.success || response.data.accountId !== account) {
         setMessage(
-          "Account metadata verified. Configure Analytics to use this account.",
+          "We could not verify the selected Meta account. Refresh its metadata again.",
         );
+        return;
+      }
+      setMessage(
+        response.data.availability === "available"
+          ? "Account metadata verified. Configure Analytics to use this account."
+          : "This Meta account is unavailable. Check account access before configuring Analytics.",
+      );
     } catch (error) {
-      if (current())
+      if (sameAccount())
         setMessage(
           error instanceof Error
             ? error.message
@@ -616,6 +638,7 @@ function MetricsSourceControl({
       (!selected || (provider === "youtube" && selected.state !== "connected"))
     )
       return;
+    setMessage("");
     const sequence = ++commandSequence;
     accessNotice = {
       identity,
@@ -662,7 +685,11 @@ function MetricsSourceControl({
         : source.provider === intent?.provider &&
           source.upstream_account_id === intent?.accountId,
   );
-  const observed = fresh && matches.length === 1 ? matches[0] : null;
+  const exactSource = intent?.receipt?.sourceId ?? intent?.sourceId;
+  const observed =
+    fresh && matches.length === 1 && (exactSource || sourceCursor === null)
+      ? matches[0]
+      : null;
   const reviewable =
     !!intent &&
     intent.phase !== "pending" &&
@@ -723,9 +750,11 @@ function MetricsSourceControl({
             <select
               value={provider}
               disabled={locked}
-              onChange={(event) =>
-                setProvider(event.target.value as "youtube" | "meta")
-              }
+              onChange={(event) => {
+                setMessage("");
+                setAccount("");
+                setProvider(event.target.value as "youtube" | "meta");
+              }}
             >
               <option value="youtube">YouTube</option>
               <option value="meta">Meta Ads</option>
@@ -736,7 +765,10 @@ function MetricsSourceControl({
             <select
               value={account}
               disabled={locked}
-              onChange={(event) => setAccount(event.target.value)}
+              onChange={(event) => {
+                setMessage("");
+                setAccount(event.target.value);
+              }}
             >
               <option value="">Choose account</option>
               {options.map((option) => (
@@ -838,9 +870,11 @@ function MetricsSourceControl({
               {fresh
                 ? matches.length > 1
                   ? "Multiple current sources match this account. Review their source IDs before another command."
-                  : sourceCursor
-                    ? "Source has not been found in the loaded pages."
-                    : "Source was not found in the current results."
+                  : matches.length === 1
+                    ? "One account match so far. Load more sources to check for other matches."
+                    : sourceCursor
+                      ? "Source has not been found in the loaded pages."
+                      : "Source was not found in the current results."
                 : "Current source state is unverified."}
             </p>
           )}
@@ -877,7 +911,9 @@ function MetricsSourceControl({
             <li key={source.source_id}>
               {source.provider} ·{" "}
               {options.find(
-                (option) => option.accountId === source.upstream_account_id,
+                (option) =>
+                  option.provider === source.provider &&
+                  option.accountId === source.upstream_account_id,
               )?.label ??
                 source.upstream_account_id?.slice(0, 8) ??
                 source.source_id.slice(0, 8)}{" "}
@@ -890,6 +926,8 @@ function MetricsSourceControl({
               · revision {source.configuration_revision}
               {canManage && (
                 <>
+                  {" "}
+                  · Source <code>{source.source_id}</code>{" "}
                   <button
                     type="button"
                     disabled={locked || !fresh || !source.configured}

@@ -857,6 +857,7 @@ describe("real source lifecycle rechecks", () => {
     plan: {
       strict?: boolean;
       role?: string;
+      metadata?: () => Response;
       write?: () => Response | Promise<Response>;
       options?: (path: string) => Response | Promise<Response>;
       read?: () => Response | Promise<Response>;
@@ -871,7 +872,16 @@ describe("real source lifecycle rechecks", () => {
       if (path === "/api/identity/bootstrap") return ok(current);
       if (path.includes("source-options"))
         return plan.options ? plan.options(path) : ok(page([option]));
-      if (path.includes("/metrics-metadata")) return ok({ verified: true });
+      if (path.includes("/metrics-metadata"))
+        return (
+          plan.metadata?.() ??
+          ok({
+            accountId: metaId,
+            accountRevision: 3,
+            availability: "available",
+            verifiedAt: "2026-12-16T19:00:00.000Z",
+          })
+        );
       if (path.includes("performance/sources"))
         return init.method
           ? plan.write
@@ -1152,7 +1162,148 @@ describe("real source lifecycle rechecks", () => {
     expect(
       screen.getByText(/Multiple current sources match this account/),
     ).toBeTruthy();
+    const rows = screen.getAllByRole("listitem");
+    expect(rows[0].textContent).toContain(source.source_id);
+    expect(rows[1].textContent).toContain(
+      "10000000-0000-4000-8000-000000000002",
+    );
   });
+  it.each([
+    "available",
+    "unavailable",
+    "foreign",
+    "no status",
+    "bad date",
+    "bad revision",
+  ])(
+    "checks Meta refresh against the selected account and availability (%s)",
+    async (result) => {
+      const h = await mount({
+        options: () =>
+          ok(
+            page([
+              {
+                ...option,
+                provider: "meta",
+                accountId: metaId,
+                label: "Business",
+              },
+            ]),
+          ),
+        write: () => unavailable(),
+        metadata: () =>
+          ok({
+            accountId: result === "foreign" ? option.accountId : metaId,
+            availability:
+              result === "no status"
+                ? undefined
+                : result === "unavailable"
+                  ? "unavailable"
+                  : "available",
+            accountRevision: result === "bad revision" ? 0 : 5,
+            verifiedAt:
+              result === "bad date" ? "today" : "2026-12-16T19:00:00.000Z",
+          }),
+      });
+      fireEvent.change(screen.getByLabelText("Provider"), {
+        target: { value: "meta" },
+      });
+      await screen.findByRole("option", { name: "Business · connected" });
+      fireEvent.change(screen.getByLabelText("Connected account"), {
+        target: { value: metaId },
+      });
+      await click("Configure Analytics");
+      await click("Refresh Meta account metadata");
+      expect(Boolean(screen.queryByText(/Account metadata verified/))).toBe(
+        result === "available",
+      );
+      if (result === "unavailable")
+        expect(screen.getByText(/Meta account is unavailable/)).toBeTruthy();
+      else if (result !== "available")
+        expect(
+          screen.getByText(/could not verify the selected Meta account/),
+        ).toBeTruthy();
+      expect(h.writes()).toHaveLength(1);
+    },
+  );
+  it.each(["Provider", "Connected account"])(
+    "clears Meta feedback on a different %s",
+    async (field) => {
+      await mount({
+        options: () =>
+          ok(
+            page([
+              {
+                ...option,
+                provider: "meta",
+                accountId: metaId,
+                label: "North",
+              },
+              { ...option, provider: "meta", label: "South" },
+            ]),
+          ),
+      });
+      fireEvent.change(screen.getByLabelText("Provider"), {
+        target: { value: "meta" },
+      });
+      await screen.findByRole("option", { name: "North · connected" });
+      fireEvent.change(screen.getByLabelText("Connected account"), {
+        target: { value: metaId },
+      });
+      await click("Refresh Meta account metadata");
+      expect(screen.getByText(/Account metadata verified/)).toBeTruthy();
+      await act(async () =>
+        fireEvent.change(screen.getByLabelText(field), {
+          target: {
+            value: field === "Provider" ? "youtube" : option.accountId,
+          },
+        }),
+      );
+      expect(screen.queryByText(/Account metadata verified/)).toBeNull();
+    },
+  );
+  it.each(["lost", "refused"])(
+    "waits for complete account matches without a receipt (%s)",
+    async (outcome) => {
+      let reads = 0;
+      const h = await mount({
+        read: () => {
+          if (++reads === 1) return ok(page());
+          if (reads === 2) return ok(page([source], source.source_id));
+          return ok(
+            page([
+              {
+                ...source,
+                source_id: "10000000-0000-4000-8000-000000000002",
+                state: "disabled",
+              },
+            ]),
+          );
+        },
+        write: () =>
+          outcome === "lost"
+            ? Promise.reject(Error("Lost reply"))
+            : failure(409, "CONFLICT", "Use an existing source."),
+      });
+      await screen.findByRole("option", { name: "My channel · connected" });
+      fireEvent.change(screen.getByLabelText("Connected account"), {
+        target: { value: option.accountId },
+      });
+      await click("Configure Analytics");
+      await click("Refresh sources");
+      expect(screen.queryByText(/Current source is active/)).toBeNull();
+      expect(
+        screen.getByText(/Load more sources to check for other matches/),
+      ).toBeTruthy();
+      if (outcome === "refused")
+        expect(
+          screen.getByRole("button", { name: "Complete source review" }),
+        ).toHaveProperty("disabled", true);
+      await click("More sources");
+      expect(screen.getByText(/Multiple current sources match/)).toBeTruthy();
+      expect(h.writes()).toHaveLength(1);
+    },
+  );
   it("clears a rechecked denial on a new successful privacy command", async () => {
     let count = 0,
       disabled = false;
