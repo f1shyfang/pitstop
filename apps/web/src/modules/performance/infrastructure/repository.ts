@@ -36,6 +36,7 @@ import {
 import { createDefaultMetricsRuntime } from "./metrics-runtime";
 import {
   pendingDraftReview,
+  pendingReceipts,
   planningDraftCommand,
 } from "./planning-handoff-review";
 import "./audit-registration";
@@ -2953,6 +2954,18 @@ export async function listDecisions(context: PerformanceActorContext) {
       evidence_revision_ids: row.evidence_revision_ids,
     }));
     const project = await learningReadProjection(sql, context, learnings);
+    const receipts = await pendingReceipts(
+      sql,
+      context.workspaceId,
+      rows
+        .filter(
+          (row) =>
+            row.state === "accepted" &&
+            (row.handoff_status === "queued" ||
+              row.handoff_status === "running"),
+        )
+        .map((row) => String(row.id)),
+    );
     return rows.map((row, index) => {
       const {
         evidence_revision_ids,
@@ -2997,6 +3010,7 @@ export async function listDecisions(context: PerformanceActorContext) {
           actor_id,
           command,
           row,
+          receipts.get(command.requestKey),
         );
         return { ...dto, ...destination, handoffRecovery };
       }
@@ -3125,6 +3139,9 @@ export async function transitionDecision(
         extract(epoch FROM lease_until)::text AS lease_boundary,lease_until <= clock_timestamp() AS lease_expired
         FROM performance_handoff_outbox WHERE workspace_id=${context.workspaceId} AND decision_id=${decisionId}
         FOR UPDATE`;
+      const receipts = await pendingReceipts(sql, context.workspaceId, [
+        decisionId,
+      ]);
       const reviewed =
         pending &&
         pendingDraftReview(
@@ -3133,10 +3150,12 @@ export async function transitionDecision(
           decision.actor_id,
           command,
           pending,
+          receipts.get(decisionId),
         );
       if (
         !context.permissions.has("performance:write") ||
         !reviewed ||
+        learningExpired(decision.computed_at) ||
         reviewed.review !== expectedReview
       )
         throw new PerformanceError(
@@ -3150,6 +3169,12 @@ export async function transitionDecision(
       context: context.workspaceContext,
       command,
     });
+    if (recovering && learningExpired(decision.computed_at))
+      throw new PerformanceError(
+        "CONFLICT",
+        "Learning evidence expired during recovery.",
+        409,
+      );
     const [row] =
       await sql`UPDATE performance_decisions SET state='handed_off',version=version+1,updated_at=now()
       WHERE workspace_id=${context.workspaceId} AND id=${decisionId} RETURNING id,state,version`;

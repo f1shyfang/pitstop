@@ -32,11 +32,13 @@ import {
   openResearchFixture,
   type ResearchFixture,
 } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+import { acceptRecommendation } from "@/modules/planning/application/accept-recommendation";
 import { createCredentialVault } from "@/modules/publishing/infrastructure/credential-vault";
 import {
   defaultPerformanceConnections,
   performanceJobAuthority,
 } from "../presentation/jobs";
+import { performancePlanningHandoff } from "./planning-adapter";
 import {
   concreteProviderAdapters,
   type ProviderObservation,
@@ -638,6 +640,16 @@ describe.skipIf(!url)(
         replayed: true,
         planningCampaignId: delivered.planningCampaignId,
       });
+      expect(
+        await h.client`
+        SELECT actor_user_id,metadata FROM identity_audit_events
+        WHERE workspace_id=${owner.workspaceId} AND action='performance.decision.resumed' AND target_id=${decision.id}
+        ORDER BY (metadata->>'replayed')::boolean
+      `,
+      ).toEqual([
+        { actor_user_id: owner.actor.userId, metadata: { replayed: false } },
+        { actor_user_id: owner.actor.userId, metadata: { replayed: true } },
+      ]);
       expect(await effects()).toMatchObject({
         receipts: 1,
         campaigns: 1,
@@ -669,6 +681,126 @@ describe.skipIf(!url)(
       await h.client`UPDATE performance_learnings SET computed_at=clock_timestamp()-interval '24 hours 1 second' WHERE id=${learning.id}`;
       expect((await read()).handoffRecovery).toBeFalsy();
       expect((await resume(authorized)).status).toBe(409);
+      expect(await effects()).toMatchObject({
+        receipts: 0,
+        campaigns: 0,
+        used: "0",
+      });
+    }, 120_000);
+
+    it("refuses a second pending draft when a different request already has this recommendation", async () => {
+      const { decision, read, resume, effects, draft } =
+        await pendingDecision();
+      const original = (await read()).handoffRecovery.review;
+      const [workspace] =
+        await h.client`SELECT version FROM identity_workspaces WHERE id=${owner.workspaceId}`;
+      await withWorkspaceMutationInDb(
+        h.db,
+        owner.owner.actor,
+        owner.workspaceId,
+        "owner",
+        (tx, context) =>
+          acceptRecommendation(tx, context, {
+            requestKey: randomUUID(),
+            payload: draft,
+            evidenceHash: draft.sourceVersion,
+            authorizationVersion: Number(workspace.version),
+          }),
+      );
+      expect((await resume(original)).status).toBe(409);
+      expect((await read()).handoffRecovery).toBeFalsy();
+      expect(await effects()).toMatchObject({
+        receipts: 1,
+        campaigns: 1,
+        used: "1",
+      });
+      expect(decision.id).toBe(draft.recommendationId);
+    }, 120_000);
+    it("refuses a pending draft if the same key points to a different Planning command", async () => {
+      const { decision, read, resume, effects, draft } =
+        await pendingDecision();
+      const original = (await read()).handoffRecovery.review;
+      const [workspace] =
+        await h.client`SELECT version FROM identity_workspaces WHERE id=${owner.workspaceId}`;
+      await withWorkspaceMutationInDb(
+        h.db,
+        owner.owner.actor,
+        owner.workspaceId,
+        "owner",
+        (tx, context) =>
+          acceptRecommendation(tx, context, {
+            requestKey: decision.id,
+            payload: {
+              ...draft,
+              draft: {
+                objectiveText:
+                  "A separately reviewed objective for the same source.",
+              },
+            },
+            evidenceHash: draft.sourceVersion,
+            authorizationVersion: Number(workspace.version),
+          }),
+      );
+      expect((await read()).handoffRecovery).toBeFalsy();
+      expect((await resume(original)).status).toBe(409);
+      expect(await effects()).toMatchObject({
+        receipts: 1,
+        campaigns: 1,
+        used: "1",
+      });
+    }, 120_000);
+    it("rechecks the Analytics grant before delivering a reviewed pending draft", async () => {
+      const { read, resume, effects } = await pendingDecision();
+      const review = (await read()).handoffRecovery.review;
+      await h.client`UPDATE billing_pilot_grants SET state='revoked',revoked_at=now() WHERE workspace_id=${owner.workspaceId}`;
+      expect((await resume(review)).status).toBe(402);
+      expect(await effects()).toMatchObject({
+        receipts: 0,
+        campaigns: 0,
+        used: "0",
+      });
+    }, 120_000);
+    it("rolls back an in-flight pending draft if its evidence expires while Planning is saving", async () => {
+      const { read, resume, effects } = await pendingDecision();
+      const review = (await read()).handoffRecovery.review;
+      const now = Date.now();
+      const clock = vi.spyOn(Date, "now");
+      const original = performancePlanningHandoff.acceptRecommendation;
+      const adapter = vi
+        .spyOn(performancePlanningHandoff, "acceptRecommendation")
+        .mockImplementationOnce(async (input) => {
+          const created = await original(input);
+          clock.mockReturnValue(now + 25 * 60 * 60 * 1000);
+          return created;
+        });
+      try {
+        expect((await resume(review)).status).toBe(409);
+        expect(adapter).toHaveBeenCalledOnce();
+      } finally {
+        adapter.mockRestore();
+        clock.mockRestore();
+      }
+      expect(await effects()).toMatchObject({
+        receipts: 0,
+        campaigns: 0,
+        used: "0",
+      });
+      expect((await read()).handoffRecovery.review).toBe(review);
+      expect((await resume(review)).status).toBe(200);
+      expect(await effects()).toMatchObject({
+        receipts: 1,
+        campaigns: 1,
+        used: "1",
+      });
+    }, 120_000);
+    it("requires fresh owner authority for a pending draft including the same workspace member", async () => {
+      const { read, resume, effects } = await pendingDecision();
+      const review = (await read()).handoffRecovery.review;
+      const member = await h.ownerFixture();
+      await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${owner.workspaceId},${member.actor.userId})`;
+      boundary.actor = member.actor as Actor;
+      expect((await read()).handoffRecovery).toBeFalsy();
+      expect((await resume(review)).status).toBe(403);
       expect(await effects()).toMatchObject({
         receipts: 0,
         campaigns: 0,

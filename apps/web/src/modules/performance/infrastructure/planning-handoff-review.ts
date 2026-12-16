@@ -1,7 +1,9 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { matchesRecommendationReceipt } from "@/modules/planning/application/accept-recommendation";
 import type { PerformanceActorContext } from "../domain/contracts";
+import type { PerformanceQuery } from "./database";
 
 export function planningDraftCommand(
   recommendationId: string,
@@ -28,6 +30,32 @@ export function planningDraftCommand(
 
 type Command = ReturnType<typeof planningDraftCommand>;
 
+// A legacy request may use a different key for the same recommendation.
+// Check both UUIDs in one workspace-scoped batch, including before a retry.
+export async function pendingReceipts(
+  sql: PerformanceQuery,
+  workspaceId: string,
+  ids: string[],
+) {
+  const matches = new Map<string, Record<string, unknown>[]>();
+  if (ids.length === 0) return matches;
+  const keys = sql.array(ids);
+  const rows =
+    await sql`SELECT id,request_key,recommendation_id,source_version,input_hash
+    FROM planning_recommendation_receipts
+    WHERE workspace_id=${workspaceId} AND (request_key=ANY(${keys}::uuid[]) OR recommendation_id=ANY(${keys}::uuid[]))`;
+  for (const receipt of rows)
+    for (const id of new Set([
+      String(receipt.request_key),
+      String(receipt.recommendation_id),
+    ])) {
+      const bucket = matches.get(id) ?? [];
+      bucket.push(receipt);
+      matches.set(id, bucket);
+    }
+  return matches;
+}
+
 // A queued row is not an authorization to act for its proposer. Only a fresh
 // owner confirmation in the current workspace transaction can resume it.
 export function pendingDraftReview(
@@ -36,6 +64,7 @@ export function pendingDraftReview(
   proposer: unknown,
   command: Command,
   pending: Record<string, unknown>,
+  receipts: Record<string, unknown>[] = [],
 ) {
   const workspace = context.workspaceContext;
   if (
@@ -63,7 +92,10 @@ export function pendingDraftReview(
     pending.outbox_hash !== command.evidenceHash ||
     String(pending.authorization_version) !==
       String(command.authorizationVersion) ||
-    !isDeepStrictEqual(pending.payload, command.payload)
+    !isDeepStrictEqual(pending.payload, command.payload) ||
+    receipts.length > 1 ||
+    (receipts.length === 1 &&
+      !matchesRecommendationReceipt(context.actorId, command, receipts[0]))
   )
     return null;
   const review = createHash("sha256")
@@ -77,6 +109,7 @@ export function pendingDraftReview(
         pending.handoff_status,
         pending.attempts,
         pending.lease_boundary,
+        receipts[0]?.id ?? null,
         command,
       ]),
     )

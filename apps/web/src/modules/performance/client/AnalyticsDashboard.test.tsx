@@ -764,3 +764,264 @@ it.each(["member", "malformed", "stale", "acknowledged", "blocked"] as const)(
     expect(recoveryWrites()).toHaveLength(0);
   },
 );
+
+const completedDraft = () =>
+  decision({
+    state: "handed_off",
+    version: 3,
+    handoff_status: "acknowledged",
+    planningCampaignId: campaignId,
+  });
+function controlledDecisionWrite(initial = pendingDraft()) {
+  Object.assign(fixture.workspace.selectedWorkspace, { role: "owner" });
+  const patch = deferred<unknown>();
+  let stored = initial;
+  let nextRead: ReturnType<typeof deferred<unknown[]>> | null = null;
+  const read = reads(() => [stored]);
+  fixture.request.mockImplementation((path, init) => {
+    if (init?.method === "PATCH") return patch.promise;
+    if (path.endsWith("/decisions") && nextRead) {
+      const held = nextRead;
+      nextRead = null;
+      return held.promise;
+    }
+    return read(path, init);
+  });
+  render(<AnalyticsDashboard />);
+  return {
+    patch,
+    commit: () => {
+      stored = completedDraft();
+    },
+    hold: () => {
+      const held = deferred<unknown[]>();
+      nextRead = held;
+      return {
+        ...held,
+        resolve: (value: unknown[]) => {
+          if (nextRead === held) nextRead = null;
+          held.resolve(value);
+        },
+      };
+    },
+  };
+}
+const decisionReads = () =>
+  fixture.request.mock.calls.filter(
+    ([path, init]) => path.endsWith("/decisions") && !init?.method,
+  );
+async function confirmPending() {
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Review pending draft" }),
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Confirm Planning handoff" }),
+  );
+}
+it.each(["Refresh", "Range"])(
+  "keeps a pending confirmation locked across attempted %s and preserves uncertain recovery",
+  async (trigger) => {
+    const c = controlledDecisionWrite();
+    await confirmPending();
+    const old = c.hold();
+    if (trigger === "Refresh")
+      fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    else
+      fireEvent.change(screen.getByRole("combobox", { name: "Range" }), {
+        target: { value: "7" },
+      });
+    expect(screen.getByRole("combobox", { name: "Range" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(
+      screen.getByRole("button", { name: "Refresh handoff status" }),
+    ).toHaveProperty("disabled", true);
+    c.commit();
+    await act(async () => c.patch.reject(new TypeError("Lost response")));
+    await screen.findByText(/could not be confirmed/);
+    await act(async () => old.resolve([pendingDraft()]));
+    expect(
+      screen.queryByRole("button", { name: "Review pending draft" }),
+    ).toBeNull();
+    expect(screen.getByText(/could not be confirmed/)).toBeTruthy();
+    expect(decisionReads()).toHaveLength(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh handoff status" }),
+    );
+    await screen.findByRole("link", { name: "Open draft" });
+    expect(recoveryWrites()).toHaveLength(1);
+  },
+);
+it("requires a fresh post-success read after attempted filter and status refresh during confirmation", async () => {
+  const c = controlledDecisionWrite();
+  await confirmPending();
+  fireEvent.change(screen.getByRole("combobox", { name: "Range" }), {
+    target: { value: "7" },
+  });
+  const old = c.hold();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Refresh handoff status" }),
+  );
+  c.commit();
+  await act(async () => c.patch.resolve(completedDraft()));
+  expect(decisionReads()).toHaveLength(2);
+  expect(
+    screen.queryByRole("button", { name: "Review pending draft" }),
+  ).toBeNull();
+  // Only the read issued after the successful command may restore review controls.
+  await act(async () => old.resolve([completedDraft()]));
+  expect(
+    (await screen.findByRole("link", { name: "Open draft" })).getAttribute(
+      "href",
+    ),
+  ).toBe(`/strategy/campaign/${campaignId}`);
+  expect(recoveryWrites()).toHaveLength(1);
+});
+it("locks ordinary acceptance across filters and duplicate clicks, then reads before another write after uncertainty", async () => {
+  const c = controlledDecisionWrite(decision());
+  const accept = await screen.findByRole("button", { name: "Accept" });
+  act(() => {
+    fireEvent.click(accept);
+    fireEvent.click(accept);
+  });
+  expect(recoveryWrites()).toHaveLength(1);
+  expect(screen.getByRole("combobox", { name: "Range" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  fireEvent.change(screen.getByRole("combobox", { name: "Range" }), {
+    target: { value: "7" },
+  });
+  await act(async () => c.patch.reject(new TypeError("Lost response")));
+  await screen.findByText(/could not be confirmed/);
+  fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+  expect(recoveryWrites()).toHaveLength(1);
+  c.commit();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Refresh handoff status" }),
+  );
+  await screen.findByRole("link", { name: "Open draft" });
+});
+it("keeps incompatible pending handoff readable without offering automatic retry", async () => {
+  Object.assign(fixture.workspace.selectedWorkspace, { role: "owner" });
+  fixture.request.mockImplementation(
+    reads(() => [pendingDraft({ handoffRecovery: null })]),
+  );
+  render(<AnalyticsDashboard />);
+  await screen.findByText("Planning handoff is queued.");
+  expect(
+    screen.queryByRole("button", { name: "Review pending draft" }),
+  ).toBeNull();
+  expect(recoveryWrites()).toHaveLength(0);
+  expect(
+    screen.getByText(
+      /current owner|original.*owner|cannot.*resume|cannot.*review/i,
+    ),
+  ).toBeTruthy();
+});
+
+it.each(["success", "failure"] as const)(
+  "keeps proposal uncertainty when an older status read returns %s and prevents duplicate creates",
+  async (outcome) => {
+    const old = deferred<unknown[]>(),
+      proposal = deferred<unknown>();
+    let count = 0;
+    const read = reads(() => [pendingDraft()]);
+    fixture.request.mockImplementation((path, init) => {
+      if (init?.method === "POST") return proposal.promise;
+      if (path.endsWith("/learnings"))
+        return Promise.resolve([
+          {
+            id: "learning-a",
+            status: "ready",
+            canonical_query: {
+              platform: "youtube",
+              dimension: "campaignId",
+              winner: "a",
+            },
+          },
+        ]);
+      if (path.endsWith("/decisions") && ++count === 2) return old.promise;
+      return read(path, init);
+    });
+    render(<AnalyticsDashboard />);
+    const propose = await screen.findByRole("button", {
+      name: "Propose to Planning",
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh handoff status" }),
+    );
+    act(() => {
+      fireEvent.click(propose);
+      fireEvent.click(propose);
+    });
+    expect(
+      fixture.request.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(1);
+    await act(async () => proposal.reject(new TypeError("Lost proposal")));
+    await screen.findByText(/could not be confirmed/);
+    await act(async () =>
+      outcome === "success"
+        ? old.resolve([pendingDraft()])
+        : old.reject(Error("Old read failed")),
+    );
+    expect(screen.getByText(/could not be confirmed/)).toBeTruthy();
+    expect(screen.queryByText(/could not be refreshed/)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Propose to Planning" }),
+    ).toHaveProperty("disabled", true);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh handoff status" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Propose to Planning" }),
+      ).toHaveProperty("disabled", false),
+    );
+    expect(
+      fixture.request.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(1);
+  },
+);
+
+it.each(["success", "failure"] as const)(
+  "keeps the latest filter snapshot after an older dashboard %s",
+  async (outcome) => {
+    const old = deferred<AnalyticsSummary>();
+    let count = 0;
+    const read = reads(() => [pendingDraft()]);
+    fixture.request.mockImplementation((path, init) => {
+      if (path.includes("/analytics?")) {
+        count++;
+        if (count === 2) return old.promise;
+        return Promise.resolve({
+          ...summary,
+          freshness: count === 1 ? "initial" : "latest-filter",
+        });
+      }
+      return read(path, init);
+    });
+    render(<AnalyticsDashboard />);
+    await screen.findByText(/complete · initial/);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Range" }), {
+      target: { value: "7" },
+    });
+    await screen.findByText(/complete · latest-filter/);
+    await act(async () =>
+      outcome === "success"
+        ? old.resolve({ ...summary, freshness: "obsolete-filter" })
+        : old.reject(Error("Old read failed")),
+    );
+    expect(screen.getByText(/complete · latest-filter/)).toBeTruthy();
+    expect(
+      screen.queryByText(/obsolete-filter|Analytics could not be loaded/),
+    ).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Range" })).toHaveProperty(
+      "value",
+      "7",
+    );
+    expect(recoveryWrites()).toHaveLength(0);
+  },
+);
