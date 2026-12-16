@@ -23,6 +23,7 @@ vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({
     isLoaded: identity.isLoaded,
     isSignedIn: Boolean(identity.user),
+    userId: identity.user?.id,
     sessionId: "library-session",
   }),
 }));

@@ -34,6 +34,7 @@ function usePersonalChatScope(collection: string) {
       identity.actor?.id &&
         identity.selectedWorkspace?.id &&
         user?.id &&
+        auth.userId === user.id &&
         isLoaded &&
         auth.isLoaded &&
         auth.isSignedIn &&
@@ -46,6 +47,7 @@ function usePersonalChatScope(collection: string) {
     identity.generation,
     identity.selectedWorkspace?.role,
     user?.id,
+    auth.userId,
     auth.sessionId,
     ready,
     collection,
