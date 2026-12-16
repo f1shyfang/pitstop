@@ -9,7 +9,6 @@ import { pilotConnectionDisconnectSchema } from "../application/pilot-connection
 import type { PilotOAuthRecoveryItem } from "../application/pilot-oauth-recovery-contract";
 import type { AccountListPage, AccountSummary } from "../contracts";
 import { ConnectionRecoveryList } from "./connection-recovery-list";
-
 import {
   candidatePage,
   clearConnectionReturn,
@@ -19,6 +18,7 @@ import {
   selectedReceipt,
   startReceipt,
 } from "./oauth-selection-recovery";
+import { PlatformRequestForm } from "./platform-request-form";
 
 const providers = ["TikTok", "Instagram", "YouTube", "LinkedIn"] as const;
 
@@ -117,9 +117,6 @@ function ScopedConnectionsClient({
     "loading",
   );
   const [requestOpen, setRequestOpen] = useState(false);
-  const [platform, setPlatform] = useState("other");
-  const [details, setDetails] = useState("");
-  const [saving, setSaving] = useState(false);
   const [connectingProvider, setConnectingProvider] = useState<string | null>(
     null,
   );
@@ -764,27 +761,6 @@ function ScopedConnectionsClient({
       if (current()) setRecovering(false);
     }
   };
-  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!current()) return;
-    setSaving(true);
-    try {
-      await request("/api/publishing/workspaces/:workspaceId/requests", {
-        method: "POST",
-        body: JSON.stringify({ platform, details }),
-      });
-      if (!current()) return;
-      notify("Platform request saved.");
-      setDetails("");
-      setRequestOpen(false);
-    } catch (error) {
-      if (!current() || (error instanceof Error && error.name === "AbortError"))
-        return;
-      notify("Platform request could not be saved. Try again.");
-    } finally {
-      if (current()) setSaving(false);
-    }
-  };
   return (
     <>
       <section className="surface section-space">
@@ -1289,41 +1265,11 @@ function ScopedConnectionsClient({
             </button>
           </section>
         )}
-        {requestOpen && (
-          <form onSubmit={submit} className="section-space">
-            <label>
-              Platform
-              <select
-                value={platform}
-                onChange={(event) => setPlatform(event.target.value)}
-              >
-                {["tiktok", "instagram", "youtube", "linkedin", "other"].map(
-                  (value) => (
-                    <option key={value} value={value}>
-                      {value}
-                    </option>
-                  ),
-                )}
-              </select>
-            </label>
-            <label>
-              What do you need?
-              <textarea
-                required
-                maxLength={1000}
-                value={details}
-                onChange={(event) => setDetails(event.target.value)}
-              />
-            </label>
-            <button
-              type="submit"
-              className="button dark"
-              disabled={saving || details.trim().length === 0}
-            >
-              {saving ? "Saving…" : "Save request"}
-            </button>
-          </form>
-        )}
+        <PlatformRequestForm
+          open={requestOpen}
+          current={current}
+          notify={notify}
+        />
       </section>
       <section className="surface section-space">
         <h2 className="label">Your website</h2>

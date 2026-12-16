@@ -42,6 +42,11 @@ import {
   type DraftListQuery,
   makeDraftListPage,
 } from "./application/draft-list";
+import {
+  type PlatformRequestInput,
+  recentPlatformRequests,
+  savePlatformRequest,
+} from "./application/platform-request";
 import { gateInboxCapability } from "./application/publication-mode-policy";
 import type {
   AccountSummary,
@@ -719,36 +724,18 @@ export async function editDraft(
 
 export async function createPlatformRequest(
   workspaceId: string,
-  input: {
-    platform: "tiktok" | "instagram" | "youtube" | "linkedin" | "other";
-    details: string;
-  },
+  input: PlatformRequestInput,
 ) {
   ensurePublishingAuditActionsRegistered();
   const actor = await requireActor();
-  return withWorkspaceMutation(
-    actor,
-    workspaceId,
-    "member",
-    async (tx, context) => {
-      const result = await new PublishingRepository(
-        tx,
-        context.workspaceId,
-      ).createPlatformRequest({
-        actorUserId: actor.userId,
-        ...input,
-      });
-      await appendPublishingAudit(tx, {
-        workspaceId: context.workspaceId,
-        actorUserId: actor.userId,
-        actorKind: "user",
-        action: "publishing.platform.requested",
-        targetType: "platform_request",
-        targetId: result.id,
-        metadata: { platform: input.platform },
-      });
-      return { saved: true, id: result.id };
-    },
+  return withWorkspaceMutation(actor, workspaceId, "member", (tx, context) =>
+    savePlatformRequest(tx, context, input),
+  );
+}
+export async function listPlatformRequests(workspaceId: string) {
+  const actor = await requireActor();
+  return withWorkspaceMutation(actor, workspaceId, "member", (tx, ctx) =>
+    recentPlatformRequests(tx, ctx.workspaceId, actor.userId),
   );
 }
 

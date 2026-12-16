@@ -8,8 +8,10 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { StrictMode } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/client/api-fetch";
 import type { PilotConnectionOpeningSummary } from "@/modules/billing/application/pilot-publishing-connection-contract";
 import { ConnectionsClient } from "./connections-client";
 
@@ -28,7 +30,8 @@ const mock = vi.hoisted(() => ({
 vi.mock("@/components/providers/workspace-provider", () => ({
   useWorkspace: () => mock.workspace,
 }));
-vi.mock("@/lib/client/api-fetch", () => ({
+vi.mock("@/lib/client/api-fetch", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/client/api-fetch")>()),
   useWorkspaceApi: () => ({ request: mock.request }),
 }));
 const account = {
@@ -235,6 +238,9 @@ describe("pilot existing-account connection client commands", () => {
       screen.getByRole("textbox", { name: "What do you need?" }),
       { target: { value: "Owned platform request" } },
     );
+    fireEvent.change(screen.getByRole("textbox", { name: "Platform name" }), {
+      target: { value: "Separate platform" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Save request" }));
     expect(fail).toBeTypeOf("function");
     mock.workspace.generation++;
@@ -2382,4 +2388,507 @@ describe("disconnect observed revision floor", () => {
       expect(drop()).toHaveLength(1);
     },
   );
+});
+
+describe("saved-only platform request recovery", () => {
+  const path = "/api/publishing/workspaces/:workspaceId/requests";
+  const setupRequest = (
+    post: (body: Record<string, unknown>) => Promise<unknown>,
+  ) => {
+    const notify = vi.fn();
+    mock.request.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === path && init?.method === "POST")
+        return post(JSON.parse(String(init.body)));
+      return { items: [], nextCursor: null };
+    });
+    const view = render(<ConnectionsClient notify={notify} />);
+    return { ...view, notify };
+  };
+  const fillRequest = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Platform" }), {
+      target: { value: "youtube" },
+    });
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "What do you need?" }),
+      { target: { value: "  Save my request  " } },
+    );
+  };
+  it("retains the exact command after lost response and hide/reopen until deliberate retry", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    let attempt = 0;
+    const h = setupRequest(async (body) => {
+      bodies.push(body);
+      if (!attempt++) throw new TypeError("Lost response");
+      return {
+        id: "10000000-0000-4000-8000-000000000099",
+        commandKey: body.commandKey,
+        saved: true,
+        sent: false,
+      };
+    });
+    await fillRequest();
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    await screen.findByText(/outcome is unknown/);
+    expect(
+      screen.getByRole("textbox", { name: "What do you need?" }),
+    ).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    expect(bodies).toHaveLength(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry exact platform request" }),
+    );
+    await screen.findByText("Platform request saved. Nothing was sent.");
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toEqual(bodies[0]);
+    const writes = mock.request.mock.calls.filter(
+      ([url, init]) => url === path && init?.method === "POST",
+    );
+    expect(writes[1][1].body).toBe(writes[0][1].body);
+    expect(bodies[0]).toEqual({
+      commandKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      platform: "youtube",
+      details: "Save my request",
+    });
+    expect(h.notify).toHaveBeenCalledWith(
+      "Platform request saved. Nothing was sent.",
+    );
+  });
+  it("rejects an unverified successful transport response", async () => {
+    const h = setupRequest(async () => ({}));
+    await fillRequest();
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    await screen.findByText(/outcome is unknown/);
+    expect(h.notify).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: "Retry exact platform request" }),
+    ).toBeTruthy();
+  });
+  const receipt = (commandKey: unknown) => ({
+    id: "10000000-0000-4000-8000-000000000099",
+    commandKey,
+    saved: true,
+    sent: false,
+  });
+  it("locks duplicate clicks and survives a concurrent recent-history refresh", async () => {
+    let finish: ((value: unknown) => void) | undefined;
+    const bodies: Record<string, unknown>[] = [];
+    setupRequest((body) => {
+      bodies.push(body);
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    });
+    await fillRequest();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    });
+    expect(bodies).toHaveLength(1);
+    await screen.findByText("No recent platform requests.");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh recent platform requests" }),
+    );
+    await screen.findByText("No recent platform requests.");
+    expect(
+      screen.getByRole("textbox", { name: "What do you need?" }),
+    ).toHaveProperty("disabled", true);
+    await act(async () => finish?.(receipt(bodies[0].commandKey)));
+    await screen.findByText("Platform request saved. Nothing was sent.");
+  });
+  it("allows corrections only after a definite validation refusal", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    setupRequest(async (body) => {
+      bodies.push(body);
+      throw new ApiError("VALIDATION_ERROR", "Invalid details", 400);
+    });
+    await fillRequest();
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    await screen.findByText(/request was refused/);
+    expect(
+      screen.getByRole("textbox", { name: "What do you need?" }),
+    ).toHaveProperty("disabled", false);
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "What do you need?" }),
+      { target: { value: "Corrected details" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1].commandKey).not.toBe(bodies[0].commandKey);
+    expect(bodies[1].details).toBe("Corrected details");
+  });
+  it.each(["AbortError", "503"])(
+    "keeps exact retry on current %s failure",
+    async (mode) => {
+      const bodies: Record<string, unknown>[] = [];
+      setupRequest(async (body) => {
+        bodies.push(body);
+        if (mode === "AbortError")
+          throw new DOMException("Transport stopped", "AbortError");
+        throw new ApiError("INTERNAL_ERROR", "Unknown", 503);
+      });
+      await fillRequest();
+      fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+      await screen.findByText(/outcome is unknown/);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Retry exact platform request" }),
+      );
+      await waitFor(() => expect(bodies).toHaveLength(2));
+      expect(bodies[1]).toEqual(bodies[0]);
+    },
+  );
+  it.each(["key", "id", "sent", "saved"])(
+    "refuses an unusable %s receipt",
+    async (field) => {
+      const h = setupRequest(async (body) => ({
+        ...receipt(body.commandKey),
+        [field === "key" ? "commandKey" : field]:
+          field === "key"
+            ? "10000000-0000-4000-8000-000000000088"
+            : field === "id"
+              ? "bad"
+              : field === "sent",
+      }));
+      await fillRequest();
+      fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+      await screen.findByText(/outcome is unknown/);
+      expect(h.notify).not.toHaveBeenCalled();
+    },
+  );
+  it("stops retrying with a duplicate warning and creates no hidden command", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    setupRequest(async (body) => {
+      bodies.push(body);
+      throw new TypeError("lost");
+    });
+    await fillRequest();
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    await screen.findByText(/outcome is unknown/);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Stop retrying this request" }),
+    );
+    expect(bodies).toHaveLength(1);
+    expect(screen.getByText(/previous save remains unconfirmed/)).toBeTruthy();
+    expect(
+      screen.getByRole("textbox", { name: "What do you need?" }),
+    ).toHaveProperty("disabled", false);
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1].commandKey).not.toBe(bodies[0].commandKey);
+  });
+  it("reads recent own requests lazily without revealing other fields or dispatching", async () => {
+    const h = setupRequest(async (body) => receipt(body.commandKey));
+    const original = mock.request.getMockImplementation();
+    if (!original) throw Error("Missing transport");
+    mock.request.mockImplementation(async (url: string, init?: RequestInit) =>
+      url === path && !init?.method
+        ? {
+            items: [
+              {
+                id: "10000000-0000-4000-8000-000000000099",
+                platform: "other",
+                createdAt: "2026-12-16T10:00:00.123Z",
+                sent: false,
+                details: "private omitted content",
+                otherName: "private platform name",
+              },
+            ],
+          }
+        : original(url, init),
+    );
+    expect(
+      mock.request.mock.calls.filter(([url]) => url === path),
+    ).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    await screen.findByText("Other platform", { exact: false });
+    expect(
+      screen.queryByText(/private omitted content|private platform name/),
+    ).toBeNull();
+    expect(h.notify).not.toHaveBeenCalled();
+    expect(
+      mock.request.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(0);
+  });
+  it("reports read failures and allows a read-only retry", async () => {
+    setupRequest(async (body) => receipt(body.commandKey));
+    const original = mock.request.getMockImplementation();
+    if (!original) throw Error("Missing transport");
+    let fail = true;
+    mock.request.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === path && !init?.method) {
+        if (fail) throw new Error("offline");
+        return { items: [] };
+      }
+      return original(url, init);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    await screen.findByText(/Recent requests could not be loaded/);
+    expect(screen.queryByText("No recent platform requests.")).toBeNull();
+    fail = false;
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh recent platform requests" }),
+    );
+    await screen.findByText("No recent platform requests.");
+    expect(
+      mock.request.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(0);
+  });
+  it("does not let a late older history failure replace the reopened read", async () => {
+    setupRequest(async (body) => receipt(body.commandKey));
+    const original = mock.request.getMockImplementation();
+    if (!original) throw Error("Missing transport");
+    let reject: ((reason: unknown) => void) | undefined;
+    let reads = 0;
+    mock.request.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === path && !init?.method) {
+        if (!reads++)
+          return new Promise((_resolve, no) => {
+            reject = no;
+          });
+        return { items: [] };
+      }
+      return original(url, init);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    await screen.findByText("No recent platform requests.");
+    await act(async () => reject?.(new Error("older failed")));
+    expect(
+      screen.queryByText(/Recent requests could not be loaded/),
+    ).toBeNull();
+  });
+  it.each(["workspace", "actor", "generation", "role", "signed out"])(
+    "discards late receipts across %s changes",
+    async (change) => {
+      let finish: ((value: unknown) => void) | undefined;
+      let key: unknown;
+      const h = setupRequest((body) => {
+        key = body.commandKey;
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+      });
+      await fillRequest();
+      fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+      if (change === "workspace")
+        mock.workspace.selectedWorkspace.id = "workspace-b";
+      if (change === "actor") mock.workspace.actor.id = "actor-b";
+      if (change === "generation") mock.workspace.generation++;
+      if (change === "role") mock.workspace.selectedWorkspace.role = "member";
+      if (change === "signed out") mock.workspace.status = "signed_out";
+      h.rerender(<ConnectionsClient notify={h.notify} />);
+      await act(async () => finish?.(receipt(key)));
+      expect(h.notify).not.toHaveBeenCalled();
+      expect(
+        screen.queryByText("Platform request saved. Nothing was sent."),
+      ).toBeNull();
+    },
+  );
+  it("requires a separate trimmed single-line other platform name", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    setupRequest(async (body) => {
+      bodies.push(body);
+      return receipt(body.commandKey);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "What do you need?" }),
+      { target: { value: "  Need support\nMore details\tplease  " } },
+    );
+    expect(screen.getByRole("button", { name: "Save request" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Platform name" }), {
+      target: { value: "  Separate service  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    await screen.findByText("Platform request saved. Nothing was sent.");
+    expect(bodies[0]).toMatchObject({
+      platform: "other",
+      otherName: "Separate service",
+      details: "Need support\nMore details\tplease",
+    });
+  });
+  it.each(["\u0000", "\u0001", "\u007f", "\u0085", "\ud800"])(
+    "blocks invalid details text %j",
+    async (character) => {
+      const bodies: Record<string, unknown>[] = [];
+      setupRequest(async (body) => {
+        bodies.push(body);
+        return receipt(body.commandKey);
+      });
+      await fillRequest();
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "What do you need?" }),
+        { target: { value: `text${character}end` } },
+      );
+      expect(
+        screen.getByRole("button", { name: "Save request" }),
+      ).toHaveProperty("disabled", true);
+      expect(bodies).toHaveLength(0);
+    },
+  );
+  it("reads authoritative recent history after remount without recovering or repeating an in-memory command", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const h = setupRequest(async (body) => {
+      bodies.push(body);
+      throw new Error("lost");
+    });
+    await fillRequest();
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    await screen.findByText(/outcome is unknown/);
+    h.unmount();
+    mock.request.mockImplementation(async (url: string) =>
+      url === path
+        ? {
+            items: [
+              {
+                id: "10000000-0000-4000-8000-000000000099",
+                platform: "youtube",
+                createdAt: "2026-12-16T10:00:00.000Z",
+                sent: false,
+              },
+            ],
+          }
+        : { items: [], nextCursor: null },
+    );
+    render(<ConnectionsClient notify={h.notify} />);
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    await screen.findByText(/saved, nothing sent/);
+    expect(
+      screen.queryByRole("button", { name: "Retry exact platform request" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("textbox", { name: "What do you need?" }),
+    ).toHaveProperty("value", "");
+    expect(bodies).toHaveLength(1);
+    expect(h.notify).not.toHaveBeenCalled();
+  });
+  it("restarts reads in StrictMode without duplicating a deliberate save", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    mock.request.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === path && init?.method === "POST") {
+        const body = JSON.parse(String(init.body));
+        bodies.push(body);
+        return receipt(body.commandKey);
+      }
+      return { items: [], nextCursor: null };
+    });
+    render(
+      <StrictMode>
+        <ConnectionsClient notify={vi.fn()} />
+      </StrictMode>,
+    );
+    await fillRequest();
+    await screen.findByText("No recent platform requests.");
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    await screen.findByText("Platform request saved. Nothing was sent.");
+    expect(bodies).toHaveLength(1);
+  });
+  it("ignores a late receipt when current authority changes before a render", async () => {
+    let finish: ((value: unknown) => void) | undefined;
+    let key: unknown;
+    const h = setupRequest((body) => {
+      key = body.commandKey;
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    });
+    await fillRequest();
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    mock.workspace.generation++;
+    await act(async () => finish?.(receipt(key)));
+    expect(h.notify).not.toHaveBeenCalled();
+    expect(
+      screen.queryByText("Platform request saved. Nothing was sent."),
+    ).toBeNull();
+  });
+  it.each(["date", "count", "sent", "duplicate"])(
+    "rejects malformed recent history %s",
+    async (mode) => {
+      setupRequest(async (body) => receipt(body.commandKey));
+      const item = {
+        id: "10000000-0000-4000-8000-000000000099",
+        platform: "youtube",
+        createdAt: "2026-12-16T10:00:00.000Z",
+        sent: false,
+      };
+      const original = mock.request.getMockImplementation();
+      if (!original) throw Error("Missing transport");
+      mock.request.mockImplementation(
+        async (url: string, init?: RequestInit) =>
+          url === path && !init?.method
+            ? {
+                items:
+                  mode === "count"
+                    ? Array.from({ length: 6 }, (_, i) => ({
+                        ...item,
+                        id: `10000000-0000-4000-8000-00000000000${i}`,
+                      }))
+                    : mode === "duplicate"
+                      ? [item, item]
+                      : [
+                          {
+                            ...item,
+                            ...(mode === "date"
+                              ? { createdAt: "yesterday" }
+                              : { sent: true }),
+                          },
+                        ],
+              }
+            : original(url, init),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Request a platform" }),
+      );
+      await screen.findByText(/Recent requests could not be loaded/);
+      expect(screen.queryByText("No recent platform requests.")).toBeNull();
+      expect(screen.queryByText(/saved, nothing sent/)).toBeNull();
+    },
+  );
+  it.each(["\t", "\u2028", "\udfff"])(
+    "rejects invalid other platform name %j",
+    async (character) => {
+      setupRequest(async (body) => receipt(body.commandKey));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Request a platform" }),
+      );
+      fireEvent.change(screen.getByRole("textbox", { name: "Platform name" }), {
+        target: { value: `A${character}B` },
+      });
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "What do you need?" }),
+        { target: { value: "Useful details" } },
+      );
+      expect(
+        screen.getByRole("button", { name: "Save request" }),
+      ).toHaveProperty("disabled", true);
+    },
+  );
+  it("preserves an in-flight command through hide and reopen without redispatch", async () => {
+    let finish: ((value: unknown) => void) | undefined;
+    const bodies: Record<string, unknown>[] = [];
+    const h = setupRequest((body) => {
+      bodies.push(body);
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    });
+    await fillRequest();
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    expect(screen.getByText("Saving the platform request.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    expect(
+      screen.getByRole("textbox", { name: "What do you need?" }),
+    ).toHaveProperty("disabled", true);
+    expect(bodies).toHaveLength(1);
+    await act(async () => finish?.(receipt(bodies[0].commandKey)));
+    await screen.findByText("Platform request saved. Nothing was sent.");
+    expect(h.notify).toHaveBeenCalledTimes(1);
+    expect(bodies).toHaveLength(1);
+  });
 });
