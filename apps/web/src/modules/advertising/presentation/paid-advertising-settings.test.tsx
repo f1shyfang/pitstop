@@ -1045,3 +1045,300 @@ it.each(["workspace", "session", "role"] as const)(
     } else expect(screen.queryByLabelText("Ready image")).toBeNull();
   },
 );
+
+describe("saved offline hierarchy editing", () => {
+  const setId = "bbbbbbbb-4444-4444-8444-bbbbbbbbbbbb",
+    adId = "dddddddd-4444-4444-8444-dddddddddddd",
+    imageId = "cccccccc-4444-4444-8444-cccccccccccc";
+  const savedSet = () => ({
+    id: setId,
+    campaignId,
+    name: "Saved ad set",
+    targeting: { countries: ["AU", "NZ"], ages: { min: 25, max: 50 } },
+    placements: { feeds: ["primary", "partner"], automatic: false },
+    startsAt: "2027-07-14T03:45:00.000Z",
+    endsAt: "2027-07-19T05:30:00.000Z",
+    archivedAt: null as string | null,
+    ads: [savedAd()],
+  });
+  const savedAd = () => ({
+    id: adId,
+    campaignId,
+    adSetId: setId,
+    name: "Saved ad",
+    creativeReference: imageId,
+    creativeVersion: "7",
+    pageId: "preserve-page-id",
+    message: "Original ad copy",
+    destinationUrl: "https://example.invalid/original",
+    providerImageHash: null,
+    archivedAt: null as string | null,
+  });
+  function setup() {
+    installFetch();
+    const original = context.fetch.getMockImplementation();
+    if (!original) throw Error("Missing transport");
+    let row = {
+      ...campaign(),
+      cancellationState: "none",
+      accountId: null,
+      account: null,
+      adSets: [savedSet()],
+    };
+    const commands: {
+      path: string;
+      body: {
+        expectedRevision: number;
+        adSet?: Record<string, unknown>;
+        ad?: Record<string, unknown>;
+      };
+    }[] = [];
+    context.fetch.mockImplementation(
+      async (input: RequestInfo | URL, init: RequestInit = {}) => {
+        const path = new URL(String(input), window.location.origin).pathname;
+        if (path.endsWith(`/campaigns/${campaignId}`) && !init.method)
+          return envelope(row);
+        if (init.method === "PUT" && path.includes("/ad-sets/")) {
+          const body = JSON.parse(String(init.body));
+          commands.push({ path, body });
+          if (body.expectedRevision !== row.revision)
+            return apiError(
+              "CONFLICT",
+              "Campaign changed. Refresh and try again.",
+              409,
+            );
+          if (body.adSet)
+            row = {
+              ...row,
+              revision: row.revision + 1,
+              adSets: [{ ...row.adSets[0], ...body.adSet }],
+            };
+          if (body.ad)
+            row = {
+              ...row,
+              revision: row.revision + 1,
+              adSets: [
+                {
+                  ...row.adSets[0],
+                  ads: [{ ...row.adSets[0].ads[0], ...body.ad }],
+                },
+              ],
+            };
+          revision = row.revision;
+          return envelope(body.adSet ? row.adSets[0] : row.adSets[0].ads[0]);
+        }
+        return original(input, init);
+      },
+    );
+    const view = render(<PaidAdvertisingSettings />);
+    return {
+      view,
+      commands,
+      row: () => row,
+      change: (value: typeof row) => {
+        row = value;
+        revision = row.revision;
+      },
+    };
+  }
+  const click = async (name: string) => {
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name })),
+    );
+  };
+  it("edits a saved ad set with its exact full replacement and stable identity", async () => {
+    const h = setup();
+    fireEvent.change(await screen.findByLabelText("Open campaign draft"), {
+      target: { value: campaignId },
+    });
+    await screen.findByRole("heading", { name: "Saved ad set" });
+    await click("Edit ad set Saved ad set");
+    fireEvent.change(screen.getByLabelText("Saved ad set name"), {
+      target: { value: "New set name" },
+    });
+    await click("Save ad set changes");
+    expect(h.commands).toHaveLength(1);
+    expect(h.commands[0]).toEqual({
+      path: `/api/advertising/${context.workspace.selectedWorkspace.id}/campaigns/${campaignId}/ad-sets/${setId}`,
+      body: {
+        expectedRevision: 6,
+        adSet: {
+          name: "New set name",
+          targeting: savedSet().targeting,
+          placements: savedSet().placements,
+          startsAt: savedSet().startsAt,
+          endsAt: savedSet().endsAt,
+        },
+      },
+    });
+    expect(h.row().adSets[0].id).toBe(setId);
+  });
+  it("edits ad copy while preserving page and exact saved Creative version", async () => {
+    const h = setup();
+    fireEvent.change(await screen.findByLabelText("Open campaign draft"), {
+      target: { value: campaignId },
+    });
+    await screen.findByRole("heading", { name: "Saved ad set" });
+    await click("Edit ad Saved ad");
+    fireEvent.change(screen.getByLabelText("Saved ad name"), {
+      target: { value: "New title" },
+    });
+    fireEvent.change(screen.getByLabelText("Saved ad message"), {
+      target: { value: "Corrected copy" },
+    });
+    fireEvent.change(screen.getByLabelText("Saved destination URL"), {
+      target: { value: "https://example.invalid/revised?q=one" },
+    });
+    await click("Save ad changes");
+    expect(h.commands).toHaveLength(1);
+    expect(h.commands[0].body).toEqual({
+      expectedRevision: 6,
+      ad: {
+        name: "New title",
+        message: "Corrected copy",
+        destinationUrl: "https://example.invalid/revised?q=one",
+        pageId: "preserve-page-id",
+        creativeReference: imageId,
+        creativeVersion: "7",
+      },
+    });
+    expect(h.row().adSets[0].ads[0].id).toBe(adId);
+  });
+  it("preserves staged text through conflict and requires deliberate current revision review", async () => {
+    const h = setup();
+    fireEvent.change(await screen.findByLabelText("Open campaign draft"), {
+      target: { value: campaignId },
+    });
+    await screen.findByRole("heading", { name: "Saved ad set" });
+    await click("Edit ad Saved ad");
+    fireEvent.change(screen.getByLabelText("Saved ad message"), {
+      target: { value: "My retained edit" },
+    });
+    h.change({ ...h.row(), revision: 7 });
+    await click("Save ad changes");
+    expect(screen.getByLabelText("Saved ad message")).toHaveProperty(
+      "value",
+      "My retained edit",
+    );
+    await click("Reload current draft");
+    expect(h.commands).toHaveLength(1);
+    expect(
+      screen.getByRole("button", { name: "Save ad changes" }),
+    ).toHaveProperty("disabled", true);
+    await click("Keep staged edits and use this revision");
+    await click("Save ad changes");
+    expect(h.commands[1].body.expectedRevision).toBe(7);
+    expect(h.commands[1].body.ad?.message).toBe("My retained edit");
+  });
+  it.each(["member", "cancelled", "archived"])(
+    "keeps saved-child editing unavailable for %s",
+    async (mode) => {
+      if (mode === "member")
+        context.workspace.selectedWorkspace.role = "member";
+      const h = setup();
+      if (mode === "cancelled")
+        h.change({ ...h.row(), cancellationState: "cancelled" });
+      if (mode === "archived")
+        h.change({
+          ...h.row(),
+          adSets: [
+            { ...h.row().adSets[0], archivedAt: "2026-01-01T00:00:00Z" },
+          ],
+        });
+      fireEvent.change(await screen.findByLabelText("Open campaign draft"), {
+        target: { value: campaignId },
+      });
+      await screen.findByRole("heading", { name: /Saved ad set/ });
+      expect(
+        screen.queryByRole("button", { name: "Edit ad Saved ad" }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Edit ad set Saved ad set" }),
+      ).toBeNull();
+      expect(h.commands).toHaveLength(0);
+    },
+  );
+  it("preserves unrelated new campaign, set and ad fields through child reads and save", async () => {
+    const h = setup();
+    fireEvent.change(await screen.findByLabelText("Open campaign draft"), {
+      target: { value: campaignId },
+    });
+    await screen.findByRole("heading", { name: "Saved ad set" });
+    enterPrivateAdDraft("Later draft");
+    fireEvent.change(screen.getByLabelText("Campaign name"), {
+      target: { value: "My unsaved campaign" },
+    });
+    fireEvent.change(screen.getByLabelText("Budget amount"), {
+      target: { value: "42.50" },
+    });
+    await click("Edit ad Saved ad");
+    fireEvent.change(screen.getByLabelText("Saved ad message"), {
+      target: { value: "Saved child correction" },
+    });
+    await click("Save ad changes");
+    expect(screen.getByLabelText("Campaign name")).toHaveProperty(
+      "value",
+      "My unsaved campaign",
+    );
+    expect(screen.getByLabelText("Budget amount")).toHaveProperty(
+      "value",
+      "42.50",
+    );
+    expect(screen.getByLabelText("New ad set")).toHaveProperty(
+      "value",
+      "Later draft ad set",
+    );
+    expect(screen.getByLabelText("New ad")).toHaveProperty(
+      "value",
+      "Later draft ad",
+    );
+    expect(screen.getByLabelText("Copy")).toHaveProperty(
+      "value",
+      "Later draft private copy",
+    );
+    expect(h.commands).toHaveLength(1);
+  });
+  it.each(["actor", "workspace", "session", "generation"])(
+    "does not publish held child save after %s replacement",
+    async (change) => {
+      const h = setup();
+      fireEvent.change(await screen.findByLabelText("Open campaign draft"), {
+        target: { value: campaignId },
+      });
+      await screen.findByRole("heading", { name: "Saved ad set" });
+      await click("Edit ad Saved ad");
+      let finish!: (value: Response) => void;
+      const original = context.fetch.getMockImplementation();
+      if (!original) throw Error("Missing transport");
+      context.fetch.mockImplementation(
+        (input: RequestInfo | URL, init: RequestInit = {}) =>
+          init.method === "PUT" && String(input).includes("/ad-sets/")
+            ? new Promise<Response>((resolve) => {
+                finish = resolve;
+              })
+            : original(input, init),
+      );
+      await click("Save ad changes");
+      if (change === "actor")
+        context.workspace.actor = {
+          id: "eeeeeeee-1111-4111-8111-eeeeeeeeeeee",
+        };
+      if (change === "workspace")
+        context.workspace.selectedWorkspace = {
+          ...context.workspace.selectedWorkspace,
+          id: "eeeeeeee-2222-4222-8222-eeeeeeeeeeee",
+        };
+      if (change === "session")
+        context.auth = { ...context.auth, sessionId: "new-session" };
+      if (change === "generation") context.workspace.generation++;
+      h.view.rerender(<PaidAdvertisingSettings />);
+      await act(async () => finish(envelope(savedAd())));
+      expect(screen.queryByLabelText("Saved ad message")).toBeNull();
+      expect(
+        screen.queryByText(
+          "Save response received. Review current saved fields.",
+        ),
+      ).toBeNull();
+    },
+  );
+});

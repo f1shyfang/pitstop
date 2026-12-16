@@ -19,6 +19,7 @@ import { CampaignCapacityArchive } from "./campaign-capacity-archive";
 import { CampaignDraftCreate } from "./campaign-draft-create";
 import { CampaignRemoteStopPanel } from "./campaign-remote-stop-panel";
 import { MetaConnectionPanel } from "./meta-connection-panel";
+import { SavedAdDraftEditor } from "./saved-ad-draft-editor";
 
 type AdvertisingAccount = {
   id: string;
@@ -562,7 +563,10 @@ export function PaidAdvertisingSettings() {
     };
   }, [campaignId, accountScopeKey]);
 
-  const reloadDetail = async (): Promise<boolean> => {
+  const reloadDetail = async (
+    minimumRevision = 0,
+    preserveDrafts = false,
+  ): Promise<CampaignDetail | false> => {
     const campaignKey = campaignId;
     const requestedScope = accountScopeKey;
     if (
@@ -593,36 +597,47 @@ export function PaidAdvertisingSettings() {
         `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(campaignKey)}`,
         { signal: controller.signal },
       );
-      if (!valid() || row.id !== campaignKey) return false;
+      if (
+        !valid() ||
+        row.id !== campaignKey ||
+        !Number.isSafeInteger(row.revision) ||
+        !Array.isArray(row.adSets) ||
+        row.revision < Math.max(minimumRevision, priorRevision ?? 0)
+      )
+        return false;
       setDetail(row);
       setDetailDataScope(requestedScope);
-      setAccountChoice(row.accountId ?? "");
-      setAcknowledgeAccountBudgetClear(false);
-      setEditedName(row.name);
-      setAdSetForNewAd((selected) =>
-        row.adSets.some((set) => set.id === selected && !set.archivedAt)
-          ? selected
-          : (row.adSets.find((set) => !set.archivedAt)?.id ?? ""),
-      );
-      setBudgetAmount(
-        row.amountMinor && row.currency
-          ? formatMinorUnits(
-              row.amountMinor,
-              row.account?.minorUnitExponent ?? 2,
-            )
-          : "",
-      );
-      setBudgetMode(row.budgetMode ?? "daily");
-      setBudgetCurrency(row.account?.currency ?? row.currency ?? "USD");
-      const zone =
-        row.displayTimezone ??
-        row.account?.providerTimezone ??
-        Intl.DateTimeFormat().resolvedOptions().timeZone ??
-        "UTC";
-      setTimezone(zone);
-      setStartsAt(row.startsAt ? toZonedDateTimeLocal(row.startsAt, zone) : "");
-      setEndsAt(row.endsAt ? toZonedDateTimeLocal(row.endsAt, zone) : "");
-      return true;
+      if (!preserveDrafts) {
+        setAccountChoice(row.accountId ?? "");
+        setAcknowledgeAccountBudgetClear(false);
+        setEditedName(row.name);
+        setAdSetForNewAd((selected) =>
+          row.adSets.some((set) => set.id === selected && !set.archivedAt)
+            ? selected
+            : (row.adSets.find((set) => !set.archivedAt)?.id ?? ""),
+        );
+        setBudgetAmount(
+          row.amountMinor && row.currency
+            ? formatMinorUnits(
+                row.amountMinor,
+                row.account?.minorUnitExponent ?? 2,
+              )
+            : "",
+        );
+        setBudgetMode(row.budgetMode ?? "daily");
+        setBudgetCurrency(row.account?.currency ?? row.currency ?? "USD");
+        const zone =
+          row.displayTimezone ??
+          row.account?.providerTimezone ??
+          Intl.DateTimeFormat().resolvedOptions().timeZone ??
+          "UTC";
+        setTimezone(zone);
+        setStartsAt(
+          row.startsAt ? toZonedDateTimeLocal(row.startsAt, zone) : "",
+        );
+        setEndsAt(row.endsAt ? toZonedDateTimeLocal(row.endsAt, zone) : "");
+      }
+      return row;
     } finally {
       if (detailReadController.current === controller)
         detailReadController.current = null;
@@ -1156,7 +1171,7 @@ export function PaidAdvertisingSettings() {
               action={detail.capacityLifecycle}
               onStatus={setMessage}
               onArchived={reloadChangedCampaign}
-              onReload={reloadDetail}
+              onReload={async () => Boolean(await reloadDetail())}
             />
             <form onSubmit={saveCampaign}>
               <label htmlFor="advertising-edit-name">Campaign name</label>
@@ -1405,6 +1420,23 @@ export function PaidAdvertisingSettings() {
                   {set.name}
                   {set.archivedAt ? " · archived" : ""}
                 </h4>
+                <SavedAdDraftEditor
+                  key={`${localDraftScope}:${set.id}:edit`}
+                  scopeKey={localDraftScope}
+                  owner={isOwner}
+                  disabled={pending}
+                  campaign={detail}
+                  adSetId={set.id}
+                  targetId={set.id}
+                  kind="ad set"
+                  name={set.name}
+                  archived={Boolean(set.archivedAt)}
+                  images={readyImages}
+                  imagesLoading={imagesLoading}
+                  onReloadImages={() => void loadImages()}
+                  readCurrent={(minimum) => reloadDetail(minimum, true)}
+                  onSaved={() => refresh(captureLocalDraftScope())}
+                />
                 {!set.archivedAt && (
                   <button
                     type="button"
@@ -1428,6 +1460,23 @@ export function PaidAdvertisingSettings() {
                         : ad.message
                           ? ` · ${ad.message}`
                           : " · creative incomplete"}
+                      <SavedAdDraftEditor
+                        key={`${localDraftScope}:${ad.id}:edit`}
+                        scopeKey={localDraftScope}
+                        owner={isOwner}
+                        disabled={pending}
+                        campaign={detail}
+                        adSetId={set.id}
+                        targetId={ad.id}
+                        kind="ad"
+                        name={ad.name}
+                        archived={Boolean(set.archivedAt || ad.archivedAt)}
+                        images={readyImages}
+                        imagesLoading={imagesLoading}
+                        onReloadImages={() => void loadImages()}
+                        readCurrent={(minimum) => reloadDetail(minimum, true)}
+                        onSaved={() => refresh(captureLocalDraftScope())}
+                      />
                       {!ad.archivedAt && !set.archivedAt && (
                         <button
                           type="button"
