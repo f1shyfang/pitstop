@@ -1575,3 +1575,76 @@ it("does not let a pending F1 read clear an unrelated rejected F2 command", asyn
       .hasAttribute("disabled"),
   ).toBe(false);
 });
+
+it.each(["initial", "explicit reload"])(
+  "replays only exact F2 cancellation while F1 %s read remains held",
+  async (mode) => {
+    let finishChoices!: (value: unknown) => void,
+      finishCancel!: (value: unknown) => void,
+      writes = 0,
+      reads = 0;
+    concurrentReturn((path, init) => {
+      if (path.endsWith("/connection-flows"))
+        return {
+          items: writes ? [] : [recoveryItem(account.id)],
+          nextCursor: null,
+        };
+      if (path.endsWith(`/${account.id}/cancel`)) {
+        if (++writes === 1) throw new Error("lost F2 cancellation reply");
+        return new Promise((resolve) => {
+          finishCancel = resolve;
+        });
+      }
+      if (path.includes("/oauth/") && !init?.method) {
+        if (++reads === 1 && mode === "explicit reload") return choices();
+        return new Promise((resolve) => {
+          finishChoices = resolve;
+        });
+      }
+    });
+    const url = `?keep=yes&publishingFlow=${returnFlow}#panel`;
+    window.history.replaceState({}, "", `/settings/integrations${url}`);
+    render(<ConnectionsClient notify={vi.fn()} />);
+    if (mode === "explicit reload") {
+      await screen.findByRole("radio", { name: "First" });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Reload account choices" }),
+      );
+    }
+    await screen.findByText("Loading account choices…");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Cancel authorization" }),
+    );
+    const retry = await screen.findByRole("button", {
+      name: "Retry exact cancellation",
+    });
+    await screen.findByText("No unfinished authorizations.");
+    expect(retry.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(retry);
+    await waitFor(() => expect(writes).toBe(2));
+    expect(screen.getByText("Loading account choices…")).toBeTruthy();
+    for (const button of screen.getAllByRole("button", { name: "Connect" })) {
+      expect(button.hasAttribute("disabled")).toBe(true);
+      fireEvent.click(button);
+    }
+    expect(
+      mock.request.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(2);
+    await act(async () => finishCancel({ status: "denied" }));
+    await waitFor(() =>
+      expect(screen.queryByText(/Original request:/)).toBeNull(),
+    );
+    expect(screen.getByText("Loading account choices…")).toBeTruthy();
+    expect(window.location.search + window.location.hash).toBe(url);
+    await act(async () => finishChoices(choices()));
+    expect(await screen.findByRole("radio", { name: "First" })).toBeTruthy();
+    expect(reads).toBe(mode === "initial" ? 1 : 2);
+    const commands = mock.request.mock.calls.filter(([path]) =>
+      path.endsWith(`/${account.id}/cancel`),
+    );
+    expect(commands[1][1].body).toBe(commands[0][1].body);
+    expect(JSON.parse(commands[0][1].body)).toEqual({
+      expectedFlowRevision: "3",
+    });
+  },
+);

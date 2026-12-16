@@ -368,14 +368,18 @@ function ScopedConnectionsClient({
     kind: "select" | "cancel",
     recoveryItem?: PilotOAuthRecoveryItem,
   ) => {
+    const previous = intentRef.current;
+    const unrelatedExactRetry =
+      previous?.outcome === "uncertain" &&
+      previous.kind === kind &&
+      previous.flowId !== returnInfo.flowId;
     if (
       !owner ||
       !current() ||
       oauthGuard.current.busy ||
-      (loadingCandidates && !recoveryItem)
+      (loadingCandidates && !recoveryItem && !unrelatedExactRetry)
     )
       return;
-    const previous = intentRef.current;
     const prior =
       recoveryItem &&
       kind === "cancel" &&
@@ -905,7 +909,10 @@ function ScopedConnectionsClient({
             {selectionIntent?.outcome === "uncertain" && (
               <button
                 type="button"
-                disabled={loadingCandidates}
+                disabled={
+                  loadingCandidates &&
+                  selectionIntent.flowId === returnInfo.flowId
+                }
                 onClick={() => void sendSelection(selectionIntent.kind)}
               >
                 {selectionIntent.kind === "select"
