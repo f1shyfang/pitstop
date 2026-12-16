@@ -107,7 +107,8 @@ it("rejects duplicate edited citations atomically while preserving CAS and same-
         analysisReady: false,
         workerReady: false,
         billingReady: false,
-        privacyReady: false,
+        // Explicit controlled private authoring; production defaults stay false.
+        privacyReady: true,
         maxCompetitors: 10,
       },
       queueJob: (tx, input) => repo.queueResearchJob(tx, input),
