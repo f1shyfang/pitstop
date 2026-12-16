@@ -86,7 +86,7 @@ const campaign = (id = campaignId) => ({
       ]
     : [],
   startsAt: null as string | null,
-  endsAt: null,
+  endsAt: null as string | null,
   displayTimezone: "UTC",
   budgetMode: "daily",
   account:

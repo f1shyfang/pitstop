@@ -250,6 +250,65 @@ describe.skipIf(!databaseUrl)(
       expect(globalThis.fetch).not.toHaveBeenCalled();
     }, 60_000);
 
+    it("preserves omitted campaign instants at database precision and changes only submitted times", async () => {
+      const created = await create("Exact draft schedule");
+      expect(created.response.status).toBe(200);
+      const id = created.result.data.id;
+      const edit = (
+        expectedRevision: number,
+        campaign: Record<string, unknown>,
+      ) => editCampaign(request("PUT", { expectedRevision, campaign }, id));
+      const times = async () => {
+        const [row] = await h.client`SELECT revision::int AS revision,
+          to_char(starts_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS start,
+          to_char(ends_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS finish
+          FROM advertising_campaigns WHERE workspace_id=${workspaceId} AND id=${id}`;
+        return row;
+      };
+      expect(
+        (
+          await edit(1, {
+            startsAt: "2028-01-02T06:00:37.123Z",
+            endsAt: "2028-01-03T06:00:52.986Z",
+          })
+        ).status,
+      ).toBe(200);
+      expect(await times()).toEqual({
+        revision: 2,
+        start: "2028-01-02T06:00:37.123000Z",
+        finish: "2028-01-03T06:00:52.986000Z",
+      });
+      // The API accepts milliseconds. A stored timestamp can be more precise.
+      await h.client`UPDATE advertising_campaigns SET starts_at=starts_at+interval '456 microseconds',ends_at=ends_at+interval '543 microseconds' WHERE workspace_id=${workspaceId} AND id=${id}`;
+      const prior = await times();
+      expect(prior).toEqual({
+        revision: 2,
+        start: "2028-01-02T06:00:37.123456Z",
+        finish: "2028-01-03T06:00:52.986543Z",
+      });
+      expect((await edit(2, { name: "Rename only" })).status).toBe(200);
+      expect(await times()).toEqual({ ...prior, revision: 3 });
+      expect((await edit(3, { timezone: "Europe/Paris" })).status).toBe(200);
+      expect(await times()).toEqual({ ...prior, revision: 4 });
+      expect(
+        (await edit(4, { endsAt: "2028-01-04T08:00:53.111+02:00" })).status,
+      ).toBe(200);
+      const after = {
+        ...prior,
+        revision: 5,
+        finish: "2028-01-04T06:00:53.111000Z",
+      };
+      expect(await times()).toEqual(after);
+      expect((await edit(4, { startsAt: null })).status).toBe(409);
+      expect(await times()).toEqual(after);
+      expect((await edit(5, { startsAt: null })).status).toBe(200);
+      expect(await times()).toEqual({ ...after, revision: 6, start: null });
+      expect(await usage()).toMatchObject({
+        used: "1",
+        held: "0",
+        totals_state: "verified",
+      });
+    }, 30000);
     it("edits existing offline ad sets and ads without creating identities or replacing unrelated fields", async () => {
       const created = await create("Editable offline campaign");
       expect(created.response.status).toBe(200);

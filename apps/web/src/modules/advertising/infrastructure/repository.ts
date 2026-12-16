@@ -496,12 +496,13 @@ export async function updateCampaign(
       objective:
         input.objective === undefined ? current.objective : input.objective,
       ...budget,
-      startsAt:
-        input.startsAt === undefined
-          ? current.startsAt
-          : dateOrNull(input.startsAt),
-      endsAt:
-        input.endsAt === undefined ? current.endsAt : dateOrNull(input.endsAt),
+      // Reading a database timestamp through Date would drop submillisecond precision.
+      ...(input.startsAt !== undefined
+        ? { startsAt: dateOrNull(input.startsAt) }
+        : {}),
+      ...(input.endsAt !== undefined
+        ? { endsAt: dateOrNull(input.endsAt) }
+        : {}),
       displayTimezone:
         input.timezone === undefined
           ? accountChanged
