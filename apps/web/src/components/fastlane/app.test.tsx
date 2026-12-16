@@ -1027,3 +1027,121 @@ it("retries only the history read after sending a message", async () => {
   expect(reads).toBe(3);
   expect(screen.queryByText("Latest history unavailable")).toBeNull();
 });
+it("hides restricted answers, pauses message reads and allows deliberate status recovery", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  let allowed = true,
+    reads = 0;
+  relayTransport(async () => {
+    if (!allowed)
+      throw Object.assign(Error("Answer is unavailable."), { status: 404 });
+    return relayStatus({ version: 3, state: "succeeded", canCancel: false });
+  });
+  const transport = fixture.planningFetch.getMockImplementation();
+  fixture.planningFetch.mockImplementation(async (path, init) => {
+    if (path === "/api/planning/threads/thread-1/messages")
+      return {
+        items: [
+          {
+            id: "q",
+            sequence: 1,
+            role: "user",
+            text: "Question",
+            intent: "general",
+            requestId: "request-1",
+            requestState: "succeeded",
+          },
+          {
+            id: "a",
+            sequence: 2,
+            role: "assistant",
+            text: "Scoped answer",
+            intent: "general",
+            requestId: "request-1",
+            requestState: "succeeded",
+          },
+        ],
+        nextBeforeSequence: null,
+      };
+    if (path.includes("afterSequence=")) {
+      reads++;
+      return { items: [] };
+    }
+    return transport?.(path, init);
+  });
+  render(<Pitstop />);
+  await screen.findByText("Scoped answer");
+  allowed = false;
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Refresh request status" }),
+  );
+  await screen.findByText("Answer is unavailable.");
+  expect(screen.queryByText("Scoped answer")).toBeNull();
+  await act(async () => {
+    vi.advanceTimersByTime(9000);
+  });
+  expect(reads).toBe(0);
+  allowed = true;
+  fireEvent.click(screen.getByRole("button", { name: "Retry request status" }));
+  await screen.findByText("Scoped answer");
+});
+it("stops automatic polling and stale cancellation notices when a pending request becomes unavailable", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  let allowed = true,
+    reads = 0;
+  relayTransport(async () => {
+    if (!allowed)
+      throw Object.assign(Error("Access changed."), { status: 403 });
+    return relayStatus({
+      version: 2,
+      cancellationPending: true,
+      canCancel: false,
+    });
+  });
+  const transport = fixture.planningFetch.getMockImplementation();
+  fixture.planningFetch.mockImplementation(async (path, init) => {
+    if (path.includes("afterSequence=")) {
+      reads++;
+      return { items: [] };
+    }
+    return transport?.(path, init);
+  });
+  render(<Pitstop />);
+  await screen.findByText(/Cancellation requested/);
+  allowed = false;
+  fireEvent.click(
+    screen.getByRole("button", { name: "Refresh request status" }),
+  );
+  await screen.findByText("Access changed.");
+  await act(async () => {
+    vi.advanceTimersByTime(9000);
+  });
+  expect(reads).toBe(0);
+  expect(screen.queryByText(/Cancellation requested/)).toBeNull();
+});
+it("withdraws chat contents when reading newer messages loses access", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  relayTransport(async () => relayStatus());
+  const transport = fixture.planningFetch.getMockImplementation();
+  let reads = 0;
+  fixture.planningFetch.mockImplementation(async (path, init) => {
+    if (path.includes("afterSequence=")) {
+      reads++;
+      throw Object.assign(Error("Chat access changed."), { status: 404 });
+    }
+    return transport?.(path, init);
+  });
+  render(<Pitstop />);
+  await screen.findByRole("button", { name: "Cancel request" });
+  await act(async () => {
+    vi.advanceTimersByTime(3000);
+  });
+  await screen.findByText("Chat access changed.");
+  expect(screen.queryByText("Working")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Message Guido" })).toBeNull();
+  await act(async () => {
+    vi.advanceTimersByTime(9000);
+  });
+  expect(reads).toBe(1);
+  fireEvent.click(screen.getByRole("button", { name: "Retry chat history" }));
+  await screen.findByText("Working");
+});

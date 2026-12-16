@@ -936,7 +936,7 @@ type ThreadMessage = {
   errorCode?: string;
 };
 function Thread({ threadId }: { threadId: string | null }) {
-  const planningFetch = usePlanningFetch();
+  const planningFetch = usePlanningFetch("resource-denied");
   const { generation } = usePlanningWorkspace();
   const identity = useWorkspace();
   const auth = useAuth();
@@ -1014,6 +1014,7 @@ function Thread({ threadId }: { threadId: string | null }) {
     scope: string;
     message: string;
   } | null>(null);
+  const [blockedRequests, setBlockedRequests] = useState(new Set<string>());
   const [newMessageError, setNewMessageError] = useState("");
   const [moreNewMessages, setMoreNewMessages] = useState(false);
   useEffect(() => {
@@ -1023,6 +1024,29 @@ function Thread({ threadId }: { threadId: string | null }) {
       threadReadEpoch.current++;
     };
   }, []);
+  const withdrawOnDenial = useCallback(
+    (cause: unknown) => {
+      if (
+        typeof cause !== "object" ||
+        !cause ||
+        !("status" in cause) ||
+        ![401, 403, 404].includes(Number(cause.status))
+      )
+        return false;
+      threadReadEpoch.current++;
+      requestStatuses.current.rows.clear();
+      setLoadedScope("");
+      setMessages([]);
+      setRenameOpen(false);
+      setNextBeforeSequence(null);
+      setHistoryError({
+        scope: threadScope,
+        message: errorMessage(cause, "Chat history is unavailable."),
+      });
+      return true;
+    },
+    [threadScope],
+  );
   const load = useCallback(async () => {
     if (!currentThread()) return;
     const epoch = ++threadReadEpoch.current;
@@ -1056,14 +1080,23 @@ function Thread({ threadId }: { threadId: string | null }) {
       setError("");
     } catch (cause) {
       if (!currentThread() || threadReadEpoch.current !== epoch) return;
+      if (withdrawOnDenial(cause)) return;
       setHistoryError({
         scope: threadScope,
         message: errorMessage(cause, "Chat history could not load."),
       });
     }
-  }, [threadId, planningFetch, currentThread, threadScope, mergeRequestStates]);
+  }, [
+    threadId,
+    planningFetch,
+    currentThread,
+    threadScope,
+    mergeRequestStates,
+    withdrawOnDenial,
+  ]);
   useEffect(() => {
     setLoadedScope("");
+    setBlockedRequests(new Set());
     setError("");
     setRenameOpen(false);
     setBusy(false);
@@ -1135,6 +1168,7 @@ function Thread({ threadId }: { threadId: string | null }) {
             }
           } catch (cause) {
             if (!currentThread() || threadReadEpoch.current !== epoch) return;
+            if (withdrawOnDenial(cause)) return;
             setNewMessageError(
               errorMessage(cause, "New messages could not load."),
             );
@@ -1144,23 +1178,40 @@ function Thread({ threadId }: { threadId: string | null }) {
         poll.pending = false;
       }
     },
-    [currentThread, threadId, threadScope, planningFetch, mergeRequestStates],
+    [
+      currentThread,
+      threadId,
+      threadScope,
+      planningFetch,
+      mergeRequestStates,
+      withdrawOnDenial,
+    ],
   );
   useEffect(() => {
     if (
       !visibleMessages.some(
         (item) =>
-          item.requestState === "pending" || item.requestState === "running",
+          (!item.requestId || !blockedRequests.has(item.requestId)) &&
+          (item.requestState === "pending" || item.requestState === "running"),
       )
     )
       return;
     const timer = setInterval(() => void refreshNewMessages(), 3000);
     return () => clearInterval(timer);
-  }, [visibleMessages, refreshNewMessages]);
+  }, [visibleMessages, refreshNewMessages, blockedRequests]);
+  const blockRequest = (id: string) => {
+    if (currentThread()) setBlockedRequests((keys) => new Set(keys).add(id));
+  };
   const acceptRequestStatus = (status: RelayRequestStatus) => {
     if (!currentThread()) return;
     const previous = requestStatuses.current.rows.get(status.id);
     if (previous && previous.version > status.version) return;
+    setBlockedRequests((keys) => {
+      if (!keys.has(status.id)) return keys;
+      const next = new Set(keys);
+      next.delete(status.id);
+      return next;
+    });
     if (!previous || previous.version < status.version) {
       requestStatuses.current.rows.set(status.id, status);
       setMessages((current) => mergeRequestStates(current));
@@ -1196,6 +1247,7 @@ function Thread({ threadId }: { threadId: string | null }) {
       setRenameOpen(false);
     } catch (cause) {
       if (!currentThread() || threadReadEpoch.current !== epoch) return;
+      if (withdrawOnDenial(cause)) return;
       setError(
         cause instanceof Error ? cause.message : "Chat could not be renamed.",
       );
@@ -1281,6 +1333,7 @@ function Thread({ threadId }: { threadId: string | null }) {
                 (cause: unknown) =>
                   currentThread() &&
                   threadReadEpoch.current === epoch &&
+                  !withdrawOnDenial(cause) &&
                   setError(
                     cause instanceof Error
                       ? cause.message
@@ -1343,7 +1396,13 @@ function Thread({ threadId }: { threadId: string | null }) {
                 )}
                 {message.intent !== "general" ? ` · ${message.intent}` : ""}
               </span>
-              <p>{message.text}</p>
+              {message.role === "assistant" &&
+              message.requestId &&
+              blockedRequests.has(message.requestId) ? (
+                <p>This answer is unavailable.</p>
+              ) : (
+                <p>{message.text}</p>
+              )}
               {message.requestId &&
                 threadId &&
                 visibleMessages.findIndex(
@@ -1358,6 +1417,7 @@ function Thread({ threadId }: { threadId: string | null }) {
                     knownStatus={requestStatuses.current.rows.get(
                       message.requestId,
                     )}
+                    onDenied={blockRequest}
                     onStatus={acceptRequestStatus}
                   />
                 )}

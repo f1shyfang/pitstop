@@ -75,6 +75,7 @@ export function RelayRequestStatusPanel({
   initialState,
   initialError,
   knownStatus,
+  onDenied,
   onStatus,
 }: {
   requestId: string;
@@ -82,11 +83,12 @@ export function RelayRequestStatusPanel({
   initialState?: string;
   initialError?: string;
   knownStatus?: RelayRequestStatus;
+  onDenied?: (requestId: string) => void;
   onStatus: (status: RelayRequestStatus) => void;
 }) {
   const identity = useWorkspace();
   const auth = useAuth();
-  const request = usePlanningFetch();
+  const request = usePlanningFetch("resource-denied");
   const ready =
     identity.status === "ready" &&
     Boolean(
@@ -112,8 +114,8 @@ export function RelayRequestStatusPanel({
   const currentIdentity = useRef(identity);
   currentIdentity.current = identity;
   const mounted = useRef(false);
-  const callbacks = useRef({ request, onStatus });
-  callbacks.current = { request, onStatus };
+  const callbacks = useRef({ request, onStatus, onDenied });
+  callbacks.current = { request, onStatus, onDenied };
   const slot = useRef({
     scope,
     latest: knownStatus ?? (null as RelayRequestStatus | null),
@@ -208,7 +210,8 @@ export function RelayRequestStatusPanel({
       if (valid() && frame.read === sequence)
         apply(relayRequestStatus(value, requestId));
     } catch (error) {
-      if (valid() && frame.read === sequence)
+      if (valid() && frame.read === sequence) {
+        if (denied(error)) callbacks.current.onDenied?.(requestId);
         setView((old) => ({
           ...old,
           scope,
@@ -218,6 +221,7 @@ export function RelayRequestStatusPanel({
               ? error.message
               : "Request status could not load.",
         }));
+      }
     } finally {
       if (valid() && frame.read === sequence) {
         frame.reading = false;
@@ -283,7 +287,8 @@ export function RelayRequestStatusPanel({
       );
       if (valid()) apply(relayRequestStatus(result, requestId));
     } catch (error) {
-      if (valid())
+      if (valid()) {
+        if (denied(error)) callbacks.current.onDenied?.(requestId);
         setView((old) => ({
           ...old,
           blocked: denied(error) || old.blocked,
@@ -292,6 +297,7 @@ export function RelayRequestStatusPanel({
               ? error.message
               : "Cancellation could not be verified. Retry the exact cancellation or refresh status.",
         }));
+      }
     } finally {
       if (valid()) {
         frame.write = false;
@@ -313,19 +319,19 @@ export function RelayRequestStatusPanel({
           {errorCode ? ` · ${errorCode}` : ""}
         </small>
       )}
-      {status?.cancellationPending && (
+      {!current.blocked && status?.cancellationPending && (
         <p role="status">
-          Cancellation requested; awaiting reconciliation. The outcome is still
-          unresolved.
+          Cancellation requested. The outcome is unresolved and awaiting
+          reconciliation.
         </p>
       )}
-      {status?.state === "cancelled" && (
+      {!current.blocked && status?.state === "cancelled" && (
         <p role="status">
           The request was cancelled in Planning. A provider call already in
           progress may still finish externally.
         </p>
       )}
-      {current.pending && !status?.cancellationPending && (
+      {!current.blocked && current.pending && !status?.cancellationPending && (
         <p role="status">
           Cancellation is not yet confirmed. Retry the exact cancellation or
           refresh status.
