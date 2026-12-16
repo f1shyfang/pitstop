@@ -9,8 +9,14 @@ import type {
 } from "@/modules/billing/application/pilot-ports";
 import { withResearchAdmissionScope } from "@/modules/billing/infrastructure/pilot-research-scope";
 import { parseResearchKeyring } from "../application/pilot-research-keyring";
-import { researchRequestDigests } from "../application/pilot-research-plan";
-import { admitPilotSourceResearch } from "./pilot-research-admission";
+import {
+  competitorResearchPlan,
+  researchRequestDigests,
+} from "../application/pilot-research-plan";
+import {
+  admitPilotCompetitorResearch,
+  admitPilotSourceResearch,
+} from "./pilot-research-admission";
 
 const workspace = "10000000-0000-4000-8000-000000000001",
   actorId = "10000000-0000-4000-8000-000000000002",
@@ -21,6 +27,10 @@ const current = {
   actor: { userId: actorId, clerkUserId: "synthetic", sessionId: "synthetic" },
   role: "owner",
 } as WorkspaceContext;
+const competitorIds = [
+  "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeee1",
+  "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeee2",
+];
 const old = Buffer.alloc(32, 1).toString("base64url"),
   active = Buffer.alloc(32, 2).toString("base64url");
 function fixture() {
@@ -52,10 +62,18 @@ function fixture() {
     failAt: "",
     billingReplay: false,
     badPrepared: false,
+    competitors: competitorIds.map((id, index) => ({
+      id,
+      version: index + 2,
+      meta_page_id: `${123456 + index}`,
+    })),
     status: {
       id: job,
       requested_by: actorId,
-      type: command.type,
+      type: command.type as
+        | "customer_sources"
+        | "trend_sources"
+        | "competitor_ads",
       state: "cancelled",
       accounting_protocol: "pilot_research_v1",
     },
@@ -136,6 +154,13 @@ function fixture() {
       expect(wid).toBe(workspace);
       event("generation");
       return options.generation;
+    }),
+    researchCompetitorInputs: vi.fn(async (actualTx, wid, ids) => {
+      expect(actualTx).toBe(tx);
+      expect(wid).toBe(workspace);
+      expect(ids).toEqual([...ids].sort());
+      event("competitor-inputs");
+      return options.competitors;
     }),
     saveReceipt: vi.fn(async (actualTx, receipt) => {
       expect(actualTx).toBe(tx);
@@ -498,4 +523,271 @@ it("rejects unavailable erasure content dependency before preparing or committin
   await expect(f.run()).rejects.toThrow("erasure_required_key_unavailable");
   expect(f.events).not.toContain("billing-commit");
   expect(f.receipts).toHaveLength(0);
+});
+
+function competitorFixture() {
+  const f = fixture();
+  const command = {
+    type: "competitor_ads",
+    competitorIds: [...competitorIds].reverse().map((id) => id.toUpperCase()),
+  };
+  const input = {
+    ...f.input,
+    command,
+    apiVersion: "v23.0",
+    countries: ["AU", "US"],
+  };
+  input.config.metaReady = true;
+  input.config.tavilyReady = false;
+  input.config.maxCompetitors = 10;
+  f.options.status.type = "competitor_ads";
+  const digest = researchRequestDigests(
+    input.requestKey,
+    command,
+    input.keyring.keys[1],
+  );
+  const binding = {
+    ...f.binding,
+    digest_key_id: digest.keyId,
+    request_key_digest: digest.requestKeyDigest,
+    command_digest: digest.commandDigest,
+  };
+  return {
+    ...f,
+    input,
+    binding,
+    run: () => admitPilotCompetitorResearch(input),
+  };
+}
+
+describe("controlled multi-competitor admission", () => {
+  it("snapshots current sorted targets and persists exact children under one preparation", async () => {
+    const f = competitorFixture();
+    const result = await f.run();
+    expect(result).toMatchObject({
+      type: "competitor_ads",
+      state: "queued",
+      deduplicated: false,
+    });
+    expect(f.input.repository.researchCompetitorInputs).toHaveBeenCalledTimes(
+      1,
+    );
+    expect(f.events.indexOf("competitor-inputs")).toBeGreaterThan(
+      f.events.indexOf("intelligence-lock"),
+    );
+    expect(f.events.indexOf("prepare")).toBeGreaterThan(
+      f.events.indexOf("competitor-inputs"),
+    );
+    expect(f.events.filter((event) => event === "prepare")).toHaveLength(1);
+    expect(f.events.filter((event) => event === "billing-commit")).toHaveLength(
+      1,
+    );
+    const jobs = f.queries.filter((q) =>
+      q.sql.includes("INSERT INTO intelligence_research_jobs"),
+    );
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.params).toContain(
+      JSON.stringify(
+        f.options.competitors.map(({ id, version }) => ({ id, version })),
+      ),
+    );
+    expect(jobs[0]?.params).not.toContain(
+      f.options.competitors[0]?.meta_page_id,
+    );
+    const expected = competitorResearchPlan(
+      f.options.competitors.map((row) => ({
+        competitorId: row.id,
+        targetVersion: row.version,
+        metaPageId: row.meta_page_id,
+        apiVersion: f.input.apiVersion,
+        countries: f.input.countries,
+      })),
+      f.input.keyring.active,
+    );
+    const operation = f.queries.find((q) =>
+      q.sql.includes("INSERT INTO intelligence_pilot_research_operations"),
+    );
+    expect(operation?.params).toContain(expected.planHash);
+    expect(operation?.params).toContain(expected.semanticScopeHash);
+    expect(operation?.params).toContain(2);
+    const children = f.queries.filter((q) =>
+      q.sql.includes("INSERT INTO intelligence_research_children"),
+    );
+    expect(children).toHaveLength(2);
+    for (const [index, child] of expected.children.entries()) {
+      expect(children[index]?.params).toContain(child.competitorId);
+      expect(children[index]?.params).toContain(child.targetVersion);
+      expect(children[index]?.params).toContain(child.requestDigest);
+    }
+    expect(JSON.stringify(f.receipts)).not.toContain("123456");
+    expect(f.events.at(-1)).toBe("queued-audit");
+  });
+
+  it.each([1, 10])(
+    "admits the exact %i-competitor boundary with one preparation",
+    async (count) => {
+      const f = competitorFixture();
+      const ids = Array.from(
+        { length: count },
+        (_, index) =>
+          `aaaaaaaa-bbbb-4ccc-8ddd-${(index + 1).toString(16).padStart(12, "0")}`,
+      );
+      f.input.command.competitorIds = [...ids].reverse();
+      f.options.competitors = ids.map((id, index) => ({
+        id,
+        version: index + 1,
+        meta_page_id: String(123456 + index),
+      }));
+      expect((await f.run()).type).toBe("competitor_ads");
+      expect(f.events.filter((event) => event === "prepare")).toHaveLength(1);
+      expect(
+        f.events.filter((event) => event === "intelligence_research_children"),
+      ).toHaveLength(count);
+    },
+  );
+
+  it("rechecks a competitor replay after the ordered prefix without reading current targets", async () => {
+    const f = competitorFixture();
+    f.options.replays[1] = [f.binding];
+    f.input.configRevision = "invalid";
+    expect((await f.run()).deduplicated).toBe(true);
+    expect(f.events).toContain("intelligence-lock");
+    expect(f.events).not.toContain("competitor-inputs");
+    expect(f.events).not.toContain("prepare");
+  });
+
+  it.each(["version", "countries", "configRevision"])(
+    "refuses invalid provider %s before reservation",
+    async (field) => {
+      const f = competitorFixture();
+      if (field === "version") f.input.apiVersion = "invalid";
+      if (field === "countries") f.input.countries = [];
+      if (field === "configRevision") f.input.configRevision = "invalid";
+      await expect(f.run()).rejects.toThrow();
+      expect(f.events).not.toContain("prepare");
+      expect(f.queries.some((q) => q.sql.includes("INSERT INTO"))).toBe(false);
+    },
+  );
+
+  it("replays a retained permutation before changed provider, config, mappings and grant checks", async () => {
+    const f = competitorFixture();
+    f.options.replays[0] = [f.binding];
+    f.options.grantAvailable = false;
+    f.input.config.metaReady = false;
+    f.input.config.workerReady = false;
+    f.input.config.privacyReady = false;
+    f.input.configRevision = "invalid";
+    f.input.apiVersion = "invalid";
+    f.input.countries = [];
+    f.options.competitors = [];
+    f.input.command.competitorIds = [...competitorIds];
+    expect(await f.run()).toEqual({
+      id: job,
+      type: "competitor_ads",
+      state: "cancelled",
+      deduplicated: true,
+    });
+    expect(f.events).not.toContain("billing-prefix");
+    expect(f.events).not.toContain("competitor-inputs");
+    expect(f.receipts).toHaveLength(0);
+  });
+
+  it.each(["metaReady", "workerReady", "privacyReady"] as const)(
+    "holds new competitor work behind %s",
+    async (field) => {
+      const f = competitorFixture();
+      f.input.config[field] = false;
+      await expect(f.run()).rejects.toThrow("research_admission_unavailable");
+      expect(f.events).not.toContain("prepare");
+      expect(f.events).not.toContain("competitor-inputs");
+    },
+  );
+
+  it.each(["owner", "member"] as const)(
+    "rechecks actual %s for competitor admission",
+    async (field) => {
+      const f = competitorFixture();
+      f.options[field] = false;
+      await expect(f.run()).rejects.toThrow();
+      expect(f.events).not.toContain("request-coverage");
+    },
+  );
+
+  it("blocks unresolved sorted semantic scope before reading changed targets", async () => {
+    const f = competitorFixture();
+    f.options.semanticDuplicate = true;
+    await expect(f.run()).rejects.toThrow("research_scope_unresolved");
+    expect(f.events).not.toContain("competitor-inputs");
+    expect(f.events).not.toContain("prepare");
+  });
+
+  it.each(["missing", "duplicate", "foreign", "mapping", "version"])(
+    "refuses %s current target snapshots before reservation",
+    async (kind) => {
+      const f = competitorFixture();
+      if (kind === "missing") f.options.competitors = [];
+      if (kind === "duplicate")
+        f.options.competitors = [
+          f.options.competitors[0],
+          f.options.competitors[0],
+        ];
+      if (kind === "foreign") f.options.competitors[0].id = job;
+      if (kind === "mapping") f.options.competitors[0].meta_page_id = "invalid";
+      if (kind === "version") f.options.competitors[0].version = 0;
+      await expect(f.run()).rejects.toThrow();
+      expect(f.events).not.toContain("prepare");
+      expect(f.queries.some((q) => q.sql.includes("INSERT INTO"))).toBe(false);
+    },
+  );
+
+  it.each([
+    "competitor-inputs",
+    "intelligence_research_children",
+    "receipt",
+    "billing-commit",
+    "queued-audit",
+  ])("propagates %s failure without subsequent work", async (failure) => {
+    const f = competitorFixture();
+    f.options.failAt = failure;
+    await expect(f.run()).rejects.toThrow("controlled failure");
+    expect(f.events.at(-1)).toBe(failure);
+  });
+
+  it.each([
+    { type: "competitor_ads", competitorIds: [] },
+    {
+      type: "competitor_ads",
+      competitorIds: Array.from(
+        { length: 11 },
+        (_, index) =>
+          `aaaaaaaa-bbbb-4ccc-8ddd-${(index + 1).toString(16).padStart(12, "0")}`,
+      ),
+    },
+    {
+      type: "competitor_ads",
+      competitorIds: [competitorIds[0], competitorIds[0]?.toUpperCase()],
+    },
+    { type: "competitor_ads", competitorIds, targetVersion: 7 },
+    { type: "competitor_ads", competitorIds: ["invalid"] },
+  ])(
+    "rejects expanded or invalid competitor commands before database access",
+    async (command) => {
+      const f = competitorFixture();
+      await expect(
+        admitPilotCompetitorResearch({ ...f.input, command }),
+      ).rejects.toThrow("invalid_research_command");
+      expect(f.events).toHaveLength(0);
+    },
+  );
+
+  it("keeps source commands outside the competitor entry point", async () => {
+    const f = competitorFixture();
+    await expect(
+      admitPilotCompetitorResearch({
+        ...f.input,
+        command: { type: "customer_sources", query: "source query" },
+      }),
+    ).rejects.toThrow("invalid_research_command");
+    expect(f.events).toHaveLength(0);
+  });
 });

@@ -5,7 +5,11 @@ import { appendAudit } from "@/lib/audit";
 import type { WorkspaceContext } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
 import { parseResearchKeyring } from "../application/pilot-research-keyring";
-import { admitPilotSourceResearch } from "./pilot-research-admission";
+import { competitorResearchPlan } from "../application/pilot-research-plan";
+import {
+  admitPilotCompetitorResearch,
+  admitPilotSourceResearch,
+} from "./pilot-research-admission";
 import {
   openResearchFixture,
   type ResearchFixture,
@@ -91,12 +95,12 @@ native("actual source research admission on canonical PostgreSQL", () => {
       await h.client`SELECT meter,used::text,held::text,known_used_lower_bound::text,known_held_lower_bound::text FROM billing_pilot_usage WHERE workspace_id=${workspace} ORDER BY meter`;
     return { counts: counts[0], usage: [...usage] };
   }
-  async function oneHold(workspace: string, job: string) {
+  async function oneHold(workspace: string, job: string, children = 1) {
     const result = await state(workspace);
     expect(result.counts).toMatchObject({
       jobs: 1,
       operations: 1,
-      children: 1,
+      children,
       bindings: 1,
       receipts: 1,
       reservations: 1,
@@ -209,6 +213,14 @@ native("actual source research admission on canonical PostgreSQL", () => {
   async function overlappingAdmissions(
     owner: WorkspaceContext,
     sameKey: boolean,
+    run: (
+      tx: AppTx,
+      owner: WorkspaceContext,
+      key: string,
+    ) => Promise<
+      | Awaited<ReturnType<typeof admitPilotSourceResearch>>
+      | Awaited<ReturnType<typeof admitPilotCompetitorResearch>>
+    > = runAdmission,
   ) {
     const key = randomUUID();
     let release = () => {},
@@ -222,7 +234,9 @@ native("actual source research admission on canonical PostgreSQL", () => {
     let firstPid = 0,
       secondPid = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    type Result = Awaited<ReturnType<typeof admitPilotSourceResearch>>;
+    type Result =
+      | Awaited<ReturnType<typeof admitPilotSourceResearch>>
+      | Awaited<ReturnType<typeof admitPilotCompetitorResearch>>;
     type Outcome = { ok: true; value: Result } | { ok: false; error: unknown };
     const pending: Promise<Outcome>[] = [];
     const observe = (promise: Promise<Result>): Promise<Outcome> =>
@@ -236,7 +250,7 @@ native("actual source research admission on canonical PostgreSQL", () => {
           firstPid = Number(
             (await tx.execute(sql`SELECT pg_backend_pid() AS pid`))[0].pid,
           );
-          const accepted = await runAdmission(tx, owner, key);
+          const accepted = await run(tx, owner, key);
           // Coordinator has acquired the real prefix and written its full family,
           // but the real outer transaction has not committed or released locks.
           announce();
@@ -262,7 +276,7 @@ native("actual source research admission on canonical PostgreSQL", () => {
           secondPid = Number(
             (await tx.execute(sql`SELECT pg_backend_pid() AS pid`))[0].pid,
           );
-          return runAdmission(tx, owner, sameKey ? key : randomUUID());
+          return run(tx, owner, sameKey ? key : randomUUID());
         }),
       );
       pending.push(second);
@@ -342,5 +356,259 @@ native("actual source research admission on canonical PostgreSQL", () => {
       ).rejects.toThrow(`controlled ${failure} failure`);
       expect(await state(f.workspaceId)).toEqual(before);
     },
+  );
+
+  type CompetitorInput = Parameters<typeof admitPilotCompetitorResearch>[0];
+  async function competitorFixture(count = 2) {
+    const owner = await h.ownerFixture();
+    const ids = Array.from({ length: count }, () => randomUUID()).sort();
+    for (const [index, id] of ids.entries())
+      await h.client`INSERT INTO intelligence_competitors(workspace_id,id,name,meta_page_id) VALUES(${owner.workspaceId},${id},'Admission competitor',${String(123456 + index)})`;
+    return { ...owner, ids };
+  }
+  function admitCompetitors(
+    current: WorkspaceContext,
+    ids: string[],
+    requestKey = randomUUID(),
+    changes: Partial<CompetitorInput> = {},
+  ) {
+    return h.db.transaction((tx) =>
+      runCompetitors(tx, current, ids, requestKey, changes),
+    );
+  }
+  function runCompetitors(
+    tx: AppTx,
+    current: WorkspaceContext,
+    ids: string[],
+    requestKey: string,
+    changes: Partial<CompetitorInput> = {},
+  ) {
+    return admitPilotCompetitorResearch({
+      tx,
+      current,
+      keyring: original,
+      ports: h.runtime,
+      command: { type: "competitor_ads", competitorIds: ids },
+      requestKey,
+      config: { ...config, metaReady: true, tavilyReady: false },
+      configRevision: "c".repeat(64),
+      apiVersion: "v23.0",
+      countries: ["AU", "US"],
+      repository: h.repo,
+      ...changes,
+    });
+  }
+
+  it.each([1, 10])(
+    "admits %i exact competitors in sorted order under one real lifetime hold",
+    async (count) => {
+      const f = await competitorFixture(count);
+      const accepted = await admitCompetitors(
+        f.owner,
+        [...f.ids].reverse().map((id) => id.toUpperCase()),
+      );
+      expect(accepted).toMatchObject({
+        type: "competitor_ads",
+        state: "queued",
+        deduplicated: false,
+      });
+      const [job] =
+        await h.client`SELECT input_refs,provider,accounting_protocol FROM intelligence_research_jobs WHERE workspace_id=${f.workspaceId} AND id=${accepted.id}`;
+      expect(job).toEqual({
+        input_refs: f.ids.map((id) => ({ id, version: 1 })),
+        provider: "meta_ad_library",
+        accounting_protocol: "pilot_research_v1",
+      });
+      const expected = competitorResearchPlan(
+        f.ids.map((competitorId, index) => ({
+          competitorId,
+          targetVersion: 1,
+          metaPageId: String(123456 + index),
+          apiVersion: "v23.0",
+          countries: ["AU", "US"],
+        })),
+        original.active,
+      );
+      const [operation] =
+        await h.client`SELECT planned_count,plan_hash,semantic_scope_hash FROM intelligence_pilot_research_operations WHERE workspace_id=${f.workspaceId} AND job_id=${accepted.id}`;
+      expect(operation).toEqual({
+        planned_count: count,
+        plan_hash: expected.planHash,
+        semantic_scope_hash: expected.semanticScopeHash,
+      });
+      const children =
+        await h.client`SELECT child_ordinal,competitor_id,target_version,request_digest,digest_key_id,query_digest FROM intelligence_research_children WHERE workspace_id=${f.workspaceId} AND job_id=${accepted.id} ORDER BY child_ordinal`;
+      expect([...children]).toEqual(
+        expected.children.map((child) => ({
+          child_ordinal: child.ordinal,
+          competitor_id: child.competitorId,
+          target_version: child.targetVersion,
+          request_digest: child.requestDigest,
+          digest_key_id: child.digestKeyId,
+          query_digest: null,
+        })),
+      );
+      await h.client`SELECT intelligence_research_assert_family(${f.workspaceId}::uuid,${accepted.id}::uuid)`;
+      await oneHold(f.workspaceId, accepted.id, count);
+      const [dispatch] =
+        await h.client`SELECT count(*)::int AS count FROM intelligence_research_authorizations WHERE workspace_id=${f.workspaceId}`;
+      expect(dispatch.count).toBe(0);
+    },
+  );
+
+  it("replays a competitor set after rotation, changed or archived mappings, grant revocation and provider outage", async () => {
+    const f = await competitorFixture();
+    const key = randomUUID();
+    const accepted = await admitCompetitors(f.owner, f.ids, key);
+    await h.client`UPDATE intelligence_mutation_receipts SET expires_at='2000-01-01' WHERE workspace_id=${f.workspaceId}`;
+    await h.client`UPDATE intelligence_competitors SET version=version+1,meta_page_id=NULL,archived_at=now() WHERE workspace_id=${f.workspaceId}`;
+    await h.client`UPDATE billing_pilot_grants SET state='revoked',revoked_at=now() WHERE workspace_id=${f.workspaceId}`;
+    const before = await state(f.workspaceId);
+    const replay = await admitCompetitors(f.owner, [...f.ids].reverse(), key, {
+      keyring: rotated,
+      configRevision: "invalid",
+      apiVersion: "invalid",
+      countries: [],
+      config: {
+        ...config,
+        metaReady: false,
+        workerReady: false,
+        privacyReady: false,
+      },
+    });
+    expect(replay).toEqual({ ...accepted, deduplicated: true });
+    expect(await state(f.workspaceId)).toEqual(before);
+  });
+
+  it("keeps unresolved competitor scope across permutations, current versions, key and config changes", async () => {
+    const f = await competitorFixture();
+    const accepted = await admitCompetitors(f.owner, f.ids);
+    await h.client`UPDATE intelligence_competitors SET version=version+1,meta_page_id='654321' WHERE workspace_id=${f.workspaceId}`;
+    await h.client`UPDATE intelligence_workspace_state SET generation=generation+1 WHERE workspace_id=${f.workspaceId}`;
+    const before = await state(f.workspaceId);
+    await expect(
+      admitCompetitors(f.owner, [...f.ids].reverse(), randomUUID(), {
+        keyring: rotated,
+        configRevision: "d".repeat(64),
+        apiVersion: "v24.0",
+      }),
+    ).rejects.toThrow("research_scope_unresolved");
+    expect(await state(f.workspaceId)).toEqual(before);
+    await oneHold(f.workspaceId, accepted.id, 2);
+  });
+
+  it.each(["missing", "foreign", "archived", "mapping"])(
+    "refuses %s competitors with no family or accounting writes",
+    async (kind) => {
+      const f = await competitorFixture();
+      const ids = [...f.ids];
+      if (kind === "missing") ids[0] = randomUUID();
+      if (kind === "foreign") {
+        const other = await competitorFixture(1);
+        ids[0] = other.ids[0];
+      }
+      if (kind === "archived")
+        await h.client`UPDATE intelligence_competitors SET archived_at=now(),version=version+1 WHERE workspace_id=${f.workspaceId} AND id=${ids[0]}`;
+      if (kind === "mapping")
+        await h.client`UPDATE intelligence_competitors SET meta_page_id=NULL,version=version+1 WHERE workspace_id=${f.workspaceId} AND id=${ids[0]}`;
+      const before = await state(f.workspaceId);
+      await expect(admitCompetitors(f.owner, ids)).rejects.toThrow();
+      expect(await state(f.workspaceId)).toEqual(before);
+    },
+  );
+
+  it("uses current actor and tenant membership for competitor admission and permanent replay", async () => {
+    const a = await competitorFixture(),
+      b = await h.ownerFixture();
+    const key = randomUUID();
+    await admitCompetitors(a.owner, a.ids, key);
+    const before = await state(a.workspaceId);
+    await expect(
+      admitCompetitors(
+        { ...b.owner, workspaceId: a.workspaceId, role: "owner" },
+        a.ids,
+        key,
+      ),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${a.workspaceId},${b.actor.userId})`;
+    await expect(
+      admitCompetitors(
+        { ...b.owner, workspaceId: a.workspaceId, role: "owner" },
+        a.ids,
+        key,
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(await state(a.workspaceId)).toEqual(before);
+  });
+
+  it("refuses changed competitor commands and missing retained request coverage", async () => {
+    const f = await competitorFixture();
+    const key = randomUUID();
+    await admitCompetitors(f.owner, f.ids, key);
+    const before = await state(f.workspaceId);
+    await expect(
+      admitCompetitors(f.owner, f.ids.slice(0, 1), key),
+    ).rejects.toThrow("idempotency_key_reused");
+    await expect(
+      admitCompetitors(f.owner, f.ids, key, { keyring: lost }),
+    ).rejects.toThrow("research_retained_request_key_missing");
+    expect(await state(f.workspaceId)).toEqual(before);
+  });
+
+  it.each(["receipt", "queued-audit"] as const)(
+    "rolls back the complete multi-competitor family after real %s failure",
+    async (failure) => {
+      const f = await competitorFixture();
+      const before = await state(f.workspaceId);
+      const repository: CompetitorInput["repository"] = {
+        lockWorkspace: h.repo.lockWorkspace.bind(h.repo),
+        requireContentAvailable: h.repo.requireContentAvailable.bind(h.repo),
+        currentGeneration: h.repo.currentGeneration.bind(h.repo),
+        researchCompetitorInputs: h.repo.researchCompetitorInputs.bind(h.repo),
+        saveReceipt: async (...args) => {
+          await h.repo.saveReceipt(...args);
+          if (failure === "receipt")
+            throw new Error("controlled receipt failure");
+        },
+      };
+      const audit: typeof appendAudit = async (...args) => {
+        const result = await appendAudit(...args);
+        if (failure === "queued-audit")
+          throw new Error("controlled queued-audit failure");
+        return result;
+      };
+      await expect(
+        admitCompetitors(f.owner, f.ids, randomUUID(), { repository, audit }),
+      ).rejects.toThrow(`controlled ${failure} failure`);
+      expect(await state(f.workspaceId)).toEqual(before);
+    },
+  );
+
+  it.each([true, false])(
+    "serializes concurrent multi-competitor admissions with same key %s",
+    async (sameKey) => {
+      const f = await competitorFixture();
+      const [first, second] = await overlappingAdmissions(
+        f.owner,
+        sameKey,
+        (tx, owner, key) =>
+          runCompetitors(tx, owner, [...f.ids].reverse(), key),
+      );
+      expect(first.ok).toBe(true);
+      if (!first.ok) throw new Error("first competitor admission failed");
+      if (sameKey) {
+        expect(second.ok).toBe(true);
+        if (!second.ok) throw new Error("competitor replay failed");
+        expect(second.value).toEqual({ ...first.value, deduplicated: true });
+      } else {
+        expect(second.ok).toBe(false);
+        if (second.ok) throw new Error("duplicate semantic scope admitted");
+        expect(second.error).toMatchObject({
+          message: "research_scope_unresolved",
+        });
+      }
+      await oneHold(f.workspaceId, first.value.id, 2);
+    },
+    30000,
   );
 });
