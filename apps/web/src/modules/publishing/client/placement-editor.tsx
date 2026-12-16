@@ -43,6 +43,7 @@ export function PlacementEditor({
   placementId,
   onChanged,
   onCommandStart,
+  onRead,
   observedPlacement,
 }: {
   placementId: string;
@@ -52,7 +53,15 @@ export function PlacementEditor({
     timeZone: string;
     chosenOffset: string;
   }) => void;
-  onCommandStart?: () => (keepEditor?: boolean, recoverable?: boolean) => void;
+  onRead?: (
+    value: Pick<
+      PlacementEditorContext,
+      "revision" | "state" | "scheduledAt" | "timeZone" | "chosenOffset"
+    >,
+  ) => void;
+  onCommandStart?: (
+    kind: "review" | "confirm" | "cancel",
+  ) => (keepEditor?: boolean, recoverable?: boolean) => void;
   observedPlacement?: {
     placementId: string;
     revision: number;
@@ -132,12 +141,14 @@ export function PlacementEditor({
     protectedCommand =
       isOpen && (busy === "cancel" || busy === "confirm" || busy === "review");
   const reviewConflicted =
-    context?.state === "draft" &&
+    !!context &&
+    (context.state === "draft" || context.state === "scheduled") &&
     !recoveringCommand &&
     !protectedCommand &&
     observedPlacement?.placementId === placementId &&
     (observedPlacement.revision > context.revision ||
       (observedPlacement.revision === context.revision &&
+        observedPlacement.state !== context.state &&
         observedPlacement.state !== "draft"));
   useEffect(() => {
     if (!reviewConflicted) return;
@@ -148,16 +159,7 @@ export function PlacementEditor({
         prior ||
         "Placement changed. Reload current details before another review.",
     );
-    const lease = commandLease.current;
-    if (
-      lease?.scope === scope &&
-      lease.kind === "review" &&
-      lease.retainEditor &&
-      !lease.uncertain
-    ) {
-      commandLease.current = null;
-      lease.release();
-    }
+    // Retain the editor for a fresh read, even if the placement moved days.
   }, [reviewConflicted, scope]);
   const requestKey = (kind: string, intent: unknown) => {
     const encoded = JSON.stringify({ scope, intent }),
@@ -224,6 +226,13 @@ export function PlacementEditor({
         value.workspaceId !== workspace.id
       )
         throw new Error("Placement details changed. Reload them.");
+      onRead?.({
+        revision: value.revision,
+        state: value.state,
+        scheduledAt: value.scheduledAt,
+        timeZone: value.timeZone,
+        chosenOffset: value.chosenOffset,
+      });
       setLoaded({ scope: captured, value });
       setInvalidReviewScope(null);
       const lease = commandLease.current;
@@ -412,7 +421,7 @@ export function PlacementEditor({
           confirmation:
             recovery?.confirmation ??
             (kind === "confirm" ? (currentReview ?? undefined) : undefined),
-          release: onCommandStart?.() ?? (() => {}),
+          release: onCommandStart?.(kind) ?? (() => {}),
         };
         commandLease.current = lease;
         previousLease?.release();

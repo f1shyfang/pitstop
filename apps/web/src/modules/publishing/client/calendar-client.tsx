@@ -25,6 +25,7 @@ import {
   calendarPlacementDeepLink,
   calendarToday,
   calendarWeekStart,
+  instantIsInRange,
   mergeCalendarItems,
 } from "./calendar-model";
 import { CalendarReviewQueue } from "./calendar-review-queue";
@@ -40,6 +41,24 @@ type Snapshot = Readonly<{
   phase: "loading" | "ready" | "error";
   preferenceStale?: boolean;
 }>;
+
+// Only a reschedule increments the revision. Confirmation and cancellation
+// can supersede a draft at the same revision.
+function newerPlacement(
+  previous: PublishingCalendarItem,
+  next: PublishingCalendarItem,
+) {
+  if (previous.revision !== next.revision)
+    return previous.revision > next.revision ? previous : next;
+  if (previous.state !== "draft" && next.state === "draft") return previous;
+  if (
+    previous.state !== "draft" &&
+    previous.state !== "scheduled" &&
+    next.state === "scheduled"
+  )
+    return previous;
+  return next;
+}
 
 export function CalendarClient() {
   return (
@@ -212,6 +231,24 @@ function CalendarContent() {
     [monthDate.year, monthDate.month, canonicalZone],
   );
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  // Retain evidence for submitted reviews only. Pagination and closing the
+  // editor must not reinstate a superseded placement from a late response.
+  const reviews = useMemo(
+    () => ({ key, rows: new Map<string, PublishingCalendarItem>() }),
+    [key],
+  );
+  const reconcilePage = useCallback(
+    (items: readonly PublishingCalendarItem[]) => {
+      if (!bounds) return [];
+      return mergeCalendarItems(
+        [],
+        items.map((row) => reviews.rows.get(row.placementId) ?? row),
+      ).filter((row) =>
+        instantIsInRange(row.scheduledAt, bounds.start, bounds.end),
+      );
+    },
+    [bounds, reviews],
+  );
   const liveKey = useRef(key);
   liveKey.current = key;
   const ordinal = useRef(0);
@@ -306,9 +343,14 @@ function CalendarContent() {
           rejectedScope = true;
           throw Error("calendar_scope_changed");
         }
+        for (const row of page.items) {
+          const prior = reviews.rows.get(row.placementId);
+          if (prior)
+            reviews.rows.set(row.placementId, newerPlacement(prior, row));
+        }
         setSnapshot({
           key: scopeKey,
-          items: mergeCalendarItems(existing, page.items),
+          items: reconcilePage(mergeCalendarItems(existing, page.items)),
           cursor: page.nextCursor,
           exhausted: page.nextCursor === null,
           plannedDraftsUnavailable:
@@ -348,6 +390,8 @@ function CalendarContent() {
       workspaceId,
       request,
       snapshot,
+      reviews,
+      reconcilePage,
     ],
   );
   const loadPageLatest = useRef(loadPage);
@@ -465,8 +509,54 @@ function CalendarContent() {
     ) ?? [];
   const retainedItems = [...commandOwners.current.values()]
     .filter((owner) => owner.key === key)
-    .map((owner) => owner.item);
+    .map((owner) => reviews.rows.get(owner.item.placementId) ?? owner.item);
   const editorItems = mergeCalendarItems(retainedItems, dayItems);
+  function observeReview(
+    placementId: string,
+    value: {
+      revision: number;
+      state: string;
+      scheduledAt: string;
+      timeZone: string;
+      chosenOffset: string;
+    },
+  ) {
+    const prior = reviews.rows.get(placementId);
+    if (
+      !mounted.current ||
+      liveKey.current !== reviews.key ||
+      !canonicalZone ||
+      !prior
+    )
+      return;
+    if (prior.revision === value.revision && prior.state === value.state)
+      return;
+    const local = Temporal.Instant.from(value.scheduledAt).toZonedDateTimeISO(
+      canonicalZone,
+    );
+    const current = newerPlacement(prior, {
+      placementId,
+      revision: value.revision,
+      state: value.state,
+      reason: value.state === "draft" ? "reschedule_requires_approval" : null,
+      scheduledAt: value.scheduledAt,
+      sourceTimeZone: value.timeZone,
+      chosenOffset: value.chosenOffset,
+      displayDate: local.toPlainDate().toString(),
+      displayTime: local
+        .toPlainTime()
+        .toString({ fractionalSecondDigits: "auto" }),
+      displayOffset: local.offset,
+    });
+    if (current === prior) return;
+    reviews.rows.set(placementId, current);
+    setSnapshot((previous) =>
+      previous?.key === reviews.key
+        ? { ...previous, items: reconcilePage(previous.items) }
+        : previous,
+    );
+    setCommandRevision((value) => value + 1);
+  }
   const days = new Map<string, { placements: number; plannedDrafts: number }>();
   for (const item of visible?.items ?? []) {
     const counts = days.get(item.displayDate) ?? {
@@ -715,13 +805,20 @@ function CalendarContent() {
                       key={item.placementId}
                       placementId={item.placementId}
                       observedPlacement={
-                        visible?.phase === "ready"
+                        reviews.rows.get(item.placementId) ??
+                        (visible?.phase === "ready"
                           ? (visible.items.find(
                               (row) => row.placementId === item.placementId,
                             ) ?? null)
-                          : null
+                          : null)
                       }
-                      onCommandStart={() => {
+                      onRead={(value) => observeReview(item.placementId, value)}
+                      onCommandStart={(kind) => {
+                        if (
+                          kind === "review" &&
+                          !reviews.rows.has(item.placementId)
+                        )
+                          reviews.rows.set(item.placementId, item);
                         const token = {};
                         commandOwners.current.set(token, {
                           key,
@@ -757,35 +854,11 @@ function CalendarContent() {
                           actorCalendarTimeZone(current.actor?.timezone) ===
                             actorZone
                         ) {
-                          // A saved reschedule already supersedes the old job.
-                          // Keep its draft visible even when it moved off this page.
-                          if (draft && canonicalZone) {
-                            const local = Temporal.Instant.from(
-                              draft.scheduledAt,
-                            ).toZonedDateTimeISO(canonicalZone);
-                            for (const owner of commandOwners.current.values()) {
-                              if (
-                                owner.key !== key ||
-                                owner.item.placementId !== item.placementId ||
-                                owner.item.revision >= draft.revision
-                              )
-                                continue;
-                              owner.item = {
-                                ...owner.item,
-                                revision: draft.revision,
-                                state: "draft",
-                                reason: "reschedule_requires_approval",
-                                scheduledAt: draft.scheduledAt,
-                                sourceTimeZone: draft.timeZone,
-                                chosenOffset: draft.chosenOffset,
-                                displayDate: local.toPlainDate().toString(),
-                                displayTime: local
-                                  .toPlainTime()
-                                  .toString({ fractionalSecondDigits: "auto" }),
-                                displayOffset: local.offset,
-                              };
-                            }
-                          }
+                          if (draft)
+                            observeReview(item.placementId, {
+                              ...draft,
+                              state: "draft",
+                            });
                           requestedReload.current = key;
                           setReloadScope(key);
                           // Replacing rows would abort other editors' scoped hooks.

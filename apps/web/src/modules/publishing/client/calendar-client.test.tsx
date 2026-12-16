@@ -1102,7 +1102,9 @@ describe("Publishing calendar client", () => {
   async function prepareMixedReview(
     phase = "normal",
     holdConfirmation = false,
+    nextDay = false,
   ) {
+    const date = nextDay ? "2026-03-09" : "2026-03-08";
     installRealWorkspaceTransport();
     const otherId = "df3af9d3-35f0-4bd1-a5ab-c01fb4037b59";
     mock.workspace.selectedWorkspace = {
@@ -1128,7 +1130,8 @@ describe("Publishing calendar client", () => {
                 revision: 2,
                 state: confirmed ? "scheduled" : "draft",
                 reason: confirmed ? null : "reschedule_requires_approval",
-                scheduledAt: "2026-03-08T09:30:00.000000Z",
+                displayDate: date,
+                scheduledAt: date + "T09:30:00.000000Z",
                 displayTime: "09:30:00",
               }
             : {}),
@@ -1236,7 +1239,7 @@ describe("Publishing calendar client", () => {
     if (phase !== "solo") fireEvent.click(cancel[0]);
     if (phase === "review" || phase === "solo") {
       const inputs = screen.getAllByLabelText("New local publishing time");
-      fireEvent.change(inputs[1], { target: { value: "2026-03-08T09:30" } });
+      fireEvent.change(inputs[1], { target: { value: date + "T09:30" } });
       fireEvent.click(
         screen.getAllByRole("button", {
           name: "Review new publishing time",
@@ -1272,7 +1275,7 @@ describe("Publishing calendar client", () => {
           expiresAt: "2026-03-08T01:35:00Z",
           accountLabel: "Original creator",
           snapshot: {
-            scheduledAt: "2026-03-08T09:30:00Z",
+            scheduledAt: date + "T09:30:00Z",
             timeZone: "UTC",
             chosenOffset: "+00:00",
             caption: `Edit ${otherId}`,
@@ -1284,6 +1287,9 @@ describe("Publishing calendar client", () => {
     return {
       view,
       review,
+      setDraft: (value: boolean) => {
+        draft = value;
+      },
       resolve,
       reject,
       posts,
@@ -1298,6 +1304,103 @@ describe("Publishing calendar client", () => {
       otherId,
     };
   }
+
+  it.each([
+    "lost across days",
+    "failed read",
+    "editor first",
+    "calendar first",
+    "draft before old page",
+    "old page before draft",
+    "confirmed by another reader",
+    "close after old page",
+  ] as const)(
+    "uses current placement evidence across calendar and editor replies: %s",
+    async (mode) => {
+      const nextDay = mode === "lost across days" || mode === "editor first";
+      const h = await prepareMixedReview("review", false, nextDay);
+      await h.resolve(placementId);
+      const old = h.rows();
+      const page = async (items: ReturnType<typeof h.rows>) =>
+        act(async () =>
+          h.refresh.resolve(pageForRequest(h.pages[1].path, items)),
+        );
+      if (mode === "close after old page") {
+        await h.review();
+        await page(old);
+      } else {
+        await h.reject(h.otherId);
+        expect(h.pages).toHaveLength(2);
+        h.setDraft(true);
+        const current = h.rows();
+        const reload = () =>
+          act(async () =>
+            fireEvent.click(
+              screen.getByRole("button", { name: "Reload saved placement" }),
+            ),
+          );
+        if (mode === "failed read")
+          await act(async () =>
+            h.refresh.reject(Error("Unavailable calendar")),
+          );
+        if (mode === "old page before draft") await page(old);
+        const editorStale =
+          mode === "editor first" || mode === "calendar first";
+        if (editorStale) h.setDraft(false);
+        if (mode === "calendar first" || mode === "lost across days")
+          await page(current);
+        await reload();
+        if (mode === "editor first") await page(current);
+        if (mode === "draft before old page") await page(old);
+        if (mode === "confirmed by another reader") {
+          await page(
+            current.map((row) =>
+              row.placementId === h.otherId
+                ? { ...row, state: "scheduled", reason: null }
+                : row,
+            ),
+          );
+          expect(
+            (
+              screen.queryByRole("button", {
+                name: "Cancel unconfirmed review",
+              }) as HTMLButtonElement | null
+            )?.disabled,
+          ).not.toBe(false);
+          expect(screen.getByText(/09:30:00 .* · scheduled/)).toBeTruthy();
+          return;
+        }
+        expect(
+          (
+            screen.queryByRole("button", {
+              name: "Cancel saved placement",
+            }) as HTMLButtonElement | null
+          )?.disabled,
+        ).not.toBe(false);
+        expect(
+          screen.queryByRole("button", { name: "Confirm new publishing time" }),
+        ).toBeNull();
+        if (editorStale) {
+          h.setDraft(true);
+          await reload();
+        }
+        expect(
+          screen.getByRole("button", { name: "Cancel unconfirmed review" }),
+        ).toHaveProperty("disabled", false);
+      }
+      expect(screen.queryByText(/08:30:00 .* · scheduled/)).toBeNull();
+      expect(screen.getByText(/09:30:00 .* · Planned draft/)).toBeTruthy();
+      if (nextDay)
+        expect(
+          screen.getByText("Saved placement editor for 2026-03-09."),
+        ).toBeTruthy();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Close schedule editor" }),
+      );
+      expect(screen.queryByText(/08:30:00 .* · scheduled/)).toBeNull();
+      expect(h.posts).toHaveLength(2);
+    },
+  );
 
   it("refreshes a saved draft without a sibling command and retires the earlier time on close", async () => {
     const h = await prepareMixedReview("solo");
