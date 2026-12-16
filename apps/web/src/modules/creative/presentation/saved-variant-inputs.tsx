@@ -65,6 +65,7 @@ type SavedCreative = {
 };
 type SavedVariant = {
   id: string;
+  parentVariantId?: string | null;
   creativeId: string;
   lifecycle: string;
   draftInput: Record<string, unknown>;
@@ -152,15 +153,41 @@ type ResumeDraft = {
 };
 type ChildWrite = {
   creativeId: string;
+  parentId: string;
+  identity: string;
+  submitted: Parsed;
+  resetDraft: ResumeDraft;
   pending: boolean;
   readAfter: number;
   message?: string;
+  childId?: string;
+  readback?: { ticket: number; candidates: string[] };
 };
+type MissingReceipt = { creativeId: string; childId: string };
+function stableInput(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableInput).join(",")}]`;
+  if (value && typeof value === "object")
+    return `{${Object.entries(value)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, item]) => `${JSON.stringify(key)}:${stableInput(item)}`)
+      .join(",")}}`;
+  return JSON.stringify(value) ?? "null";
+}
+function matchesSubmitted(row: SavedVariant, write: ChildWrite) {
+  return (
+    row.parentVariantId === write.parentId &&
+    stableInput(row.draftInput) === stableInput(write.submitted.input) &&
+    (row.script?.body.text ?? "") === (write.submitted.script?.trim() ?? "") &&
+    (!write.submitted.script?.trim() ||
+      row.script?.language === write.submitted.language)
+  );
+}
 
-/** One workspace/session owns these records even when a detail drawer closes. */
+/** One workspace/session owns receipts and drafts even when its drawer closes. */
 export class SavedVariantSession {
   readonly writes = new Map<string, ChildWrite>();
   readonly drafts = new Map<string, ResumeDraft>();
+  readonly missing = new Map<string, MissingReceipt[]>();
   private reads = 0;
   private version = 0;
   private listeners = new Set<() => void>();
@@ -178,23 +205,70 @@ export class SavedVariantSession {
   readStarted() {
     return ++this.reads;
   }
-  readCompleted(creativeId: string, ticket: number) {
+  readCompleted(creativeId: string, ticket: number, variants: SavedVariant[]) {
     let changed = false;
-    for (const [key, write] of this.writes)
+    const observed = new Set(
+      variants
+        .filter((row) => row.creativeId === creativeId)
+        .map((row) => row.id),
+    );
+    for (const [key, write] of this.writes) {
       if (
-        write.creativeId === creativeId &&
-        !write.pending &&
-        ticket > write.readAfter
-      ) {
+        write.creativeId !== creativeId ||
+        write.pending ||
+        ticket <= write.readAfter
+      )
+        continue;
+      if (
+        write.childId &&
+        variants.some(
+          (row) =>
+            row.creativeId === creativeId &&
+            row.id === write.childId &&
+            row.parentVariantId === write.parentId,
+        )
+      )
         this.writes.delete(key);
+      else
+        write.readback = {
+          ticket,
+          candidates: variants
+            .filter(
+              (row) =>
+                row.creativeId === creativeId && matchesSubmitted(row, write),
+            )
+            .map((row) => row.id),
+        };
+      changed = true;
+    }
+    for (const [key, receipts] of this.missing) {
+      const remaining = receipts.filter(
+        (receipt) =>
+          receipt.creativeId !== creativeId || !observed.has(receipt.childId),
+      );
+      if (remaining.length !== receipts.length) {
+        if (remaining.length) this.missing.set(key, remaining);
+        else this.missing.delete(key);
         changed = true;
       }
+    }
     if (changed) this.publish();
   }
-  begin(key: string, creativeId: string) {
+  begin(
+    key: string,
+    creativeId: string,
+    parentId: string,
+    identity: string,
+    submitted: Parsed,
+    resetDraft: ResumeDraft,
+  ) {
     if (this.writes.has(key)) return null;
     const write: ChildWrite = {
       creativeId,
+      parentId,
+      identity,
+      submitted,
+      resetDraft,
       pending: true,
       readAfter: this.reads,
     };
@@ -202,12 +276,33 @@ export class SavedVariantSession {
     this.publish();
     return write;
   }
+  acknowledged(key: string, write: ChildWrite, childId: string) {
+    if (this.writes.get(key) !== write || !write.pending) return;
+    write.pending = false;
+    write.readAfter = this.reads;
+    write.childId = childId;
+    this.drafts.set(write.identity, write.resetDraft);
+    this.publish();
+  }
   settled(key: string, write: ChildWrite, message?: string) {
     if (this.writes.get(key) !== write || !write.pending) return;
     write.pending = false;
     write.readAfter = this.reads;
     write.message = message;
     this.publish();
+  }
+  reviewOutcome(key: string, write: ChildWrite) {
+    if (this.writes.get(key) !== write || write.pending || !write.readback)
+      return false;
+    if (write.childId)
+      this.missing.set(key, [
+        ...(this.missing.get(key) ?? []),
+        { creativeId: write.creativeId, childId: write.childId },
+      ]);
+    this.drafts.set(write.identity, write.resetDraft);
+    this.writes.delete(key);
+    this.publish();
+    return true;
   }
 }
 
@@ -274,7 +369,7 @@ function SavedInputs({
     [creative, variant],
   );
   useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
-  const [draft, setDraft] = useState<ResumeDraft>(
+  const [localDraft, setDraft] = useState<ResumeDraft>(
     () =>
       session.drafts.get(identity) ?? {
         editing: false,
@@ -283,6 +378,7 @@ function SavedInputs({
         options: parsed?.input.options,
       },
   );
+  const draft = session.drafts.get(identity) ?? localDraft;
   const changeDraft = (patch: Partial<ResumeDraft>) => {
     const next = { ...(session.drafts.get(identity) ?? draft), ...patch };
     session.drafts.set(identity, next);
@@ -305,6 +401,7 @@ function SavedInputs({
           : value,
     });
   const [error, setError] = useState("");
+  const [reviewedRead, setReviewedRead] = useState<number | null>(null);
   const writeKey = JSON.stringify([creative.id, variant.id]);
   const trackedWrite = session.writes.get(writeKey);
   const blocked = Boolean(trackedWrite);
@@ -351,7 +448,19 @@ function SavedInputs({
       );
       return;
     }
-    const write = session.begin(writeKey, creative.id);
+    const write = session.begin(
+      writeKey,
+      creative.id,
+      variant.id,
+      identity,
+      checked,
+      {
+        editing: false,
+        prompt: parsed.input.prompt,
+        script: parsed.script ?? "",
+        options: parsed.input.options,
+      },
+    );
     if (!write) return;
     pending.current = true;
     setError("");
@@ -378,14 +487,8 @@ function SavedInputs({
         throw Error(
           "The saved child variant did not match this creative. Reload saved variants to reconcile.",
         );
-      session.settled(writeKey, write);
+      session.acknowledged(writeKey, write, result.variant.id);
       if (!current()) return;
-      changeDraft({
-        editing: false,
-        prompt: parsed.input.prompt,
-        script: parsed.script ?? "",
-        options: parsed.input.options,
-      });
       notify(
         "A new variant was saved. The original selected variant is unchanged.",
       );
@@ -587,16 +690,94 @@ function SavedInputs({
         </p>
       )}
       {blocked && (
-        <p>
-          Reload saved variants to reconcile before starting another save. A
-          lost response may already have created a variant.
+        <>
+          <p>
+            Reload saved variants to reconcile before starting another save. A
+            lost response may already have created a variant.
+          </p>
+          {!busy && trackedWrite?.childId && (
+            <p>
+              Saved child {trackedWrite.childId} has not yet been observed in a
+              later saved-variant read.
+            </p>
+          )}
+          {!busy && trackedWrite && !trackedWrite.childId && (
+            <p>
+              The earlier save outcome is unknown. A successful list read does
+              not establish whether that request created a copy. Review the
+              saved variants before starting another copy.
+            </p>
+          )}
+          <Button disabled={busy} onClick={onSaved}>
+            Reload saved variants
+          </Button>
+          {trackedWrite?.readback && (
+            <section aria-label="Review earlier save outcome">
+              {trackedWrite.readback.candidates.length > 0 ? (
+                <>
+                  <p>Saved children matching that submitted input:</p>
+                  <ul>
+                    {trackedWrite.readback.candidates.map((id) => (
+                      <li key={id}>{id}</li>
+                    ))}
+                  </ul>
+                  <p>
+                    Choose the existing child in Saved variant to inspect or
+                    edit it.
+                  </p>
+                </>
+              ) : (
+                <p>
+                  No matching child was returned by this read. This does not
+                  prove the earlier request created none.
+                </p>
+              )}
+              <label>
+                <input
+                  type="checkbox"
+                  checked={reviewedRead === trackedWrite.readback.ticket}
+                  onChange={(event) =>
+                    setReviewedRead(
+                      event.target.checked
+                        ? (trackedWrite.readback?.ticket ?? null)
+                        : null,
+                    )
+                  }
+                />
+                I reviewed the saved variants and understand another copy may
+                duplicate an earlier save
+              </label>
+              <Button
+                disabled={
+                  reviewedRead !== trackedWrite.readback.ticket || !!unavailable
+                }
+                onClick={() => {
+                  if (
+                    current() &&
+                    reviewedRead === trackedWrite.readback?.ticket &&
+                    session.reviewOutcome(writeKey, trackedWrite)
+                  ) {
+                    setError("");
+                    setReviewedRead(null);
+                  }
+                }}
+              >
+                Start a new parent copy after review
+              </Button>
+            </section>
+          )}
+        </>
+      )}
+      {!blocked && (session.missing.get(writeKey)?.length ?? 0) > 0 && (
+        <Button onClick={onSaved}>Reload saved variants</Button>
+      )}
+      {(session.missing.get(writeKey) ?? []).map((receipt) => (
+        <p role="alert" key={receipt.childId}>
+          Saved child {receipt.childId} is still absent from the latest list.
+          Another parent copy may duplicate it. This warning stays until the
+          saved child is observed.
         </p>
-      )}
-      {blocked && (
-        <Button disabled={busy} onClick={onSaved}>
-          Reload saved variants
-        </Button>
-      )}
+      ))}
     </section>
   );
 }
@@ -611,7 +792,7 @@ function SavedSource({
   requiredType?: "image" | "video";
 }) {
   const [state, setState] = useState<{
-    kind?: "image" | "video";
+    kind?: "image" | "video" | "audio";
     loading?: boolean;
     error?: string;
   }>({});
@@ -648,14 +829,14 @@ function SavedSource({
         media.id !== source.assetId ||
         media.version !== source.version ||
         media.status !== "ready" ||
-        !["image", "video"].includes(media.mediaType) ||
+        !["image", "video", "audio"].includes(media.mediaType) ||
         !media.mimeType.startsWith(`${media.mediaType}/`) ||
         (requiredType && media.mediaType !== requiredType)
       )
         throw Error(
           "The exact saved source is unavailable or incompatible. Current media was not substituted.",
         );
-      setState({ kind: media.mediaType as "image" | "video" });
+      setState({ kind: media.mediaType as "image" | "video" | "audio" });
     } catch (cause) {
       if (current() && attempt === sequence.current)
         setState({
@@ -698,6 +879,15 @@ function SavedSource({
           width={480}
           height={480}
           unoptimized
+          onError={fail}
+        />
+      )}
+      {state.kind === "audio" && (
+        // biome-ignore lint/a11y/useMediaCaption: saved media exposes no transcript resource
+        <audio
+          src={src}
+          controls
+          aria-label={`Saved source ${source.assetId} version ${source.version}`}
           onError={fail}
         />
       )}

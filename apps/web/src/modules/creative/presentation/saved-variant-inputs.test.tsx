@@ -501,3 +501,59 @@ it("refuses structured scripts that cannot be preserved by the existing plain-te
     }),
   ).toBeNull();
 });
+
+it("reviews a ready generic audio source through the protected preview without claiming an output", async () => {
+  const p = setup();
+  const generic = {
+    ...creative,
+    formatKey: "talking-head-ugc",
+    modeKey: "video",
+  };
+  const saved = {
+    ...p.variant,
+    draftInput: {
+      formatKey: generic.formatKey,
+      modeKey: generic.modeKey,
+      prompt: "Saved generic inputs",
+      media: [{ assetId: first, version: 8 }],
+    },
+  };
+  p.request.mockResolvedValue({
+    media: {
+      id: first,
+      version: 8,
+      status: "ready",
+      mediaType: "audio",
+      mimeType: "audio/wav",
+    },
+  });
+  render(<SavedVariantInputs {...p} creative={generic} variant={saved} />);
+  click("Preview exact source");
+  const audio = await screen.findByLabelText(`Saved source ${first} version 8`);
+  expect(audio.tagName).toBe("AUDIO");
+  expect(audio.getAttribute("src")).toBe(
+    `/api/workspaces/workspace-a/creative/media/${first}/preview?version=8`,
+  );
+  expect(p.request).toHaveBeenCalledTimes(1);
+  expect(p.request.mock.calls[0][1]?.method).toBeUndefined();
+});
+it("rejects audio as a saved source for a format requiring image input", async () => {
+  const p = setup();
+  p.request.mockResolvedValue({
+    media: {
+      id: second,
+      version: 4,
+      status: "ready",
+      mediaType: "audio",
+      mimeType: "audio/wav",
+    },
+  });
+  render(<SavedVariantInputs {...p} />);
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Preview exact source" })[0],
+  );
+  await screen.findByText(/exact saved source is unavailable or incompatible/);
+  expect(
+    screen.queryByLabelText(`Saved source ${second} version 4`),
+  ).toBeNull();
+});

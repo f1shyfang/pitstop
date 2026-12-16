@@ -1447,7 +1447,7 @@ function PostDetail({
               draftInput: variant.draftInput ?? variant.input ?? {},
             }))
           : [];
-        resumeSession.readCompleted(post.id, readTicket);
+        resumeSession.readCompleted(post.id, readTicket, nextVariants);
         setCreative(detail.creative);
         setVariants(nextVariants);
         setSelectedVariantId((current) =>
