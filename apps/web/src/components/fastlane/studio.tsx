@@ -12,6 +12,7 @@ import {
 } from "@/modules/creative/client/workspace-client";
 import { CustomAttachment } from "@/modules/creative/presentation/custom-attachment";
 import { CustomSourcePreview } from "@/modules/creative/presentation/custom-source-preview";
+import { SavedVariantInputs } from "@/modules/creative/presentation/saved-variant-inputs";
 import { StudioBuilder } from "@/modules/creative/presentation/studio-builder";
 import { SchedulePlacement } from "@/modules/publishing/client/schedule-placement";
 import { UploadArea } from "./app";
@@ -1847,6 +1848,20 @@ function PostDetail({
                   </select>
                 </label>
               )}
+              {creative.formatKey !== "custom" &&
+                selectedVariant &&
+                !loading && (
+                  <SavedVariantInputs
+                    api={api}
+                    creative={creative}
+                    variant={selectedVariant}
+                    notify={notify}
+                    onSaved={() => {
+                      void loadDetails();
+                      onSaved();
+                    }}
+                  />
+                )}
               {creative.formatKey === "custom" && selectedVariant && (
                 <CustomAttachment
                   api={api}

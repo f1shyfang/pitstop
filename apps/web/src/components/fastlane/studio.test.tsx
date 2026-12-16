@@ -1720,3 +1720,56 @@ describe("Studio reusable media sets", () => {
     },
   );
 });
+
+describe("ordinary saved variant input resumption", () => {
+  afterEach(cleanup);
+  it("inspects persisted exact ordered source references and exposes an explicit resume action after reload", async () => {
+    request.mockReset();
+    const member = "10000000-0000-4000-8000-000000000001";
+    request.mockImplementation(async (path) => {
+      if (path.includes("/creatives?"))
+        return { creatives: [creative], nextCursor: null };
+      if (path.endsWith("/creatives/creative-1")) return { creative };
+      if (path.endsWith("/creatives/creative-1/variants"))
+        return {
+          variants: [
+            {
+              id: "20000000-0000-4000-8000-000000000002",
+              creativeId: creative.id,
+              lifecycle: "draft",
+              input: {
+                formatKey: "slideshow",
+                modeKey: "slideshow",
+                prompt: "Saved captions",
+                options: {},
+                media: [],
+                sets: [
+                  {
+                    setId: "30000000-0000-4000-8000-000000000003",
+                    version: 4,
+                    members: [{ assetId: member, version: 7 }],
+                  },
+                ],
+              },
+              version: 1,
+              createdAt: creative.createdAt,
+              script: null,
+              annotation: null,
+              job: null,
+            },
+          ],
+        };
+      if (path.includes("/media?")) return { media: [], nextCursor: null };
+      if (path.includes("/sets?")) return { sets: [], nextCursor: null };
+      return {};
+    });
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    fireEvent.click(await screen.findByText(/Slideshow · Saved draft/));
+    expect(await screen.findByText("Saved captions")).toBeTruthy();
+    expect(screen.getByText(`Media ${member} · version 7`)).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Resume selected variant inputs" }),
+    ).toBeTruthy();
+    expect(request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  });
+});
