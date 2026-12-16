@@ -221,6 +221,14 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
     selectedRef = useRef<string[]>([]),
     confirmedRef = useRef(false);
   const radarReading = useRef(0);
+  const trustedRadar = useRef(false);
+  const acceptedStart = useRef<string | null>(null);
+  const completeTargets = useRef<Set<string> | null>(null);
+  const [radarTrusted, setRadarTrusted] = useState(false);
+  const invalidateRadar = useCallback(() => {
+    trustedRadar.current = false;
+    setRadarTrusted(false);
+  }, []);
   const radarController = useRef<AbortController | null>(null);
   const knownTargets = useRef(
     new Map<string, { version: number; active: boolean }>(),
@@ -290,6 +298,9 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
     radarReading.current = 0;
     inputSequence.current++;
     snapshotRef.current = null;
+    invalidateRadar();
+    acceptedStart.current = null;
+    completeTargets.current = null;
     targetsRef.current = [];
     setSnapshot(null);
     setOpenJobs([]);
@@ -301,11 +312,14 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
     commands.current = [];
     setPending([]);
     clearSelection();
-  }, [clearSelection]);
+  }, [clearSelection, invalidateRadar]);
   const currentTarget = useCallback((item: Observation) => {
     const known = knownTargets.current.get(item.competitor_id);
     return (
-      !known || (known.active && known.version === item.current_target_version)
+      (!completeTargets.current ||
+        completeTargets.current.has(item.competitor_id)) &&
+      (!known ||
+        (known.active && known.version === item.current_target_version))
     );
   }, []);
   const selectableTarget = useCallback((row: Competitor) => {
@@ -315,6 +329,7 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
     );
   }, []);
   const readInputs = useCallback(() => {
+    if (!current()) return;
     const attempt = ++inputSequence.current,
       live = () => current() && attempt === inputSequence.current;
     setCapability(null);
@@ -333,6 +348,7 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
         if (!live()) return;
         if (!Array.isArray(rows)) throw Error("Competitors could not be read.");
         const present = new Set(rows.map((row) => row.id));
+        completeTargets.current = present;
         for (const [id, known] of knownTargets.current) {
           if (!present.has(id))
             knownTargets.current.set(id, { ...known, active: false });
@@ -403,6 +419,7 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
   const readRadar = useCallback(
     async (page = 1, boundJobId?: string, poll = false) => {
       if (!current() || (poll && radarReading.current !== 0)) return;
+      invalidateRadar();
       if (page > 1 && !uuid(boundJobId)) {
         setRadarError("Reload the first page before continuing.");
         setFirstPageRequired(true);
@@ -425,31 +442,101 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
           ? `${radarPath}?jobId=${encodeURIComponent(boundJobId ?? "")}&page=${page}`
           : radarPath;
       try {
-        const value = await requestRef.current<Radar>(path, {
+        let value = await requestRef.current<Radar>(path, {
           method: "GET",
           cache: "no-store",
           signal: controller.signal,
         });
         if (!live()) return;
+        const validatePage = (pageValue: Radar) => {
+          if (
+            !pageValue ||
+            !Number.isInteger(pageValue.generation) ||
+            !Array.isArray(pageValue.observations) ||
+            !Array.isArray(pageValue.openRefreshes) ||
+            !Number.isInteger(pageValue.page) ||
+            pageValue.page !== page ||
+            !Number.isInteger(pageValue.pageCount) ||
+            pageValue.pageCount < 1 ||
+            (page > 1 && pageValue.resultJobId !== boundJobId)
+          )
+            throw Error(
+              "Radar returned an invalid result page. Reload the first page.",
+            );
+          if (pageValue.generation < minimumGeneration.current)
+            throw Error(
+              "Radar returned an older workspace snapshot. Reload to retry.",
+            );
+          minimumGeneration.current = pageValue.generation;
+        };
+        validatePage(value);
+        const acceptedId = acceptedStart.current;
         if (
-          !value ||
-          !Number.isInteger(value.generation) ||
-          !Array.isArray(value.observations) ||
-          !Array.isArray(value.openRefreshes) ||
-          !Number.isInteger(value.page) ||
-          value.page !== page ||
-          !Number.isInteger(value.pageCount) ||
-          value.pageCount < 1 ||
-          (page > 1 && value.resultJobId !== boundJobId)
-        )
-          throw Error(
-            "Radar returned an invalid result page. Reload the first page.",
-          );
-        if (value.generation < minimumGeneration.current)
-          throw Error(
-            "Radar returned an older workspace snapshot. Reload to retry.",
-          );
-        minimumGeneration.current = value.generation;
+          acceptedId &&
+          value.newestRefresh?.id !== acceptedId &&
+          value.resultJobId !== acceptedId &&
+          !value.openRefreshes.some((job) => job.id === acceptedId)
+        ) {
+          if (!uuid(acceptedId))
+            throw Error(
+              "The accepted research is awaiting resolution. Reload Radar.",
+            );
+          const receipt = await requestRef.current<{
+            id: string;
+            type: string;
+            state: string;
+            billing_state: string;
+            finished_at: string | null;
+            cancelRequested?: boolean;
+          }>(`${jobsPath}/${encodeURIComponent(acceptedId)}`, {
+            method: "GET",
+            cache: "no-store",
+            signal: controller.signal,
+          });
+          if (!live() || acceptedStart.current !== acceptedId) return;
+          if (
+            !receipt ||
+            receipt.id !== acceptedId ||
+            receipt.type !== "competitor_ads" ||
+            !terminal(receipt.state) ||
+            receipt.billing_state !== "settled" ||
+            typeof receipt.finished_at !== "string" ||
+            !time(receipt.finished_at)
+          )
+            throw Error(
+              "The accepted research is awaiting resolution. Reload Radar.",
+            );
+          const previous = observed.current.get(acceptedId);
+          observed.current.set(acceptedId, {
+            state:
+              previous && terminal(previous.state)
+                ? previous.state
+                : receipt.state,
+            cancelRequested: Boolean(
+              previous?.cancelRequested || receipt.cancelRequested,
+            ),
+            resolved: true,
+            completedCount: previous?.completedCount ?? 0,
+            unknownCount: 0,
+          });
+          // The exact receipt settles only this command. Reconfirm the current
+          // Radar page before allowing a new command or displaying findings.
+          value = await requestRef.current<Radar>(path, {
+            method: "GET",
+            cache: "no-store",
+            signal: controller.signal,
+          });
+          if (!live() || acceptedStart.current !== acceptedId) return;
+          validatePage(value);
+          if (
+            !value.newestRefresh ||
+            !uuid(value.newestRefresh.id) ||
+            value.status === "never_researched"
+          )
+            throw Error(
+              "The accepted research is awaiting current status. Reload Radar.",
+            );
+        }
         for (const item of value.observations) {
           if (
             !uuid(item.competitor_id) ||
@@ -457,6 +544,11 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
             !Number.isInteger(item.current_target_version) ||
             item.current_target_version < 1 ||
             item.target_version !== item.current_target_version
+          )
+            continue;
+          if (
+            completeTargets.current &&
+            !completeTargets.current.has(item.competitor_id)
           )
             continue;
           const known = knownTargets.current.get(item.competitor_id);
@@ -573,6 +665,11 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
         snapshotRef.current = next;
         setSnapshot(next);
         setOpenJobs(open);
+        if (!advanced) {
+          acceptedStart.current = null;
+          trustedRadar.current = true;
+          setRadarTrusted(true);
+        }
         if (advanced)
           setRadarError(
             "Research status advanced. Reload Radar for current findings.",
@@ -595,7 +692,7 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
         if (live()) setLoading(false);
       }
     },
-    [clearFindings, current, currentTarget, denied],
+    [clearFindings, current, currentTarget, denied, invalidateRadar],
   );
   const reload = useCallback(() => {
     readInputs();
@@ -667,6 +764,8 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
         headers: { "Idempotency-Key": command.key },
       });
       if (!current(true) || !commands.current.includes(command)) return;
+      invalidateRadar();
+      if (command.kind === "start") acceptedStart.current = result.id;
       keep(commands.current.filter((item) => item !== command));
       if (command.kind === "start") clearSelection();
       if (
@@ -700,7 +799,6 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
       readInputs();
     } catch (cause) {
       if (!current() || !commands.current.includes(command)) return;
-      if (cause instanceof Error && cause.name === "AbortError") return;
       command.error = message(cause);
       setWriteError(message(cause));
       if (
@@ -730,6 +828,7 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
   function start() {
     if (
       !current(true) ||
+      !trustedRadar.current ||
       capability?.available !== true ||
       !targetsLoaded ||
       snapshotRef.current?.openRefreshes.length ||
@@ -791,6 +890,7 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
   const pendingStart = pending.some((item) => item.kind === "start"),
     canStart =
       owner &&
+      radarTrusted &&
       capability?.available === true &&
       targetsLoaded &&
       selected.length > 0 &&
@@ -807,12 +907,13 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
         snapshot.newestRefresh.id !== snapshot.resultJobId) ||
         snapshot.status.endsWith("_previous_results")),
   );
-  const empty =
-    snapshot &&
-    snapshot.status === "zero_results" &&
-    snapshot.resultState === "succeeded" &&
-    snapshot.deliveredCount === 0 &&
-    !snapshot.newestRefresh?.unresolved
+  const empty = !radarTrusted
+    ? null
+    : snapshot &&
+        snapshot.status === "zero_results" &&
+        snapshot.resultState === "succeeded" &&
+        snapshot.deliveredCount === 0 &&
+        !snapshot.newestRefresh?.unresolved
       ? {
           title: "No ads returned",
           description:
@@ -833,27 +934,29 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
       </div>
       {radarError && <p role="alert">{radarError}</p>}
       {loading && <p role="status">Loading Radar…</p>}
-      {snapshot && (
+      {radarTrusted && snapshot && (
         <p>
           {snapshot.activeCompetitorCount} active competitors ·{" "}
           {snapshot.status.replaceAll("_", " ")}
         </p>
       )}
-      {snapshot?.lastSuccessfulAt && time(snapshot.lastSuccessfulAt) && (
-        <p className="muted">
-          Last successful result{" "}
-          <time dateTime={snapshot.lastSuccessfulAt}>
-            {time(snapshot.lastSuccessfulAt)}
-          </time>
-        </p>
-      )}
+      {radarTrusted &&
+        snapshot?.lastSuccessfulAt &&
+        time(snapshot.lastSuccessfulAt) && (
+          <p className="muted">
+            Last successful result{" "}
+            <time dateTime={snapshot.lastSuccessfulAt}>
+              {time(snapshot.lastSuccessfulAt)}
+            </time>
+          </p>
+        )}
       {notice && <p role="status">{notice}</p>}
       {writeError && <p role="alert">{writeError}</p>}
+      {targetError && <p role="alert">{targetError}</p>}
       {owner && (
         <div className="field-list">
           <h3>Choose competitors</h3>
           <p className="muted">Select up to 10 mapped competitors.</p>
-          {targetError && <p role="alert">{targetError}</p>}
           {!targetsLoaded && !targetError && <p>Loading competitors…</p>}
           {competitors.map((item) => (
             <label className="checkbox-row" key={item.id}>
@@ -1009,13 +1112,13 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
       {firstPageRequired && (
         <Button onClick={() => void readRadar()}>Reload first page</Button>
       )}
-      {snapshot?.resultCancelled && (
+      {radarTrusted && snapshot?.resultCancelled && (
         <p>
           Only findings delivered before cancellation are included. The
           remaining research was cancelled.
         </p>
       )}
-      {snapshot?.observations.length ? (
+      {radarTrusted && targetsLoaded && snapshot?.observations.length ? (
         <div className="field-list">
           <h3>
             {previous ? "Previous research findings" : "Research findings"}
@@ -1075,7 +1178,7 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
         !loading &&
         empty && <Empty title={empty.title} description={empty.description} />
       )}
-      {snapshot?.resultJobId && (
+      {radarTrusted && snapshot?.resultJobId && (
         <div className="inline wrap">
           <p>
             {snapshot.deliveredCount} delivered observations ·{" "}

@@ -82,7 +82,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
-function fixture() {
+function fixture(initialRead?: (path: string) => Promise<unknown>) {
   const data = {
     radar: radar(),
     competitors: ids.map((id, index) => ({
@@ -128,6 +128,7 @@ function fixture() {
       return { id: jobId, state: "queued", cancelRequested: true };
     },
     readRadar: async (_path: string): Promise<unknown> => {
+      if (initialRead) return initialRead(_path);
       if (data.radarError) throw data.radarError;
       return structuredClone(data.radar);
     },
@@ -706,4 +707,504 @@ describe("explicit scoped competitor Radar", () => {
     );
     expect(f.calls).toHaveLength(0);
   });
+});
+
+const refreshButton = () => screen.getByRole("button", { name: "Refresh ads" });
+it("blocks starts while the first Radar snapshot is held", async () => {
+  let finish!: (value: unknown) => void;
+  const f = fixture(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  await choose();
+  expect(refreshButton()).toHaveProperty("disabled", true);
+  fireEvent.click(refreshButton());
+  expect(f.calls).toHaveLength(0);
+  await act(async () => finish(radar()));
+});
+it.each(["held", "failed"])(
+  "blocks new starts and stale empty facts during %s reload",
+  async (mode) => {
+    const f = fixture();
+    await screen.findByText("Research has not started");
+    let finish!: (value: unknown) => void;
+    f.handlers.readRadar = () =>
+      mode === "failed"
+        ? Promise.reject(Error("Status unavailable"))
+        : new Promise((resolve) => {
+            finish = resolve;
+          });
+    fireEvent.click(screen.getByRole("button", { name: "Reload Radar" }));
+    await choose();
+    if (mode === "failed") await screen.findByText("Status unavailable");
+    expect(refreshButton()).toHaveProperty("disabled", true);
+    expect(screen.queryByText("Research has not started")).toBeNull();
+    fireEvent.click(refreshButton());
+    expect(f.calls).toHaveLength(0);
+    if (mode === "held") await act(async () => finish(radar()));
+  },
+);
+it.each(["held", "failed", "older"])(
+  "retains accepted start admission fence through %s readback",
+  async (mode) => {
+    const f = fixture();
+    await choose();
+    let finish!: (value: unknown) => void;
+    f.handlers.write = async () => ({ id: jobId, state: "queued" });
+    f.handlers.readRadar = () =>
+      mode === "failed"
+        ? Promise.reject(Error("Status unavailable"))
+        : mode === "older"
+          ? Promise.resolve(radar())
+          : new Promise((resolve) => {
+              finish = resolve;
+            });
+    fireEvent.click(refreshButton());
+    await screen.findByText("Research request accepted.");
+    fireEvent.click(await screen.findByLabelText("Select Beta"));
+    fireEvent.click(screen.getByLabelText("Use 1 Pilot research unit"));
+    expect(refreshButton()).toHaveProperty("disabled", true);
+    expect(screen.queryByText("Research has not started")).toBeNull();
+    fireEvent.click(refreshButton());
+    expect(f.calls).toHaveLength(1);
+    if (mode === "held") await act(async () => finish(radar()));
+  },
+);
+it("keeps a current AbortError command exactly retryable", async () => {
+  const f = fixture();
+  await choose();
+  f.handlers.write = async () => {
+    throw Object.assign(Error("Request interrupted"), { name: "AbortError" });
+  };
+  fireEvent.click(refreshButton());
+  const retry = await screen.findByRole("button", {
+    name: "Retry research request",
+  });
+  const original = f.calls[0];
+  fireEvent.click(retry);
+  await waitFor(() => expect(f.calls).toHaveLength(2));
+  expect(f.calls[1]).toEqual(original);
+});
+it("withholds a delayed first finding for a target absent from the complete list", async () => {
+  let finish!: (value: unknown) => void;
+  const f = fixture(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  f.data.competitors.splice(0, 1);
+  fireEvent.click(screen.getByRole("button", { name: "Reload Radar" }));
+  await screen.findByLabelText("Select Beta");
+  await act(async () =>
+    finish(
+      radar({
+        status: "observations",
+        resultJobId,
+        resultState: "succeeded",
+        deliveredCount: 1,
+        observations: [finding("Archived first-load excerpt")],
+      }),
+    ),
+  );
+  expect(screen.queryByText("Archived first-load excerpt")).toBeNull();
+});
+it("clears changed-result continuation until a successful first page read", async () => {
+  const f = fixture();
+  f.data.radar = radar({
+    status: "observations",
+    resultJobId,
+    resultState: "succeeded",
+    deliveredCount: 101,
+    pageCount: 2,
+    observations: [finding()],
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Reload Radar" }));
+  await screen.findByText("A real observed ad");
+  f.handlers.readRadar = async () => {
+    throw new ApiError("CONFLICT", "Changed result", 409);
+  };
+  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+  await screen.findByRole("button", { name: "Reload first page" });
+  expect(screen.queryByText("A real observed ad")).toBeNull();
+  expect(screen.queryByText(/Page 1 of 2/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
+});
+it("withholds zero-result facts when their replacement read fails", async () => {
+  const f = fixture();
+  f.data.radar = radar({
+    status: "zero_results",
+    resultJobId,
+    resultState: "succeeded",
+    newestRefresh: {
+      id: resultJobId,
+      state: "succeeded",
+      unresolved: false,
+      unknownCount: 0,
+      cancelRequested: false,
+    },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Reload Radar" }));
+  await screen.findByText("No ads returned");
+  f.data.radarError = Error("Read unavailable");
+  fireEvent.click(screen.getByRole("button", { name: "Reload Radar" }));
+  await screen.findByText("Read unavailable");
+  expect(screen.queryByText("No ads returned")).toBeNull();
+});
+
+it("keeps a post-acknowledgement snapshot when an older concurrent read returns later", async () => {
+  const f = fixture();
+  await choose();
+  let finishWrite!: (value: unknown) => void;
+  let finishOldRead!: (value: unknown) => void;
+  f.handlers.write = () =>
+    new Promise((resolve) => {
+      finishWrite = resolve;
+    });
+  fireEvent.click(refreshButton());
+  f.handlers.readRadar = () =>
+    new Promise((resolve) => {
+      finishOldRead = resolve;
+    });
+  fireEvent.click(screen.getByRole("button", { name: "Reload Radar" }));
+  f.handlers.readRadar = async () =>
+    radar({
+      status: "queued",
+      newestRefresh: {
+        id: jobId,
+        state: "queued",
+        reason: null,
+        finishedAt: null,
+        cancelRequested: false,
+        unresolved: true,
+        unknownCount: 0,
+      },
+      openRefreshes: [
+        {
+          id: jobId,
+          state: "queued",
+          cancelRequested: false,
+          unknownCount: 0,
+          plannedCount: 1,
+          completedCount: 0,
+        },
+      ],
+    });
+  await act(async () => finishWrite({ id: jobId, state: "queued" }));
+  await screen.findByRole("button", { name: `Cancel research ${jobId}` });
+  await act(async () => finishOldRead(radar()));
+  expect(screen.queryByText("Research has not started")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: `Cancel research ${jobId}` }),
+  ).toBeTruthy();
+  expect(refreshButton()).toHaveProperty("disabled", true);
+  expect(f.calls).toHaveLength(1);
+});
+it("retains cancellation acknowledgement when readback fails", async () => {
+  const f = fixture();
+  f.data.radar = radar({
+    status: "running",
+    newestRefresh: {
+      id: jobId,
+      state: "running",
+      cancelRequested: false,
+      unresolved: true,
+      unknownCount: 1,
+    },
+    openRefreshes: [
+      {
+        id: jobId,
+        state: "running",
+        cancelRequested: false,
+        unknownCount: 1,
+        plannedCount: 1,
+        completedCount: 0,
+      },
+    ],
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Reload Radar" }));
+  const cancel = await screen.findByRole("button", {
+    name: `Cancel research ${jobId}`,
+  });
+  f.data.radarError = Error("Cancellation status unavailable");
+  fireEvent.click(cancel);
+  await screen.findByText("Cancellation status unavailable");
+  expect(
+    screen.queryByRole("button", { name: `Cancel research ${jobId}` }),
+  ).toBeNull();
+  expect(screen.getAllByText(/Cancellation requested/).length).toBeGreaterThan(
+    0,
+  );
+  expect(refreshButton()).toHaveProperty("disabled", true);
+});
+it("withholds findings until the first complete competitor list arrives", async () => {
+  let finishTargets!: (value: unknown) => void;
+  mocks.request.mockImplementation(async (path: string) => {
+    if (path.endsWith("/competitors"))
+      return new Promise((resolve) => {
+        finishTargets = resolve;
+      });
+    if (path.endsWith("/capabilities"))
+      return {
+        research: {
+          competitorAds: { available: true, unavailableReasons: [] },
+        },
+      };
+    return radar({
+      status: "observations",
+      resultJobId,
+      resultState: "succeeded",
+      deliveredCount: 1,
+      observations: [finding("Awaiting target agreement")],
+    });
+  });
+  render(<RadarClient notify={vi.fn()} />);
+  await waitFor(() => expect(finishTargets).toBeTypeOf("function"));
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(screen.queryByText("Awaiting target agreement")).toBeNull();
+  await act(async () =>
+    finishTargets([
+      { id: ids[0], name: "Acme", version: 1, metaPageId: "1000" },
+    ]),
+  );
+  await screen.findByText("Awaiting target agreement");
+});
+
+async function supersededStart(detail: unknown) {
+  const f = fixture();
+  await choose();
+  const original = mocks.request.getMockImplementation();
+  if (!original) throw Error("Missing transport");
+  mocks.request.mockImplementation((path: string, init?: RequestInit) => {
+    if (
+      !init?.method?.includes("POST") &&
+      path.endsWith(`/research-jobs/${jobId}`)
+    )
+      return detail instanceof Error
+        ? Promise.reject(detail)
+        : Promise.resolve(detail);
+    return original(path, init);
+  });
+  f.handlers.write = async () => ({ id: jobId, state: "queued" });
+  f.handlers.readRadar = async () =>
+    radar({
+      status: "zero_results",
+      resultJobId,
+      resultState: "succeeded",
+      newestRefresh: {
+        id: resultJobId,
+        state: "succeeded",
+        cancelRequested: false,
+        unresolved: false,
+        unknownCount: 0,
+      },
+    });
+  fireEvent.click(refreshButton());
+  await screen.findByText("Research request accepted.");
+  return f;
+}
+const terminalReceipt = () => ({
+  id: jobId,
+  type: "competitor_ads",
+  state: "succeeded",
+  billing_state: "settled",
+  finished_at: "2026-12-16T11:00:00.000Z",
+  pilotSource: false,
+  cancelRequested: false,
+});
+it("resolves a superseded accepted job by exact terminal receipt and then reconfirms Radar", async () => {
+  const f = await supersededStart(terminalReceipt());
+  await screen.findByText("No ads returned");
+  const paths = mocks.request.mock.calls.map(([path]) => String(path));
+  const detailIndex = paths.findIndex((path) =>
+    path.endsWith(`/research-jobs/${jobId}`),
+  );
+  expect(detailIndex).toBeGreaterThan(0);
+  expect(
+    paths.slice(detailIndex + 1).some((path) => path.endsWith("/radar")),
+  ).toBe(true);
+  expect(
+    paths.filter((path) => path.endsWith(`/research-jobs/${jobId}`)),
+  ).toHaveLength(1);
+  await choose();
+  expect(refreshButton()).toHaveProperty("disabled", false);
+  expect(f.calls).toHaveLength(1);
+});
+it.each([
+  { id: resultJobId },
+  { type: "customer_sources" },
+  { state: "running" },
+  { billing_state: "unknown" },
+  { billing_state: "reserved" },
+  { finished_at: null },
+])(
+  "keeps superseded acceptance blocked for an invalid or unresolved receipt %j",
+  async (change) => {
+    const f = await supersededStart({ ...terminalReceipt(), ...change });
+    await screen.findByText(
+      "The accepted research is awaiting resolution. Reload Radar.",
+    );
+    expect(refreshButton()).toHaveProperty("disabled", true);
+    expect(f.calls).toHaveLength(1);
+    expect(screen.queryByText("No ads returned")).toBeNull();
+  },
+);
+it("keeps superseded acceptance blocked when its exact status read fails", async () => {
+  const f = await supersededStart(Error("Exact status unavailable"));
+  await screen.findByText("Exact status unavailable");
+  expect(refreshButton()).toHaveProperty("disabled", true);
+  expect(f.calls).toHaveLength(1);
+});
+it("does not read exact status when normal Radar readback includes the accepted job", async () => {
+  const f = fixture();
+  await choose();
+  fireEvent.click(refreshButton());
+  await screen.findByRole("button", { name: `Cancel research ${jobId}` });
+  expect(
+    mocks.request.mock.calls.some(
+      ([path, init]) =>
+        String(path).endsWith(`/research-jobs/${jobId}`) &&
+        init?.method !== "POST",
+    ),
+  ).toBe(false);
+  expect(f.calls).toHaveLength(1);
+});
+
+it.each(["held", "failed", "regressed", "older"])(
+  "requires authoritative Radar reconfirmation after an exact terminal receipt when it is %s",
+  async (mode) => {
+    const f = fixture();
+    await choose();
+    const original = mocks.request.getMockImplementation();
+    if (!original) throw Error("Missing transport");
+    mocks.request.mockImplementation((path: string, init?: RequestInit) =>
+      !init?.method?.includes("POST") &&
+      path.endsWith(`/research-jobs/${jobId}`)
+        ? Promise.resolve(terminalReceipt())
+        : original(path, init),
+    );
+    let reads = 0;
+    let finish!: (value: unknown) => void;
+    f.handlers.write = async () => ({ id: jobId, state: "queued" });
+    f.handlers.readRadar = () => {
+      if (++reads === 1) return Promise.resolve(radar());
+      if (mode === "failed")
+        return Promise.reject(Error("Reconfirmation unavailable"));
+      if (mode === "older") return Promise.resolve(radar());
+      if (mode === "regressed")
+        return Promise.resolve(
+          radar({
+            status: "queued",
+            newestRefresh: {
+              id: jobId,
+              state: "queued",
+              cancelRequested: false,
+              unresolved: true,
+              unknownCount: 0,
+            },
+            openRefreshes: [
+              {
+                id: jobId,
+                state: "queued",
+                cancelRequested: false,
+                unknownCount: 0,
+                plannedCount: 1,
+                completedCount: 0,
+              },
+            ],
+          }),
+        );
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    };
+    fireEvent.click(refreshButton());
+    if (mode === "held")
+      await waitFor(() => expect(finish).toBeTypeOf("function"));
+    else
+      await screen.findByText(
+        mode === "failed"
+          ? "Reconfirmation unavailable"
+          : mode === "older"
+            ? "The accepted research is awaiting current status. Reload Radar."
+            : "Research status advanced. Reload Radar for current findings.",
+      );
+    expect(refreshButton()).toHaveProperty("disabled", true);
+    expect(f.calls).toHaveLength(1);
+    expect(
+      screen.queryByRole("button", { name: `Cancel research ${jobId}` }),
+    ).toBeNull();
+    if (mode === "held") await act(async () => finish(radar()));
+  },
+);
+it("discards exact accepted-job detail when a newer Radar read supersedes it", async () => {
+  const f = fixture();
+  await choose();
+  const original = mocks.request.getMockImplementation();
+  if (!original) throw Error("Missing transport");
+  let finish!: (value: unknown) => void;
+  let detailReads = 0;
+  mocks.request.mockImplementation((path: string, init?: RequestInit) => {
+    if (
+      !init?.method?.includes("POST") &&
+      path.endsWith(`/research-jobs/${jobId}`)
+    ) {
+      if (++detailReads === 1)
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+      return Promise.resolve({
+        ...terminalReceipt(),
+        state: "running",
+        billing_state: "unknown",
+      });
+    }
+    return original(path, init);
+  });
+  f.handlers.write = async () => ({ id: jobId, state: "queued" });
+  f.handlers.readRadar = async () => radar();
+  fireEvent.click(refreshButton());
+  await waitFor(() => expect(finish).toBeTypeOf("function"));
+  fireEvent.click(screen.getByRole("button", { name: "Reload Radar" }));
+  await screen.findByText(
+    "The accepted research is awaiting resolution. Reload Radar.",
+  );
+  const radarReads = () =>
+    mocks.request.mock.calls.filter(([path]) => String(path).endsWith("/radar"))
+      .length;
+  const before = radarReads();
+  await act(async () => finish(terminalReceipt()));
+  expect(radarReads()).toBe(before);
+  expect(refreshButton()).toHaveProperty("disabled", true);
+  expect(screen.queryByText("Research has not started")).toBeNull();
+});
+it("discards a late exact terminal receipt after the owner scope changes", async () => {
+  const f = fixture();
+  await choose();
+  const original = mocks.request.getMockImplementation();
+  if (!original) throw Error("Missing transport");
+  let finish!: (value: unknown) => void;
+  mocks.request.mockImplementation((path: string, init?: RequestInit) =>
+    !init?.method?.includes("POST") && path.endsWith(`/research-jobs/${jobId}`)
+      ? new Promise((resolve) => {
+          finish = resolve;
+        })
+      : original(path, init),
+  );
+  f.handlers.write = async () => ({ id: jobId, state: "queued" });
+  f.handlers.readRadar = async () => radar();
+  fireEvent.click(refreshButton());
+  await waitFor(() => expect(finish).toBeTypeOf("function"));
+  workspace = { ...workspace, actor: { id: "actor-b" } };
+  f.view.rerender(<RadarClient notify={f.notify} />);
+  await screen.findByText("Research has not started");
+  await screen.findByLabelText("Select Acme");
+  const before = mocks.request.mock.calls.length;
+  await act(async () => finish(terminalReceipt()));
+  expect(mocks.request.mock.calls).toHaveLength(before);
+  expect(screen.queryByText("Research request accepted.")).toBeNull();
 });
