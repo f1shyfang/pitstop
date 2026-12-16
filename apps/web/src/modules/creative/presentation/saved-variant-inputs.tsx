@@ -13,6 +13,7 @@ import {
 import { z } from "zod";
 import { formats } from "@/components/fastlane/data";
 import { Button } from "@/components/fastlane/ui";
+import { ApiError } from "@/lib/client/api-fetch";
 import {
   type CreativeWorkspaceApi,
   useWorkspace,
@@ -169,6 +170,7 @@ function revisionLanguage(
 }
 
 type ResumeDraft = {
+  defaultRejected?: boolean;
   language: WritingLanguage | undefined | null;
   editing: boolean;
   prompt: string;
@@ -312,6 +314,16 @@ export class SavedVariantSession {
     write.readAfter = this.reads;
     write.childId = childId;
     this.drafts.set(write.identity, write.resetDraft);
+    this.publish();
+  }
+  rejectDefault(key: string, write: ChildWrite, draft: ResumeDraft) {
+    if (this.writes.get(key) !== write || !write.pending) return;
+    this.writes.delete(key);
+    this.drafts.set(write.identity, {
+      ...draft,
+      defaultRejected: true,
+      language: null,
+    });
     this.publish();
   }
   settled(key: string, write: ChildWrite, message?: string) {
@@ -538,6 +550,17 @@ function SavedInputs({
       );
       onSaved();
     } catch (cause) {
+      if (
+        language === undefined &&
+        parsed.input.modeKey !== "ai:image" &&
+        cause instanceof ApiError &&
+        cause.status === 409 &&
+        cause.message === "Choose a supported writing language for this draft."
+      ) {
+        session.rejectDefault(writeKey, write, draft);
+        if (current()) setError(cause.message);
+        return;
+      }
       session.settled(
         writeKey,
         write,
@@ -667,43 +690,56 @@ function SavedInputs({
               />
             </label>
           )}
-          {parsed.input.modeKey !== "ai:image" &&
-            savedLanguage !== undefined && (
-              <>
-                {language === null && (
-                  <p role="alert">
-                    Saved writing languages disagree. Select the language for
-                    this revision.
-                  </p>
-                )}
-                <label>
-                  {parsed.input.options?.language
-                    ? "Saved option language"
-                    : "Revision language"}
-                  <select
-                    value={language ?? ""}
-                    disabled={busy || blocked}
-                    onChange={(event) => {
-                      const next = writingLanguageSchema.safeParse(
-                        event.target.value,
-                      );
-                      if (next.success) changeDraft({ language: next.data });
-                    }}
-                  >
-                    {language === null && (
-                      <option value="" disabled>
-                        Choose a language
-                      </option>
-                    )}
-                    {writingLanguageSchema.options.map((code) => (
-                      <option key={code} value={code}>
-                        {code}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </>
-            )}
+          {parsed.input.modeKey !== "ai:image" && (
+            <>
+              {language === null && savedLanguage === null && (
+                <p role="alert">
+                  Saved writing languages disagree. Select the language for this
+                  revision.
+                </p>
+              )}
+              <label>
+                {parsed.input.options?.language
+                  ? "Saved option language"
+                  : "Revision language"}
+                <select
+                  value={
+                    language === undefined ? "workspace" : (language ?? "")
+                  }
+                  disabled={busy || blocked}
+                  onChange={(event) => {
+                    const next = writingLanguageSchema.safeParse(
+                      event.target.value,
+                    );
+                    if (next.success) {
+                      changeDraft({ language: next.data });
+                      setError("");
+                    } else if (
+                      event.target.value === "workspace" &&
+                      savedLanguage === undefined &&
+                      !draft.defaultRejected
+                    ) {
+                      changeDraft({ language: undefined });
+                    }
+                  }}
+                >
+                  {savedLanguage === undefined && !draft.defaultRejected && (
+                    <option value="workspace">Use workspace default</option>
+                  )}
+                  {language === null && (
+                    <option value="" disabled>
+                      Choose a language
+                    </option>
+                  )}
+                  {writingLanguageSchema.options.map((code) => (
+                    <option key={code} value={code}>
+                      {code}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
           {Object.entries(options ?? {}).map(([key, value]) => {
             if (key === "language") return null;
             const choices: Record<string, string[]> = {
@@ -764,6 +800,7 @@ function SavedInputs({
               changeDraft({
                 editing: false,
                 language: savedLanguage,
+                defaultRejected: false,
                 prompt: parsed.input.prompt,
                 script: parsed.script ?? "",
                 options: parsed.input.options,

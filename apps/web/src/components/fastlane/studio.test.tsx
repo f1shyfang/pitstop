@@ -55,7 +55,8 @@ vi.mock("@clerk/nextjs", () => ({
   useAuth: () => authState,
 }));
 
-vi.mock("@/lib/client/api-fetch", () => ({
+vi.mock("@/lib/client/api-fetch", async (original) => ({
+  ...(await original<typeof import("@/lib/client/api-fetch")>()),
   useWorkspaceApi: () => ({
     request: (path: string, init?: RequestInit) => request(path, init),
     isCurrent: () => true,

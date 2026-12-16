@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/client/api-fetch";
 import { createVariantSchema } from "../domain/contracts";
 import {
   parseSavedVariantInput,
@@ -340,6 +341,65 @@ it.each(["conflict", "uncertain"])(
     expect(p.notify).not.toHaveBeenCalled();
     click("Reload saved variants");
     expect(p.onSaved).toHaveBeenCalledTimes(1);
+  },
+);
+it.each([
+  ["slideshow", "slideshow"],
+  ["ai", "ai:video"],
+  ["wall-of-text", "image"],
+])(
+  "recovers a legacy %s copy with no stored language and an unsupported workspace default",
+  async (formatKey, modeKey) => {
+    const p = setup();
+    const saved = {
+      ...p.variant,
+      script: null,
+      draftInput: { formatKey, modeKey, prompt: "Older prompt", options: {} },
+    };
+    p.request.mockRejectedValueOnce(
+      new ApiError(
+        "CONFLICT",
+        "Choose a supported writing language for this draft.",
+        409,
+      ),
+    );
+    render(
+      <SavedVariantInputs
+        {...p}
+        creative={{ ...creative, formatKey, modeKey }}
+        variant={saved}
+      />,
+    );
+    click("Resume selected variant inputs");
+    const field = screen.getByLabelText("Revision language");
+    expect(field).toHaveProperty("value", "workspace");
+    fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+      target: { value: "Keep this edit" },
+    });
+    click("Save as new variant");
+    await screen.findByText(
+      "Choose a supported writing language for this draft.",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Reload saved variants" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Save as new variant" }),
+    ).toHaveProperty("disabled", true);
+    expect(p.request).toHaveBeenCalledTimes(1);
+    fireEvent.change(field, { target: { value: "fr" } });
+    expect(
+      screen.queryByRole("option", { name: "Use workspace default" }),
+    ).toBeNull();
+    click("Save as new variant");
+    await waitFor(() => expect(p.onSaved).toHaveBeenCalledTimes(1));
+    const body = JSON.parse(String(p.request.mock.calls[1][1]?.body));
+    expect(body).toEqual({
+      input: { ...saved.draftInput, prompt: "Keep this edit" },
+      parentVariantId: saved.id,
+      language: "fr",
+    });
+    expect(createVariantSchema.safeParse(body).success).toBe(true);
   },
 );
 it("allows incomplete source-free drafts without fabricating a reference or script", async () => {
