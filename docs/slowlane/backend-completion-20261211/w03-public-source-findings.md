@@ -13,3 +13,9 @@ On `b36c98728b8676597943c78ffcabf8be0af1688d`, locally integrated with the revie
 A broader earlier run included four skipped cases. Three require a separately pinned competitor capacity database. One requires an explicit legacy schema installation in the database's public namespace. Neither was run on the shared isolated fixture. The portable count above excludes both suites. See [evidence and source digests](evidence/w03-public-source-findings) for failing reproductions and reruns.
 
 Authentication, local policy settings and external responses are controlled. No provider request left the fixture. This establishes no production policy approval, live transport, automated analysis, private sharing, deployed worker or browser acceptance. Existing activation requirements still apply.
+
+## Independent review corrections
+
+A capability request now gates new searches without holding history, cancellation or readback. An uncertain search keeps its request key independently of cancellation for another job. The UI handles an already finished job without claiming it was cancelled. Late history responses retain newer status observations. When findings change, the adjacent insight editor checks its exact citations again, without a refresh loop.
+
+All five review issues were reproduced. The final rerun for `43631533fb20153825fcee612e65e128722e495a` passed 480 cases across the 38 portable suites and 18 native route cases. Route generation and TypeScript passed. Scoped Biome still reports one pre-existing informational diagnostic. The same controlled boundaries and four excluded cases apply.
