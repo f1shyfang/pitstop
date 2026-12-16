@@ -320,12 +320,19 @@ export function PaidAdvertisingSettings() {
         setCampaigns(rows);
         setCampaignDataScope(requestedScope);
         setMessage("");
+        return rows;
       } catch (error) {
         if (!latest() || stillCurrent?.() === false) return;
-        setCampaigns([]);
-        setDetail(null);
-        setDetailDataScope("");
-        setCampaignDataScope(requestedScope);
+        // A transient background failure doesn't invalidate an open local draft.
+        if (
+          !stillCurrent ||
+          (error instanceof ApiError && [401, 403, 404].includes(error.status))
+        ) {
+          setCampaigns([]);
+          setDetail(null);
+          setDetailDataScope("");
+          setCampaignDataScope(requestedScope);
+        }
         setMessage(
           error instanceof ApiError
             ? error.message
@@ -952,12 +959,19 @@ export function PaidAdvertisingSettings() {
           actor: workspace.actor?.id ?? "",
           workspace: workspace.selectedWorkspace?.id ?? "",
         })}
-        scopeKey={accountScopeKey}
+        scopeKey={localDraftScope}
         disabled={!isOwner || pending}
         onStatus={setMessage}
         onCreated={async (id) => {
-          setCampaignId(id);
-          await refresh();
+          const valid = captureLocalDraftScope();
+          const rows = await refresh(valid);
+          if (!valid() || !rows) return;
+          if (!campaignId && rows.some((row) => row.id === id))
+            setCampaignId(id);
+          else
+            setMessage(
+              "Offline draft saved. Use Open campaign draft to switch campaigns.",
+            );
         }}
       />
       {message && <p role="status">{message}</p>}

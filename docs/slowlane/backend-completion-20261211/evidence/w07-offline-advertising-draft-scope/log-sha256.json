@@ -42,5 +42,21 @@
   "pr145-scope-final-biome.log": {
     "raw": "fdf0105d1f07ce17d45ed58886c20a5ebd2ad14e22e2dc6826da5f6f0ef71318",
     "gzip": "18390af66cc245b3d962b8c44a1ec0ff963607fb2b434819279bd119e5648c07"
+  },
+  "pr145-create-and-reload-red.log": {
+    "raw": "1d2be3e9a190be774d872d67d8bf947ec674c068a6def9aefb6af944dd096d17",
+    "gzip": "bb5f4318d5e61572bc9ac0c5fa8752eaeab45e5820dc4b7d3adf2c8fcd049d2f"
+  },
+  "pr145-combined-focused.log": {
+    "raw": "34a37ad28db9697027239cbd8413962e9e41558378e1d589e7446db60bcba7db",
+    "gzip": "0a1b39af66d89f8e54f24582da7c79d7aca1df17306cb56ca809e0ae0bfdf6cb"
+  },
+  "pr145-combined-types.log": {
+    "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  },
+  "pr145-combined-biome.log": {
+    "raw": "4773a64b240af09e0290d5a4aa6d355e380bb10c392ee8d1e932b3959f8f9d76",
+    "gzip": "ddb50f6d8f7dec2fe7712cc745bd62a7cb2daaeac994b01927ed6d59c9285cb6"
   }
 }

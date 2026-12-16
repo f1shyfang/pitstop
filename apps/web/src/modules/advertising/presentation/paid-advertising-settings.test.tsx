@@ -55,6 +55,8 @@ let includeAdDrafts = false;
 let adSaveFailure = false;
 let holdAdSave = false;
 let holdCampaignList = false;
+let holdCampaignCreate = false;
+let releaseCampaignCreate: ((response: Response) => void) | undefined;
 let holdAdSetSave = false;
 let releaseAdSetSave: ((response: Response) => void) | undefined;
 let releaseCampaignList: ((response: Response) => void) | undefined;
@@ -138,6 +140,13 @@ function installFetch() {
     async (input: RequestInfo | URL, init: RequestInit = {}) => {
       const url = new URL(String(input), window.location.origin);
       let data: unknown = {};
+      if (url.pathname.endsWith("/campaigns") && init.method === "POST") {
+        if (holdCampaignCreate)
+          return new Promise<Response>((resolve) => {
+            releaseCampaignCreate = resolve;
+          });
+        return envelope(campaign());
+      }
       if (url.pathname.endsWith("/campaigns") && holdCampaignList)
         return new Promise<Response>((resolve) => {
           releaseCampaignList = resolve;
@@ -283,6 +292,8 @@ beforeEach(() => {
   releaseAdSave = undefined;
   holdCampaignList = false;
   releaseCampaignList = undefined;
+  holdCampaignCreate = false;
+  releaseCampaignCreate = undefined;
   holdAdSetSave = false;
   releaseAdSetSave = undefined;
   accountId = oldAccount.id;
@@ -597,6 +608,127 @@ it.each(["success", "error"] as const)(
       screen.queryByText(/Ad and ready image saved to the offline draft/),
     ).toBeNull();
     expect(screen.queryByText("Old campaign save failed.")).toBeNull();
+  },
+);
+
+async function startCampaignCreate() {
+  includeAdDrafts = true;
+  installFetch();
+  render(<PaidAdvertisingSettings />);
+  await screen.findByLabelText("Open campaign draft");
+  fireEvent.change(screen.getByLabelText("New campaign draft"), {
+    target: { value: "New campaign" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Create offline draft" }));
+}
+
+it("opens a newly created campaign after loading its refreshed list", async () => {
+  await startCampaignCreate();
+  await screen.findByLabelText("Copy");
+  expect(
+    (screen.getByLabelText("Open campaign draft") as HTMLSelectElement).value,
+  ).toBe(campaignId);
+});
+
+it.each(["create", "list"] as const)(
+  "preserves the selected draft across a delayed campaign %s response",
+  async (stage) => {
+    holdCampaignCreate = true;
+    await startCampaignCreate();
+    await waitFor(() => expect(releaseCampaignCreate).toBeDefined());
+    holdCampaignCreate = false;
+    if (stage === "list") {
+      holdCampaignList = true;
+      await act(async () => releaseCampaignCreate?.(envelope(campaign())));
+      await waitFor(() => expect(releaseCampaignList).toBeDefined());
+    }
+    await openAdDraft(secondCampaignId);
+    enterPrivateAdDraft("Newer");
+    await act(async () => {
+      if (stage === "create") releaseCampaignCreate?.(envelope(campaign()));
+      else
+        releaseCampaignList?.(
+          apiError("INTERNAL_ERROR", "Old list failed.", 500),
+        );
+    });
+    await waitFor(() =>
+      expect(screen.queryByText("Loading drafts…")).toBeNull(),
+    );
+    expect(screen.queryByText("Old list failed.")).toBeNull();
+    expect(
+      (screen.getByLabelText("Open campaign draft") as HTMLSelectElement).value,
+    ).toBe(secondCampaignId);
+    expect((screen.getByLabelText("Copy") as HTMLTextAreaElement).value).toBe(
+      "Newer private copy",
+    );
+    if (stage === "create") {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Retry original draft" }),
+      );
+      await waitFor(() =>
+        expect(screen.queryByText("Retry original draft")).toBeNull(),
+      );
+      const requests = context.fetch.mock.calls.filter(
+        ([input, init]) =>
+          String(input).endsWith("/campaigns") && init?.method === "POST",
+      );
+      expect(requests).toHaveLength(2);
+      const keys = requests.map(([, init]) =>
+        new Headers(init.headers).get("Idempotency-Key"),
+      );
+      expect(keys[0]).toBeTruthy();
+      expect(keys[1]).toBe(keys[0]);
+      expect((screen.getByLabelText("Copy") as HTMLTextAreaElement).value).toBe(
+        "Newer private copy",
+      );
+    }
+  },
+);
+
+it.each([500, 403])(
+  "handles a %s on a current background list read after saving",
+  async (status) => {
+    includeAdDrafts = true;
+    holdAdSave = true;
+    installFetch();
+    render(<PaidAdvertisingSettings />);
+    await openAdDraft();
+    enterPrivateAdDraft();
+    fireEvent.change(screen.getByLabelText("Ready image"), {
+      target: { value: "cccccccc-4444-4444-8444-cccccccccccc" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save ad draft" }));
+    await waitFor(() => expect(releaseAdSave).toBeDefined());
+    fireEvent.change(screen.getByLabelText("Copy"), {
+      target: { value: "Second copy" },
+    });
+    holdCampaignList = true;
+    await act(async () =>
+      releaseAdSave?.(envelope({ id: "dddddddd-4444-4444-8444-dddddddddddd" })),
+    );
+    await waitFor(() => expect(releaseCampaignList).toBeDefined());
+    await act(async () =>
+      releaseCampaignList?.(
+        apiError(
+          status === 403 ? "FORBIDDEN" : "INTERNAL_ERROR",
+          "List unavailable.",
+          status,
+        ),
+      ),
+    );
+    await screen.findByText("List unavailable.");
+    if (status === 403) {
+      expect(screen.queryByLabelText("Copy")).toBeNull();
+      expect(screen.queryByLabelText("Open campaign draft")).toBeNull();
+    } else {
+      expect((screen.getByLabelText("Copy") as HTMLTextAreaElement).value).toBe(
+        "Second copy",
+      );
+      expect(
+        (screen.getByLabelText("Open campaign draft") as HTMLSelectElement)
+          .value,
+      ).toBe(campaignId);
+    }
   },
 );
 
