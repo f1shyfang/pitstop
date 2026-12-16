@@ -12,7 +12,25 @@ import {
   useWorkspace,
   WorkspaceProvider,
 } from "@/components/providers/workspace-provider";
+import Pitstop from "./app";
 import { RelayRequestStatusPanel } from "./relay-request-status";
+
+const threadId = "10000000-0000-4000-8000-000000000002";
+vi.mock("next/navigation", () => ({
+  usePathname: () => `/home/planning/${threadId}`,
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+vi.mock("@/modules/billing/client/PilotUsage", () => ({
+  PilotAccountStatus: () => null,
+}));
+vi.mock("@/modules/performance/client/HomeSummary", () => ({
+  HomeSummary: () => null,
+}));
+vi.mock("./brand", () => ({ Brand: () => null }));
+vi.mock("./extras", () => ({ Extras: () => null }));
+vi.mock("./settings", () => ({ Settings: () => null }));
+vi.mock("./strategy", () => ({ Strategy: () => null }));
+vi.mock("./studio", () => ({ Studio: () => null }));
 
 vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({
@@ -22,6 +40,7 @@ vi.mock("@clerk/nextjs", () => ({
     sessionId: "session-a",
   }),
   useClerk: () => ({ signOut: async () => {} }),
+  useUser: () => ({ isLoaded: true, user: null }),
 }));
 afterEach(() => {
   cleanup();
@@ -72,7 +91,7 @@ function Content() {
   return (
     <RelayRequestStatusPanel
       requestId={requestId}
-      threadId="10000000-0000-4000-8000-000000000002"
+      threadId={threadId}
       initialState="running"
       onStatus={() => {}}
     />
@@ -178,4 +197,225 @@ it("clears the workspace on a signed-out response", async () => {
   expect(
     screen.queryByRole("button", { name: "Retry request status" }),
   ).toBeNull();
+});
+it.each(["denied", "lost reply"] as const)(
+  "preserves the thread through an unchanged workspace render after %s",
+  async (condition) => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    Object.defineProperty(Element.prototype, "scrollTo", {
+      configurable: true,
+      value: vi.fn(),
+    });
+    const keys: string[] = [];
+    let threads = 0,
+      statuses = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init?: RequestInit) => {
+        if (path === "/api/identity/bootstrap") return bootstrap();
+        if (path.includes("/cancel?")) {
+          const key = new Headers(init?.headers).get("Idempotency-Key");
+          if (key) keys.push(key);
+          throw Error("Lost reply");
+        }
+        if (path.startsWith("/api/planning/requests/")) {
+          statuses++;
+          if (condition === "denied") return failure(404);
+          return success({
+            id: requestId,
+            state: "running",
+            version: 1,
+            canCancel: true,
+            errorCode: null,
+            cancellationPending: false,
+          });
+        }
+        if (path.includes("afterSequence=")) return success({ items: [] });
+        if (path.includes("/messages?"))
+          return success({
+            items: [
+              {
+                id: "m",
+                role: "user",
+                text: "Question",
+                intent: "general",
+                sequence: 1,
+                requestId,
+                requestState: "running",
+              },
+            ],
+            nextBeforeSequence: null,
+          });
+        if (path.startsWith("/api/planning/threads/")) {
+          threads++;
+          return success({ id: threadId, title: "Current chat", version: 1 });
+        }
+        throw Error(`Unexpected request ${path}`);
+      }),
+    );
+    const shell = () => (
+      <WorkspaceProvider>
+        <Pitstop />
+      </WorkspaceProvider>
+    );
+    const view = render(shell());
+    if (condition === "denied") {
+      await screen.findByText("Request unavailable.");
+    } else {
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Cancel request" }),
+      );
+      await screen.findByText("Lost reply");
+    }
+    fireEvent.change(screen.getByRole("textbox", { name: "Message Guido" }), {
+      target: { value: "Unsent draft" },
+    });
+    view.rerender(shell());
+    await screen.findByText("Question");
+    expect(threads).toBe(1);
+    expect(statuses).toBe(1);
+    expect(screen.getByDisplayValue("Unsent draft")).toBeTruthy();
+    if (condition === "denied") {
+      expect(screen.getByText("Request unavailable.")).toBeTruthy();
+      expect(keys).toHaveLength(0);
+    } else {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Retry exact cancellation" }),
+      );
+      await waitFor(() => expect(keys).toHaveLength(2));
+      expect(keys[1]).toBe(keys[0]);
+    }
+  },
+);
+it("refreshes a withheld answer before a later visible message", async () => {
+  Object.defineProperty(Element.prototype, "scrollTo", {
+    configurable: true,
+    value: vi.fn(),
+  });
+  const first = {
+    id: "q",
+    sequence: 1,
+    role: "user",
+    requestId,
+    text: "First question",
+    intent: "general",
+    requestState: "succeeded",
+  };
+  const later = {
+    id: "later",
+    sequence: 3,
+    role: "user",
+    text: "Later question",
+    intent: "general",
+  };
+  const answer = {
+    ...first,
+    id: "answer",
+    role: "assistant",
+    sequence: 2,
+    text: "Recovered earlier answer",
+  };
+  let available = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      if (path === "/api/identity/bootstrap") return bootstrap();
+      if (path.includes("/requests/"))
+        return available
+          ? success({
+              id: requestId,
+              state: "succeeded",
+              version: 2,
+              canCancel: false,
+              errorCode: null,
+            })
+          : failure(404);
+      if (path.includes("/messages?")) {
+        const after = Number(
+          new URL(path, "https://local.test").searchParams.get(
+            "afterSequence",
+          ) ?? 0,
+        );
+        return success({
+          items: [first, ...(available ? [answer] : []), later].filter(
+            (row) => row.sequence > after,
+          ),
+          nextBeforeSequence: null,
+          nextAfterSequence: null,
+        });
+      }
+      return success({ id: threadId, title: "Conversation", version: 1 });
+    }),
+  );
+  render(
+    <WorkspaceProvider>
+      <Pitstop />
+    </WorkspaceProvider>,
+  );
+  await screen.findByText("Request unavailable.");
+  expect(screen.queryByText(answer.text)).toBeNull();
+  available = true;
+  fireEvent.click(screen.getByRole("button", { name: "Retry request status" }));
+  await screen.findByText(answer.text);
+  expect(screen.getAllByText(later.text)).toHaveLength(1);
+});
+it("checks again after another denial overlaps a membership read", async () => {
+  Object.defineProperty(Element.prototype, "scrollTo", {
+    configurable: true,
+    value: vi.fn(),
+  });
+  const secondId = "10000000-0000-4000-8000-000000000003";
+  let bootstraps = 0;
+  const held = Promise.withResolvers<Response>();
+  const second = Promise.withResolvers<Response>();
+  const first = {
+    id: "q",
+    sequence: 1,
+    role: "user",
+    requestId,
+    text: "First question",
+    intent: "general",
+    requestState: "running",
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      if (path === "/api/identity/bootstrap") {
+        bootstraps++;
+        if (bootstraps === 1) return bootstrap();
+        if (bootstraps === 2) return held.promise;
+        return bootstrap(null);
+      }
+      if (path.includes(secondId)) return second.promise;
+      if (path.includes("/requests/")) return failure(404);
+      if (path.includes("/messages?"))
+        return success({
+          items: [
+            first,
+            {
+              ...first,
+              id: "q2",
+              sequence: 2,
+              requestId: secondId,
+              text: "Second question",
+            },
+          ],
+          nextBeforeSequence: null,
+        });
+      return success({ id: threadId, title: "Conversation", version: 1 });
+    }),
+  );
+  render(
+    <WorkspaceProvider>
+      <Pitstop />
+    </WorkspaceProvider>,
+  );
+  await screen.findByText("Request unavailable.");
+  expect(bootstraps).toBe(2);
+  await act(async () => second.resolve(failure(403)));
+  expect(screen.getAllByText("Request unavailable.")).toHaveLength(2);
+  await act(async () => held.resolve(bootstrap()));
+  await screen.findByText("Choose a workspace");
+  expect(screen.queryByText(first.text)).toBeNull();
+  expect(bootstraps).toBe(3);
 });

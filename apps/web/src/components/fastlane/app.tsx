@@ -937,6 +937,9 @@ type ThreadMessage = {
 };
 function Thread({ threadId }: { threadId: string | null }) {
   const planningFetch = usePlanningFetch("resource-denied");
+  // A context render can replace the client without changing the conversation.
+  const currentFetch = useRef(planningFetch);
+  currentFetch.current = planningFetch;
   const { generation } = usePlanningWorkspace();
   const identity = useWorkspace();
   const auth = useAuth();
@@ -1061,10 +1064,10 @@ function Thread({ threadId }: { threadId: string | null }) {
     }
     try {
       const [thread, page] = await Promise.all([
-        planningFetch<{ id: string; title: string; version: number }>(
+        currentFetch.current<{ id: string; title: string; version: number }>(
           `/api/planning/threads/${threadId}`,
         ),
-        planningFetch<{
+        currentFetch.current<{
           items: typeof messages;
           nextBeforeSequence: number | null;
         }>(`/api/planning/threads/${threadId}/messages`),
@@ -1088,7 +1091,6 @@ function Thread({ threadId }: { threadId: string | null }) {
     }
   }, [
     threadId,
-    planningFetch,
     currentThread,
     threadScope,
     mergeRequestStates,
@@ -1107,11 +1109,11 @@ function Thread({ threadId }: { threadId: string | null }) {
   const messagePoll = useRef({
     owner: "",
     pending: false,
-    followUp: false,
-    after: 0,
+    followUpAfter: null as number | null,
+    cursor: null as number | null,
   });
   const refreshNewMessages = useCallback(
-    async (afterSuccess = false) => {
+    async (answerAfter?: number) => {
       if (!threadId || !currentThread()) return;
       const epoch = threadReadEpoch.current;
       const owner = JSON.stringify([threadScope, epoch]);
@@ -1119,25 +1121,30 @@ function Thread({ threadId }: { threadId: string | null }) {
         messagePoll.current = {
           owner,
           pending: false,
-          followUp: false,
-          after: 0,
+          followUpAfter: null,
+          cursor: null,
         };
       const poll = messagePoll.current;
-      if (poll.pending) {
-        // A completed request may have committed after the active read took its snapshot.
-        if (afterSuccess) poll.followUp = true;
-        return;
-      }
+      // A newly visible answer can precede the newest question. An earlier
+      // in-flight page may also predate the answer's commit.
+      if (answerAfter != null)
+        poll.followUpAfter = Math.min(
+          poll.followUpAfter ?? answerAfter,
+          answerAfter,
+        );
+      if (poll.pending) return;
       poll.pending = true;
       try {
         do {
-          poll.followUp = false;
-          const lastSequence = Math.max(
-            poll.after,
-            Number(messagesRef.current.at(-1)?.sequence ?? 0),
-          );
+          const lastSequence =
+            poll.followUpAfter !== null
+              ? Math.min(poll.followUpAfter, poll.cursor ?? poll.followUpAfter)
+              : (poll.cursor ??
+                Number(messagesRef.current.at(-1)?.sequence ?? 0));
+          poll.followUpAfter = null;
+          poll.cursor = lastSequence;
           try {
-            const page = await planningFetch<{
+            const page = await currentFetch.current<{
               items: ThreadMessage[];
               nextAfterSequence?: number | null;
             }>(
@@ -1152,8 +1159,7 @@ function Thread({ threadId }: { threadId: string | null }) {
             )
               throw new Error("New messages could not be verified.");
             // The server may omit unavailable answers while still advancing the page.
-            poll.after =
-              after ?? Number(page.items.at(-1)?.sequence ?? lastSequence);
+            poll.cursor = after ?? null;
             setNewMessageError("");
             setMoreNewMessages(after != null);
             if (page.items.length) {
@@ -1173,7 +1179,7 @@ function Thread({ threadId }: { threadId: string | null }) {
               errorMessage(cause, "New messages could not load."),
             );
           }
-        } while (poll.followUp);
+        } while (poll.followUpAfter !== null);
       } finally {
         poll.pending = false;
       }
@@ -1182,7 +1188,6 @@ function Thread({ threadId }: { threadId: string | null }) {
       currentThread,
       threadId,
       threadScope,
-      planningFetch,
       mergeRequestStates,
       withdrawOnDenial,
     ],
@@ -1222,8 +1227,12 @@ function Thread({ threadId }: { threadId: string | null }) {
         (message) =>
           message.requestId === status.id && message.role === "assistant",
       )
-    )
-      void refreshNewMessages(true);
+    ) {
+      const question = messagesRef.current.find(
+        (message) => message.requestId === status.id && message.role === "user",
+      );
+      if (question) void refreshNewMessages(Number(question.sequence));
+    }
   };
   const rename = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
