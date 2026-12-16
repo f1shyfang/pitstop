@@ -213,7 +213,8 @@ export function SchedulePlacement({
   });
   retainedState.current = { scope: scopeKey, batchMode, caption: batchCaption };
   const allReviews = [...retainedReviews, ...(review ? [review] : [])];
-  const sourceCaptionChanged = batchMode && batchCaption !== caption;
+  const sourceCaptionChanged =
+    batchMode && !batchConfirmed && batchCaption !== caption;
   const anyReviewExpired = allReviews.some(
     (item) =>
       !Number.isFinite(Date.parse(item.expiresAt)) ||
@@ -476,6 +477,8 @@ export function SchedulePlacement({
       !options ||
       operationFlight.current ||
       confirmCommand.current ||
+      removeTarget !== null ||
+      batchReviewRejected ||
       sourceCaptionChanged ||
       allReviews.length >= 20 ||
       api.isCurrent?.() === false ||
@@ -616,11 +619,12 @@ export function SchedulePlacement({
 
   function addDestination() {
     if (
-      (!review &&
-        (!batchMode || addingDestination || retainedReviews.length < 2)) ||
+      (!review && (!batchMode || addingDestination)) ||
       busy ||
       operationFlight.current ||
       confirmCommand.current ||
+      removeTarget !== null ||
+      batchReviewRejected ||
       sourceCaptionChanged ||
       allReviews.length >= 20 ||
       api.isCurrent?.() === false ||
@@ -652,7 +656,17 @@ export function SchedulePlacement({
     resetKeys();
   }
   function discardReviews() {
-    if (busy || confirmCommand.current || api.isCurrent?.() === false) return;
+    if (
+      busy ||
+      operationFlight.current ||
+      batchConfirmed ||
+      removeTarget !== null ||
+      confirmCommand.current ||
+      api.isCurrent?.() === false
+    )
+      return;
+    setError("");
+    setRemoveTarget(null);
     setRetainedReviews([]);
     setReview(null);
     setBatchMode(false);
@@ -673,6 +687,7 @@ export function SchedulePlacement({
       busy ||
       confirmed ||
       batchConfirmed ||
+      removeTarget !== null ||
       api.isCurrent?.() === false ||
       workspace.status !== "ready"
     )
@@ -789,6 +804,8 @@ export function SchedulePlacement({
       setConfirmationLocked(false);
       if (retained.batch) {
         const result = { placements: results };
+        setRemoveTarget(null);
+        setBatchConsent(false);
         setBatchConfirmed(result);
         try {
           onBatchScheduled?.(result);
@@ -810,7 +827,7 @@ export function SchedulePlacement({
         }
       }
     } catch (cause) {
-      if (valid() && !(cause instanceof Error && cause.name === "AbortError")) {
+      if (valid()) {
         const text = message(cause);
         setError(
           retained.batch
@@ -822,23 +839,22 @@ export function SchedulePlacement({
           setConfirmationLocked(false);
           return;
         }
-        const knownBatchConflict =
-          retained.batch &&
+        // Only a definite response retires this receipt lookup. A transport
+        // error may mention stale connections after a successful commit.
+        const rejected =
           cause &&
           typeof cause === "object" &&
           "status" in cause &&
-          cause.status === 409 &&
-          errorCode(cause) === "CONFLICT";
-        if (
-          knownBatchConflict ||
-          (!retained.batch &&
-            (/stale|expired/i.test(text) ||
-              /STALE|EXPIRED/.test(errorCode(cause).toUpperCase())))
-        ) {
+          ((cause.status === 409 && errorCode(cause) === "CONFLICT") ||
+            (cause.status === 400 && errorCode(cause) === "VALIDATION_ERROR"));
+        if (rejected) {
           confirmCommand.current = null;
           setConfirmationLocked(false);
           setBatchConsent(false);
-          if (retained.batch) setBatchReviewRejected(true);
+          if (retained.batch) {
+            setBatchReviewRejected(true);
+            setError("");
+          }
           if (!retained.batch) {
             setReview(null);
             resetKeys();
@@ -860,7 +876,16 @@ export function SchedulePlacement({
         <Modal
           title="Schedule post"
           onClose={() => {
-            if (!busy) setOpen(false);
+            if (busy || operationFlight.current) return;
+            if (batchConfirmed) {
+              setBatchConfirmed(null);
+              setLoadedOptions(null);
+              setBatchMode(false);
+              setRetainedReviews([]);
+              setReview(null);
+              resetKeys();
+            }
+            setOpen(false);
           }}
           wide
         >
@@ -888,6 +913,7 @@ export function SchedulePlacement({
                       Boolean(busy) ||
                       Boolean(confirmed) ||
                       Boolean(batchConfirmed) ||
+                      removeTarget !== null ||
                       confirmationLocked ||
                       sourceCaptionChanged ||
                       (batchMode && Boolean(review))
@@ -1241,21 +1267,25 @@ export function SchedulePlacement({
                   partial confirmation was submitted.
                 </p>
               )}
-              {sourceCaptionChanged && (
+              {sourceCaptionChanged && !confirmationLocked && (
                 <p role="alert">
                   The source caption changed. Discard these destination reviews
                   and review the current caption before scheduling.
                 </p>
               )}
               {removalNotice && <p role="status">{removalNotice}</p>}
-              {batchMode && (
+              {batchMode && !batchConfirmed && (
                 <div>
                   <p>
                     Review every listed destination. Confirmation is all or
                     none; later delivery outcomes are independent.
                   </p>
                   <Button
-                    disabled={Boolean(busy) || confirmationLocked}
+                    disabled={
+                      Boolean(busy) ||
+                      confirmationLocked ||
+                      removeTarget !== null
+                    }
                     onClick={discardReviews}
                   >
                     Discard destination reviews
@@ -1277,52 +1307,86 @@ export function SchedulePlacement({
                   <ReviewSnapshotDetails review={item} options={options} />
                   {batchMode && !batchConfirmed && (
                     <Button
-                      disabled={Boolean(busy) || confirmationLocked}
-                      onClick={() => setRemoveTarget(item.placementId)}
+                      disabled={
+                        Boolean(busy) ||
+                        confirmationLocked ||
+                        removeTarget !== null
+                      }
+                      onClick={() => {
+                        if (
+                          operationFlight.current ||
+                          confirmCommand.current ||
+                          api.isCurrent?.() === false
+                        )
+                          return;
+                        setBatchConsent(false);
+                        setRemoveTarget(item.placementId);
+                      }}
                     >
                       Remove destination {index + 1}
                     </Button>
                   )}
-                  {removeTarget === item.placementId && (
-                    <div role="alert">
-                      <p>
-                        Remove this destination from this confirmation? Its
-                        already created draft stays unscheduled. Manage it in
-                        Calendar.
+                  {!batchConfirmed &&
+                    !confirmationLocked &&
+                    removeTarget === item.placementId && (
+                      <div role="alert">
+                        <p>
+                          Remove this destination from this confirmation? Its
+                          already created draft stays unscheduled. Manage it in
+                          Calendar.
+                        </p>
+                        <Button
+                          disabled={Boolean(busy) || confirmationLocked}
+                          onClick={() => {
+                            if (
+                              operationFlight.current ||
+                              confirmCommand.current ||
+                              api.isCurrent?.() === false
+                            )
+                              return;
+                            setRetainedReviews((current) =>
+                              current.filter(
+                                (value) =>
+                                  value.placementId !== item.placementId,
+                              ),
+                            );
+                            if (review?.placementId === item.placementId) {
+                              setReview(null);
+                              setAddingDestination(true);
+                            }
+                            setBatchConsent(false);
+                            setRemoveTarget(null);
+                            setRemovalNotice(
+                              "The removed draft stays unscheduled. Manage it in Calendar.",
+                            );
+                            // A different destination may already have an
+                            // unacknowledged review. Keep that request intact.
+                            if (addingDestination) {
+                              keys.current = {
+                                ...keys.current,
+                                confirm: uuid(),
+                              };
+                            } else {
+                              resetKeys();
+                            }
+                          }}
+                        >
+                          Remove from this confirmation
+                        </Button>
+                        <Button onClick={() => setRemoveTarget(null)}>
+                          Keep destination
+                        </Button>
+                      </div>
+                    )}
+                  {!batchConfirmed &&
+                    !confirmed &&
+                    !confirmationLocked &&
+                    Date.parse(item.expiresAt) <= Date.now() && (
+                      <p role="alert">
+                        This review expired. Request a fresh review before
+                        scheduling.
                       </p>
-                      <Button
-                        disabled={Boolean(busy) || confirmationLocked}
-                        onClick={() => {
-                          setRetainedReviews((current) =>
-                            current.filter(
-                              (value) => value.placementId !== item.placementId,
-                            ),
-                          );
-                          if (review?.placementId === item.placementId) {
-                            setReview(null);
-                            setAddingDestination(true);
-                          }
-                          setBatchConsent(false);
-                          setRemoveTarget(null);
-                          setRemovalNotice(
-                            "The removed draft stays unscheduled. Manage it in Calendar.",
-                          );
-                          resetKeys();
-                        }}
-                      >
-                        Remove from this confirmation
-                      </Button>
-                      <Button onClick={() => setRemoveTarget(null)}>
-                        Keep destination
-                      </Button>
-                    </div>
-                  )}
-                  {Date.parse(item.expiresAt) <= Date.now() && (
-                    <p role="alert">
-                      This review expired. Request a fresh review before
-                      scheduling.
-                    </p>
-                  )}
+                    )}
                   {!batchMode && !confirmed && (
                     <Button
                       onClick={() => {
@@ -1338,10 +1402,7 @@ export function SchedulePlacement({
                   )}
                 </section>
               ))}
-              {(review ||
-                (batchMode &&
-                  !addingDestination &&
-                  retainedReviews.length >= 2)) &&
+              {(review || (batchMode && !addingDestination)) &&
                 !confirmed &&
                 !batchConfirmed && (
                   <Button
@@ -1351,6 +1412,8 @@ export function SchedulePlacement({
                       confirmationLocked ||
                       sourceCaptionChanged ||
                       reviewExpired ||
+                      removeTarget !== null ||
+                      batchReviewRejected ||
                       allReviews.length >= 20
                     }
                   >
@@ -1361,7 +1424,11 @@ export function SchedulePlacement({
                 addingDestination &&
                 retainedReviews.length >= 2 && (
                   <Button
-                    disabled={Boolean(busy) || confirmationLocked}
+                    disabled={
+                      Boolean(busy) ||
+                      confirmationLocked ||
+                      removeTarget !== null
+                    }
                     onClick={() => {
                       setAddingDestination(false);
                       setBatchConsent(false);
@@ -1381,6 +1448,7 @@ export function SchedulePlacement({
                         Boolean(busy) ||
                         confirmationLocked ||
                         batchReviewRejected ||
+                        removeTarget !== null ||
                         addingDestination ||
                         sourceCaptionChanged ||
                         anyReviewExpired ||
@@ -1403,6 +1471,7 @@ export function SchedulePlacement({
                     onClick={() => void confirmSchedule()}
                     disabled={
                       Boolean(busy) ||
+                      removeTarget !== null ||
                       (!confirmationLocked &&
                         (!batchConsent ||
                           batchReviewRejected ||
@@ -1439,6 +1508,8 @@ export function SchedulePlacement({
                       Boolean(busy) ||
                       confirmationLocked ||
                       sourceCaptionChanged ||
+                      removeTarget !== null ||
+                      batchReviewRejected ||
                       incomplete ||
                       Boolean(activeRiskWarning && !riskAcknowledged)
                     }

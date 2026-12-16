@@ -540,33 +540,71 @@ describe("SchedulePlacement", () => {
     expect(reviewBodies[0]?.requestKey).toBe(reviewBodies[1]?.requestKey);
   });
 
-  it.each(["Review expired", "The reviewed account is stale"])(
-    "rotates review keys after %s",
-    async (reason) => {
-      apiState.request.mockImplementation((path) => {
-        if (path.includes("/options?")) return Promise.resolve(options);
-        if (path.endsWith("/placements/review")) return Promise.resolve(review);
-        return Promise.reject(new Error(reason));
-      });
-      await openPlacement();
-      fireEvent.click(screen.getByRole("button", { name: "Review schedule" }));
-      await screen.findByRole("region", { name: "Review snapshot" });
-      fireEvent.click(
-        screen.getByRole("button", { name: "Approve and schedule" }),
-      );
-      await screen.findByRole("alert");
-      expect(
-        screen.queryByRole("region", { name: "Review snapshot" }),
-      ).toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: "Review schedule" }));
-      await screen.findByRole("region", { name: "Review snapshot" });
-      const bodies = apiState.request.mock.calls
-        .filter(([path]) => path.endsWith("/placements/review"))
-        .map(([, init]) => JSON.parse(String(init?.body)));
-      expect(bodies).toHaveLength(2);
-      expect(bodies[0].requestKey).not.toBe(bodies[1].requestKey);
-    },
-  );
+  it.each([
+    ["Review expired", 409, "CONFLICT"],
+    ["The reviewed account is stale", 409, "CONFLICT"],
+    [
+      "The selected account changed. Review the placement again.",
+      409,
+      "CONFLICT",
+    ],
+    ["Choose a future publishing time.", 400, "VALIDATION_ERROR"],
+  ] as const)("rotates review keys after %s", async (reason, status, code) => {
+    apiState.request.mockImplementation((path) => {
+      if (path.includes("/options?")) return Promise.resolve(options);
+      if (path.endsWith("/placements/review")) return Promise.resolve(review);
+      return Promise.reject(Object.assign(new Error(reason), { status, code }));
+    });
+    await openPlacement();
+    fireEvent.click(screen.getByRole("button", { name: "Review schedule" }));
+    await screen.findByRole("region", { name: "Review snapshot" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Approve and schedule" }),
+    );
+    await screen.findByRole("alert");
+    expect(
+      screen.queryByRole("region", { name: "Review snapshot" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Review schedule" }));
+    await screen.findByRole("region", { name: "Review snapshot" });
+    const bodies = apiState.request.mock.calls
+      .filter(([path]) => path.endsWith("/placements/review"))
+      .map(([, init]) => JSON.parse(String(init?.body)));
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0].requestKey).not.toBe(bodies[1].requestKey);
+  });
+
+  it("retains an ambiguous single confirmation even if the connection was stale", async () => {
+    const first = apiState.request.getMockImplementation();
+    if (!first) throw Error("Missing fixture");
+    let lost = true;
+    apiState.request.mockImplementation((path, init) => {
+      if (path.endsWith("/placements/confirm") && lost) {
+        lost = false;
+        return Promise.reject(Error("Stale connection"));
+      }
+      return first(path, init);
+    });
+    await openPlacement();
+    fireEvent.click(screen.getByRole("button", { name: "Review schedule" }));
+    const approve = await screen.findByRole("button", {
+      name: "Approve and schedule",
+    });
+    fireEvent.click(approve);
+    await screen.findByRole("alert");
+    expect(
+      screen.queryByRole("region", { name: "Review snapshot" }),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Approve and schedule" }),
+    );
+    await screen.findByRole("link", { name: "Open Calendar" });
+    const commands = apiState.request.mock.calls.filter(([path]) =>
+      path.endsWith("/placements/confirm"),
+    );
+    expect(commands).toHaveLength(2);
+    expect(commands[1]?.[1]?.body).toEqual(commands[0]?.[1]?.body);
+  });
 
   it("lets an expired review be replaced without changing its intended fields", async () => {
     let attempts = 0;
@@ -848,6 +886,99 @@ describe("SchedulePlacement", () => {
       apiState.request.mock.calls.some(([, init]) => init?.method === "DELETE"),
     ).toBe(false);
   });
+  it("requires an explicit keep and renewed consent before scheduling a pending removal", async () => {
+    configureBatch();
+    await arrangeBatch();
+    const click = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    const approve = "Approve and schedule all destinations";
+    const commands = () =>
+      apiState.request.mock.calls.filter(([path]) =>
+        path.endsWith("/placements/confirm"),
+      );
+    consentBatch();
+    click("Remove destination 1");
+    click(approve);
+    await act(async () => {});
+    expect(commands()).toHaveLength(0);
+    click("Keep destination");
+    click(approve);
+    expect(commands()).toHaveLength(0);
+    consentBatch();
+    click(approve);
+    await screen.findByText(/2 destinations scheduled/);
+    expect(commands()).toHaveLength(1);
+    expect(
+      screen.queryByRole("button", { name: "Discard destination reviews" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Remove from this confirmation" }),
+    ).toBeNull();
+    click("Close");
+    click("Schedule post");
+    await screen.findByLabelText("Ready video");
+    expect(screen.queryByText(/2 destinations scheduled/)).toBeNull();
+    expect(screen.queryByText(/remain unscheduled/)).toBeNull();
+  });
+
+  it("can replace a removed destination after cancelling the third entry", async () => {
+    configureBatch();
+    await arrangeBatch();
+    const click = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    click("Add another destination");
+    click("Cancel adding this unreviewed destination");
+    click("Remove destination 1");
+    click("Remove from this confirmation");
+    click("Add another destination");
+    baseForm("account-c");
+    click("Review schedule");
+    await screen.findByRole("region", { name: "Review destination 2" });
+    consentBatch();
+    click("Approve and schedule all destinations");
+    await screen.findByText(/2 destinations scheduled/);
+    const command = apiState.request.mock.calls.find(([path]) =>
+      path.endsWith("/placements/confirm"),
+    );
+    expect(
+      JSON.parse(String(command?.[1]?.body)).destinations.map(
+        (item: { placementId: string }) => item.placementId,
+      ),
+    ).toEqual(["placement-2", "placement-3"]);
+  });
+
+  it("preserves the lost third review command when removing another destination", async () => {
+    configureBatch();
+    await arrangeBatch();
+    const click = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    const handler = apiState.request.getMockImplementation();
+    if (!handler) throw Error("Missing fixture");
+    const receipts = new Map<string, unknown>();
+    const commands: string[] = [];
+    apiState.request.mockImplementation(async (path, init) => {
+      if (!path.endsWith("/placements/review")) return handler(path, init);
+      const body = String(init?.body);
+      commands.push(body);
+      const { requestKey } = JSON.parse(body);
+      if (!receipts.has(requestKey))
+        receipts.set(requestKey, await handler(path, init));
+      if (commands.length === 1) throw Error("Lost review reply");
+      return receipts.get(requestKey);
+    });
+    click("Add another destination");
+    baseForm("account-c");
+    click("Review schedule");
+    await screen.findByRole("alert");
+    click("Remove destination 1");
+    click("Remove from this confirmation");
+    click("Review schedule");
+    await screen.findByRole("region", { name: "Review destination 2" });
+    expect(commands).toHaveLength(2);
+    expect(commands[1]).toEqual(commands[0]);
+    expect(receipts.size).toBe(1);
+  });
+
   it("rejects duplicate account and mode before creating another review", async () => {
     configureBatch();
     await openPlacement();
@@ -1047,37 +1178,51 @@ describe("SchedulePlacement", () => {
       ).checked,
     ).toBe(true);
   });
-  it("requires fresh reviews after an authoritative all-or-none conflict but retains every intended destination", async () => {
-    configureBatch(async () => {
-      throw Object.assign(Error("The review expired"), {
-        code: "CONFLICT",
-        status: 409,
+  it.each([
+    [409, "CONFLICT"],
+    [400, "VALIDATION_ERROR"],
+  ] as const)(
+    "requires fresh reviews after an authoritative %i %s but retains every intended destination",
+    async (status, code) => {
+      configureBatch(async () => {
+        throw Object.assign(Error("Review the future schedule again"), {
+          code,
+          status,
+        });
       });
-    });
-    await arrangeBatch();
-    consentBatch();
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Approve and schedule all destinations",
-      }),
-    );
-    await screen.findByText(/batch needs fresh destination reviews/);
-    expect(
-      screen.getAllByRole("region", { name: /Review destination/ }),
-    ).toHaveLength(2);
-    expect(
-      (
+      await arrangeBatch();
+      consentBatch();
+      fireEvent.click(
         screen.getByRole("button", {
           name: "Approve and schedule all destinations",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
-    expect(
-      apiState.request.mock.calls.filter(([path]) =>
-        path.endsWith("/placements/confirm"),
-      ),
-    ).toHaveLength(1);
-  });
+        }),
+      );
+      await screen.findByText(/batch needs fresh destination reviews/);
+      expect(screen.queryByText(/Retry the exact entire batch/)).toBeNull();
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Discard destination reviews",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false);
+      expect(
+        screen.getAllByRole("region", { name: /Review destination/ }),
+      ).toHaveLength(2);
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Approve and schedule all destinations",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(true);
+      expect(
+        apiState.request.mock.calls.filter(([path]) =>
+          path.endsWith("/placements/confirm"),
+        ),
+      ).toHaveLength(1);
+    },
+  );
   it("does not unlock an ambiguous batch merely because a transport message contains stale", async () => {
     configureBatch(async () => {
       throw Error("Stale transport connection");
