@@ -118,5 +118,29 @@
   "pr158-recheck-native.log": {
     "raw": "405e07eee471a536489a608570194c276145f942fa4fa2b80f95c12805598a89",
     "gzip": "0ef11e04f0617534e18226355019d352f457c47ef7e698db86efe777b2e026bb"
+  },
+  "pr158-capability-recovery-red.log": {
+    "raw": "67f9fa1893d4b7b907b2fc90e8648458210252802c57be275e0efd3aab53d66e",
+    "gzip": "065f03d21eb771b60ed3e9624fa61d182ad519e665230eea7992a93e94d853fd"
+  },
+  "pr158-recovery-portable.log": {
+    "raw": "9d234b0a96653c97c64786d84abd083401a618742a0761b3f8ee22291f7fcb7b",
+    "gzip": "4e27558c841b6f0cd1fb9c76c5e653f388586332035cf78dd78a253658656709"
+  },
+  "pr158-recovery-typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "pr158-recovery-types.log": {
+    "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  },
+  "pr158-recovery-biome.log": {
+    "raw": "5b7b8d371310a2e96e41e38463f5cdabf4e9f99f738d859c6a69d569ba760841",
+    "gzip": "27c2762a3b709f466eeeb7cfc677c33ea6932c71a88b99c550838c23794697e3"
+  },
+  "pr158-recovery-native.log": {
+    "raw": "9634bd0a79d1a0d1565439aa15b3ffaeea49f1c1bb3b6b579695e65ee2ef8622",
+    "gzip": "defda5ea1d9df4f1727ebf3337aeed2cf8963a2b73680c1334e479e92a7b8435"
   }
 }

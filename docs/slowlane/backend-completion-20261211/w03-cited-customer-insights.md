@@ -25,3 +25,7 @@ Checked source `ae656d299924a35e0447bbb7d4144156b8ef13fa` against `ff219c9388b01
 ## Draft refresh concurrency
 
 Follow-up review reproduced a second way to interrupt a list refresh. A draft could request another source check as soon as the privacy capability returned. The action and handler now wait for the outstanding source reads to finish. The new regression checks that the draft remains editable and can still be saved. On `718360b005527c66d61559799c1057ea61da1b68` with the same integrated base, all 95 focused cases, 15 native route cases, route generation, TypeScript and scoped Biome passed.
+
+## Recover evidence readiness
+
+An independent invalidation can arrive while an evidence command is uncertain. A failed capability read used to hide retry and disable refresh together. Refresh can now reload readiness without submitting, replacing the pending request or resuming dependent panels. The next explicit retry uses the unchanged key and body. All 96 focused cases and 15 native cases passed on `ece6f7996fe86d3f6288ff9dd400980d38dcc760` against `ff219c9388b018e066b24f3b39c20230d2745864`, with route generation, TypeScript and scoped Biome passing.
