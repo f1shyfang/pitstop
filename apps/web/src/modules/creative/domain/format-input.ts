@@ -39,6 +39,19 @@ export type FormatInputValidation =
 const definitions = new Map(
   formats.map((format) => [format.slug.split("?")[0], format]),
 );
+export function draftMediaType(
+  formatKey: string,
+  modeKey: string,
+): "image" | "video" | undefined {
+  if (formatKey === "custom" && (modeKey === "image" || modeKey === "video"))
+    return modeKey;
+  const needs = definitions.get(formatKey)?.needs;
+  if (needs) return needs.toLowerCase().includes("video") ? "video" : "image";
+  return modeKey.startsWith("ai:") || formatKey === "slideshow"
+    ? "image"
+    : undefined;
+}
+
 const aspectRatios = new Set(["9:16", "1:1", "16:9"]);
 const durations = new Set([15, 30, 60]);
 const languages = new Set(["en", "es", "fr", "de"]);

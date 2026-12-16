@@ -17,6 +17,7 @@ import { StudioBuilder } from "@/modules/creative/presentation/studio-builder";
 import { SchedulePlacement } from "@/modules/publishing/client/schedule-placement";
 import { UploadArea } from "./app";
 import { type Format, formats, studioTabs } from "./data";
+import { MediaSetEditor, type StudioMediaSet } from "./media-set-editor";
 import {
   Button,
   Empty,
@@ -101,14 +102,6 @@ type CreativeCapability = {
   options?: string[];
 };
 
-type StudioMediaSet = {
-  id: string;
-  name: string;
-  mediaType: "image" | "video";
-  version: number;
-  members: { mediaId: string; mediaVersion: number; position: number }[];
-};
-
 function scriptTextFromBody(body: unknown): string {
   if (typeof body === "string") return body;
   if (!body || typeof body !== "object" || Array.isArray(body)) return "";
@@ -183,6 +176,7 @@ function StudioWorkspace({
   api: ReturnType<typeof useWorkspaceApi>;
   workspace: ReturnType<typeof useWorkspace>;
 }) {
+  const libraryAuth = useAuth();
   const [creatives, setCreatives] = useState<StudioCreative[]>([]);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState("");
@@ -271,6 +265,11 @@ function StudioWorkspace({
       <Tabs items={studioTabs} current={path} />
       {path === "/studio/library" ? (
         <Library
+          key={JSON.stringify([
+            libraryAuth.sessionId,
+            libraryAuth.isLoaded,
+            libraryAuth.isSignedIn,
+          ])}
           creatives={creatives}
           loading={listLoading}
           error={listError}
@@ -533,6 +532,7 @@ function Library({
 }) {
   const api = useWorkspaceApi();
   const workspace = useWorkspace();
+  const auth = useAuth();
   const [format, setFormat] = useState("All formats");
   const [search, setSearch] = useState("");
   const [media, setMedia] = useState<CreativeMediaRecord[]>([]);
@@ -540,43 +540,155 @@ function Library({
   const [mediaLoading, setMediaLoading] = useState(true);
   const [mediaMessage, setMediaMessage] = useState("");
   const [uploading, setUploading] = useState(false);
+  const uploadRunning = useRef(false);
   const [sets, setSets] = useState<StudioMediaSet[]>([]);
   const [setError, setSetError] = useState("");
   const [setModal, setSetModal] = useState(false);
   const [setSaving, setSetSaving] = useState(false);
+  const [newSetMembers, setNewSetMembers] = useState<StudioMediaSet["members"]>(
+    [],
+  );
+  const [newSetName, setNewSetName] = useState("");
+  const [createIntent, setCreateIntent] = useState<{
+    key: string;
+    body: string;
+  } | null>(null);
+  const createIntentRef = useRef<{ key: string; body: string } | null>(null);
+  const [createRejected, setCreateRejected] = useState(false);
+  const [showCreationSets, setShowCreationSets] = useState(false);
+  const [newSetError, setNewSetError] = useState("");
+  const createPending = useRef(false);
   const [preview, setPreview] = useState<Record<string, string>>({});
   const [previewError, setPreviewError] = useState("");
   const [setType, setSetType] = useState<"image" | "video">("image");
-  const loadMedia = useCallback(async () => {
-    setMediaLoading(true);
-    try {
-      const result = await api.request<{ media: CreativeMediaRecord[] }>(
-        "/api/workspaces/:workspaceId/creative/media?limit=100",
-      );
-      setMedia(Array.isArray(result.media) ? result.media : []);
-      setMediaError("");
-    } catch (requestError) {
-      setMedia([]);
-      setMediaError(apiMessage(requestError));
-    } finally {
-      setMediaLoading(false);
-    }
-  }, [api]);
-  const loadSets = useCallback(async () => {
-    try {
-      const result = await api.request<{ sets: StudioMediaSet[] }>(
-        "/api/workspaces/:workspaceId/creative/sets?limit=100",
-      );
-      setSets(Array.isArray(result.sets) ? result.sets : []);
-      setSetError("");
-    } catch (requestError) {
-      setSets([]);
-      setSetError(apiMessage(requestError));
-    }
-  }, [api]);
+  const [mediaCursor, setMediaCursor] = useState<string | null>(null);
+  const [setsCursor, setSetsCursor] = useState<string | null>(null);
+  const [setsLoading, setSetsLoading] = useState(true);
+  const [editingSetId, setEditingSetId] = useState<string | null>(null);
+  const alive = useRef(true);
+  const mediaRequest = useRef(0);
+  const setsRequest = useRef(0);
+  const mediaPending = useRef(false);
+  const mediaCursorsSeen = useRef(new Set<string>());
+  const setsCursorsSeen = useRef(new Set<string>());
+  const setsPending = useRef(false);
+  const current = useCallback(
+    () =>
+      alive.current &&
+      auth.isLoaded === true &&
+      auth.isSignedIn === true &&
+      workspace.status === "ready" &&
+      api.isCurrent?.() !== false,
+    [api, auth.isLoaded, auth.isSignedIn, workspace.status],
+  );
+  const loadMedia = useCallback(
+    async (cursor: string | null = null) => {
+      if (!current() || (cursor && mediaPending.current)) return;
+      if (!cursor) {
+        mediaCursorsSeen.current.clear();
+        setMediaCursor(null);
+      }
+      const sequence = ++mediaRequest.current;
+      mediaPending.current = true;
+      setMediaLoading(true);
+      try {
+        const query = new URLSearchParams({ limit: "100" });
+        if (cursor) query.set("cursor", cursor);
+        const result = await api.request<{
+          media: CreativeMediaRecord[];
+          nextCursor?: string | null;
+        }>(`/api/workspaces/:workspaceId/creative/media?${query}`);
+        if (!current() || sequence !== mediaRequest.current) return;
+        if (
+          result.nextCursor &&
+          (result.nextCursor === cursor ||
+            mediaCursorsSeen.current.has(result.nextCursor))
+        )
+          throw Error("Media returned a repeated cursor. Refresh the library.");
+        if (cursor) mediaCursorsSeen.current.add(cursor);
+        setMedia((previous) => {
+          const rows = Array.isArray(result.media) ? result.media : [];
+          const seen = new Set(cursor ? previous.map((item) => item.id) : []);
+          const unique = rows.filter((row) => {
+            if (seen.has(row.id)) return false;
+            seen.add(row.id);
+            return true;
+          });
+          return cursor ? [...previous, ...unique] : unique;
+        });
+        setMediaCursor(result.nextCursor ?? null);
+        setMediaError("");
+      } catch (requestError) {
+        if (!current() || sequence !== mediaRequest.current) return;
+        if (!cursor) setMedia([]);
+        setMediaError(apiMessage(requestError));
+      } finally {
+        if (sequence === mediaRequest.current) mediaPending.current = false;
+        if (current() && sequence === mediaRequest.current)
+          setMediaLoading(false);
+      }
+    },
+    [api, current],
+  );
+  const loadSets = useCallback(
+    async (cursor: string | null = null) => {
+      if (!current() || (cursor && setsPending.current)) return;
+      if (!cursor) {
+        setsCursorsSeen.current.clear();
+        setSetsCursor(null);
+      }
+      const sequence = ++setsRequest.current;
+      setsPending.current = true;
+      setSetsLoading(true);
+      try {
+        const query = new URLSearchParams({ limit: "100" });
+        if (cursor) query.set("cursor", cursor);
+        const result = await api.request<{
+          sets: StudioMediaSet[];
+          nextCursor?: string | null;
+        }>(`/api/workspaces/:workspaceId/creative/sets?${query}`);
+        if (!current() || sequence !== setsRequest.current) return;
+        if (
+          result.nextCursor &&
+          (result.nextCursor === cursor ||
+            setsCursorsSeen.current.has(result.nextCursor))
+        )
+          throw Error("Sets returned a repeated cursor. Refresh the library.");
+        if (cursor) setsCursorsSeen.current.add(cursor);
+        setSets((previous) => {
+          const rows = Array.isArray(result.sets) ? result.sets : [];
+          return cursor
+            ? [
+                ...previous,
+                ...rows.filter(
+                  (row) => !previous.some((item) => item.id === row.id),
+                ),
+              ]
+            : rows;
+        });
+        setSetsCursor(result.nextCursor ?? null);
+        setSetError("");
+      } catch (requestError) {
+        if (!current() || sequence !== setsRequest.current) return;
+        if (!cursor) setSets([]);
+        setSetError(apiMessage(requestError));
+      } finally {
+        if (sequence === setsRequest.current) setsPending.current = false;
+        if (current() && sequence === setsRequest.current)
+          setSetsLoading(false);
+      }
+    },
+    [api, current],
+  );
   useEffect(() => {
+    alive.current = true;
     void loadMedia();
     void loadSets();
+    return () => {
+      alive.current = false;
+      mediaRequest.current++;
+      setsRequest.current++;
+    };
   }, [loadMedia, loadSets]);
   useEffect(() => {
     const timeout = setTimeout(() => {
@@ -589,18 +701,33 @@ function Library({
   }, [format, search, onQueryChange]);
   const readyMedia = media.filter((item) => item.status === "ready");
   const onUpload = async (files: File[]) => {
+    if (
+      !current() ||
+      setModal ||
+      editingSetId ||
+      uploadRunning.current ||
+      mediaPending.current
+    )
+      return;
+    uploadRunning.current = true;
     setMediaMessage("");
     setUploading(true);
-    for (const file of files) {
-      try {
-        await uploadCreativeMedia(api, file, "library");
-      } catch (uploadError) {
-        setMediaMessage(apiMessage(uploadError));
-        break;
+    try {
+      for (const file of files) {
+        if (!current()) return;
+        try {
+          await uploadCreativeMedia(api, file, "library");
+        } catch (uploadError) {
+          if (!current()) return;
+          setMediaMessage(apiMessage(uploadError));
+          break;
+        }
       }
+      if (current()) await loadMedia();
+    } finally {
+      uploadRunning.current = false;
+      if (current()) setUploading(false);
     }
-    setUploading(false);
-    await loadMedia();
   };
   const loadPreview = async (item: CreativeMediaRecord) => {
     setPreviewError("");
@@ -614,41 +741,96 @@ function Library({
       [item.id]: `/api/workspaces/${encodeURIComponent(workspaceId)}/creative/media/${encodeURIComponent(item.id)}/preview?version=${encodeURIComponent(String(item.version))}`,
     }));
   };
-  const createSet = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const mediaIds = readyMedia
-      .filter(
-        (item) =>
-          item.mediaType === setType && form.get(`media-${item.id}`) === "on",
-      )
-      .map((item) => item.id);
+  const sendCreateSet = async (intent: { key: string; body: string }) => {
+    if (
+      !current() ||
+      createPending.current ||
+      createIntentRef.current !== intent
+    )
+      return;
+    createPending.current = true;
     setSetSaving(true);
+    setNewSetError("");
     try {
       await api.request("/api/workspaces/:workspaceId/creative/sets", {
         method: "POST",
-        body: JSON.stringify({
-          name: String(form.get("name") || ""),
-          mediaType: setType,
-          members: readyMedia
-            .filter(
-              (item) =>
-                item.mediaType === setType && mediaIds.includes(item.id),
-            )
-            .map((item, position) => ({
-              mediaId: item.id,
-              mediaVersion: item.version,
-              position,
-            })),
-        }),
+        headers: { "Idempotency-Key": intent.key },
+        body: intent.body,
       });
+      if (!current() || createIntentRef.current !== intent) return;
+      createIntentRef.current = null;
+      setCreateIntent(null);
+      setCreateRejected(false);
       setSetModal(false);
+      setNewSetName("");
+      setNewSetMembers([]);
+      setShowCreationSets(false);
       await loadSets();
     } catch (requestError) {
-      setSetError(apiMessage(requestError));
+      if (!current() || createIntentRef.current !== intent) return;
+      const status =
+        requestError &&
+        typeof requestError === "object" &&
+        "status" in requestError
+          ? Number(requestError.status)
+          : 0;
+      setCreateRejected(status >= 400 && status < 500);
+      setNewSetError(apiMessage(requestError));
     } finally {
-      setSetSaving(false);
+      createPending.current = false;
+      if (current()) setSetSaving(false);
     }
+  };
+  const createSet = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (
+      !current() ||
+      createPending.current ||
+      createIntentRef.current ||
+      mediaLoading
+    )
+      return;
+    if (
+      newSetMembers.length > 100 ||
+      new Set(newSetMembers.map((item) => item.mediaId)).size !==
+        newSetMembers.length ||
+      !newSetMembers.every((member) =>
+        readyMedia.some(
+          (item) =>
+            item.id === member.mediaId &&
+            item.version === member.mediaVersion &&
+            item.mediaType === setType,
+        ),
+      )
+    ) {
+      setNewSetError(
+        "Select up to 100 unique ready files of the selected media type. Remove unavailable selections before saving.",
+      );
+      return;
+    }
+    const intent = {
+      key: crypto.randomUUID(),
+      body: JSON.stringify({
+        name: newSetName,
+        mediaType: setType,
+        members: newSetMembers.map((item, position) => ({ ...item, position })),
+      }),
+    };
+    createIntentRef.current = intent;
+    setCreateIntent(intent);
+    setCreateRejected(false);
+    await sendCreateSet(intent);
+  };
+  const resetCreation = () => {
+    if (!current() || createPending.current || !createRejected) return;
+    createIntentRef.current = null;
+    setCreateIntent(null);
+    setCreateRejected(false);
+    setNewSetMembers([]);
+    setNewSetError("");
+    setShowCreationSets(false);
+    void loadMedia();
+    void loadSets();
   };
   return (
     <>
@@ -696,23 +878,38 @@ function Library({
           </div>
           <Button
             onClick={() => void loadMedia()}
-            disabled={mediaLoading || uploading}
+            disabled={mediaLoading || uploading || setModal || !!editingSetId}
           >
             Refresh
           </Button>
         </div>
-        <UploadArea
-          label={uploading ? "Uploading and verifying…" : "Upload"}
-          onFiles={onUpload}
-        />
+        <fieldset
+          disabled={uploading || mediaLoading || setModal || !!editingSetId}
+          style={{ border: 0, padding: 0, margin: 0 }}
+        >
+          <UploadArea
+            label={uploading ? "Uploading and refreshing media…" : "Upload"}
+            onFiles={onUpload}
+          />
+        </fieldset>
+        {uploading && <p role="status">Uploading and refreshing media…</p>}
         {mediaMessage && (
           <div className="inline-notice" role="alert">
             {mediaMessage}
           </div>
         )}
-        {mediaError ? (
-          <Empty title="Media is unavailable" description={mediaError} />
-        ) : mediaLoading ? (
+        {mediaError && (
+          <div role="alert">
+            {mediaError}
+            <Button
+              disabled={mediaLoading}
+              onClick={() => void loadMedia(mediaCursor)}
+            >
+              Retry media
+            </Button>
+          </div>
+        )}
+        {mediaLoading && media.length === 0 ? (
           <p className="muted" role="status">
             Loading verified media…
           </p>
@@ -748,11 +945,19 @@ function Library({
               </div>
             ))}
           </div>
-        ) : (
+        ) : !mediaError ? (
           <Empty
             title="No verified media"
             description="Uploaded files appear after server-side verification."
           />
+        ) : null}
+        {mediaCursor && (
+          <Button
+            disabled={mediaLoading}
+            onClick={() => void loadMedia(mediaCursor)}
+          >
+            Load more media
+          </Button>
         )}
         {previewError && (
           <div className="inline-notice" role="alert">
@@ -766,15 +971,43 @@ function Library({
             <h2 className="label">Sets</h2>
             <p>Ordered groups of verified media for supported formats.</p>
           </div>
+          <Button disabled={setsLoading} onClick={() => void loadSets()}>
+            Refresh sets
+          </Button>
           <Button
-            onClick={() => setSetModal(true)}
-            disabled={!readyMedia.length}
+            onClick={() => {
+              if (!createIntentRef.current) {
+                setNewSetMembers([]);
+                setNewSetName("");
+                setNewSetError("");
+                setCreateRejected(false);
+                setShowCreationSets(false);
+              }
+              setSetModal(true);
+            }}
+            disabled={
+              setSaving ||
+              uploading ||
+              mediaLoading ||
+              (!createIntent && !readyMedia.length)
+            }
           >
-            New set
+            {createIntent ? "Resume set request" : "New set"}
           </Button>
         </div>
-        {setError ? (
-          <Empty title="Media sets are unavailable" description={setError} />
+        {setError && (
+          <div role="alert">
+            {setError}
+            <Button
+              disabled={setsLoading}
+              onClick={() => void loadSets(setsCursor)}
+            >
+              Retry sets
+            </Button>
+          </div>
+        )}
+        {setsLoading && sets.length === 0 ? (
+          <p role="status">Loading media sets…</p>
         ) : sets.length ? (
           <div className="list-surface">
             {sets.map((set) => (
@@ -786,16 +1019,44 @@ function Library({
                     version {set.version}
                   </p>
                 </div>
+                <Button
+                  disabled={uploading || mediaLoading}
+                  onClick={() => setEditingSetId(set.id)}
+                >
+                  Edit set {set.name}
+                </Button>
               </div>
             ))}
           </div>
-        ) : (
+        ) : !setError ? (
           <Empty
             title="No media sets"
             description="Create a set from verified files to select it in a supported builder."
           />
-        )}
+        ) : null}
       </section>
+      {setsCursor && (
+        <Button
+          disabled={setsLoading}
+          onClick={() => void loadSets(setsCursor)}
+        >
+          Load more sets
+        </Button>
+      )}
+      {editingSetId && (
+        <MediaSetEditor
+          key={editingSetId}
+          api={api}
+          setId={editingSetId}
+          media={media}
+          mediaCursor={mediaCursor}
+          mediaLoading={mediaLoading}
+          mediaError={mediaError}
+          loadMoreMedia={() => void loadMedia(mediaCursor)}
+          onClose={() => setEditingSetId(null)}
+          onSaved={() => void loadSets()}
+        />
+      )}
       <section className="studio-section">
         <h2 className="label">Inspiration</h2>
         <Empty
@@ -804,12 +1065,23 @@ function Library({
         />
       </section>
       {setModal && (
-        <Modal title="New media set" onClose={() => setSetModal(false)}>
+        <Modal
+          title="New media set"
+          onClose={() => {
+            if (!createPending.current) setSetModal(false);
+          }}
+        >
           <form onSubmit={(event) => void createSet(event)}>
             <label>
               Set name
               <input
                 name="name"
+                value={newSetName}
+                onChange={(event) => {
+                  if (!createIntentRef.current && !createPending.current)
+                    setNewSetName(event.target.value);
+                }}
+                disabled={setSaving || !!createIntent}
                 required
                 maxLength={200}
                 placeholder="Give your set a name"
@@ -819,9 +1091,12 @@ function Library({
               Media type
               <select
                 value={setType}
-                onChange={(event) =>
-                  setSetType(event.target.value as "image" | "video")
-                }
+                disabled={setSaving || !!createIntent}
+                onChange={(event) => {
+                  setSetType(event.target.value as "image" | "video");
+                  setNewSetMembers([]);
+                  setNewSetError("");
+                }}
               >
                 <option value="image">Images</option>
                 <option value="video">Videos</option>
@@ -832,12 +1107,146 @@ function Library({
                 .filter((item) => item.mediaType === setType)
                 .map((item) => (
                   <label className="info-row" key={item.id}>
-                    <input type="checkbox" name={`media-${item.id}`} />
+                    <input
+                      type="checkbox"
+                      name={`media-${item.id}`}
+                      checked={newSetMembers.some(
+                        (member) => member.mediaId === item.id,
+                      )}
+                      disabled={
+                        setSaving ||
+                        !!createIntent ||
+                        (newSetMembers.length >= 100 &&
+                          !newSetMembers.some(
+                            (member) => member.mediaId === item.id,
+                          ))
+                      }
+                      onChange={(event) => {
+                        if (
+                          !current() ||
+                          createPending.current ||
+                          createIntentRef.current
+                        )
+                          return;
+                        const checked = event.target.checked;
+                        setNewSetMembers((previous) =>
+                          checked
+                            ? previous.length >= 100 ||
+                              previous.some(
+                                (member) => member.mediaId === item.id,
+                              )
+                              ? previous
+                              : [
+                                  ...previous,
+                                  {
+                                    mediaId: item.id,
+                                    mediaVersion: item.version,
+                                    position: previous.length,
+                                  },
+                                ]
+                            : previous.filter(
+                                (member) => member.mediaId !== item.id,
+                              ),
+                        );
+                      }}
+                    />
                     <span>Media {item.id}</span>
                   </label>
                 ))}
             </div>
-            <Button type="submit" className="dark" disabled={setSaving}>
+            <ol aria-label="Selected new set members">
+              {newSetMembers.map((member) => (
+                <li key={member.mediaId}>
+                  Media {member.mediaId} · version {member.mediaVersion}
+                  <Button
+                    disabled={setSaving || !!createIntent}
+                    onClick={() =>
+                      setNewSetMembers((previous) =>
+                        previous.filter(
+                          (item) => item.mediaId !== member.mediaId,
+                        ),
+                      )
+                    }
+                  >
+                    Remove selected {member.mediaId}
+                  </Button>
+                </li>
+              ))}
+            </ol>
+            <p role="status">
+              {newSetMembers.length} of 100 media selected. Each set supports up
+              to 100 files.
+            </p>
+            {newSetError && <p role="alert">{newSetError}</p>}
+            {createIntent && !setSaving && (
+              <div className="inline-notice">
+                <p>
+                  {createRejected
+                    ? "The request was rejected. Reload choices before starting a new request."
+                    : "The creation outcome is uncertain. Check saved sets or retry the exact request."}
+                </p>
+                {!createRejected && (
+                  <Button onClick={() => void sendCreateSet(createIntent)}>
+                    Retry exact creation
+                  </Button>
+                )}
+                <Button
+                  disabled={setsLoading}
+                  onClick={() => {
+                    setShowCreationSets(true);
+                    void loadSets();
+                  }}
+                >
+                  Check current sets
+                </Button>
+                {createRejected && (
+                  <Button onClick={resetCreation}>
+                    Reload choices and start again
+                  </Button>
+                )}
+              </div>
+            )}
+            {showCreationSets && (
+              <section aria-label="Current saved sets">
+                <h3>Current saved sets</h3>
+                {setsLoading && <p role="status">Loading saved sets…</p>}
+                {setError && <p role="alert">{setError}</p>}
+                {sets.map((set) => (
+                  <p key={set.id}>
+                    {set.name} · {set.id} · Version {set.version}
+                  </p>
+                ))}
+                {!setsLoading && !setError && !sets.length && (
+                  <p>No saved sets in this page.</p>
+                )}
+              </section>
+            )}
+
+            {mediaLoading && <p role="status">Loading available media…</p>}
+            {mediaError && (
+              <div role="alert">
+                {mediaError}
+                <Button
+                  disabled={setSaving || !!createIntent || mediaLoading}
+                  onClick={() => void loadMedia(mediaCursor)}
+                >
+                  Retry available media
+                </Button>
+              </div>
+            )}
+            {mediaCursor && !mediaError && (
+              <Button
+                disabled={setSaving || !!createIntent || mediaLoading}
+                onClick={() => void loadMedia(mediaCursor)}
+              >
+                Load more available media
+              </Button>
+            )}
+            <Button
+              type="submit"
+              className="dark"
+              disabled={setSaving || !!createIntent || mediaLoading}
+            >
               {setSaving ? "Saving…" : "Create set"}
             </Button>
           </form>
