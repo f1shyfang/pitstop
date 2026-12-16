@@ -1279,6 +1279,43 @@ describe("reopen an original YouTube review", () => {
       ).toBe(false);
     },
   );
+  it.each(["preview", "approval"])(
+    "rechecks a restored %s after a lost cancellation and definitive refusal",
+    async (missing) => {
+      const saved = reviewed();
+      const original = {
+        ...saved,
+        initialApproval: undefined,
+        ...(missing === "preview"
+          ? { media: { ...saved.media, previewPath: null } }
+          : {}),
+      };
+      const stale = "Placement changed or is no longer safely cancellable.";
+      state.api.request
+        .mockResolvedValueOnce(original)
+        .mockRejectedValueOnce(Error("Lost cancellation"))
+        .mockResolvedValueOnce(saved)
+        .mockRejectedValueOnce(Object.assign(Error(stale), { status: 409 }))
+        .mockResolvedValueOnce(saved);
+      const click = async (name: string) =>
+        act(async () => fireEvent.click(screen.getByRole("button", { name })));
+      render(<PlacementEditor placementId={placementId} />);
+      await open();
+      expect(approval()).toBeNull();
+      await click("Cancel unconfirmed review");
+      await click("Reload saved placement");
+      expect(approval()).toBeNull();
+      await click("Retry saved cancellation");
+      expect(state.api.request.mock.calls[3]).toEqual(
+        state.api.request.mock.calls[1],
+      );
+      expect(screen.getByText(stale)).toBeTruthy();
+      expect(approval()).toBeNull();
+      await click("Reload saved placement");
+      expect(ack()).toHaveProperty("checked", false);
+      expect(approval()).toHaveProperty("disabled", true);
+    },
+  );
   it("refuses a new approval at its deadline but preserves an exact submitted confirmation", async () => {
     const saved = reviewed(),
       changed = vi.fn();

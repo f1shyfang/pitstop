@@ -614,7 +614,7 @@ export function PlacementEditor({
           lease &&
           submitted &&
           kind === "cancel" &&
-          lease.context.initialApproval &&
+          (lease.context.initialApproval || context?.initialApproval) &&
           !lease.uncertain
         ) {
           setReview(null);
