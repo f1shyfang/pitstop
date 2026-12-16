@@ -68,8 +68,7 @@ export function pendingDraftReview(
 ) {
   const workspace = context.workspaceContext;
   if (
-    !workspace ||
-    workspace.role !== "owner" ||
+    workspace?.role !== "owner" ||
     workspace.workspaceId !== context.workspaceId ||
     workspace.actor.userId !== context.actorId ||
     proposer !== context.actorId ||
