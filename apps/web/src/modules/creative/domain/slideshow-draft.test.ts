@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createVariantSchema } from "./contracts";
+import { slideCompositionSchema } from "./slideshow-draft";
 
 const id = (n: number) =>
   `ab000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -94,29 +95,37 @@ describe("versioned slideshow draft command", () => {
       }).success,
     ).toBe(false);
   });
-  it.each([
-    [],
-    [{ media: ref(1), text: "Only one" }],
+  it.each(
     [
-      { media: ref(1), text: "Duplicate" },
-      { media: ref(1), text: "Duplicate" },
-    ],
-    [
-      { media: ref(1), text: "One" },
-      { media: ref(99), text: "Unbound" },
-    ],
-    [
-      { media: ref(1), text: "One" },
-      { media: { ...ref(2), version: 3 }, text: "Wrong version" },
-    ],
-  ])("requires exact one-to-one selected media for sequence %#", (slides) => {
-    const value = command();
-    expect(
-      createVariantSchema.safeParse({
-        input: { ...value.input, slideComposition: { version: 1, slides } },
-      }).success,
-    ).toBe(false);
-  });
+      [],
+      [{ media: ref(1), text: "Only one" }],
+      [
+        { media: ref(1), text: "Duplicate" },
+        { media: ref(1), text: "Duplicate" },
+      ],
+      [
+        { media: ref(1), text: "One" },
+        { media: ref(99), text: "Unbound" },
+      ],
+      [
+        { media: ref(1), text: "One" },
+        { media: { ...ref(2), version: 3 }, text: "Wrong version" },
+      ],
+    ].map((slides) => ({ slides })),
+  )(
+    "requires exact one-to-one selected media for sequence %#",
+    ({ slides }) => {
+      expect(
+        slideCompositionSchema.safeParse({ version: 1, slides }).success,
+      ).toBe(true);
+      const value = command();
+      expect(
+        createVariantSchema.safeParse({
+          input: { ...value.input, slideComposition: { version: 1, slides } },
+        }).success,
+      ).toBe(false);
+    },
+  );
   it.each(["ai", "wall-of-text", "custom"])(
     "does not admit a composition for %s input",
     (formatKey) => {
