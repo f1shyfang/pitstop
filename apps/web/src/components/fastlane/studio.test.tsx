@@ -2501,4 +2501,289 @@ describe("mounted saved input recovery", () => {
       screen.queryByRole("button", { name: "Resume selected variant inputs" }),
     ).toBeNull();
   });
+  it("allows reviewed separate-copy recovery when earlier text cannot be reconstructed", async () => {
+    const f = fixture();
+    f.lose();
+    f.omitChildren(true);
+    const view = render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    resume();
+    fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+      target: { value: "Text that cannot be recalled" },
+    });
+    save();
+    await screen.findByText("Child response lost");
+    view.unmount();
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    await screen.findByText(/Earlier child save/);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved variants" }),
+    );
+    await waitFor(() => expect(f.reads).toBeGreaterThan(2));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reconstruct earlier save" }),
+    );
+    fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+      target: { value: "Different reconstructed text" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry reconstructed save" }),
+    );
+    await screen.findByText(/These inputs differ from the earlier save/);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel resume" }));
+    const checked = await screen.findByRole("checkbox", {
+      name: /reviewed the saved variants/i,
+    });
+    fireEvent.click(checked);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Start a new parent copy after review",
+      }),
+    );
+    await screen.findByRole("button", {
+      name: "Resume selected variant inputs",
+    });
+    expect(f.posts).toHaveLength(1);
+  });
+  it("allows explicit reviewed recovery from a malformed marker after a fresh read", async () => {
+    const f = fixture();
+    const key = `creative.saved-child.v1:${JSON.stringify([identityWorkspace.snapshot.selectedWorkspace.id, identityWorkspace.snapshot.actor.id, creative.id, parentId])}`;
+    sessionStorage.setItem(key, '{"creationId":"broken"}');
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    await screen.findByText(/Earlier save recovery data is invalid/);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved variants" }),
+    );
+    await waitFor(() => expect(f.reads).toBeGreaterThan(1));
+    const checked = await screen.findByRole("checkbox", {
+      name: /reviewed the saved variants/i,
+    });
+    fireEvent.click(checked);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Start a new parent copy after review",
+      }),
+    );
+    await screen.findByRole("button", {
+      name: "Resume selected variant inputs",
+    });
+    expect(sessionStorage.getItem(key)).toBeNull();
+    expect(f.posts).toHaveLength(0);
+  });
+  it("invalidates the earlier reviewed absence when an exact retry loses its response", async () => {
+    const f = fixture();
+    f.lose();
+    f.omitChildren(true);
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    resume();
+    save();
+    await screen.findByText("Child response lost");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved variants" }),
+    );
+    const checked = await screen.findByRole("checkbox", {
+      name: /reviewed the saved variants/i,
+    });
+    fireEvent.click(checked);
+    expect(
+      screen.getByRole("button", {
+        name: "Start a new parent copy after review",
+      }),
+    ).toHaveProperty("disabled", false);
+    f.lose();
+    fireEvent.click(screen.getByRole("button", { name: "Retry earlier save" }));
+    await waitFor(() => expect(f.posts).toHaveLength(2));
+    await screen.findByText("Child response lost");
+    const stale = screen.queryByRole("button", {
+      name: "Start a new parent copy after review",
+    });
+    if (stale) expect(stale).toHaveProperty("disabled", true);
+    expect(
+      screen.queryByRole("button", { name: "Resume selected variant inputs" }),
+    ).toBeNull();
+    expect(f.posts[0][1]?.body).toBe(f.posts[1][1]?.body);
+  });
+  it("keeps reconstructed edits explicit when readback finds the original child", async () => {
+    const f = fixture();
+    f.lose();
+    f.omitChildren(true);
+    const view = render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    resume();
+    fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+      target: { value: "Earlier child prompt" },
+    });
+    save();
+    await screen.findByText("Child response lost");
+    view.unmount();
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    await screen.findByText(/Earlier child save/);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reconstruct earlier save" }),
+    );
+    fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+      target: { value: "Earlier child prompt" },
+    });
+    f.omitChildren(false);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved variants" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText(/Earlier child save/)).toBeNull(),
+    );
+    expect(screen.getByLabelText("Resumed prompt")).toHaveProperty(
+      "value",
+      "Earlier child prompt",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Save as new variant" }),
+    ).toBeNull();
+    expect(f.posts).toHaveLength(1);
+  });
+
+  it("does not clear a replacement marker using an earlier reviewed read", async () => {
+    const f = fixture();
+    const key = `creative.saved-child.v1:${JSON.stringify([identityWorkspace.snapshot.selectedWorkspace.id, identityWorkspace.snapshot.actor.id, creative.id, parentId])}`;
+    sessionStorage.setItem(key, '{"creationId":"first-invalid"}');
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    await screen.findByText(/Earlier save recovery data is invalid/);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved variants" }),
+    );
+    const consent = await screen.findByRole("checkbox", {
+      name: /reviewed the saved variants/i,
+    });
+    fireEvent.click(consent);
+    const replacement = '{"creationId":"replacement-invalid"}';
+    sessionStorage.setItem(key, replacement);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Start a new parent copy after review",
+      }),
+    );
+    await screen.findByText(/Recovery data changed/);
+    expect(sessionStorage.getItem(key)).toBe(replacement);
+    expect(
+      screen.queryByRole("button", { name: "Resume selected variant inputs" }),
+    ).toBeNull();
+    expect(f.posts).toHaveLength(0);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved variants" }),
+    );
+    const fresh = await screen.findByRole("checkbox", {
+      name: /reviewed the saved variants/i,
+    });
+    expect(fresh).toHaveProperty("checked", false);
+    fireEvent.click(fresh);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Start a new parent copy after review",
+      }),
+    );
+    await screen.findByRole("button", {
+      name: "Resume selected variant inputs",
+    });
+    expect(sessionStorage.getItem(key)).toBeNull();
+  });
+  it.each(["getItem", "removeItem"] as const)(
+    "retains recovery and active inputs when reviewed marker %s fails",
+    async (operation) => {
+      const f = fixture();
+      const key = `creative.saved-child.v1:${JSON.stringify([identityWorkspace.snapshot.selectedWorkspace.id, identityWorkspace.snapshot.actor.id, creative.id, parentId])}`;
+      const marker = '{"creationId":"invalid"}';
+      sessionStorage.setItem(key, marker);
+      render(<Studio path="/studio/library" notify={vi.fn()} />);
+      await openDetail();
+      await screen.findByText(/Earlier save recovery data is invalid/);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Reload saved variants" }),
+      );
+      fireEvent.click(
+        await screen.findByRole("checkbox", {
+          name: /reviewed the saved variants/i,
+        }),
+      );
+      const storage = vi
+        .spyOn(Storage.prototype, operation)
+        .mockImplementation(() => {
+          throw Error("Storage denied");
+        });
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Start a new parent copy after review",
+        }),
+      );
+      await screen.findByText(/Recovery data could not be cleared/);
+      storage.mockRestore();
+      expect(sessionStorage.getItem(key)).toBe(marker);
+      expect(f.posts).toHaveLength(0);
+      expect(
+        screen.queryByRole("button", {
+          name: "Resume selected variant inputs",
+        }),
+      ).toBeNull();
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Start a new parent copy after review",
+        }),
+      );
+      await screen.findByRole("button", {
+        name: "Resume selected variant inputs",
+      });
+      expect(sessionStorage.getItem(key)).toBeNull();
+    },
+  );
+  it("keeps edited reconstruction local until separate-copy consent after finding its child", async () => {
+    const f = fixture();
+    f.lose();
+    f.omitChildren(true);
+    const view = render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    resume();
+    fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+      target: { value: "Earlier saved text" },
+    });
+    save();
+    await screen.findByText("Child response lost");
+    view.unmount();
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await openDetail();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Reconstruct earlier save" }),
+    );
+    fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+      target: { value: "New unsaved reconstructed edit" },
+    });
+    f.omitChildren(false);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved variants" }),
+    );
+    await screen.findByText(/was found by exact receipt/);
+    expect(screen.getByLabelText("Resumed prompt")).toHaveProperty(
+      "value",
+      "New unsaved reconstructed edit",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Save as new variant" }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /reviewed the saved variants/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Start a new parent copy after review",
+      }),
+    );
+    await screen.findByRole("button", { name: "Save as new variant" });
+    expect(screen.getByLabelText("Resumed prompt")).toHaveProperty(
+      "value",
+      "New unsaved reconstructed edit",
+    );
+    expect(f.posts).toHaveLength(1);
+  });
 });

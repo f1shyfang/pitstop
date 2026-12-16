@@ -18,7 +18,8 @@ export function canonicalCreationJson(value: unknown): string {
   if (value && typeof value === "object")
     return `{${Object.entries(value)
       .filter(([, item]) => item !== undefined)
-      .sort(([a], [b]) => a.localeCompare(b))
+      // Browser and server locales can differ. Object keys use exact UTF-16 order.
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(
         ([key, item]) =>
           `${JSON.stringify(key)}:${canonicalCreationJson(item)}`,

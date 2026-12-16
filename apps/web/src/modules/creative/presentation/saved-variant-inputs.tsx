@@ -178,6 +178,8 @@ function revisionLanguage(
 
 type ResumeDraft = {
   defaultRejected?: boolean;
+  reconstruction?: VariantCreationReceipt;
+  separateCopy?: boolean;
   language: WritingLanguage | undefined | null;
   editing: boolean;
   prompt: string;
@@ -199,6 +201,7 @@ type ChildWrite = {
   readback?: {
     ticket: number;
     candidates: Array<{ id: string; ordinal: number }>;
+    markerFrame?: MarkerFrame;
   };
 };
 type MissingReceipt = {
@@ -230,6 +233,13 @@ function matchesSubmitted(row: SavedVariant, write: ChildWrite) {
   );
 }
 
+type MarkerFrame = {
+  creativeId: string;
+  parentId: string;
+  raw: string | null;
+  readAfter: number;
+};
+type MarkerReview = { ticket: number; frame: MarkerFrame };
 type Recovery = VariantCreationReceipt & {
   creativeId: string;
   parentId: string;
@@ -243,6 +253,9 @@ export class SavedVariantSession {
   private active = true;
   readonly recoveries = new Map<string, Recovery>();
   readonly invalidMarkers = new Set<string>();
+  private markerFrames = new Map<string, MarkerFrame>();
+  readonly markerReviews = new Map<string, MarkerReview>();
+  readonly resolved = new Map<string, Recovery & { ticket: number }>();
   storageError = "";
   private checked = new Set<string>();
   constructor(readonly scope?: { workspaceId: string; actorId: string }) {}
@@ -262,6 +275,18 @@ export class SavedVariantSession {
     this.checked.add(key);
     try {
       const raw = sessionStorage.getItem(this.storageKey(creativeId, parentId));
+      if (
+        !this.markerFrames.has(key) ||
+        this.markerFrames.get(key)?.raw !== raw
+      ) {
+        this.markerFrames.set(key, {
+          creativeId,
+          parentId,
+          raw,
+          readAfter: this.reads,
+        });
+        this.markerReviews.delete(key);
+      }
       if (!raw) {
         if (this.invalidMarkers.delete(key)) this.publish();
         return;
@@ -297,39 +322,71 @@ export class SavedVariantSession {
     this.recoveries.set(key, value);
     try {
       if (!this.scope) throw Error("Missing scope");
+      const raw = JSON.stringify(value);
       sessionStorage.setItem(
         this.storageKey(value.creativeId, value.parentId),
-        JSON.stringify(value),
+        raw,
       );
+      this.markerFrames.set(key, {
+        creativeId: value.creativeId,
+        parentId: value.parentId,
+        raw,
+        readAfter: this.reads,
+      });
+      this.markerReviews.delete(key);
+      this.storageError = "";
     } catch {
       this.storageError =
         "Reload recovery is unavailable. Keep this page open to retry the exact save.";
     }
   }
-  private clearMarker(key: string) {
+  private clearMarker(key: string, reviewed?: MarkerFrame): boolean {
     const marker = this.recoveries.get(key);
-    if (!marker || !this.active) return;
-    this.recoveries.delete(key);
+    const frame = reviewed ?? this.markerFrames.get(key);
+    if (!this.active || !frame || !this.scope) return false;
     try {
-      const stored = recoverySchema.safeParse(
-        JSON.parse(
-          sessionStorage.getItem(
-            this.storageKey(marker.creativeId, marker.parentId),
-          ) ?? "null",
-        ),
-      );
-      if (
-        stored.success &&
-        stored.data.creationId === marker.creationId &&
-        stored.data.requestHash === marker.requestHash
-      )
-        sessionStorage.removeItem(
-          this.storageKey(marker.creativeId, marker.parentId),
-        );
+      const storageKey = this.storageKey(frame.creativeId, frame.parentId);
+      if (sessionStorage.getItem(storageKey) !== frame.raw) {
+        this.readMarker(frame.creativeId, frame.parentId, true);
+        this.storageError =
+          "Recovery data changed. Reload saved variants and review the current recovery marker.";
+        this.publish();
+        return false;
+      }
+      if (frame.raw !== null) sessionStorage.removeItem(storageKey);
+      if (sessionStorage.getItem(storageKey) !== null) {
+        this.readMarker(frame.creativeId, frame.parentId, true);
+        this.storageError =
+          "Recovery data changed. Reload saved variants and review the current recovery marker.";
+        this.publish();
+        return false;
+      }
     } catch {
       this.storageError =
-        "Reload recovery is unavailable. Keep this page open to retry the exact save.";
+        "Recovery data could not be cleared. Keep this page open, reload saved variants and retry the reviewed recovery.";
+      this.publish();
+      return false;
     }
+    if (!marker || this.recoveries.get(key) === marker)
+      this.recoveries.delete(key);
+    this.invalidMarkers.delete(key);
+    this.markerFrames.delete(key);
+    this.markerReviews.delete(key);
+    this.storageError = "";
+    return true;
+  }
+  reviewMarker(key: string, review: MarkerReview) {
+    if (
+      !this.active ||
+      this.writes.has(key) ||
+      this.markerReviews.get(key) !== review ||
+      this.markerFrames.get(key) !== review.frame ||
+      review.ticket <= review.frame.readAfter
+    )
+      return false;
+    if (!this.clearMarker(key, review.frame)) return false;
+    this.publish();
+    return true;
   }
 
   readonly writes = new Map<string, ChildWrite>();
@@ -356,6 +413,9 @@ export class SavedVariantSession {
   readStarted() {
     return ++this.reads;
   }
+  readWatermark() {
+    return this.reads;
+  }
   readCompleted(creativeId: string, ticket: number, variants: SavedVariant[]) {
     if (!this.active) return;
     for (const row of variants) {
@@ -363,11 +423,18 @@ export class SavedVariantSession {
       this.readMarker(creativeId, row.id);
       if (row.parentVariantId) this.readMarker(creativeId, row.parentVariantId);
     }
+    for (const frame of [...this.markerFrames.values()]) {
+      if (frame.creativeId === creativeId)
+        this.readMarker(creativeId, frame.parentId, true);
+    }
     let changed = false;
     for (const [key, marker] of this.recoveries) {
       const write = this.writes.get(key);
       if (
         marker.creativeId !== creativeId ||
+        (write &&
+          (write.receipt.creationId !== marker.creationId ||
+            write.receipt.requestHash !== marker.requestHash)) ||
         write?.pending ||
         (write && ticket <= write.readAfter)
       )
@@ -382,6 +449,7 @@ export class SavedVariantSession {
             row.creationReceipt.requestHash === marker.requestHash,
         )
       ) {
+        this.resolved.set(key, { ...marker, ticket });
         if (write) {
           this.drafts.set(write.identity, write.resetDraft);
           this.writes.delete(key);
@@ -398,20 +466,21 @@ export class SavedVariantSession {
       )
         continue;
       if (
-        write.childId &&
         variants.some(
           (row) =>
             row.creativeId === creativeId &&
-            row.id === write.childId &&
+            row.id === write.receipt.creationId &&
             row.parentVariantId === write.parentId &&
             row.creationReceipt?.creationId === write.receipt.creationId &&
             row.creationReceipt.requestHash === write.receipt.requestHash,
         )
-      )
+      ) {
+        this.drafts.set(write.identity, write.resetDraft);
         this.writes.delete(key);
-      else
+      } else
         write.readback = {
           ticket,
+          markerFrame: this.markerFrames.get(key),
           candidates: variants.flatMap((row, index) =>
             row.creativeId === creativeId && matchesSubmitted(row, write)
               ? [{ id: row.id, ordinal: variants.length - index }]
@@ -436,6 +505,18 @@ export class SavedVariantSession {
       if (remaining.length !== receipts.length) {
         if (remaining.length) this.missing.set(key, remaining);
         else this.missing.delete(key);
+        changed = true;
+      }
+    }
+    for (const [key, frame] of this.markerFrames) {
+      const write = this.writes.get(key);
+      if (
+        frame.creativeId === creativeId &&
+        ticket > frame.readAfter &&
+        !write?.pending &&
+        (!write || ticket > write.readAfter)
+      ) {
+        this.markerReviews.set(key, { ticket, frame });
         changed = true;
       }
     }
@@ -508,9 +589,23 @@ export class SavedVariantSession {
     write.message = message;
     this.publish();
   }
+  canReviewOutcome(key: string, write: ChildWrite) {
+    const readback = write.readback,
+      marker = this.recoveries.get(key);
+    return Boolean(
+      this.active &&
+        this.writes.get(key) === write &&
+        !write.pending &&
+        readback &&
+        readback.ticket > write.readAfter &&
+        readback.markerFrame === this.markerFrames.get(key) &&
+        marker?.creationId === write.receipt.creationId &&
+        marker.requestHash === write.receipt.requestHash,
+    );
+  }
   reviewOutcome(key: string, write: ChildWrite) {
-    if (this.writes.get(key) !== write || write.pending || !write.readback)
-      return false;
+    if (!this.canReviewOutcome(key, write)) return false;
+    if (!this.clearMarker(key)) return false;
     if (write.childId)
       this.missing.set(key, [
         ...(this.missing.get(key) ?? []),
@@ -522,7 +617,6 @@ export class SavedVariantSession {
         },
       ]);
     this.drafts.set(write.identity, write.resetDraft);
-    this.clearMarker(key);
     this.writes.delete(key);
     this.publish();
     return true;
@@ -644,6 +738,14 @@ function SavedInputs({
   const trackedWrite = session.writes.get(writeKey);
   const recovery = session.recoveries.get(writeKey);
   const invalidMarker = session.invalidMarkers.has(writeKey);
+  const markerReview = session.markerReviews.get(writeKey);
+  const resolvedReconstruction =
+    draft.reconstruction &&
+    !recovery &&
+    session.resolved.get(writeKey)?.creationId ===
+      draft.reconstruction.creationId
+      ? session.resolved.get(writeKey)
+      : undefined;
   const blocked = Boolean(trackedWrite || recovery || invalidMarker);
   const busy = preparing || (trackedWrite?.pending ?? false);
   useEffect(
@@ -668,6 +770,7 @@ function SavedInputs({
         </p>
       </section>
     );
+  const resumedMode = parsed.input.modeKey;
   const refs = [
     ...(parsed.input.media ?? []),
     ...(parsed.input.sets ?? []).flatMap((set) => set.members),
@@ -678,6 +781,23 @@ function SavedInputs({
     if (!parsed || !current() || pending.current || trackedWrite || unavailable)
       return;
     if (language === null) return;
+    if (
+      draft.reconstruction &&
+      recovery &&
+      (draft.reconstruction.creationId !== recovery.creationId ||
+        draft.reconstruction.requestHash !== recovery.requestHash)
+    ) {
+      setError(
+        "Recovery data changed. Review the current marker before reconstructing its exact save.",
+      );
+      return;
+    }
+    if (draft.reconstruction && !recovery) {
+      setError(
+        "The earlier child was found. Explicitly review a separate copy or cancel reconstruction before another save.",
+      );
+      return;
+    }
     const input = {
       ...parsed.input,
       prompt,
@@ -763,6 +883,10 @@ function SavedInputs({
       return;
     pending.current = true;
     write.pending = true;
+    write.readAfter = session.readWatermark();
+    write.readback = undefined;
+    session.markerReviews.delete(writeKey);
+    setReviewedRead(null);
     write.message = undefined;
     setError("");
     // Publish the existing exact command without rotating its body or identity.
@@ -801,7 +925,7 @@ function SavedInputs({
     } catch (cause) {
       if (
         language === undefined &&
-        parsed.input.modeKey !== "ai:image" &&
+        resumedMode !== "ai:image" &&
         cause instanceof ApiError &&
         cause.status === 409 &&
         cause.message === "Choose a supported writing language for this draft."
@@ -884,7 +1008,15 @@ function SavedInputs({
             the same request.
           </p>
           <Button onClick={onSaved}>Reload saved variants</Button>
-          <Button onClick={() => setEditing(true)}>
+          <Button
+            onClick={() =>
+              changeDraft({
+                editing: true,
+                reconstruction: recovery,
+                separateCopy: false,
+              })
+            }
+          >
             Reconstruct earlier save
           </Button>
         </section>
@@ -1064,14 +1196,21 @@ function SavedInputs({
             );
           })}
           <Button
-            disabled={busy || Boolean(trackedWrite) || language === null}
+            disabled={
+              busy ||
+              Boolean(trackedWrite) ||
+              language === null ||
+              Boolean(draft.reconstruction && !recovery)
+            }
             onClick={() => void save()}
           >
-            {busy
-              ? "Saving new variant…"
-              : recovery && !trackedWrite
-                ? "Retry reconstructed save"
-                : "Save as new variant"}
+            {draft.reconstruction && !recovery
+              ? "Earlier save found; review a separate copy first"
+              : busy
+                ? "Saving new variant…"
+                : recovery && !trackedWrite
+                  ? "Retry reconstructed save"
+                  : "Save as new variant"}
           </Button>
           <Button
             disabled={busy}
@@ -1080,6 +1219,8 @@ function SavedInputs({
                 editing: false,
                 language: savedLanguage,
                 defaultRejected: false,
+                reconstruction: undefined,
+                separateCopy: false,
                 prompt: parsed.input.prompt,
                 script: parsed.script ?? "",
                 options: parsed.input.options,
@@ -1127,65 +1268,146 @@ function SavedInputs({
           <Button disabled={busy} onClick={onSaved}>
             Reload saved variants
           </Button>
-          {trackedWrite?.readback && (
-            <section aria-label="Review earlier save outcome">
-              {trackedWrite.readback.candidates.length > 0 ? (
-                <>
-                  <p>Saved children matching that submitted input:</p>
-                  <ul>
-                    {trackedWrite.readback.candidates.map(({ id, ordinal }) => (
-                      <li key={id}>
-                        Variant {ordinal} · <span>{id}</span>
-                      </li>
-                    ))}
-                  </ul>
+          {!busy &&
+            trackedWrite?.readback &&
+            trackedWrite.readback.ticket > trackedWrite.readAfter && (
+              <section aria-label="Review earlier save outcome">
+                {trackedWrite.readback.candidates.length > 0 ? (
+                  <>
+                    <p>Saved children matching that submitted input:</p>
+                    <ul>
+                      {trackedWrite.readback.candidates.map(
+                        ({ id, ordinal }) => (
+                          <li key={id}>
+                            Variant {ordinal} · <span>{id}</span>
+                          </li>
+                        ),
+                      )}
+                    </ul>
+                    <p>
+                      Choose the existing child in Saved variant to inspect or
+                      edit it.
+                    </p>
+                  </>
+                ) : (
                   <p>
-                    Choose the existing child in Saved variant to inspect or
-                    edit it.
+                    No matching child was returned by this read. This does not
+                    prove the earlier request created none.
                   </p>
-                </>
-              ) : (
-                <p>
-                  No matching child was returned by this read. This does not
-                  prove the earlier request created none.
-                </p>
-              )}
-              <label>
-                <input
-                  type="checkbox"
-                  checked={reviewedRead === trackedWrite.readback.ticket}
-                  onChange={(event) =>
-                    setReviewedRead(
-                      event.target.checked
-                        ? (trackedWrite.readback?.ticket ?? null)
-                        : null,
-                    )
+                )}
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={reviewedRead === trackedWrite.readback.ticket}
+                    onChange={(event) =>
+                      setReviewedRead(
+                        event.target.checked
+                          ? (trackedWrite.readback?.ticket ?? null)
+                          : null,
+                      )
+                    }
+                  />
+                  I reviewed the saved variants and understand another copy may
+                  duplicate an earlier save
+                </label>
+                <Button
+                  disabled={
+                    reviewedRead !== trackedWrite.readback.ticket ||
+                    !session.canReviewOutcome(writeKey, trackedWrite) ||
+                    !!unavailable
                   }
-                />
-                I reviewed the saved variants and understand another copy may
-                duplicate an earlier save
-              </label>
-              <Button
-                disabled={
-                  reviewedRead !== trackedWrite.readback.ticket || !!unavailable
-                }
-                onClick={() => {
-                  if (
-                    current() &&
-                    reviewedRead === trackedWrite.readback?.ticket &&
-                    session.reviewOutcome(writeKey, trackedWrite)
-                  ) {
-                    setError("");
-                    setReviewedRead(null);
-                  }
-                }}
-              >
-                Start a new parent copy after review
-              </Button>
-            </section>
-          )}
+                  onClick={() => {
+                    if (
+                      current() &&
+                      reviewedRead === trackedWrite.readback?.ticket &&
+                      trackedWrite.readback.ticket > trackedWrite.readAfter &&
+                      session.reviewOutcome(writeKey, trackedWrite)
+                    ) {
+                      setError("");
+                      setReviewedRead(null);
+                    }
+                  }}
+                >
+                  Start a new parent copy after review
+                </Button>
+              </section>
+            )}
         </>
       )}
+      {resolvedReconstruction && (
+        <p role="status">
+          The earlier child {resolvedReconstruction.creationId} was found by
+          exact receipt. Your reconstructed inputs remain local; inspect the
+          existing child or explicitly start a separate copy.
+        </p>
+      )}
+      {draft.separateCopy && editing && (
+        <p role="status">
+          Separate copy draft. Saving will create a distinct child; the earlier
+          child is unchanged.
+        </p>
+      )}
+      {!trackedWrite &&
+        !busy &&
+        (markerReview || resolvedReconstruction) &&
+        (invalidMarker || recovery || resolvedReconstruction) && (
+          <section aria-label="Review separate copy recovery">
+            <p>
+              A separate copy can duplicate the earlier request. This action
+              does not retry or save anything.
+            </p>
+            <label>
+              <input
+                type="checkbox"
+                checked={
+                  reviewedRead ===
+                  (markerReview?.ticket ?? resolvedReconstruction?.ticket)
+                }
+                onChange={(event) =>
+                  setReviewedRead(
+                    event.target.checked
+                      ? (markerReview?.ticket ??
+                          resolvedReconstruction?.ticket ??
+                          null)
+                      : null,
+                  )
+                }
+              />
+              I reviewed the saved variants and understand another copy may
+              duplicate an earlier save
+            </label>
+            <Button
+              disabled={
+                reviewedRead !==
+                  (markerReview?.ticket ?? resolvedReconstruction?.ticket) ||
+                !!unavailable
+              }
+              onClick={() => {
+                if (
+                  !current() ||
+                  reviewedRead !==
+                    (markerReview?.ticket ?? resolvedReconstruction?.ticket)
+                )
+                  return;
+                if (
+                  markerReview
+                    ? !session.reviewMarker(writeKey, markerReview)
+                    : !resolvedReconstruction
+                )
+                  return;
+                changeDraft({
+                  editing,
+                  reconstruction: undefined,
+                  separateCopy: true,
+                });
+                setReviewedRead(null);
+                setError("");
+              }}
+            >
+              Start a new parent copy after review
+            </Button>
+          </section>
+        )}
       {!blocked && (session.missing.get(writeKey)?.length ?? 0) > 0 && (
         <Button onClick={onSaved}>Reload saved variants</Button>
       )}

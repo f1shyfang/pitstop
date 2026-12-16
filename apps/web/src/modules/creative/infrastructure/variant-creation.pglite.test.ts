@@ -8,6 +8,10 @@ import {
   type CreativeTransaction,
   createVariantSchema,
 } from "../domain/contracts";
+import {
+  canonicalCreationJson,
+  variantCreationIntent,
+} from "../domain/variant-creation";
 import { createPostgresCreativeRepository } from "./postgres-creative-repository";
 
 const preference = vi.hoisted(() => ({ language: "Spanish", version: 7 }));
@@ -102,6 +106,27 @@ async function fixture() {
   };
   return { db, principal, service, run, parent, command, save, state };
 }
+it("hashes accepted request keys in locale-independent order while preserving source order", () => {
+  const canonical = (fields: Record<string, unknown>) =>
+    canonicalCreationJson(
+      variantCreationIntent(
+        { actorId, workspaceId },
+        creativeId,
+        createVariantSchema.parse({
+          creationId,
+          parentVariantId: creativeId,
+          input: { metadata: fields },
+        }),
+      ),
+    );
+  const a = canonical({ ä: 0, z: 1, é: 2, "e\u0301": 3, arr: [2, 1] });
+  expect(a).toContain('"metadata":{"arr":[2,1],"e\u0301":3,"z":1,"ä":0,"é":2}');
+  expect(canonical({ "e\u0301": 3, é: 2, z: 1, ä: 0, arr: [2, 1] })).toBe(a);
+  expect(canonical({ "e\u0301": 3, é: 2, z: 1, ä: 0, arr: [1, 2] })).not.toBe(
+    a,
+  );
+});
+
 it("returns exact committed child before re-resolving changed language or parent readiness", async () => {
   const f = await fixture();
   const first = await f.save();

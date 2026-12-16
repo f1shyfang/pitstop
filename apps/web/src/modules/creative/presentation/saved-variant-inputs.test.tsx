@@ -20,6 +20,7 @@ import {
 import {
   parseSavedVariantInput,
   SavedVariantInputs,
+  SavedVariantSession,
 } from "./saved-variant-inputs";
 
 const h = vi.hoisted(() => ({
@@ -892,3 +893,60 @@ it("blocks a new child when an earlier recovery marker is malformed", async () =
   expect(p.request).not.toHaveBeenCalled();
   expect(sessionStorage.getItem(key)).toBe('{"creationId":"broken"}');
 });
+
+it("rejects a stale outcome ticket inside the session after another send", async () => {
+  const p = setup();
+  p.request.mockRejectedValue(Error("Reply lost"));
+  const session = new SavedVariantSession({
+    workspaceId: h.workspace.id,
+    actorId: h.workspace.actorId,
+  });
+  render(<SavedVariantInputs {...p} session={session} />);
+  click("Resume selected variant inputs");
+  click("Save as new variant");
+  await screen.findByText("Reply lost");
+  const key = JSON.stringify([creative.id, p.variant.id]);
+  act(() =>
+    session.readCompleted(creative.id, session.readStarted(), [p.variant]),
+  );
+  const write = session.writes.get(key);
+  if (!write?.readback) throw Error("Missing reviewed write");
+  const oldRead = write.readback;
+  p.request.mockRejectedValueOnce(Error("Retry lost"));
+  click("Retry earlier save");
+  await screen.findByText("Retry lost");
+  expect(write.readback).toBeUndefined();
+  expect(write.readAfter).toBeGreaterThanOrEqual(oldRead.ticket);
+  write.readback = oldRead;
+  expect(session.canReviewOutcome(key, write)).toBe(false);
+  expect(session.reviewOutcome(key, write)).toBe(false);
+  expect(session.writes.get(key)).toBe(write);
+});
+it.each(["access", "retired"] as const)(
+  "does not clear a reviewed marker after %s scope invalidation",
+  async (mode) => {
+    const p = setup();
+    const session = new SavedVariantSession({
+      workspaceId: h.workspace.id,
+      actorId: h.workspace.actorId,
+    });
+    const key = `creative.saved-child.v1:${JSON.stringify([h.workspace.id, h.workspace.actorId, creative.id, p.variant.id])}`;
+    const raw = '{"creationId":"invalid"}';
+    sessionStorage.setItem(key, raw);
+    render(<SavedVariantInputs {...p} session={session} />);
+    await screen.findByText(/Earlier save recovery data is invalid/);
+    act(() =>
+      session.readCompleted(creative.id, session.readStarted(), [p.variant]),
+    );
+    fireEvent.click(
+      await screen.findByRole("checkbox", {
+        name: /reviewed the saved variants/i,
+      }),
+    );
+    if (mode === "access") h.fresh = false;
+    else session.retire();
+    click("Start a new parent copy after review");
+    expect(sessionStorage.getItem(key)).toBe(raw);
+    expect(p.request).not.toHaveBeenCalled();
+  },
+);
