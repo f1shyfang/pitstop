@@ -90,6 +90,7 @@ function creator() {
 beforeEach(() => {
   state.api.request.mockReset();
   state.sessionId = "session-a";
+  state.workspace.status = "ready";
   state.workspace.actorId = "actor-a";
   state.workspace.id = "78e172d1-d40a-462e-a817-f328960d2bc2";
   state.workspace.generation = 1;
@@ -505,3 +506,256 @@ it("discards an old session's cancellation completion without closing the new ed
   expect(changed).not.toHaveBeenCalled();
   expect(screen.getByText("Private original caption")).toBeTruthy();
 });
+
+it.each([false, true])(
+  "preserves a held cancellation when creator details expire with explicit consent %s",
+  async (approved) => {
+    const changed = vi.fn();
+    let finish!: (value: unknown) => void;
+    state.api.request.mockImplementation(async (path: string) => {
+      if (path.endsWith("/editor")) return context();
+      if (path.endsWith("/tiktok-creator-review")) return creator();
+      if (path.endsWith("/cancel"))
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+      throw Error("Unexpected request");
+    });
+    render(<PlacementEditor placementId={placementId} onChanged={changed} />);
+    fireEvent.click(screen.getByRole("button", { name: "Manage schedule" }));
+    const read = await screen.findByRole("button", {
+      name: "Read latest TikTok creator details",
+    });
+    vi.useFakeTimers();
+    try {
+      await act(async () => fireEvent.click(read));
+      if (approved) {
+        fireEvent.change(screen.getByLabelText("TikTok privacy"), {
+          target: { value: "PUBLIC_TO_EVERYONE" },
+        });
+        fireEvent.click(screen.getByLabelText(/By posting, I agree/));
+      }
+      const cancel = screen.getByRole("button", {
+        name: "Cancel saved placement",
+      });
+      fireEvent.click(cancel);
+      await act(async () => vi.advanceTimersByTimeAsync(300001));
+      expect(screen.getByText(/The creator details expired/)).toBeTruthy();
+      for (const name of [
+        "Cancel saved placement",
+        "Manage schedule",
+        "Close schedule editor",
+        "Reload saved placement",
+        "Review new publishing time",
+      ]) {
+        expect(screen.getByRole("button", { name })).toHaveProperty(
+          "disabled",
+          true,
+        );
+      }
+      await act(async () =>
+        finish({ placementId, revision: 1, state: "cancelled" }),
+      );
+      expect(changed).toHaveBeenCalledOnce();
+      expect(screen.queryByText("Private original caption")).toBeNull();
+      expect(
+        state.api.request.mock.calls.filter(([path]) =>
+          path.endsWith("/cancel"),
+        ),
+      ).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
+it("keeps the exact cancellation retry after creator expiry and a lost reply without permitting a reschedule", async () => {
+  const changed = vi.fn();
+  let fail!: (cause: Error) => void;
+  let attempts = 0;
+  state.api.request.mockImplementation(async (path: string) => {
+    if (path.endsWith("/editor")) return context();
+    if (path.endsWith("/tiktok-creator-review")) return creator();
+    if (path.endsWith("/cancel")) {
+      if (++attempts === 1)
+        return new Promise((_resolve, reject) => {
+          fail = reject;
+        });
+      return { placementId, revision: 1, state: "cancelled" };
+    }
+    throw Error("Unexpected request");
+  });
+  render(<PlacementEditor placementId={placementId} onChanged={changed} />);
+  fireEvent.click(screen.getByRole("button", { name: "Manage schedule" }));
+  const read = await screen.findByRole("button", {
+    name: "Read latest TikTok creator details",
+  });
+  vi.useFakeTimers();
+  try {
+    await act(async () => fireEvent.click(read));
+    fireEvent.change(screen.getByLabelText("TikTok privacy"), {
+      target: { value: "PUBLIC_TO_EVERYONE" },
+    });
+    fireEvent.click(screen.getByLabelText(/By posting, I agree/));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cancel saved placement" }),
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(300001));
+    await act(async () => fail(Error("Cancellation reply lost")));
+    expect(screen.getByText("Cancellation reply lost")).toBeTruthy();
+    expect(changed).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: "Review new publishing time" }),
+    ).toHaveProperty("disabled", true);
+    await act(async () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: "Cancel saved placement" }),
+      ),
+    );
+    const calls = state.api.request.mock.calls.filter(([path]) =>
+      path.endsWith("/cancel"),
+    );
+    expect(calls).toHaveLength(2);
+    expect(calls[1][1].body).toBe(calls[0][1].body);
+    expect(JSON.parse(calls[0][1].body)).toMatchObject({
+      placementId,
+      expectedRevision: 1,
+      expectedState: "scheduled",
+    });
+    expect(changed).toHaveBeenCalledOnce();
+    expect(screen.queryByText("Private original caption")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each(["review", "confirm"])(
+  "discards an authorization-dependent %s response after actual consent expiry",
+  async (kind) => {
+    let finish!: (value: unknown) => void;
+    const changed = vi.fn();
+    const review = () => ({
+      placementId,
+      revision: 2,
+      digest: "c".repeat(64),
+      expiresAt: new Date(Date.now() + 900000).toISOString(),
+      accountLabel: "Original creator",
+      snapshot: {
+        scheduledAt: context().scheduledAt,
+        timeZone: "UTC",
+        chosenOffset: "+00:00",
+        caption: "Private original caption",
+        disclosures: ["synthetic_media"],
+      },
+    });
+    state.api.request.mockImplementation(async (path: string) => {
+      if (path.endsWith("/editor")) return context();
+      if (path.endsWith("/tiktok-creator-review")) return creator();
+      if (path.endsWith("/reschedule/review") && kind === "confirm")
+        return review();
+      if (path.endsWith("/reschedule/review") || path.endsWith("/confirm"))
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+      throw Error("Unexpected request");
+    });
+    render(<PlacementEditor placementId={placementId} onChanged={changed} />);
+    fireEvent.click(screen.getByRole("button", { name: "Manage schedule" }));
+    const read = await screen.findByRole("button", {
+      name: "Read latest TikTok creator details",
+    });
+    vi.useFakeTimers();
+    try {
+      await act(async () => fireEvent.click(read));
+      fireEvent.change(screen.getByLabelText("TikTok privacy"), {
+        target: { value: "PUBLIC_TO_EVERYONE" },
+      });
+      fireEvent.click(screen.getByLabelText(/By posting, I agree/));
+      await act(async () =>
+        fireEvent.click(
+          screen.getByRole("button", { name: "Review new publishing time" }),
+        ),
+      );
+      if (kind === "confirm")
+        fireEvent.click(
+          screen.getByRole("button", { name: "Confirm new publishing time" }),
+        );
+      await act(async () => vi.advanceTimersByTimeAsync(300001));
+      await act(async () =>
+        finish(
+          kind === "review"
+            ? review()
+            : { placementId, revision: 2, state: "scheduled" },
+        ),
+      );
+      expect(changed).not.toHaveBeenCalled();
+      expect(screen.getByText("Private original caption")).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: "Confirm new publishing time" }),
+      ).toBeNull();
+      expect(
+        screen.getByRole("button", { name: "Review new publishing time" }),
+      ).toHaveProperty("disabled", true);
+      expect(
+        screen.getByRole("button", {
+          name:
+            kind === "review"
+              ? "Cancel saved placement"
+              : "Cancel unconfirmed review",
+        }),
+      ).toHaveProperty("disabled", false);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
+it.each(["actor", "workspace", "generation", "placement", "offline"])(
+  "discards a held cancellation after %s replacement",
+  async (change) => {
+    const changed = vi.fn();
+    let finish!: (value: unknown) => void;
+    let currentPlacement = placementId;
+    state.api.request.mockImplementation(async (path: string) => {
+      if (path.endsWith("/editor"))
+        return { ...context(), placementId: currentPlacement };
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    });
+    const view = render(
+      <PlacementEditor placementId={currentPlacement} onChanged={changed} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Manage schedule" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Cancel saved placement" }),
+    );
+    if (change === "actor") state.workspace.actorId = "actor-b";
+    if (change === "workspace") state.workspace.id = accountId;
+    if (change === "generation") state.workspace.generation++;
+    if (change === "placement") currentPlacement = accountId;
+    if (change === "offline") state.workspace.status = "error";
+    view.rerender(
+      <PlacementEditor placementId={currentPlacement} onChanged={changed} />,
+    );
+    expect(screen.queryByText("Private original caption")).toBeNull();
+    if (change === "offline") {
+      expect(
+        screen.getByRole("button", { name: "Manage schedule" }),
+      ).toHaveProperty("disabled", true);
+      await act(async () =>
+        finish({ placementId, revision: 1, state: "cancelled" }),
+      );
+      expect(changed).not.toHaveBeenCalled();
+      state.workspace.status = "ready";
+      return;
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Manage schedule" }));
+    await screen.findByText("Private original caption");
+    await act(async () =>
+      finish({ placementId, revision: 1, state: "cancelled" }),
+    );
+    expect(changed).not.toHaveBeenCalled();
+    expect(screen.getByText("Private original caption")).toBeTruthy();
+  },
+);

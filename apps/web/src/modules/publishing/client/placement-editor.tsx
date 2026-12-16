@@ -71,6 +71,8 @@ export function PlacementEditor({
       ack: boolean;
     } | null>(null);
   const keys = useRef(new Map<string, { intent: string; key: string }>());
+  const consentValue = useRef<TikTokDirectConsent | undefined>(undefined);
+  const consentVersion = useRef(0);
   const context = loaded?.scope === scope ? loaded.value : null,
     currentReview = review?.scope === scope ? review.value : null,
     isOpen = opened === scope,
@@ -85,8 +87,22 @@ export function PlacementEditor({
   };
   const acceptConsent = useCallback(
     (value: TikTokDirectConsent | undefined) => {
-      ordinal.current++;
-      setBusy("");
+      const prior = consentValue.current;
+      if (
+        prior === value ||
+        (prior &&
+          value &&
+          Object.keys(prior).length === Object.keys(value).length &&
+          Object.entries(prior).every(
+            ([key, item]) => value[key as keyof TikTokDirectConsent] === item,
+          ))
+      )
+        return;
+      consentValue.current = value;
+      consentVersion.current++;
+      // Consent changes invalidate authorization-dependent responses. A local
+      // cancellation remains bound to its placement, state and revision.
+      setBusy((kind) => (kind === "review" || kind === "confirm" ? "" : kind));
       setConsent(value);
       setReview(null);
     },
@@ -102,6 +118,7 @@ export function PlacementEditor({
     setError("");
     setLoaded(null);
     setReview(null);
+    consentValue.current = undefined;
     setConsent(undefined);
     setRisk(null);
     // A lost cancellation can be retried after reopening the same placement.
@@ -176,9 +193,11 @@ export function PlacementEditor({
     if (!context || busy || !authenticated) return;
     const captured = scope,
       n = ++ordinal.current,
+      consentAtStart = consentVersion.current,
       valid = () =>
         live.current === captured &&
         ordinal.current === n &&
+        (kind === "cancel" || consentVersion.current === consentAtStart) &&
         api.isCurrent?.() !== false;
     setBusy(kind);
     setError("");
