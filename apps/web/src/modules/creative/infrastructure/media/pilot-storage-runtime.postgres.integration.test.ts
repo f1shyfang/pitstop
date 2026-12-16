@@ -18,7 +18,10 @@ import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/c
 import { enrollWorkspaceOwnerInFreePilot } from "@/modules/identity/infrastructure/pilot-enrollment";
 import { createCreativeService } from "../../application/creative-service";
 import { createMediaRecoveryRunner } from "../../application/media-recovery";
-import type { PrivateObjectStoragePort } from "../../application/media-service";
+import type {
+  MediaInspection,
+  PrivateObjectStoragePort,
+} from "../../application/media-service";
 import {
   createCreativeCollectionHandlers,
   createCreativeVariantHandler,
@@ -374,19 +377,40 @@ describe.skipIf(!nativeUrl)(
         await client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${scope.id} AND meter='storage.bytes'`,
       ).toEqual([{ used: "10", held: "0" }]);
     });
-    it("attaches an actual publicly finalized pilot image to a saved Custom draft through the mounted no-AI route", async () => {
+    const customAttachmentCases = [
+      {
+        bytes: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=",
+          "base64",
+        ),
+        inspection: { kind: "image", mime: "image/png", width: 1, height: 1 },
+      },
+      {
+        // ISO BMFF file-type box for MIME detection. The decoder is controlled.
+        bytes: Buffer.from([
+          0, 0, 0, 16, 102, 116, 121, 112, 105, 115, 111, 109, 0, 0, 0, 0,
+        ]),
+        inspection: {
+          kind: "video",
+          mime: "video/mp4",
+          width: 320,
+          height: 568,
+          durationMs: 1200,
+        },
+      },
+    ] satisfies { bytes: Buffer; inspection: MediaInspection }[];
+    async function assertMountedCustomAttachment({
+      bytes,
+      inspection,
+    }: (typeof customAttachmentCases)[number]) {
       const scope = await workspace();
-      // Real Identity, migrations, pilot enrollment, upload/finalize/quota and
-      // mounted attachment route. Storage and decoder are the controlled fixture
-      // above: this is not a genuine image-decoder or live R2 acceptance claim.
-      const imageBytes = Buffer.from(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=",
-        "base64",
-      );
+      const { kind, mime, width, height } = inspection;
+      const durationMs =
+        "durationMs" in inspection ? inspection.durationMs : null;
       const objects: PrivateObjectStoragePort = {
         ...storage(),
         async sealAndReadForVerification() {
-          return { bytes: imageBytes, objectVersion: "fixture-object-version" };
+          return { bytes, objectVersion: "fixture-object-version" };
         },
       };
       const beginObject = vi.spyOn(objects, "begin");
@@ -406,8 +430,10 @@ describe.skipIf(!nativeUrl)(
         media: {
           storage: objects,
           probe: {
-            async inspect() {
-              return { kind: "image", mime: "image/png", width: 1, height: 1 };
+            async inspect(receivedBytes, hintedMime) {
+              expect(receivedBytes).toEqual(bytes);
+              expect(hintedMime).toBe(mime);
+              return inspection;
             },
           },
         },
@@ -422,7 +448,7 @@ describe.skipIf(!nativeUrl)(
       const upload = await handlers.uploads.POST(
         scope.request(
           "uploads",
-          { context: "custom", declaredBytes: imageBytes.length },
+          { context: "custom", declaredBytes: bytes.length },
           { "Idempotency-Key": randomUUID() },
         ),
       );
@@ -441,7 +467,7 @@ describe.skipIf(!nativeUrl)(
       expect(source).toMatchObject({
         id: session.uploadId,
         storage_version: "fixture-object-version",
-        checksum_sha256: createHash("sha256").update(imageBytes).digest("hex"),
+        checksum_sha256: createHash("sha256").update(bytes).digest("hex"),
       });
       const service = createCreativeService(createPostgresCreativeRepository());
       const collections = createCreativeCollectionHandlers({
@@ -454,9 +480,9 @@ describe.skipIf(!nativeUrl)(
       });
       const created = await collections.POST(
         scope.request("creatives", {
-          title: "Original Custom image",
+          title: `Original Custom ${kind}`,
           formatKey: "custom",
-          modeKey: "image",
+          modeKey: kind,
         }),
       );
       expect(created.status).toBe(201);
@@ -465,7 +491,7 @@ describe.skipIf(!nativeUrl)(
         scope.request(`creatives/${creative.id}/variants`, {
           input: {
             formatKey: "custom",
-            modeKey: "image",
+            modeKey: kind,
             media: [{ assetId: source.id, version: source.version }],
             notes: "Preserve original bytes",
           },
@@ -535,9 +561,12 @@ describe.skipIf(!nativeUrl)(
         source: {
           assetId: source.id,
           version: source.version,
-          kind: "image",
-          mime: "image/png",
-          bytes: imageBytes.length,
+          kind,
+          mime,
+          bytes: bytes.length,
+          width,
+          height,
+          durationMs,
         },
         distributionEligible: false,
       });
@@ -739,7 +768,11 @@ describe.skipIf(!nativeUrl)(
       expect(
         await client`SELECT id FROM identity_audit_events WHERE workspace_id=${scope.id} AND action='creative.custom_attachment.created'`,
       ).toHaveLength(1);
-    });
+    }
+    it.each(customAttachmentCases)(
+      "attaches a finalized Pilot $inspection.kind to a saved Custom draft through the mounted route",
+      assertMountedCustomAttachment,
+    );
     it("preflights the pilot prefix before locking existing upload evidence on same-key replay", async () => {
       const scope = await workspace();
       const idempotencyKey = randomUUID();
