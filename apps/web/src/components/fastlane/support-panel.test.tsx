@@ -494,3 +494,368 @@ describe("Support panel", () => {
     expect(localStorage.getItem(keyA)).toBe(original);
   });
 });
+it("does not overwrite another tab's newly saved draft", async () => {
+  const original = draft("original-00000001", "Original draft");
+  localStorage.setItem(keyA, envelope([original]));
+  render(<SupportPanel notify={vi.fn()} />);
+  const editor = await screen.findByLabelText("Feedback draft");
+  fireEvent.change(editor, { target: { value: "New local draft" } });
+  const other = draft("other-tab-00000001", "Other tab private note");
+  localStorage.setItem(keyA, envelope([original, other]));
+  window.dispatchEvent(
+    new StorageEvent("storage", {
+      key: keyA,
+      newValue: envelope([original, other]),
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  const saved = JSON.parse(localStorage.getItem(keyA) ?? "{}");
+  expect(
+    saved.drafts.some((item: { id: string }) => item.id === other.id),
+  ).toBe(true);
+});
+it("offers nondestructive retry after a temporary initial read failure", async () => {
+  localStorage.setItem(
+    keyA,
+    envelope([draft("original-00000001", "Recoverable draft")]),
+  );
+  vi.spyOn(Storage.prototype, "getItem").mockImplementationOnce(() => {
+    throw new DOMException("temporarily unavailable", "SecurityError");
+  });
+  render(<SupportPanel notify={vi.fn()} />);
+  await screen.findByRole("alert");
+  expect(
+    screen.getByRole("button", { name: "Retry loading saved drafts" }),
+  ).toBeTruthy();
+});
+
+it("refuses stale removal and preserves newer saved bytes", async () => {
+  const first = draft("original-00000001", "Original draft");
+  localStorage.setItem(keyA, envelope([first]));
+  render(<SupportPanel notify={vi.fn()} />);
+  await screen.findByText("Original draft");
+  const newer = envelope([first, draft("other-tab-00000001", "Newer draft")]);
+  localStorage.setItem(keyA, newer);
+  fireEvent.click(screen.getByRole("button", { name: "Remove draft" }));
+  expect(localStorage.getItem(keyA)).toBe(newer);
+  expect(
+    screen.getByRole("button", { name: "Reload saved drafts" }),
+  ).toBeTruthy();
+});
+it("does not reset replacement bytes changed while confirmation is open", async () => {
+  localStorage.setItem(keyA, "invalid old envelope");
+  const replacement = envelope([draft("replacement-00001", "New valid draft")]);
+  vi.stubGlobal(
+    "confirm",
+    vi.fn(() => {
+      localStorage.setItem(keyA, replacement);
+      return true;
+    }),
+  );
+  const remove = vi.spyOn(Storage.prototype, "removeItem");
+  render(<SupportPanel notify={vi.fn()} />);
+  await screen.findByRole("alert");
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Reset drafts for this account and workspace",
+    }),
+  );
+  expect(remove).not.toHaveBeenCalled();
+  expect(localStorage.getItem(keyA)).toBe(replacement);
+  fireEvent.click(screen.getByRole("button", { name: "Reload saved drafts" }));
+  await screen.findByText("New valid draft");
+});
+it("keeps edits but requires an explicit choice when the edited draft changed on reload", async () => {
+  localStorage.setItem(
+    keyA,
+    envelope([draft("original-00000001", "Original draft")]),
+  );
+  render(<SupportPanel notify={vi.fn()} />);
+  await screen.findByText("Original draft");
+  fireEvent.click(screen.getByRole("button", { name: "Edit draft" }));
+  fireEvent.change(screen.getByLabelText("Feedback draft"), {
+    target: { value: "My unsaved edit" },
+  });
+  const newer = envelope([draft("original-00000001", "Other tab edit")]);
+  localStorage.setItem(keyA, newer);
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  fireEvent.click(screen.getByRole("button", { name: "Reload saved drafts" }));
+  await screen.findByText("Other tab edit");
+  expect(
+    (screen.getByLabelText("Feedback draft") as HTMLTextAreaElement).value,
+  ).toBe("My unsaved edit");
+  expect(
+    (screen.getByRole("button", { name: "Save draft" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Apply my edits to the current saved draft",
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  const saved = JSON.parse(localStorage.getItem(keyA) ?? "{}");
+  expect(saved.drafts).toHaveLength(1);
+  expect(saved.drafts[0].text).toBe("My unsaved edit");
+});
+
+it("reloads newer drafts while preserving a new draft's kind and text for deliberate save", async () => {
+  const first = draft("original-00000001", "Original draft");
+  localStorage.setItem(keyA, envelope([first]));
+  const notify = vi.fn();
+  render(<SupportPanel notify={notify} />);
+  await screen.findByText("Original draft");
+  fireEvent.click(screen.getByRole("button", { name: "Question" }));
+  fireEvent.change(screen.getByLabelText("Feedback draft"), {
+    target: { value: "My pending question" },
+  });
+  const newer = envelope([
+    first,
+    draft("other-tab-00000001", "Other tab note"),
+  ]);
+  localStorage.setItem(keyA, newer);
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  expect(localStorage.getItem(keyA)).toBe(newer);
+  expect(notify).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Reload saved drafts" }));
+  await screen.findByText("Other tab note");
+  expect(
+    (screen.getByLabelText("Feedback draft") as HTMLTextAreaElement).value,
+  ).toBe("My pending question");
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  const saved = JSON.parse(localStorage.getItem(keyA) ?? "{}");
+  expect(saved.drafts).toHaveLength(3);
+  expect(saved.drafts[2]).toMatchObject({
+    kind: "Question",
+    text: "My pending question",
+  });
+});
+it("keeps removed draft edits and only makes a separate copy after explicit choice", async () => {
+  localStorage.setItem(
+    keyA,
+    envelope([draft("original-00000001", "Original draft")]),
+  );
+  render(<SupportPanel notify={vi.fn()} />);
+  await screen.findByText("Original draft");
+  fireEvent.click(screen.getByRole("button", { name: "Edit draft" }));
+  fireEvent.change(screen.getByLabelText("Feedback draft"), {
+    target: { value: "Unsaved revision" },
+  });
+  localStorage.setItem(keyA, envelope([]));
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  fireEvent.click(screen.getByRole("button", { name: "Reload saved drafts" }));
+  expect(
+    screen.queryByRole("button", {
+      name: "Apply my edits to the current saved draft",
+    }),
+  ).toBeNull();
+  expect(
+    (screen.getByRole("button", { name: "Save draft" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Keep my edits as a new draft" }),
+  );
+  expect(JSON.parse(localStorage.getItem(keyA) ?? "{}").drafts).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  const saved = JSON.parse(localStorage.getItem(keyA) ?? "{}");
+  expect(saved.drafts).toHaveLength(1);
+  expect(saved.drafts[0].id).not.toBe("original-00000001");
+  expect(saved.drafts[0].text).toBe("Unsaved revision");
+});
+it("keeps unsaved text and blocks writes when checking current storage fails", async () => {
+  render(<SupportPanel notify={vi.fn()} />);
+  await screen.findByLabelText("Feedback draft");
+  fireEvent.change(screen.getByLabelText("Feedback draft"), {
+    target: { value: "Kept text" },
+  });
+  const read = vi
+    .spyOn(Storage.prototype, "getItem")
+    .mockImplementationOnce(() => {
+      throw Error("private storage implementation");
+    });
+  const set = vi.spyOn(Storage.prototype, "setItem");
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  expect(set).not.toHaveBeenCalled();
+  expect(screen.queryByText(/private storage/)).toBeNull();
+  expect(
+    (screen.getByLabelText("Feedback draft") as HTMLTextAreaElement).value,
+  ).toBe("Kept text");
+  read.mockRestore();
+  fireEvent.click(screen.getByRole("button", { name: "Reload saved drafts" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByText("Kept text");
+  expect(set).toHaveBeenCalledTimes(1);
+});
+it("preserves edits on a failed reload and retries without mutation", async () => {
+  render(<SupportPanel notify={vi.fn()} />);
+  await screen.findByLabelText("Feedback draft");
+  fireEvent.change(screen.getByLabelText("Feedback draft"), {
+    target: { value: "Kept after failed reload" },
+  });
+  localStorage.setItem(
+    keyA,
+    envelope([draft("other-tab-00000001", "Other tab note")]),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  vi.spyOn(Storage.prototype, "getItem").mockImplementationOnce(() => {
+    throw new DOMException("read blocked", "SecurityError");
+  });
+  const set = vi.spyOn(Storage.prototype, "setItem");
+  fireEvent.click(screen.getByRole("button", { name: "Reload saved drafts" }));
+  expect(
+    (screen.getByLabelText("Feedback draft") as HTMLTextAreaElement).value,
+  ).toBe("Kept after failed reload");
+  expect(
+    (screen.getByRole("button", { name: "Save draft" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Reload saved drafts" }));
+  await screen.findByText("Other tab note");
+  expect(set).not.toHaveBeenCalled();
+});
+it.each(["actor", "workspace", "generation", "signed_out"])(
+  "fences recovery before rerender after %s changes",
+  async (change) => {
+    localStorage.setItem(keyA, "invalid envelope");
+    render(<SupportPanel notify={vi.fn()} />);
+    await screen.findByRole("alert");
+    const read = vi.spyOn(Storage.prototype, "getItem");
+    const remove = vi.spyOn(Storage.prototype, "removeItem");
+    const next =
+      change === "actor"
+        ? scope("actor-b")
+        : change === "workspace"
+          ? scope("actor-a", "workspace-b")
+          : change === "generation"
+            ? scope("actor-a", "workspace-a", 2)
+            : scope("actor-a", "workspace-a", 1, "signed_out");
+    fixture.setCurrent(next);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved drafts" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Reset drafts for this account and workspace",
+      }),
+    );
+    expect(read).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+  },
+);
+
+it("restores actual saved drafts on read-only initial retry without removing or writing bytes", async () => {
+  const saved = envelope([draft("original-00000001", "Recoverable draft")]);
+  localStorage.setItem(keyA, saved);
+  vi.spyOn(Storage.prototype, "getItem").mockImplementationOnce(() => {
+    throw Error("private blocked storage detail");
+  });
+  const remove = vi.spyOn(Storage.prototype, "removeItem"),
+    write = vi.spyOn(Storage.prototype, "setItem");
+  render(<SupportPanel notify={vi.fn()} />);
+  await screen.findByRole("alert");
+  expect(screen.queryByText(/private blocked/)).toBeNull();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Retry loading saved drafts" }),
+  );
+  await screen.findByText("Recoverable draft");
+  expect(localStorage.getItem(keyA)).toBe(saved);
+  expect(remove).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+});
+it("refuses reset when a previously unreadable envelope has not been reviewed", async () => {
+  const saved = envelope([draft("original-00000001", "Recoverable draft")]);
+  localStorage.setItem(keyA, saved);
+  vi.spyOn(Storage.prototype, "getItem").mockImplementationOnce(() => {
+    throw Error("unavailable");
+  });
+  const confirm = vi.fn(() => true);
+  vi.stubGlobal("confirm", confirm);
+  const remove = vi.spyOn(Storage.prototype, "removeItem");
+  render(<SupportPanel notify={vi.fn()} />);
+  await screen.findByRole("alert");
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Reset drafts for this account and workspace",
+    }),
+  );
+  expect(remove).not.toHaveBeenCalled();
+  expect(confirm).not.toHaveBeenCalled();
+  expect(localStorage.getItem(keyA)).toBe(saved);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Retry loading saved drafts" }),
+  );
+  await screen.findByText("Recoverable draft");
+});
+it("refuses reset before confirmation when malformed bytes have been replaced", async () => {
+  localStorage.setItem(keyA, "bad initial bytes");
+  const confirm = vi.fn(() => true);
+  vi.stubGlobal("confirm", confirm);
+  const remove = vi.spyOn(Storage.prototype, "removeItem");
+  render(<SupportPanel notify={vi.fn()} />);
+  await screen.findByRole("alert");
+  const replacement = envelope([draft("replacement-00001", "New saved draft")]);
+  localStorage.setItem(keyA, replacement);
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Reset drafts for this account and workspace",
+    }),
+  );
+  expect(confirm).not.toHaveBeenCalled();
+  expect(remove).not.toHaveBeenCalled();
+  expect(localStorage.getItem(keyA)).toBe(replacement);
+});
+it("requires another review if saved bytes change again after conflict recovery", async () => {
+  localStorage.setItem(
+    keyA,
+    envelope([draft("original-00000001", "Original draft")]),
+  );
+  render(<SupportPanel notify={vi.fn()} />);
+  await screen.findByText("Original draft");
+  fireEvent.click(screen.getByRole("button", { name: "Edit draft" }));
+  fireEvent.change(screen.getByLabelText("Feedback draft"), {
+    target: { value: "My edits" },
+  });
+  localStorage.setItem(
+    keyA,
+    envelope([draft("original-00000001", "First remote change")]),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  fireEvent.click(screen.getByRole("button", { name: "Reload saved drafts" }));
+  const latest = envelope([draft("original-00000001", "Second remote change")]);
+  localStorage.setItem(keyA, latest);
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Apply my edits to the current saved draft",
+    }),
+  );
+  expect(localStorage.getItem(keyA)).toBe(latest);
+  expect(
+    (screen.getByRole("button", { name: "Save draft" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Reload saved drafts" }));
+  await screen.findByText("Second remote change");
+  expect(
+    (screen.getByLabelText("Feedback draft") as HTMLTextAreaElement).value,
+  ).toBe("My edits");
+});
+it("ignores unrelated storage events and does not reload or erase active input", async () => {
+  render(<SupportPanel notify={vi.fn()} />);
+  await screen.findByLabelText("Feedback draft");
+  fireEvent.change(screen.getByLabelText("Feedback draft"), {
+    target: { value: "Active input" },
+  });
+  window.dispatchEvent(
+    new StorageEvent("storage", {
+      key: "some-other-key",
+      newValue: "new value",
+    }),
+  );
+  expect(
+    screen.queryByRole("button", { name: "Reload saved drafts" }),
+  ).toBeNull();
+  expect(
+    (screen.getByLabelText("Feedback draft") as HTMLTextAreaElement).value,
+  ).toBe("Active input");
+});
