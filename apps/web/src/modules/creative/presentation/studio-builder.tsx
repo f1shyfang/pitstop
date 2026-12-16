@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { UploadArea } from "@/components/fastlane/app";
 import { type Format, formats } from "@/components/fastlane/data";
 import { Button, Empty, PageHeader, Pills } from "@/components/fastlane/ui";
+import { ApiError } from "@/lib/client/api-fetch";
 import {
   type CreativeMediaRecord,
   uploadCreativeMedia,
@@ -89,8 +90,7 @@ function mergeMediaPages(
   const byExactVersion = new Map(current.map((item) => [key(item), item]));
   for (const item of incoming) {
     const existing = byExactVersion.get(key(item));
-    if (!existing || preserveExactVersions || item.version > existing.version)
-      byExactVersion.set(key(item), item);
+    if (!existing || preserveExactVersions) byExactVersion.set(key(item), item);
   }
   return [...byExactVersion.values()];
 }
@@ -175,9 +175,15 @@ function StudioBuilderForm({
   const [captionStyle, setCaptionStyle] = useState("Classic");
   const [ratio, setRatio] = useState("9:16");
   const [mentionBrand, setMentionBrand] = useState("Yes");
+  const [mediaReload, setMediaReload] = useState(0);
+  const [mediaRecovery, setMediaRecovery] = useState(false);
   const [media, setMedia] = useState<CreativeMediaRecord[]>([]);
   const [mediaIdentity, setMediaIdentity] = useState("");
   const [mediaSets, setMediaSets] = useState<MediaSet[]>([]);
+  const [setsNextCursor, setSetsNextCursor] = useState<string | null>(null);
+  const [setsPageError, setSetsPageError] = useState("");
+  const [mediaActionError, setMediaActionError] = useState("");
+  const uploadBusy = useRef(false);
   const [mediaError, setMediaError] = useState("");
   const [mediaLoading, setMediaLoading] = useState(true);
   const [mediaNextCursor, setMediaNextCursor] = useState<string | null>(null);
@@ -218,6 +224,7 @@ function StudioBuilderForm({
   const draftController = useRef<AbortController | null>(null);
   const pageSequence = useRef(0);
   const seenMediaCursors = useRef(new Set<string>());
+  const seenSetCursors = useRef(new Set<string>());
   const pageController = useRef<AbortController | null>(null);
   const mediaPageErrorOwner = useRef("");
   const mounted = useRef(true);
@@ -230,6 +237,7 @@ function StudioBuilderForm({
     identityKey,
     customKind,
     customSearch,
+    mediaReload,
   ]);
   const currentCustomQuery = useRef(customQueryKey);
   currentCustomQuery.current = customQueryKey;
@@ -297,9 +305,14 @@ function StudioBuilderForm({
     let alive = true;
     const mediaController = new AbortController();
     setMediaLoading(true);
+    setMediaActionError("");
     setMediaIdentity("");
     setMedia([]);
     setMediaNextCursor(null);
+    setSetsNextCursor(null);
+    setSetsPageError("");
+    setMediaPageLoading(false);
+    seenSetCursors.current.clear();
     setMediaPageError("");
     mediaPageErrorOwner.current = customQueryKey;
     setCapabilityLoading(slug !== "custom");
@@ -317,8 +330,8 @@ function StudioBuilderForm({
         { signal: mediaController.signal },
       ),
       slug === "custom"
-        ? Promise.resolve({ sets: [] as MediaSet[] })
-        : api.request<{ sets: MediaSet[] }>(
+        ? Promise.resolve({ sets: [] as MediaSet[], nextCursor: null })
+        : api.request<{ sets: MediaSet[]; nextCursor?: string | null }>(
             "/api/workspaces/:workspaceId/creative/sets?limit=100",
             { signal: mediaController.signal },
           ),
@@ -340,6 +353,8 @@ function StudioBuilderForm({
         setMediaNextCursor(mediaResult.nextCursor ?? null);
         seenMediaCursors.current = new Set();
         setMediaSets(setResult.sets ?? []);
+        setSetsNextCursor(setResult.nextCursor ?? null);
+        setMediaRecovery(false);
         setMediaError("");
       })
       .catch((error) => {
@@ -408,6 +423,9 @@ function StudioBuilderForm({
     return () => {
       alive = false;
       mediaController.abort();
+      pageSequence.current++;
+      pageController.current?.abort();
+      pageController.current = null;
     };
   }, [
     api,
@@ -503,15 +521,13 @@ function StudioBuilderForm({
       slug,
     ],
   );
-  const loadMoreCustomMedia = async () => {
-    const cursor = mediaNextCursor;
-    if (
-      slug !== "custom" ||
-      !cursor ||
-      mediaPageLoading ||
-      pageController.current
-    )
-      return;
+  const loadMore = async (collection: "media" | "sets") => {
+    const isMedia = collection === "media";
+    const cursor = isMedia ? mediaNextCursor : setsNextCursor;
+    if (!cursor || mediaPageLoading || pageController.current) return;
+    const seen = isMedia ? seenMediaCursors.current : seenSetCursors.current;
+    const setError = isMedia ? setMediaPageError : setSetsPageError;
+    const setCursor = isMedia ? setMediaNextCursor : setSetsNextCursor;
     const capturedQuery = customQueryKey;
     const capturedIdentity = identityKey;
     const pageId = ++pageSequence.current;
@@ -523,52 +539,49 @@ function StudioBuilderForm({
       api.isCurrent?.() !== false &&
       sessionBoundApi.isCurrent?.() === true;
     if (!valid()) return;
-    if (seenMediaCursors.current.has(cursor)) {
-      setMediaPageError(
-        "The media list returned a repeated cursor. Load more is stopped.",
-      );
-      setMediaNextCursor(null);
-      return;
-    }
     const controller = new AbortController();
     pageController.current = controller;
     setMediaPageLoading(true);
-    setMediaPageError("");
+    setError("");
     mediaPageErrorOwner.current = capturedQuery;
     try {
-      const query = new URLSearchParams({
-        limit: "100",
-        cursor,
-        ...(customSearch.trim() ? { search: customSearch.trim() } : {}),
-      });
-      if (!valid()) return;
+      const query = new URLSearchParams({ limit: "100", cursor });
+      if (isMedia && slug === "custom" && customSearch.trim())
+        query.set("search", customSearch.trim());
       const result = await sessionBoundApi.request<{
-        media: CreativeMediaRecord[];
+        media?: CreativeMediaRecord[];
+        sets?: MediaSet[];
         nextCursor?: string | null;
-      }>(`/api/workspaces/:workspaceId/creative/media?${query.toString()}`, {
+      }>(`/api/workspaces/:workspaceId/creative/${collection}?${query}`, {
         signal: controller.signal,
       });
       if (!valid()) return;
-      seenMediaCursors.current.add(cursor);
-      setMedia((current) => mergeMediaPages(current, result.media ?? [], true));
-      const nextCursor = result.nextCursor ?? null;
-      if (
-        nextCursor === cursor ||
-        (nextCursor !== null && seenMediaCursors.current.has(nextCursor))
-      ) {
-        setMediaPageError(
-          "The media list returned a repeated cursor. Load more is stopped.",
+      seen.add(cursor);
+      if (isMedia) {
+        setMedia((current) =>
+          mergeMediaPages(current, result.media ?? [], slug === "custom"),
         );
-        setMediaNextCursor(null);
       } else {
-        setMediaNextCursor(nextCursor);
+        setMediaSets((current) => {
+          const byId = new Map(current.map((set) => [set.id, set]));
+          for (const set of result.sets ?? [])
+            if (!byId.has(set.id)) byId.set(set.id, set);
+          return [...byId.values()];
+        });
       }
+      const next = result.nextCursor ?? null;
+      if (next && seen.has(next)) {
+        setError(
+          `The ${collection} list returned a repeated cursor. Load more is stopped.`,
+        );
+        setCursor(null);
+      } else setCursor(next);
     } catch (error) {
       if (
         valid() &&
         !(error instanceof DOMException && error.name === "AbortError")
       )
-        setMediaPageError(apiMessage(error));
+        setError(apiMessage(error));
     } finally {
       if (valid()) setMediaPageLoading(false);
       controller.abort();
@@ -588,7 +601,7 @@ function StudioBuilderForm({
   );
   const modeAvailable = Boolean(capability?.available && modelKey);
   const selectedSetSnapshots = selectedSets.flatMap((setId) => {
-    const set = mediaSets.find((candidate) => candidate.id === setId);
+    const set = supportedSets.find((candidate) => candidate.id === setId);
     return set
       ? [
           {
@@ -603,9 +616,40 @@ function StudioBuilderForm({
       : [];
   });
   const directMedia = selectedMedia.flatMap((mediaId) => {
-    const item = media.find((candidate) => candidate.id === mediaId);
+    const item = savedMedia.find((candidate) => candidate.id === mediaId);
     return item ? [{ assetId: item.id, version: item.version }] : [];
   });
+  const directIds = new Set(directMedia.map((item) => item.assetId));
+  const selectedSetMembers = new Set(
+    selectedSetSnapshots.flatMap((set) =>
+      set.members.map((item) => item.assetId),
+    ),
+  );
+  const canSelectSet = (set: MediaSet) => {
+    if (selectedSets.includes(set.id)) return true;
+    const ids = set.members.map((member) => member.mediaId);
+    return (
+      selectedSets.length < 10 &&
+      ids.length > 0 &&
+      ids.length <= 100 &&
+      new Set(ids).size === ids.length &&
+      ids.every((id) => !directIds.has(id) && !selectedSetMembers.has(id))
+    );
+  };
+  const canSelectMedia = (id: string) =>
+    selectedMedia.includes(id) ||
+    (selectedMedia.length < 10 && !selectedSetMembers.has(id));
+  const reloadMediaChoices = () => {
+    if (savingDraft || uploadBusy.current || mediaLoading) return;
+    setSelectedMedia([]);
+    setSelectedSets([]);
+    if (slug === "custom") setCustomSource(null);
+    setPreviewUrls({});
+    invalidateQuote();
+    setSavedVariant(null);
+    setDraftError("");
+    setMediaReload((value) => value + 1);
+  };
   const hasRequiredMedia =
     directMedia.length > 0 ||
     selectedSetSnapshots.some((set) => set.members.length > 0);
@@ -700,7 +744,7 @@ function StudioBuilderForm({
 
   const saveCustomDraft = async () => {
     if (slug !== "custom") return;
-    if (draftController.current) return;
+    if (draftController.current || uploadBusy.current) return;
     if (savedCreative && savedCreative.modeKey !== customKind) {
       setDraftError(
         "This saved draft is locked to its original media type. Start a new draft to switch image or video.",
@@ -829,6 +873,37 @@ function StudioBuilderForm({
 
   const saveDraft = async () => {
     if (slug === "custom") return saveCustomDraft();
+    if (mediaRecovery || mediaLoading || uploadBusy.current) return;
+    if (
+      directMedia.length !== selectedMedia.length ||
+      selectedSetSnapshots.length !== selectedSets.length
+    ) {
+      setMediaRecovery(true);
+      setDraftError(
+        "A selected source is unavailable. Reload media choices before saving.",
+      );
+      return;
+    }
+    const chosenIds = [
+      ...directMedia.map((item) => item.assetId),
+      ...selectedSetSnapshots.flatMap((set) =>
+        set.members.map((item) => item.assetId),
+      ),
+    ];
+    if (
+      directMedia.length > 10 ||
+      selectedSetSnapshots.length > 10 ||
+      selectedSetSnapshots.some(
+        (set) => !set.members.length || set.members.length > 100,
+      ) ||
+      new Set(chosenIds).size !== chosenIds.length
+    ) {
+      setDraftError(
+        "Select each asset once, with up to 10 media and 10 nonempty sets.",
+      );
+      return;
+    }
+    let savingLinkedVariant = false;
     const requestRevision = inputRevision.current;
     setSavingDraft(true);
     setDraftError("");
@@ -868,6 +943,8 @@ function StudioBuilderForm({
       }
       if (!isQuoteResponseCurrent(requestRevision, inputRevision.current))
         return;
+      savingLinkedVariant =
+        directMedia.length > 0 || selectedSetSnapshots.length > 0;
       const variantResult = await api.request<{ variant: VariantDraft }>(
         `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(creative.id)}/variants`,
         {
@@ -895,6 +972,17 @@ function StudioBuilderForm({
       notify("Draft saved to the active workspace.");
       onSaved();
     } catch (error) {
+      if (
+        savingLinkedVariant &&
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.code === "CONFLICT" &&
+        isQuoteResponseCurrent(requestRevision, inputRevision.current)
+      ) {
+        setMediaRecovery(true);
+        setSavedVariant(null);
+        invalidateQuote();
+      }
       setDraftError(apiMessage(error));
     } finally {
       setSavingDraft(false);
@@ -1002,46 +1090,53 @@ function StudioBuilderForm({
   };
 
   const onUpload = async (files: File[]) => {
+    if (mediaLoading || mediaRecovery || uploadBusy.current || savingDraft)
+      return;
+    uploadBusy.current = true;
     const capturedOwner = ownerKey;
     const uploadSequence = ++operationSequence.current;
     setUploading(true);
-    setMediaError("");
-    for (const file of files) {
-      try {
-        const item = await uploadCreativeMedia(
-          sessionBoundApi,
-          file,
-          uploadContext,
-        );
-        if (!isOwnerCurrent(capturedOwner, uploadSequence)) return;
-        invalidateQuote();
-        setMedia((current) =>
-          mergeMediaPages(current, [item], slug === "custom"),
-        );
-        if (slug === "custom") {
-          if (item.mediaType !== customKind) {
-            setMediaError(
-              `Choose a ${customKind} file for this Custom source draft.`,
-            );
-            continue;
+    setMediaActionError("");
+    try {
+      for (const file of files) {
+        try {
+          const item = await uploadCreativeMedia(
+            sessionBoundApi,
+            file,
+            uploadContext,
+          );
+          if (!isOwnerCurrent(capturedOwner, uploadSequence)) return;
+          invalidateQuote();
+          setMedia((current) =>
+            mergeMediaPages(current, [item], slug === "custom"),
+          );
+          if (slug === "custom") {
+            if (item.mediaType !== customKind) {
+              setMediaActionError(
+                `Choose a ${customKind} file for this Custom source draft.`,
+              );
+              continue;
+            }
+            setMediaIdentity(customQueryKey);
+            setCustomSource({
+              assetId: item.id,
+              version: item.version,
+              mediaType: item.mediaType,
+            });
+            inputRevision.current++;
+          } else {
+            setSelectedMedia((current) => [...new Set([...current, item.id])]);
           }
-          setMediaIdentity(customQueryKey);
-          setCustomSource({
-            assetId: item.id,
-            version: item.version,
-            mediaType: item.mediaType,
-          });
-          inputRevision.current++;
-        } else {
-          setSelectedMedia((current) => [...new Set([...current, item.id])]);
+        } catch (error) {
+          if (isOwnerCurrent(capturedOwner, uploadSequence))
+            setMediaActionError(apiMessage(error));
+          break;
         }
-      } catch (error) {
-        if (isOwnerCurrent(capturedOwner, uploadSequence))
-          setMediaError(apiMessage(error));
-        break;
       }
+    } finally {
+      uploadBusy.current = false;
+      if (mounted.current) setUploading(false);
     }
-    if (isOwnerCurrent(capturedOwner, uploadSequence)) setUploading(false);
   };
 
   const showPreview = async (item: CreativeMediaRecord) => {
@@ -1049,9 +1144,10 @@ function StudioBuilderForm({
       const access = await api.request<{ url: string }>(
         `/api/workspaces/:workspaceId/creative/media/${encodeURIComponent(item.id)}/access?version=${encodeURIComponent(String(item.version))}`,
       );
+      setMediaActionError("");
       setPreviewUrls((current) => ({ ...current, [item.id]: access.url }));
     } catch (error) {
-      setMediaError(apiMessage(error));
+      setMediaActionError(apiMessage(error));
     }
   };
 
@@ -1243,11 +1339,23 @@ function StudioBuilderForm({
                 ? "Select one ready image or video from this workspace. The saved draft keeps that exact source reference."
                 : "Select actual workspace media. Unsupported or unverified files are not generation inputs."}
             </p>
-            <UploadArea
-              label={uploading ? "Uploading and verifying…" : "Upload media"}
-              accept={mediaAccept}
-              onFiles={onUpload}
-            />
+            <fieldset
+              disabled={
+                mediaLoading || mediaRecovery || uploading || savingDraft
+              }
+              style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+            >
+              <UploadArea
+                label={uploading ? "Uploading and verifying…" : "Upload media"}
+                accept={mediaAccept}
+                onFiles={onUpload}
+              />
+            </fieldset>
+            {mediaActionError && (
+              <div className="inline-notice" role="alert">
+                {mediaActionError}
+              </div>
+            )}
             {slug === "custom" && (
               <label>
                 Find in workspace media
@@ -1262,13 +1370,22 @@ function StudioBuilderForm({
               mediaError && (
                 <div className="inline-notice" role="alert">
                   {mediaError}
+                  <p>
+                    Retrying the lists clears current selections. Uploaded files
+                    remain saved.
+                  </p>
+                  <Button
+                    disabled={mediaLoading || uploading || savingDraft}
+                    onClick={reloadMediaChoices}
+                  >
+                    Retry media choices
+                  </Button>
                 </div>
               )}
             {mediaLoading ||
             (slug === "custom" && mediaIdentity !== customQueryKey) ? (
               <p role="status">Loading verified media…</p>
-            ) : (slug !== "custom" || mediaIdentity === customQueryKey) &&
-              mediaError ? null : savedMedia.length ? (
+            ) : savedMedia.length ? (
               <div className="list-surface">
                 {savedMedia.map((item) => (
                   <div className="info-row" key={`${item.id}:${item.version}`}>
@@ -1298,8 +1415,16 @@ function StudioBuilderForm({
                     ) : (
                       <input
                         type="checkbox"
+                        aria-label={`Select media ${item.id} version ${item.version}`}
+                        disabled={
+                          mediaLoading ||
+                          mediaRecovery ||
+                          !canSelectMedia(item.id)
+                        }
                         checked={selectedMedia.includes(item.id)}
                         onChange={(event) => {
+                          if (event.target.checked && !canSelectMedia(item.id))
+                            return;
                           invalidateQuote();
                           setSelectedMedia((current) =>
                             event.target.checked
@@ -1334,7 +1459,7 @@ function StudioBuilderForm({
                   </div>
                 ))}
               </div>
-            ) : (
+            ) : !mediaError ? (
               <Empty
                 title={
                   slug === "custom"
@@ -1347,27 +1472,37 @@ function StudioBuilderForm({
                     : "Upload or select verified workspace media before using it in a quote."
                 }
               />
-            )}
-            {slug === "custom" &&
-              mediaIdentity === customQueryKey &&
+            ) : null}
+            {mediaIdentity ===
+              (slug === "custom" ? customQueryKey : identityKey) &&
               mediaNextCursor && (
                 <Button
-                  onClick={() => void loadMoreCustomMedia()}
+                  onClick={() => void loadMore("media")}
                   disabled={mediaPageLoading}
                 >
                   {mediaPageLoading ? "Loading more…" : "Load more"}
                 </Button>
               )}
-            {slug === "custom" &&
-              mediaPageErrorOwner.current === customQueryKey &&
+            {mediaPageErrorOwner.current === customQueryKey &&
               mediaPageError && (
                 <div className="inline-notice" role="alert">
                   {mediaPageError}
-                  <Button onClick={() => void loadMoreCustomMedia()}>
-                    Retry page
-                  </Button>
+                  {mediaNextCursor && (
+                    <Button
+                      disabled={mediaPageLoading}
+                      onClick={() => void loadMore("media")}
+                    >
+                      Retry page
+                    </Button>
+                  )}
                 </div>
               )}
+            {slug !== "custom" && (
+              <p className="muted small">
+                Select each asset once. Choose up to 10 media and 10 nonempty
+                sets.
+              </p>
+            )}
             {supportedSets.length > 0 && (
               <>
                 <h3 className="label">Saved sets</h3>
@@ -1376,8 +1511,13 @@ function StudioBuilderForm({
                     <label className="info-row" key={set.id}>
                       <input
                         type="checkbox"
+                        disabled={
+                          mediaLoading || mediaRecovery || !canSelectSet(set)
+                        }
                         checked={selectedSets.includes(set.id)}
                         onChange={(event) => {
+                          if (event.target.checked && !canSelectSet(set))
+                            return;
                           invalidateQuote();
                           setSelectedSets((current) =>
                             event.target.checked
@@ -1395,6 +1535,19 @@ function StudioBuilderForm({
                 </div>
               </>
             )}
+            {setsPageError && (
+              <div className="inline-notice" role="alert">
+                {setsPageError}
+              </div>
+            )}
+            {setsNextCursor && (
+              <Button
+                disabled={mediaPageLoading}
+                onClick={() => void loadMore("sets")}
+              >
+                {setsPageError ? "Retry sets" : "Load more sets"}
+              </Button>
+            )}
           </section>
           <section className="form-panel">
             <h3 className="label">
@@ -1410,6 +1563,7 @@ function StudioBuilderForm({
                   className="dark"
                   disabled={
                     savingDraft ||
+                    uploading ||
                     !title.trim() ||
                     !customSource ||
                     Boolean(
@@ -1443,7 +1597,13 @@ function StudioBuilderForm({
                 </p>
                 <Button
                   className="dark"
-                  disabled={savingDraft || !title.trim()}
+                  disabled={
+                    savingDraft ||
+                    uploading ||
+                    mediaRecovery ||
+                    mediaLoading ||
+                    !title.trim()
+                  }
                   onClick={() => void saveDraft()}
                 >
                   {savingDraft
@@ -1461,6 +1621,20 @@ function StudioBuilderForm({
                 {draftError && (
                   <div className="inline-notice" role="alert">
                     {draftError}
+                  </div>
+                )}
+                {mediaRecovery && (
+                  <div className="inline-notice">
+                    <p>
+                      Selected media or sets changed. Reload choices to clear
+                      selections, then select current inputs and save again.
+                    </p>
+                    <Button
+                      disabled={savingDraft || mediaLoading}
+                      onClick={reloadMediaChoices}
+                    >
+                      Reload media choices
+                    </Button>
                   </div>
                 )}
                 <Button
