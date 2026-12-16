@@ -221,7 +221,12 @@ function CalendarContent() {
   const commandOwners = useRef(
     new Map<
       object,
-      { key: string; item: PublishingCalendarItem; pending: boolean }
+      {
+        key: string;
+        item: PublishingCalendarItem;
+        pending: boolean;
+        recoverable?: boolean;
+      }
     >(),
   );
   const [, setCommandRevision] = useState(0);
@@ -404,6 +409,21 @@ function CalendarContent() {
     };
   }, [key]);
 
+  const retireReadyEditors = useCallback(() => {
+    for (const [token, owner] of commandOwners.current) {
+      if (owner.key === key && !owner.pending && !owner.recoverable)
+        commandOwners.current.delete(token);
+    }
+    if (mounted.current) setCommandRevision((value) => value + 1);
+  }, [key]);
+  const previousLinkScope = useRef(deepLinkScope);
+  useEffect(() => {
+    if (previousLinkScope.current === deepLinkScope) return;
+    previousLinkScope.current = deepLinkScope;
+    handledDeepLink.current = "";
+    retireReadyEditors();
+    setSelectedDay(null);
+  }, [deepLinkScope, retireReadyEditors]);
   const visible = snapshot?.key === key ? snapshot : null;
   useEffect(() => {
     if (
@@ -456,12 +476,6 @@ function CalendarContent() {
     else counts.placements++;
     days.set(item.displayDate, counts);
   }
-  const retireReadyEditors = () => {
-    for (const [token, owner] of commandOwners.current) {
-      if (owner.key === key && !owner.pending)
-        commandOwners.current.delete(token);
-    }
-  };
   const changeMonth = (delta: number) => {
     const next = new Date(
       Date.UTC(monthDate.year, monthDate.month - 1 + delta, 1),
@@ -699,6 +713,13 @@ function CalendarContent() {
                     <PlacementEditor
                       key={item.placementId}
                       placementId={item.placementId}
+                      observedPlacement={
+                        visible?.phase === "ready"
+                          ? (visible.items.find(
+                              (row) => row.placementId === item.placementId,
+                            ) ?? null)
+                          : null
+                      }
                       onCommandStart={() => {
                         const token = {};
                         commandOwners.current.set(token, {
@@ -708,13 +729,14 @@ function CalendarContent() {
                         });
                         if (mounted.current)
                           setCommandRevision((value) => value + 1);
-                        return (keepEditor = false) => {
+                        return (keepEditor = false, recoverable = false) => {
                           const owner = commandOwners.current.get(token);
                           if (!owner) return;
                           if (keepEditor)
                             commandOwners.current.set(token, {
                               ...owner,
                               pending: false,
+                              recoverable,
                             });
                           else commandOwners.current.delete(token);
                           if (mounted.current)

@@ -1098,7 +1098,10 @@ describe("Publishing calendar client", () => {
     expect(screen.queryByText(/Previous states remain visible/)).toBeNull();
   });
 
-  async function prepareMixedReview(phase = "normal") {
+  async function prepareMixedReview(
+    phase = "normal",
+    holdConfirmation = false,
+  ) {
     installRealWorkspaceTransport();
     const otherId = "df3af9d3-35f0-4bd1-a5ab-c01fb4037b59";
     mock.workspace.selectedWorkspace = {
@@ -1187,6 +1190,15 @@ describe("Publishing calendar client", () => {
         if (path.endsWith("/confirm")) {
           const body = String(init?.body);
           posts.push({ body, id: otherId });
+          if (holdConfirmation) {
+            const pending = requests.get(otherId);
+            if (!pending || !init?.signal)
+              throw Error("Confirmation transport missing");
+            signals.set(otherId, init.signal);
+            const receipt = await pending.promise;
+            confirmed = true;
+            return receipt;
+          }
           confirmed = true;
           return { placementId: otherId, revision: 2, state: "scheduled" };
         }
@@ -1405,6 +1417,229 @@ describe("Publishing calendar client", () => {
       expect(mock.refresh).not.toHaveBeenCalled();
     },
   );
+  async function readyHeldConfirmation() {
+    const h = await prepareMixedReview("review", true);
+    await h.resolve(placementId);
+    await h.review();
+    const reply = deferred<unknown>();
+    h.requests.set(h.otherId, reply);
+    return {
+      h,
+      reply,
+      read: (items = [...h.rows(), ...h.later], cursor: string | null = null) =>
+        act(async () =>
+          h.refresh.resolve(pageForRequest(h.pages[1].path, items, cursor)),
+        ),
+    };
+  }
+  it.each([
+    "lost before read",
+    "lost after read",
+    "503 before read",
+    "503 after read",
+    "lost before failed read",
+  ])("preserves the exact confirmation and error after %s", async (order) => {
+    const { h, reply, read } = await readyHeldConfirmation();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirm new publishing time" }),
+    );
+    const original = h.posts[2].body;
+    const fail = () =>
+      act(async () =>
+        reply.reject(
+          Object.assign(Error("Confirmation reply unavailable"), {
+            status: order.startsWith("503") ? 503 : 0,
+          }),
+        ),
+      );
+    if (order.includes("before")) await fail();
+    if (order.includes("failed read"))
+      await act(async () =>
+        h.refresh.reject(Error("Calendar read unavailable")),
+      );
+    else await read();
+    if (order.includes("after")) await fail();
+    const retry =
+      screen.queryByRole("button", { name: "Retry saved confirmation" }) ??
+      screen.queryByRole("button", { name: "Confirm new publishing time" });
+    expect(retry).not.toBeNull();
+    expect(screen.getByText("Confirmation reply unavailable")).toBeTruthy();
+    const result = deferred<unknown>();
+    h.requests.set(h.otherId, result);
+    if (!retry) throw Error("Confirmation recovery missing");
+    fireEvent.click(retry);
+    expect(h.posts).toHaveLength(4);
+    expect(h.posts[3].body).toBe(original);
+    await act(async () =>
+      result.resolve({
+        placementId: h.otherId,
+        revision: 2,
+        state: "scheduled",
+      }),
+    );
+    expect(h.pages).toHaveLength(3);
+  });
+  it.each([
+    "same draft",
+    "cancelled",
+    "newer draft",
+    "missing",
+    "older row",
+  ] as const)(
+    "keeps ordinary confirmation only for compatible current readback %s",
+    async (state) => {
+      const { h, read } = await readyHeldConfirmation();
+      const rows =
+        state === "missing"
+          ? h.rows().filter((row) => row.placementId !== h.otherId)
+          : h
+              .rows()
+              .map((row) =>
+                row.placementId !== h.otherId
+                  ? row
+                  : state === "cancelled"
+                    ? utcItem({ ...row, state: "cancelled" })
+                    : state === "newer draft"
+                      ? utcItem({ ...row, revision: 3 })
+                      : state === "older row"
+                        ? utcItem({ ...row, revision: 1, state: "scheduled" })
+                        : row,
+              );
+      await read(
+        [...rows, ...h.later],
+        state === "missing" ? "more-current" : null,
+      );
+      const button = screen.queryByRole("button", {
+        name: "Confirm new publishing time",
+      });
+      expect(!!button).toBe(state !== "cancelled" && state !== "newer draft");
+      if (state === "cancelled" || state === "newer draft")
+        expect(h.posts).toHaveLength(2);
+    },
+  );
+  it.each(["same day", "other day", "other placement"] as const)(
+    "retires a ready review consistently on deep-link navigation %s",
+    async (target) => {
+      const { h, read } = await readyHeldConfirmation();
+      await read();
+      if (target === "same day")
+        fireEvent.click(screen.getByRole("button", { name: /2026-03-08/ }));
+      else {
+        mock.search = `month=2026-03&placementId=${target === "other placement" ? placementId : h.later[0].placementId}`;
+        await act(async () => h.view.rerender(<CalendarClient />));
+      }
+      expect(
+        !!screen.queryByRole("button", { name: "Confirm new publishing time" }),
+      ).toBe(target === "same day");
+      expect(h.posts).toHaveLength(2);
+    },
+  );
+
+  it.each([
+    "cancelled",
+    "newer",
+    "deep link",
+    "reload",
+    "reload failure",
+  ] as const)(
+    "keeps only the original uncertain confirmation recoverable through %s",
+    async (change) => {
+      const { h, reply, read } = await readyHeldConfirmation();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Confirm new publishing time" }),
+      );
+      const original = h.posts[2].body;
+      await act(async () =>
+        reply.reject(
+          Object.assign(Error("Confirmation outcome unknown"), { status: 503 }),
+        ),
+      );
+      const rows = h
+        .rows()
+        .map((row) =>
+          row.placementId !== h.otherId
+            ? row
+            : change === "cancelled"
+              ? utcItem({ ...row, state: "cancelled" })
+              : change === "newer"
+                ? utcItem({ ...row, revision: 3 })
+                : row,
+        );
+      await read([...rows, ...h.later]);
+      if (change === "deep link") {
+        mock.search = `month=2026-03&placementId=${placementId}`;
+        await act(async () => h.view.rerender(<CalendarClient />));
+      }
+      if (change === "reload" || change === "reload failure") {
+        if (change === "reload failure") {
+          const original = mock.request.getMockImplementation();
+          if (!original) throw Error("Original confirmation transport missing");
+          mock.request.mockImplementation(
+            (path: string, init?: RequestInit) => {
+              if (path.endsWith("/editor") && path.includes(h.otherId))
+                throw Error("Current confirmation read failed");
+              return original(path, init);
+            },
+          );
+        }
+        fireEvent.click(
+          screen.getByRole("button", { name: "Close schedule editor" }),
+        );
+        fireEvent.click(
+          screen.getAllByRole("button", { name: "Manage schedule" })[1],
+        );
+        if (change === "reload failure")
+          await screen.findByText("Current confirmation read failed");
+        else await screen.findByText(`Edit ${h.otherId}`);
+      }
+      const recovery = await screen.findByRole("button", {
+        name: "Retry saved confirmation",
+      });
+      expect(
+        screen.queryByRole("button", { name: "Confirm new publishing time" }),
+      ).toBeNull();
+      const response = deferred<unknown>();
+      h.requests.set(h.otherId, response);
+      fireEvent.click(recovery);
+      expect(h.posts).toHaveLength(4);
+      expect(h.posts[3].body).toBe(original);
+      expect(JSON.parse(h.posts[3].body)).toMatchObject({
+        expectedRevision: 2,
+        reviewDigest: "d".repeat(64),
+      });
+      if (change === "cancelled" || change === "newer") {
+        await act(async () =>
+          response.reject(
+            Object.assign(Error("Original confirmation is no longer current"), {
+              status: 409,
+            }),
+          ),
+        );
+        expect(
+          screen.queryByRole("button", { name: "Confirm new publishing time" }),
+        ).toBeNull();
+        expect(
+          screen.queryByRole("button", { name: "Retry saved confirmation" }),
+        ).toBeNull();
+        expect(
+          screen.getByText("Original confirmation is no longer current"),
+        ).toBeTruthy();
+      } else {
+        await act(async () =>
+          response.resolve({
+            placementId: h.otherId,
+            revision: 2,
+            state: "scheduled",
+          }),
+        );
+        expect(h.pages).toHaveLength(3);
+        expect(
+          screen.queryByRole("button", { name: "Retry saved confirmation" }),
+        ).toBeNull();
+      }
+    },
+  );
+
   it("labels dated planned drafts distinctly in month and day without implying approval", async () => {
     mock.request.mockResolvedValue({
       ...page([
