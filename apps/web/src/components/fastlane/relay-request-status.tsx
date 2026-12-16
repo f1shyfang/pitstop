@@ -75,6 +75,8 @@ export function RelayRequestStatusPanel({
   initialState,
   initialError,
   knownStatus,
+  pendingKey,
+  onKeyChange,
   onDenied,
   onStatus,
 }: {
@@ -83,6 +85,8 @@ export function RelayRequestStatusPanel({
   initialState?: string;
   initialError?: string;
   knownStatus?: RelayRequestStatus;
+  pendingKey?: string;
+  onKeyChange?: (id: string, key: string | null) => void;
   onDenied?: (requestId: string) => void;
   onStatus: (status: RelayRequestStatus) => void;
 }) {
@@ -114,12 +118,12 @@ export function RelayRequestStatusPanel({
   const currentIdentity = useRef(identity);
   currentIdentity.current = identity;
   const mounted = useRef(false);
-  const callbacks = useRef({ request, onStatus, onDenied });
-  callbacks.current = { request, onStatus, onDenied };
+  const callbacks = useRef({ request, onStatus, onDenied, onKeyChange });
+  callbacks.current = { request, onStatus, onDenied, onKeyChange };
   const slot = useRef({
     scope,
     latest: knownStatus ?? (null as RelayRequestStatus | null),
-    key: null as string | null,
+    key: pendingKey ?? null,
     write: false,
     read: 0,
     reading: false,
@@ -147,7 +151,7 @@ export function RelayRequestStatusPanel({
     status: knownStatus ?? null,
     reading: true,
     writing: false,
-    pending: false,
+    pending: Boolean(pendingKey),
     blocked: false,
     error: "",
   });
@@ -186,6 +190,7 @@ export function RelayRequestStatusPanel({
         !status.cancellationPending
       )
         frame.key = null;
+      callbacks.current.onKeyChange?.(requestId, frame.key);
       setView((old) => ({
         ...old,
         scope,
@@ -196,7 +201,7 @@ export function RelayRequestStatusPanel({
       }));
       callbacks.current.onStatus(status);
     },
-    [frame, scope, valid],
+    [frame, scope, valid, requestId],
   );
   const read = useCallback(async () => {
     if (!valid() || frame.reading || frame.write) return;
@@ -265,6 +270,7 @@ export function RelayRequestStatusPanel({
     )
       return;
     frame.key ??= idempotencyKey();
+    callbacks.current.onKeyChange?.(requestId, frame.key);
     frame.write = true;
     ++frame.read;
     frame.reading = false;

@@ -964,9 +964,14 @@ function Thread({ threadId }: { threadId: string | null }) {
   const requestStatuses = useRef({
     scope: threadScope,
     rows: new Map<string, RelayRequestStatus>(),
+    pendingKeys: new Map<string, string>(),
   });
   if (requestStatuses.current.scope !== threadScope)
-    requestStatuses.current = { scope: threadScope, rows: new Map() };
+    requestStatuses.current = {
+      scope: threadScope,
+      rows: new Map(),
+      pendingKeys: new Map(),
+    };
   const [loadedScope, setLoadedScope] = useState("");
   const [title, setTitle] = useState("New chat");
   const [version, setVersion] = useState(1);
@@ -1050,62 +1055,6 @@ function Thread({ threadId }: { threadId: string | null }) {
     },
     [threadScope],
   );
-  const load = useCallback(async () => {
-    if (!currentThread()) return;
-    const epoch = ++threadReadEpoch.current;
-    setHistoryError(null);
-    setNewMessageError("");
-    setMoreNewMessages(false);
-    if (!threadId) {
-      setTitle("New chat");
-      setMessages([]);
-      setLoadedScope(threadScope);
-      return;
-    }
-    try {
-      const [thread, page] = await Promise.all([
-        currentFetch.current<{ id: string; title: string; version: number }>(
-          `/api/planning/threads/${threadId}`,
-        ),
-        currentFetch.current<{
-          items: typeof messages;
-          nextBeforeSequence: number | null;
-        }>(`/api/planning/threads/${threadId}/messages`),
-      ]);
-      if (!currentThread() || threadReadEpoch.current !== epoch) return;
-      if (thread.id !== threadId || !Array.isArray(page.items))
-        throw new Error("Chat history could not be verified.");
-      setLoadedScope(threadScope);
-      setTitle(thread.title);
-      setVersion(thread.version);
-      setMessages(mergeRequestStates(page.items));
-      setNextBeforeSequence(page.nextBeforeSequence);
-      setError("");
-    } catch (cause) {
-      if (!currentThread() || threadReadEpoch.current !== epoch) return;
-      if (withdrawOnDenial(cause)) return;
-      setHistoryError({
-        scope: threadScope,
-        message: errorMessage(cause, "Chat history could not load."),
-      });
-    }
-  }, [
-    threadId,
-    currentThread,
-    threadScope,
-    mergeRequestStates,
-    withdrawOnDenial,
-  ]);
-  useEffect(() => {
-    setLoadedScope("");
-    setBlockedRequests(new Set());
-    setError("");
-    setRenameOpen(false);
-    setBusy(false);
-    setMessages([]);
-    setNextBeforeSequence(null);
-    void load();
-  }, [load]);
   const messagePoll = useRef({
     owner: "",
     pending: false,
@@ -1192,6 +1141,79 @@ function Thread({ threadId }: { threadId: string | null }) {
       withdrawOnDenial,
     ],
   );
+  const load = useCallback(async () => {
+    if (!currentThread()) return;
+    const epoch = ++threadReadEpoch.current;
+    setHistoryError(null);
+    setNewMessageError("");
+    setMoreNewMessages(false);
+    if (!threadId) {
+      setTitle("New chat");
+      setMessages([]);
+      setLoadedScope(threadScope);
+      return;
+    }
+    try {
+      const [thread, page] = await Promise.all([
+        currentFetch.current<{ id: string; title: string; version: number }>(
+          `/api/planning/threads/${threadId}`,
+        ),
+        currentFetch.current<{
+          items: typeof messages;
+          nextBeforeSequence: number | null;
+        }>(`/api/planning/threads/${threadId}/messages`),
+      ]);
+      if (!currentThread() || threadReadEpoch.current !== epoch) return;
+      if (thread.id !== threadId || !Array.isArray(page.items))
+        throw new Error("Chat history could not be verified.");
+      // Retire reads from before this snapshot. For an answer that committed
+      // while it was in flight, ask again using current viewer permissions.
+      threadReadEpoch.current++;
+      const missing = page.items.find(
+        (question) =>
+          question.role === "user" &&
+          question.requestId &&
+          requestStatuses.current.rows.get(question.requestId)?.state ===
+            "succeeded" &&
+          !page.items.some(
+            (item) =>
+              item.requestId === question.requestId &&
+              item.role === "assistant",
+          ),
+      );
+      if (missing) void refreshNewMessages(Number(missing.sequence));
+      setLoadedScope(threadScope);
+      setTitle(thread.title);
+      setVersion(thread.version);
+      setMessages(mergeRequestStates(page.items));
+      setNextBeforeSequence(page.nextBeforeSequence);
+      setError("");
+    } catch (cause) {
+      if (!currentThread() || threadReadEpoch.current !== epoch) return;
+      if (withdrawOnDenial(cause)) return;
+      setHistoryError({
+        scope: threadScope,
+        message: errorMessage(cause, "Chat history could not load."),
+      });
+    }
+  }, [
+    threadId,
+    currentThread,
+    threadScope,
+    mergeRequestStates,
+    withdrawOnDenial,
+    refreshNewMessages,
+  ]);
+  useEffect(() => {
+    setLoadedScope("");
+    setBlockedRequests(new Set());
+    setError("");
+    setRenameOpen(false);
+    setBusy(false);
+    setMessages([]);
+    setNextBeforeSequence(null);
+    void load();
+  }, [load]);
   useEffect(() => {
     if (
       !visibleMessages.some(
@@ -1426,6 +1448,14 @@ function Thread({ threadId }: { threadId: string | null }) {
                     knownStatus={requestStatuses.current.rows.get(
                       message.requestId,
                     )}
+                    pendingKey={requestStatuses.current.pendingKeys.get(
+                      message.requestId,
+                    )}
+                    onKeyChange={(id, key) => {
+                      if (!currentThread()) return;
+                      if (key) requestStatuses.current.pendingKeys.set(id, key);
+                      else requestStatuses.current.pendingKeys.delete(id);
+                    }}
                     onDenied={blockRequest}
                     onStatus={acceptRequestStatus}
                   />
