@@ -21,8 +21,8 @@ import {
 import { draftMediaType } from "../domain/format-input";
 import {
   type DraftWritingLanguage,
-  type WritingLanguage,
   optionLanguage,
+  type WritingLanguage,
   writingLanguageSchema,
 } from "../domain/writing-language";
 

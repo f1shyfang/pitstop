@@ -432,10 +432,7 @@ describe.skipIf(!nativeUrl)(
           context,
         );
       const list = async () => {
-        const result = await readSavedVariants(
-          scope.request(route),
-          context,
-        );
+        const result = await readSavedVariants(scope.request(route), context);
         expect(result.status).toBe(200);
         return (await result.json()).data.variants as Array<{
           id: string;
@@ -468,6 +465,10 @@ describe.skipIf(!nativeUrl)(
         source: "workspace",
         version,
       });
+      const scriptless = await post({ script: undefined });
+      const parent = (await scriptless.json()).data.variant;
+      expect(parent.writingLanguage).toEqual(first.writingLanguage);
+      expect(parent.scriptId).toBeNull();
       const unqualified = await post();
       expect((await unqualified.json()).data.variant.writingLanguage).toEqual(
         first.writingLanguage,
@@ -520,6 +521,24 @@ describe.skipIf(!nativeUrl)(
         script: { language: "fr" },
       });
       expect(after.filter((row) => row.id !== saved.id)).toEqual(before);
+      // A copy keeps the reviewed source language as an explicit choice even
+      // though the workspace has since switched to an unsupported language.
+      const copy = await post({
+        parentVariantId: parent.id,
+        script: undefined,
+        language: parent.writingLanguage.language,
+      });
+      expect(copy.status).toBe(201);
+      const child = (await copy.json()).data.variant;
+      expect(child.id).not.toBe(parent.id);
+      const rows = await list();
+      expect(rows.find((row) => row.id === child.id)).toMatchObject({
+        parentVariantId: parent.id,
+        input,
+        writingLanguage: { language: "es", source: "override", version: null },
+        script: null,
+      });
+      expect(rows.filter((row) => row.id !== child.id)).toEqual(after);
       await client`DELETE FROM identity_memberships WHERE workspace_id=${scope.id} AND user_id=${foreign.actorId}`;
       expect((await post({ language: "fr" })).status).toBe(404);
       const [counts] = await client`SELECT
@@ -529,7 +548,7 @@ describe.skipIf(!nativeUrl)(
          (SELECT count(*)::int FROM creative_jobs WHERE workspace_id=${scope.id}) AS jobs,
          (SELECT count(*)::int FROM billing_pilot_reservations WHERE workspace_id=${scope.id}) AS reservations`;
       expect(counts).toEqual({
-        variants: 4,
+        variants: 6,
         scripts: 4,
         quotes: 0,
         jobs: 0,
