@@ -79,7 +79,7 @@ FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_bind_delivery_child()
 -- advance the workspace, but cannot authorize unrelated changes or stale work.
 -- This derived checkpoint is append-only and outside the v1 outcome hash.
 CREATE FUNCTION public.intelligence_research_stamp_result_generation()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   expected integer;
   observed integer;
@@ -118,7 +118,7 @@ BEGIN
   NEW.result_generation:=observed;
   RETURN NEW;
 END;
-$;
+$$;
 --> statement-breakpoint
 CREATE TRIGGER research_result_generation BEFORE INSERT ON public.intelligence_research_finalities
 FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_stamp_result_generation();
