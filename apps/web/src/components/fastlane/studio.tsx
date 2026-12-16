@@ -10,6 +10,10 @@ import {
   useWorkspaceApi,
   workspaceScopeKey,
 } from "@/modules/creative/client/workspace-client";
+import {
+  type DraftWritingLanguage,
+  optionLanguage,
+} from "@/modules/creative/domain/writing-language";
 import { CustomAttachment } from "@/modules/creative/presentation/custom-attachment";
 import { CustomSourcePreview } from "@/modules/creative/presentation/custom-source-preview";
 import { PersonaWorkspace } from "@/modules/creative/presentation/persona-workspace";
@@ -59,6 +63,7 @@ type StudioVariant = {
   parentVariantId: string | null;
   lifecycle: string;
   draftInput: Record<string, unknown>;
+  writingLanguage?: DraftWritingLanguage;
   input?: Record<string, unknown>;
   submittedInput: Record<string, unknown> | null;
   inputHash: string | null;
@@ -1587,7 +1592,11 @@ function PostDetail({
             expectedCreativeVersion:
               scriptDraft.current.expectedCreativeVersion ?? creative.version,
             body: script.trim(),
-            language: selectedVariant?.script?.language ?? "en",
+            language:
+              selectedVariant?.script?.language ??
+              selectedVariant?.writingLanguage?.language ??
+              optionLanguage(selectedVariant?.draftInput ?? {}) ??
+              "en",
           }),
         },
       );

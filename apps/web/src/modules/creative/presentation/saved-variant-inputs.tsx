@@ -19,6 +19,12 @@ import {
   workspaceScopeKey,
 } from "../client/workspace-client";
 import { draftMediaType } from "../domain/format-input";
+import {
+  type DraftWritingLanguage,
+  type WritingLanguage,
+  optionLanguage,
+  writingLanguageSchema,
+} from "../domain/writing-language";
 
 const base = "/api/workspaces/:workspaceId/creative";
 const reference = z.strictObject({
@@ -35,7 +41,7 @@ const savedInput = z.strictObject({
       durationSeconds: z
         .union([z.literal(15), z.literal(30), z.literal(60)])
         .optional(),
-      language: z.enum(["en", "es", "fr", "de"]).optional(),
+      language: writingLanguageSchema.optional(),
       captionStyle: z
         .enum(["Classic", "Outline", "Yellow Pop", "Off"])
         .optional(),
@@ -69,12 +75,13 @@ type SavedVariant = {
   creativeId: string;
   lifecycle: string;
   draftInput: Record<string, unknown>;
+  writingLanguage?: DraftWritingLanguage;
   script: { language: string; body: Record<string, unknown> } | null;
 };
 type Parsed = {
   input: Input;
   script?: string;
-  language?: "en" | "es" | "fr" | "de";
+  language?: WritingLanguage;
 };
 
 /** Only the original catalog shell and exact supported saved fields can be resumed. */
@@ -132,9 +139,7 @@ export function parseSavedVariantInput(
   )
     return null;
   if (!variant.script) return { input };
-  const language = z
-    .enum(["en", "es", "fr", "de"])
-    .safeParse(variant.script.language);
+  const language = writingLanguageSchema.safeParse(variant.script.language);
   if (
     !language.success ||
     Object.keys(variant.script.body).some((key) => key !== "text") ||
@@ -145,7 +150,26 @@ export function parseSavedVariantInput(
   return { input, script: variant.script.body.text, language: language.data };
 }
 
+/** A missing language inherits the workspace default. Conflicting old fields
+ * need an explicit choice before creating a new child. */
+function revisionLanguage(
+  parsed: Parsed | null,
+  recorded?: DraftWritingLanguage,
+) {
+  if (!parsed || parsed.input.modeKey === "ai:image") return parsed?.language;
+  const languages = new Set(
+    [
+      parsed.language,
+      parsed.input.options?.language,
+      recorded?.language,
+    ].filter((item): item is WritingLanguage => item !== undefined),
+  );
+  if (languages.size > 1) return null;
+  return languages.values().next().value;
+}
+
 type ResumeDraft = {
+  language: WritingLanguage | undefined | null;
   editing: boolean;
   prompt: string;
   script: string;
@@ -180,6 +204,10 @@ function matchesSubmitted(row: SavedVariant, write: ChildWrite) {
   return (
     row.parentVariantId === write.parentId &&
     stableInput(row.draftInput) === stableInput(write.submitted.input) &&
+    (!write.submitted.language ||
+      (row.writingLanguage?.language ??
+        row.script?.language ??
+        optionLanguage(row.draftInput)) === write.submitted.language) &&
     (row.script?.body.text ?? "") === (write.submitted.script?.trim() ?? "") &&
     (!write.submitted.script?.trim() ||
       row.script?.language === write.submitted.language)
@@ -333,6 +361,7 @@ export function SavedVariantInputs(props: {
     props.creative.modeKey,
     props.variant.id,
     props.variant.draftInput,
+    props.variant.writingLanguage,
     props.variant.script,
   ]);
   if (
@@ -371,11 +400,13 @@ function SavedInputs({
     [creative, variant],
   );
   useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
+  const savedLanguage = revisionLanguage(parsed, variant.writingLanguage);
   const [localDraft, setDraft] = useState<ResumeDraft>(
     () =>
       session.drafts.get(identity) ?? {
         editing: false,
         prompt: parsed?.input.prompt ?? "",
+        language: savedLanguage,
         script: parsed?.script ?? "",
         options: parsed?.input.options,
       },
@@ -386,7 +417,7 @@ function SavedInputs({
     session.drafts.set(identity, next);
     setDraft(next);
   };
-  const { editing, prompt, script, options } = draft;
+  const { editing, prompt, script, options, language } = draft;
   const setEditing = (value: boolean) => changeDraft({ editing: value });
   const setPrompt = (value: string) => changeDraft({ prompt: value });
   const setScript = (value: string) => changeDraft({ script: value });
@@ -435,14 +466,25 @@ function SavedInputs({
   async function save() {
     if (!parsed || !current() || pending.current || blocked || unavailable)
       return;
-    const input = { ...parsed.input, prompt, ...(options ? { options } : {}) };
+    if (language === null) return;
+    const input = {
+      ...parsed.input,
+      prompt,
+      ...(options
+        ? {
+            options: parsed.input.options?.language
+              ? { ...options, language }
+              : options,
+          }
+        : {}),
+    };
     const checked = parseSavedVariantInput(creative, {
       ...variant,
       draftInput: input,
       script:
         parsed.script === undefined
           ? null
-          : { language: parsed.language ?? "", body: { text: script } },
+          : { language: language ?? "", body: { text: script } },
     });
     if (!checked) {
       setError(
@@ -455,9 +497,10 @@ function SavedInputs({
       creative.id,
       variant.id,
       identity,
-      checked,
+      { ...checked, language },
       {
         editing: false,
+        language: savedLanguage,
         prompt: parsed.input.prompt,
         script: parsed.script ?? "",
         options: parsed.input.options,
@@ -476,9 +519,8 @@ function SavedInputs({
         body: JSON.stringify({
           parentVariantId: variant.id,
           input: checked.input,
-          ...(checked.script === undefined
-            ? {}
-            : { script: checked.script, language: checked.language }),
+          ...(checked.script === undefined ? {} : { script: checked.script }),
+          ...(language ? { language } : {}),
         }),
       });
       if (
@@ -521,6 +563,14 @@ function SavedInputs({
       <p>
         Format {parsed.input.formatKey} · mode {parsed.input.modeKey}
       </p>
+      {variant.writingLanguage && (
+        <p>
+          Saved writing language · {variant.writingLanguage.language} ·{" "}
+          {variant.writingLanguage.source}
+          {variant.writingLanguage.version !== null &&
+            ` version ${variant.writingLanguage.version}`}
+        </p>
+      )}
       <p>Saved prompt</p>
       <p style={{ whiteSpace: "pre-wrap" }}>
         {parsed.input.prompt || "No saved prompt text"}
@@ -617,11 +667,48 @@ function SavedInputs({
               />
             </label>
           )}
+          {parsed.input.modeKey !== "ai:image" &&
+            savedLanguage !== undefined && (
+              <>
+                {language === null && (
+                  <p role="alert">
+                    Saved writing languages disagree. Select the language for
+                    this revision.
+                  </p>
+                )}
+                <label>
+                  {parsed.input.options?.language
+                    ? "Saved option language"
+                    : "Revision language"}
+                  <select
+                    value={language ?? ""}
+                    disabled={busy || blocked}
+                    onChange={(event) => {
+                      const next = writingLanguageSchema.safeParse(
+                        event.target.value,
+                      );
+                      if (next.success) changeDraft({ language: next.data });
+                    }}
+                  >
+                    {language === null && (
+                      <option value="" disabled>
+                        Choose a language
+                      </option>
+                    )}
+                    {writingLanguageSchema.options.map((code) => (
+                      <option key={code} value={code}>
+                        {code}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
           {Object.entries(options ?? {}).map(([key, value]) => {
+            if (key === "language") return null;
             const choices: Record<string, string[]> = {
               aspectRatio: ["9:16", "1:1", "16:9"],
               durationSeconds: ["15", "30", "60"],
-              language: ["en", "es", "fr", "de"],
               captionStyle: ["Classic", "Outline", "Yellow Pop", "Off"],
               mentionBrand: ["true", "false"],
             };
@@ -665,16 +752,22 @@ function SavedInputs({
               </label>
             );
           })}
-          <Button disabled={busy || blocked} onClick={() => void save()}>
+          <Button
+            disabled={busy || blocked || language === null}
+            onClick={() => void save()}
+          >
             {busy ? "Saving new variant…" : "Save as new variant"}
           </Button>
           <Button
             disabled={busy}
             onClick={() => {
-              setEditing(false);
-              setPrompt(parsed.input.prompt);
-              setScript(parsed.script ?? "");
-              setOptions(parsed.input.options);
+              changeDraft({
+                editing: false,
+                language: savedLanguage,
+                prompt: parsed.input.prompt,
+                script: parsed.script ?? "",
+                options: parsed.input.options,
+              });
               if (!blocked) setError("");
             }}
           >

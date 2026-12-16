@@ -397,6 +397,57 @@ describe("Studio script revision editor", () => {
     });
   });
 
+  it("writes a separate script revision in the recorded language of a scriptless draft", async () => {
+    const original = request.getMockImplementation();
+    if (!original) throw Error("Missing transport");
+    request.mockImplementation((path: string, init?: RequestInit) => {
+      if (path.endsWith("/creative/creatives/creative-1/variants"))
+        return Promise.resolve({
+          variants: [
+            {
+              id: "variant-1",
+              creativeId: creative.id,
+              parentVariantId: null,
+              lifecycle: "draft",
+              input: {},
+              createdAt: creative.createdAt,
+              script: null,
+              writingLanguage: {
+                language: "fr",
+                source: "workspace",
+                version: 3,
+              },
+            },
+          ],
+        });
+      return original(path, init);
+    });
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Saved draft/ }));
+    await screen.findByRole("option", { name: /Variant 1/ });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "New script revision" }),
+    );
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "New script revision" }),
+      { target: { value: "Texte de remplacement" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save new revision" }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        expect.stringContaining("/creative/creatives/creative-1/scripts"),
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            expectedCreativeVersion: 2,
+            body: "Texte de remplacement",
+            language: "fr",
+          }),
+        }),
+      ),
+    );
+  });
+
   it("opens the stored text body, posts plain text, and reads the new revision", async () => {
     const view = render(<Studio path="/studio/library" notify={vi.fn()} />);
 

@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createVariantSchema } from "../domain/contracts";
 import {
   parseSavedVariantInput,
   SavedVariantInputs,
@@ -57,7 +58,7 @@ function variant() {
       formatKey: "slideshow",
       modeKey: "slideshow",
       prompt: "Original prompt",
-      options: { captionStyle: "Outline", language: "fr", mentionBrand: false },
+      options: { captionStyle: "Outline", language: "de", mentionBrand: false },
       media: [],
       sets: [
         {
@@ -110,6 +111,109 @@ beforeEach(() => {
   };
 });
 afterEach(cleanup);
+it("requires an explicit language for inconsistent legacy scripts and options", async () => {
+  const original = variant();
+  original.draftInput.options.language = "fr";
+  const p = setup(original);
+  render(<SavedVariantInputs {...p} />);
+  click("Resume selected variant inputs");
+  expect(screen.getByText(/Saved writing languages disagree/)).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Save as new variant" }),
+  ).toHaveProperty("disabled", true);
+  click("Save as new variant");
+  expect(p.request).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Saved option language"), {
+    target: { value: "fr" },
+  });
+  click("Save as new variant");
+  await waitFor(() => expect(p.onSaved).toHaveBeenCalledTimes(1));
+  const body = JSON.parse(String(p.request.mock.calls[0][1]?.body));
+  expect(body).toMatchObject({
+    language: "fr",
+    script: "Original separate script",
+    input: { options: { language: "fr" } },
+  });
+  expect(createVariantSchema.safeParse(body).success).toBe(true);
+  expect(original.script.language).toBe("de");
+});
+it("edits one language for both option and script when making a child", async () => {
+  const saved = variant();
+  saved.script.language = "fr";
+  saved.draftInput.options.language = "fr";
+  const p = setup(saved);
+  render(<SavedVariantInputs {...p} />);
+  click("Resume selected variant inputs");
+  fireEvent.change(screen.getByLabelText("Saved option language"), {
+    target: { value: "es" },
+  });
+  click("Save as new variant");
+  await waitFor(() => expect(p.onSaved).toHaveBeenCalledTimes(1));
+  const body = JSON.parse(String(p.request.mock.calls[0][1]?.body));
+  expect(body).toMatchObject({
+    language: "es",
+    input: { options: { language: "es" } },
+  });
+  expect(createVariantSchema.safeParse(body).success).toBe(true);
+  expect(saved.script.language).toBe("fr");
+  expect(saved.draftInput.options.language).toBe("fr");
+});
+it.each([false, true])(
+  "preserves a scriptless receipt without introducing unsupported options, edited=%s",
+  async (edit) => {
+    const p = setup();
+    const saved = {
+      ...p.variant,
+      script: null,
+      writingLanguage: {
+        language: "fr",
+        source: "workspace",
+        version: 7,
+      } as const,
+      draftInput: {
+        ...p.variant.draftInput,
+        options: { captionStyle: "Classic" },
+      },
+    };
+    render(<SavedVariantInputs {...p} variant={saved} />);
+    expect(
+      screen.getByText(/Saved writing language.*fr.*workspace.*7/i),
+    ).toBeTruthy();
+    click("Resume selected variant inputs");
+    expect(screen.getByLabelText("Revision language")).toHaveProperty(
+      "value",
+      "fr",
+    );
+    if (edit)
+      fireEvent.change(screen.getByLabelText("Revision language"), {
+        target: { value: "es" },
+      });
+    click("Save as new variant");
+    await waitFor(() => expect(p.onSaved).toHaveBeenCalledTimes(1));
+    const body = JSON.parse(String(p.request.mock.calls[0][1]?.body));
+    expect(body).toEqual({
+      parentVariantId: saved.id,
+      input: saved.draftInput,
+      language: edit ? "es" : "fr",
+    });
+    expect(createVariantSchema.safeParse(body).success).toBe(true);
+  },
+);
+it("carries a legacy option forward without creating a script", async () => {
+  const p = setup();
+  const saved = { ...p.variant, script: null };
+  render(<SavedVariantInputs {...p} variant={saved} />);
+  click("Resume selected variant inputs");
+  click("Save as new variant");
+  await waitFor(() => expect(p.onSaved).toHaveBeenCalledTimes(1));
+  const body = JSON.parse(String(p.request.mock.calls[0][1]?.body));
+  expect(body).toEqual({
+    parentVariantId: saved.id,
+    input: saved.draftInput,
+    language: saved.draftInput.options.language,
+  });
+  expect(createVariantSchema.safeParse(body).success).toBe(true);
+});
 it("inspects exact saved set order without fetching unopened previews and resumes only on request", async () => {
   const p = setup();
   render(<SavedVariantInputs {...p} />);
