@@ -99,7 +99,8 @@ afterEach(cleanup);
 describe("saved placement controller and mounted delivery presentation", () => {
   it("loads saved context, obtains explicit current creator consent, then submits actual review and confirm command shapes", async () => {
     const changed = vi.fn(),
-      saved = context();
+      saved = context(),
+      reviewedAt = new Date(Date.now() + 7200000).toISOString();
     state.api.request.mockImplementation(async (path: string) => {
       if (path.endsWith("/editor")) return saved;
       if (path.endsWith("/tiktok-creator-review")) return creator();
@@ -112,11 +113,17 @@ describe("saved placement controller and mounted delivery presentation", () => {
           accountLabel: "Original creator",
           snapshot: {
             ...saved,
-            scheduledAt: new Date(Date.now() + 7200000).toISOString(),
+            scheduledAt: reviewedAt,
           },
         };
       if (path.endsWith("/confirm"))
-        return { placementId, revision: 2, state: "scheduled" };
+        return {
+          placementId,
+          revision: 2,
+          state: "scheduled",
+          scheduledAt: reviewedAt,
+          jobId: "d7abc106-2a79-410d-bc25-d9756aa7224c",
+        };
       throw new Error("unexpected_controller_call");
     });
     render(<PlacementEditor placementId={placementId} onChanged={changed} />);
@@ -630,10 +637,11 @@ it("keeps the exact cancellation retry after creator expiry and a lost reply wit
 });
 
 it.each(["review", "confirm"])(
-  "discards an authorization-dependent %s response after actual consent expiry",
+  "fences pending review but preserves submitted %s outcome after actual consent expiry",
   async (kind) => {
     let finish!: (value: unknown) => void;
     const changed = vi.fn();
+    const reviewedAt = context().scheduledAt;
     const review = () => ({
       placementId,
       revision: 2,
@@ -641,7 +649,7 @@ it.each(["review", "confirm"])(
       expiresAt: new Date(Date.now() + 900000).toISOString(),
       accountLabel: "Original creator",
       snapshot: {
-        scheduledAt: context().scheduledAt,
+        scheduledAt: reviewedAt,
         timeZone: "UTC",
         chosenOffset: "+00:00",
         caption: "Private original caption",
@@ -685,9 +693,20 @@ it.each(["review", "confirm"])(
         finish(
           kind === "review"
             ? review()
-            : { placementId, revision: 2, state: "scheduled" },
+            : {
+                placementId,
+                revision: 2,
+                state: "scheduled",
+                scheduledAt: review().snapshot.scheduledAt,
+                jobId: "d7abc106-2a79-410d-bc25-d9756aa7224c",
+              },
         ),
       );
+      if (kind === "confirm") {
+        expect(changed).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText("Private original caption")).toBeNull();
+        return;
+      }
       expect(changed).not.toHaveBeenCalled();
       expect(screen.getByText("Private original caption")).toBeTruthy();
       expect(
@@ -759,3 +778,177 @@ it.each(["actor", "workspace", "generation", "placement", "offline"])(
     expect(screen.getByText("Private original caption")).toBeTruthy();
   },
 );
+
+describe("submitted confirmation outcome after creator expiry", () => {
+  const btn = (label: string) =>
+    screen.queryByRole("button", { name: label }) as HTMLButtonElement | null;
+  const hit = (label: string) =>
+    fireEvent.click(screen.getByRole("button", { name: label }));
+  const writes = (segment: string) =>
+    state.api.request.mock.calls
+      .filter(([path]) => path.endsWith(`/${segment}`))
+      .map(([, init]) => init.body);
+  const confirmLabel = "Confirm new publishing time",
+    retryLabel = "Retry saved confirmation";
+  const changed = vi.fn();
+  async function reviewSetup() {
+    changed.mockReset();
+    const saved = context(),
+      scheduledAt = new Date(Date.now() + 7200000).toISOString();
+    let finish!: (arg: unknown) => void, deny!: (e: Error) => void;
+    state.api.request.mockImplementation(async (path: string) => {
+      if (path.endsWith("/editor")) return saved;
+      if (path.endsWith("/tiktok-creator-review")) return creator();
+      if (path.endsWith("/reschedule/review"))
+        return {
+          placementId,
+          revision: 2,
+          state: "draft",
+          digest: "c".repeat(64),
+          expiresAt: new Date(Date.now() + 300000).toISOString(),
+          accountLabel: "Original creator",
+          snapshot: { ...saved, scheduledAt },
+        };
+      if (path.endsWith("/confirm"))
+        return new Promise((resolve, reject) => {
+          finish = resolve;
+          deny = reject;
+        });
+      if (path.endsWith("/cancel"))
+        return { placementId, revision: 2, state: "cancelled" };
+      throw Error("Unexpected request");
+    });
+    render(<PlacementEditor placementId={placementId} onChanged={changed} />);
+    hit("Manage schedule");
+    await screen.findByRole("button", {
+      name: "Read latest TikTok creator details",
+    });
+    vi.useFakeTimers();
+    await act(async () => hit("Read latest TikTok creator details"));
+    fireEvent.change(screen.getByLabelText("TikTok privacy"), {
+      target: { value: "PUBLIC_TO_EVERYONE" },
+    });
+    fireEvent.click(screen.getByLabelText(/By posting, I agree/));
+    fireEvent.change(screen.getByLabelText("New local publishing time"), {
+      target: { value: scheduledAt.slice(0, 16) },
+    });
+    await act(async () => hit("Review new publishing time"));
+    expect(!!btn(confirmLabel)).toBe(true);
+    const receipt = {
+      placementId,
+      revision: 2,
+      state: "scheduled",
+      scheduledAt,
+      jobId: "d7abc106-2a79-410d-bc25-d9756aa7224c",
+    };
+    return {
+      succeed: async (v: unknown = receipt) => await act(async () => finish(v)),
+      fail: async (status = 0) =>
+        await act(async () =>
+          deny(Object.assign(Error("confirmation failed"), { status })),
+        ),
+      receipt,
+    };
+  }
+  afterEach(() => vi.useRealTimers());
+  it.each([
+    "success",
+    "lost",
+    "503",
+    "408",
+    "409",
+    "already-lost",
+    "retry-lost",
+    "retry-success",
+    "not-sent",
+  ])("creator expires with confirmation %s", async (mode) => {
+    const r = await reviewSetup();
+    if (mode !== "not-sent") hit(confirmLabel);
+    if (mode === "already-lost" || mode.startsWith("retry")) {
+      await r.fail();
+      expect(!!btn(retryLabel)).toBe(true);
+      if (mode.startsWith("retry")) hit(retryLabel);
+    }
+    const before = writes("confirm").length;
+    await act(async () => vi.advanceTimersByTimeAsync(300001));
+    expect(screen.getByText(/creator details expired/)).toBeTruthy();
+    expect(writes("confirm")).toHaveLength(before);
+    expect(!!btn("Manage schedule")?.disabled).toBe(
+      mode !== "not-sent" && mode !== "already-lost",
+    );
+    if (mode === "success" || mode === "retry-success") await r.succeed();
+    else if (!["not-sent", "already-lost"].includes(mode))
+      await r.fail(Number(mode) || 0);
+    const retry = btn(retryLabel);
+    if (mode === "not-sent") {
+      expect(writes("confirm")).toHaveLength(0);
+      expect(btn(confirmLabel)).toBeNull();
+      return;
+    }
+    if (mode === "success" || mode === "retry-success") {
+      expect(changed).toHaveBeenCalledTimes(1);
+      expect(btn(retryLabel)).toBeNull();
+      return;
+    }
+    if (mode === "409") {
+      expect(!!screen.queryByText("confirmation failed")).toBe(true);
+      expect(retry).toBeNull();
+      return;
+    }
+    expect(!!retry).toBe(true);
+    hit(retryLabel);
+    expect(writes("confirm").at(-1)).toBe(writes("confirm")[0]);
+    await r.succeed();
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    "other placement",
+    "wrong state",
+    "wrong revision",
+    "empty receipt",
+    "wrong time",
+    "missing job",
+    "invalid job",
+    "invalid time",
+    "valid receipt",
+  ])("confirm readback with %s", async (mode) => {
+    const r = await reviewSetup();
+    hit(confirmLabel);
+    const ack =
+      mode === "other placement"
+        ? { ...r.receipt, placementId: mediaId }
+        : mode === "wrong state"
+          ? { ...r.receipt, state: "cancelled" }
+          : mode === "wrong revision"
+            ? { ...r.receipt, revision: 3 }
+            : mode === "empty receipt"
+              ? {}
+              : mode === "wrong time"
+                ? {
+                    ...r.receipt,
+                    scheduledAt: new Date(
+                      Date.parse(r.receipt.scheduledAt) + 1,
+                    ).toISOString(),
+                  }
+                : mode === "missing job"
+                  ? { ...r.receipt, jobId: undefined }
+                  : mode === "invalid job"
+                    ? { ...r.receipt, jobId: "job" }
+                    : mode === "invalid time"
+                      ? { ...r.receipt, scheduledAt: "tomorrow" }
+                      : r.receipt;
+    await r.succeed(ack);
+    expect(changed.mock.calls.length).toBe(mode === "valid receipt" ? 1 : 0);
+    expect(!!btn(retryLabel)).toBe(mode !== "valid receipt");
+  });
+  it("blocks competing cancellation in actual uncertain confirmation UI", async () => {
+    const r = await reviewSetup();
+    hit(confirmLabel);
+    await r.fail();
+    const cancel = btn("Cancel unconfirmed review");
+    if (cancel) fireEvent.click(cancel);
+    expect(writes("cancel")).toHaveLength(0);
+    expect(!!btn(retryLabel)).toBe(true);
+    expect(!cancel || cancel.disabled).toBe(true);
+  });
+});

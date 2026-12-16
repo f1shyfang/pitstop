@@ -30,6 +30,13 @@ const reviewSchema = z.object({
     disclosures: z.array(z.string()),
   }),
 });
+const confirmationSchema = z.object({
+  placementId: z.uuid(),
+  revision: z.number().int().positive(),
+  state: z.literal("scheduled"),
+  scheduledAt: z.iso.datetime({ offset: true }),
+  jobId: z.uuid(),
+});
 type Review = z.infer<typeof reviewSchema>;
 export function PlacementEditor({
   placementId,
@@ -164,9 +171,9 @@ export function PlacementEditor({
         return;
       consentValue.current = value;
       consentVersion.current++;
-      // Consent changes invalidate authorization-dependent responses. A local
-      // cancellation remains bound to its placement, state and revision.
-      setBusy((kind) => (kind === "review" || kind === "confirm" ? "" : kind));
+      // A submitted confirmation has an independent command outcome. Consent
+      // changes still invalidate pending reviews and future authorizations.
+      setBusy((kind) => (kind === "review" ? "" : kind));
       setConsent(value);
       setReview(null);
     },
@@ -297,7 +304,9 @@ export function PlacementEditor({
       valid = () =>
         live.current === captured &&
         ordinal.current === n &&
-        (kind === "cancel" || consentVersion.current === consentAtStart) &&
+        (kind === "cancel" ||
+          (kind === "confirm" && submitted) ||
+          consentVersion.current === consentAtStart) &&
         api.isCurrent?.() !== false;
     setBusy(kind);
     setError("");
@@ -359,7 +368,9 @@ export function PlacementEditor({
         if (
           !confirmation ||
           (!recovery &&
-            (reviewConflicted ||
+            ((commandContext.mode === "tiktok_direct" &&
+              !consentValue.current) ||
+              reviewConflicted ||
               invalidReviewScope === scope ||
               Date.parse(confirmation.expiresAt) <= Date.now()))
         ) {
@@ -445,6 +456,23 @@ export function PlacementEditor({
           throw new Error(
             "Cancellation could not be verified. Reload the saved placement or retry.",
           );
+        if (kind === "confirm") {
+          const confirmed = confirmationSchema.safeParse(result);
+          const original = lease.confirmation;
+          if (
+            !confirmed.success ||
+            !original ||
+            confirmed.data.placementId !== placementId ||
+            confirmed.data.revision !== original.revision ||
+            Temporal.Instant.compare(
+              confirmed.data.scheduledAt,
+              original.snapshot.scheduledAt,
+            ) !== 0
+          )
+            throw new Error(
+              "Confirmation could not be verified. Retry the saved confirmation or reload current placement details.",
+            );
+        }
         setOpened("");
         setLoaded(null);
         setReview(null);
@@ -618,7 +646,11 @@ export function PlacementEditor({
               {context.canCancel && (
                 <button
                   type="button"
-                  disabled={Boolean(busy) || invalidReviewScope === scope}
+                  disabled={
+                    Boolean(busy) ||
+                    recoveringConfirmation ||
+                    invalidReviewScope === scope
+                  }
                   onClick={() => void command("cancel")}
                 >
                   {context.state === "draft"

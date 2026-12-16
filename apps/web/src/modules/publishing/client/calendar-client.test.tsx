@@ -1200,7 +1200,13 @@ describe("Publishing calendar client", () => {
             return receipt;
           }
           confirmed = true;
-          return { placementId: otherId, revision: 2, state: "scheduled" };
+          return {
+            placementId: otherId,
+            revision: 2,
+            state: "scheduled",
+            scheduledAt: "2026-03-08T09:30:00.000000Z",
+            jobId: "d7abc106-2a79-410d-bc25-d9756aa7224c",
+          };
         }
         if (path.endsWith("/cancel") || path.endsWith("/reschedule/review")) {
           const id = JSON.parse(String(init?.body)).placementId;
@@ -1475,6 +1481,8 @@ describe("Publishing calendar client", () => {
         placementId: h.otherId,
         revision: 2,
         state: "scheduled",
+        scheduledAt: "2026-03-08T09:30:00.000000Z",
+        jobId: "d7abc106-2a79-410d-bc25-d9756aa7224c",
       }),
     );
     expect(h.pages).toHaveLength(3);
@@ -1630,6 +1638,8 @@ describe("Publishing calendar client", () => {
             placementId: h.otherId,
             revision: 2,
             state: "scheduled",
+            scheduledAt: "2026-03-08T09:30:00.000000Z",
+            jobId: "d7abc106-2a79-410d-bc25-d9756aa7224c",
           }),
         );
         expect(h.pages).toHaveLength(3);
@@ -2640,4 +2650,167 @@ describe("Publishing calendar client", () => {
     expect(screen.getByRole("heading", { name: "2026-10-05" })).toBeTruthy();
     expect(screen.queryByText(/late linked item/)).toBeNull();
   });
+  const get = (name: string) =>
+    screen.queryByRole("button", { name }) as HTMLButtonElement | null;
+  const fire = (name: string | RegExp) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  it.each([
+    "success",
+    "lost",
+    "503",
+    "409",
+    "lost-before-expiry",
+    "real-later-expiry",
+    "session",
+    "actor",
+    "workspace",
+    "generation",
+    "no-expiry",
+  ])(
+    "Calendar creator expiry after submitted confirmation %s",
+    async (mode) => {
+      installRealWorkspaceTransport();
+      mock.workspace.selectedWorkspace = {
+        id: "78e172d1-d40a-462e-a817-f328960d2bc2",
+      };
+      const pending = deferred<unknown>();
+      const scheduledAt = "2026-03-08T09:30:00.000Z";
+      const receipt = {
+        placementId,
+        revision: 2,
+        state: "scheduled",
+        scheduledAt,
+        jobId: "d7abc106-2a79-410d-bc25-d9756aa7224c",
+      };
+      let confirmed = false,
+        reads = 0;
+      const bodies: string[] = [];
+      mock.request.mockImplementation(
+        async (path: string, init?: RequestInit) => {
+          if (path.includes("/calendar?")) {
+            reads++;
+            return pageForRequest(path, [
+              utcItem({
+                placementId,
+                ...(confirmed
+                  ? {
+                      revision: 2,
+                      state: "scheduled",
+                      scheduledAt: "2026-03-08T09:30:00.000000Z",
+                      displayTime: "09:30:00",
+                    }
+                  : {}),
+              }),
+            ]);
+          }
+          if (path.endsWith("/delivery"))
+            return { operationId: "test", version: "1", state: "scheduled" };
+          if (path.endsWith("/editor"))
+            return { ...context(), scheduledAt: utcItem().scheduledAt };
+          if (path.endsWith("/tiktok-creator-review")) return creator();
+          if (path.endsWith("/reschedule/review"))
+            return {
+              placementId,
+              revision: 2,
+              state: "draft",
+              digest: "c".repeat(64),
+              expiresAt: new Date(
+                Date.now() + (mode === "real-later-expiry" ? 900000 : 300000),
+              ).toISOString(),
+              accountLabel: "Original creator",
+              snapshot: { ...context(), scheduledAt },
+            };
+          if (path.endsWith("/confirm")) {
+            bodies.push(String(init?.body));
+            if (bodies.length === 1) return pending.promise;
+            confirmed = true;
+            return receipt;
+          }
+          throw Error(`unexpected request ${path}`);
+        },
+      );
+      const view = render(<CalendarClient />);
+      await screen.findByText("1 placement");
+      fire(/2026-03-08/);
+      fire("Manage schedule");
+      const read = await screen.findByRole("button", {
+        name: "Read latest TikTok creator details",
+      });
+      vi.useFakeTimers();
+      try {
+        await act(async () => fireEvent.click(read));
+        fireEvent.change(screen.getByLabelText("TikTok privacy"), {
+          target: { value: "PUBLIC_TO_EVERYONE" },
+        });
+        fireEvent.click(screen.getByLabelText(/By posting, I agree/));
+        fireEvent.change(screen.getByLabelText("New local publishing time"), {
+          target: { value: "2026-03-08T09:30" },
+        });
+        await act(async () => fire("Review new publishing time"));
+        await act(async () => vi.advanceTimersByTimeAsync(299900));
+        fire("Confirm new publishing time");
+        expect(bodies).toHaveLength(1);
+        expect(JSON.parse(bodies[0])).toMatchObject({
+          placementId,
+          expectedRevision: 2,
+          reviewDigest: "c".repeat(64),
+        });
+        const lost = () =>
+          act(async () =>
+            pending.reject(
+              Object.assign(Error("reply lost"), {
+                status: parseInt(mode, 10) || 0,
+              }),
+            ),
+          );
+        if (mode === "lost-before-expiry") await lost();
+        if (mode === "session") mock.sessionId = "session-b";
+        if (mode === "actor") mock.workspace.actor = { id: "b" };
+        if (mode === "workspace")
+          mock.workspace.selectedWorkspace = { id: "b" };
+        if (mode === "generation") mock.workspace.generation++;
+        if (["session", "actor", "workspace", "generation"].includes(mode)) {
+          await act(async () => view.rerender(<CalendarClient />));
+          const old = reads;
+          await lost();
+          expect(get("Retry saved confirmation")).toBeNull();
+          expect(screen.queryByText("Private original caption")).toBeNull();
+          expect(reads).toBe(old);
+          return;
+        }
+        if (mode !== "no-expiry")
+          await act(async () => vi.advanceTimersByTimeAsync(101));
+        expect(!!get("Manage schedule")?.disabled).toBe(
+          mode !== "lost-before-expiry",
+        );
+        if (
+          mode === "success" ||
+          mode === "real-later-expiry" ||
+          mode === "no-expiry"
+        ) {
+          confirmed = true;
+          await act(async () => pending.resolve(receipt));
+        } else if (mode !== "lost-before-expiry") await lost();
+        const retry = !!get("Retry saved confirmation");
+        if (retry) await act(async () => fire("Retry saved confirmation"));
+        if (mode === "409") {
+          expect(screen.getByText("reply lost")).toBeTruthy();
+          expect(retry).toBe(false);
+          return;
+        }
+        if (
+          mode === "lost" ||
+          mode === "503" ||
+          mode === "lost-before-expiry"
+        ) {
+          expect(retry).toBe(true);
+          expect(bodies[0]).toBe(bodies[1]);
+        }
+        expect(reads).toBe(2);
+        expect(screen.queryByText(/09:30:00 .* · scheduled/)).toBeTruthy();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 });
