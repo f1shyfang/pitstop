@@ -53,6 +53,9 @@ let holdNextCompetitorRead: "success" | "error" | null = null;
 let releaseHeldCompetitorRead: (() => void) | null = null;
 let holdWorkspaceA = false;
 let releaseWorkspaceA: (() => void) | null = null;
+const radarCompetitorId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeee1";
+const radarJobId = "bbbbbbbb-cccc-4ddd-8eee-fffffffffff1";
+let radarHadResult = false;
 let radarReads = 0;
 let radarProgress = "idle";
 let radarExcerpt: string | null = null;
@@ -88,6 +91,7 @@ beforeEach(() => {
   releaseHeldCompetitorRead = null;
   holdWorkspaceA = false;
   releaseWorkspaceA = null;
+  radarHadResult = false;
   radarReads = 0;
   radarProgress = "idle";
   radarExcerpt = null;
@@ -260,20 +264,93 @@ beforeEach(() => {
         audiences.set(workspaceId, saved);
         return response({ setVersion: 2, items: saved });
       }
+      if (path.endsWith("/research-jobs") && method === "POST") {
+        radarProgress = "queued";
+        return response(
+          {
+            id: radarJobId,
+            type: "competitor_ads",
+            state: "queued",
+            deduplicated: false,
+          },
+          202,
+        );
+      }
       if (path.endsWith("/radar")) {
         radarReads++;
-        const running = radarProgress === "running" && radarReads === 1;
+        const running =
+          (radarProgress === "running" && radarReads === 1) ||
+          radarProgress === "queued";
+        if (radarExcerpt) radarHadResult = true;
+        const hasResult =
+          radarHadResult || (radarProgress === "running" && radarReads > 1);
+        const count = competitors.get(workspaceId)?.length ?? 0;
         const radarSnapshot = {
           generation: radarReads,
-          status: running ? "queued" : "observations",
-          activeCompetitorCount: competitors.get(workspaceId)?.length ?? 0,
-          newestRefresh: running ? { id: "job-1", state: "running" } : null,
+          status: running
+            ? "queued"
+            : radarExcerpt
+              ? "observations"
+              : radarHadResult
+                ? "results_unavailable"
+                : hasResult
+                  ? "zero_results"
+                  : count
+                    ? "never_researched"
+                    : "no_competitors",
+          activeCompetitorCount: count,
+          newestRefresh: running
+            ? {
+                id: radarJobId,
+                state: "running",
+                reason: null,
+                finishedAt: null,
+                cancelRequested: false,
+                unresolved: true,
+                unknownCount: 0,
+              }
+            : hasResult
+              ? {
+                  id: radarJobId,
+                  state: "succeeded",
+                  reason: null,
+                  finishedAt: "2026-12-16T10:00:00.000Z",
+                  cancelRequested: false,
+                  unresolved: false,
+                  unknownCount: 0,
+                }
+              : null,
+          lastSuccessfulAt: hasResult ? "2026-12-16T10:00:00.000Z" : null,
+          resultJobId: hasResult ? radarJobId : null,
+          resultState: hasResult ? "succeeded" : null,
+          deliveredCount: radarHadResult ? 1 : 0,
+          unavailableCount: radarHadResult && !radarExcerpt ? 1 : 0,
+          page: 1,
+          pageCount: 1,
+          openRefreshes: running
+            ? [
+                {
+                  id: radarJobId,
+                  state: "running",
+                  cancelRequested: false,
+                  unknownCount: 0,
+                  plannedCount: 1,
+                  completedCount: 0,
+                },
+              ]
+            : [],
           observations: radarExcerpt
             ? [
                 {
-                  id: "observation-1",
+                  id: "cccccccc-dddd-4eee-8fff-aaaaaaaaaaa1",
+                  competitor_id: radarCompetitorId,
+                  target_version: 1,
+                  current_target_version: 1,
+                  captured_revision: 1,
                   excerpt: radarExcerpt,
                   reference_url: "https://example.test/source",
+                  captured_at: "2026-12-16T10:00:00.000Z",
+                  observed_at: null,
                   stale: false,
                 },
               ]
@@ -290,10 +367,11 @@ beforeEach(() => {
       if (path.endsWith("/capabilities"))
         return response({
           research: {
+            competitorAds: { available: true, unavailableReasons: [] },
             meta: true,
-            billing: true,
+            billing: false,
             durableWorker: true,
-            privacy: true,
+            privacy: false,
             unavailableReasons: [],
           },
         });
@@ -891,17 +969,19 @@ describe("workspace-backed Intelligence clients", () => {
   it("shows persisted Radar count/status and queues refresh only when capabilities allow it", async () => {
     competitors.set("workspace-a", [
       {
-        id: "c-1",
+        id: radarCompetitorId,
         name: "Existing",
         website: null,
         description: "",
-        metaPageId: null,
+        metaPageId: "123456",
         version: 1,
       },
     ]);
     const notify = vi.fn();
     renderClient(<RadarClient notify={notify} />);
-    await screen.findByText("1 active competitors · observations");
+    await screen.findByText("1 active competitors · never researched");
+    fireEvent.click(await screen.findByLabelText("Select Existing"));
+    fireEvent.click(screen.getByLabelText("Use 1 Pilot research unit"));
     fireEvent.click(screen.getByRole("button", { name: "Refresh ads" }));
     await waitFor(() =>
       expect(
@@ -911,7 +991,7 @@ describe("workspace-backed Intelligence clients", () => {
         ),
       ).toBe(true),
     );
-    expect(notify).toHaveBeenCalledWith("Competitor research queued");
+    expect(notify).toHaveBeenCalledWith("Research request accepted.");
   });
 
   it("refreshes Radar after a competitor drawer mutation in the active workspace", async () => {
@@ -922,19 +1002,19 @@ describe("workspace-backed Intelligence clients", () => {
         <RadarClient notify={notify} />
       </>,
     );
-    await screen.findByText("0 active competitors · observations");
+    await screen.findByText("0 active competitors · no competitors");
     fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Instant Radar" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Add competitor" }));
-    await screen.findByText("1 active competitors · observations");
+    await screen.findByText("1 active competitors · never researched");
   });
 
   it("clears displayed Radar evidence and disables refresh when access is revoked", async () => {
     competitors.set("workspace-a", [
       {
-        id: "competitor-a",
+        id: radarCompetitorId,
         name: "A",
         website: null,
         description: "",
@@ -945,6 +1025,8 @@ describe("workspace-backed Intelligence clients", () => {
     radarExcerpt = "Previously visible excerpt";
     renderClient(<RadarClient notify={vi.fn()} />);
     await screen.findByText("Previously visible excerpt");
+    fireEvent.click(await screen.findByLabelText("Select A"));
+    fireEvent.click(screen.getByLabelText("Use 1 Pilot research unit"));
     expect(
       (screen.getByRole("button", { name: "Refresh ads" }) as HTMLButtonElement)
         .disabled,
@@ -964,6 +1046,16 @@ describe("workspace-backed Intelligence clients", () => {
   });
 
   it("does not restore an older same-workspace response after a newer redaction snapshot", async () => {
+    competitors.set("workspace-a", [
+      {
+        id: radarCompetitorId,
+        name: "Existing",
+        website: null,
+        description: "",
+        metaPageId: "123456",
+        version: 1,
+      },
+    ]);
     radarExcerpt = "Pre-redaction excerpt";
     renderClient(<RadarClient notify={vi.fn()} />);
     await screen.findByText("Pre-redaction excerpt");
@@ -1066,14 +1158,24 @@ describe("workspace-backed Intelligence clients", () => {
 
   it("polls an active job every three seconds and clears polling at terminal state", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    competitors.set("workspace-a", [
+      {
+        id: radarCompetitorId,
+        name: "Existing",
+        website: null,
+        description: "",
+        metaPageId: "123456",
+        version: 1,
+      },
+    ]);
     radarProgress = "running";
     renderClient(<RadarClient notify={vi.fn()} />);
-    await screen.findByText("0 active competitors · queued");
+    await screen.findByText("1 active competitors · queued");
     expect(radarReads).toBe(1);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3_000);
     });
-    await screen.findByText("0 active competitors · observations");
+    await screen.findByText("1 active competitors · zero results");
     expect(radarReads).toBe(2);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(27_000);

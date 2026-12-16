@@ -1,0 +1,6 @@
+{
+  "apps/web/src/components/fastlane/strategy.test.tsx": "40f8018b23072b2858a8b511f28cc6fe394c679d6c1e0f7e1e4ea72232381ebe",
+  "apps/web/src/components/fastlane/strategy.tsx": "40eac3fdcdec2dfbeced2c3290f105a1fc5abca23e67a677db732a8773d5ed18",
+  "apps/web/src/modules/planning/presentation/campaign-research-panel.test.tsx": "ee87cb6b91dff7ca6681846daedf98fe1a655fba0b75dc3098845ee210f13aba",
+  "apps/web/src/modules/planning/presentation/campaign-research-panel.tsx": "cd3d3d368799e6dba71ae922f56e2703be1a2d7e677de6cb109550d6bdfd3038"
+}
