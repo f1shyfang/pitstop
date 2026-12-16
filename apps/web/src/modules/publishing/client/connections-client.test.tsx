@@ -1228,3 +1228,350 @@ it("can resolve exact list cancellation while the earlier initial candidate read
   expect(screen.queryByRole("radio")).toBeNull();
   expect(writes).toBe(2);
 });
+
+it.each([
+  "?keep=yes#settings",
+  "?publishingConnection=denied&keep=yes#settings",
+])(
+  "allows an explicit definite list-only exit preserving URL %s",
+  async (url) => {
+    let closed = false;
+    concurrentReturn((path) => {
+      if (path.endsWith("/connection-flows"))
+        return { items: closed ? [] : [recoveryItem()], nextCursor: null };
+      if (path.endsWith("/cancel")) {
+        closed = true;
+        throw Object.assign(new Error("closed elsewhere"), { status: 409 });
+      }
+    });
+    window.history.replaceState({}, "", `/settings/integrations${url}`);
+    render(<ConnectionsClient notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Cancel authorization" }),
+    );
+    await screen.findByText(/authorization changed/i);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload current accounts" }),
+    );
+    await screen.findByText("No unfinished authorizations.");
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Close unavailable account choices",
+      }),
+    );
+    expect(window.location.search + window.location.hash).toBe(url);
+    expect(screen.queryByText(/Original request:/)).toBeNull();
+    await waitFor(() => {
+      for (const button of screen.getAllByRole("button", { name: "Connect" }))
+        expect(button.hasAttribute("disabled")).toBe(false);
+    });
+  },
+);
+it("cannot rehabilitate failed F1 choices by cancelling F2", async () => {
+  let reads = 0,
+    closed = false;
+  concurrentReturn((path, init) => {
+    if (path.endsWith("/connection-flows"))
+      return {
+        items: closed ? [] : [recoveryItem(account.id)],
+        nextCursor: null,
+      };
+    if (path.endsWith(`/${account.id}/cancel`)) {
+      closed = true;
+      return { status: "denied" };
+    }
+    if (path.includes("/oauth/") && !init?.method) {
+      if (++reads === 1) return choices();
+      throw Object.assign(new Error("closed F1"), { status: 409 });
+    }
+  });
+  render(<ConnectionsClient notify={vi.fn()} />);
+  await screen.findByRole("radio", { name: "First" });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Reload account choices" }),
+  );
+  await screen.findByText(/Account choices could not be loaded/);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel authorization" }));
+  await screen.findByText("No unfinished authorizations.");
+  expect(screen.getByText(/Account choices could not be loaded/)).toBeTruthy();
+  expect(
+    screen.getByRole("radio", { name: "Second" }).hasAttribute("disabled"),
+  ).toBe(true);
+  fireEvent.click(screen.getByRole("radio", { name: "Second" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Connect selected account" }),
+  );
+  expect(
+    mock.request.mock.calls
+      .filter(([, init]) => init?.method === "POST")
+      .map(([path]) => path.split("/").at(-1)),
+  ).toEqual(["cancel"]);
+});
+it("retains a still-current held F1 read through unrelated F2 cancellation", async () => {
+  let finish!: (value: unknown) => void,
+    closed = false;
+  concurrentReturn((path, init) => {
+    if (path.endsWith("/connection-flows"))
+      return {
+        items: closed ? [] : [recoveryItem(account.id)],
+        nextCursor: null,
+      };
+    if (path.endsWith(`/${account.id}/cancel`)) {
+      closed = true;
+      return { status: "denied" };
+    }
+    if (path.includes("/oauth/") && !init?.method)
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+  });
+  window.history.replaceState(
+    {},
+    "",
+    `/?keep=yes&publishingFlow=${returnFlow}#panel`,
+  );
+  render(<ConnectionsClient notify={vi.fn()} />);
+  await screen.findByText("Loading account choices…");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Cancel authorization" }),
+  );
+  await screen.findByText("No unfinished authorizations.");
+  await act(async () => finish(choices()));
+  expect(await screen.findByRole("radio", { name: "First" })).toBeTruthy();
+  expect(
+    (screen.getByRole("radio", { name: "First" }) as HTMLInputElement).checked,
+  ).toBe(true);
+  expect(window.location.search + window.location.hash).toBe(
+    `?keep=yes&publishingFlow=${returnFlow}#panel`,
+  );
+});
+it.each([false, true])(
+  "retires only a returned known-closed start before explicit new Connect (lost cancel %s)",
+  async (lost) => {
+    let held = false,
+      closed = false,
+      cancels = 0,
+      starts = 0;
+    concurrentReturn((path) => {
+      if (path.endsWith("/connection-flows"))
+        return {
+          items: held && !closed ? [recoveryItem()] : [],
+          nextCursor: null,
+        };
+      if (path.endsWith("/connections/youtube")) {
+        held = true;
+        if (++starts === 2)
+          return {
+            authorizationUrl:
+              "https://accounts.google.com/o/oauth2/auth?state=controlled",
+            flowId: returnFlow,
+            revision: "1",
+            expiresAt: "2099-01-01T00:00:00Z",
+          };
+        throw new Error("controlled lost start reply");
+      }
+      if (path.endsWith("/cancel")) {
+        closed = true;
+        if (lost && ++cancels === 1) throw new Error("lost cancel");
+        return { status: "denied" };
+      }
+    });
+    window.history.replaceState(
+      {},
+      "",
+      "/settings/integrations?keep=yes#panel",
+    );
+    const notify = vi.fn();
+    render(<ConnectionsClient notify={notify} />);
+    const start = async () => {
+      const row = (await screen.findByText("YouTube")).closest(".info-row");
+      if (!row) throw new Error("Missing provider row");
+      const button = within(row as HTMLElement).getByRole("button", {
+        name: "Connect",
+      });
+      await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+      fireEvent.click(button);
+    };
+    await start();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Cancel authorization" }),
+    );
+    if (lost)
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Retry exact cancellation" }),
+      );
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        "Connection authorization cancelled.",
+      ),
+    );
+    await start();
+    await screen.findByText(/authorization was already closed/i);
+    const commands = () =>
+      mock.request.mock.calls.filter(([path]) =>
+        path.endsWith("/connections/youtube"),
+      );
+    expect(commands()).toHaveLength(2);
+    expect(commands()[1][1].body).toBe(commands()[0][1].body);
+    expect(
+      window.location.pathname + window.location.search + window.location.hash,
+    ).toBe("/settings/integrations?keep=yes#panel");
+    await start();
+    await waitFor(() => expect(commands()).toHaveLength(3));
+    expect(JSON.parse(commands()[2][1].body).requestKey).not.toBe(
+      JSON.parse(commands()[0][1].body).requestKey,
+    );
+  },
+);
+
+it("keeps another same-provider refresh key when a returned closed-flow replay retires one command", async () => {
+  const other = {
+    ...account,
+    id: "10000000-0000-4000-8000-000000000009",
+    revision: "8",
+    displayName: "Other workspace channel",
+  };
+  const counts = new Map<string, number>();
+  let closed = false;
+  concurrentReturn((path, init) => {
+    if (path.endsWith("/accounts"))
+      return { items: [account, other], nextCursor: null };
+    if (path.endsWith("/connection-flows"))
+      return { items: closed ? [] : [recoveryItem()], nextCursor: null };
+    if (path.endsWith("/cancel")) {
+      closed = true;
+      return { status: "denied" };
+    }
+    if (path.endsWith("/connections/youtube")) {
+      const body = JSON.parse(String(init?.body));
+      const attempt = (counts.get(body.connectionId) ?? 0) + 1;
+      counts.set(body.connectionId, attempt);
+      if (body.connectionId === account.id && attempt === 2)
+        return {
+          flowId: returnFlow,
+          authorizationUrl:
+            "https://accounts.google.com/o/oauth2/auth?state=controlled",
+        };
+      throw new Error("controlled lost refresh reply");
+    }
+  });
+  window.history.replaceState({}, "", "/settings/integrations");
+  render(<ConnectionsClient notify={vi.fn()} />);
+  const refresh = async (name: string) => {
+    const item = (await screen.findByText(new RegExp(name))).closest("p");
+    if (!item) throw new Error("Missing account row");
+    const button = within(item).getByRole("button", {
+      name: "Refresh connection",
+    });
+    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+  };
+  await refresh("^Workspace channel");
+  await refresh("^Other workspace channel");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Cancel authorization" }),
+  );
+  await screen.findByText("No unfinished authorizations.");
+  await refresh("^Workspace channel");
+  await screen.findByText(/authorization was already closed/i);
+  await refresh("^Other workspace channel");
+  await refresh("^Workspace channel");
+  const keys = (id: string) =>
+    mock.request.mock.calls
+      .filter(
+        ([path, init]) =>
+          path.endsWith("/connections/youtube") &&
+          JSON.parse(init.body).connectionId === id,
+      )
+      .map(([, init]) => JSON.parse(init.body).requestKey);
+  expect(keys(account.id)).toHaveLength(3);
+  expect(keys(account.id)[0]).toBe(keys(account.id)[1]);
+  expect(keys(account.id)[2]).not.toBe(keys(account.id)[0]);
+  expect(keys(other.id)).toHaveLength(2);
+  expect(keys(other.id)[0]).toBe(keys(other.id)[1]);
+});
+it("closes only rejected F2 intent while preserving selected F1 and unrelated URL state", async () => {
+  let rejected = false;
+  concurrentReturn((path) => {
+    if (path.endsWith("/connection-flows"))
+      return {
+        items: rejected ? [] : [recoveryItem(account.id)],
+        nextCursor: null,
+      };
+    if (path.endsWith(`/${account.id}/cancel`)) {
+      rejected = true;
+      throw Object.assign(new Error("closed elsewhere"), { status: 409 });
+    }
+  });
+  const url = `?keep=yes&publishingFlow=${returnFlow}#panel`;
+  window.history.replaceState({}, "", `/settings/integrations${url}`);
+  render(<ConnectionsClient notify={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("radio", { name: "Second" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Cancel authorization" }),
+  );
+  await screen.findByText(/authorization changed/i);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Close unavailable account choices" }),
+  );
+  expect(window.location.search + window.location.hash).toBe(url);
+  expect(
+    (screen.getByRole("radio", { name: "Second" }) as HTMLInputElement).checked,
+  ).toBe(true);
+  expect(
+    screen
+      .getByRole("button", { name: "Connect selected account" })
+      .hasAttribute("disabled"),
+  ).toBe(false);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Connect selected account" }),
+  );
+  await waitFor(() =>
+    expect(
+      mock.request.mock.calls.some(([path]) =>
+        path.endsWith(`/${returnFlow}/select`),
+      ),
+    ).toBe(true),
+  );
+  expect(
+    JSON.parse(
+      mock.request.mock.calls.find(([path]) =>
+        path.endsWith(`/${returnFlow}/select`),
+      )[1].body,
+    ),
+  ).toEqual({ providerSubject: "Second", expectedFlowRevision: "3" });
+});
+it("does not let a pending F1 read clear an unrelated rejected F2 command", async () => {
+  let finish!: (value: unknown) => void;
+  concurrentReturn((path, init) => {
+    if (path.endsWith("/connection-flows"))
+      return { items: [recoveryItem(account.id)], nextCursor: null };
+    if (path.endsWith(`/${account.id}/cancel`))
+      throw Object.assign(new Error("closed elsewhere"), { status: 409 });
+    if (path.includes("/oauth/") && !init?.method)
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+  });
+  render(<ConnectionsClient notify={vi.fn()} />);
+  await screen.findByText("Loading account choices…");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Cancel authorization" }),
+  );
+  await screen.findByText(/authorization changed/i);
+  await act(async () => finish(choices()));
+  expect(
+    screen.getByText(/Original request: Cancel authorization/),
+  ).toBeTruthy();
+  expect(
+    screen
+      .getByRole("button", { name: "Connect selected account" })
+      .hasAttribute("disabled"),
+  ).toBe(true);
+  expect(
+    screen
+      .getByRole("button", { name: "Close unavailable account choices" })
+      .hasAttribute("disabled"),
+  ).toBe(false);
+});

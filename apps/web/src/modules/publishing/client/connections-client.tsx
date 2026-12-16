@@ -15,6 +15,7 @@ import {
   type OAuthCandidates,
   type SelectionIntent,
   selectedReceipt,
+  startReceipt,
 } from "./oauth-selection-recovery";
 
 const providers = ["TikTok", "Instagram", "YouTube", "LinkedIn"] as const;
@@ -45,6 +46,8 @@ function ScopedConnectionsClient({
   const role = workspace.selectedWorkspace?.role;
   const owner = role === "owner";
   const commandKeys = useRef(new Map<string, string>());
+  const closedFlows = useRef(new Set<string>());
+  const [startNotice, setStartNotice] = useState<string | null>(null);
   const [opening, setOpening] = useState<PilotConnectionOpeningSummary | null>(
     null,
   );
@@ -252,7 +255,9 @@ function ScopedConnectionsClient({
       const version = ++choiceVersion.current;
       setLoadingCandidates(true);
       setChoiceError(null);
-      if (!intentRef.current || intentRef.current.outcome === "conflict")
+      const belongsToChoices = () =>
+        intentRef.current?.flowId === returnInfo.flowId;
+      if (!belongsToChoices() || intentRef.current?.outcome === "conflict")
         setSelectedCandidate("");
       try {
         const raw = await request<unknown>(
@@ -263,9 +268,11 @@ function ScopedConnectionsClient({
           throw new Error("Mismatched flow");
         if (!current() || version !== choiceVersion.current) return;
         setOAuthCandidates(result);
-        if (!intentRef.current || intentRef.current.outcome === "conflict") {
-          intentRef.current = null;
-          setSelectionIntent(null);
+        if (!belongsToChoices() || intentRef.current?.outcome === "conflict") {
+          if (belongsToChoices()) {
+            intentRef.current = null;
+            setSelectionIntent(null);
+          }
           setSelectedCandidate(
             explicit ? "" : (result.candidates[0]?.providerSubject ?? ""),
           );
@@ -297,12 +304,13 @@ function ScopedConnectionsClient({
       return;
     oauthGuard.current.busy = true;
     oauthGuard.current.epoch++;
+    setStartNotice(null);
     setConnectingProvider(provider);
     const identity = `connect:${provider}:${account?.id ?? ""}:${account?.revision ?? ""}`;
     const key = commandKeys.current.get(identity) ?? crypto.randomUUID();
     commandKeys.current.set(identity, key);
     try {
-      const result = await request<{ authorizationUrl: string }>(
+      const raw = await request<unknown>(
         `/api/publishing/workspaces/:workspaceId/connections/${provider}`,
         {
           method: "POST",
@@ -319,6 +327,7 @@ function ScopedConnectionsClient({
         },
       );
       if (!current()) return;
+      const result = startReceipt.parse(raw);
       const url = new URL(result.authorizationUrl);
       const origins: Record<string, string> = {
         tiktok: "https://www.tiktok.com",
@@ -333,6 +342,16 @@ function ScopedConnectionsClient({
         url.hash
       )
         throw new Error("Invalid authorization destination");
+      if (closedFlows.current.has(result.flowId)) {
+        if (commandKeys.current.get(identity) === key)
+          commandKeys.current.delete(identity);
+        setStartNotice(
+          "This authorization was already closed. Review current accounts, then choose the connection action again to deliberately start a new authorization.",
+        );
+        oauthGuard.current.busy = false;
+        setConnectingProvider(null);
+        return;
+      }
       window.location.assign(result.authorizationUrl);
     } catch (error) {
       if (!current() || (error instanceof Error && error.name === "AbortError"))
@@ -408,10 +427,12 @@ function ScopedConnectionsClient({
     oauthGuard.current.busy = true;
     oauthGuard.current.epoch++;
     setRecoveryVersion((value) => value + 1);
-    ++choiceVersion.current;
-    setLoadingCandidates(false);
+    if (returnInfo.flowId === intent.flowId) {
+      ++choiceVersion.current;
+      setLoadingCandidates(false);
+      setChoiceError(null);
+    }
     updateIntent({ ...intent, outcome: "pending" });
-    setChoiceError(null);
     try {
       const result = await request<{ status?: string; accountId?: string }>(
         `/api/publishing/oauth/:workspaceId/${encodeURIComponent(intent.flowId)}/${kind}`,
@@ -424,6 +445,7 @@ function ScopedConnectionsClient({
           : result.status !== "denied"
       )
         throw new Error("Unconfirmed selection response");
+      closedFlows.current.add(intent.flowId.toLowerCase());
       if (returnInfo.flowId === intent.flowId) {
         clearConnectionReturn();
         setReturnInfo({ flowId: null, notice: null });
@@ -574,6 +596,7 @@ function ScopedConnectionsClient({
           }}
           onChanged={async (closedFlowId) => {
             if (!current()) return;
+            closedFlows.current.add(closedFlowId.toLowerCase());
             if (returnInfo.flowId === closedFlowId) {
               ++choiceVersion.current;
               setReturnInfo({ flowId: null, notice: null });
@@ -780,6 +803,7 @@ function ScopedConnectionsClient({
         >
           Request a platform
         </button>
+        {startNotice && <p role="alert">{startNotice}</p>}
         {returnInfo.notice && <p role="status">{returnInfo.notice}</p>}
         {(returnInfo.flowId || returnInfo.notice || selectionIntent) && (
           <div>
@@ -806,19 +830,25 @@ function ScopedConnectionsClient({
             )}
             {selectionIntent?.outcome === "conflict" && (
               <p role="alert">
-                The authorization changed. Reload account choices and explicitly
-                choose again.
+                {selectionIntent.flowId === returnInfo.flowId
+                  ? "The authorization changed. Reload account choices and explicitly choose again."
+                  : "The authorization changed. Refresh unfinished authorizations or close this unavailable command view before starting another action."}
               </p>
             )}
-            {returnInfo.flowId &&
-              choiceError &&
-              (!selectionIntent || selectionIntent.outcome === "conflict") && (
+            {(selectionIntent?.outcome === "conflict" ||
+              (returnInfo.flowId && choiceError && !selectionIntent)) && (
+              <div>
+                <p>
+                  Closing this view does not cancel an authorization or release
+                  a slot.
+                </p>
                 <button
                   type="button"
                   disabled={
-                    loadingCandidates ||
                     recoveryWriting ||
-                    connectingProvider !== null
+                    connectingProvider !== null ||
+                    (loadingCandidates &&
+                      selectionIntent?.flowId === returnInfo.flowId)
                   }
                   onClick={() => {
                     if (
@@ -828,18 +858,24 @@ function ScopedConnectionsClient({
                       intentRef.current?.outcome === "pending"
                     )
                       return;
-                    ++choiceVersion.current;
+                    const closingFlowId =
+                      intentRef.current?.flowId ?? returnInfo.flowId;
                     updateIntent(null);
-                    setOAuthCandidates(null);
-                    setSelectedCandidate("");
-                    setChoiceError(null);
-                    setReturnInfo({ flowId: null, notice: null });
-                    clearConnectionReturn();
+                    if (closingFlowId === returnInfo.flowId) {
+                      ++choiceVersion.current;
+                      setLoadingCandidates(false);
+                      setOAuthCandidates(null);
+                      setSelectedCandidate("");
+                      setChoiceError(null);
+                      setReturnInfo({ flowId: null, notice: null });
+                      clearConnectionReturn();
+                    }
                   }}
                 >
                   Close unavailable account choices
                 </button>
-              )}
+              </div>
+            )}
             {returnInfo.flowId && owner && (
               <button
                 type="button"

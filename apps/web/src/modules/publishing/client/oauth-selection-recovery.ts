@@ -26,6 +26,10 @@ export const candidatePage = z.object({
         items.length,
     ),
 });
+export const startReceipt = z.object({
+  flowId: z.uuid().transform((value) => value.toLowerCase()),
+  authorizationUrl: z.string().min(1),
+});
 export const selectedReceipt = z.object({
   status: z.literal("complete"),
   accountId: z.uuid(),
