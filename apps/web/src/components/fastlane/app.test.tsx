@@ -97,6 +97,7 @@ vi.mock("@clerk/nextjs", () => ({
     isLoaded: true,
     isSignedIn: true,
     sessionId: fixture.sessionId,
+    userId: fixture.userId,
   }),
   useClerk: () => ({ signOut: fixture.signOut }),
   useUser: () => ({
@@ -335,6 +336,30 @@ describe("MVP shell", () => {
   });
 });
 
+function messageReceipt(
+  text: string,
+  intent = "general",
+  threadId = "thread-1",
+) {
+  const requestId = "10000000-0000-4000-8000-00000000000a";
+  return {
+    changed: true,
+    message: {
+      id: "10000000-0000-4000-8000-000000000009",
+      workspace_id: "workspace-1",
+      thread_id: threadId,
+      request_id: requestId,
+      role: "user",
+      text,
+      intent,
+    },
+    request: {
+      id: requestId,
+      state: "unavailable",
+      error_code: "RUNNER_UNAVAILABLE",
+    },
+  };
+}
 const originalPlanningFetch = fixture.planningFetch.getMockImplementation();
 beforeEach(() => {
   if (originalPlanningFetch)
@@ -1004,7 +1029,7 @@ it("retries only the history read after sending a message", async () => {
     if (path === "/api/planning/threads/thread-1/messages") {
       if (init?.method === "POST") {
         posts++;
-        return { id: "saved" };
+        return messageReceipt("Saved once");
       }
       if (++reads === 2) throw Error("Latest history unavailable");
       if (reads === 3)
@@ -1190,7 +1215,7 @@ it("rechecks a newer answer after a held post-send snapshot replaces the thread"
   };
   fixture.planningFetch.mockImplementation(async (path, init) => {
     if (path.endsWith("/messages")) {
-      if (init?.method === "POST") return { message: second };
+      if (init?.method === "POST") return messageReceipt(second.text);
       if (++pages === 1) return { items: [first], nextBeforeSequence: null };
       return reload.promise;
     }
@@ -1256,7 +1281,7 @@ it.each([true, false])(
       if (path.endsWith("/messages")) {
         if (init?.method === "POST") {
           sent = true;
-          return { message: messages.at(-1) };
+          return messageReceipt("Later 51");
         }
         return {
           items: sent ? messages : [first, ...messages.slice(0, 49)],
@@ -1328,9 +1353,22 @@ it("keeps Home workspace-only and uses the existing structured Planning composer
   vi.stubGlobal("fetch", legacy);
   fixture.planningFetch.mockImplementation(async (path, init) => {
     if (path === "/api/planning/threads" && init?.method === "POST")
-      return { id: "entry-thread" };
-    if (path === "/api/planning/threads/entry-thread/messages")
-      return { changed: true };
+      return {
+        id: "10000000-0000-4000-8000-00000000000b",
+        workspace_id: "workspace-1",
+        title: "New chat",
+        version: 1,
+        changed: true,
+      };
+    if (
+      path ===
+      "/api/planning/threads/10000000-0000-4000-8000-00000000000b/messages"
+    )
+      return messageReceipt(
+        "Workspace entry",
+        "campaign",
+        "10000000-0000-4000-8000-00000000000b",
+      );
     return originalPlanningFetch?.(path, init);
   });
   render(<Pitstop />);
@@ -1355,7 +1393,9 @@ it("keeps Home workspace-only and uses the existing structured Planning composer
   fireEvent.click(screen.getByRole("button", { name: "Campaign" }));
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() =>
-    expect(fixture.replace).toHaveBeenCalledWith("/home/planning/entry-thread"),
+    expect(fixture.replace).toHaveBeenCalledWith(
+      "/home/planning/10000000-0000-4000-8000-00000000000b",
+    ),
   );
   const post = fixture.planningFetch.mock.calls.find(
     ([path, init]) => path.endsWith("/messages") && init?.method === "POST",

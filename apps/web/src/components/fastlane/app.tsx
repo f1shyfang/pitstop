@@ -2,7 +2,7 @@
 
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   type FormEvent,
   type ReactNode,
@@ -27,6 +27,7 @@ import { Brand } from "./brand";
 import { ChatThread, PersonalGuido } from "./chat";
 
 import { Extras } from "./extras";
+import { Composer } from "./planning-composer";
 import {
   type RelayRequestStatus,
   RelayRequestStatusPanel,
@@ -687,186 +688,7 @@ export function PaceDial() {
     </svg>
   );
 }
-export function Composer({
-  large = false,
-  threadId: initialThreadId = null,
-  onAccepted,
-}: {
-  large?: boolean;
-  threadId?: string | null;
-  onAccepted?: () => void | Promise<void>;
-}) {
-  const planningFetch = usePlanningFetch();
-  const { generation } = usePlanningWorkspace();
-  const router = useRouter();
-  const [intent, setIntent] = useState<
-    "general" | "campaign" | "image" | "video" | "script"
-  >("general");
-  const [message, setMessage] = useState("");
-  const [threadId, setThreadId] = useState(initialThreadId);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const threadKey = useRef(idempotencyKey());
-  const messageKey = useRef(idempotencyKey());
-  const resetScope = useRef({ generation, threadId: initialThreadId });
-  useEffect(() => {
-    if (
-      resetScope.current.generation === generation &&
-      resetScope.current.threadId === initialThreadId
-    )
-      return;
-    resetScope.current = { generation, threadId: initialThreadId };
-    setThreadId(initialThreadId);
-    setMessage("");
-    setError("");
-    setBusy(false);
-    threadKey.current = idempotencyKey();
-    messageKey.current = idempotencyKey();
-  }, [initialThreadId, generation]);
-  const send = async () => {
-    const text = message.trim();
-    if (!text || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      let target = threadId;
-      if (!target) {
-        const thread = await planningFetch<{ id: string }>(
-          "/api/planning/threads",
-          {
-            method: "POST",
-            headers: { "Idempotency-Key": threadKey.current },
-            body: JSON.stringify({ title: "New chat" }),
-          },
-        );
-        target = thread.id;
-        setThreadId(target);
-        threadKey.current = idempotencyKey();
-      }
-      await planningFetch(`/api/planning/threads/${target}/messages`, {
-        method: "POST",
-        headers: { "Idempotency-Key": messageKey.current },
-        body: JSON.stringify({ text, intent }),
-      });
-      setMessage("");
-      messageKey.current = idempotencyKey();
-      await onAccepted?.();
-      if (!initialThreadId) router.replace(`/home/planning/${target}`);
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Message could not be saved. Try again.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-  const selectIntent = (name: string) => {
-    const next = name.toLowerCase();
-    setIntent(intent === next ? "general" : (next as typeof intent));
-  };
-  return (
-    <div className={`composer ${large ? "large" : ""}`}>
-      {intent !== "general" && (
-        <span className="tool-chip">
-          • {intent.charAt(0).toUpperCase() + intent.slice(1)}
-          <button
-            aria-label={`Remove ${intent} intent`}
-            type="button"
-            onClick={() => setIntent("general")}
-          >
-            ×
-          </button>
-        </span>
-      )}
-      <div className="message-input">
-        <textarea
-          aria-label="Message Guido"
-          value={message}
-          onChange={(event) => setMessage(event.target.value)}
-          onKeyDown={(event) => {
-            if (
-              event.key === "Enter" &&
-              !event.shiftKey &&
-              !event.nativeEvent.isComposing
-            ) {
-              event.preventDefault();
-              void send();
-            }
-          }}
-          rows={large ? 3 : 1}
-          maxLength={16000}
-          placeholder={
-            large
-              ? "Write a message for Guido"
-              : "Ask Guido about your strategy or campaign"
-          }
-        />
-        {!large && (
-          <button
-            type="button"
-            className="icon-button"
-            disabled={!message.trim() || busy}
-            onClick={() => void send()}
-            aria-label="Send"
-          >
-            <Icon name="send" />
-          </button>
-        )}
-      </div>
-      <p className="muted">
-        Messages and intent save to this workspace. Image, video, script, and
-        file handoffs remain unavailable until Creative is connected.
-      </p>
-      {error && (
-        <p role="alert" className="inline-notice">
-          {error}
-        </p>
-      )}
-      <div className="composer-tools">
-        {!large && (
-          <button
-            type="button"
-            className="button attach-button"
-            disabled
-            title="Attachments are unavailable until Creative can verify an uploaded media reference."
-            aria-label="Attachments unavailable"
-          >
-            <Icon name="clip" size={17} />
-          </button>
-        )}
-        {["Image", "Video", "Script", "Campaign"].map((name) => (
-          <button
-            className={`button pill ${intent === name.toLowerCase() ? "tool-selected" : ""}`}
-            type="button"
-            key={name}
-            aria-pressed={intent === name.toLowerCase()}
-            onClick={() => selectIntent(name)}
-          >
-            <i />
-            {name}
-          </button>
-        ))}
-        {large ? (
-          <button
-            disabled={!message.trim() || busy}
-            className="send-label"
-            type="button"
-            onClick={() => void send()}
-          >
-            {busy ? "Saving…" : "Send"}
-          </button>
-        ) : (
-          <span className="keyboard-hint">
-            <kbd>Enter</kbd> to send · <kbd>Shift</kbd> <kbd>Enter</kbd> new
-            line
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
+export { Composer };
 
 type ThreadMessage = {
   id: string;
