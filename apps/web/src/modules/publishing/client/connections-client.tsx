@@ -129,6 +129,7 @@ function ScopedConnectionsClient({
   );
   const accountReadSequence = useRef(0);
   const accountVerified = (account: AccountSummary) => {
+    if (!accountReadbackSchema.safeParse(account).success) return false;
     const intent = disconnects.current.get(account.id);
     return (
       !intent ||

@@ -2316,6 +2316,23 @@ describe("disconnect observed revision floor", () => {
       );
     },
   );
+  it.each([
+    { id: "account-1" },
+    { revision: "0" },
+    { revision: "9000000000000001" },
+  ])(
+    "does not enable actions on an invalid first account row %j",
+    async (fields) => {
+      setup([page([{ ...account, ...fields }])]);
+      await screen.findByRole("button", { name: "Disconnect" });
+      expect(enabled("Disconnect")).toBe(false);
+      expect(enabled("Refresh connection")).toBe(false);
+      expect(
+        screen.getByText(/Workspace channel · Current status unverified/),
+      ).toBeTruthy();
+      expect(drop()).toHaveLength(0);
+    },
+  );
   it.each([409, 503])(
     "checks a contradictory initial revision after a %i disconnect response",
     async (status) => {
