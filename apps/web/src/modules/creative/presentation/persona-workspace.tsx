@@ -66,6 +66,7 @@ function Personas({
 }) {
   const [rows, setRows] = useState<Persona[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
+  const [retryCursor, setRetryCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<string | "new" | null>(null);
@@ -84,6 +85,7 @@ function Personas({
       const attempt = ++sequence.current;
       setLoading(true);
       setError("");
+      setRetryCursor(next);
       if (!next) seen.current.clear();
       try {
         const query = new URLSearchParams({ limit: "100" });
@@ -148,7 +150,7 @@ function Personas({
       {error && (
         <div role="alert">
           {error}
-          <Button disabled={loading} onClick={() => void load(cursor)}>
+          <Button disabled={loading} onClick={() => void load(retryCursor)}>
             Retry personas
           </Button>
         </div>
@@ -226,6 +228,7 @@ function PersonaEditor({
   } | null>(null);
   const [images, setImages] = useState<CreativeMediaRecord[]>([]),
     [mediaCursor, setMediaCursor] = useState<string | null>(null),
+    [mediaRetryCursor, setMediaRetryCursor] = useState<string | null>(null),
     [mediaLoading, setMediaLoading] = useState(false),
     [mediaError, setMediaError] = useState("");
   const [selected, setSelected] = useState<ImageRef | null>(null),
@@ -297,6 +300,7 @@ function PersonaEditor({
       const attempt = ++mediaReads.current;
       setMediaLoading(true);
       setMediaError("");
+      setMediaRetryCursor(next);
       if (!next) mediaSeen.current.clear();
       try {
         const query = new URLSearchParams({ limit: "100" });
@@ -663,7 +667,7 @@ function PersonaEditor({
               {mediaError}
               <Button
                 disabled={busy || mediaLoading}
-                onClick={() => void loadImages(mediaCursor)}
+                onClick={() => void loadImages(mediaRetryCursor)}
               >
                 Retry images
               </Button>

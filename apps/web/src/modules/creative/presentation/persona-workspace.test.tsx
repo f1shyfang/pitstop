@@ -492,3 +492,79 @@ it.each(["quoted", "training", "ready"] as const)(
     expect(writes()).toHaveLength(0);
   },
 );
+
+it("retries a failed first-page refresh instead of resuming the previous persona cursor", async () => {
+  const normal = h.request.getMockImplementation();
+  let firstPageReads = 0;
+  h.request.mockImplementation((path, init) => {
+    if (path.includes("/personas?")) {
+      if (path.includes("cursor="))
+        return Promise.resolve({
+          personas: [{ ...persona, id: "wrong-page", name: "Wrong page" }],
+          nextCursor: null,
+        });
+      firstPageReads++;
+      if (firstPageReads === 2)
+        return Promise.reject(Error("Persona refresh unavailable"));
+      return Promise.resolve({
+        personas: [
+          {
+            ...persona,
+            name: firstPageReads > 2 ? "Refreshed persona" : "Maya",
+          },
+        ],
+        nextCursor: "retained-page-two",
+      });
+    }
+    return normal?.(path, init);
+  });
+  render(<PersonaWorkspace notify={vi.fn()} />);
+  await screen.findByRole("button", { name: "Open persona Maya" });
+  click("Refresh personas");
+  await screen.findByText("Persona refresh unavailable");
+  expect(
+    screen.getByRole("button", { name: "Open persona Maya" }),
+  ).toBeTruthy();
+  click("Retry personas");
+  await screen.findByRole("button", { name: "Open persona Refreshed persona" });
+  expect(firstPageReads).toBe(3);
+  expect(
+    h.request.mock.calls
+      .filter(([path]) => path.includes("/personas?"))
+      .every(([path]) => !path.includes("cursor=")),
+  ).toBe(true);
+  expect(
+    screen.queryByRole("button", { name: "Open persona Wrong page" }),
+  ).toBeNull();
+});
+
+it("retries an initial image-list failure inside the editor before accepting a base choice", async () => {
+  const normal = h.request.getMockImplementation();
+  let mediaReads = 0;
+  h.request.mockImplementation((path, init) => {
+    if (path.includes("/media?")) {
+      mediaReads++;
+      if (mediaReads === 1)
+        return Promise.reject(Error("Initial images unavailable"));
+      return Promise.resolve({ media: [image], nextCursor: "image-page-two" });
+    }
+    return normal?.(path, init);
+  });
+  render(<PersonaWorkspace notify={vi.fn()} />);
+  await open();
+  await screen.findByText("Initial images unavailable");
+  expect(
+    screen
+      .getByRole("dialog")
+      .contains(screen.getByRole("button", { name: "Retry images" })),
+  ).toBe(true);
+  expect(screen.queryByLabelText("Image image-a · version 4")).toBeNull();
+  click("Retry images");
+  await screen.findByLabelText("Image image-a · version 4");
+  expect(
+    h.request.mock.calls
+      .filter(([path]) => path.includes("/media?"))
+      .every(([path]) => !path.includes("cursor=")),
+  ).toBe(true);
+  expect(writes()).toHaveLength(0);
+});

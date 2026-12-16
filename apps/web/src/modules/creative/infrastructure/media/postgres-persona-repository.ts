@@ -45,17 +45,33 @@ export function createPostgresPersonaRepository(
 ): PersonaRepository {
   return {
     async create(input) {
+      const values = [
+        input.workspaceId,
+        input.actorId,
+        input.name,
+        JSON.stringify(input.attributes),
+        input.creationId ?? null,
+      ];
       const [row] = await sql.unsafe<PersonaRow>(
-        `INSERT INTO creative_personas (workspace_id, created_by, name, attributes)
-         VALUES ($1, $2, $3, $4::jsonb) RETURNING ${FIELDS}`,
-        [
-          input.workspaceId,
-          input.actorId,
-          input.name,
-          JSON.stringify(input.attributes),
-        ],
+        `INSERT INTO creative_personas (workspace_id, created_by, name, attributes, id)
+         VALUES ($1, $2, $3, $4::jsonb, COALESCE($5::uuid, gen_random_uuid()))
+         ON CONFLICT (id) DO NOTHING RETURNING ${FIELDS}`,
+        values,
       );
-      return toPersona(row);
+      if (row) return toPersona(row);
+      // The original, unchanged draft is the only successful creation replay.
+      const [original] = await sql.unsafe<PersonaRow>(
+        `SELECT ${FIELDS} FROM creative_personas
+         WHERE workspace_id=$1 AND created_by=$2 AND name=$3 AND attributes=$4::jsonb AND id=$5
+           AND version=1 AND archived_at IS NULL AND training_status='draft'
+           AND base_media_id IS NULL AND base_reviewed_at IS NULL FOR SHARE`,
+        values,
+      );
+      if (!original)
+        throw new PersonaConflictError(
+          "The original profile has changed. Reload personas before starting again.",
+        );
+      return { ...toPersona(original), replayed: true };
     },
 
     async get(input) {
@@ -68,13 +84,24 @@ export function createPostgresPersonaRepository(
     },
 
     async list(input) {
-      const rows = await sql.unsafe<PersonaRow>(
-        `SELECT ${FIELDS} FROM creative_personas
+      const rows = await sql.unsafe<PersonaRow & { created_at: string }>(
+        `SELECT ${FIELDS},
+          to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
+          FROM creative_personas
           WHERE workspace_id = $1 AND archived_at IS NULL
-          ORDER BY created_at DESC, id DESC LIMIT $2`,
-        [input.workspaceId, input.limit],
+            AND ($3::timestamptz IS NULL OR (created_at,id)<($3::timestamptz,$4::uuid))
+          ORDER BY creative_personas.created_at DESC, id DESC LIMIT $2`,
+        [
+          input.workspaceId,
+          input.limit,
+          input.cursor?.createdAt ?? null,
+          input.cursor?.id ?? null,
+        ],
       );
-      return rows.map(toPersona);
+      return rows.map((row) => ({
+        ...toPersona(row),
+        createdAt: row.created_at,
+      }));
     },
 
     async update(input) {
@@ -84,6 +111,10 @@ export function createPostgresPersonaRepository(
         [input.workspaceId, input.personaId],
       );
       if (!existing) throw new PersonaNotFoundError("Persona not found.");
+      if (!["draft", "failed"].includes(existing.training_status))
+        throw new PersonaConflictError(
+          "This profile is bound to training and cannot be edited as a draft.",
+        );
       if (Number(existing.version) !== input.expectedVersion)
         throw new PersonaConflictError(
           "Persona changed; reload before saving.",
@@ -115,13 +146,18 @@ export function createPostgresPersonaRepository(
         [input.workspaceId, input.personaId],
       );
       if (!existing) throw new PersonaNotFoundError("Persona not found.");
+      if (!["draft", "failed"].includes(existing.training_status))
+        throw new PersonaConflictError(
+          "This profile is bound to training and cannot be edited as a draft.",
+        );
       if (Number(existing.version) !== input.expectedVersion)
         throw new PersonaConflictError(
           "Persona changed; reload before reviewing its base image.",
         );
       const [media] = await sql.unsafe<{ id: string; version: number }>(
         `SELECT id, version FROM creative_media
-            WHERE workspace_id = $1 AND id = $2 AND status = 'ready' AND mime LIKE 'image/%' FOR SHARE`,
+            WHERE workspace_id = $1 AND id = $2 AND status = 'ready' AND upload_state='complete'
+              AND quota_state='committed' AND mime LIKE 'image/%' FOR SHARE`,
         [input.workspaceId, input.mediaId],
       );
       if (!media)
@@ -155,7 +191,8 @@ export function createPostgresPersonaRepository(
     async archive(input) {
       const rows = await sql.unsafe<{ id: string }>(
         `UPDATE creative_personas SET archived_at = now(), training_artifact=NULL, training_job_id=NULL, training_status='draft', version = version + 1, updated_at = now()
-          WHERE workspace_id = $1 AND id = $2 AND version = $3 AND archived_at IS NULL RETURNING id`,
+          WHERE workspace_id = $1 AND id = $2 AND version = $3 AND archived_at IS NULL
+            AND training_status IN ('draft','failed') RETURNING id`,
         [input.workspaceId, input.personaId, input.expectedVersion],
       );
       if (!rows.length) {
