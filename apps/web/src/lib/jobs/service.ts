@@ -82,6 +82,144 @@ export type ServiceWorkspaceContext = Readonly<{
   role: Role;
   service: ServiceCapability;
 }>;
+
+/**
+ * Immutable correlation keys for reconciling one already-created Planning effect.
+ * These values are not proof that the effect or its terminal evidence exists.
+ */
+export type PlanningSettlementServiceLocator = Readonly<{
+  workspaceId: string;
+  initiatorUserId: string;
+  operationId: string;
+  requestId: string;
+  attemptId: string;
+  outboxId: string;
+}>;
+
+const settlementContextTag: unique symbol = Symbol(
+  "planning-existing-effect-settlement-context",
+);
+export type ServiceWorkspaceSettlementContext = Readonly<{
+  readonly authority: "planning-existing-effect-settlement-v1";
+  readonly workspaceId: WorkspaceId;
+  readonly initiatorUserId: UserId;
+  readonly operationId: string;
+  readonly requestId: string;
+  readonly attemptId: string;
+  readonly outboxId: string;
+  readonly service: ServiceCapability;
+  readonly [settlementContextTag]: true;
+}>;
+
+type IssuedSettlementContext = {
+  readonly tx: AppTx;
+  readonly capability: ServiceCapability;
+  readonly locator: PlanningSettlementServiceLocator;
+};
+const issuedSettlementContexts = new WeakMap<
+  ServiceWorkspaceSettlementContext,
+  IssuedSettlementContext
+>();
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function copyAndValidateSettlementLocator(
+  locator: PlanningSettlementServiceLocator,
+): PlanningSettlementServiceLocator {
+  const copy = {
+    workspaceId: locator?.workspaceId,
+    initiatorUserId: locator?.initiatorUserId,
+    operationId: locator?.operationId,
+    requestId: locator?.requestId,
+    attemptId: locator?.attemptId,
+    outboxId: locator?.outboxId,
+  };
+  if (
+    Object.values(copy).some(
+      (value) => typeof value !== "string" || !uuidPattern.test(value),
+    )
+  )
+    throw new IdentityError(
+      "VALIDATION_ERROR",
+      "A valid Planning settlement locator is required.",
+    );
+  return Object.freeze(copy);
+}
+
+/**
+ * Authorizes only the workspace-scoped reconciliation of an existing effect.
+ * Billing and Planning must verify the persisted operation and receipts in this
+ * same transaction before any financial effect; Identity does not verify them.
+ */
+export async function requireServiceWorkspaceSettlementInTransaction(
+  tx: AppTx,
+  capability: ServiceCapability,
+  locatorInput: PlanningSettlementServiceLocator,
+): Promise<ServiceWorkspaceSettlementContext> {
+  assertServiceCapability(capability, "planning.jobs.run");
+  const locator = copyAndValidateSettlementLocator(locatorInput);
+  await tx.execute(
+    sql`select id from identity_workspaces where id = ${locator.workspaceId} for update`,
+  );
+  const [workspace] = await tx
+    .select({ id: identityWorkspaces.id })
+    .from(identityWorkspaces)
+    .where(eq(identityWorkspaces.id, locator.workspaceId))
+    .limit(1);
+  if (!workspace) throw new IdentityError("NOT_FOUND", "Resource not found.");
+
+  const context = Object.freeze({
+    authority: "planning-existing-effect-settlement-v1" as const,
+    workspaceId: locator.workspaceId as WorkspaceId,
+    initiatorUserId: locator.initiatorUserId as UserId,
+    operationId: locator.operationId,
+    requestId: locator.requestId,
+    attemptId: locator.attemptId,
+    outboxId: locator.outboxId,
+    service: capability,
+    [settlementContextTag]: true as const,
+  });
+  issuedSettlementContexts.set(context, { tx, capability, locator });
+  return context;
+}
+
+/**
+ * Verifies that a settlement context came from Identity for this exact tx and
+ * locator. A structurally copied, serialized, or different-tx context is rejected.
+ */
+export function assertServiceWorkspaceSettlementContext(
+  tx: AppTx,
+  context: ServiceWorkspaceSettlementContext,
+  expectedLocator: PlanningSettlementServiceLocator,
+): void {
+  const issued = context && issuedSettlementContexts.get(context);
+  if (!issued || issued.tx !== tx || context.service !== issued.capability)
+    throw new IdentityError(
+      "FORBIDDEN",
+      "A verified Planning settlement context is required.",
+    );
+  assertServiceCapability(issued.capability, "planning.jobs.run");
+  const expected = copyAndValidateSettlementLocator(expectedLocator);
+  if (
+    Object.keys(issued.locator).some(
+      (key) =>
+        issued.locator[key as keyof PlanningSettlementServiceLocator] !==
+        expected[key as keyof PlanningSettlementServiceLocator],
+    ) ||
+    context.authority !== "planning-existing-effect-settlement-v1" ||
+    context.workspaceId !== issued.locator.workspaceId ||
+    context.initiatorUserId !== issued.locator.initiatorUserId ||
+    context.operationId !== issued.locator.operationId ||
+    context.requestId !== issued.locator.requestId ||
+    context.attemptId !== issued.locator.attemptId ||
+    context.outboxId !== issued.locator.outboxId
+  )
+    throw new IdentityError(
+      "FORBIDDEN",
+      "The Planning settlement context does not match the requested effect.",
+    );
+}
+
 export async function requireServiceWorkspaceInTransaction(
   tx: AppTx,
   capability: ServiceCapability,
