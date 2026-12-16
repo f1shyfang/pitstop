@@ -12,6 +12,7 @@ import { PlacementEditor } from "./placement-editor";
 import { PublicationDelivery } from "./publication-delivery";
 
 const state = vi.hoisted(() => ({
+  sessionId: "session-a",
   workspace: {
     status: "ready",
     actorId: "actor-a",
@@ -19,6 +20,13 @@ const state = vi.hoisted(() => ({
     generation: 1,
   },
   api: { request: vi.fn(), isCurrent: () => true },
+}));
+vi.mock("@clerk/nextjs", () => ({
+  useAuth: () => ({
+    isLoaded: true,
+    isSignedIn: true,
+    sessionId: state.sessionId,
+  }),
 }));
 vi.mock("@/modules/creative/client/workspace-client", () => ({
   useWorkspace: () => state.workspace,
@@ -81,6 +89,8 @@ function creator() {
 }
 beforeEach(() => {
   state.api.request.mockReset();
+  state.sessionId = "session-a";
+  state.workspace.actorId = "actor-a";
   state.workspace.id = "78e172d1-d40a-462e-a817-f328960d2bc2";
   state.workspace.generation = 1;
 });
@@ -209,6 +219,7 @@ describe("saved placement controller and mounted delivery presentation", () => {
     expect(calls[0][1].body).toBe(calls[1][1].body);
     expect(JSON.parse(calls[0][1].body)).toMatchObject({
       expectedRevision: 1,
+      expectedState: "scheduled",
       placementId,
     });
   });
@@ -354,4 +365,83 @@ describe("saved placement controller and mounted delivery presentation", () => {
       screen.queryByRole("button", { name: "Confirm new publishing time" }),
     ).toBeNull();
   });
+});
+
+it("offers explicit initial-review cancellation and preserves its exact key after an uncertain response", async () => {
+  const changed = vi.fn();
+  const saved = {
+    ...context(),
+    state: "draft",
+    canReschedule: false,
+    media: { ...context().media, previewPath: null },
+    reason:
+      "This review is awaiting confirmation. Cancellation remains available.",
+  };
+  let attempts = 0;
+  state.api.request.mockImplementation(async (path: string) => {
+    if (path.endsWith("/editor")) return saved;
+    if (path.endsWith("/cancel")) {
+      if (++attempts === 1) throw Error("Response unavailable");
+      return { placementId, revision: 1, state: "cancelled" };
+    }
+    throw Error("Unexpected initial review action");
+  });
+  render(<PlacementEditor placementId={placementId} onChanged={changed} />);
+  fireEvent.click(screen.getByRole("button", { name: "Manage schedule" }));
+  const cancel = await screen.findByRole("button", {
+    name: "Cancel unconfirmed review",
+  });
+  expect(
+    screen.queryByRole("button", { name: "Review new publishing time" }),
+  ).toBeNull();
+  fireEvent.click(cancel);
+  await screen.findByText("Response unavailable");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Cancel unconfirmed review" }),
+  );
+  await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+  const calls = state.api.request.mock.calls.filter(([path]) =>
+    String(path).endsWith("/cancel"),
+  );
+  expect(calls).toHaveLength(2);
+  expect(calls[1]?.[1]).toEqual(calls[0]?.[1]);
+  expect(JSON.parse(calls[0]?.[1].body)).toMatchObject({
+    placementId,
+    expectedRevision: 1,
+    expectedState: "draft",
+    requestKey: expect.any(String),
+  });
+  expect(
+    screen.queryByRole("region", { name: "Manage saved placement" }),
+  ).toBeNull();
+});
+it("discards an old session's cancellation completion without closing the new editor", async () => {
+  const changed = vi.fn();
+  let finish!: (value: unknown) => void;
+  state.api.request.mockImplementation(async (path: string) =>
+    path.endsWith("/editor")
+      ? context()
+      : new Promise((resolve) => {
+          finish = resolve;
+        }),
+  );
+  const view = render(
+    <PlacementEditor placementId={placementId} onChanged={changed} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Manage schedule" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Cancel saved placement" }),
+  );
+  state.sessionId = "session-b";
+  view.rerender(
+    <PlacementEditor placementId={placementId} onChanged={changed} />,
+  );
+  expect(screen.queryByText("Private original caption")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Manage schedule" }));
+  await screen.findByText("Private original caption");
+  await act(async () =>
+    finish({ placementId, revision: 1, state: "cancelled" }),
+  );
+  expect(changed).not.toHaveBeenCalled();
+  expect(screen.getByText("Private original caption")).toBeTruthy();
 });

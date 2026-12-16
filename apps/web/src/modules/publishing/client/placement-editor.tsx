@@ -1,4 +1,5 @@
 "use client";
+import { useAuth } from "@clerk/nextjs";
 import { Temporal } from "@js-temporal/polyfill";
 import { useCallback, useRef, useState } from "react";
 import { z } from "zod";
@@ -36,9 +37,13 @@ export function PlacementEditor({
   placementId: string;
   onChanged?: () => void;
 }) {
+  const auth = useAuth();
+  const authenticated = Boolean(
+    auth.isLoaded && auth.isSignedIn && auth.sessionId,
+  );
   const workspace = useWorkspace(),
     api = useWorkspaceApi(),
-    scope = `${workspace.status}:${workspace.actorId}:${workspace.id}:${workspace.generation}:${placementId}`,
+    scope = `${workspace.status}:${workspace.actorId}:${workspace.id}:${workspace.generation}:${placementId}:${auth.sessionId ?? ""}:${authenticated}`,
     live = useRef(scope),
     ordinal = useRef(0);
   live.current = scope;
@@ -86,6 +91,7 @@ export function PlacementEditor({
     [],
   );
   async function load() {
+    if (!authenticated || workspace.status !== "ready") return;
     const captured = scope,
       n = ++ordinal.current;
     setOpened(scope);
@@ -162,7 +168,7 @@ export function PlacementEditor({
     setRisk(null);
   }
   async function command(kind: "cancel" | "review" | "confirm") {
-    if (!context || busy) return;
+    if (!context || busy || !authenticated) return;
     const captured = scope,
       n = ++ordinal.current,
       valid = () =>
@@ -176,7 +182,15 @@ export function PlacementEditor({
       if (kind === "cancel") {
         if (!context.canCancel) return;
         path = "cancel";
-        body = { placementId, expectedRevision: context.revision };
+        if (context.state !== "draft" && context.state !== "scheduled")
+          throw new Error(
+            "Placement details changed. Reload them before cancelling.",
+          );
+        body = {
+          placementId,
+          expectedRevision: context.revision,
+          expectedState: context.state,
+        };
       } else if (kind === "review") {
         if (
           !context.canReschedule ||
@@ -301,7 +315,7 @@ export function PlacementEditor({
       <button
         type="button"
         onClick={() => void load()}
-        disabled={workspace.status !== "ready"}
+        disabled={workspace.status !== "ready" || !authenticated}
       >
         Manage schedule
       </button>
@@ -345,7 +359,9 @@ export function PlacementEditor({
                   disabled={Boolean(busy)}
                   onClick={() => void command("cancel")}
                 >
-                  Cancel saved placement
+                  {context.state === "draft"
+                    ? "Cancel unconfirmed review"
+                    : "Cancel saved placement"}
                 </button>
               )}
               {freshInstagramReview && (

@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AppTx } from "@/lib/db";
 import { applyPublishingConnectionComponentColumns } from "@/modules/publishing/infrastructure/component-connection-columns.test-fixture";
 import { setupPgliteTestPool } from "@/test/pglite-pool";
+import { snapshotDigest } from "../domain/approval";
 import {
   applyPublishingPostComponentTables,
   applyPublishingSnapshotComponentColumns,
@@ -17,8 +18,13 @@ import type {
   PlacementRescheduleReviewRequest,
   PlacementReviewRequest,
 } from "../scheduling-contracts";
+import { createLinkedDraft, editLinkedDraft } from "./linked-drafts";
 import type { CreativePort, CreativeReadyMedia } from "./ports";
-import { createSchedulingService, expirePlacementReviews } from "./scheduling";
+import {
+  createSchedulingService,
+  expirePlacementReviews,
+  toSnapshot,
+} from "./scheduling";
 
 const databases = setupPgliteTestPool();
 
@@ -109,6 +115,7 @@ function setup(
     releaseError?: Error | null;
     releaseDelayMs?: number;
     campaignAccountIds?: string[];
+    reviewExpiry?: Date;
   } = {},
 ) {
   const creative: CreativePort = {
@@ -154,6 +161,9 @@ function setup(
   };
   const service = createSchedulingService({
     creative,
+    ...(options.reviewExpiry
+      ? { reviewExpiry: () => new Date(options.reviewExpiry ?? 0) }
+      : {}),
     accounts: async () => [account],
     campaign: async (_tx, _context, id) => ({
       id,
@@ -1322,5 +1332,498 @@ it("retains the exact TikTok DCR binding through component review and confirmati
     distribution_content_digest: distributionRevision.contentDigest,
     caption: distributionRevision.caption,
     mode: "tiktok_direct",
+  });
+});
+
+function cancelInitial(
+  db: Awaited<ReturnType<typeof createDatabase>>["db"],
+  service: ReturnType<typeof createSchedulingService>,
+  reviewed: Awaited<ReturnType<typeof review>>,
+  input: Partial<PlacementCancelRequest> = {},
+  ctx = context(),
+) {
+  return cancel(
+    db,
+    service,
+    reviewed,
+    { expectedState: "draft", ...input },
+    ctx,
+  );
+}
+
+describe("initial never-confirmed manual review cancellation", () => {
+  it.each(["active", "expired", "released"])(
+    "abandons a proven direct initial review with its %s original hold and no publishing or payment effect",
+    async (holdState) => {
+      const { db, client } = await createDatabase();
+      const { service, creative } = setup();
+      const producer =
+        holdState === "expired"
+          ? setup({ reviewExpiry: new Date(Date.now() - 60_000) })
+          : { service, creative };
+      const reviewed = await review(db, producer.service);
+      if (holdState === "released")
+        await client.query(
+          "UPDATE publishing_review_retentions SET released_at=now() WHERE placement_id=$1",
+          [reviewed.placementId],
+        );
+      if (holdState === "expired")
+        await db.transaction((tx) =>
+          expirePlacementReviews(tx as unknown as AppTx, workspaceId),
+        );
+      const before = await client.query(
+        "SELECT snapshot_digest,caption,media_id FROM publishing_placement_snapshots WHERE placement_id=$1",
+        [reviewed.placementId],
+      );
+      const result = await cancelInitial(
+        db,
+        service,
+        reviewed,
+        {},
+        context(otherAuthorId),
+      );
+      expect(result).toEqual({
+        placementId: reviewed.placementId,
+        revision: 1,
+        state: "cancelled",
+      });
+      expect(
+        await cancelInitial(db, service, reviewed, {}, context(otherAuthorId)),
+      ).toEqual(result);
+      expect(creative.retain).not.toHaveBeenCalled();
+      expect(creative.release).not.toHaveBeenCalled();
+      expect(
+        (
+          await client.query(
+            "SELECT snapshot_digest,caption,media_id FROM publishing_placement_snapshots WHERE placement_id=$1",
+            [reviewed.placementId],
+          )
+        ).rows,
+      ).toEqual(before.rows);
+      const state = await client.query(`SELECT
+      (SELECT count(*)::int FROM publishing_jobs) jobs,
+      (SELECT count(*)::int FROM publishing_pilot_post_operations) posts,
+      (SELECT count(*)::int FROM publishing_allowance_reservations) allowances,
+      (SELECT count(*)::int FROM publishing_settlements) settlements,
+      (SELECT count(*)::int FROM creative_distribution_retentions) durable_holds,
+      (SELECT count(*)::int FROM identity_audit_events WHERE metadata->>'state'='cancelled') audits,
+      (SELECT count(*)::int FROM publishing_review_retentions WHERE released_at IS NOT NULL) released`);
+      expect(state.rows[0]).toEqual({
+        jobs: 0,
+        posts: 0,
+        allowances: 0,
+        settlements: 0,
+        durable_holds: 0,
+        audits: 1,
+        released: 1,
+      });
+      await expect(
+        cancelInitial(
+          db,
+          service,
+          reviewed,
+          { expectedRevision: 2 },
+          context(otherAuthorId),
+        ),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+      await expect(
+        cancelInitial(
+          db,
+          service,
+          reviewed,
+          { requestKey: "90000000-0000-4000-8000-000000000002" },
+          context(otherAuthorId),
+        ),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+    },
+  );
+  it("abandons the first reviewed revision of an edited linked draft", async () => {
+    const { db, client } = await createDatabase();
+    const media = {
+      ...readyMedia,
+      assetVersion: "7",
+      originalCaption: "Original generated caption",
+    };
+    const { service, creative } = setup({ media });
+    const source = {
+      creativeVersionId,
+      mediaId,
+      assetVersion: "7",
+      caption: media.originalCaption,
+      requestKey: "70000000-0000-4000-8000-000000000002",
+    };
+    const draft = await db.transaction((tx) =>
+      createLinkedDraft(tx as unknown as AppTx, context(), source, creative),
+    );
+    const edited = await db.transaction((tx) =>
+      editLinkedDraft(
+        tx as unknown as AppTx,
+        context(),
+        draft.id,
+        draft.revision,
+        { ...source, requestKey: "70000000-0000-4000-8000-000000000003" },
+        creative,
+      ),
+    );
+    const reviewed = await review(
+      db,
+      service,
+      reviewInput({
+        assetVersion: "7",
+        caption: source.caption,
+        draft: { id: draft.id, expectedRevision: edited.revision },
+      }),
+    );
+    expect(reviewed.revision).toBe(3);
+    expect(await cancelInitial(db, service, reviewed)).toMatchObject({
+      placementId: draft.id,
+      revision: 3,
+      state: "cancelled",
+    });
+    expect(creative.release).not.toHaveBeenCalled();
+    expect(
+      (await client.query("SELECT count(*)::int n FROM publishing_jobs"))
+        .rows[0],
+    ).toEqual({ n: 0 });
+  });
+});
+
+async function cancellationRows(client: PGlite) {
+  const result: Record<string, unknown> = {};
+  for (const table of [
+    "publishing_placements",
+    "publishing_placement_snapshots",
+    "publishing_review_retentions",
+    "publishing_reviews",
+    "publishing_commands",
+    "publishing_jobs",
+    "publishing_attempts",
+    "publishing_operation_headers",
+    "publishing_allowance_reservations",
+    "publishing_settlements",
+    "publishing_feed_events",
+    "creative_distribution_retentions",
+    "publishing_pilot_post_operations",
+    "publishing_pilot_post_phases",
+    "identity_audit_events",
+  ])
+    result[table] = (
+      await client.query(
+        `SELECT to_jsonb(t) value FROM ${table} t ORDER BY to_jsonb(t)::text`,
+      )
+    ).rows;
+  return result;
+}
+it.each([
+  ["automation", "UPDATE publishing_placements SET automation_requested=true"],
+  [
+    "approval",
+    "UPDATE publishing_placements SET approved_digest=repeat('f',64)",
+  ],
+  [
+    "reschedule reason",
+    "UPDATE publishing_placements SET reason='reschedule_requires_approval'",
+  ],
+  [
+    "missing author",
+    "UPDATE publishing_placement_snapshots SET review_author_user_id=NULL",
+  ],
+  ["missing hold", "DELETE FROM publishing_review_retentions"],
+  [
+    "unrelated hold",
+    "UPDATE publishing_review_retentions SET media_id='30000000-0000-4000-8000-000000000099'",
+  ],
+  [
+    "different hold expiry",
+    "UPDATE publishing_review_retentions SET expires_at=expires_at+interval '1 second'",
+  ],
+  [
+    "source mismatch",
+    "UPDATE publishing_placements SET draft_payload=jsonb_set(draft_payload,'{caption}','\"Different caption\"')",
+  ],
+  ["missing origin", "DELETE FROM publishing_commands"],
+  [
+    "changed receipt",
+    "UPDATE publishing_commands SET response=jsonb_set(response,'{snapshot,caption}','\"Different caption\"')",
+  ],
+  [
+    "approval history",
+    `INSERT INTO publishing_reviews(workspace_id,placement_id,revision,reviewer_id,approved_digest) SELECT workspace_id,id,1,'${authorId}',repeat('a',64) FROM publishing_placements`,
+  ],
+  [
+    "job history",
+    `INSERT INTO publishing_jobs(workspace_id,placement_id,initiator_user_id,not_before,placement_revision,snapshot_digest) SELECT workspace_id,id,'${authorId}',now(),1,repeat('a',64) FROM publishing_placements`,
+  ],
+  [
+    "attempt history",
+    "INSERT INTO publishing_attempts(workspace_id,placement_id,operation_key,phase,status) SELECT workspace_id,id,gen_random_uuid(),'upload','unknown' FROM publishing_placements",
+  ],
+  [
+    "feed history",
+    "INSERT INTO publishing_feed_events(workspace_id,sequence,placement_id,state) SELECT workspace_id,1,id,'draft' FROM publishing_placements",
+  ],
+  [
+    "allowance history",
+    `INSERT INTO publishing_allowance_reservations(workspace_id,placement_id,account_id,mode,day_key,state) SELECT workspace_id,id,'${accountId}','tiktok_direct',CURRENT_DATE,'released' FROM publishing_placements`,
+  ],
+  [
+    "settlement history",
+    "INSERT INTO publishing_settlements(workspace_id,placement_id,provider_operation_id,status) SELECT workspace_id,id,'old-operation','released' FROM publishing_placements",
+  ],
+  [
+    "durable media hold",
+    `INSERT INTO creative_distribution_retentions(workspace_id,placement_id,placement_revision,media_id,media_version) SELECT workspace_id,id,1,'${mediaId}',7 FROM publishing_placements`,
+  ],
+])(
+  "refuses initial-review cancellation with %s and preserves all rows",
+  async (_name, mutation) => {
+    const { db, client } = await createDatabase();
+    const { service } = setup();
+    const reviewed = await review(db, service);
+    await client.exec(mutation);
+    const before = await cancellationRows(client);
+    await expect(cancelInitial(db, service, reviewed)).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    expect(await cancellationRows(client)).toEqual(before);
+  },
+);
+it("projects initial cancellation without enabling reschedule or depending on available media", async () => {
+  const { db } = await createDatabase();
+  const { service } = setup();
+  const reviewed = await review(db, service);
+  vi.stubEnv("PUBLISHING_RESCHEDULE_ENABLED", "true");
+  vi.doMock("@/lib/auth/actor", () => ({
+    requireActor: async () => ({ userId: otherAuthorId, kind: "user" }),
+  }));
+  vi.doMock("@/lib/auth/workspace", () => ({
+    withWorkspaceMutation: async (
+      _actor: unknown,
+      _workspaceId: string,
+      requiredRole: string,
+      run: (tx: unknown, ctx: unknown) => Promise<unknown>,
+    ) => {
+      expect(requiredRole).toBe("member");
+      return db.transaction((tx) => run(tx, context(otherAuthorId)));
+    },
+  }));
+  const dependencyRead =
+    vi.fn<(...args: unknown[]) => Promise<{ media: CreativeReadyMedia }>>();
+  dependencyRead.mockRejectedValue(Error("Current dependencies unavailable"));
+  vi.doMock(
+    "@/modules/creative/infrastructure/tiktok-distribution-media",
+    () => ({ loadTikTokDistributionDurationInTransaction: async () => 12000 }),
+  );
+  vi.doMock("../scheduling-composition", () => ({
+    readPlacementEditorDependencies: dependencyRead,
+  }));
+  try {
+    const { placementEditorContext } = await import(
+      "../infrastructure/placement-editor-read"
+    );
+    expect(
+      await placementEditorContext(workspaceId, reviewed.placementId),
+    ).toMatchObject({
+      state: "draft",
+      revision: 1,
+      canCancel: true,
+      canReschedule: false,
+      media: { previewPath: null },
+    });
+    expect(dependencyRead).toHaveBeenCalledTimes(1);
+    dependencyRead.mockResolvedValueOnce({ media: readyMedia });
+    expect(
+      await placementEditorContext(workspaceId, reviewed.placementId),
+    ).toMatchObject({
+      canCancel: true,
+      canReschedule: false,
+      media: {
+        previewPath: `/api/workspaces/${workspaceId}/creative/media/${mediaId}/preview?version=asset-v7`,
+        durationMs: 12000,
+      },
+    });
+  } finally {
+    vi.doUnmock("@/lib/auth/actor");
+    vi.doUnmock("@/lib/auth/workspace");
+    vi.doUnmock("../scheduling-composition");
+    vi.doUnmock("@/modules/creative/infrastructure/tiktok-distribution-media");
+    vi.unstubAllEnvs();
+  }
+});
+
+it("cancels a first linked distribution-content review while preserving its exact selected caption", async () => {
+  const { db, client } = await createDatabase();
+  const selected = {
+    id: "60000000-0000-4000-8000-000000000099",
+    contentDigest: "c".repeat(64),
+    annotationRevisionId: "60000000-0000-4000-8000-000000000098",
+    caption: "Selected distribution caption",
+    mandatoryFacts: { generated: true, syntheticMedia: true } as const,
+    policyRevision: 1 as const,
+  };
+  const media = {
+    ...readyMedia,
+    assetVersion: "7",
+    originalCaption: "Original generated caption",
+    distributionRevision: selected,
+  };
+  const { service, creative } = setup({ media });
+  const source = {
+    creativeVersionId,
+    mediaId,
+    assetVersion: "7",
+    caption: selected.caption,
+    distributionRevisionId: selected.id,
+    requestKey: "70000000-0000-4000-8000-000000000002",
+  };
+  const draft = await db.transaction((tx) =>
+    createLinkedDraft(tx as unknown as AppTx, context(), source, creative),
+  );
+  const reviewed = await review(
+    db,
+    service,
+    reviewInput({
+      assetVersion: "7",
+      caption: source.caption,
+      distributionRevisionId: selected.id,
+      draft: { id: draft.id, expectedRevision: draft.revision },
+    }),
+  );
+  const before = (
+    await client.query(
+      "SELECT to_jsonb(s) value FROM publishing_placement_snapshots s WHERE placement_id=$1",
+      [draft.id],
+    )
+  ).rows;
+  expect(await cancelInitial(db, service, reviewed)).toMatchObject({
+    placementId: draft.id,
+    revision: 2,
+    state: "cancelled",
+  });
+  expect(
+    (
+      await client.query(
+        "SELECT to_jsonb(s) value FROM publishing_placement_snapshots s WHERE placement_id=$1",
+        [draft.id],
+      )
+    ).rows,
+  ).toEqual(before);
+  expect(creative.release).not.toHaveBeenCalled();
+});
+it("rejects a changed but self-consistent canonical snapshot that disagrees with its original receipt", async () => {
+  const { db, client } = await createDatabase();
+  const { service } = setup();
+  const reviewed = await review(db, service);
+  const [stored] = await db.select().from(schema.publishingPlacementSnapshots);
+  if (!stored) throw Error("Missing reviewed snapshot");
+  const altered = { ...toSnapshot(stored), caption: "Altered stored caption" };
+  await db
+    .update(schema.publishingPlacementSnapshots)
+    .set({ caption: altered.caption, snapshotDigest: snapshotDigest(altered) });
+  await client.query(
+    "UPDATE publishing_placements SET draft_payload=jsonb_set(draft_payload,'{caption}',to_jsonb($1::text))",
+    [altered.caption],
+  );
+  const before = await cancellationRows(client);
+  await expect(cancelInitial(db, service, reviewed)).rejects.toMatchObject({
+    code: "CONFLICT",
+  });
+  expect(await cancellationRows(client)).toEqual(before);
+});
+it("rejects missing saved-draft CAS history before a later first review", async () => {
+  const { db, client } = await createDatabase();
+  const media = {
+    ...readyMedia,
+    assetVersion: "7",
+    originalCaption: "Original generated caption",
+  };
+  const { service, creative } = setup({ media });
+  const source = {
+    creativeVersionId,
+    mediaId,
+    assetVersion: "7",
+    caption: media.originalCaption,
+    requestKey: "70000000-0000-4000-8000-000000000002",
+  };
+  const draft = await db.transaction((tx) =>
+    createLinkedDraft(tx as unknown as AppTx, context(), source, creative),
+  );
+  const edited = await db.transaction((tx) =>
+    editLinkedDraft(
+      tx as unknown as AppTx,
+      context(),
+      draft.id,
+      draft.revision,
+      { ...source, requestKey: "70000000-0000-4000-8000-000000000003" },
+      creative,
+    ),
+  );
+  const reviewed = await review(
+    db,
+    service,
+    reviewInput({
+      assetVersion: "7",
+      caption: source.caption,
+      draft: { id: draft.id, expectedRevision: edited.revision },
+    }),
+  );
+  await client.query("DELETE FROM publishing_commands WHERE command_key=$1", [
+    "70000000-0000-4000-8000-000000000003",
+  ]);
+  const before = await cancellationRows(client);
+  await expect(cancelInitial(db, service, reviewed)).rejects.toMatchObject({
+    code: "CONFLICT",
+  });
+  expect(await cancellationRows(client)).toEqual(before);
+});
+it("rolls back local initial cancellation when its atomic receipt cannot commit", async () => {
+  const { db, client } = await createDatabase();
+  const { service } = setup();
+  const reviewed = await review(db, service);
+  await client.exec(
+    `CREATE FUNCTION reject_initial_cancel_receipt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.response->>'state'='cancelled' THEN RAISE EXCEPTION 'controlled cancellation receipt failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER reject_initial_cancel_receipt BEFORE INSERT ON publishing_commands FOR EACH ROW EXECUTE FUNCTION reject_initial_cancel_receipt();`,
+  );
+  const before = await cancellationRows(client);
+  await expect(cancelInitial(db, service, reviewed)).rejects.toThrow();
+  expect(await cancellationRows(client)).toEqual(before);
+});
+
+it("refuses a stale draft cancellation after same-revision confirmation without changing admitted work", async () => {
+  const { db, client } = await createDatabase();
+  const { service, creative } = setup();
+  const reviewed = await review(db, service);
+  await confirm(db, service, reviewed);
+  const before = await cancellationRows(client);
+  await expect(
+    cancel(db, service, reviewed, { expectedState: "draft" }),
+  ).rejects.toMatchObject({ code: "CONFLICT" });
+  expect(await cancellationRows(client)).toEqual(before);
+  expect(creative.release).not.toHaveBeenCalled();
+});
+it("requires explicit draft-state intent for a new initial-review cancellation", async () => {
+  const { db, client } = await createDatabase();
+  const { service } = setup();
+  const reviewed = await review(db, service);
+  const before = await cancellationRows(client);
+  await expect(cancel(db, service, reviewed)).rejects.toMatchObject({
+    code: "CONFLICT",
+  });
+  await expect(
+    cancel(db, service, reviewed, { expectedState: "scheduled" }),
+  ).rejects.toMatchObject({ code: "CONFLICT" });
+  expect(await cancellationRows(client)).toEqual(before);
+});
+it("binds explicit state into exact cancellation replay", async () => {
+  const { db } = await createDatabase();
+  const { service } = setup();
+  const reviewed = await review(db, service);
+  const intent = { expectedState: "draft" as const };
+  const result = await cancel(db, service, reviewed, intent);
+  expect(await cancel(db, service, reviewed, intent)).toEqual(result);
+  await expect(
+    cancel(db, service, reviewed, { expectedState: "scheduled" }),
+  ).rejects.toMatchObject({ code: "CONFLICT" });
+  await expect(cancel(db, service, reviewed)).rejects.toMatchObject({
+    code: "CONFLICT",
   });
 });

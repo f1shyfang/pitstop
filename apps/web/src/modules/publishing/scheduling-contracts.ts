@@ -91,6 +91,7 @@ export type PlacementCancelRequest = {
   requestKey: string;
   placementId: string;
   expectedRevision: number;
+  expectedState?: "draft" | "scheduled";
 };
 export type PlacementCancelResult = {
   placementId: string;
