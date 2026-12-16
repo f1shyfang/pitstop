@@ -1,0 +1,13 @@
+{
+  "status": "PASS",
+  "scope": "actual canonical25 + unregistered current Publishing8/Creative4 external candidate; controlled provider+real SDK transport only",
+  "testFiles": 1,
+  "testsPassed": 1,
+  "skips": 0,
+  "durationSeconds": 84.63,
+  "pins": 1253,
+  "changedInputs": [],
+  "rawLog": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-implementation/full-worker-db-due-plain.log",
+  "rawLogSha256": "338f712e06c315aae116ba97298d468802ad621007ff7632ca44630d02855986",
+  "qualification": "Normal external source resolver; no diagnostic production transforms. Original >=61s cadence plus bounded wait for real DB due after demonstrated wall-clock correction; no timestamp mutation. Actual default maxRuntime20s/max4 phases. Genuine Actor/OAuth/generation/new copy/approval/Planning/review/confirm/held1; init original provider-media GET via real SDK; FINISHED8.5s overhead; fresh preflight/publish/exact public receipt/capture used1 held0. Native test final receipt update mutation denied23514. No canonical activation/live effects/operator approval claim."
+}

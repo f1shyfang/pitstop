@@ -1,0 +1,10 @@
+{"transport":"fetch","hostname":"graph.facebook.com","path":"/v27.0/oauth/access_token","method":"GET","disposition":"controlled"}
+{"transport":"fetch","hostname":"graph.facebook.com","path":"/v27.0/me","method":"GET","disposition":"controlled"}
+{"transport":"fetch","hostname":"graph.facebook.com","path":"/v27.0/me/permissions","method":"GET","disposition":"controlled"}
+{"transport":"fetch","hostname":"graph.facebook.com","path":"/v27.0/me/accounts","method":"GET","disposition":"controlled"}
+{"transport":"fetch","hostname":"graph.facebook.com","path":"/v27.0/me","method":"GET","disposition":"controlled"}
+{"transport":"fetch","hostname":"graph.facebook.com","path":"/v27.0/me/permissions","method":"GET","disposition":"controlled"}
+{"transport":"fetch","hostname":"graph.facebook.com","path":"/v27.0/me/accounts","method":"GET","disposition":"controlled"}
+{"transport":"fetch","hostname":"graph.facebook.com","path":"/v27.0/17840000000000001/content_publishing_limit","method":"GET","disposition":"controlled"}
+{"transport":"fetch","hostname":"graph.facebook.com","path":"/v27.0/ig_hashtag_search","method":"GET","disposition":"controlled"}
+{"transport":"fetch","hostname":"graph.facebook.com","path":"/v27.0/17890000000000001/top_media","method":"GET","disposition":"controlled"}

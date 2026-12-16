@@ -1,0 +1,4258 @@
+[
+  {
+    "table_name": "advertising_account_selections",
+    "name": "advertising_account_selections_pkey",
+    "definition": "CREATE UNIQUE INDEX advertising_account_selections_pkey ON public.advertising_account_selections USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_account_selections_pkey"
+  },
+  {
+    "table_name": "advertising_account_selections",
+    "name": "advertising_account_selections_selection_hash_key",
+    "definition": "CREATE UNIQUE INDEX advertising_account_selections_selection_hash_key ON public.advertising_account_selections USING btree (selection_hash)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_account_selections_selection_hash_key"
+  },
+  {
+    "table_name": "advertising_account_selections",
+    "name": "advertising_account_selections_workspace_expiry_idx",
+    "definition": "CREATE INDEX advertising_account_selections_workspace_expiry_idx ON public.advertising_account_selections USING btree (workspace_id, expires_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "advertising_accounts",
+    "name": "advertising_accounts_pkey",
+    "definition": "CREATE UNIQUE INDEX advertising_accounts_pkey ON public.advertising_accounts USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_accounts_pkey"
+  },
+  {
+    "table_name": "advertising_accounts",
+    "name": "advertising_accounts_provider_external_account_id_key",
+    "definition": "CREATE UNIQUE INDEX advertising_accounts_provider_external_account_id_key ON public.advertising_accounts USING btree (provider, external_account_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_accounts_provider_external_account_id_key"
+  },
+  {
+    "table_name": "advertising_accounts",
+    "name": "advertising_accounts_workspace_id_connection_id_external_ac_key",
+    "definition": "CREATE UNIQUE INDEX advertising_accounts_workspace_id_connection_id_external_ac_key ON public.advertising_accounts USING btree (workspace_id, connection_id, external_account_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_accounts_workspace_id_connection_id_external_ac_key"
+  },
+  {
+    "table_name": "advertising_accounts",
+    "name": "advertising_accounts_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX advertising_accounts_workspace_id_id_key ON public.advertising_accounts USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_accounts_workspace_id_id_key"
+  },
+  {
+    "table_name": "advertising_accounts",
+    "name": "advertising_accounts_workspace_idx",
+    "definition": "CREATE INDEX advertising_accounts_workspace_idx ON public.advertising_accounts USING btree (workspace_id, state)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "advertising_ad_sets",
+    "name": "advertising_ad_sets_pkey",
+    "definition": "CREATE UNIQUE INDEX advertising_ad_sets_pkey ON public.advertising_ad_sets USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_ad_sets_pkey"
+  },
+  {
+    "table_name": "advertising_ad_sets",
+    "name": "advertising_ad_sets_workspace_campaign_idx",
+    "definition": "CREATE INDEX advertising_ad_sets_workspace_campaign_idx ON public.advertising_ad_sets USING btree (workspace_id, campaign_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "advertising_ad_sets",
+    "name": "advertising_ad_sets_workspace_id_campaign_id_id_key",
+    "definition": "CREATE UNIQUE INDEX advertising_ad_sets_workspace_id_campaign_id_id_key ON public.advertising_ad_sets USING btree (workspace_id, campaign_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_ad_sets_workspace_id_campaign_id_id_key"
+  },
+  {
+    "table_name": "advertising_ads",
+    "name": "advertising_ads_pkey",
+    "definition": "CREATE UNIQUE INDEX advertising_ads_pkey ON public.advertising_ads USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_ads_pkey"
+  },
+  {
+    "table_name": "advertising_ads",
+    "name": "advertising_ads_workspace_campaign_set_idx",
+    "definition": "CREATE INDEX advertising_ads_workspace_campaign_set_idx ON public.advertising_ads USING btree (workspace_id, campaign_id, ad_set_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "advertising_ads",
+    "name": "advertising_ads_workspace_id_campaign_id_ad_set_id_id_key",
+    "definition": "CREATE UNIQUE INDEX advertising_ads_workspace_id_campaign_id_ad_set_id_id_key ON public.advertising_ads USING btree (workspace_id, campaign_id, ad_set_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_ads_workspace_id_campaign_id_ad_set_id_id_key"
+  },
+  {
+    "table_name": "advertising_audit_events",
+    "name": "advertising_audit_events_pkey",
+    "definition": "CREATE UNIQUE INDEX advertising_audit_events_pkey ON public.advertising_audit_events USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_audit_events_pkey"
+  },
+  {
+    "table_name": "advertising_audit_events",
+    "name": "advertising_audit_events_workspace_created_idx",
+    "definition": "CREATE INDEX advertising_audit_events_workspace_created_idx ON public.advertising_audit_events USING btree (workspace_id, created_at DESC, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "advertising_campaigns",
+    "name": "advertising_campaigns_one_activation_operation_uq",
+    "definition": "CREATE UNIQUE INDEX advertising_campaigns_one_activation_operation_uq ON public.advertising_campaigns USING btree (workspace_id, accepted_activation_operation_id) WHERE (accepted_activation_operation_id IS NOT NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "advertising_campaigns",
+    "name": "advertising_campaigns_pkey",
+    "definition": "CREATE UNIQUE INDEX advertising_campaigns_pkey ON public.advertising_campaigns USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_campaigns_pkey"
+  },
+  {
+    "table_name": "advertising_campaigns",
+    "name": "advertising_campaigns_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX advertising_campaigns_workspace_id_id_key ON public.advertising_campaigns USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_campaigns_workspace_id_id_key"
+  },
+  {
+    "table_name": "advertising_campaigns",
+    "name": "advertising_campaigns_workspace_lifecycle_idx",
+    "definition": "CREATE INDEX advertising_campaigns_workspace_lifecycle_idx ON public.advertising_campaigns USING btree (workspace_id, lifecycle, updated_at DESC, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "advertising_connections",
+    "name": "advertising_connections_pkey",
+    "definition": "CREATE UNIQUE INDEX advertising_connections_pkey ON public.advertising_connections USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_connections_pkey"
+  },
+  {
+    "table_name": "advertising_connections",
+    "name": "advertising_connections_provider_provider_connection_subjec_key",
+    "definition": "CREATE UNIQUE INDEX advertising_connections_provider_provider_connection_subjec_key ON public.advertising_connections USING btree (provider, provider_connection_subject)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_connections_provider_provider_connection_subjec_key"
+  },
+  {
+    "table_name": "advertising_connections",
+    "name": "advertising_connections_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX advertising_connections_workspace_id_id_key ON public.advertising_connections USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_connections_workspace_id_id_key"
+  },
+  {
+    "table_name": "advertising_connections",
+    "name": "advertising_connections_workspace_idx",
+    "definition": "CREATE INDEX advertising_connections_workspace_idx ON public.advertising_connections USING btree (workspace_id, state)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "advertising_oauth_states",
+    "name": "advertising_oauth_states_pkey",
+    "definition": "CREATE UNIQUE INDEX advertising_oauth_states_pkey ON public.advertising_oauth_states USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_oauth_states_pkey"
+  },
+  {
+    "table_name": "advertising_oauth_states",
+    "name": "advertising_oauth_states_state_hash_key",
+    "definition": "CREATE UNIQUE INDEX advertising_oauth_states_state_hash_key ON public.advertising_oauth_states USING btree (state_hash)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_oauth_states_state_hash_key"
+  },
+  {
+    "table_name": "advertising_oauth_states",
+    "name": "advertising_oauth_states_workspace_expires_idx",
+    "definition": "CREATE INDEX advertising_oauth_states_workspace_expires_idx ON public.advertising_oauth_states USING btree (workspace_id, expires_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "advertising_operation_steps",
+    "name": "advertising_operation_steps_pkey",
+    "definition": "CREATE UNIQUE INDEX advertising_operation_steps_pkey ON public.advertising_operation_steps USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_operation_steps_pkey"
+  },
+  {
+    "table_name": "advertising_operation_steps",
+    "name": "advertising_operation_steps_workspace_id_operation_id_ordin_key",
+    "definition": "CREATE UNIQUE INDEX advertising_operation_steps_workspace_id_operation_id_ordin_key ON public.advertising_operation_steps USING btree (workspace_id, operation_id, ordinal)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_operation_steps_workspace_id_operation_id_ordin_key"
+  },
+  {
+    "table_name": "advertising_operation_steps",
+    "name": "advertising_operation_steps_workspace_operation_idx",
+    "definition": "CREATE INDEX advertising_operation_steps_workspace_operation_idx ON public.advertising_operation_steps USING btree (workspace_id, operation_id, ordinal)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "advertising_operations",
+    "name": "advertising_operations_one_activation_per_campaign_uq",
+    "definition": "CREATE UNIQUE INDEX advertising_operations_one_activation_per_campaign_uq ON public.advertising_operations USING btree (workspace_id, campaign_id) WHERE (((kind)::text = 'activate'::text) AND ((state)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text, ('reconciliation_required'::character varying)::text, ('manual_resolution_required'::character varying)::text, ('accepted'::character varying)::text])))",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "advertising_operations",
+    "name": "advertising_operations_pkey",
+    "definition": "CREATE UNIQUE INDEX advertising_operations_pkey ON public.advertising_operations USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_operations_pkey"
+  },
+  {
+    "table_name": "advertising_operations",
+    "name": "advertising_operations_workspace_claim_idx",
+    "definition": "CREATE INDEX advertising_operations_workspace_claim_idx ON public.advertising_operations USING btree (workspace_id, state, next_reconcile_at, created_at, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "advertising_operations",
+    "name": "advertising_operations_workspace_id_actor_id_request_key_key",
+    "definition": "CREATE UNIQUE INDEX advertising_operations_workspace_id_actor_id_request_key_key ON public.advertising_operations USING btree (workspace_id, actor_id, request_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_operations_workspace_id_actor_id_request_key_key"
+  },
+  {
+    "table_name": "advertising_operations",
+    "name": "advertising_operations_workspace_id_campaign_id_id_key",
+    "definition": "CREATE UNIQUE INDEX advertising_operations_workspace_id_campaign_id_id_key ON public.advertising_operations USING btree (workspace_id, campaign_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_operations_workspace_id_campaign_id_id_key"
+  },
+  {
+    "table_name": "advertising_operations",
+    "name": "advertising_operations_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX advertising_operations_workspace_id_id_key ON public.advertising_operations USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_operations_workspace_id_id_key"
+  },
+  {
+    "table_name": "advertising_operations",
+    "name": "advertising_operations_workspace_id_review_id_key",
+    "definition": "CREATE UNIQUE INDEX advertising_operations_workspace_id_review_id_key ON public.advertising_operations USING btree (workspace_id, review_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_operations_workspace_id_review_id_key"
+  },
+  {
+    "table_name": "advertising_remote_objects",
+    "name": "advertising_remote_objects_pkey",
+    "definition": "CREATE UNIQUE INDEX advertising_remote_objects_pkey ON public.advertising_remote_objects USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_remote_objects_pkey"
+  },
+  {
+    "table_name": "advertising_remote_objects",
+    "name": "advertising_remote_objects_provider_account_id_external_id_key",
+    "definition": "CREATE UNIQUE INDEX advertising_remote_objects_provider_account_id_external_id_key ON public.advertising_remote_objects USING btree (provider, account_id, external_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_remote_objects_provider_account_id_external_id_key"
+  },
+  {
+    "table_name": "advertising_remote_objects",
+    "name": "advertising_remote_objects_workspace_account_idx",
+    "definition": "CREATE INDEX advertising_remote_objects_workspace_account_idx ON public.advertising_remote_objects USING btree (workspace_id, account_id, local_kind, local_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "advertising_reviews",
+    "name": "advertising_reviews_pkey",
+    "definition": "CREATE UNIQUE INDEX advertising_reviews_pkey ON public.advertising_reviews USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_reviews_pkey"
+  },
+  {
+    "table_name": "advertising_reviews",
+    "name": "advertising_reviews_workspace_campaign_idx",
+    "definition": "CREATE INDEX advertising_reviews_workspace_campaign_idx ON public.advertising_reviews USING btree (workspace_id, campaign_id, expires_at DESC)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "advertising_reviews",
+    "name": "advertising_reviews_workspace_id_campaign_id_id_key",
+    "definition": "CREATE UNIQUE INDEX advertising_reviews_workspace_id_campaign_id_id_key ON public.advertising_reviews USING btree (workspace_id, campaign_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "advertising_reviews_workspace_id_campaign_id_id_key"
+  },
+  {
+    "table_name": "billing_accounts",
+    "name": "billing_accounts_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_accounts_pkey ON public.billing_accounts USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_accounts_pkey"
+  },
+  {
+    "table_name": "billing_adjustments",
+    "name": "billing_adjustments_origin_reversal_key_key",
+    "definition": "CREATE UNIQUE INDEX billing_adjustments_origin_reversal_key_key ON public.billing_adjustments USING btree (origin_reversal_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_adjustments_origin_reversal_key_key"
+  },
+  {
+    "table_name": "billing_adjustments",
+    "name": "billing_adjustments_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_adjustments_pkey ON public.billing_adjustments USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_adjustments_pkey"
+  },
+  {
+    "table_name": "billing_allocations",
+    "name": "billing_alloc_account_idx",
+    "definition": "CREATE INDEX billing_alloc_account_idx ON public.billing_allocations USING btree (account_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "billing_allocations",
+    "name": "billing_allocations_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_allocations_pkey ON public.billing_allocations USING btree (operation_id, lot_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_allocations_pkey"
+  },
+  {
+    "table_name": "billing_catalog_versions",
+    "name": "billing_catalog_versions_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_catalog_versions_pkey ON public.billing_catalog_versions USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_catalog_versions_pkey"
+  },
+  {
+    "table_name": "billing_catalog_versions",
+    "name": "billing_catalog_versions_version_key",
+    "definition": "CREATE UNIQUE INDEX billing_catalog_versions_version_key ON public.billing_catalog_versions USING btree (version)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_catalog_versions_version_key"
+  },
+  {
+    "table_name": "billing_checkout_intents",
+    "name": "billing_checkout_intents_account_id_idempotency_key_key",
+    "definition": "CREATE UNIQUE INDEX billing_checkout_intents_account_id_idempotency_key_key ON public.billing_checkout_intents USING btree (account_id, idempotency_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_checkout_intents_account_id_idempotency_key_key"
+  },
+  {
+    "table_name": "billing_checkout_intents",
+    "name": "billing_checkout_intents_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_checkout_intents_pkey ON public.billing_checkout_intents USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_checkout_intents_pkey"
+  },
+  {
+    "table_name": "billing_checkout_intents",
+    "name": "billing_checkout_unresolved_account_unique",
+    "definition": "CREATE UNIQUE INDEX billing_checkout_unresolved_account_unique ON public.billing_checkout_intents USING btree (account_id) WHERE ((state)::text = ANY (ARRAY[('pending'::character varying)::text, ('creating'::character varying)::text, ('open'::character varying)::text, ('unknown'::character varying)::text]))",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "billing_credit_lots",
+    "name": "billing_credit_lots_account_id_id_key",
+    "definition": "CREATE UNIQUE INDEX billing_credit_lots_account_id_id_key ON public.billing_credit_lots USING btree (account_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_credit_lots_account_id_id_key"
+  },
+  {
+    "table_name": "billing_credit_lots",
+    "name": "billing_credit_lots_account_id_origin_kind_origin_key_grant_key",
+    "definition": "CREATE UNIQUE INDEX billing_credit_lots_account_id_origin_kind_origin_key_grant_key ON public.billing_credit_lots USING btree (account_id, origin_kind, origin_key, grant_period)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_credit_lots_account_id_origin_kind_origin_key_grant_key"
+  },
+  {
+    "table_name": "billing_credit_lots",
+    "name": "billing_credit_lots_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_credit_lots_pkey ON public.billing_credit_lots USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_credit_lots_pkey"
+  },
+  {
+    "table_name": "billing_feedback",
+    "name": "billing_feedback_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_feedback_pkey ON public.billing_feedback USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_feedback_pkey"
+  },
+  {
+    "table_name": "billing_feedback",
+    "name": "billing_feedback_scope_idx",
+    "definition": "CREATE INDEX billing_feedback_scope_idx ON public.billing_feedback USING btree (workspace_id, created_at DESC)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "billing_ledger",
+    "name": "billing_ledger_account_id_event_kind_source_key_key",
+    "definition": "CREATE UNIQUE INDEX billing_ledger_account_id_event_kind_source_key_key ON public.billing_ledger USING btree (account_id, event_kind, source_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_ledger_account_id_event_kind_source_key_key"
+  },
+  {
+    "table_name": "billing_ledger",
+    "name": "billing_ledger_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_ledger_pkey ON public.billing_ledger USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_ledger_pkey"
+  },
+  {
+    "table_name": "billing_media_quota_deletions",
+    "name": "billing_media_quota_deletions_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_media_quota_deletions_pkey ON public.billing_media_quota_deletions USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_media_quota_deletions_pkey"
+  },
+  {
+    "table_name": "billing_media_quota_deletions",
+    "name": "billing_media_quota_deletions_workspace_id_evidence_id_key",
+    "definition": "CREATE UNIQUE INDEX billing_media_quota_deletions_workspace_id_evidence_id_key ON public.billing_media_quota_deletions USING btree (workspace_id, evidence_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_media_quota_deletions_workspace_id_evidence_id_key"
+  },
+  {
+    "table_name": "billing_media_quota_deletions",
+    "name": "billing_media_quota_deletions_workspace_id_reservation_id_key",
+    "definition": "CREATE UNIQUE INDEX billing_media_quota_deletions_workspace_id_reservation_id_key ON public.billing_media_quota_deletions USING btree (workspace_id, reservation_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_media_quota_deletions_workspace_id_reservation_id_key"
+  },
+  {
+    "table_name": "billing_media_quota_reservations",
+    "name": "billing_media_quota_reservatio_workspace_id_reservation_key_key",
+    "definition": "CREATE UNIQUE INDEX billing_media_quota_reservatio_workspace_id_reservation_key_key ON public.billing_media_quota_reservations USING btree (workspace_id, reservation_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_media_quota_reservatio_workspace_id_reservation_key_key"
+  },
+  {
+    "table_name": "billing_media_quota_reservations",
+    "name": "billing_media_quota_reservations_actor_idx",
+    "definition": "CREATE INDEX billing_media_quota_reservations_actor_idx ON public.billing_media_quota_reservations USING btree (workspace_id, actor_id, created_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "billing_media_quota_reservations",
+    "name": "billing_media_quota_reservations_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_media_quota_reservations_pkey ON public.billing_media_quota_reservations USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_media_quota_reservations_pkey"
+  },
+  {
+    "table_name": "billing_media_quota_reservations",
+    "name": "billing_media_quota_reservations_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX billing_media_quota_reservations_workspace_id_id_key ON public.billing_media_quota_reservations USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_media_quota_reservations_workspace_id_id_key"
+  },
+  {
+    "table_name": "billing_media_quota_reservations",
+    "name": "billing_media_quota_reservations_workspace_id_upload_id_key",
+    "definition": "CREATE UNIQUE INDEX billing_media_quota_reservations_workspace_id_upload_id_key ON public.billing_media_quota_reservations USING btree (workspace_id, upload_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_media_quota_reservations_workspace_id_upload_id_key"
+  },
+  {
+    "table_name": "billing_occupancy",
+    "name": "billing_occupancy_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_occupancy_pkey ON public.billing_occupancy USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_occupancy_pkey"
+  },
+  {
+    "table_name": "billing_occupancy",
+    "name": "billing_occupancy_workspace_id_meter_key",
+    "definition": "CREATE UNIQUE INDEX billing_occupancy_workspace_id_meter_key ON public.billing_occupancy USING btree (workspace_id, meter)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_occupancy_workspace_id_meter_key"
+  },
+  {
+    "table_name": "billing_operations",
+    "name": "billing_operations_account_id_action_idempotency_key_key",
+    "definition": "CREATE UNIQUE INDEX billing_operations_account_id_action_idempotency_key_key ON public.billing_operations USING btree (account_id, action, idempotency_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_operations_account_id_action_idempotency_key_key"
+  },
+  {
+    "table_name": "billing_operations",
+    "name": "billing_operations_account_id_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX billing_operations_account_id_workspace_id_id_key ON public.billing_operations USING btree (account_id, workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_operations_account_id_workspace_id_id_key"
+  },
+  {
+    "table_name": "billing_operations",
+    "name": "billing_operations_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_operations_pkey ON public.billing_operations USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_operations_pkey"
+  },
+  {
+    "table_name": "billing_pilot_actor_slots",
+    "name": "billing_pilot_actor_slots_grant_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_actor_slots_grant_unique ON public.billing_pilot_actor_slots USING btree (grant_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_actor_slots_grant_unique"
+  },
+  {
+    "table_name": "billing_pilot_actor_slots",
+    "name": "billing_pilot_actor_slots_pk",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_actor_slots_pk ON public.billing_pilot_actor_slots USING btree (actor_id, policy_version, slot_ordinal)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_actor_slots_pk"
+  },
+  {
+    "table_name": "billing_pilot_actor_slots",
+    "name": "billing_pilot_actor_slots_workspace_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_actor_slots_workspace_unique ON public.billing_pilot_actor_slots USING btree (workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_actor_slots_workspace_unique"
+  },
+  {
+    "table_name": "billing_pilot_allocation_generations",
+    "name": "billing_pilot_allocation_generations_opening_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_allocation_generations_opening_unique ON public.billing_pilot_allocation_generations USING btree (opening_header_id, meter, opening_entry_ordinal)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_allocation_generations_opening_unique"
+  },
+  {
+    "table_name": "billing_pilot_allocation_generations",
+    "name": "billing_pilot_allocation_generations_pk",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_allocation_generations_pk ON public.billing_pilot_allocation_generations USING btree (allocation_id, generation)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_allocation_generations_pk"
+  },
+  {
+    "table_name": "billing_pilot_allocation_generations",
+    "name": "billing_pilot_allocation_generations_reservation_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_allocation_generations_reservation_unique ON public.billing_pilot_allocation_generations USING btree (reservation_id, meter)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_allocation_generations_reservation_unique"
+  },
+  {
+    "table_name": "billing_pilot_allocation_generations",
+    "name": "billing_pilot_allocation_generations_scope_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_allocation_generations_scope_unique ON public.billing_pilot_allocation_generations USING btree (allocation_id, generation, workspace_id, grant_id, meter)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_allocation_generations_scope_unique"
+  },
+  {
+    "table_name": "billing_pilot_capacity_effects",
+    "name": "billing_pilot_capacity_effects_audit_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_capacity_effects_audit_unique ON public.billing_pilot_capacity_effects USING btree (audit_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_capacity_effects_audit_unique"
+  },
+  {
+    "table_name": "billing_pilot_capacity_effects",
+    "name": "billing_pilot_capacity_effects_generation_effect_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_capacity_effects_generation_effect_unique ON public.billing_pilot_capacity_effects USING btree (allocation_id, generation, effect)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_capacity_effects_generation_effect_unique"
+  },
+  {
+    "table_name": "billing_pilot_capacity_effects",
+    "name": "billing_pilot_capacity_effects_operation_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_capacity_effects_operation_unique ON public.billing_pilot_capacity_effects USING btree (workspace_id, producer, operation_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_capacity_effects_operation_unique"
+  },
+  {
+    "table_name": "billing_pilot_capacity_effects",
+    "name": "billing_pilot_capacity_effects_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_capacity_effects_pkey ON public.billing_pilot_capacity_effects USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_capacity_effects_pkey"
+  },
+  {
+    "table_name": "billing_pilot_capacity_effects",
+    "name": "billing_pilot_capacity_effects_request_scope_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_capacity_effects_request_scope_unique ON public.billing_pilot_capacity_effects USING btree (id, allocation_id, generation, workspace_id, grant_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_capacity_effects_request_scope_unique"
+  },
+  {
+    "table_name": "billing_pilot_capacity_effects",
+    "name": "billing_pilot_capacity_effects_scope_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_capacity_effects_scope_unique ON public.billing_pilot_capacity_effects USING btree (id, allocation_id, generation, workspace_id, grant_id, meter)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_capacity_effects_scope_unique"
+  },
+  {
+    "table_name": "billing_pilot_capacity_request_bindings",
+    "name": "billing_pilot_capacity_request_bindings_audit_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_capacity_request_bindings_audit_unique ON public.billing_pilot_capacity_request_bindings USING btree (audit_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_capacity_request_bindings_audit_unique"
+  },
+  {
+    "table_name": "billing_pilot_capacity_request_bindings",
+    "name": "billing_pilot_capacity_request_bindings_id_key",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_capacity_request_bindings_id_key ON public.billing_pilot_capacity_request_bindings USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_capacity_request_bindings_id_key"
+  },
+  {
+    "table_name": "billing_pilot_capacity_request_bindings",
+    "name": "billing_pilot_capacity_request_bindings_pk",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_capacity_request_bindings_pk ON public.billing_pilot_capacity_request_bindings USING btree (workspace_id, actor_id, domain_operation, request_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_capacity_request_bindings_pk"
+  },
+  {
+    "table_name": "billing_pilot_capacity_request_bindings",
+    "name": "billing_pilot_capacity_request_bindings_scrub_audit_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_capacity_request_bindings_scrub_audit_unique ON public.billing_pilot_capacity_request_bindings USING btree (scrub_audit_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_capacity_request_bindings_scrub_audit_unique"
+  },
+  {
+    "table_name": "billing_pilot_generated_output_allocations",
+    "name": "billing_pilot_generated_output_allocations_job_uq",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_generated_output_allocations_job_uq ON public.billing_pilot_generated_output_allocations USING btree (workspace_id, grant_id, job_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_generated_output_allocations_job_uq"
+  },
+  {
+    "table_name": "billing_pilot_generated_output_allocations",
+    "name": "billing_pilot_generated_output_allocations_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_generated_output_allocations_pkey ON public.billing_pilot_generated_output_allocations USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_generated_output_allocations_pkey"
+  },
+  {
+    "table_name": "billing_pilot_generated_output_allocations",
+    "name": "billing_pilot_generated_output_allocations_reservation_uq",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_generated_output_allocations_reservation_uq ON public.billing_pilot_generated_output_allocations USING btree (reservation_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_generated_output_allocations_reservation_uq"
+  },
+  {
+    "table_name": "billing_pilot_generated_output_allocations",
+    "name": "billing_pilot_generated_output_allocations_scope_uq",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_generated_output_allocations_scope_uq ON public.billing_pilot_generated_output_allocations USING btree (id, reservation_id, workspace_id, grant_id, job_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_generated_output_allocations_scope_uq"
+  },
+  {
+    "table_name": "billing_pilot_generated_output_effects",
+    "name": "billing_pilot_generated_output_effects_allocation_id_uq",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_generated_output_effects_allocation_id_uq ON public.billing_pilot_generated_output_effects USING btree (allocation_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_generated_output_effects_allocation_id_uq"
+  },
+  {
+    "table_name": "billing_pilot_generated_output_effects",
+    "name": "billing_pilot_generated_output_effects_audit_uq",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_generated_output_effects_audit_uq ON public.billing_pilot_generated_output_effects USING btree (audit_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_generated_output_effects_audit_uq"
+  },
+  {
+    "table_name": "billing_pilot_generated_output_effects",
+    "name": "billing_pilot_generated_output_effects_kind_uq",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_generated_output_effects_kind_uq ON public.billing_pilot_generated_output_effects USING btree (allocation_id, kind)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_generated_output_effects_kind_uq"
+  },
+  {
+    "table_name": "billing_pilot_generated_output_effects",
+    "name": "billing_pilot_generated_output_effects_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_generated_output_effects_pkey ON public.billing_pilot_generated_output_effects USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_generated_output_effects_pkey"
+  },
+  {
+    "table_name": "billing_pilot_grants",
+    "name": "billing_pilot_grants_id_workspace_issuer_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_grants_id_workspace_issuer_unique ON public.billing_pilot_grants USING btree (id, workspace_id, issued_by)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_grants_id_workspace_issuer_unique"
+  },
+  {
+    "table_name": "billing_pilot_grants",
+    "name": "billing_pilot_grants_id_workspace_policy_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_grants_id_workspace_policy_unique ON public.billing_pilot_grants USING btree (id, workspace_id, policy_version, policy_hash)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_grants_id_workspace_policy_unique"
+  },
+  {
+    "table_name": "billing_pilot_grants",
+    "name": "billing_pilot_grants_id_workspace_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_grants_id_workspace_unique ON public.billing_pilot_grants USING btree (id, workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_grants_id_workspace_unique"
+  },
+  {
+    "table_name": "billing_pilot_grants",
+    "name": "billing_pilot_grants_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_grants_pkey ON public.billing_pilot_grants USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_grants_pkey"
+  },
+  {
+    "table_name": "billing_pilot_grants",
+    "name": "billing_pilot_grants_workspace_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_grants_workspace_unique ON public.billing_pilot_grants USING btree (workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_grants_workspace_unique"
+  },
+  {
+    "table_name": "billing_pilot_opening_entries",
+    "name": "billing_pilot_opening_entries_pk",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_opening_entries_pk ON public.billing_pilot_opening_entries USING btree (header_id, meter, entry_ordinal)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_opening_entries_pk"
+  },
+  {
+    "table_name": "billing_pilot_opening_entries",
+    "name": "billing_pilot_opening_entries_scope_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_opening_entries_scope_unique ON public.billing_pilot_opening_entries USING btree (header_id, workspace_id, grant_id, meter, entry_ordinal)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_opening_entries_scope_unique"
+  },
+  {
+    "table_name": "billing_pilot_opening_entries",
+    "name": "billing_pilot_opening_entries_source_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_opening_entries_source_unique ON public.billing_pilot_opening_entries USING btree (header_id, meter, source_kind, source_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_opening_entries_source_unique"
+  },
+  {
+    "table_name": "billing_pilot_opening_headers",
+    "name": "billing_pilot_opening_headers_audit_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_opening_headers_audit_unique ON public.billing_pilot_opening_headers USING btree (audit_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_opening_headers_audit_unique"
+  },
+  {
+    "table_name": "billing_pilot_opening_headers",
+    "name": "billing_pilot_opening_headers_grant_sequence_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_opening_headers_grant_sequence_unique ON public.billing_pilot_opening_headers USING btree (grant_id, sequence)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_opening_headers_grant_sequence_unique"
+  },
+  {
+    "table_name": "billing_pilot_opening_headers",
+    "name": "billing_pilot_opening_headers_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_opening_headers_pkey ON public.billing_pilot_opening_headers USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_opening_headers_pkey"
+  },
+  {
+    "table_name": "billing_pilot_opening_headers",
+    "name": "billing_pilot_opening_headers_recovery_grant_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_opening_headers_recovery_grant_unique ON public.billing_pilot_opening_headers USING btree (grant_id) WHERE (recovery_operation_id IS NOT NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "billing_pilot_opening_headers",
+    "name": "billing_pilot_opening_headers_recovery_operation_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_opening_headers_recovery_operation_unique ON public.billing_pilot_opening_headers USING btree (issuer_actor_id, recovery_operation_id) WHERE (recovery_operation_id IS NOT NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "billing_pilot_opening_headers",
+    "name": "billing_pilot_opening_headers_scope_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_opening_headers_scope_unique ON public.billing_pilot_opening_headers USING btree (id, workspace_id, grant_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_opening_headers_scope_unique"
+  },
+  {
+    "table_name": "billing_pilot_opening_headers",
+    "name": "billing_pilot_opening_headers_sequence_scope_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_opening_headers_sequence_scope_unique ON public.billing_pilot_opening_headers USING btree (id, workspace_id, grant_id, sequence)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_opening_headers_sequence_scope_unique"
+  },
+  {
+    "table_name": "billing_pilot_opening_meter_snapshots",
+    "name": "billing_pilot_opening_meter_snapshots_entries_scope_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_opening_meter_snapshots_entries_scope_unique ON public.billing_pilot_opening_meter_snapshots USING btree (header_id, workspace_id, grant_id, meter)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_opening_meter_snapshots_entries_scope_unique"
+  },
+  {
+    "table_name": "billing_pilot_opening_meter_snapshots",
+    "name": "billing_pilot_opening_meter_snapshots_pk",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_opening_meter_snapshots_pk ON public.billing_pilot_opening_meter_snapshots USING btree (header_id, meter)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_opening_meter_snapshots_pk"
+  },
+  {
+    "table_name": "billing_pilot_opening_meter_snapshots",
+    "name": "billing_pilot_opening_meter_snapshots_scope_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_opening_meter_snapshots_scope_unique ON public.billing_pilot_opening_meter_snapshots USING btree (header_id, workspace_id, grant_id, meter, header_sequence)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_opening_meter_snapshots_scope_unique"
+  },
+  {
+    "table_name": "billing_pilot_policies",
+    "name": "billing_pilot_policies_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_policies_pkey ON public.billing_pilot_policies USING btree (policy_version)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_policies_pkey"
+  },
+  {
+    "table_name": "billing_pilot_policies",
+    "name": "billing_pilot_policies_version_hash_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_policies_version_hash_unique ON public.billing_pilot_policies USING btree (policy_version, policy_hash)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_policies_version_hash_unique"
+  },
+  {
+    "table_name": "billing_pilot_reservation_lines",
+    "name": "billing_pilot_reservation_lines_pk",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_reservation_lines_pk ON public.billing_pilot_reservation_lines USING btree (reservation_id, meter)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_reservation_lines_pk"
+  },
+  {
+    "table_name": "billing_pilot_reservation_lines",
+    "name": "billing_pilot_reservation_lines_revision_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_reservation_lines_revision_unique ON public.billing_pilot_reservation_lines USING btree (reservation_id, meter, evidence_revision)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_reservation_lines_revision_unique"
+  },
+  {
+    "table_name": "billing_pilot_reservation_lines",
+    "name": "billing_pilot_reservation_lines_workspace_meter_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_reservation_lines_workspace_meter_unique ON public.billing_pilot_reservation_lines USING btree (reservation_id, workspace_id, meter)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_reservation_lines_workspace_meter_unique"
+  },
+  {
+    "table_name": "billing_pilot_reservations",
+    "name": "billing_pilot_reservations_id_workspace_grant_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_reservations_id_workspace_grant_unique ON public.billing_pilot_reservations USING btree (id, workspace_id, grant_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_reservations_id_workspace_grant_unique"
+  },
+  {
+    "table_name": "billing_pilot_reservations",
+    "name": "billing_pilot_reservations_id_workspace_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_reservations_id_workspace_unique ON public.billing_pilot_reservations USING btree (id, workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_reservations_id_workspace_unique"
+  },
+  {
+    "table_name": "billing_pilot_reservations",
+    "name": "billing_pilot_reservations_idempotency_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_reservations_idempotency_unique ON public.billing_pilot_reservations USING btree (grant_id, producer, idempotency_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_reservations_idempotency_unique"
+  },
+  {
+    "table_name": "billing_pilot_reservations",
+    "name": "billing_pilot_reservations_operation_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_reservations_operation_unique ON public.billing_pilot_reservations USING btree (grant_id, operation_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_reservations_operation_unique"
+  },
+  {
+    "table_name": "billing_pilot_reservations",
+    "name": "billing_pilot_reservations_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_reservations_pkey ON public.billing_pilot_reservations USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_reservations_pkey"
+  },
+  {
+    "table_name": "billing_pilot_reservations",
+    "name": "billing_pilot_reservations_workspace_created_idx",
+    "definition": "CREATE INDEX billing_pilot_reservations_workspace_created_idx ON public.billing_pilot_reservations USING btree (workspace_id, created_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "billing_pilot_resource_allocations",
+    "name": "billing_pilot_resource_allocations_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_resource_allocations_pkey ON public.billing_pilot_resource_allocations USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_resource_allocations_pkey"
+  },
+  {
+    "table_name": "billing_pilot_resource_allocations",
+    "name": "billing_pilot_resource_allocations_resource_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_resource_allocations_resource_unique ON public.billing_pilot_resource_allocations USING btree (workspace_id, grant_id, meter, producer, resource_kind, resource_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_resource_allocations_resource_unique"
+  },
+  {
+    "table_name": "billing_pilot_resource_allocations",
+    "name": "billing_pilot_resource_allocations_scope_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_resource_allocations_scope_unique ON public.billing_pilot_resource_allocations USING btree (id, workspace_id, grant_id, meter)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_resource_allocations_scope_unique"
+  },
+  {
+    "table_name": "billing_pilot_settlement_evidence",
+    "name": "billing_pilot_settlement_evidence_operation_revision_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_settlement_evidence_operation_revision_unique ON public.billing_pilot_settlement_evidence USING btree (producer, producer_operation_id, evidence_revision)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_settlement_evidence_operation_revision_unique"
+  },
+  {
+    "table_name": "billing_pilot_settlement_evidence",
+    "name": "billing_pilot_settlement_evidence_pk",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_settlement_evidence_pk ON public.billing_pilot_settlement_evidence USING btree (reservation_id, evidence_version)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_settlement_evidence_pk"
+  },
+  {
+    "table_name": "billing_pilot_settlement_evidence",
+    "name": "billing_pilot_settlement_evidence_revision_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_settlement_evidence_revision_unique ON public.billing_pilot_settlement_evidence USING btree (reservation_id, evidence_revision)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_settlement_evidence_revision_unique"
+  },
+  {
+    "table_name": "billing_pilot_storage_effects",
+    "name": "billing_pilot_storage_effects_audit_id_key",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_storage_effects_audit_id_key ON public.billing_pilot_storage_effects USING btree (audit_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_storage_effects_audit_id_key"
+  },
+  {
+    "table_name": "billing_pilot_storage_effects",
+    "name": "billing_pilot_storage_effects_kind_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_storage_effects_kind_unique ON public.billing_pilot_storage_effects USING btree (allocation_id, generation, kind)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_storage_effects_kind_unique"
+  },
+  {
+    "table_name": "billing_pilot_storage_effects",
+    "name": "billing_pilot_storage_effects_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_storage_effects_pkey ON public.billing_pilot_storage_effects USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_storage_effects_pkey"
+  },
+  {
+    "table_name": "billing_pilot_storage_effects",
+    "name": "billing_pilot_storage_effects_scope_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_storage_effects_scope_unique ON public.billing_pilot_storage_effects USING btree (id, allocation_id, generation, workspace_id, grant_id, meter)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_storage_effects_scope_unique"
+  },
+  {
+    "table_name": "billing_pilot_usage",
+    "name": "billing_pilot_usage_grant_workspace_meter_unique",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_usage_grant_workspace_meter_unique ON public.billing_pilot_usage USING btree (grant_id, workspace_id, meter)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_usage_grant_workspace_meter_unique"
+  },
+  {
+    "table_name": "billing_pilot_usage",
+    "name": "billing_pilot_usage_pk",
+    "definition": "CREATE UNIQUE INDEX billing_pilot_usage_pk ON public.billing_pilot_usage USING btree (grant_id, meter)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_pilot_usage_pk"
+  },
+  {
+    "table_name": "billing_provider_inbox",
+    "name": "billing_provider_inbox_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_provider_inbox_pkey ON public.billing_provider_inbox USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_provider_inbox_pkey"
+  },
+  {
+    "table_name": "billing_provider_inbox",
+    "name": "billing_provider_inbox_provider_provider_event_id_key",
+    "definition": "CREATE UNIQUE INDEX billing_provider_inbox_provider_provider_event_id_key ON public.billing_provider_inbox USING btree (provider, provider_event_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_provider_inbox_provider_provider_event_id_key"
+  },
+  {
+    "table_name": "billing_provider_outbox",
+    "name": "billing_outbox_claim_idx",
+    "definition": "CREATE INDEX billing_outbox_claim_idx ON public.billing_provider_outbox USING btree (available_at, created_at) WHERE ((state)::text = ANY (ARRAY[('pending'::character varying)::text, ('retry'::character varying)::text]))",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "billing_provider_outbox",
+    "name": "billing_provider_outbox_effect_key_key",
+    "definition": "CREATE UNIQUE INDEX billing_provider_outbox_effect_key_key ON public.billing_provider_outbox USING btree (effect_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_provider_outbox_effect_key_key"
+  },
+  {
+    "table_name": "billing_provider_outbox",
+    "name": "billing_provider_outbox_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_provider_outbox_pkey ON public.billing_provider_outbox USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_provider_outbox_pkey"
+  },
+  {
+    "table_name": "billing_provider_reconciliation_leases",
+    "name": "billing_provider_reconciliation_leases_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_provider_reconciliation_leases_pkey ON public.billing_provider_reconciliation_leases USING btree (provider, resource_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_provider_reconciliation_leases_pkey"
+  },
+  {
+    "table_name": "billing_purchase_effects",
+    "name": "billing_purchase_capture_once",
+    "definition": "CREATE UNIQUE INDEX billing_purchase_capture_once ON public.billing_purchase_effects USING btree (operation_id) WHERE ((kind)::text = 'capture'::text)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "billing_purchase_effects",
+    "name": "billing_purchase_effects_operation_id_request_id_key",
+    "definition": "CREATE UNIQUE INDEX billing_purchase_effects_operation_id_request_id_key ON public.billing_purchase_effects USING btree (operation_id, request_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_purchase_effects_operation_id_request_id_key"
+  },
+  {
+    "table_name": "billing_purchase_effects",
+    "name": "billing_purchase_effects_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_purchase_effects_pkey ON public.billing_purchase_effects USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_purchase_effects_pkey"
+  },
+  {
+    "table_name": "billing_purchase_payments",
+    "name": "billing_purchase_payments_checkout_intent_key_key",
+    "definition": "CREATE UNIQUE INDEX billing_purchase_payments_checkout_intent_key_key ON public.billing_purchase_payments USING btree (checkout_intent_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_purchase_payments_checkout_intent_key_key"
+  },
+  {
+    "table_name": "billing_purchase_payments",
+    "name": "billing_purchase_payments_operation_id_key",
+    "definition": "CREATE UNIQUE INDEX billing_purchase_payments_operation_id_key ON public.billing_purchase_payments USING btree (operation_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_purchase_payments_operation_id_key"
+  },
+  {
+    "table_name": "billing_purchase_payments",
+    "name": "billing_purchase_payments_order_id_key",
+    "definition": "CREATE UNIQUE INDEX billing_purchase_payments_order_id_key ON public.billing_purchase_payments USING btree (order_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_purchase_payments_order_id_key"
+  },
+  {
+    "table_name": "billing_purchase_payments",
+    "name": "billing_purchase_payments_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_purchase_payments_pkey ON public.billing_purchase_payments USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_purchase_payments_pkey"
+  },
+  {
+    "table_name": "billing_purchase_payments",
+    "name": "billing_purchase_workspace_idx",
+    "definition": "CREATE INDEX billing_purchase_workspace_idx ON public.billing_purchase_payments USING btree (workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "billing_quotes",
+    "name": "billing_quotes_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_quotes_pkey ON public.billing_quotes USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_quotes_pkey"
+  },
+  {
+    "table_name": "billing_referral_attributions",
+    "name": "billing_referral_attributions_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_referral_attributions_pkey ON public.billing_referral_attributions USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_referral_attributions_pkey"
+  },
+  {
+    "table_name": "billing_referral_attributions",
+    "name": "billing_referral_attributions_referred_customer_id_key",
+    "definition": "CREATE UNIQUE INDEX billing_referral_attributions_referred_customer_id_key ON public.billing_referral_attributions USING btree (referred_customer_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_referral_attributions_referred_customer_id_key"
+  },
+  {
+    "table_name": "billing_referral_codes",
+    "name": "billing_referral_codes_code_hash_key",
+    "definition": "CREATE UNIQUE INDEX billing_referral_codes_code_hash_key ON public.billing_referral_codes USING btree (code_hash)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_referral_codes_code_hash_key"
+  },
+  {
+    "table_name": "billing_referral_codes",
+    "name": "billing_referral_codes_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_referral_codes_pkey ON public.billing_referral_codes USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_referral_codes_pkey"
+  },
+  {
+    "table_name": "billing_referral_commissions",
+    "name": "billing_referral_commissions_attribution_id_provider_invoic_key",
+    "definition": "CREATE UNIQUE INDEX billing_referral_commissions_attribution_id_provider_invoic_key ON public.billing_referral_commissions USING btree (attribution_id, provider_invoice_id, invoice_line_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_referral_commissions_attribution_id_provider_invoic_key"
+  },
+  {
+    "table_name": "billing_referral_commissions",
+    "name": "billing_referral_commissions_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_referral_commissions_pkey ON public.billing_referral_commissions USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_referral_commissions_pkey"
+  },
+  {
+    "table_name": "billing_resource_allocations",
+    "name": "billing_resource_allocations_domain_resource_id_meter_key",
+    "definition": "CREATE UNIQUE INDEX billing_resource_allocations_domain_resource_id_meter_key ON public.billing_resource_allocations USING btree (domain, resource_id, meter)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_resource_allocations_domain_resource_id_meter_key"
+  },
+  {
+    "table_name": "billing_resource_allocations",
+    "name": "billing_resource_allocations_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_resource_allocations_pkey ON public.billing_resource_allocations USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_resource_allocations_pkey"
+  },
+  {
+    "table_name": "billing_resource_allocations",
+    "name": "billing_resource_allocations_workspace_id_unique",
+    "definition": "CREATE UNIQUE INDEX billing_resource_allocations_workspace_id_unique ON public.billing_resource_allocations USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_resource_allocations_workspace_id_unique"
+  },
+  {
+    "table_name": "billing_subscription_grant_schedules",
+    "name": "billing_subscription_grant_sche_subscription_id_grant_start_key",
+    "definition": "CREATE UNIQUE INDEX billing_subscription_grant_sche_subscription_id_grant_start_key ON public.billing_subscription_grant_schedules USING btree (subscription_id, grant_start)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_subscription_grant_sche_subscription_id_grant_start_key"
+  },
+  {
+    "table_name": "billing_subscription_grant_schedules",
+    "name": "billing_subscription_grant_schedules_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_subscription_grant_schedules_pkey ON public.billing_subscription_grant_schedules USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_subscription_grant_schedules_pkey"
+  },
+  {
+    "table_name": "billing_subscription_grant_schedules",
+    "name": "billing_subscription_grants_due_idx",
+    "definition": "CREATE INDEX billing_subscription_grants_due_idx ON public.billing_subscription_grant_schedules USING btree (grant_start) WHERE ((state)::text = 'pending'::text)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "billing_subscriptions",
+    "name": "billing_subscription_one_live_account",
+    "definition": "CREATE UNIQUE INDEX billing_subscription_one_live_account ON public.billing_subscriptions USING btree (account_id) WHERE ((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('active'::character varying)::text, ('past_due'::character varying)::text, ('cancel_at_end'::character varying)::text, ('unknown'::character varying)::text]))",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "billing_subscriptions",
+    "name": "billing_subscription_provider_id_unique",
+    "definition": "CREATE UNIQUE INDEX billing_subscription_provider_id_unique ON public.billing_subscriptions USING btree (provider, provider_subscription_id) WHERE (provider_subscription_id IS NOT NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "billing_subscriptions",
+    "name": "billing_subscriptions_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_subscriptions_pkey ON public.billing_subscriptions USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_subscriptions_pkey"
+  },
+  {
+    "table_name": "billing_usage_buckets",
+    "name": "billing_usage_buckets_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_usage_buckets_pkey ON public.billing_usage_buckets USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_usage_buckets_pkey"
+  },
+  {
+    "table_name": "billing_usage_buckets",
+    "name": "billing_usage_buckets_scope_kind_scope_id_meter_period_star_key",
+    "definition": "CREATE UNIQUE INDEX billing_usage_buckets_scope_kind_scope_id_meter_period_star_key ON public.billing_usage_buckets USING btree (scope_kind, scope_id, meter, period_start)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_usage_buckets_scope_kind_scope_id_meter_period_star_key"
+  },
+  {
+    "table_name": "billing_workspace_links",
+    "name": "billing_link_scope_unique",
+    "definition": "CREATE UNIQUE INDEX billing_link_scope_unique ON public.billing_workspace_links USING btree (account_id, workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "billing_workspace_links",
+    "name": "billing_workspace_active_unique",
+    "definition": "CREATE UNIQUE INDEX billing_workspace_active_unique ON public.billing_workspace_links USING btree (workspace_id) WHERE ((state)::text = 'active'::text)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "billing_workspace_links",
+    "name": "billing_workspace_links_pkey",
+    "definition": "CREATE UNIQUE INDEX billing_workspace_links_pkey ON public.billing_workspace_links USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "billing_workspace_links_pkey"
+  },
+  {
+    "table_name": "brand_command_receipts",
+    "name": "brand_command_receipts_created_idx",
+    "definition": "CREATE INDEX brand_command_receipts_created_idx ON public.brand_command_receipts USING btree (created_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "brand_command_receipts",
+    "name": "brand_command_receipts_pkey",
+    "definition": "CREATE UNIQUE INDEX brand_command_receipts_pkey ON public.brand_command_receipts USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "brand_command_receipts_pkey"
+  },
+  {
+    "table_name": "brand_command_receipts",
+    "name": "brand_command_receipts_scope_key_uq",
+    "definition": "CREATE UNIQUE INDEX brand_command_receipts_scope_key_uq ON public.brand_command_receipts USING btree (workspace_id, actor_id, idempotency_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "brand_command_receipts_scope_key_uq"
+  },
+  {
+    "table_name": "brand_media_links",
+    "name": "brand_media_links_collection_asset_no_product_uq",
+    "definition": "CREATE UNIQUE INDEX brand_media_links_collection_asset_no_product_uq ON public.brand_media_links USING btree (workspace_id, profile_id, usage, asset_id) WHERE (product_id IS NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "brand_media_links",
+    "name": "brand_media_links_collection_asset_product_uq",
+    "definition": "CREATE UNIQUE INDEX brand_media_links_collection_asset_product_uq ON public.brand_media_links USING btree (workspace_id, profile_id, product_id, usage, asset_id) WHERE (product_id IS NOT NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "brand_media_links",
+    "name": "brand_media_links_collection_order_no_product_uq",
+    "definition": "CREATE UNIQUE INDEX brand_media_links_collection_order_no_product_uq ON public.brand_media_links USING btree (workspace_id, profile_id, usage, ordinal) WHERE (product_id IS NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "brand_media_links",
+    "name": "brand_media_links_collection_order_product_uq",
+    "definition": "CREATE UNIQUE INDEX brand_media_links_collection_order_product_uq ON public.brand_media_links USING btree (workspace_id, profile_id, product_id, usage, ordinal) WHERE (product_id IS NOT NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "brand_media_links",
+    "name": "brand_media_links_pkey",
+    "definition": "CREATE UNIQUE INDEX brand_media_links_pkey ON public.brand_media_links USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "brand_media_links_pkey"
+  },
+  {
+    "table_name": "brand_media_links",
+    "name": "brand_media_links_product_demo_one_uq",
+    "definition": "CREATE UNIQUE INDEX brand_media_links_product_demo_one_uq ON public.brand_media_links USING btree (workspace_id, profile_id, product_id) WHERE (((usage)::text = 'demo'::text) AND (product_id IS NOT NULL))",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "brand_media_links",
+    "name": "brand_media_links_product_idx",
+    "definition": "CREATE INDEX brand_media_links_product_idx ON public.brand_media_links USING btree (workspace_id, profile_id, product_id, usage, ordinal)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "brand_media_links",
+    "name": "brand_media_links_pronunciation_one_uq",
+    "definition": "CREATE UNIQUE INDEX brand_media_links_pronunciation_one_uq ON public.brand_media_links USING btree (workspace_id, profile_id) WHERE ((usage)::text = 'pronunciation'::text)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "brand_media_links",
+    "name": "brand_media_links_workspace_profile_idx",
+    "definition": "CREATE INDEX brand_media_links_workspace_profile_idx ON public.brand_media_links USING btree (workspace_id, profile_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "brand_products",
+    "name": "brand_products_pkey",
+    "definition": "CREATE UNIQUE INDEX brand_products_pkey ON public.brand_products USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "brand_products_pkey"
+  },
+  {
+    "table_name": "brand_products",
+    "name": "brand_products_workspace_id_uq",
+    "definition": "CREATE UNIQUE INDEX brand_products_workspace_id_uq ON public.brand_products USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "brand_products_workspace_id_uq"
+  },
+  {
+    "table_name": "brand_products",
+    "name": "brand_products_workspace_profile_active_idx",
+    "definition": "CREATE INDEX brand_products_workspace_profile_active_idx ON public.brand_products USING btree (workspace_id, profile_id, archived_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "brand_products",
+    "name": "brand_products_workspace_profile_id_uq",
+    "definition": "CREATE UNIQUE INDEX brand_products_workspace_profile_id_uq ON public.brand_products USING btree (workspace_id, profile_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "brand_products_workspace_profile_id_uq"
+  },
+  {
+    "table_name": "brand_profiles",
+    "name": "brand_profiles_pkey",
+    "definition": "CREATE UNIQUE INDEX brand_profiles_pkey ON public.brand_profiles USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "brand_profiles_pkey"
+  },
+  {
+    "table_name": "brand_profiles",
+    "name": "brand_profiles_workspace_id_key",
+    "definition": "CREATE UNIQUE INDEX brand_profiles_workspace_id_key ON public.brand_profiles USING btree (workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "brand_profiles_workspace_id_key"
+  },
+  {
+    "table_name": "brand_profiles",
+    "name": "brand_profiles_workspace_id_uq",
+    "definition": "CREATE UNIQUE INDEX brand_profiles_workspace_id_uq ON public.brand_profiles USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "brand_profiles_workspace_id_uq"
+  },
+  {
+    "table_name": "brand_promotions",
+    "name": "brand_promotions_profile_uq",
+    "definition": "CREATE UNIQUE INDEX brand_promotions_profile_uq ON public.brand_promotions USING btree (profile_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "brand_promotions_profile_uq"
+  },
+  {
+    "table_name": "brand_promotions",
+    "name": "brand_promotions_workspace_profile_idx",
+    "definition": "CREATE INDEX brand_promotions_workspace_profile_idx ON public.brand_promotions USING btree (workspace_id, profile_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "brand_refresh_jobs",
+    "name": "brand_refresh_jobs_one_active_workspace_uq",
+    "definition": "CREATE UNIQUE INDEX brand_refresh_jobs_one_active_workspace_uq ON public.brand_refresh_jobs USING btree (workspace_id) WHERE ((status)::text = ANY ((ARRAY['queued'::character varying, 'running'::character varying])::text[]))",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "brand_refresh_jobs",
+    "name": "brand_refresh_jobs_pkey",
+    "definition": "CREATE UNIQUE INDEX brand_refresh_jobs_pkey ON public.brand_refresh_jobs USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "brand_refresh_jobs_pkey"
+  },
+  {
+    "table_name": "brand_refresh_jobs",
+    "name": "brand_refresh_jobs_workspace_created_idx",
+    "definition": "CREATE INDEX brand_refresh_jobs_workspace_created_idx ON public.brand_refresh_jobs USING btree (workspace_id, created_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "brand_refresh_jobs",
+    "name": "brand_refresh_jobs_workspace_profile_idx",
+    "definition": "CREATE INDEX brand_refresh_jobs_workspace_profile_idx ON public.brand_refresh_jobs USING btree (workspace_id, profile_id, created_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "brand_rules",
+    "name": "brand_rules_pkey",
+    "definition": "CREATE UNIQUE INDEX brand_rules_pkey ON public.brand_rules USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "brand_rules_pkey"
+  },
+  {
+    "table_name": "brand_rules",
+    "name": "brand_rules_profile_kind_normalized_uq",
+    "definition": "CREATE UNIQUE INDEX brand_rules_profile_kind_normalized_uq ON public.brand_rules USING btree (profile_id, kind, normalized_text)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "brand_rules_profile_kind_normalized_uq"
+  },
+  {
+    "table_name": "brand_rules",
+    "name": "brand_rules_profile_kind_ordinal_uq",
+    "definition": "CREATE UNIQUE INDEX brand_rules_profile_kind_ordinal_uq ON public.brand_rules USING btree (profile_id, kind, ordinal)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "brand_rules_profile_kind_ordinal_uq"
+  },
+  {
+    "table_name": "brand_rules",
+    "name": "brand_rules_workspace_profile_idx",
+    "definition": "CREATE INDEX brand_rules_workspace_profile_idx ON public.brand_rules USING btree (workspace_id, profile_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "chat_conversations",
+    "name": "chat_conversations_pkey",
+    "definition": "CREATE UNIQUE INDEX chat_conversations_pkey ON public.chat_conversations USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "chat_conversations_pkey"
+  },
+  {
+    "table_name": "chat_conversations",
+    "name": "chat_owner_workspace_updated_idx",
+    "definition": "CREATE INDEX chat_owner_workspace_updated_idx ON public.chat_conversations USING btree (owner_id, workspace, updated_at DESC NULLS LAST, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "creative_annotation_heads",
+    "name": "creative_annotation_heads_pkey",
+    "definition": "CREATE UNIQUE INDEX creative_annotation_heads_pkey ON public.creative_annotation_heads USING btree (workspace_id, variant_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_annotation_heads_pkey"
+  },
+  {
+    "table_name": "creative_annotation_revisions",
+    "name": "creative_annotation_revisions_pkey",
+    "definition": "CREATE UNIQUE INDEX creative_annotation_revisions_pkey ON public.creative_annotation_revisions USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_annotation_revisions_pkey"
+  },
+  {
+    "table_name": "creative_annotation_revisions",
+    "name": "creative_annotation_revisions_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX creative_annotation_revisions_workspace_id_id_key ON public.creative_annotation_revisions USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_annotation_revisions_workspace_id_id_key"
+  },
+  {
+    "table_name": "creative_annotation_revisions",
+    "name": "creative_annotation_revisions_workspace_id_variant_id_id_key",
+    "definition": "CREATE UNIQUE INDEX creative_annotation_revisions_workspace_id_variant_id_id_key ON public.creative_annotation_revisions USING btree (workspace_id, variant_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_annotation_revisions_workspace_id_variant_id_id_key"
+  },
+  {
+    "table_name": "creative_annotation_revisions",
+    "name": "creative_annotation_revisions_workspace_id_variant_id_revis_key",
+    "definition": "CREATE UNIQUE INDEX creative_annotation_revisions_workspace_id_variant_id_revis_key ON public.creative_annotation_revisions USING btree (workspace_id, variant_id, revision)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_annotation_revisions_workspace_id_variant_id_revis_key"
+  },
+  {
+    "table_name": "creative_brand_preparations",
+    "name": "creative_brand_preparations_idempotency_uq",
+    "definition": "CREATE UNIQUE INDEX creative_brand_preparations_idempotency_uq ON public.creative_brand_preparations USING btree (workspace_id, actor_id, idempotency_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_brand_preparations_idempotency_uq"
+  },
+  {
+    "table_name": "creative_brand_preparations",
+    "name": "creative_brand_preparations_pkey",
+    "definition": "CREATE UNIQUE INDEX creative_brand_preparations_pkey ON public.creative_brand_preparations USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_brand_preparations_pkey"
+  },
+  {
+    "table_name": "creative_brand_preparations",
+    "name": "creative_brand_preparations_workspace_id_uq",
+    "definition": "CREATE UNIQUE INDEX creative_brand_preparations_workspace_id_uq ON public.creative_brand_preparations USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_brand_preparations_workspace_id_uq"
+  },
+  {
+    "table_name": "creative_creatives",
+    "name": "creative_creatives_pkey",
+    "definition": "CREATE UNIQUE INDEX creative_creatives_pkey ON public.creative_creatives USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_creatives_pkey"
+  },
+  {
+    "table_name": "creative_creatives",
+    "name": "creative_creatives_workspace_created_idx",
+    "definition": "CREATE INDEX creative_creatives_workspace_created_idx ON public.creative_creatives USING btree (workspace_id, created_at DESC, id DESC)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "creative_creatives",
+    "name": "creative_creatives_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX creative_creatives_workspace_id_id_key ON public.creative_creatives USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_creatives_workspace_id_id_key"
+  },
+  {
+    "table_name": "creative_distribution_retentions",
+    "name": "creative_distribution_retentions_media_active_idx",
+    "definition": "CREATE INDEX creative_distribution_retentions_media_active_idx ON public.creative_distribution_retentions USING btree (workspace_id, media_id) WHERE (released_at IS NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "creative_distribution_retentions",
+    "name": "creative_distribution_retentions_pkey",
+    "definition": "CREATE UNIQUE INDEX creative_distribution_retentions_pkey ON public.creative_distribution_retentions USING btree (workspace_id, placement_id, placement_revision, media_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_distribution_retentions_pkey"
+  },
+  {
+    "table_name": "creative_distribution_retentions",
+    "name": "creative_distribution_retentions_placement_active_idx",
+    "definition": "CREATE INDEX creative_distribution_retentions_placement_active_idx ON public.creative_distribution_retentions USING btree (workspace_id, placement_id, placement_revision) WHERE (released_at IS NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "creative_generation_receipts",
+    "name": "creative_generation_receipts_attempt_event_uq",
+    "definition": "CREATE UNIQUE INDEX creative_generation_receipts_attempt_event_uq ON public.creative_generation_receipts USING btree (workspace_id, job_id, receipt_type, attempt_key) WHERE (attempt_key IS NOT NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "creative_generation_receipts",
+    "name": "creative_generation_receipts_dispatch_exclusion_uq",
+    "definition": "CREATE UNIQUE INDEX creative_generation_receipts_dispatch_exclusion_uq ON public.creative_generation_receipts USING btree (workspace_id, job_id, receipt_type) WHERE ((receipt_type)::text = ANY (ARRAY[('dispatch_intent'::character varying)::text, ('never_dispatched'::character varying)::text]))",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "creative_generation_receipts",
+    "name": "creative_generation_receipts_job_type_idx",
+    "definition": "CREATE INDEX creative_generation_receipts_job_type_idx ON public.creative_generation_receipts USING btree (workspace_id, job_id, receipt_type, created_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "creative_generation_receipts",
+    "name": "creative_generation_receipts_pkey",
+    "definition": "CREATE UNIQUE INDEX creative_generation_receipts_pkey ON public.creative_generation_receipts USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_generation_receipts_pkey"
+  },
+  {
+    "table_name": "creative_generation_receipts",
+    "name": "creative_generation_receipts_receipt_sequence_key",
+    "definition": "CREATE UNIQUE INDEX creative_generation_receipts_receipt_sequence_key ON public.creative_generation_receipts USING btree (receipt_sequence)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_generation_receipts_receipt_sequence_key"
+  },
+  {
+    "table_name": "creative_generation_receipts",
+    "name": "creative_generation_receipts_scope_id_uq",
+    "definition": "CREATE UNIQUE INDEX creative_generation_receipts_scope_id_uq ON public.creative_generation_receipts USING btree (workspace_id, job_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_generation_receipts_scope_id_uq"
+  },
+  {
+    "table_name": "creative_generation_receipts",
+    "name": "creative_generation_receipts_workspace_id_uq",
+    "definition": "CREATE UNIQUE INDEX creative_generation_receipts_workspace_id_uq ON public.creative_generation_receipts USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_generation_receipts_workspace_id_uq"
+  },
+  {
+    "table_name": "creative_job_events",
+    "name": "creative_job_events_pkey",
+    "definition": "CREATE UNIQUE INDEX creative_job_events_pkey ON public.creative_job_events USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_job_events_pkey"
+  },
+  {
+    "table_name": "creative_jobs",
+    "name": "creative_jobs_due_idx",
+    "definition": "CREATE INDEX creative_jobs_due_idx ON public.creative_jobs USING btree (execution_state, next_attempt_at) WHERE ((execution_state)::text <> ALL (ARRAY[('output_verified'::character varying)::text, ('failed_definitive'::character varying)::text, ('cancelled_confirmed'::character varying)::text]))",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "creative_jobs",
+    "name": "creative_jobs_pkey",
+    "definition": "CREATE UNIQUE INDEX creative_jobs_pkey ON public.creative_jobs USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_jobs_pkey"
+  },
+  {
+    "table_name": "creative_jobs",
+    "name": "creative_jobs_provider_key_provider_external_id_key",
+    "definition": "CREATE UNIQUE INDEX creative_jobs_provider_key_provider_external_id_key ON public.creative_jobs USING btree (provider_key, provider_external_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_jobs_provider_key_provider_external_id_key"
+  },
+  {
+    "table_name": "creative_jobs",
+    "name": "creative_jobs_quote_uq",
+    "definition": "CREATE UNIQUE INDEX creative_jobs_quote_uq ON public.creative_jobs USING btree (workspace_id, quote_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_jobs_quote_uq"
+  },
+  {
+    "table_name": "creative_jobs",
+    "name": "creative_jobs_workspace_id_actor_id_operation_idempotency_k_key",
+    "definition": "CREATE UNIQUE INDEX creative_jobs_workspace_id_actor_id_operation_idempotency_k_key ON public.creative_jobs USING btree (workspace_id, actor_id, operation, idempotency_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_jobs_workspace_id_actor_id_operation_idempotency_k_key"
+  },
+  {
+    "table_name": "creative_jobs",
+    "name": "creative_jobs_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX creative_jobs_workspace_id_id_key ON public.creative_jobs USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_jobs_workspace_id_id_key"
+  },
+  {
+    "table_name": "creative_media",
+    "name": "creative_media_expiry_idx",
+    "definition": "CREATE INDEX creative_media_expiry_idx ON public.creative_media USING btree (expires_at) WHERE ((upload_state)::text <> 'complete'::text)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "creative_media",
+    "name": "creative_media_object_key_key",
+    "definition": "CREATE UNIQUE INDEX creative_media_object_key_key ON public.creative_media USING btree (object_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_media_object_key_key"
+  },
+  {
+    "table_name": "creative_media",
+    "name": "creative_media_pkey",
+    "definition": "CREATE UNIQUE INDEX creative_media_pkey ON public.creative_media USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_media_pkey"
+  },
+  {
+    "table_name": "creative_media",
+    "name": "creative_media_recovery_idx",
+    "definition": "CREATE INDEX creative_media_recovery_idx ON public.creative_media USING btree (upload_state, quota_state, updated_at) WHERE ((upload_state)::text <> 'complete'::text)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "creative_media",
+    "name": "creative_media_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX creative_media_workspace_id_id_key ON public.creative_media USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_media_workspace_id_id_key"
+  },
+  {
+    "table_name": "creative_media",
+    "name": "creative_media_workspace_status_idx",
+    "definition": "CREATE INDEX creative_media_workspace_status_idx ON public.creative_media USING btree (workspace_id, status, created_at DESC, id DESC)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "creative_media_effects",
+    "name": "creative_media_effects_pkey",
+    "definition": "CREATE UNIQUE INDEX creative_media_effects_pkey ON public.creative_media_effects USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_media_effects_pkey"
+  },
+  {
+    "table_name": "creative_media_effects",
+    "name": "creative_media_effects_recovery_idx",
+    "definition": "CREATE INDEX creative_media_effects_recovery_idx ON public.creative_media_effects USING btree (outcome, updated_at) WHERE ((outcome)::text = ANY (ARRAY[('intent'::character varying)::text, ('unknown'::character varying)::text]))",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "creative_media_effects",
+    "name": "creative_media_effects_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX creative_media_effects_workspace_id_id_key ON public.creative_media_effects USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_media_effects_workspace_id_id_key"
+  },
+  {
+    "table_name": "creative_media_effects",
+    "name": "creative_media_effects_workspace_id_media_id_effect_kind_key",
+    "definition": "CREATE UNIQUE INDEX creative_media_effects_workspace_id_media_id_effect_kind_key ON public.creative_media_effects USING btree (workspace_id, media_id, effect_kind)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_media_effects_workspace_id_media_id_effect_kind_key"
+  },
+  {
+    "table_name": "creative_outbox",
+    "name": "creative_outbox_due_idx",
+    "definition": "CREATE INDEX creative_outbox_due_idx ON public.creative_outbox USING btree (status, next_attempt_at) WHERE ((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('leased'::character varying)::text]))",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "creative_outbox",
+    "name": "creative_outbox_job_idx",
+    "definition": "CREATE INDEX creative_outbox_job_idx ON public.creative_outbox USING btree (workspace_id, job_id, kind)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "creative_outbox",
+    "name": "creative_outbox_operation_key_key",
+    "definition": "CREATE UNIQUE INDEX creative_outbox_operation_key_key ON public.creative_outbox USING btree (operation_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_outbox_operation_key_key"
+  },
+  {
+    "table_name": "creative_outbox",
+    "name": "creative_outbox_pkey",
+    "definition": "CREATE UNIQUE INDEX creative_outbox_pkey ON public.creative_outbox USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_outbox_pkey"
+  },
+  {
+    "table_name": "creative_personas",
+    "name": "creative_personas_pkey",
+    "definition": "CREATE UNIQUE INDEX creative_personas_pkey ON public.creative_personas USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_personas_pkey"
+  },
+  {
+    "table_name": "creative_personas",
+    "name": "creative_personas_workspace_created_idx",
+    "definition": "CREATE INDEX creative_personas_workspace_created_idx ON public.creative_personas USING btree (workspace_id, created_at DESC, id DESC)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "creative_personas",
+    "name": "creative_personas_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX creative_personas_workspace_id_id_key ON public.creative_personas USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_personas_workspace_id_id_key"
+  },
+  {
+    "table_name": "creative_provider_inbox",
+    "name": "creative_provider_inbox_pkey",
+    "definition": "CREATE UNIQUE INDEX creative_provider_inbox_pkey ON public.creative_provider_inbox USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_provider_inbox_pkey"
+  },
+  {
+    "table_name": "creative_provider_inbox",
+    "name": "creative_provider_inbox_provider_key_event_id_key",
+    "definition": "CREATE UNIQUE INDEX creative_provider_inbox_provider_key_event_id_key ON public.creative_provider_inbox USING btree (provider_key, event_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_provider_inbox_provider_key_event_id_key"
+  },
+  {
+    "table_name": "creative_quotes",
+    "name": "creative_quotes_brand_preparation_uq",
+    "definition": "CREATE UNIQUE INDEX creative_quotes_brand_preparation_uq ON public.creative_quotes USING btree (workspace_id, brand_preparation_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_quotes_brand_preparation_uq"
+  },
+  {
+    "table_name": "creative_quotes",
+    "name": "creative_quotes_pkey",
+    "definition": "CREATE UNIQUE INDEX creative_quotes_pkey ON public.creative_quotes USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_quotes_pkey"
+  },
+  {
+    "table_name": "creative_quotes",
+    "name": "creative_quotes_workspace_id_consumed_by_job_id_key",
+    "definition": "CREATE UNIQUE INDEX creative_quotes_workspace_id_consumed_by_job_id_key ON public.creative_quotes USING btree (workspace_id, consumed_by_job_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_quotes_workspace_id_consumed_by_job_id_key"
+  },
+  {
+    "table_name": "creative_quotes",
+    "name": "creative_quotes_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX creative_quotes_workspace_id_id_key ON public.creative_quotes USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_quotes_workspace_id_id_key"
+  },
+  {
+    "table_name": "creative_scripts",
+    "name": "creative_scripts_pkey",
+    "definition": "CREATE UNIQUE INDEX creative_scripts_pkey ON public.creative_scripts USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_scripts_pkey"
+  },
+  {
+    "table_name": "creative_scripts",
+    "name": "creative_scripts_workspace_id_creative_id_id_key",
+    "definition": "CREATE UNIQUE INDEX creative_scripts_workspace_id_creative_id_id_key ON public.creative_scripts USING btree (workspace_id, creative_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_scripts_workspace_id_creative_id_id_key"
+  },
+  {
+    "table_name": "creative_scripts",
+    "name": "creative_scripts_workspace_id_creative_id_revision_key",
+    "definition": "CREATE UNIQUE INDEX creative_scripts_workspace_id_creative_id_revision_key ON public.creative_scripts USING btree (workspace_id, creative_id, revision)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_scripts_workspace_id_creative_id_revision_key"
+  },
+  {
+    "table_name": "creative_scripts",
+    "name": "creative_scripts_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX creative_scripts_workspace_id_id_key ON public.creative_scripts USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_scripts_workspace_id_id_key"
+  },
+  {
+    "table_name": "creative_set_members",
+    "name": "creative_set_members_pkey",
+    "definition": "CREATE UNIQUE INDEX creative_set_members_pkey ON public.creative_set_members USING btree (workspace_id, set_id, media_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_set_members_pkey"
+  },
+  {
+    "table_name": "creative_set_members",
+    "name": "creative_set_members_workspace_id_set_id_position_key",
+    "definition": "CREATE UNIQUE INDEX creative_set_members_workspace_id_set_id_position_key ON public.creative_set_members USING btree (workspace_id, set_id, \"position\")",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_set_members_workspace_id_set_id_position_key"
+  },
+  {
+    "table_name": "creative_sets",
+    "name": "creative_sets_pkey",
+    "definition": "CREATE UNIQUE INDEX creative_sets_pkey ON public.creative_sets USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_sets_pkey"
+  },
+  {
+    "table_name": "creative_sets",
+    "name": "creative_sets_workspace_created_idx",
+    "definition": "CREATE INDEX creative_sets_workspace_created_idx ON public.creative_sets USING btree (workspace_id, created_at DESC, id DESC)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "creative_sets",
+    "name": "creative_sets_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX creative_sets_workspace_id_id_key ON public.creative_sets USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_sets_workspace_id_id_key"
+  },
+  {
+    "table_name": "creative_variants",
+    "name": "creative_variants_pkey",
+    "definition": "CREATE UNIQUE INDEX creative_variants_pkey ON public.creative_variants USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_variants_pkey"
+  },
+  {
+    "table_name": "creative_variants",
+    "name": "creative_variants_workspace_created_idx",
+    "definition": "CREATE INDEX creative_variants_workspace_created_idx ON public.creative_variants USING btree (workspace_id, created_at DESC, id DESC)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "creative_variants",
+    "name": "creative_variants_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX creative_variants_workspace_id_id_key ON public.creative_variants USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "creative_variants_workspace_id_id_key"
+  },
+  {
+    "table_name": "dataset_budget",
+    "name": "dataset_budget_pkey",
+    "definition": "CREATE UNIQUE INDEX dataset_budget_pkey ON public.dataset_budget USING btree (workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_budget_pkey"
+  },
+  {
+    "table_name": "dataset_decisions",
+    "name": "dataset_decisions_pkey",
+    "definition": "CREATE UNIQUE INDEX dataset_decisions_pkey ON public.dataset_decisions USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_decisions_pkey"
+  },
+  {
+    "table_name": "dataset_duplicates",
+    "name": "dataset_duplicates_pkey",
+    "definition": "CREATE UNIQUE INDEX dataset_duplicates_pkey ON public.dataset_duplicates USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_duplicates_pkey"
+  },
+  {
+    "table_name": "dataset_duplicates",
+    "name": "dataset_duplicates_workspace_id_left_id_right_id_unique",
+    "definition": "CREATE UNIQUE INDEX dataset_duplicates_workspace_id_left_id_right_id_unique ON public.dataset_duplicates USING btree (workspace_id, left_id, right_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_duplicates_workspace_id_left_id_right_id_unique"
+  },
+  {
+    "table_name": "dataset_embeddings",
+    "name": "dataset_embeddings_revision_id_model_pk",
+    "definition": "CREATE UNIQUE INDEX dataset_embeddings_revision_id_model_pk ON public.dataset_embeddings USING btree (revision_id, model)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_embeddings_revision_id_model_pk"
+  },
+  {
+    "table_name": "dataset_evidence",
+    "name": "dataset_evidence_pkey",
+    "definition": "CREATE UNIQUE INDEX dataset_evidence_pkey ON public.dataset_evidence USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_evidence_pkey"
+  },
+  {
+    "table_name": "dataset_evidence",
+    "name": "dataset_evidence_workspace_id_post_id_index",
+    "definition": "CREATE INDEX dataset_evidence_workspace_id_post_id_index ON public.dataset_evidence USING btree (workspace_id, post_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "dataset_evidence",
+    "name": "dataset_evidence_workspace_id_recording_id_generation_occurrenc",
+    "definition": "CREATE UNIQUE INDEX dataset_evidence_workspace_id_recording_id_generation_occurrenc ON public.dataset_evidence USING btree (workspace_id, recording_id, generation, occurrence_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_evidence_workspace_id_recording_id_generation_occurrenc"
+  },
+  {
+    "table_name": "dataset_exports",
+    "name": "dataset_exports_pkey",
+    "definition": "CREATE UNIQUE INDEX dataset_exports_pkey ON public.dataset_exports USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_exports_pkey"
+  },
+  {
+    "table_name": "dataset_exports",
+    "name": "dataset_exports_workspace_id_created_at_index",
+    "definition": "CREATE INDEX dataset_exports_workspace_id_created_at_index ON public.dataset_exports USING btree (workspace_id, created_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "dataset_idempotency",
+    "name": "dataset_idempotency_workspace_id_actor_id_operation_key_pk",
+    "definition": "CREATE UNIQUE INDEX dataset_idempotency_workspace_id_actor_id_operation_key_pk ON public.dataset_idempotency USING btree (workspace_id, actor_id, operation, key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_idempotency_workspace_id_actor_id_operation_key_pk"
+  },
+  {
+    "table_name": "dataset_jobs",
+    "name": "dataset_jobs_pkey",
+    "definition": "CREATE UNIQUE INDEX dataset_jobs_pkey ON public.dataset_jobs USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_jobs_pkey"
+  },
+  {
+    "table_name": "dataset_jobs",
+    "name": "dataset_jobs_status_available_at_index",
+    "definition": "CREATE INDEX dataset_jobs_status_available_at_index ON public.dataset_jobs USING btree (status, available_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "dataset_jobs",
+    "name": "dataset_jobs_workspace_id_subject_id_stage_generation_manifest_",
+    "definition": "CREATE UNIQUE INDEX dataset_jobs_workspace_id_subject_id_stage_generation_manifest_ ON public.dataset_jobs USING btree (workspace_id, subject_id, stage, generation, manifest)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_jobs_workspace_id_subject_id_stage_generation_manifest_"
+  },
+  {
+    "table_name": "dataset_memberships",
+    "name": "dataset_memberships_workspace_id_user_id_pk",
+    "definition": "CREATE UNIQUE INDEX dataset_memberships_workspace_id_user_id_pk ON public.dataset_memberships USING btree (workspace_id, user_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_memberships_workspace_id_user_id_pk"
+  },
+  {
+    "table_name": "dataset_posts",
+    "name": "dataset_posts_pkey",
+    "definition": "CREATE UNIQUE INDEX dataset_posts_pkey ON public.dataset_posts USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_posts_pkey"
+  },
+  {
+    "table_name": "dataset_posts",
+    "name": "dataset_posts_workspace_id_created_at_id_index",
+    "definition": "CREATE INDEX dataset_posts_workspace_id_created_at_id_index ON public.dataset_posts USING btree (workspace_id, created_at, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "dataset_posts",
+    "name": "dataset_posts_workspace_id_id_unique",
+    "definition": "CREATE UNIQUE INDEX dataset_posts_workspace_id_id_unique ON public.dataset_posts USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_posts_workspace_id_id_unique"
+  },
+  {
+    "table_name": "dataset_pricing_validation",
+    "name": "dataset_pricing_validation_pkey",
+    "definition": "CREATE UNIQUE INDEX dataset_pricing_validation_pkey ON public.dataset_pricing_validation USING btree (policy)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_pricing_validation_pkey"
+  },
+  {
+    "table_name": "dataset_recordings",
+    "name": "dataset_recordings_pkey",
+    "definition": "CREATE UNIQUE INDEX dataset_recordings_pkey ON public.dataset_recordings USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_recordings_pkey"
+  },
+  {
+    "table_name": "dataset_recordings",
+    "name": "dataset_recordings_workspace_id_created_at_id_index",
+    "definition": "CREATE INDEX dataset_recordings_workspace_id_created_at_id_index ON public.dataset_recordings USING btree (workspace_id, created_at, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "dataset_recordings",
+    "name": "dataset_recordings_workspace_id_id_unique",
+    "definition": "CREATE UNIQUE INDEX dataset_recordings_workspace_id_id_unique ON public.dataset_recordings USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_recordings_workspace_id_id_unique"
+  },
+  {
+    "table_name": "dataset_revisions",
+    "name": "dataset_revisions_pkey",
+    "definition": "CREATE UNIQUE INDEX dataset_revisions_pkey ON public.dataset_revisions USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_revisions_pkey"
+  },
+  {
+    "table_name": "dataset_revisions",
+    "name": "dataset_revisions_workspace_id_id_unique",
+    "definition": "CREATE UNIQUE INDEX dataset_revisions_workspace_id_id_unique ON public.dataset_revisions USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_revisions_workspace_id_id_unique"
+  },
+  {
+    "table_name": "dataset_spending",
+    "name": "dataset_spending_pkey",
+    "definition": "CREATE UNIQUE INDEX dataset_spending_pkey ON public.dataset_spending USING btree (workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_spending_pkey"
+  },
+  {
+    "table_name": "dataset_spending_requests",
+    "name": "dataset_spending_requests_pkey",
+    "definition": "CREATE UNIQUE INDEX dataset_spending_requests_pkey ON public.dataset_spending_requests USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_spending_requests_pkey"
+  },
+  {
+    "table_name": "dataset_workspaces",
+    "name": "dataset_workspaces_pkey",
+    "definition": "CREATE UNIQUE INDEX dataset_workspaces_pkey ON public.dataset_workspaces USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "dataset_workspaces_pkey"
+  },
+  {
+    "table_name": "identity_audit_events",
+    "name": "identity_audit_events_pkey",
+    "definition": "CREATE UNIQUE INDEX identity_audit_events_pkey ON public.identity_audit_events USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "identity_audit_events_pkey"
+  },
+  {
+    "table_name": "identity_audit_events",
+    "name": "identity_audit_workspace_created_idx",
+    "definition": "CREATE INDEX identity_audit_workspace_created_idx ON public.identity_audit_events USING btree (workspace_id, created_at, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "identity_dataset_bindings",
+    "name": "identity_dataset_bindings_active_dataset_unique",
+    "definition": "CREATE UNIQUE INDEX identity_dataset_bindings_active_dataset_unique ON public.identity_dataset_bindings USING btree (dataset_workspace_id) WHERE enabled",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "identity_dataset_bindings",
+    "name": "identity_dataset_bindings_pkey",
+    "definition": "CREATE UNIQUE INDEX identity_dataset_bindings_pkey ON public.identity_dataset_bindings USING btree (workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "identity_dataset_bindings_pkey"
+  },
+  {
+    "table_name": "identity_invitation_attempts",
+    "name": "identity_invitation_attempts_active_unique",
+    "definition": "CREATE UNIQUE INDEX identity_invitation_attempts_active_unique ON public.identity_invitation_attempts USING btree (invitation_id) WHERE ((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('started'::character varying)::text]))",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "identity_invitation_attempts",
+    "name": "identity_invitation_attempts_invitation_sequence_unique",
+    "definition": "CREATE UNIQUE INDEX identity_invitation_attempts_invitation_sequence_unique ON public.identity_invitation_attempts USING btree (invitation_id, sequence)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "identity_invitation_attempts_invitation_sequence_unique"
+  },
+  {
+    "table_name": "identity_invitation_attempts",
+    "name": "identity_invitation_attempts_pkey",
+    "definition": "CREATE UNIQUE INDEX identity_invitation_attempts_pkey ON public.identity_invitation_attempts USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "identity_invitation_attempts_pkey"
+  },
+  {
+    "table_name": "identity_invitation_attempts",
+    "name": "identity_invitation_attempts_queue_idx",
+    "definition": "CREATE INDEX identity_invitation_attempts_queue_idx ON public.identity_invitation_attempts USING btree (status, created_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "identity_invitations",
+    "name": "identity_invitations_pkey",
+    "definition": "CREATE UNIQUE INDEX identity_invitations_pkey ON public.identity_invitations USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "identity_invitations_pkey"
+  },
+  {
+    "table_name": "identity_invitations",
+    "name": "identity_invitations_token_hash_unique",
+    "definition": "CREATE UNIQUE INDEX identity_invitations_token_hash_unique ON public.identity_invitations USING btree (token_hash)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "identity_invitations_token_hash_unique"
+  },
+  {
+    "table_name": "identity_invitations",
+    "name": "identity_invitations_workspace_created_idx",
+    "definition": "CREATE INDEX identity_invitations_workspace_created_idx ON public.identity_invitations USING btree (workspace_id, created_at, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "identity_invitations",
+    "name": "identity_invitations_workspace_id_unique",
+    "definition": "CREATE UNIQUE INDEX identity_invitations_workspace_id_unique ON public.identity_invitations USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "identity_invitations_workspace_id_unique"
+  },
+  {
+    "table_name": "identity_invitations",
+    "name": "identity_invitations_workspace_pending_email_unique",
+    "definition": "CREATE UNIQUE INDEX identity_invitations_workspace_pending_email_unique ON public.identity_invitations USING btree (workspace_id, email) WHERE ((status)::text = 'pending'::text)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "identity_member_preferences",
+    "name": "identity_member_preferences_pkey",
+    "definition": "CREATE UNIQUE INDEX identity_member_preferences_pkey ON public.identity_member_preferences USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "identity_member_preferences_pkey"
+  },
+  {
+    "table_name": "identity_member_preferences",
+    "name": "identity_member_preferences_user_idx",
+    "definition": "CREATE INDEX identity_member_preferences_user_idx ON public.identity_member_preferences USING btree (user_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "identity_member_preferences",
+    "name": "identity_member_preferences_workspace_user_unique",
+    "definition": "CREATE UNIQUE INDEX identity_member_preferences_workspace_user_unique ON public.identity_member_preferences USING btree (workspace_id, user_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "identity_member_preferences_workspace_user_unique"
+  },
+  {
+    "table_name": "identity_memberships",
+    "name": "identity_memberships_pkey",
+    "definition": "CREATE UNIQUE INDEX identity_memberships_pkey ON public.identity_memberships USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "identity_memberships_pkey"
+  },
+  {
+    "table_name": "identity_memberships",
+    "name": "identity_memberships_user_joined_idx",
+    "definition": "CREATE INDEX identity_memberships_user_joined_idx ON public.identity_memberships USING btree (user_id, joined_at, workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "identity_memberships",
+    "name": "identity_memberships_workspace_id_unique",
+    "definition": "CREATE UNIQUE INDEX identity_memberships_workspace_id_unique ON public.identity_memberships USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "identity_memberships_workspace_id_unique"
+  },
+  {
+    "table_name": "identity_memberships",
+    "name": "identity_memberships_workspace_user_unique",
+    "definition": "CREATE UNIQUE INDEX identity_memberships_workspace_user_unique ON public.identity_memberships USING btree (workspace_id, user_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "identity_memberships_workspace_user_unique"
+  },
+  {
+    "table_name": "identity_operations",
+    "name": "identity_operations_actor_operation_unique",
+    "definition": "CREATE UNIQUE INDEX identity_operations_actor_operation_unique ON public.identity_operations USING btree (actor_user_id, operation_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "identity_operations_actor_operation_unique"
+  },
+  {
+    "table_name": "identity_operations",
+    "name": "identity_operations_pkey",
+    "definition": "CREATE UNIQUE INDEX identity_operations_pkey ON public.identity_operations USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "identity_operations_pkey"
+  },
+  {
+    "table_name": "identity_preferences",
+    "name": "identity_preferences_pkey",
+    "definition": "CREATE UNIQUE INDEX identity_preferences_pkey ON public.identity_preferences USING btree (user_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "identity_preferences_pkey"
+  },
+  {
+    "table_name": "identity_workspace_preferences",
+    "name": "identity_workspace_preferences_pkey",
+    "definition": "CREATE UNIQUE INDEX identity_workspace_preferences_pkey ON public.identity_workspace_preferences USING btree (workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "identity_workspace_preferences_pkey"
+  },
+  {
+    "table_name": "identity_workspaces",
+    "name": "identity_workspaces_pkey",
+    "definition": "CREATE UNIQUE INDEX identity_workspaces_pkey ON public.identity_workspaces USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "identity_workspaces_pkey"
+  },
+  {
+    "table_name": "intelligence_audiences",
+    "name": "intelligence_audiences_active_name_uq",
+    "definition": "CREATE UNIQUE INDEX intelligence_audiences_active_name_uq ON public.intelligence_audiences USING btree (workspace_id, normalized_name) WHERE (archived_at IS NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "intelligence_audiences",
+    "name": "intelligence_audiences_order_idx",
+    "definition": "CREATE INDEX intelligence_audiences_order_idx ON public.intelligence_audiences USING btree (workspace_id, \"position\") WHERE (archived_at IS NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "intelligence_audiences",
+    "name": "intelligence_audiences_pkey",
+    "definition": "CREATE UNIQUE INDEX intelligence_audiences_pkey ON public.intelligence_audiences USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_audiences_pkey"
+  },
+  {
+    "table_name": "intelligence_batch_observations",
+    "name": "intelligence_batch_observations_pkey",
+    "definition": "CREATE UNIQUE INDEX intelligence_batch_observations_pkey ON public.intelligence_batch_observations USING btree (workspace_id, batch_id, evidence_id, revision, target_type, target_id, target_version)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_batch_observations_pkey"
+  },
+  {
+    "table_name": "intelligence_competitors",
+    "name": "intelligence_competitors_active_idx",
+    "definition": "CREATE INDEX intelligence_competitors_active_idx ON public.intelligence_competitors USING btree (workspace_id, created_at, id) WHERE (archived_at IS NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "intelligence_competitors",
+    "name": "intelligence_competitors_active_site_uq",
+    "definition": "CREATE UNIQUE INDEX intelligence_competitors_active_site_uq ON public.intelligence_competitors USING btree (workspace_id, normalized_website) WHERE ((archived_at IS NULL) AND (normalized_website IS NOT NULL))",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "intelligence_competitors",
+    "name": "intelligence_competitors_pkey",
+    "definition": "CREATE UNIQUE INDEX intelligence_competitors_pkey ON public.intelligence_competitors USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_competitors_pkey"
+  },
+  {
+    "table_name": "intelligence_evidence",
+    "name": "intelligence_evidence_digest_identity_uq",
+    "definition": "CREATE UNIQUE INDEX intelligence_evidence_digest_identity_uq ON public.intelligence_evidence USING btree (workspace_id, provider, provider_version, identity_digest) WHERE ((provider IS NOT NULL) AND (provider_version IS NOT NULL) AND (external_id IS NULL) AND (identity_digest IS NOT NULL))",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "intelligence_evidence",
+    "name": "intelligence_evidence_pkey",
+    "definition": "CREATE UNIQUE INDEX intelligence_evidence_pkey ON public.intelligence_evidence USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_evidence_pkey"
+  },
+  {
+    "table_name": "intelligence_evidence",
+    "name": "intelligence_evidence_provider_identity_uq",
+    "definition": "CREATE UNIQUE INDEX intelligence_evidence_provider_identity_uq ON public.intelligence_evidence USING btree (workspace_id, provider, provider_version, external_id) WHERE ((provider IS NOT NULL) AND (provider_version IS NOT NULL) AND (external_id IS NOT NULL))",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "intelligence_evidence_revisions",
+    "name": "intelligence_evidence_revisions_pkey",
+    "definition": "CREATE UNIQUE INDEX intelligence_evidence_revisions_pkey ON public.intelligence_evidence_revisions USING btree (workspace_id, evidence_id, revision)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_evidence_revisions_pkey"
+  },
+  {
+    "table_name": "intelligence_insight_sources",
+    "name": "intelligence_insight_sources_pkey",
+    "definition": "CREATE UNIQUE INDEX intelligence_insight_sources_pkey ON public.intelligence_insight_sources USING btree (workspace_id, insight_id, evidence_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_insight_sources_pkey"
+  },
+  {
+    "table_name": "intelligence_insights",
+    "name": "intelligence_insights_pkey",
+    "definition": "CREATE UNIQUE INDEX intelligence_insights_pkey ON public.intelligence_insights USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_insights_pkey"
+  },
+  {
+    "table_name": "intelligence_invalidation_outbox",
+    "name": "intelligence_invalidation_outbox_pkey",
+    "definition": "CREATE UNIQUE INDEX intelligence_invalidation_outbox_pkey ON public.intelligence_invalidation_outbox USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_invalidation_outbox_pkey"
+  },
+  {
+    "table_name": "intelligence_invalidation_outbox",
+    "name": "intelligence_outbox_pending_idx",
+    "definition": "CREATE INDEX intelligence_outbox_pending_idx ON public.intelligence_invalidation_outbox USING btree (created_at) WHERE (acknowledged_at IS NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "intelligence_mutation_receipts",
+    "name": "intelligence_mutation_receipts_pkey",
+    "definition": "CREATE UNIQUE INDEX intelligence_mutation_receipts_pkey ON public.intelligence_mutation_receipts USING btree (workspace_id, actor_id, operation, key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_mutation_receipts_pkey"
+  },
+  {
+    "table_name": "intelligence_pilot_research_operations",
+    "name": "intelligence_pilot_research_operations_pk",
+    "definition": "CREATE UNIQUE INDEX intelligence_pilot_research_operations_pk ON public.intelligence_pilot_research_operations USING btree (workspace_id, job_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_pilot_research_operations_pk"
+  },
+  {
+    "table_name": "intelligence_pilot_research_operations",
+    "name": "intelligence_pilot_research_reservation_uq",
+    "definition": "CREATE UNIQUE INDEX intelligence_pilot_research_reservation_uq ON public.intelligence_pilot_research_operations USING btree (reservation_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_pilot_research_reservation_uq"
+  },
+  {
+    "table_name": "intelligence_pilot_research_operations",
+    "name": "intelligence_pilot_research_unresolved_scope_uq",
+    "definition": "CREATE UNIQUE INDEX intelligence_pilot_research_unresolved_scope_uq ON public.intelligence_pilot_research_operations USING btree (workspace_id, semantic_scope_hash) WHERE (final_revision_id IS NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "intelligence_receipt_sources",
+    "name": "intelligence_receipt_sources_pkey",
+    "definition": "CREATE UNIQUE INDEX intelligence_receipt_sources_pkey ON public.intelligence_receipt_sources USING btree (workspace_id, actor_id, operation, key, evidence_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_receipt_sources_pkey"
+  },
+  {
+    "table_name": "intelligence_research_aggregates",
+    "name": "intelligence_research_aggregate_job_revision_uq",
+    "definition": "CREATE UNIQUE INDEX intelligence_research_aggregate_job_revision_uq ON public.intelligence_research_aggregates USING btree (workspace_id, job_id, revision_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_research_aggregate_job_revision_uq"
+  },
+  {
+    "table_name": "intelligence_research_aggregates",
+    "name": "intelligence_research_aggregate_revision_uq",
+    "definition": "CREATE UNIQUE INDEX intelligence_research_aggregate_revision_uq ON public.intelligence_research_aggregates USING btree (workspace_id, revision_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_research_aggregate_revision_uq"
+  },
+  {
+    "table_name": "intelligence_research_aggregates",
+    "name": "intelligence_research_aggregates_pk",
+    "definition": "CREATE UNIQUE INDEX intelligence_research_aggregates_pk ON public.intelligence_research_aggregates USING btree (workspace_id, job_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_research_aggregates_pk"
+  },
+  {
+    "table_name": "intelligence_research_authorizations",
+    "name": "intelligence_research_authorization_child_dispatch_uq",
+    "definition": "CREATE UNIQUE INDEX intelligence_research_authorization_child_dispatch_uq ON public.intelligence_research_authorizations USING btree (workspace_id, job_id, child_ordinal, dispatch_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_research_authorization_child_dispatch_uq"
+  },
+  {
+    "table_name": "intelligence_research_authorizations",
+    "name": "intelligence_research_authorization_dispatch_uq",
+    "definition": "CREATE UNIQUE INDEX intelligence_research_authorization_dispatch_uq ON public.intelligence_research_authorizations USING btree (workspace_id, dispatch_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_research_authorization_dispatch_uq"
+  },
+  {
+    "table_name": "intelligence_research_authorizations",
+    "name": "intelligence_research_authorizations_pk",
+    "definition": "CREATE UNIQUE INDEX intelligence_research_authorizations_pk ON public.intelligence_research_authorizations USING btree (workspace_id, job_id, child_ordinal)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_research_authorizations_pk"
+  },
+  {
+    "table_name": "intelligence_research_batches",
+    "name": "intelligence_research_batches_pkey",
+    "definition": "CREATE UNIQUE INDEX intelligence_research_batches_pkey ON public.intelligence_research_batches USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_research_batches_pkey"
+  },
+  {
+    "table_name": "intelligence_research_batches",
+    "name": "intelligence_research_batches_workspace_id_job_id_key",
+    "definition": "CREATE UNIQUE INDEX intelligence_research_batches_workspace_id_job_id_key ON public.intelligence_research_batches USING btree (workspace_id, job_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_research_batches_workspace_id_job_id_key"
+  },
+  {
+    "table_name": "intelligence_research_children",
+    "name": "intelligence_research_child_request_uq",
+    "definition": "CREATE UNIQUE INDEX intelligence_research_child_request_uq ON public.intelligence_research_children USING btree (workspace_id, job_id, request_digest)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_research_child_request_uq"
+  },
+  {
+    "table_name": "intelligence_research_children",
+    "name": "intelligence_research_children_pk",
+    "definition": "CREATE UNIQUE INDEX intelligence_research_children_pk ON public.intelligence_research_children USING btree (workspace_id, job_id, child_ordinal)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_research_children_pk"
+  },
+  {
+    "table_name": "intelligence_research_deliveries",
+    "name": "intelligence_research_deliveries_pk",
+    "definition": "CREATE UNIQUE INDEX intelligence_research_deliveries_pk ON public.intelligence_research_deliveries USING btree (workspace_id, job_id, child_ordinal, batch_id, evidence_id, revision, target_type, target_id, target_version)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_research_deliveries_pk"
+  },
+  {
+    "table_name": "intelligence_research_deliveries",
+    "name": "intelligence_research_delivery_id_uq",
+    "definition": "CREATE UNIQUE INDEX intelligence_research_delivery_id_uq ON public.intelligence_research_deliveries USING btree (workspace_id, delivery_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_research_delivery_id_uq"
+  },
+  {
+    "table_name": "intelligence_research_finalities",
+    "name": "intelligence_research_finalities_pk",
+    "definition": "CREATE UNIQUE INDEX intelligence_research_finalities_pk ON public.intelligence_research_finalities USING btree (workspace_id, job_id, child_ordinal)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_research_finalities_pk"
+  },
+  {
+    "table_name": "intelligence_research_finalities",
+    "name": "intelligence_research_finality_terminal_uq",
+    "definition": "CREATE UNIQUE INDEX intelligence_research_finality_terminal_uq ON public.intelligence_research_finalities USING btree (workspace_id, terminal_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_research_finality_terminal_uq"
+  },
+  {
+    "table_name": "intelligence_research_job_inputs",
+    "name": "intelligence_research_job_inputs_pkey",
+    "definition": "CREATE UNIQUE INDEX intelligence_research_job_inputs_pkey ON public.intelligence_research_job_inputs USING btree (workspace_id, job_id, \"position\")",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_research_job_inputs_pkey"
+  },
+  {
+    "table_name": "intelligence_research_jobs",
+    "name": "intelligence_jobs_active_scope_uq",
+    "definition": "CREATE UNIQUE INDEX intelligence_jobs_active_scope_uq ON public.intelligence_research_jobs USING btree (workspace_id, type, scope_hash) WHERE ((state)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text]))",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "intelligence_research_jobs",
+    "name": "intelligence_jobs_queue_idx",
+    "definition": "CREATE INDEX intelligence_jobs_queue_idx ON public.intelligence_research_jobs USING btree (queued_at) WHERE ((state)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text]))",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "intelligence_research_jobs",
+    "name": "intelligence_research_jobs_pkey",
+    "definition": "CREATE UNIQUE INDEX intelligence_research_jobs_pkey ON public.intelligence_research_jobs USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_research_jobs_pkey"
+  },
+  {
+    "table_name": "intelligence_research_request_bindings",
+    "name": "intelligence_research_request_bindings_pk",
+    "definition": "CREATE UNIQUE INDEX intelligence_research_request_bindings_pk ON public.intelligence_research_request_bindings USING btree (workspace_id, actor_id, digest_key_id, request_key_digest)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_research_request_bindings_pk"
+  },
+  {
+    "table_name": "intelligence_workspace_state",
+    "name": "intelligence_workspace_state_pkey",
+    "definition": "CREATE UNIQUE INDEX intelligence_workspace_state_pkey ON public.intelligence_workspace_state USING btree (workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "intelligence_workspace_state_pkey"
+  },
+  {
+    "table_name": "performance_attribution_consent",
+    "name": "performance_attribution_consent_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_attribution_consent_pkey ON public.performance_attribution_consent USING btree (workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_attribution_consent_pkey"
+  },
+  {
+    "table_name": "performance_attribution_heads",
+    "name": "performance_attribution_heads_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_attribution_heads_pkey ON public.performance_attribution_heads USING btree (workspace_id, source_id, source_event_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_attribution_heads_pkey"
+  },
+  {
+    "table_name": "performance_attribution_jobs",
+    "name": "performance_attribution_jobs_pending_idx",
+    "definition": "CREATE INDEX performance_attribution_jobs_pending_idx ON public.performance_attribution_jobs USING btree (workspace_id, state, next_attempt_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "performance_attribution_jobs",
+    "name": "performance_attribution_jobs_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_attribution_jobs_pkey ON public.performance_attribution_jobs USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_attribution_jobs_pkey"
+  },
+  {
+    "table_name": "performance_attribution_jobs",
+    "name": "performance_attribution_jobs_workspace_id_source_id_source__key",
+    "definition": "CREATE UNIQUE INDEX performance_attribution_jobs_workspace_id_source_id_source__key ON public.performance_attribution_jobs USING btree (workspace_id, source_id, source_event_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_attribution_jobs_workspace_id_source_id_source__key"
+  },
+  {
+    "table_name": "performance_attribution_results",
+    "name": "performance_attribution_resul_workspace_id_source_id_source_key",
+    "definition": "CREATE UNIQUE INDEX performance_attribution_resul_workspace_id_source_id_source_key ON public.performance_attribution_results USING btree (workspace_id, source_id, source_event_id, calculation_version)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_attribution_resul_workspace_id_source_id_source_key"
+  },
+  {
+    "table_name": "performance_attribution_results",
+    "name": "performance_attribution_results_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_attribution_results_pkey ON public.performance_attribution_results USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_attribution_results_pkey"
+  },
+  {
+    "table_name": "performance_attribution_results",
+    "name": "performance_attribution_results_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX performance_attribution_results_workspace_id_id_key ON public.performance_attribution_results USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_attribution_results_workspace_id_id_key"
+  },
+  {
+    "table_name": "performance_consent_jobs",
+    "name": "performance_consent_jobs_pending_idx",
+    "definition": "CREATE INDEX performance_consent_jobs_pending_idx ON public.performance_consent_jobs USING btree (status, next_attempt_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "performance_consent_jobs",
+    "name": "performance_consent_jobs_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_consent_jobs_pkey ON public.performance_consent_jobs USING btree (workspace_id, generation, job_kind)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_consent_jobs_pkey"
+  },
+  {
+    "table_name": "performance_conversion_adjustments",
+    "name": "performance_conversion_adjust_workspace_id_source_id_source_key",
+    "definition": "CREATE UNIQUE INDEX performance_conversion_adjust_workspace_id_source_id_source_key ON public.performance_conversion_adjustments USING btree (workspace_id, source_id, source_event_id, revision)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_conversion_adjust_workspace_id_source_id_source_key"
+  },
+  {
+    "table_name": "performance_conversion_adjustments",
+    "name": "performance_conversion_adjustments_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_conversion_adjustments_pkey ON public.performance_conversion_adjustments USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_conversion_adjustments_pkey"
+  },
+  {
+    "table_name": "performance_conversion_adjustments",
+    "name": "performance_conversion_adjustments_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX performance_conversion_adjustments_workspace_id_id_key ON public.performance_conversion_adjustments USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_conversion_adjustments_workspace_id_id_key"
+  },
+  {
+    "table_name": "performance_conversion_heads",
+    "name": "performance_conversion_heads_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_conversion_heads_pkey ON public.performance_conversion_heads USING btree (workspace_id, source_id, source_event_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_conversion_heads_pkey"
+  },
+  {
+    "table_name": "performance_conversion_revisions",
+    "name": "performance_conversion_revisi_workspace_id_source_id_source_key",
+    "definition": "CREATE UNIQUE INDEX performance_conversion_revisi_workspace_id_source_id_source_key ON public.performance_conversion_revisions USING btree (workspace_id, source_id, source_event_id, revision)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_conversion_revisi_workspace_id_source_id_source_key"
+  },
+  {
+    "table_name": "performance_conversion_revisions",
+    "name": "performance_conversion_revisions_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_conversion_revisions_pkey ON public.performance_conversion_revisions USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_conversion_revisions_pkey"
+  },
+  {
+    "table_name": "performance_conversion_revisions",
+    "name": "performance_conversion_revisions_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX performance_conversion_revisions_workspace_id_id_key ON public.performance_conversion_revisions USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_conversion_revisions_workspace_id_id_key"
+  },
+  {
+    "table_name": "performance_conversion_revisions",
+    "name": "performance_conversion_time_idx",
+    "definition": "CREATE INDEX performance_conversion_time_idx ON public.performance_conversion_revisions USING btree (workspace_id, occurred_at, source_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "performance_coverage_segments",
+    "name": "performance_coverage_query_idx",
+    "definition": "CREATE INDEX performance_coverage_query_idx ON public.performance_coverage_segments USING btree (workspace_id, source_id, metric, interval_start, interval_end, verified_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "performance_coverage_segments",
+    "name": "performance_coverage_segments_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_coverage_segments_pkey ON public.performance_coverage_segments USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_coverage_segments_pkey"
+  },
+  {
+    "table_name": "performance_coverage_segments",
+    "name": "performance_coverage_segments_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX performance_coverage_segments_workspace_id_id_key ON public.performance_coverage_segments USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_coverage_segments_workspace_id_id_key"
+  },
+  {
+    "table_name": "performance_decisions",
+    "name": "performance_decisions_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_decisions_pkey ON public.performance_decisions USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_decisions_pkey"
+  },
+  {
+    "table_name": "performance_decisions",
+    "name": "performance_decisions_recent_idx",
+    "definition": "CREATE INDEX performance_decisions_recent_idx ON public.performance_decisions USING btree (workspace_id, updated_at DESC, state)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "performance_decisions",
+    "name": "performance_decisions_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX performance_decisions_workspace_id_id_key ON public.performance_decisions USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_decisions_workspace_id_id_key"
+  },
+  {
+    "table_name": "performance_handoff_outbox",
+    "name": "performance_handoff_outbox_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_handoff_outbox_pkey ON public.performance_handoff_outbox USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_handoff_outbox_pkey"
+  },
+  {
+    "table_name": "performance_handoff_outbox",
+    "name": "performance_handoff_outbox_workspace_id_decision_id_key",
+    "definition": "CREATE UNIQUE INDEX performance_handoff_outbox_workspace_id_decision_id_key ON public.performance_handoff_outbox USING btree (workspace_id, decision_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_handoff_outbox_workspace_id_decision_id_key"
+  },
+  {
+    "table_name": "performance_handoff_outbox",
+    "name": "performance_handoff_outbox_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX performance_handoff_outbox_workspace_id_id_key ON public.performance_handoff_outbox USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_handoff_outbox_workspace_id_id_key"
+  },
+  {
+    "table_name": "performance_handoff_outbox",
+    "name": "performance_handoff_outbox_workspace_id_request_key_key",
+    "definition": "CREATE UNIQUE INDEX performance_handoff_outbox_workspace_id_request_key_key ON public.performance_handoff_outbox USING btree (workspace_id, request_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_handoff_outbox_workspace_id_request_key_key"
+  },
+  {
+    "table_name": "performance_handoff_outbox",
+    "name": "performance_handoff_pending_idx",
+    "definition": "CREATE INDEX performance_handoff_pending_idx ON public.performance_handoff_outbox USING btree (workspace_id, status, lease_until)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "performance_history_coverage",
+    "name": "performance_history_coverage_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_history_coverage_pkey ON public.performance_history_coverage USING btree (workspace_id, namespace_id, token_hash, interval_start, interval_end)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_history_coverage_pkey"
+  },
+  {
+    "table_name": "performance_learnings",
+    "name": "performance_learnings_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_learnings_pkey ON public.performance_learnings USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_learnings_pkey"
+  },
+  {
+    "table_name": "performance_learnings",
+    "name": "performance_learnings_recent_idx",
+    "definition": "CREATE INDEX performance_learnings_recent_idx ON public.performance_learnings USING btree (workspace_id, computed_at DESC, status)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "performance_learnings",
+    "name": "performance_learnings_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX performance_learnings_workspace_id_id_key ON public.performance_learnings USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_learnings_workspace_id_id_key"
+  },
+  {
+    "table_name": "performance_metric_heads",
+    "name": "performance_metric_heads_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_metric_heads_pkey ON public.performance_metric_heads USING btree (workspace_id, source_id, logical_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_metric_heads_pkey"
+  },
+  {
+    "table_name": "performance_metric_revisions",
+    "name": "performance_metric_revisions_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_metric_revisions_pkey ON public.performance_metric_revisions USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_metric_revisions_pkey"
+  },
+  {
+    "table_name": "performance_metric_revisions",
+    "name": "performance_metric_revisions_query_idx",
+    "definition": "CREATE INDEX performance_metric_revisions_query_idx ON public.performance_metric_revisions USING btree (workspace_id, source_id, metric, interval_start, interval_end)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "performance_metric_revisions",
+    "name": "performance_metric_revisions_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX performance_metric_revisions_workspace_id_id_key ON public.performance_metric_revisions USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_metric_revisions_workspace_id_id_key"
+  },
+  {
+    "table_name": "performance_metric_revisions",
+    "name": "performance_metric_revisions_workspace_id_source_id_logical_key",
+    "definition": "CREATE UNIQUE INDEX performance_metric_revisions_workspace_id_source_id_logical_key ON public.performance_metric_revisions USING btree (workspace_id, source_id, logical_key, revision_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_metric_revisions_workspace_id_source_id_logical_key"
+  },
+  {
+    "table_name": "performance_request_keys",
+    "name": "performance_request_keys_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_request_keys_pkey ON public.performance_request_keys USING btree (workspace_id, actor_id, operation, idempotency_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_request_keys_pkey"
+  },
+  {
+    "table_name": "performance_retention_jobs",
+    "name": "performance_retention_jobs_pending_idx",
+    "definition": "CREATE INDEX performance_retention_jobs_pending_idx ON public.performance_retention_jobs USING btree (status, next_attempt_at, lease_until)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "performance_retention_jobs",
+    "name": "performance_retention_jobs_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_retention_jobs_pkey ON public.performance_retention_jobs USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_retention_jobs_pkey"
+  },
+  {
+    "table_name": "performance_retention_jobs",
+    "name": "performance_retention_jobs_workspace_id_run_date_key",
+    "definition": "CREATE UNIQUE INDEX performance_retention_jobs_workspace_id_run_date_key ON public.performance_retention_jobs USING btree (workspace_id, run_date)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_retention_jobs_workspace_id_run_date_key"
+  },
+  {
+    "table_name": "performance_source_import_nonces",
+    "name": "performance_source_import_nonces_created_idx",
+    "definition": "CREATE INDEX performance_source_import_nonces_created_idx ON public.performance_source_import_nonces USING btree (workspace_id, created_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "performance_source_import_nonces",
+    "name": "performance_source_import_nonces_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_source_import_nonces_pkey ON public.performance_source_import_nonces USING btree (workspace_id, source_id, nonce)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_source_import_nonces_pkey"
+  },
+  {
+    "table_name": "performance_sources",
+    "name": "performance_sources_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_sources_pkey ON public.performance_sources USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_sources_pkey"
+  },
+  {
+    "table_name": "performance_sources",
+    "name": "performance_sources_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX performance_sources_workspace_id_id_key ON public.performance_sources USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_sources_workspace_id_id_key"
+  },
+  {
+    "table_name": "performance_sources",
+    "name": "performance_sources_workspace_id_source_key_key",
+    "definition": "CREATE UNIQUE INDEX performance_sources_workspace_id_source_key_key ON public.performance_sources USING btree (workspace_id, source_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_sources_workspace_id_source_key_key"
+  },
+  {
+    "table_name": "performance_sources",
+    "name": "performance_sources_workspace_state_idx",
+    "definition": "CREATE INDEX performance_sources_workspace_state_idx ON public.performance_sources USING btree (workspace_id, state)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "performance_sync_coverage_staging",
+    "name": "performance_sync_coverage_staging_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_sync_coverage_staging_pkey ON public.performance_sync_coverage_staging USING btree (workspace_id, run_id, source_id, metric, definition_version, dimensions_hash, interval_start, interval_end)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_sync_coverage_staging_pkey"
+  },
+  {
+    "table_name": "performance_sync_runs",
+    "name": "performance_sync_active_range_unique",
+    "definition": "CREATE UNIQUE INDEX performance_sync_active_range_unique ON public.performance_sync_runs USING btree (workspace_id, source_id, range_start, range_end) WHERE ((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text]))",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "performance_sync_runs",
+    "name": "performance_sync_pending_idx",
+    "definition": "CREATE INDEX performance_sync_pending_idx ON public.performance_sync_runs USING btree (workspace_id, status, next_attempt_at, lease_until)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "performance_sync_runs",
+    "name": "performance_sync_runs_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_sync_runs_pkey ON public.performance_sync_runs USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_sync_runs_pkey"
+  },
+  {
+    "table_name": "performance_sync_runs",
+    "name": "performance_sync_runs_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX performance_sync_runs_workspace_id_id_key ON public.performance_sync_runs USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_sync_runs_workspace_id_id_key"
+  },
+  {
+    "table_name": "performance_sync_runs",
+    "name": "performance_sync_runs_workspace_id_source_id_request_key_key",
+    "definition": "CREATE UNIQUE INDEX performance_sync_runs_workspace_id_source_id_request_key_key ON public.performance_sync_runs USING btree (workspace_id, source_id, request_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_sync_runs_workspace_id_source_id_request_key_key"
+  },
+  {
+    "table_name": "performance_token_history_epochs",
+    "name": "performance_token_history_epochs_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_token_history_epochs_pkey ON public.performance_token_history_epochs USING btree (workspace_id, namespace_id, token_hash)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_token_history_epochs_pkey"
+  },
+  {
+    "table_name": "performance_touchpoints",
+    "name": "performance_touchpoint_lookup_idx",
+    "definition": "CREATE INDEX performance_touchpoint_lookup_idx ON public.performance_touchpoints USING btree (workspace_id, namespace_id, token_hash, clicked_at DESC, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "performance_touchpoints",
+    "name": "performance_touchpoints_pkey",
+    "definition": "CREATE UNIQUE INDEX performance_touchpoints_pkey ON public.performance_touchpoints USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_touchpoints_pkey"
+  },
+  {
+    "table_name": "performance_touchpoints",
+    "name": "performance_touchpoints_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX performance_touchpoints_workspace_id_id_key ON public.performance_touchpoints USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_touchpoints_workspace_id_id_key"
+  },
+  {
+    "table_name": "performance_touchpoints",
+    "name": "performance_touchpoints_workspace_id_source_id_source_event_key",
+    "definition": "CREATE UNIQUE INDEX performance_touchpoints_workspace_id_source_id_source_event_key ON public.performance_touchpoints USING btree (workspace_id, source_id, source_event_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "performance_touchpoints_workspace_id_source_id_source_event_key"
+  },
+  {
+    "table_name": "planning_angles",
+    "name": "planning_angles_active_name_unique",
+    "definition": "CREATE UNIQUE INDEX planning_angles_active_name_unique ON public.planning_angles USING btree (workspace_id, audience_id, normalized_name) WHERE (archived_at IS NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "planning_angles",
+    "name": "planning_angles_audience_idx",
+    "definition": "CREATE INDEX planning_angles_audience_idx ON public.planning_angles USING btree (workspace_id, audience_id, created_at DESC, id DESC)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "planning_angles",
+    "name": "planning_angles_pkey",
+    "definition": "CREATE UNIQUE INDEX planning_angles_pkey ON public.planning_angles USING btree (id, workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_angles_pkey"
+  },
+  {
+    "table_name": "planning_billing_settlement_outbox",
+    "name": "planning_billing_settlement_attempt_action_unique",
+    "definition": "CREATE UNIQUE INDEX planning_billing_settlement_attempt_action_unique ON public.planning_billing_settlement_outbox USING btree (workspace_id, attempt_id, action)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "planning_billing_settlement_outbox",
+    "name": "planning_billing_settlement_idempotency_unique",
+    "definition": "CREATE UNIQUE INDEX planning_billing_settlement_idempotency_unique ON public.planning_billing_settlement_outbox USING btree (workspace_id, idempotency_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "planning_billing_settlement_outbox",
+    "name": "planning_billing_settlement_outbox_pkey",
+    "definition": "CREATE UNIQUE INDEX planning_billing_settlement_outbox_pkey ON public.planning_billing_settlement_outbox USING btree (id, workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_billing_settlement_outbox_pkey"
+  },
+  {
+    "table_name": "planning_billing_settlement_outbox",
+    "name": "planning_billing_settlement_recovery_idx",
+    "definition": "CREATE INDEX planning_billing_settlement_recovery_idx ON public.planning_billing_settlement_outbox USING btree (state, lease_expires_at, created_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "planning_brief_events",
+    "name": "planning_brief_events_pkey",
+    "definition": "CREATE UNIQUE INDEX planning_brief_events_pkey ON public.planning_brief_events USING btree (id, workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_brief_events_pkey"
+  },
+  {
+    "table_name": "planning_brief_events",
+    "name": "planning_brief_events_workspace_id_brief_id_kind_key",
+    "definition": "CREATE UNIQUE INDEX planning_brief_events_workspace_id_brief_id_kind_key ON public.planning_brief_events USING btree (workspace_id, brief_id, kind)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_brief_events_workspace_id_brief_id_kind_key"
+  },
+  {
+    "table_name": "planning_briefs",
+    "name": "planning_briefs_campaign_identity_unique",
+    "definition": "CREATE UNIQUE INDEX planning_briefs_campaign_identity_unique ON public.planning_briefs USING btree (id, workspace_id, campaign_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_briefs_campaign_identity_unique"
+  },
+  {
+    "table_name": "planning_briefs",
+    "name": "planning_briefs_pkey",
+    "definition": "CREATE UNIQUE INDEX planning_briefs_pkey ON public.planning_briefs USING btree (id, workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_briefs_pkey"
+  },
+  {
+    "table_name": "planning_briefs",
+    "name": "planning_briefs_workspace_id_campaign_id_revision_key",
+    "definition": "CREATE UNIQUE INDEX planning_briefs_workspace_id_campaign_id_revision_key ON public.planning_briefs USING btree (workspace_id, campaign_id, revision)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_briefs_workspace_id_campaign_id_revision_key"
+  },
+  {
+    "table_name": "planning_campaign_accounts",
+    "name": "planning_campaign_accounts_pkey",
+    "definition": "CREATE UNIQUE INDEX planning_campaign_accounts_pkey ON public.planning_campaign_accounts USING btree (workspace_id, campaign_id, kind, account_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_campaign_accounts_pkey"
+  },
+  {
+    "table_name": "planning_campaign_angles",
+    "name": "planning_campaign_angles_pkey",
+    "definition": "CREATE UNIQUE INDEX planning_campaign_angles_pkey ON public.planning_campaign_angles USING btree (workspace_id, campaign_id, angle_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_campaign_angles_pkey"
+  },
+  {
+    "table_name": "planning_campaign_angles",
+    "name": "planning_campaign_angles_workspace_id_campaign_id_position_key",
+    "definition": "CREATE UNIQUE INDEX planning_campaign_angles_workspace_id_campaign_id_position_key ON public.planning_campaign_angles USING btree (workspace_id, campaign_id, \"position\")",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_campaign_angles_workspace_id_campaign_id_position_key"
+  },
+  {
+    "table_name": "planning_campaigns",
+    "name": "planning_campaigns_pkey",
+    "definition": "CREATE UNIQUE INDEX planning_campaigns_pkey ON public.planning_campaigns USING btree (id, workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_campaigns_pkey"
+  },
+  {
+    "table_name": "planning_campaigns",
+    "name": "planning_campaigns_workspace_created_idx",
+    "definition": "CREATE INDEX planning_campaigns_workspace_created_idx ON public.planning_campaigns USING btree (workspace_id, created_at DESC, id DESC)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "planning_idempotency",
+    "name": "planning_idempotency_pkey",
+    "definition": "CREATE UNIQUE INDEX planning_idempotency_pkey ON public.planning_idempotency USING btree (id, workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_idempotency_pkey"
+  },
+  {
+    "table_name": "planning_idempotency",
+    "name": "planning_idempotency_workspace_id_actor_id_operation_key_key",
+    "definition": "CREATE UNIQUE INDEX planning_idempotency_workspace_id_actor_id_operation_key_key ON public.planning_idempotency USING btree (workspace_id, actor_id, operation, key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_idempotency_workspace_id_actor_id_operation_key_key"
+  },
+  {
+    "table_name": "planning_message_media",
+    "name": "planning_message_media_pkey",
+    "definition": "CREATE UNIQUE INDEX planning_message_media_pkey ON public.planning_message_media USING btree (workspace_id, message_id, media_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_message_media_pkey"
+  },
+  {
+    "table_name": "planning_message_media",
+    "name": "planning_message_media_workspace_id_message_id_position_key",
+    "definition": "CREATE UNIQUE INDEX planning_message_media_workspace_id_message_id_position_key ON public.planning_message_media USING btree (workspace_id, message_id, \"position\")",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_message_media_workspace_id_message_id_position_key"
+  },
+  {
+    "table_name": "planning_messages",
+    "name": "planning_messages_pkey",
+    "definition": "CREATE UNIQUE INDEX planning_messages_pkey ON public.planning_messages USING btree (id, workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_messages_pkey"
+  },
+  {
+    "table_name": "planning_messages",
+    "name": "planning_messages_workspace_id_thread_id_sequence_key",
+    "definition": "CREATE UNIQUE INDEX planning_messages_workspace_id_thread_id_sequence_key ON public.planning_messages USING btree (workspace_id, thread_id, sequence)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_messages_workspace_id_thread_id_sequence_key"
+  },
+  {
+    "table_name": "planning_objectives",
+    "name": "planning_objectives_pkey",
+    "definition": "CREATE UNIQUE INDEX planning_objectives_pkey ON public.planning_objectives USING btree (id, workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_objectives_pkey"
+  },
+  {
+    "table_name": "planning_objectives",
+    "name": "planning_objectives_workspace_id_key",
+    "definition": "CREATE UNIQUE INDEX planning_objectives_workspace_id_key ON public.planning_objectives USING btree (workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_objectives_workspace_id_key"
+  },
+  {
+    "table_name": "planning_preferences",
+    "name": "planning_preferences_pkey",
+    "definition": "CREATE UNIQUE INDEX planning_preferences_pkey ON public.planning_preferences USING btree (id, workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_preferences_pkey"
+  },
+  {
+    "table_name": "planning_preferences",
+    "name": "planning_preferences_workspace_id_key",
+    "definition": "CREATE UNIQUE INDEX planning_preferences_workspace_id_key ON public.planning_preferences USING btree (workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_preferences_workspace_id_key"
+  },
+  {
+    "table_name": "planning_proposals",
+    "name": "planning_proposals_pkey",
+    "definition": "CREATE UNIQUE INDEX planning_proposals_pkey ON public.planning_proposals USING btree (id, workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_proposals_pkey"
+  },
+  {
+    "table_name": "planning_recommendation_receipts",
+    "name": "planning_recommendation_receipts_pkey",
+    "definition": "CREATE UNIQUE INDEX planning_recommendation_receipts_pkey ON public.planning_recommendation_receipts USING btree (id, workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_recommendation_receipts_pkey"
+  },
+  {
+    "table_name": "planning_recommendation_receipts",
+    "name": "planning_recommendation_receipts_workspace_id_request_key_key",
+    "definition": "CREATE UNIQUE INDEX planning_recommendation_receipts_workspace_id_request_key_key ON public.planning_recommendation_receipts USING btree (workspace_id, request_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_recommendation_receipts_workspace_id_request_key_key"
+  },
+  {
+    "table_name": "planning_relay_policies",
+    "name": "planning_relay_policies_pkey",
+    "definition": "CREATE UNIQUE INDEX planning_relay_policies_pkey ON public.planning_relay_policies USING btree (workspace_id, place)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_relay_policies_pkey"
+  },
+  {
+    "table_name": "planning_request_attempts",
+    "name": "planning_request_attempts_pkey",
+    "definition": "CREATE UNIQUE INDEX planning_request_attempts_pkey ON public.planning_request_attempts USING btree (id, workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_request_attempts_pkey"
+  },
+  {
+    "table_name": "planning_request_attempts",
+    "name": "planning_request_attempts_workspace_id_request_id_ordinal_key",
+    "definition": "CREATE UNIQUE INDEX planning_request_attempts_workspace_id_request_id_ordinal_key ON public.planning_request_attempts USING btree (workspace_id, request_id, ordinal)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_request_attempts_workspace_id_request_id_ordinal_key"
+  },
+  {
+    "table_name": "planning_requests",
+    "name": "planning_requests_pkey",
+    "definition": "CREATE UNIQUE INDEX planning_requests_pkey ON public.planning_requests USING btree (id, workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_requests_pkey"
+  },
+  {
+    "table_name": "planning_requests",
+    "name": "planning_requests_recovery_idx",
+    "definition": "CREATE INDEX planning_requests_recovery_idx ON public.planning_requests USING btree (state, next_attempt_at, lease_expires_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "planning_requests",
+    "name": "planning_requests_workspace_created_idx",
+    "definition": "CREATE INDEX planning_requests_workspace_created_idx ON public.planning_requests USING btree (workspace_id, created_at DESC, id DESC)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "planning_suggestion_acceptances",
+    "name": "planning_suggestion_acceptances_pkey",
+    "definition": "CREATE UNIQUE INDEX planning_suggestion_acceptances_pkey ON public.planning_suggestion_acceptances USING btree (workspace_id, result_id, suggestion_index)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_suggestion_acceptances_pkey"
+  },
+  {
+    "table_name": "planning_suggestion_results",
+    "name": "planning_suggestion_results_pkey",
+    "definition": "CREATE UNIQUE INDEX planning_suggestion_results_pkey ON public.planning_suggestion_results USING btree (id, workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_suggestion_results_pkey"
+  },
+  {
+    "table_name": "planning_suggestion_results",
+    "name": "planning_suggestion_results_workspace_id_request_id_key",
+    "definition": "CREATE UNIQUE INDEX planning_suggestion_results_workspace_id_request_id_key ON public.planning_suggestion_results USING btree (workspace_id, request_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_suggestion_results_workspace_id_request_id_key"
+  },
+  {
+    "table_name": "planning_threads",
+    "name": "planning_threads_pkey",
+    "definition": "CREATE UNIQUE INDEX planning_threads_pkey ON public.planning_threads USING btree (id, workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "planning_threads_pkey"
+  },
+  {
+    "table_name": "planning_threads",
+    "name": "planning_threads_workspace_created_idx",
+    "definition": "CREATE INDEX planning_threads_workspace_created_idx ON public.planning_threads USING btree (workspace_id, created_at DESC, id DESC)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "provisioning_assignments",
+    "name": "provisioning_assignments_active_order_uq",
+    "definition": "CREATE UNIQUE INDEX provisioning_assignments_active_order_uq ON public.provisioning_assignments USING btree (order_id) WHERE (released_at IS NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "provisioning_assignments",
+    "name": "provisioning_assignments_active_unit_uq",
+    "definition": "CREATE UNIQUE INDEX provisioning_assignments_active_unit_uq ON public.provisioning_assignments USING btree (unit_id) WHERE (released_at IS NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "provisioning_assignments",
+    "name": "provisioning_assignments_pkey",
+    "definition": "CREATE UNIQUE INDEX provisioning_assignments_pkey ON public.provisioning_assignments USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "provisioning_assignments_pkey"
+  },
+  {
+    "table_name": "provisioning_events",
+    "name": "provisioning_events_pkey",
+    "definition": "CREATE UNIQUE INDEX provisioning_events_pkey ON public.provisioning_events USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "provisioning_events_pkey"
+  },
+  {
+    "table_name": "provisioning_events",
+    "name": "provisioning_events_provider_event_uq",
+    "definition": "CREATE UNIQUE INDEX provisioning_events_provider_event_uq ON public.provisioning_events USING btree (provider_namespace, event_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "provisioning_events_provider_event_uq"
+  },
+  {
+    "table_name": "provisioning_events",
+    "name": "provisioning_events_replay_idx",
+    "definition": "CREATE INDEX provisioning_events_replay_idx ON public.provisioning_events USING btree (processing_status, received_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "provisioning_offers",
+    "name": "provisioning_offers_catalog_idx",
+    "definition": "CREATE INDEX provisioning_offers_catalog_idx ON public.provisioning_offers USING btree (platform, active, valid_until)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "provisioning_offers",
+    "name": "provisioning_offers_pkey",
+    "definition": "CREATE UNIQUE INDEX provisioning_offers_pkey ON public.provisioning_offers USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "provisioning_offers_pkey"
+  },
+  {
+    "table_name": "provisioning_offers",
+    "name": "provisioning_offers_supplier_external_uq",
+    "definition": "CREATE UNIQUE INDEX provisioning_offers_supplier_external_uq ON public.provisioning_offers USING btree (supplier_id, external_offer_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "provisioning_offers_supplier_external_uq"
+  },
+  {
+    "table_name": "provisioning_operations",
+    "name": "provisioning_operations_operation_id_uq",
+    "definition": "CREATE UNIQUE INDEX provisioning_operations_operation_id_uq ON public.provisioning_operations USING btree (operation_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "provisioning_operations_operation_id_uq"
+  },
+  {
+    "table_name": "provisioning_operations",
+    "name": "provisioning_operations_pkey",
+    "definition": "CREATE UNIQUE INDEX provisioning_operations_pkey ON public.provisioning_operations USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "provisioning_operations_pkey"
+  },
+  {
+    "table_name": "provisioning_operations",
+    "name": "provisioning_operations_recovery_idx",
+    "definition": "CREATE INDEX provisioning_operations_recovery_idx ON public.provisioning_operations USING btree (dispatch_status, next_attempt_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "provisioning_operations",
+    "name": "provisioning_operations_semantic_uq",
+    "definition": "CREATE UNIQUE INDEX provisioning_operations_semantic_uq ON public.provisioning_operations USING btree (order_id, kind, generation)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "provisioning_operations_semantic_uq"
+  },
+  {
+    "table_name": "provisioning_orders",
+    "name": "provisioning_orders_pkey",
+    "definition": "CREATE UNIQUE INDEX provisioning_orders_pkey ON public.provisioning_orders USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "provisioning_orders_pkey"
+  },
+  {
+    "table_name": "provisioning_orders",
+    "name": "provisioning_orders_workspace_created_idx",
+    "definition": "CREATE INDEX provisioning_orders_workspace_created_idx ON public.provisioning_orders USING btree (workspace_id, created_at DESC)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "provisioning_orders",
+    "name": "provisioning_orders_workspace_id_uq",
+    "definition": "CREATE UNIQUE INDEX provisioning_orders_workspace_id_uq ON public.provisioning_orders USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "provisioning_orders_workspace_id_uq"
+  },
+  {
+    "table_name": "provisioning_outbox",
+    "name": "provisioning_outbox_event_id_uq",
+    "definition": "CREATE UNIQUE INDEX provisioning_outbox_event_id_uq ON public.provisioning_outbox USING btree (event_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "provisioning_outbox_event_id_uq"
+  },
+  {
+    "table_name": "provisioning_outbox",
+    "name": "provisioning_outbox_idempotency_uq",
+    "definition": "CREATE UNIQUE INDEX provisioning_outbox_idempotency_uq ON public.provisioning_outbox USING btree (idempotency_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "provisioning_outbox_idempotency_uq"
+  },
+  {
+    "table_name": "provisioning_outbox",
+    "name": "provisioning_outbox_pending_idx",
+    "definition": "CREATE INDEX provisioning_outbox_pending_idx ON public.provisioning_outbox USING btree (status, next_attempt_at, created_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "provisioning_outbox",
+    "name": "provisioning_outbox_pkey",
+    "definition": "CREATE UNIQUE INDEX provisioning_outbox_pkey ON public.provisioning_outbox USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "provisioning_outbox_pkey"
+  },
+  {
+    "table_name": "provisioning_requests",
+    "name": "provisioning_requests_dedupe_uq",
+    "definition": "CREATE UNIQUE INDEX provisioning_requests_dedupe_uq ON public.provisioning_requests USING btree (workspace_id, actor_id, action, client_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "provisioning_requests_dedupe_uq"
+  },
+  {
+    "table_name": "provisioning_requests",
+    "name": "provisioning_requests_pkey",
+    "definition": "CREATE UNIQUE INDEX provisioning_requests_pkey ON public.provisioning_requests USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "provisioning_requests_pkey"
+  },
+  {
+    "table_name": "provisioning_requests",
+    "name": "provisioning_requests_resource_idx",
+    "definition": "CREATE INDEX provisioning_requests_resource_idx ON public.provisioning_requests USING btree (workspace_id, resource_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "provisioning_reservations",
+    "name": "provisioning_reservations_active_order_uq",
+    "definition": "CREATE UNIQUE INDEX provisioning_reservations_active_order_uq ON public.provisioning_reservations USING btree (order_id) WHERE (released_at IS NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "provisioning_reservations",
+    "name": "provisioning_reservations_active_unit_uq",
+    "definition": "CREATE UNIQUE INDEX provisioning_reservations_active_unit_uq ON public.provisioning_reservations USING btree (unit_id) WHERE (released_at IS NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "provisioning_reservations",
+    "name": "provisioning_reservations_expiry_idx",
+    "definition": "CREATE INDEX provisioning_reservations_expiry_idx ON public.provisioning_reservations USING btree (expires_at) WHERE (released_at IS NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "provisioning_reservations",
+    "name": "provisioning_reservations_pkey",
+    "definition": "CREATE UNIQUE INDEX provisioning_reservations_pkey ON public.provisioning_reservations USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "provisioning_reservations_pkey"
+  },
+  {
+    "table_name": "provisioning_units",
+    "name": "provisioning_units_available_idx",
+    "definition": "CREATE INDEX provisioning_units_available_idx ON public.provisioning_units USING btree (platform, state)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "provisioning_units",
+    "name": "provisioning_units_origin_identity_uq",
+    "definition": "CREATE UNIQUE INDEX provisioning_units_origin_identity_uq ON public.provisioning_units USING btree (id, origin_workspace_id, origin_order_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "provisioning_units_origin_identity_uq"
+  },
+  {
+    "table_name": "provisioning_units",
+    "name": "provisioning_units_pkey",
+    "definition": "CREATE UNIQUE INDEX provisioning_units_pkey ON public.provisioning_units USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "provisioning_units_pkey"
+  },
+  {
+    "table_name": "provisioning_units",
+    "name": "provisioning_units_supplier_external_uq",
+    "definition": "CREATE UNIQUE INDEX provisioning_units_supplier_external_uq ON public.provisioning_units USING btree (supplier_id, external_unit_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "provisioning_units_supplier_external_uq"
+  },
+  {
+    "table_name": "publishing_accounts",
+    "name": "publishing_accounts_pkey",
+    "definition": "CREATE UNIQUE INDEX publishing_accounts_pkey ON public.publishing_accounts USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_accounts_pkey"
+  },
+  {
+    "table_name": "publishing_accounts",
+    "name": "publishing_accounts_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX publishing_accounts_workspace_id_id_key ON public.publishing_accounts USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_accounts_workspace_id_id_key"
+  },
+  {
+    "table_name": "publishing_accounts",
+    "name": "publishing_accounts_workspace_id_provider_provider_subject_key",
+    "definition": "CREATE UNIQUE INDEX publishing_accounts_workspace_id_provider_provider_subject_key ON public.publishing_accounts USING btree (workspace_id, provider, provider_subject)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_accounts_workspace_id_provider_provider_subject_key"
+  },
+  {
+    "table_name": "publishing_accounts",
+    "name": "publishing_accounts_workspace_idx",
+    "definition": "CREATE INDEX publishing_accounts_workspace_idx ON public.publishing_accounts USING btree (workspace_id, provider, status)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "publishing_allowance_days",
+    "name": "publishing_allowance_days_pkey",
+    "definition": "CREATE UNIQUE INDEX publishing_allowance_days_pkey ON public.publishing_allowance_days USING btree (workspace_id, account_id, mode, day_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_allowance_days_pkey"
+  },
+  {
+    "table_name": "publishing_allowance_reservations",
+    "name": "publishing_allowance_reservations_pkey",
+    "definition": "CREATE UNIQUE INDEX publishing_allowance_reservations_pkey ON public.publishing_allowance_reservations USING btree (workspace_id, placement_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_allowance_reservations_pkey"
+  },
+  {
+    "table_name": "publishing_attempts",
+    "name": "publishing_attempts_pkey",
+    "definition": "CREATE UNIQUE INDEX publishing_attempts_pkey ON public.publishing_attempts USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_attempts_pkey"
+  },
+  {
+    "table_name": "publishing_attempts",
+    "name": "publishing_attempts_workspace_id_operation_key_phase_key",
+    "definition": "CREATE UNIQUE INDEX publishing_attempts_workspace_id_operation_key_phase_key ON public.publishing_attempts USING btree (workspace_id, operation_key, phase)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_attempts_workspace_id_operation_key_phase_key"
+  },
+  {
+    "table_name": "publishing_commands",
+    "name": "publishing_commands_workspace_id_command_key_pk",
+    "definition": "CREATE UNIQUE INDEX publishing_commands_workspace_id_command_key_pk ON public.publishing_commands USING btree (workspace_id, command_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_commands_workspace_id_command_key_pk"
+  },
+  {
+    "table_name": "publishing_connections_oauth",
+    "name": "publishing_connections_oauth_pkey",
+    "definition": "CREATE UNIQUE INDEX publishing_connections_oauth_pkey ON public.publishing_connections_oauth USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_connections_oauth_pkey"
+  },
+  {
+    "table_name": "publishing_connections_oauth",
+    "name": "publishing_connections_oauth_state_hash_key",
+    "definition": "CREATE UNIQUE INDEX publishing_connections_oauth_state_hash_key ON public.publishing_connections_oauth USING btree (state_hash)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_connections_oauth_state_hash_key"
+  },
+  {
+    "table_name": "publishing_credential_vault",
+    "name": "publishing_credential_vault_binding_idx",
+    "definition": "CREATE INDEX publishing_credential_vault_binding_idx ON public.publishing_credential_vault USING btree (workspace_id, provider, purpose, subject_ref, revoked_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "publishing_credential_vault",
+    "name": "publishing_credential_vault_pkey",
+    "definition": "CREATE UNIQUE INDEX publishing_credential_vault_pkey ON public.publishing_credential_vault USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_credential_vault_pkey"
+  },
+  {
+    "table_name": "publishing_credential_vault",
+    "name": "publishing_credential_vault_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX publishing_credential_vault_workspace_id_id_key ON public.publishing_credential_vault USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_credential_vault_workspace_id_id_key"
+  },
+  {
+    "table_name": "publishing_evidence_inbox",
+    "name": "publishing_evidence_inbox_pkey",
+    "definition": "CREATE UNIQUE INDEX publishing_evidence_inbox_pkey ON public.publishing_evidence_inbox USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_evidence_inbox_pkey"
+  },
+  {
+    "table_name": "publishing_evidence_inbox",
+    "name": "publishing_evidence_inbox_workspace_id_job_id_fence_evidenc_key",
+    "definition": "CREATE UNIQUE INDEX publishing_evidence_inbox_workspace_id_job_id_fence_evidenc_key ON public.publishing_evidence_inbox USING btree (workspace_id, job_id, fence, evidence_digest)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_evidence_inbox_workspace_id_job_id_fence_evidenc_key"
+  },
+  {
+    "table_name": "publishing_feed_events",
+    "name": "publishing_feed_events_pkey",
+    "definition": "CREATE UNIQUE INDEX publishing_feed_events_pkey ON public.publishing_feed_events USING btree (workspace_id, sequence)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_feed_events_pkey"
+  },
+  {
+    "table_name": "publishing_feed_heads",
+    "name": "publishing_feed_heads_pkey",
+    "definition": "CREATE UNIQUE INDEX publishing_feed_heads_pkey ON public.publishing_feed_heads USING btree (workspace_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_feed_heads_pkey"
+  },
+  {
+    "table_name": "publishing_jobs",
+    "name": "publishing_jobs_claim_idx",
+    "definition": "CREATE INDEX publishing_jobs_claim_idx ON public.publishing_jobs USING btree (status, not_before)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "publishing_jobs",
+    "name": "publishing_jobs_pkey",
+    "definition": "CREATE UNIQUE INDEX publishing_jobs_pkey ON public.publishing_jobs USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_jobs_pkey"
+  },
+  {
+    "table_name": "publishing_jobs",
+    "name": "publishing_jobs_revision_publish_uq",
+    "definition": "CREATE UNIQUE INDEX publishing_jobs_revision_publish_uq ON public.publishing_jobs USING btree (workspace_id, placement_id, placement_revision) WHERE ((job_kind = 'publish'::text) AND (placement_revision IS NOT NULL))",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "publishing_label_defaults",
+    "name": "publishing_label_defaults_pkey",
+    "definition": "CREATE UNIQUE INDEX publishing_label_defaults_pkey ON public.publishing_label_defaults USING btree (workspace_id, provider, label)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_label_defaults_pkey"
+  },
+  {
+    "table_name": "publishing_operation_current",
+    "name": "publishing_operation_current_pkey",
+    "definition": "CREATE UNIQUE INDEX publishing_operation_current_pkey ON public.publishing_operation_current USING btree (workspace_id, operation_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_operation_current_pkey"
+  },
+  {
+    "table_name": "publishing_operation_headers",
+    "name": "publishing_operation_headers_pkey",
+    "definition": "CREATE UNIQUE INDEX publishing_operation_headers_pkey ON public.publishing_operation_headers USING btree (workspace_id, operation_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_operation_headers_pkey"
+  },
+  {
+    "table_name": "publishing_operation_observations",
+    "name": "publishing_operation_observat_workspace_id_operation_key_id_key",
+    "definition": "CREATE UNIQUE INDEX publishing_operation_observat_workspace_id_operation_key_id_key ON public.publishing_operation_observations USING btree (workspace_id, operation_key, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_operation_observat_workspace_id_operation_key_id_key"
+  },
+  {
+    "table_name": "publishing_operation_observations",
+    "name": "publishing_operation_observat_workspace_id_operation_key_ob_key",
+    "definition": "CREATE UNIQUE INDEX publishing_operation_observat_workspace_id_operation_key_ob_key ON public.publishing_operation_observations USING btree (workspace_id, operation_key, observation_digest)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_operation_observat_workspace_id_operation_key_ob_key"
+  },
+  {
+    "table_name": "publishing_operation_observations",
+    "name": "publishing_operation_observations_pkey",
+    "definition": "CREATE UNIQUE INDEX publishing_operation_observations_pkey ON public.publishing_operation_observations USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_operation_observations_pkey"
+  },
+  {
+    "table_name": "publishing_placement_snapshots",
+    "name": "publishing_placement_snapshots_pkey",
+    "definition": "CREATE UNIQUE INDEX publishing_placement_snapshots_pkey ON public.publishing_placement_snapshots USING btree (workspace_id, placement_id, revision)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_placement_snapshots_pkey"
+  },
+  {
+    "table_name": "publishing_placements",
+    "name": "publishing_placements_pkey",
+    "definition": "CREATE UNIQUE INDEX publishing_placements_pkey ON public.publishing_placements USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_placements_pkey"
+  },
+  {
+    "table_name": "publishing_placements",
+    "name": "publishing_placements_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX publishing_placements_workspace_id_id_key ON public.publishing_placements USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_placements_workspace_id_id_key"
+  },
+  {
+    "table_name": "publishing_placements",
+    "name": "publishing_placements_workspace_id_request_key_key",
+    "definition": "CREATE UNIQUE INDEX publishing_placements_workspace_id_request_key_key ON public.publishing_placements USING btree (workspace_id, request_key)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_placements_workspace_id_request_key_key"
+  },
+  {
+    "table_name": "publishing_platform_requests",
+    "name": "publishing_platform_requests_pkey",
+    "definition": "CREATE UNIQUE INDEX publishing_platform_requests_pkey ON public.publishing_platform_requests USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_platform_requests_pkey"
+  },
+  {
+    "table_name": "publishing_platform_requests",
+    "name": "publishing_platform_requests_workspace_id_id_key",
+    "definition": "CREATE UNIQUE INDEX publishing_platform_requests_workspace_id_id_key ON public.publishing_platform_requests USING btree (workspace_id, id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_platform_requests_workspace_id_id_key"
+  },
+  {
+    "table_name": "publishing_policies",
+    "name": "publishing_policies_pkey",
+    "definition": "CREATE UNIQUE INDEX publishing_policies_pkey ON public.publishing_policies USING btree (workspace_id, account_id, mode)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_policies_pkey"
+  },
+  {
+    "table_name": "publishing_review_retentions",
+    "name": "publishing_review_retentions_expiry_idx",
+    "definition": "CREATE INDEX publishing_review_retentions_expiry_idx ON public.publishing_review_retentions USING btree (workspace_id, expires_at)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "publishing_review_retentions",
+    "name": "publishing_review_retentions_media_idx",
+    "definition": "CREATE INDEX publishing_review_retentions_media_idx ON public.publishing_review_retentions USING btree (workspace_id, creative_version_id, expires_at) WHERE (released_at IS NULL)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": null
+  },
+  {
+    "table_name": "publishing_review_retentions",
+    "name": "publishing_review_retentions_pk",
+    "definition": "CREATE UNIQUE INDEX publishing_review_retentions_pk ON public.publishing_review_retentions USING btree (workspace_id, placement_id, revision)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_review_retentions_pk"
+  },
+  {
+    "table_name": "publishing_reviews",
+    "name": "publishing_reviews_pkey",
+    "definition": "CREATE UNIQUE INDEX publishing_reviews_pkey ON public.publishing_reviews USING btree (workspace_id, placement_id, revision)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_reviews_pkey"
+  },
+  {
+    "table_name": "publishing_settlements",
+    "name": "publishing_settlements_pkey",
+    "definition": "CREATE UNIQUE INDEX publishing_settlements_pkey ON public.publishing_settlements USING btree (workspace_id, placement_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "publishing_settlements_pkey"
+  },
+  {
+    "table_name": "users",
+    "name": "users_clerk_user_id_unique",
+    "definition": "CREATE UNIQUE INDEX users_clerk_user_id_unique ON public.users USING btree (clerk_user_id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "users_clerk_user_id_unique"
+  },
+  {
+    "table_name": "users",
+    "name": "users_pkey",
+    "definition": "CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)",
+    "valid": true,
+    "ready": true,
+    "constraint_name": "users_pkey"
+  }
+]

@@ -230,7 +230,7 @@ export function createPersonaService(repository: PersonaRepository) {
       return {
         available: false as const,
         reason:
-          "Persona training is unavailable until a verified training provider is configured.",
+          "Persona training is gated because its accounting rule is undefined; a verified training provider must also be configured.",
       };
     },
   };

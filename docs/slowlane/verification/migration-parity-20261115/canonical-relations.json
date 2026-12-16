@@ -1,0 +1,1829 @@
+[
+  {
+    "name": "advertising_account_selections",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "advertising_accounts",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "advertising_ad_sets",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "advertising_ads",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "advertising_audit_events",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "advertising_campaigns",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "advertising_connections",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "advertising_oauth_states",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "advertising_operation_steps",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "advertising_operations",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "advertising_remote_objects",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "advertising_reviews",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_accounts",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_adjustments",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_allocations",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_catalog_versions",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_checkout_intents",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_credit_lots",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_feedback",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_ledger",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_media_quota_deletions",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_media_quota_reservations",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_occupancy",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_operations",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_pilot_actor_slots",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_pilot_allocation_generations",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_pilot_capacity_effects",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_pilot_capacity_request_bindings",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_pilot_generated_output_allocations",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_pilot_generated_output_effects",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_pilot_grants",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_pilot_opening_entries",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_pilot_opening_headers",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_pilot_opening_meter_snapshots",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_pilot_policies",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_pilot_reservation_lines",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_pilot_reservations",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_pilot_resource_allocations",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_pilot_settlement_evidence",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_pilot_storage_effects",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_pilot_usage",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_provider_inbox",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_provider_outbox",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_provider_reconciliation_leases",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_purchase_effects",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_purchase_payments",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_quotes",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_referral_attributions",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_referral_codes",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_referral_commissions",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_resource_allocations",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_subscription_grant_schedules",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_subscriptions",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_usage_buckets",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "billing_workspace_links",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "brand_command_receipts",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "brand_media_links",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "brand_products",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "brand_profiles",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "brand_promotions",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "brand_refresh_jobs",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "brand_rules",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "chat_conversations",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "creative_annotation_heads",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "creative_annotation_revisions",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "creative_brand_preparations",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "creative_creatives",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "creative_distribution_retentions",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "creative_generation_receipts",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "creative_job_events",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "creative_jobs",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "creative_media",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "creative_media_effects",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "creative_outbox",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "creative_personas",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "creative_provider_inbox",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "creative_quotes",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "creative_scripts",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "creative_set_members",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "creative_sets",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "creative_variants",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "dataset_budget",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "dataset_decisions",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "dataset_duplicates",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "dataset_embeddings",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "dataset_evidence",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "dataset_exports",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "dataset_idempotency",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "dataset_jobs",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "dataset_memberships",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "dataset_posts",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "dataset_pricing_validation",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "dataset_recordings",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "dataset_revisions",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "dataset_spending",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "dataset_spending_requests",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "dataset_workspaces",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "identity_audit_events",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "identity_dataset_bindings",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "identity_invitation_attempts",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "identity_invitations",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "identity_member_preferences",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "identity_memberships",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "identity_operations",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "identity_preferences",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "identity_workspace_preferences",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "identity_workspaces",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_audiences",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_batch_observations",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_competitors",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_evidence",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_evidence_revisions",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_insight_sources",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_insights",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_invalidation_outbox",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_mutation_receipts",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_pilot_research_operations",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_receipt_sources",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_research_aggregates",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_research_authorizations",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_research_batches",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_research_children",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_research_deliveries",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_research_finalities",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_research_job_inputs",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_research_jobs",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_research_request_bindings",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "intelligence_workspace_state",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_attribution_consent",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_attribution_heads",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_attribution_jobs",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_attribution_results",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_consent_jobs",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_conversion_adjustments",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_conversion_heads",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_conversion_revisions",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_coverage_segments",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_decisions",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_handoff_outbox",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_history_coverage",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_learnings",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_metric_heads",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_metric_revisions",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_request_keys",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_retention_jobs",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_source_import_nonces",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_sources",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_sync_coverage_staging",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_sync_runs",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_token_history_epochs",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "performance_touchpoints",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "planning_angles",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "planning_billing_settlement_outbox",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "planning_brief_events",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "planning_briefs",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "planning_campaign_accounts",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "planning_campaign_angles",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "planning_campaigns",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "planning_idempotency",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "planning_message_media",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "planning_messages",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "planning_objectives",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "planning_preferences",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "planning_proposals",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "planning_recommendation_receipts",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "planning_relay_policies",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "planning_request_attempts",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "planning_requests",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "planning_suggestion_acceptances",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "planning_suggestion_results",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "planning_threads",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "provisioning_assignments",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "provisioning_events",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "provisioning_offers",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "provisioning_operations",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "provisioning_orders",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "provisioning_outbox",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "provisioning_requests",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "provisioning_reservations",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "provisioning_units",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_accounts",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_allowance_days",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_allowance_reservations",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_attempts",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_commands",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_connections_oauth",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_credential_vault",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_evidence_inbox",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_feed_events",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_feed_heads",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_jobs",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_label_defaults",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_operation_current",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_operation_headers",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_operation_observations",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_placement_snapshots",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_placements",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_platform_requests",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_policies",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_review_retentions",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_reviews",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "publishing_settlements",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  },
+  {
+    "name": "users",
+    "kind": "r",
+    "persistence": "p",
+    "row_security": false,
+    "force_row_security": false,
+    "replica_identity": "d",
+    "options": null
+  }
+]

@@ -119,6 +119,7 @@ export function createMetaProvider(
       access_token: token,
       appsecret_proof: proof(token),
     });
+    signal?.throwIfAborted();
     return transport(url, {
       method: step.method,
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -939,7 +940,17 @@ export function createMetaProvider(
       step: ProviderDispatchStep,
       remoteIds = new Map<string, string>(),
       context?: ProviderDispatchContext,
+      invocationSignal?: AbortSignal,
     ): Promise<ProviderStepResult> {
+      const signal =
+        context?.signal && invocationSignal
+          ? AbortSignal.any([context.signal, invocationSignal])
+          : (context?.signal ?? invocationSignal);
+      if (signal?.aborted)
+        return {
+          state: "rejected",
+          safeError: "The bounded worker window ended before Meta dispatch.",
+        };
       if (this.availability().status !== "available")
         return {
           state: "rejected",
@@ -980,9 +991,9 @@ export function createMetaProvider(
               | "image/png"
               | "image/webp",
             byteSize,
-            signal: context.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+            signal: signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
           });
-          if (context.signal?.aborted)
+          if (signal?.aborted)
             return {
               state: "rejected",
               safeError:
@@ -1018,12 +1029,15 @@ export function createMetaProvider(
           );
           form.append("access_token", token);
           form.append("appsecret_proof", proof(token));
-          const uploadSignal = context.signal
-            ? AbortSignal.any([
-                context.signal,
-                AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-              ])
+          const uploadSignal = signal
+            ? AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)])
             : AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+          if (uploadSignal.aborted)
+            return {
+              state: "rejected",
+              safeError:
+                "The bounded worker window ended before Meta image transport.",
+            };
           const response = await transport(url, {
             method: "POST",
             body: form,
@@ -1054,12 +1068,12 @@ export function createMetaProvider(
           return { state: "confirmed", providerId: hash };
         }
         const resolved = resolvePathAndBody(step, remoteIds);
-        if (context?.signal?.aborted)
+        if (signal?.aborted)
           return {
             state: "rejected",
             safeError: "The bounded worker window ended before Meta dispatch.",
           };
-        const response = await call(token, resolved, context?.signal);
+        const response = await call(token, resolved, signal);
         const payload = await safeJson(response);
         if (!response.ok)
           return {

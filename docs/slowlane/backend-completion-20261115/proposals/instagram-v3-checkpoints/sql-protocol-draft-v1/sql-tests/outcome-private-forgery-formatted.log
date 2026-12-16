@@ -1,0 +1,14 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ✓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts > rejects asserted deadline_before_dispatch nonsubmission before SQL despite genuine Publishing purpose 3ms
+ ✓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts > rejects asserted local_precondition_before_dispatch nonsubmission before SQL despite genuine Publishing purpose 0ms
+ ✓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts > rejects a structural dispatch observation and ordinary asserted public result before SQL 1ms
+ ✓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts > rejects an asserted public observation before SQL or audit insertion 1ms
+ ✓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts > checks actual purpose before touching caller operation properties 0ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  19:00:17
+   Duration  1.15s (transform 526ms, setup 0ms, import 1.04s, tests 6ms, environment 0ms)
+

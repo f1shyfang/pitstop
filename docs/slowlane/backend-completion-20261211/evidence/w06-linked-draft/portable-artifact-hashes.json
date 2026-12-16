@@ -1,0 +1,46 @@
+{
+  "backend-w06-confirm-first-review-portable-red-20261211.log": {
+    "sha256": "ac91c3d3ae4b2773061d1408a9cc1d21fb8927249266463505c72a1d9faf9dcc",
+    "gzip_sha256": "10997954a8381abd1e5af222feaf641bac23ad831c0233491b44923f5566331d"
+  },
+  "backend-w06-confirm-portable-green-20261211.log": {
+    "sha256": "311c52221cf82c2e1cf918d981171f9f493df20a20d3a57d09630f7160dde875",
+    "gzip_sha256": "f886577e930688b5111a8b2ff580f771c4823fc018691d5a85bb3f706817efb5"
+  },
+  "backend-w06-linked-negative-portable-20261211.log": {
+    "sha256": "a151653b70b5f27f4c004523f8e8f5d39defc1422873fed3b32b57f1f4fed2ed",
+    "gzip_sha256": "8c264888f30afd3b09686d7935eca3afd0012d75a5b8b680c6d09a8b6a0be202"
+  },
+  "backend-w06-media-error-portable-red-20261211.log": {
+    "sha256": "7d2f2f7b457835c414b17f96a39555691aaca7659e5e677a4e72a715acfe8a71",
+    "gzip_sha256": "e0b19dcea9beba15240951d17b1a7dd43b0cb1e6e574b4b243bbd20fd177eac3"
+  },
+  "backend-w06-media-error-portable-green-20261211.log": {
+    "sha256": "e120830d9ba67f6fddc0d3ecde6280e1f5d11506d2f74918e4d5a40e292586e3",
+    "gzip_sha256": "cc42048797a9b53dd3b046d0f6d04e9d24c4d9d7dd03f61a18af05c9a934524e"
+  },
+  "backend-w06-portable-final-20261211.log": {
+    "sha256": "ea536f3a2e583f441b42ee2c8daecc5c6c1238d34e83bc0176495634cc8a4379",
+    "gzip_sha256": "a99855686dab8a282021151e4f3f9b0b73dd94aec5a018607133c6145b7ecbde"
+  },
+  "backend-w06-types-20261211.log": {
+    "sha256": "860c9d0c2e7593f8e72a9358660acc7b5190dc8b646973961c8d052297069e7b",
+    "gzip_sha256": "1fefceb844b61677aad1e32daa0e82abd97af3e924c41bdd56b7ffa7840c7994"
+  },
+  "backend-w06-types-final-20261211.log": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  },
+  "backend-w06-portable-biome-20261211.log": {
+    "sha256": "b4390c1fc84d3c40793934ed5fda2c89a56e7607d9c8238c8f98725e2ca401d0",
+    "gzip_sha256": "3dbe78f926a1e6995c0fac781aa24108ede4102cbcf8fb8e493e67e37e256d8b"
+  },
+  "backend-w06-next-build-final-20261211.log": {
+    "sha256": "f624c6019e2d83b2896da69d69ceaa4bcff14837ea95c66e7f5cd99e9dc52061",
+    "gzip_sha256": "cbb533b5ac8e81c71c950085abd85bf032f7c348306a3008598a772f44e48ab6"
+  },
+  "backend-w06-biome-final-20261211.log": {
+    "sha256": "6d42b5f3b3e54d112b764b3f909c079bc328891837a1f95d180e64e3181b3a96",
+    "gzip_sha256": "bacdc7ef6ace72dac128b9204d4e0cb62e795b60c54172f881236b2578d35334"
+  }
+}

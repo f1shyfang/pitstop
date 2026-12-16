@@ -1,0 +1,17 @@
+{
+  "status": "PARTIAL3PASS_1GENERATION_SETUP_FAILURE",
+  "finding": "IG-ROOT-05",
+  "sameProbeSha256": "d60d4c47fdc3b2bc92969d2eb387c189a3ce897fdf63f6a0f34d19a5669e755d",
+  "confirmed": [
+    "same original manifestremoval RED1GraphGET nowGREEN0GraphGET",
+    "changed reviewed evidence0GraphGET",
+    "unchanged config positive200/6GraphGET/receipt1/placement1"
+  ],
+  "notCovered": "keyring-removal case failed BEFOREreview while genuine Generation storagehold raised40001 combined identity/version guard; no isolated keyring conclusion yet",
+  "meter": "original attempt durable1, used0held0",
+  "sourceUnchanged": 1330,
+  "cleanup": "three observed namespaces separatelyactualallocation-readonlycatalogabsent; failed generation namespace fd57f0125ba442d98418c4d264169f31 explicitnativeCLEANUPabsent",
+  "typecheck": "whole composite74 external files0diagnostics",
+  "format": "Biome0",
+  "fullGreenClaim": false
+}

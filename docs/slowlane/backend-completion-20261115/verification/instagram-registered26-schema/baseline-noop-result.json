@@ -1,0 +1,9 @@
+{
+  "baselineRecorded": true,
+  "nativeRelations": 232,
+  "historicalPrefixes": 26,
+  "guardedGenerationExit": 0,
+  "allDrizzleInputsUnchanged": true,
+  "baselineSha256": "f962c474ecb3c92c3f61d07c361e8691c86b34aa74f2a73fcc8353e0e0699a64",
+  "scope": "Actual admittednativebaseline and normal guardedgenerate; first missing-summary-status envelope failure preserved; no runtime/readiness claim."
+}

@@ -1,0 +1,19 @@
+{
+  "finding": "IG-ROOT-05",
+  "status": "GENUINE_NATIVE_RED",
+  "scope": "AUTHOR concrete after-actual-COMMIT ACK process-config change with genuine native AppTx passed unchanged, actual mounted review and current Actor/Creative/OAuth/Planning parents",
+  "mechanism": "After prepared TxA commit arm; after next genuine GET reauthorization transaction acknowledges COMMIT remove reviewed-use process configuration before producer returns to transport",
+  "observed": {
+    "graphGetsWhileConfigurationAbsent": 1,
+    "routeStatus": 503,
+    "durableOriginalAttempts": 1,
+    "receipts": 0,
+    "placements": 0,
+    "used": 0,
+    "held": 0
+  },
+  "callbackSha256": "d60d4c47fdc3b2bc92969d2eb387c189a3ce897fdf63f6a0f34d19a5669e755d",
+  "all1330InputsUnchanged": true,
+  "cleanup": "separate native-allocation identity-verified readonlycatalog confirms ownednamespace absent",
+  "fix": "not applied; FactoryheldforDomainfairnessbaseline first"
+}

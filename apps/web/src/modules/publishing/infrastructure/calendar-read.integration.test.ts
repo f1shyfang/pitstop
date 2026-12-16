@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { applyPublishingConnectionComponentColumns } from "@/modules/publishing/infrastructure/component-connection-columns.test-fixture";
 
 const fixture = vi.hoisted(() => ({
   db: undefined as unknown,
@@ -18,6 +19,7 @@ vi.mock("@clerk/nextjs/server", () => ({
   currentUser: async () => null,
 }));
 
+import { GET as planningRoute } from "@/app/api/planning/[...segments]/route";
 import { GET as calendarRoute } from "@/app/api/publishing/workspaces/[workspaceId]/calendar/route";
 
 const workspaceId = "00000000-0000-4000-8000-000000000001";
@@ -32,6 +34,7 @@ const migrationFiles = [
   "../../../../drizzle/0001_sudden_salo.sql",
   "../../../../drizzle/0002_identity_foundation.sql",
   "../../../../drizzle/0007_publishing.sql",
+  "../../../../drizzle/0015_publishing_scheduling.sql",
 ].map((path) => fileURLToPath(new URL(path, import.meta.url)));
 let engine: PGlite | undefined;
 const isolatedEnvironmentKeys = [
@@ -216,6 +219,7 @@ beforeEach(async () => {
     }
     fixture.db = drizzle(engine);
     fixture.clerkUserId = "clerk-owner";
+    await applyPublishingConnectionComponentColumns(engine);
     await engine.exec("BEGIN");
     await engine.query(
       "INSERT INTO users(id,email,clerk_user_id) VALUES ($1,'owner@example.test','clerk-owner'),($2,'member@example.test','clerk-member'),($3,'outside@example.test','clerk-outsider')",
@@ -255,6 +259,193 @@ afterEach(async () => {
 });
 
 describe("authenticated Publishing snapshot calendar GET", () => {
+  it("delegates the mounted Planning month with exact tenant-scoped cursor paging", async () => {
+    if (!engine) throw new Error("Missing Calendar database");
+    vi.stubEnv(
+      "PLANNING_CURSOR_SECRET",
+      "controlled-calendar-cursor-proof-0001",
+    );
+    try {
+      await engine.query(
+        "INSERT INTO identity_preferences(user_id,timezone,version) VALUES ($1,'Australia/Sydney',7),($2,'Australia/Sydney',7)",
+        [ownerId, memberId],
+      );
+      const first = "40000000-0000-4000-8000-000000000031";
+      const second = "40000000-0000-4000-8000-000000000032";
+      const last = "40000000-0000-4000-8000-000000000033";
+      await seedPlacement({
+        id: first,
+        snapshots: [
+          { revision: 1, scheduledAt: "2026-09-30T14:00:00.000001Z" },
+        ],
+      });
+      await seedPlacement({
+        id: second,
+        snapshots: [
+          { revision: 1, scheduledAt: "2026-09-30T14:00:00.000001Z" },
+        ],
+      });
+      await seedPlacement({
+        id: last,
+        snapshots: [
+          { revision: 1, scheduledAt: "2026-10-31T12:59:59.999999Z" },
+        ],
+      });
+      await seedPlacement({
+        id: "40000000-0000-4000-8000-000000000034",
+        snapshots: [
+          { revision: 1, scheduledAt: "2026-09-30T13:59:59.999999Z" },
+        ],
+      });
+      await seedPlacement({
+        id: "40000000-0000-4000-8000-000000000035",
+        currentRevision: 2,
+        snapshots: [
+          { revision: 1, scheduledAt: "2026-10-01T01:00:00Z" },
+          { revision: 2, scheduledAt: "2026-10-31T13:00:00Z" },
+        ],
+      });
+      await seedPlacement({
+        id: "40000000-0000-4000-8000-000000000036",
+        state: "draft",
+      });
+      await seedPlacement({
+        id: "40000000-0000-4000-8000-000000000037",
+        targetWorkspaceId: otherWorkspaceId,
+        accountId: otherAccountId,
+        snapshots: [{ revision: 1, scheduledAt: "2026-10-02T00:00:00Z" }],
+      });
+      const before = await countUnchangedDomainRows();
+      const planning = (query: Record<string, string> = {}) =>
+        planningRoute(
+          new Request(
+            `https://app.example.test/api/planning/calendar?${new URLSearchParams(
+              {
+                workspaceId,
+                month: "2026-10",
+                pageSize: "1",
+                ...query,
+              },
+            )}`,
+          ),
+        );
+      const initial = await withOutboundBlocked(() => planning());
+      expect(initial.status).toBe(200);
+      const page = (await initial.json()).data;
+      expect(page).toMatchObject({
+        month: "2026-10",
+        timezone: "Australia/Sydney",
+        preferenceVersion: 7,
+        coverage: { publishing: "available" },
+        items: [
+          {
+            source: "publishing",
+            id: first,
+            status: "scheduled",
+            campaignId: null,
+            title: "fixture",
+            sourceVersion: "1",
+            accountRef: { kind: "organic", id: firstAccountId },
+            href: `/strategy/calendar?month=2026-10&placementId=${first}`,
+          },
+        ],
+      });
+      expect(page.nextCursor).toEqual(expect.any(String));
+      const secondResponse = await planning({ cursor: page.nextCursor });
+      expect(secondResponse.status).toBe(200);
+      const secondPage = (await secondResponse.json()).data;
+      expect(secondPage.items.map((item: { id: string }) => item.id)).toEqual([
+        second,
+      ]);
+      const lastResponse = await planning({ cursor: secondPage.nextCursor });
+      expect(lastResponse.status).toBe(200);
+      expect((await lastResponse.json()).data).toMatchObject({
+        items: [{ id: last }],
+        nextCursor: null,
+      });
+
+      const rejects = async (query: Record<string, string> = {}) => {
+        const response = await planning({ cursor: page.nextCursor, ...query });
+        expect(response.status).toBe(422);
+        expect(await response.json()).toMatchObject({
+          error: { code: "VALIDATION_ERROR" },
+        });
+      };
+      await rejects({ workspaceId: otherWorkspaceId });
+      await rejects({ month: "2026-11" });
+      await rejects({ cursor: `${page.nextCursor}x` });
+      fixture.clerkUserId = "clerk-member";
+      await rejects();
+      fixture.clerkUserId = "clerk-owner";
+      const now = Date.now();
+      const clock = vi.spyOn(Date, "now").mockReturnValue(now + 3_600_001);
+      try {
+        await rejects();
+      } finally {
+        clock.mockRestore();
+      }
+      await engine.query(
+        "UPDATE identity_preferences SET version=8 WHERE user_id=$1",
+        [ownerId],
+      );
+      await rejects();
+      expect(await countUnchangedDomainRows()).toEqual(before);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("binds the preferred calendar read to the authenticated actor's saved timezone and version", async () => {
+    fixture.clerkUserId = "clerk-member";
+    await engine!.query(
+      "INSERT INTO identity_preferences(user_id,timezone,version) VALUES ($1,'UTC',7),($2,'Australia/Sydney',7)",
+      [ownerId, memberId],
+    );
+    const query = "from=2026-10-01T00:00:00Z&to=2026-10-02T00:00:00Z";
+    const requested = (timezone: string, version?: number) =>
+      calendarRoute(
+        request(
+          workspaceId,
+          `${query}&timezone=${encodeURIComponent(timezone)}${version === undefined ? "" : `&preferenceVersion=${version}`}`,
+        ),
+      );
+    const response = await requested("Australia/Sydney", 7);
+    expect(response.status).toBe(200);
+    expect(await responseData(response)).toMatchObject({
+      data: { displayTimeZone: "Australia/Sydney", preferenceVersion: 7 },
+    });
+
+    const wrongActorZone = await requested("UTC", 7);
+    expect(wrongActorZone.status).toBe(409);
+    expect(await responseData(wrongActorZone)).toMatchObject({
+      error: { code: "CONFLICT", fields: { preferenceVersion: "stale" } },
+    });
+
+    await engine!.query(
+      "UPDATE identity_preferences SET timezone='Pacific/Auckland',version=8 WHERE user_id=$1",
+      [memberId],
+    );
+    expect((await requested("Australia/Sydney", 7)).status).toBe(409);
+    const refreshed = await requested("Pacific/Auckland", 8);
+    expect(await responseData(refreshed)).toMatchObject({
+      data: { displayTimeZone: "Pacific/Auckland", preferenceVersion: 8 },
+    });
+
+    await engine!.query(
+      "UPDATE identity_preferences SET timezone='Invalid/Zone',version=9 WHERE user_id=$1",
+      [memberId],
+    );
+    const unavailable = await requested("UTC", 9);
+    expect(unavailable.status).toBe(409);
+    expect(await responseData(unavailable)).toMatchObject({
+      error: { code: "CONFLICT", fields: { timezone: "unavailable" } },
+    });
+
+    const temporaryOverride = await responseData(await requested("UTC"));
+    expect(temporaryOverride.data?.displayTimeZone).toBe("UTC");
+    expect(temporaryOverride.data).not.toHaveProperty("preferenceVersion");
+  });
+
   it("reads current persisted snapshots in a stable microsecond keyset without provider credentials", async () => {
     const ids = [
       "40000000-0000-4000-8000-000000000001",
@@ -324,7 +515,7 @@ describe("authenticated Publishing snapshot calendar GET", () => {
       displayTimeZone: "UTC",
       coverage: {
         dateBasis: "current_snapshot_scheduled_at",
-        plannedDrafts: "unavailable",
+        plannedDrafts: "dated_current_snapshots",
       },
     });
     expect(firstPage.items.map((item) => item.placementId)).toEqual([

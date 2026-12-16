@@ -1,0 +1,74 @@
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Renamed 76d1b84a"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification 76d1b84a slowlane-verify-76d1b84a+clerk_test@example.com Renamed 76d1b84a Free Pilot · active":
+    - text: VE
+    - strong: Verification 76d1b84a
+    - text: slowlane-verify-76d1b84a+clerk_test@example.com Renamed 76d1b84a Free Pilot · active
+- main:
+  - heading "Studio" [level=1]
+  - navigation "Page tabs":
+    - link "Overview":
+      - /url: /studio
+    - link "Create":
+      - /url: /studio/create
+    - link "Library":
+      - /url: /studio/library
+    - link "Influencers":
+      - /url: /studio/influencers
+  - button "All formats" [pressed]
+  - button "Video"
+  - button "Slideshow"
+  - button "Image"
+  - searchbox "Search the Library"
+  - button "No generation job yet ai · Draft 76d1b84a Saved · updated 11/17/2026, 3:31:21 PM"
+  - button "Verified output available ai · Synthetic producer output 13e33723 Saved · updated 11/17/2026, 3:30:55 PM"
+  - heading "Media" [level=2]
+  - paragraph: Only verified workspace files can be selected for a draft.
+  - button "Refresh"
+  - group "Upload files":
+    - heading "Drop photos and videos here" [level=3]
+    - paragraph: "Photos: JPG, PNG or WebP up to 10 MB. Videos: MP4 or MOV up to 50 MB."
+    - text: Upload
+  - text: Verified video Media 02cea1b9-ef23-5e58-ac0c-3f8177e5adad video/mp4 · 2,546 bytes
+  - button "Preview"
+  - heading "Sets" [level=2]
+  - paragraph: Ordered groups of verified media for supported formats.
+  - button "New set"
+  - heading "No media sets" [level=2]
+  - paragraph: Create a set from verified files to select it in a supported builder.
+  - heading "Inspiration" [level=2]
+  - heading "Inspiration is unavailable" [level=2]
+  - paragraph: No authorized Intelligence sources are connected to this workspace.
+- status: Switched to Renamed 76d1b84a
+- alert

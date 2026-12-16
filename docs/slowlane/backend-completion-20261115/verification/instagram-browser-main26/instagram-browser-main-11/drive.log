@@ -1,0 +1,18 @@
+[dotenv@17.2.2] injecting env (0) from .env.local,.env -- tip: 📡 auto-backup env with Radar: https://dotenvx.com/radar
+PASS auth-bootstrap
+PASS workspace-create-rename
+PASS workspace-selection-both-entries
+PASS workspace-producer-baseline
+PASS instagram-owner-connection
+PASS studio-discovery
+PASS studio-draft-library
+PASS studio-private-video-preview
+PASS planning-create-audience-campaign
+PASS planning-five-angles-persist
+PASS planning-review-completion
+PASS planning-approval-availability
+PASS planning-audience-entry-incomplete-calendar
+FAIL instagram-compatible-copy-schedule: expect(received).toBe(expected) // Object.is equality
+
+Expected: 200
+Received: 503

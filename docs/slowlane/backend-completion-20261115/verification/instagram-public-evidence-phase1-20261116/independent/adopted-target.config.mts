@@ -1,0 +1,5 @@
+import {defineConfig} from 'vitest/config';
+const root='/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-phase1-independent';
+const allowed=new Set([`${root}/adversarial.test.ts`,`${root}/physical-clock.test.ts`,`${root}/extra-edges.test.ts`]);
+const previous=new Set(['../../proposals/instagram-phase1/instagram-public-evidence','../../proposals/instagram-phase1-fixed/instagram-public-evidence']);
+export default defineConfig({plugins:[{name:'unchanged11-actual-adopted-reader-only',enforce:'pre',resolveId(source,importer){if(importer&&allowed.has(importer.split('?')[0])&&previous.has(source))return '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/providers/instagram-public-evidence.ts';}}],resolve:{alias:{'@':'/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src','server-only':'/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/test/server-only.ts'}},test:{root,include:['adversarial.test.ts','physical-clock.test.ts','extra-edges.test.ts'],environment:'node',maxWorkers:1,testTimeout:5000,passWithNoTests:false}});

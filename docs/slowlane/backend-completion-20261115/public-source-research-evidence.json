@@ -1,0 +1,53 @@
+{
+  "baseline": "5d5a981b",
+  "scope": "Uncommitted source composition; no whole-domain or live-provider acceptance",
+  "red": {
+    "surface": "actual research-jobs POST route with controlled actor/transaction/admission coordinator",
+    "result": "HTTP503 instead of accepted command; 1 test failed"
+  },
+  "portable": {
+    "files": 5,
+    "passed": 65,
+    "skipped": 0,
+    "duration_seconds": 6.64
+  },
+  "native": {
+    "files": 1,
+    "passed": 13,
+    "skipped": 0,
+    "duration_seconds": 5.54,
+    "database": "test_backend_research_20261115",
+    "allocation_manifest": "/tmp/slowlane-evidence-20261115/research-allocation.json",
+    "controlled_prerequisites": [
+      "actor identity transport",
+      "Tavily HTTP",
+      "synthetic public-source policy hash"
+    ]
+  },
+  "typecheck": "passed --noEmit --incremental false",
+  "biome": "passed; one existing informational noUselessTernary preserved",
+  "files_sha256": {
+    "apps/web/src/modules/intelligence/presentation/handlers.ts": "1bbcef2b0271e928384f46fd280e54a60b677d239f9f0bf8fc74826d9acaad26",
+    "apps/web/src/modules/intelligence/infrastructure/runtime.ts": "dded6b94211c764f3e1628a376a8f0b18561d6a87a05ef46d33c317dab324406",
+    "apps/web/src/modules/intelligence/infrastructure/worker-runtime.ts": "654b649400cecb2b94d47eb3a17308f00c9bdb3b8cf922b92583c0bb8e95664d",
+    "apps/web/src/modules/intelligence/infrastructure/pilot-research-execution.ts": "7991ae0136fff897775b45cd3479f8e46b151ec0e9b2b8d03a7199e7f30887cc",
+    "apps/web/src/modules/intelligence/infrastructure/public-source-configuration.ts": "982777d1416c4eb9a30229c9ecab1cd0d00d272399846b16866f1a103e5c7718",
+    "apps/web/src/modules/intelligence/infrastructure/public-source-configuration.test.ts": "d9d1d491df447bfa94dfd71af95a8d625d82d1d0c3aed4702b43d41ade3450ae",
+    "apps/web/src/modules/intelligence/infrastructure/pilot-research-composition.ts": "e1acddf31fec8cd24a873b450c6d99bd75e24e26a8d86416d43bc695a1e5bf63",
+    "apps/web/src/modules/intelligence/infrastructure/pilot-research-worker.ts": "c678e4390de6a9fb331d780782f2a2fbbba8f9c9a06ebd8b40d5fb2da64985a0",
+    "apps/web/src/modules/intelligence/infrastructure/pilot-research-route.test.ts": "6a07a2927c2125434cba34b650bb5ba86f7a28767b44c1111d5e327caae2dee1",
+    "apps/web/src/modules/intelligence/infrastructure/pilot-research-route.postgres.integration.test.ts": "599c167b108da34fa8b5c0453ac4a5b4d34854ddc7fc8a31f26dd4067400dd77",
+    "apps/web/src/modules/intelligence/infrastructure/providers/tavily-search.ts": "fbc1fe39c7629a03d7499c28b7b9a6bf4d706f0c0874a5be1f1ae77efa2cf41c"
+  },
+  "deadline_regression": {
+    "before": "Actual CLI maxRuntimeMs100 blocked on producer row lock, then invoked Tavily after deadline: one forbidden provider call; native regression failed before fix.",
+    "after": "13 native route cases passed including locked-row expiry, delayed authorization COMMIT acknowledgement and in-flight runner abort.",
+    "portable_followup": {
+      "files": 3,
+      "passed": 52,
+      "skipped": 0
+    },
+    "typecheck": "passed",
+    "biome": "passed; four changed files"
+  }
+}

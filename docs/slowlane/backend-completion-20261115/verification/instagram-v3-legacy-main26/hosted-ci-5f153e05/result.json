@@ -1,0 +1,111 @@
+{
+  "sourceCommit": "5f153e0593009fb36d489b57f728592ae44e72eb",
+  "scope": "Fresh actual GitHub jobs at the exact pushed commit; none started a step. Connected jobs tool omitted annotations, so read-only gh REST retrieved the verified check-run URL. No rerun or account settings changed.",
+  "jobs": [
+    {
+      "name": "native-postgres",
+      "runId": 44017328269,
+      "jobId": 133818283197,
+      "status": "completed",
+      "conclusion": "failure",
+      "steps": [],
+      "htmlUrl": "https://github.com/f1shyfang/fastlane-proj/actions/runs/44017328269/job/133818283197",
+      "annotations": [
+        {
+          "path": ".github",
+          "blob_href": "https://github.com/f1shyfang/fastlane-proj/blob/5f153e0593009fb36d489b57f728592ae44e72eb/.github",
+          "start_line": 1,
+          "start_column": null,
+          "end_line": 1,
+          "end_column": null,
+          "annotation_level": "failure",
+          "title": "",
+          "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings",
+          "raw_details": ""
+        },
+        {
+          "path": ".github",
+          "blob_href": "https://github.com/f1shyfang/fastlane-proj/blob/5f153e0593009fb36d489b57f728592ae44e72eb/.github",
+          "start_line": 1,
+          "start_column": null,
+          "end_line": 1,
+          "end_column": null,
+          "annotation_level": "notice",
+          "title": "",
+          "message": "\"The ubuntu-latest label will migrate to Ubuntu 26 beginning October 19, 2026. For more information, see https://github.com/actions/runner-images/issues/14748\"",
+          "raw_details": ""
+        }
+      ]
+    },
+    {
+      "name": "worker-image",
+      "runId": 44017328290,
+      "jobId": 133818283250,
+      "status": "completed",
+      "conclusion": "failure",
+      "steps": [],
+      "htmlUrl": "https://github.com/f1shyfang/fastlane-proj/actions/runs/44017328290/job/133818283250",
+      "annotations": [
+        {
+          "path": ".github",
+          "blob_href": "https://github.com/f1shyfang/fastlane-proj/blob/5f153e0593009fb36d489b57f728592ae44e72eb/.github",
+          "start_line": 1,
+          "start_column": null,
+          "end_line": 1,
+          "end_column": null,
+          "annotation_level": "failure",
+          "title": "",
+          "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings",
+          "raw_details": ""
+        },
+        {
+          "path": ".github",
+          "blob_href": "https://github.com/f1shyfang/fastlane-proj/blob/5f153e0593009fb36d489b57f728592ae44e72eb/.github",
+          "start_line": 1,
+          "start_column": null,
+          "end_line": 1,
+          "end_column": null,
+          "annotation_level": "notice",
+          "title": "",
+          "message": "\"The ubuntu-latest label will migrate to Ubuntu 26 beginning October 19, 2026. For more information, see https://github.com/actions/runner-images/issues/14748\"",
+          "raw_details": ""
+        }
+      ]
+    },
+    {
+      "name": "quality",
+      "runId": 44017328334,
+      "jobId": 133818283185,
+      "status": "completed",
+      "conclusion": "failure",
+      "steps": [],
+      "htmlUrl": "https://github.com/f1shyfang/fastlane-proj/actions/runs/44017328334/job/133818283185",
+      "annotations": [
+        {
+          "path": ".github",
+          "blob_href": "https://github.com/f1shyfang/fastlane-proj/blob/5f153e0593009fb36d489b57f728592ae44e72eb/.github",
+          "start_line": 1,
+          "start_column": null,
+          "end_line": 1,
+          "end_column": null,
+          "annotation_level": "failure",
+          "title": "",
+          "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings",
+          "raw_details": ""
+        },
+        {
+          "path": ".github",
+          "blob_href": "https://github.com/f1shyfang/fastlane-proj/blob/5f153e0593009fb36d489b57f728592ae44e72eb/.github",
+          "start_line": 1,
+          "start_column": null,
+          "end_line": 1,
+          "end_column": null,
+          "annotation_level": "notice",
+          "title": "",
+          "message": "\"The ubuntu-latest label will migrate to Ubuntu 26 beginning October 19, 2026. For more information, see https://github.com/actions/runner-images/issues/14748\"",
+          "raw_details": ""
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "status": "SCOPED_UI_SOURCE_AND_INDEPENDENT_PORTABLE_PASS_NOT_WHOLE_ACCEPTANCE",
+  "authorCases": 20,
+  "independentNewCases": 3,
+  "uniqueCasesAcrossTwoGreenRuns": 23,
+  "authorCasesOverlapAuthorResults": true,
+  "sourceFreezeSha256": "12ac4bcf274ab2ddda7cccfdeebb23fbbcf6730bf7664909c0df1385587a8fba",
+  "fourClientInputsUnchanged": true,
+  "rootLoadedInputs": 5,
+  "rootLoadedInputsChanged": false,
+  "coverage": [
+    "Unknown and malformed approval preserve exact original request body and permanent key.",
+    "Pending preparation exact DTO permits original-key retry without fresh approval.",
+    "Unmount, A-B-A and same-material opaque identity replacement quarantine old responses.",
+    "Instagram campaign requirement and explicitly signalled capacity recovery."
+  ],
+  "limits": [
+    "Component/API mock tests only; no native route or real Next/Clerk browser acceptance.",
+    "Author config itself was not separately pinned by this replay; commands and exact current component hashes are retained.",
+    "Earlier combined-config failures and v2 evidence remain in independent-01."
+  ]
+}

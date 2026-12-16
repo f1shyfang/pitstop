@@ -115,7 +115,10 @@ export async function admitPilotSourceResearch(input: {
   configRevision: string;
   repository: Pick<
     IntelligenceRepository,
-    "lockWorkspace" | "currentGeneration" | "saveReceipt"
+    | "lockWorkspace"
+    | "currentGeneration"
+    | "saveReceipt"
+    | "requireContentAvailable"
   >;
   audit?: typeof appendAudit;
 }): Promise<AdmissionResult> {
@@ -223,6 +226,7 @@ export async function admitPilotSourceResearch(input: {
     await repository.lockWorkspace(current.workspaceId, executor);
     const afterWait = await replay();
     if (afterWait) return afterWait;
+    await repository.requireContentAvailable(executor, current.workspaceId);
     if (
       await exists(
         tx,

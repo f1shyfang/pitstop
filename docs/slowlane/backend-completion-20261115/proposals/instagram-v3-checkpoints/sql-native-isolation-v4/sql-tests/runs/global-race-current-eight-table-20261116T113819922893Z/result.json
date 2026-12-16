@@ -1,0 +1,29 @@
+{
+  "scope": "AUTHOR SQL repair with retained genuine native cross-workspace/isolation race; controlled provider, no fakeActor/capability/parents. Independent peer SOURCE review pending",
+  "sqlBaseline": "current-eight-table",
+  "exitCode": 1,
+  "seconds": 26.58,
+  "pinnedInputs": 1330,
+  "changed": [],
+  "observed": {
+    "read-committed-progress": {
+      "stage": "seed-7-start",
+      "isolation": "read committed",
+      "seconds": 17953.698,
+      "wallTime": "2026-11-16T11:38:45.122Z"
+    }
+  },
+  "probeSha256": "68da75e7d01f4449ed2f5cb167ee84b5b30e01308296c3ec8fe773cecf3fbc30",
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "env",
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/global-tag-race.config.mjs"
+  ]
+}

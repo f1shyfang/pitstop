@@ -1,0 +1,32 @@
+{
+  "scope": "Actual unmodified PGlite0.5.11 clock_timestamp samples; no Date/performance mocks, no nativePG/provider/authority claims",
+  "startedAt": "2026-11-16T10:39:02.269Z",
+  "batches": [
+    {
+      "backwards": 0,
+      "minimum_delta_microseconds": "0.000000",
+      "witnesses": null
+    },
+    {
+      "backwards": 0,
+      "minimum_delta_microseconds": "0.000000",
+      "witnesses": null
+    },
+    {
+      "backwards": 0,
+      "minimum_delta_microseconds": "0.000000",
+      "witnesses": null
+    },
+    {
+      "backwards": 0,
+      "minimum_delta_microseconds": "0.000000",
+      "witnesses": null
+    },
+    {
+      "backwards": 0,
+      "minimum_delta_microseconds": "0.000000",
+      "witnesses": null
+    }
+  ],
+  "finishedAt": "2026-11-16T10:39:05.548Z"
+}

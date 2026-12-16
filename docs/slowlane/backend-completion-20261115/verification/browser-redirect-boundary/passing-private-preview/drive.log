@@ -1,0 +1,8 @@
+[dotenv@17.2.2] injecting env (0) from .env.local,.env -- tip: ⚙️  enable debug logging with { debug: true }
+PASS auth-bootstrap
+PASS workspace-create-rename
+PASS workspace-selection-both-entries
+PASS workspace-producer-baseline
+PASS studio-discovery
+PASS studio-draft-library
+PASS studio-private-video-preview

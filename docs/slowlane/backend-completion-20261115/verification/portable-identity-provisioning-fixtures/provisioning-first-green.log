@@ -1,0 +1,26 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > does not request Publishing while scope is loading 81ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > does not request Publishing while scope is signed_out 14ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > does not request Publishing while scope is error 6ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > does not request Publishing while scope is ready 17ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > keeps the notification callback stable across same-scope parent rerenders 39ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > deduplicates account and OAuth candidate reads when notify changes in the same flow scope 20ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > fences pending old-scope OAuth failure notifications against authoritative current() before rerender 7ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > fences a pending old-scope OAuth success notification before React rerenders 21ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > ignores old account and candidate successes after remount and keeps the new scope loading 14ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > shows failed account reads and retries through the Publishing boundary 12ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > remounts the Publishing client when actor changes 8ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > remounts the Publishing client when workspace changes 9ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > remounts the Publishing client when generation changes 9ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > unmounts the Publishing client when the current actor signs out 7ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > uses actual Publishing reads, provider start, returned readiness and disconnect routes 29ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > loads OAuth choices and posts only the selected provider subject 29ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > drops old account rows and fences delayed old-scope errors 24ms
+
+ Test Files  1 passed (1)
+      Tests  17 passed (17)
+   Start at  15:41:37
+   Duration  1.04s (transform 72ms, setup 0ms, import 143ms, tests 350ms, environment 448ms)
+

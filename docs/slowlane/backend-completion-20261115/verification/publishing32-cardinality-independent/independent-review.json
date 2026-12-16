@@ -1,0 +1,97 @@
+{
+  "verdict": "SCOPED_SOURCE_PASS",
+  "reviewedAtUtc": "2026-11-16T04:17:19.393303+00:00",
+  "reviewer": "domain_investigation (independent of bounded cardinality repair author)",
+  "scope": "Application cardinality read predicate and only the staged0032 per-operation SQL predicate delta; independent unchanged genuine race probe rerun",
+  "reviewedSource": [
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/publication-cardinality.ts",
+      "sha256": "a3bb7770d751b76c2606bce246654586b0619194141bef8a553ff12661689a80"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/staging/0032_provider_aware_publication_v2.sql",
+      "sha256": "560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d"
+    }
+  ],
+  "findings": [],
+  "sourceAssessment": [
+    "Observations are grouped by immutable original operation; unrelated one-ID originals are not merged workspace-wide.",
+    "Both durable outcome and late inbox sources join exact workspace/original operation/phase and original job fence, with explicit V2 protocol checks. Late evidence also binds original job ID and exact JSON operationId.",
+    "The explicit unknown/public_cardinality_unavailable marker remains latched; later single-ID receipts cannot erase it.",
+    "Unioned IDs count only valid decimal string IDs from complete direct-status receipts whose publishId matches the original provider_operation_id. Persisted outcome/inbox producer guards remain the authority for receipt validity.",
+    "Additive32-only provider_operation_id, phase/outcome protocol and provider_receipt fields are accessed via to_jsonb, so the helper does not reference absent typed columns on retained V1 prefix22.",
+    "Application and SQL predicate bodies are text-equivalent after whitespace normalization and substitution of the application optional scoped filter with the SQL exact-operation filter.",
+    "The delta contains only SELECT queries. No receipt/history update, quota reset, release, recapture, refund or settlement mutation was introduced.",
+    "The staged SQL diff is confined to publishing_post_has_operation_cardinality_anomaly; all other staged statements remain unchanged."
+  ],
+  "native": {
+    "scope": "Independent genuine original single-ID union cardinality probe; explicit22+unregistered32, compiled220 context",
+    "at": "2026-11-16T04:15:43.784474+00:00",
+    "exitCode": 0,
+    "sourceCount": 532,
+    "sourceUnchanged": true,
+    "changedDuringRun": [],
+    "probeSha256": "8a621f24931517537bd7dc1162f6ecddb4352700884c0ca557b092d42ce92f21",
+    "probeUnchanged": true,
+    "candidateSqlSha256": "560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d",
+    "mainJournalEntriesAtCompletion": 24,
+    "verifiedAbsentNamespaces": [
+      "research_foundation_fedf9881c9db4610b9d66fe7e3b68b0f"
+    ],
+    "logSha256": "bd775ca099bce8140eb7c29a258c170023f43f934a76eac5e6967bfe50929068"
+  },
+  "nativeObservations": {
+    "scenario": "Genuine original old status request loses fence; new read-only worker sees publicA/captures once; old request returns different publicB through real late writer.",
+    "knownIds": [
+      "9007199254740993",
+      "9007199254740995"
+    ],
+    "operationPredicate": true,
+    "workspacePredicate": true,
+    "applicationPredicate": true,
+    "newMountedConfirmationStatus": 409,
+    "contentInitializations": 1,
+    "originalUsage": {
+      "used": 1,
+      "held": 0
+    },
+    "originalReservation": "captured",
+    "originalPublicFacts": 1,
+    "result": "1 selected probe passed; 10 unrelated tests intentionally filtered; cleanup verified"
+  },
+  "testOnlyOverlay": {
+    "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/tiktok32-union-anomaly/green.config.mts",
+    "sha256": "ba24dc520df955c715a094715ed656474e3ee0afd3891d335b3541ce291e9637",
+    "effect": "Exactly one beforeAll expected staging hash7db8a8... is replaced by560da4... during Vite transformation. No callback body or expectation is changed.",
+    "frozenProbePath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/tiktok32-union-anomaly/union-anomaly.test.ts",
+    "frozenProbeSha256": "8a621f24931517537bd7dc1162f6ecddb4352700884c0ca557b092d42ce92f21",
+    "runnerPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/tiktok32-union-anomaly/run-green.py",
+    "runnerSha256": "c512a11ece3a68357219ccd51273f219e5742026789cf53a30ec4849df8f813e",
+    "invocation": "python3 /home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/tiktok32-union-anomaly/run-green.py independent-green",
+    "mutex": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "allocationManifest": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/recovered22-allocation.json"
+  },
+  "evidenceFiles": [
+    {
+      "path": "docs/slowlane/backend-completion-20261115/verification/publishing32-cardinality-independent/native.log",
+      "sha256": "bd775ca099bce8140eb7c29a258c170023f43f934a76eac5e6967bfe50929068"
+    },
+    {
+      "path": "docs/slowlane/backend-completion-20261115/verification/publishing32-cardinality-independent/native-receipt.json",
+      "sha256": "2780bb656a32d14bb734a96f2c70fbcae56977ebcf9d3f5a53899f5220684b8a"
+    }
+  ],
+  "rawPersistentEvidence": {
+    "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/tiktok32-union-anomaly",
+    "before": "independent-green-source-before.json",
+    "after": "independent-green-source-after.json"
+  },
+  "limits": [
+    "Actual registered22 plus unregistered staged32 SQL; main journal24 and prospective compiled220 context at run, not canonical25 acceptance.",
+    "Only one genuine race callback independently rerun here. Author focused controls are separate evidence and were not independently rerun in this review.",
+    "No live OAuth/provider/Creative/storage effects. HTTP/provider prerequisites are controlled fixtures.",
+    "No complete Publishing/TikTok/MVP, browser, Inbox accounting or Instagram acceptance.",
+    "Original capture remains captured. This repair blocks subsequent work and preserves evidence; it does not reverse or automatically settle a provider contract anomaly."
+  ],
+  "productionEditsByReviewer": false
+}

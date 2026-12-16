@@ -1,0 +1,17 @@
+{
+  "actualOriginalPublicPendingBeforeLoss": true,
+  "originalMemberRemoved": true,
+  "grantRevoked": true,
+  "optionalProviderConfigurationRemoved": true,
+  "forbiddenHttp": 0,
+  "storageCallsBefore": 10,
+  "storageCallsAfter": 10,
+  "newPhases": 0,
+  "newOutcomes": 0,
+  "newReservations": 0,
+  "originalPublicReceiptUnchanged": true,
+  "terminalCaptureEvidenceRows": 1,
+  "terminalOutcome": "capture",
+  "retentionReleased": true,
+  "defaultWorkerReplayIdempotent": true
+}

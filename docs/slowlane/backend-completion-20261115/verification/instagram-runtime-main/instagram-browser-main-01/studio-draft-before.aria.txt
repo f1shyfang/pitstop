@@ -1,0 +1,68 @@
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Renamed ec5d07fd"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification ec5d07fd slowlane-verify-ec5d07fd+clerk_test@example.com Renamed ec5d07fd Free Pilot · active":
+    - text: VE
+    - strong: Verification ec5d07fd
+    - text: slowlane-verify-ec5d07fd+clerk_test@example.com Renamed ec5d07fd Free Pilot · active
+- main:
+  - link "‹ Studio":
+    - /url: /studio/create
+  - text: Workspace drafts are saved only when you choose Save draft.
+  - heading "AI Studio" [level=1]
+  - paragraph: Generate a still from a prompt or a reference.
+  - text: Draft title
+  - textbox "Draft title": Draft ec5d07fd
+  - text: Prompt
+  - textbox "Prompt":
+    - /placeholder: Describe the image or video you want
+    - text: A blue ceramic cup on a wooden desk
+  - paragraph: No generation options are configured for this format.
+  - heading "Verified media" [level=3]
+  - paragraph: Select actual workspace media. Unsupported or unverified files are not generation inputs.
+  - group "Upload files":
+    - heading "Drop photos and videos here" [level=3]
+    - paragraph: "Photos: JPG, PNG or WebP up to 10 MB. Videos: MP4 or MOV up to 50 MB."
+    - text: Upload media
+  - heading "No verified media" [level=2]
+  - paragraph: Upload or select verified workspace media before using it in a quote.
+  - heading "Save and generate" [level=3]
+  - paragraph: Saving a draft does not create a charge. Generation requires a current server quote and your explicit approval.
+  - button "Save draft"
+  - button "Get current quote" [disabled]
+  - text: Image generation is not configured for this workspace.
+  - heading "Your result" [level=2]
+  - text: Verified output is shown after the worker commits it.
+  - heading "No generation job" [level=2]
+  - paragraph: Save your inputs, request a quote, and approve its current price to create a job.
+- alert

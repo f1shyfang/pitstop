@@ -1,0 +1,637 @@
+[
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/auth-bootstrap.aria.txt",
+    "archive": "failed-private-api/auth-bootstrap.aria.txt",
+    "sha256": "f3eaf29b6fce0ae8b836d4764fc252bf84b730e90e0f178ff1e94cb6753c8a84"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/auth-bootstrap.png",
+    "archive": "failed-private-api/auth-bootstrap.png",
+    "sha256": "e3436cac2ccb65a664775806ddf94db338f9a5b715f83cdeb17d1bbf1de8b59a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/auth-cleanup.json",
+    "archive": "failed-private-api/auth-cleanup.json",
+    "sha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/authenticated-browser-errors.json",
+    "archive": "failed-private-api/authenticated-browser-errors.json",
+    "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/authenticated-empty-home.aria.txt",
+    "archive": "failed-private-api/authenticated-empty-home.aria.txt",
+    "sha256": "f3eaf29b6fce0ae8b836d4764fc252bf84b730e90e0f178ff1e94cb6753c8a84"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/authenticated-empty-home.png",
+    "archive": "failed-private-api/authenticated-empty-home.png",
+    "sha256": "c01ad6f8178b3a1957da65b4a10b38f1afdd4b57bd19218f27e84c00c83f2281"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/authenticated-network.json",
+    "archive": "failed-private-api/authenticated-network.json",
+    "sha256": "76615f3a38e5c1a829f0bb32c828f7025273f252eb0300f59f66a3e308e6b4e8"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/authenticated-result.json",
+    "archive": "failed-private-api/authenticated-result.json",
+    "sha256": "404736662cfa77785f4b1081ec45731387c136abac439e812594cf3280183510"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/bootstrap-selected.json",
+    "archive": "failed-private-api/bootstrap-selected.json",
+    "sha256": "d5f31ae7218a1821d3caef5d5a79381bc7177108791433a6d715f1ea2b62ed4b"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/cleanup.log",
+    "archive": "failed-private-api/cleanup.log",
+    "sha256": "31968fefee20470383995a40c6b3fb7d11f3f5f2675f6d5450d101895503a964"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/controlled-r2-client.mjs.txt",
+    "archive": "failed-private-api/controlled-r2-client.mjs.txt",
+    "sha256": "4e0a388e28d635d2a46098a855a80bb3363a310031f9bd64c68a9a560c339809"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/controlled-r2-objects.json",
+    "archive": "failed-private-api/controlled-r2-objects.json",
+    "sha256": "2c46bd957f57efffe4e561b9c11d2c363095a10e959d3faad33976fe56755c31"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/creative-list.json",
+    "archive": "failed-private-api/creative-list.json",
+    "sha256": "8beabfd7dbdfab273508b8d1dc43a9a794646a62e4c9c6bbe60e3c77be3df53b"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/creative-variants.json",
+    "archive": "failed-private-api/creative-variants.json",
+    "sha256": "4c092549090b0b817904ea0c632efacd51041c76355c543a3d8ddf6d80d1da19"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/database.log",
+    "archive": "failed-private-api/database.log",
+    "sha256": "7860c81726872048585260f0d9603ee4702a44236ede3d0d04d1701679e8bd32"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/doctor.json",
+    "archive": "failed-private-api/doctor.json",
+    "sha256": "6488f34d38177bad610689fe4a9bc1c7fcc9d1559881e04fe5a8623d05639b93"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/draft-reopened.aria.txt",
+    "archive": "failed-private-api/draft-reopened.aria.txt",
+    "sha256": "3d7bc099bad7053bdd50c901405271965a022e4afa30f7eedefefa8de3492606"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/draft-reopened.png",
+    "archive": "failed-private-api/draft-reopened.png",
+    "sha256": "bd613efab6f295a3b870899b963b8e985b9259dbb10b9c56e663c831345e6a54"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/drive.log",
+    "archive": "failed-private-api/drive.log",
+    "sha256": "14b0cfd977f3fc3e34ae1735ecb77fa89e04080ff10a7dd9263b963a8bfc579d"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/launch.log",
+    "archive": "failed-private-api/launch.log",
+    "sha256": "8baebb016373cee6d557f9ab380dfa89e2b99f940148ba7a4aebaa98d0e1d064"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/library-found.aria.txt",
+    "archive": "failed-private-api/library-found.aria.txt",
+    "sha256": "0b958d89b0276e98bea5411779e0688ad740eded380543eb983018474c825199"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/library-found.png",
+    "archive": "failed-private-api/library-found.png",
+    "sha256": "e0c5b8629e3e298fc62f3f1289888df4491ca94af2440d6a5c1be6123668d6dd"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/migrate.log",
+    "archive": "failed-private-api/migrate.log",
+    "sha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/next.log",
+    "archive": "failed-private-api/next.log",
+    "sha256": "3a8233d27c24d7bfa832f9a8841ddc2891f627e8d35db734043e215ce7859749"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/postgres.log",
+    "archive": "failed-private-api/postgres.log",
+    "sha256": "0eed56c8742b4bfb7d383206eb68603f4d70640d1abe1506b9bb6680f393f95f"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/producer-boundary-disclosure.json",
+    "archive": "failed-private-api/producer-boundary-disclosure.json",
+    "sha256": "f0b2da4b416a17496f557455381630468ae84509d0c2383b50f55a3e880f006f"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/producer-fixtures.json",
+    "archive": "failed-private-api/producer-fixtures.json",
+    "sha256": "9070abd4c9e13449402bfaa47c25a8e521138643dc501d6904e2c4facca00ac5"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/run.json",
+    "archive": "failed-private-api/run.json",
+    "sha256": "4b8297d937634931139be9861dd6a316d08e9a85cd8c7f7c65093760923b2a56"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/runner-result.json",
+    "archive": "failed-private-api/runner-result.json",
+    "sha256": "baba4d8a2a93bdcbf9872573b9561daa1b772637587b9df960fb134d0ccf3c96"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/runtime-source-after.json",
+    "archive": "failed-private-api/runtime-source-after.json",
+    "sha256": "d8790145e20297f62f413b1df6d178519e4173139229f999ffd375bfc2bfd96c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/runtime-source-before.json",
+    "archive": "failed-private-api/runtime-source-before.json",
+    "sha256": "a77fc4ea6afac82ee00104cbbab56ad27697fdb38f45bbe5075450e2bb49bb3f"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/runtime-source-copy.json",
+    "archive": "failed-private-api/runtime-source-copy.json",
+    "sha256": "d8790145e20297f62f413b1df6d178519e4173139229f999ffd375bfc2bfd96c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/studio-catalog.aria.txt",
+    "archive": "failed-private-api/studio-catalog.aria.txt",
+    "sha256": "bf245fd107899e23ab5decca86597e4d89f44d32dec431f3e50d989356c442e3"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/studio-catalog.png",
+    "archive": "failed-private-api/studio-catalog.png",
+    "sha256": "15fe9101843e7c66e886134f7fc0ce3acf44cf1143758b9efaa53fb71356c5d1"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/studio-discovery.aria.txt",
+    "archive": "failed-private-api/studio-discovery.aria.txt",
+    "sha256": "e1386df8b582bb95cb805d616f4ef603bead170527c1b943659fb01643d6dd2a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/studio-discovery.png",
+    "archive": "failed-private-api/studio-discovery.png",
+    "sha256": "c72f2cde3ac9dd671728a2eb52e49a793ce793d1c972cc48339070411b50f5b7"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/studio-draft-before.aria.txt",
+    "archive": "failed-private-api/studio-draft-before.aria.txt",
+    "sha256": "864b8c746c5301a6d79529aaf32bbddc328915c5f8ba6dc126c8f069701f192b"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/studio-draft-before.png",
+    "archive": "failed-private-api/studio-draft-before.png",
+    "sha256": "c8d820a820edb49c5ce7705d99e1ae81e4340f1815ea29e847dfb46ea475587e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/studio-draft-library.aria.txt",
+    "archive": "failed-private-api/studio-draft-library.aria.txt",
+    "sha256": "686aa456646c2f026c57e1bb31b62035c72f29a627edeae0917141aba5a8965c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/studio-draft-library.png",
+    "archive": "failed-private-api/studio-draft-library.png",
+    "sha256": "ad90ad02e1f451405fbe0f5d638dac62ca44d58fa3dab03de1f3e721ee73dc55"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/studio-private-video-preview-failure.aria.txt",
+    "archive": "failed-private-api/studio-private-video-preview-failure.aria.txt",
+    "sha256": "2e9e992283cb07fcf9ce033c618b55eff10b512d8f32a201929b741b6fa04cbb"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/studio-private-video-preview-failure.png",
+    "archive": "failed-private-api/studio-private-video-preview-failure.png",
+    "sha256": "30541cbc38bc5819f4c67cb09d73b3c26f6653532f33e124e5f030a0c5cbcf5b"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/workspace-create-before.aria.txt",
+    "archive": "failed-private-api/workspace-create-before.aria.txt",
+    "sha256": "e6558d5f0b3eec422f099626cf55adfb7bccac4002883dc1c1f8ce2b0bebcd88"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/workspace-create-before.png",
+    "archive": "failed-private-api/workspace-create-before.png",
+    "sha256": "140f65e48293ee7e1b294e75288026aa7d6ffe45e4285def869daa4e21ed1cc1"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/workspace-create-rename.aria.txt",
+    "archive": "failed-private-api/workspace-create-rename.aria.txt",
+    "sha256": "afe95352d59cf21cd3c2de7f0061fe8bba625df77f822210bdbb79d9096de206"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/workspace-create-rename.png",
+    "archive": "failed-private-api/workspace-create-rename.png",
+    "sha256": "4dd76a68d0ae3c8af9e42dc3dc0429aa08194a4f3120fd342fd980cba26c82e5"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/workspace-producer-baseline.aria.txt",
+    "archive": "failed-private-api/workspace-producer-baseline.aria.txt",
+    "sha256": "25f45a72387478ef2f33dab2d47fd111af22b08f5300c1edfcfb74d62a7caeeb"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/workspace-producer-baseline.png",
+    "archive": "failed-private-api/workspace-producer-baseline.png",
+    "sha256": "de041c61fabb1f1474cedb7e5e9e2bf25f5c1591b5a43307899fab9bb1baeb73"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/workspace-rename-before.aria.txt",
+    "archive": "failed-private-api/workspace-rename-before.aria.txt",
+    "sha256": "447af48eff98f8c1407d535ae38c473b965b1a47aca687265cfc3f6fd96003c2"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/workspace-rename-before.png",
+    "archive": "failed-private-api/workspace-rename-before.png",
+    "sha256": "6b8d26cfe62f1fd68599e38b4a8a531213b44c9968e299afc67d7e2d15ad99d9"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/workspace-selection-both-entries.aria.txt",
+    "archive": "failed-private-api/workspace-selection-both-entries.aria.txt",
+    "sha256": "25f45a72387478ef2f33dab2d47fd111af22b08f5300c1edfcfb74d62a7caeeb"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/workspace-selection-both-entries.png",
+    "archive": "failed-private-api/workspace-selection-both-entries.png",
+    "sha256": "de041c61fabb1f1474cedb7e5e9e2bf25f5c1591b5a43307899fab9bb1baeb73"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/workspaces-empty.json",
+    "archive": "failed-private-api/workspaces-empty.json",
+    "sha256": "410a81a59b930895fdb6b1d31b2ac0bca6e6b52d0cb233f8f7a76bed76b7575e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview/workspaces-renamed.json",
+    "archive": "failed-private-api/workspaces-renamed.json",
+    "sha256": "70dd6d876e3d900771f5fbc566c6683d8fb339f5f8763e61e4ae9631f8b1d263"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/auth-bootstrap.aria.txt",
+    "archive": "failed-browser-redirect/auth-bootstrap.aria.txt",
+    "sha256": "7c17681a988b8666cc974347b6cf11e4dd2f9f9ded12a97412e2fa5140cadc9a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/auth-bootstrap.png",
+    "archive": "failed-browser-redirect/auth-bootstrap.png",
+    "sha256": "3ac7c61a817da60d4c5307659f3a57b3704db22d02ea3d2c064957a8bfe57a00"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/auth-cleanup.json",
+    "archive": "failed-browser-redirect/auth-cleanup.json",
+    "sha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/authenticated-browser-errors.json",
+    "archive": "failed-browser-redirect/authenticated-browser-errors.json",
+    "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/authenticated-empty-home.aria.txt",
+    "archive": "failed-browser-redirect/authenticated-empty-home.aria.txt",
+    "sha256": "7c17681a988b8666cc974347b6cf11e4dd2f9f9ded12a97412e2fa5140cadc9a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/authenticated-empty-home.png",
+    "archive": "failed-browser-redirect/authenticated-empty-home.png",
+    "sha256": "978fdce0e8599fa04c3512991c4b054086f5e2b46d80d7010c160bc87a03ec60"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/authenticated-network.json",
+    "archive": "failed-browser-redirect/authenticated-network.json",
+    "sha256": "93bb245a94c75f5d96123c5cb03fa8c940db50c3fc017985c2c3deb40aab5509"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/authenticated-result.json",
+    "archive": "failed-browser-redirect/authenticated-result.json",
+    "sha256": "c96f04bb00a84f596f49851ae4a9880f499b07ebd02dff560d1ce3f314a2bf28"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/bootstrap-selected.json",
+    "archive": "failed-browser-redirect/bootstrap-selected.json",
+    "sha256": "d5954c0e83818323c3d95650bb0487b418ab27476583b5d14e7532b8ce38ecac"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/cleanup.log",
+    "archive": "failed-browser-redirect/cleanup.log",
+    "sha256": "9543684cf6fbd97248e61c6d2b045cebb1d30f6949afd0c7ab78276eb41f756a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/controlled-r2-attempts.jsonl",
+    "archive": "failed-browser-redirect/controlled-r2-attempts.jsonl",
+    "sha256": "6927a0a02376b3cb0d4d23e8e6f7ef6c19b3e0697c8324cb11f776e1d98ead79"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/controlled-r2-client.mjs.txt",
+    "archive": "failed-browser-redirect/controlled-r2-client.mjs.txt",
+    "sha256": "9ba3c53c8cf99ee782e7e3a4402cd01520000aadc45b03cd1b15a43fe4a2275d"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/controlled-r2-clients.jsonl",
+    "archive": "failed-browser-redirect/controlled-r2-clients.jsonl",
+    "sha256": "d7999e9f653a4d7c2acba98912f7b889735d59d89272b032d230c675c52afbf1"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/controlled-r2-objects.json",
+    "archive": "failed-browser-redirect/controlled-r2-objects.json",
+    "sha256": "6b0984eaf1fa964557ea9e94ea852b50fffb4c9f8217bba9318fe05bf5260f10"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/controlled-r2-reads.jsonl",
+    "archive": "failed-browser-redirect/controlled-r2-reads.jsonl",
+    "sha256": "6643a8066c18d15555bdbfbf26efeb126467bb8edd69aebae0209da711883f1c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/creative-list.json",
+    "archive": "failed-browser-redirect/creative-list.json",
+    "sha256": "7606640b6f9efb44e7db2e1dcfc02a21383311fe235b494e82addd70100a2b27"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/creative-variants.json",
+    "archive": "failed-browser-redirect/creative-variants.json",
+    "sha256": "4cc99f629edb3b91108a827ca83e95b23f236705514b0d10bc6caf656ca65497"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/database.log",
+    "archive": "failed-browser-redirect/database.log",
+    "sha256": "cbdbe8eca8ebcde48104384aa26cd83918f8209e7fa813a818ea9fe07508e472"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/doctor.json",
+    "archive": "failed-browser-redirect/doctor.json",
+    "sha256": "90e76b56a23ddcaeda378bb754b489599afb9baeaa9a8b7e0abe728667334940"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/draft-reopened.aria.txt",
+    "archive": "failed-browser-redirect/draft-reopened.aria.txt",
+    "sha256": "7f66c1f80302b275d911fa033465b9dedcc339f1aceb9531c27974f3435486d8"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/draft-reopened.png",
+    "archive": "failed-browser-redirect/draft-reopened.png",
+    "sha256": "54142a8402fc2c3628a52f2a6d127c4516cf250752681a9c6f33d7b74d8df313"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/drive.log",
+    "archive": "failed-browser-redirect/drive.log",
+    "sha256": "48d5f7aea78366b861d7b045ceed9c2d1892583c19f001310d3732d442c78189"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/launch.log",
+    "archive": "failed-browser-redirect/launch.log",
+    "sha256": "00331ff688f47853547914aba6706b1d6d9fad9295fcc3cf3cda2bcd60acbc8a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/library-found.aria.txt",
+    "archive": "failed-browser-redirect/library-found.aria.txt",
+    "sha256": "4a056728c630866dc89b7895230e2ee2aa6d34e87f0b48979b87d9eded006d22"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/library-found.png",
+    "archive": "failed-browser-redirect/library-found.png",
+    "sha256": "78ae28f7880e6b8fee403304c3edbdfec7227863090b9265dfd395a54c6b1b35"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/migrate.log",
+    "archive": "failed-browser-redirect/migrate.log",
+    "sha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/next.log",
+    "archive": "failed-browser-redirect/next.log",
+    "sha256": "b752ee0d8e1d57c9d2024aa2fa29e7ca197592286b32eb942923ce1105ff01ba"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/postgres.log",
+    "archive": "failed-browser-redirect/postgres.log",
+    "sha256": "a012758f0b26d7ea2a97b4a96e3b8006b22252cf6b80f6960bc026c5fca15dce"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/producer-boundary-disclosure.json",
+    "archive": "failed-browser-redirect/producer-boundary-disclosure.json",
+    "sha256": "f0b2da4b416a17496f557455381630468ae84509d0c2383b50f55a3e880f006f"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/producer-fixtures.json",
+    "archive": "failed-browser-redirect/producer-fixtures.json",
+    "sha256": "2c44118f51a0ab7475a890f81144a9750a09417c6b70e88ab2d7269a852a4432"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/retrospective-boundary-qualification.json",
+    "archive": "failed-browser-redirect/retrospective-boundary-qualification.json",
+    "sha256": "099e66846dca7e2245fde2e95d792ee460a1485012979602bee326f2ef7c3b62"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/run.json",
+    "archive": "failed-browser-redirect/run.json",
+    "sha256": "dceb626f52eb309cb7e92917baea2798259334eea38ba29aa936b99e7cb0ca0c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/runner-result.json",
+    "archive": "failed-browser-redirect/runner-result.json",
+    "sha256": "a8b062b92ca8e776c4274dd1856a36f1657ed31ebbbfe47bd99fe381356e527b"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/runtime-source-after.json",
+    "archive": "failed-browser-redirect/runtime-source-after.json",
+    "sha256": "730b7c9ad904d755a45548e743d9543ddad2f89196f38e466738e04017f5bbc2"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/runtime-source-before.json",
+    "archive": "failed-browser-redirect/runtime-source-before.json",
+    "sha256": "72ddf3af75b92f13f5c0c44dc2f9de6b331520213f594f1d1ed7059af3db7769"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/runtime-source-copy.json",
+    "archive": "failed-browser-redirect/runtime-source-copy.json",
+    "sha256": "730b7c9ad904d755a45548e743d9543ddad2f89196f38e466738e04017f5bbc2"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/studio-catalog.aria.txt",
+    "archive": "failed-browser-redirect/studio-catalog.aria.txt",
+    "sha256": "dcc625bc84c8a3f3cde699900e2637b3169a886935b0a0c329cb5ccad723d19e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/studio-catalog.png",
+    "archive": "failed-browser-redirect/studio-catalog.png",
+    "sha256": "90d0711fb8020bbd78a8d4a69195b08dafc37dbac2417c0aea2a96911f27c05c"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/studio-discovery.aria.txt",
+    "archive": "failed-browser-redirect/studio-discovery.aria.txt",
+    "sha256": "280d07f751d603468d07d32b0e97d6f86f63dbde560090fe3bdc61cf0f7eb850"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/studio-discovery.png",
+    "archive": "failed-browser-redirect/studio-discovery.png",
+    "sha256": "212fa4428de1e6683a3b6f0805c095c011713743960bc71678e1d749f75d5961"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/studio-draft-before.aria.txt",
+    "archive": "failed-browser-redirect/studio-draft-before.aria.txt",
+    "sha256": "64d55db7cca6c578c119e922fa474a216b9f8b31121871aabe1e140e89c0bde4"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/studio-draft-before.png",
+    "archive": "failed-browser-redirect/studio-draft-before.png",
+    "sha256": "e85d4c740b148f230a89540b9c2af27eb25d8781afd6a3936faed9c6c7088259"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/studio-draft-library.aria.txt",
+    "archive": "failed-browser-redirect/studio-draft-library.aria.txt",
+    "sha256": "61f306221ffddaf3ee9f7a0f66bdf84bc754c3eadb15fecd96ac6a6f2a1bee81"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/studio-draft-library.png",
+    "archive": "failed-browser-redirect/studio-draft-library.png",
+    "sha256": "c991243284d51572b7896c72414109a173264a32bac1aa58512ebcc31476fe72"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/studio-private-video-preview-failure.aria.txt",
+    "archive": "failed-browser-redirect/studio-private-video-preview-failure.aria.txt",
+    "sha256": "107e888b6c9811ce626476d92ca09e656998963b732f852007b721eb708d01b1"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/studio-private-video-preview-failure.png",
+    "archive": "failed-browser-redirect/studio-private-video-preview-failure.png",
+    "sha256": "d1a42bd7f3ee3a98e23e1d1669b94d88cd93169b3d25a9ce3a482a8d58f02890"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/workspace-create-before.aria.txt",
+    "archive": "failed-browser-redirect/workspace-create-before.aria.txt",
+    "sha256": "c375fdbe51a74f9d4e82eefadd510182b9bd3f450ab594f9295224ab611a3ac9"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/workspace-create-before.png",
+    "archive": "failed-browser-redirect/workspace-create-before.png",
+    "sha256": "095010d2b3c4ae24fcc3d47cbad9b6d487d66466c9e1c02fea4be0738cf422eb"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/workspace-create-rename.aria.txt",
+    "archive": "failed-browser-redirect/workspace-create-rename.aria.txt",
+    "sha256": "5c67120bf51b846b897b55f077527c8f2b474eecd32cf183011611f54b09de08"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/workspace-create-rename.png",
+    "archive": "failed-browser-redirect/workspace-create-rename.png",
+    "sha256": "ea8bed545739ca1d658daa70a901dd32e7efd4ddebb8e6069cf274a7baedc0a0"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/workspace-producer-baseline.aria.txt",
+    "archive": "failed-browser-redirect/workspace-producer-baseline.aria.txt",
+    "sha256": "d94d9038b0251610beae592be4d4c1b0099e397c971822b5a708f34bd16f7928"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/workspace-producer-baseline.png",
+    "archive": "failed-browser-redirect/workspace-producer-baseline.png",
+    "sha256": "b398012991491c6c40cbdefa433729fbe69726876c466cc7a73d561a4e5a0a46"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/workspace-rename-before.aria.txt",
+    "archive": "failed-browser-redirect/workspace-rename-before.aria.txt",
+    "sha256": "300dae661ec12d793f0e7472b1e95a1ce9bf9011018bd93e4384987e2a61f40a"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/workspace-rename-before.png",
+    "archive": "failed-browser-redirect/workspace-rename-before.png",
+    "sha256": "1ffab2d93331539ae3c10d748b6a8b1b74f3a60872fe690cdb731aba0d8ebcac"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/workspace-selection-both-entries.aria.txt",
+    "archive": "failed-browser-redirect/workspace-selection-both-entries.aria.txt",
+    "sha256": "d94d9038b0251610beae592be4d4c1b0099e397c971822b5a708f34bd16f7928"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/workspace-selection-both-entries.png",
+    "archive": "failed-browser-redirect/workspace-selection-both-entries.png",
+    "sha256": "b398012991491c6c40cbdefa433729fbe69726876c466cc7a73d561a4e5a0a46"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/workspaces-empty.json",
+    "archive": "failed-browser-redirect/workspaces-empty.json",
+    "sha256": "410a81a59b930895fdb6b1d31b2ac0bca6e6b52d0cb233f8f7a76bed76b7575e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-private-preview-bundled-sdk/workspaces-renamed.json",
+    "archive": "failed-browser-redirect/workspaces-renamed.json",
+    "sha256": "e2537a12dce9ad849e29fe5b2376c6959475b2acb42deeb7f1d1beb109fec837"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-browser-boundary-independent/artifact-sha256.json",
+    "archive": "independent/artifact-sha256.json",
+    "sha256": "c90ef9c89afc2d0c5b6428a8990d32cff6a9bc28d721045d0950aaed285543ac"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-browser-boundary-independent/independent-local-result.json",
+    "archive": "independent/independent-local-result.json",
+    "sha256": "a4d14fc93678bc9c9a2f3bd262e9a54dc6dd60fddc61f67ca11bdb6c6038e0f7"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-browser-boundary-independent/local-redirect.log",
+    "archive": "independent/local-redirect.log",
+    "sha256": "abe22784eadfb64c3e0f89d9bc8579e5c03b6f4f393a87e25281d5b7caaba5ba"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-browser-boundary-independent/prior-root-result-byte-exact.json",
+    "archive": "independent/prior-root-result-byte-exact.json",
+    "sha256": "a4d14fc93678bc9c9a2f3bd262e9a54dc6dd60fddc61f67ca11bdb6c6038e0f7"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-browser-boundary-independent/review.json",
+    "archive": "independent/review.json",
+    "sha256": "07094e6bbc970c9a4d360827b53a25e79427de2afbd561423952351167be0dff"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-browser-boundary-independent/run.json",
+    "archive": "independent/run.json",
+    "sha256": "18a301094a7f704da926aeccc62ff868dad5e36d58842c25fe8015f056f9b515"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-browser-boundary-independent/run.py",
+    "archive": "independent/run.py.txt",
+    "sha256": "322f03ae74a848841f0131bc0d2aa71ca5838858321c708816b2cd1fe41e5ec9"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-browser-boundary-independent/source-after.json",
+    "archive": "independent/source-after.json",
+    "sha256": "1cc791a875ac62a2214f19d9f5e18e785944e174893b195240d0a48f7e8cad40"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/producer-browser-boundary-independent/source-before.json",
+    "archive": "independent/source-before.json",
+    "sha256": "1cc791a875ac62a2214f19d9f5e18e785944e174893b195240d0a48f7e8cad40"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser-producer-modernization/codec-probe.mjs",
+    "archive": "root/codec-probe.mjs.txt",
+    "sha256": "a9408629c933b10aaeb19a82074668206d8d43291f841d34de337c10ded84bcb"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser-producer-modernization/codec-probe-result.json",
+    "archive": "root/codec-probe-result.json",
+    "sha256": "16c855c120c544f32071e693867156ddb3deb5c6311a1cc40f584415a6898127"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser-producer-modernization/redirect-control.mjs",
+    "archive": "root/redirect-control.mjs.txt",
+    "sha256": "d91c53ae49d77c634813782ed931ee85aa40e1401d83f66a2f31d14ac86a317d"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser-producer-modernization/redirect-control-result.json",
+    "archive": "root/redirect-control-result.json",
+    "sha256": "3ef3d5e815b3e267b5e4bc98897b9d464e83c3e6f81f12b224e104b3e9465483"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser-producer-modernization/redirect-control-v2.mjs",
+    "archive": "root/redirect-control-v2.mjs.txt",
+    "sha256": "5ab8515011032eef9f507d34882e308ba208f9a2a0965a2638227fd16729c35e"
+  },
+  {
+    "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser-producer-modernization/redirect-control-v2-result.json",
+    "archive": "root/redirect-control-v2-result.json",
+    "sha256": "a4d14fc93678bc9c9a2f3bd262e9a54dc6dd60fddc61f67ca11bdb6c6038e0f7"
+  }
+]

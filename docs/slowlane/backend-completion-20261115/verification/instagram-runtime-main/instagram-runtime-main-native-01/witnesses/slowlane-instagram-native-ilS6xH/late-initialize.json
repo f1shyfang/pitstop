@@ -1,0 +1,54 @@
+{
+  "scope": "Actual original private HTTP observation; test-only scheduling pause BEFORE original writer; actual61s lease expiry, default worker, real Identity ownership/removal, exact original late inbox→mounted readonly recover; no phase/lease/fence/time/provider-ID mutation",
+  "namespace": "research_foundation_ea00878766514782866cc39b4f500cbd",
+  "lateAt": "initialize",
+  "sourcePhase": "8fc01900-6413-4b1e-b7aa-88604881a472",
+  "sourceFence": "2",
+  "fenceAfterOtherWorker": "2",
+  "late": [
+    {
+      "id": "5d1c52e2-c7ee-43bd-8150-062635e7904c",
+      "fence": "2",
+      "source_kind": "initialize",
+      "source_phase": "8fc01900-6413-4b1e-b7aa-88604881a472",
+      "source_digest": "20088375d0c02dfe3c77a8f53b22ba8ce2ec8ed903617357dde5ddf4a361f74a"
+    }
+  ],
+  "manualStatuses": [
+    200
+  ],
+  "creates": 1,
+  "publishes": 0,
+  "facts": {
+    "operation": {
+      "id": "1e3feb9e-17b5-43ef-9f4b-0a8ff2b3d32d",
+      "version": "7",
+      "state": "ready",
+      "provider_operation_id": "17910000000000001",
+      "remote_id": null,
+      "final_outcome_id": null
+    },
+    "phases": [
+      "preflight",
+      "initialize",
+      "recover"
+    ],
+    "outcomes": [
+      {
+        "kind": "prerequisites",
+        "reason": null
+      },
+      {
+        "kind": "container",
+        "reason": null
+      }
+    ],
+    "usage": {
+      "used": "0",
+      "held": "1"
+    },
+    "retention": {
+      "released_at": null
+    }
+  }
+}

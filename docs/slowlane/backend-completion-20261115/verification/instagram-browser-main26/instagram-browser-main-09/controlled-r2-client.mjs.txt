@@ -1,0 +1,4 @@
+import { S3Client as ActualS3Client } from "/home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@aws-sdk+client-s3@3.1156.0/node_modules/@aws-sdk/client-s3/dist-cjs/index.js";
+export * from "/home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@aws-sdk+client-s3@3.1156.0/node_modules/@aws-sdk/client-s3/dist-cjs/index.js";
+import { fixtureR2Transport } from "/tmp/slowlane-verify-_apbt4_3/repo/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-transport.mjs";
+export class S3Client extends ActualS3Client { constructor(config) { super({...config, requestHandler: fixtureR2Transport(config)}); } }

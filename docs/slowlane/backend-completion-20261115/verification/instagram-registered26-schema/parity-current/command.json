@@ -1,0 +1,12 @@
+[
+  "flock",
+  "-o",
+  "-w",
+  "60",
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/.bin/pnpm",
+  "exec",
+  "vitest",
+  "run",
+  "src/lib/db/schema-parity.postgres.integration.test.ts"
+]

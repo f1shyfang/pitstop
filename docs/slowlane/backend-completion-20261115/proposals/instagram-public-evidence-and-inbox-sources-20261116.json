@@ -1,0 +1,210 @@
+{
+  "accessedAtUtc": "2026-11-16T03:23:25.294886+00:00",
+  "method": "web.run primary documentation/cached crawl and local source reads only; no provider/account endpoint calls",
+  "productionChanges": false,
+  "nativeTestsRun": false,
+  "sourceRecords": [
+    {
+      "id": "instagram-overview",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/overview",
+      "access": "readable document",
+      "boundedFinding": "Facebook Login remains Page-linked and distinct from Instagram/Unified Login; actual tasks, permissions and access level required"
+    },
+    {
+      "id": "instagram-publishing",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/content-publishing",
+      "access": "readable document, examples v27.0",
+      "boundedFinding": "Container/create/publish protocol and is_ai_generated disclosure on Facebook Login; not a public audience guarantee"
+    },
+    {
+      "id": "instagram-container",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-container",
+      "access": "readable document",
+      "boundedFinding": "FINISHED is ready; PUBLISHED means container media published",
+      "limitedExcerpt": "PUBLISHED \u2014 The container's media object has been published."
+    },
+    {
+      "id": "instagram-media",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media",
+      "access": "readable document, examples v27.0",
+      "boundedFinding": "Exact owner/media product/type/permalink/AI label fields; owner conditional on creator; no documented audience field located",
+      "limitedExcerpt": "Instagram user ID who created the media."
+    },
+    {
+      "id": "instagram-user-media",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "access": "readable document, examples v27.0",
+      "boundedFinding": "Actual create permissions/tasks and AI parameter; account privacy settings respected; trial and special audience behavior not adopted"
+    },
+    {
+      "id": "instagram-oembed",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/oembed",
+      "access": "readable document, examples v27.0",
+      "boundedFinding": "Reels supported; private/inactive/age-restricted/embeds-disabled excluded; deriving/persisting data outside frontend display prohibited",
+      "limitedExcerpt": "only meant to be used for embedding Instagram content in websites and apps"
+    },
+    {
+      "id": "instagram-oembed-reference",
+      "url": "https://developers.facebook.com/docs/graph-api/reference/instagram-oembed",
+      "access": "initial direct fetch failed; subsequently readable primary search document v27.0",
+      "boundedFinding": "url input; html/provider/type/version/width outputs; no media ID or owner result; errors not publicness proof"
+    },
+    {
+      "id": "oembed-current-notice",
+      "url": "https://developers.facebook.com/docs/graph-api/reference/oembed-post",
+      "access": "readable official reference v27.0",
+      "boundedFinding": "Notice explicitly includes Instagram: tokenless June15 2026, no app review for ordinary embedding,1000/hour; approved feature token path5000000/day",
+      "limitedExcerpt": "On June 15, 2026, we lifted the access token requirement from all Meta oEmbed APIs."
+    },
+    {
+      "id": "oembed-2025-history",
+      "url": "https://developers.facebook.com/docs/graph-api/changelog/non-versioned-changes/nvc-2025",
+      "access": "readable official search document",
+      "boundedFinding": "Meta oEmbed Read replaced old feature and author/thumbnail fields removed; not current mandatory-token authority"
+    },
+    {
+      "id": "sdk-igmedia",
+      "url": "https://raw.githubusercontent.com/facebook/facebook-python-business-sdk/main/facebook_business/adobjects/igmedia.py",
+      "access": "readable official auto-generated SDK source; mutable main, not version pin",
+      "boundedFinding": "Field names corroborate owner/product/type/AI label/permalink; no per-media public audience predicate located"
+    },
+    {
+      "id": "sdk-iguser",
+      "url": "https://raw.githubusercontent.com/facebook/facebook-python-business-sdk/main/facebook_business/adobjects/iguser.py",
+      "access": "readable official auto-generated SDK source; mutable main, not version pin",
+      "boundedFinding": "is_published exists on user; create_media supports is_ai_generated; this does not document per-media public audience"
+    },
+    {
+      "id": "hashtag-search",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-facebook-login/hashtag-search",
+      "access": "readable document",
+      "boundedFinding": "Public media surface, actual Public Content Access App Review+instagram_basic and30hashtags/7days; generic media/video wording does not establish current recent_media Reels support",
+      "limitedExcerpt": "Find public IG Media that has been tagged with specific hashtags."
+    },
+    {
+      "id": "hashtag-recent-media",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-hashtag/recent-media",
+      "access": "429 Too Many Requests",
+      "boundedFinding": "Exact edge limits/version fields not independently retrieved; no invented fallback"
+    },
+    {
+      "id": "business-discovery",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-facebook-login/business-discovery",
+      "access": "readable document",
+      "boundedFinding": "Other professional accounts/published media/public field expansion; not taken as audience proof"
+    },
+    {
+      "id": "ig-media-publish",
+      "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media_publish",
+      "access": "429 Too Many Requests",
+      "boundedFinding": "Consolidated publishing guide and SDK corroborate endpoint; no unverified endpoint detail inferred"
+    },
+    {
+      "id": "account-help-privacy",
+      "url": "https://help.instagram.com/448523408565555",
+      "access": "429; Facebook Help alias redirects to login/temporary block",
+      "boundedFinding": "No account-publicness claim based on inaccessible page"
+    },
+    {
+      "id": "account-help-professional",
+      "url": "https://help.instagram.com/116024195217477",
+      "access": "429; Facebook Help alias redirects to login/temporary block",
+      "boundedFinding": "No account-publicness claim based on inaccessible page"
+    },
+    {
+      "id": "tiktok-status",
+      "url": "https://developers.tiktok.com/docs/en/content-posting-api-reference-get-video-status",
+      "access": "readable official document, updated August4 2026",
+      "boundedFinding": "Handoff and completion differ; public IDs only after public moderation; one draft/publish ID can produce multiple posts",
+      "limitedExcerpt": "Creators may use the uploaded content draft to create multiple pieces of content."
+    },
+    {
+      "id": "tiktok-upload",
+      "url": "https://developers.tiktok.com/docs/en/content-posting-api-reference-upload-video",
+      "access": "readable official document, updated August4 2026",
+      "boundedFinding": "Original video.upload/inbox init/publish_id and verified URL prefix; creator must finish posting"
+    },
+    {
+      "id": "correct-professional-help",
+      "url": "https://help.instagram.com/138925576505882",
+      "access": "Official page: Not Logged In; helpref=faq_content returned429; facebook.com/help/instagram alias redirected to login/temporary block",
+      "boundedFinding": "Correct professional-account authority located, but Business/Creator public-account invariant not independently retrievable; no secondary factual reliance"
+    },
+    {
+      "id": "hashtag-legacy-edge-alias",
+      "url": "https://developers.facebook.com/docs/instagram-api/reference/ig-hashtag/recent-media/",
+      "access": "Fetch error; current docs alias also429",
+      "boundedFinding": "No explicit recent_media Reels-support/page/indexing-window contract retrieved"
+    },
+    {
+      "id": "meta-owned-postman",
+      "url": "https://www.postman.com/meta/instagram/documentation/6yqw8pt/instagram-api",
+      "access": "Collection shell only; content not readable",
+      "boundedFinding": "No new endpoint semantics inferred"
+    },
+    {
+      "id": "platform-rate-limits",
+      "url": "https://developers.facebook.com/docs/graph-api/overview/rate-limiting/",
+      "access": "Readable official reference",
+      "boundedFinding": "Business Discovery and Hashtag Search follow Platform rate limits; no actual app/user quota or response headers observed"
+    }
+  ],
+  "localAuthorityPins": [
+    {
+      "path": "docs/slowlane/backend-completion-20261115/proposals/publishing-next-modes-primary-contracts.md",
+      "sha256": "8d7ee628d68e6acf3bf784748c45df030462113ee73e5f80c426774aa5b9117b"
+    },
+    {
+      "path": "docs/slowlane/backend-completion-20261104/backlog.json",
+      "sha256": "1e0d81de74a1626d98526703f6897bf02dd465fc569fff255a598d8581af25fa"
+    },
+    {
+      "path": "docs/slowlane/recovery/mvp-journey-manifest-20261029.json",
+      "sha256": "fe919a88971fe2c6b91c2f8794779ba0f6b798c2cdccfbf071220527237b9753"
+    },
+    {
+      "path": "docs/slowlane/recovery/mvp-pilot-policy-plan-20261029.md",
+      "sha256": "993af340ece93f8b3a721b7849c5a1ffce7663bcb75e8ea6d53aed2d0f597e5f"
+    },
+    {
+      "path": "docs/slowlane/recovery/mvp-flow-program-20261029.md",
+      "sha256": "2afed92de087dec4059b4fd16bf9543bfa34acb2ecaf92c16d95786063afef34"
+    },
+    {
+      "path": "docs/slowlane/domains/publishing/tech-spec.md",
+      "sha256": "c0cd3a2cd9dac16632d4cbe1db84ec47bcbe12b74d16a345635a58eb346cd697"
+    },
+    {
+      "path": "docs/slowlane/backend-completion-20261115/publishing-pilot-publication.md",
+      "sha256": "abc2b4624b36dd205ac7b8f77342ccc7b39ad8f8aed8331f75253bce7a617b9d"
+    },
+    {
+      "path": "apps/web/src/modules/billing/domain/pilot-policy.ts",
+      "sha256": "42f45be03fa40e5673263f857042a0189f15150ce502d3576584ee1996cae5a2"
+    }
+  ],
+  "authorityQualification": "Current root research instruction governs scope. Prior session public-only/original-hold steering is preserved as recorded in the existing proposal; no independently recovered verbatim user transcript is claimed. Historical plans do not independently amend current PilotPolicy.",
+  "remainingUnknowns": [
+    "General permitted per-media public audience predicate for Facebook-Login Reels selected version/account states",
+    "Closed Inbox one-original-unit finality/accounting rule for provider-supported multiple or later public IDs",
+    "Explicit current recent_media Reels support and exact page/indexing/window semantics",
+    "Current primary Business/Creator professional-account publicness invariant; correct Help page login-gated"
+  ],
+  "deferralsPreserved": [
+    "payments/commercial purchasing",
+    "supplier purchasing/funding/delivery",
+    "advanced Identity/invitations",
+    "LinkedIn outbound"
+  ],
+  "conditionalImplementableReelsContract": false,
+  "oEmbedAccountingAccepted": false,
+  "userDecision": {
+    "date": "2026-11-16",
+    "source": "Actual user answer relayed by Root in the current task",
+    "exactAnswer": "Keep Inbox gated until its accounting rule is defined (Recommended).",
+    "decisionStatus": "answered_authoritative",
+    "defaultDisposition": "Inbox unavailable for new preview/readiness/confirm/admission/content dispatch; no Inbox-to-Direct conversion, new hold or content HTTP",
+    "preservedPolicy": "Original 50-unit lifetime published-post allowance and public-only terminal settlement unchanged",
+    "instagramDeferred": false
+  }
+}

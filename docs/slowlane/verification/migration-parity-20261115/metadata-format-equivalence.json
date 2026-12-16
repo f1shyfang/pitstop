@@ -1,0 +1,114 @@
+{
+  "original0To2ByteExact": true,
+  "normalizedBy": "repository Biome formatter, before normal pre-commit hook",
+  "snapshots": [
+    {
+      "index": 0,
+      "generatedArtifactSha256": "1198d4ac892c648c4ce137060ce0c8908ec12b1fc9a6a1e1c497cc8d02c9b8eb",
+      "checkedInFormattingSha256": "1198d4ac892c648c4ce137060ce0c8908ec12b1fc9a6a1e1c497cc8d02c9b8eb",
+      "jsonValuesAndIdsEqual": true
+    },
+    {
+      "index": 1,
+      "generatedArtifactSha256": "b9aab7062f6272c139da1affb126e9f0d3f24594bc762ccfc6a656877c2de602",
+      "checkedInFormattingSha256": "b9aab7062f6272c139da1affb126e9f0d3f24594bc762ccfc6a656877c2de602",
+      "jsonValuesAndIdsEqual": true
+    },
+    {
+      "index": 2,
+      "generatedArtifactSha256": "6a2980e8adf6003890a1e061379814aed116f0f2e80a63e34eada689c52c6124",
+      "checkedInFormattingSha256": "6a2980e8adf6003890a1e061379814aed116f0f2e80a63e34eada689c52c6124",
+      "jsonValuesAndIdsEqual": true
+    },
+    {
+      "index": 3,
+      "generatedArtifactSha256": "f1d434ed6456b329088f4991439612b07282cdcfade3b0d4126048eace5282a3",
+      "checkedInFormattingSha256": "6c8e63b7e3fe840c2b1c80767877a7c6c7a03a7be0968256ed29edb4e4199484",
+      "jsonValuesAndIdsEqual": true
+    },
+    {
+      "index": 4,
+      "generatedArtifactSha256": "43115cc30d838ad6547ffa0778da50c29d9316d1ef626c0cc124b26e75d22867",
+      "checkedInFormattingSha256": "7b87343e98b887e55b37fba0391e60f0677d08fd4a347c3aae86fcdc68ce7d0c",
+      "jsonValuesAndIdsEqual": true
+    },
+    {
+      "index": 5,
+      "generatedArtifactSha256": "8647fae752d1855a4775ec505c96a4bbcb3513e3e184432a70c2993d3e590595",
+      "checkedInFormattingSha256": "5525dc9544600beff60f04cd225927cc138297838cd9031ac9e8f6328eb801c1",
+      "jsonValuesAndIdsEqual": true
+    },
+    {
+      "index": 6,
+      "generatedArtifactSha256": "7251309e6b95b4bc516fc280c707c5c43a14b0484bf6e0e6d14e7a9cb4f8ff5b",
+      "checkedInFormattingSha256": "bbff7179e5064220f17ffac9bcf72f5d0e2cf9e3dc1507bff805b10ca59e2719",
+      "jsonValuesAndIdsEqual": true
+    },
+    {
+      "index": 7,
+      "generatedArtifactSha256": "d952f8fa218cab9151603db2c36fba09df4a4ed033d5b0f58d7366ae2905cb88",
+      "checkedInFormattingSha256": "6d6306ff2d0fc9ec306a85e8b6ec2f9485f27786cd041239e0572967a10cab01",
+      "jsonValuesAndIdsEqual": true
+    },
+    {
+      "index": 8,
+      "generatedArtifactSha256": "4b112decac6bcfd8b2f8426543337a8d5d771f5a355374a935d782c3f436faec",
+      "checkedInFormattingSha256": "829a9961d4b3a177cc852eca4dc24f09ed3cb489c057599900cdbbcaeec51ee4",
+      "jsonValuesAndIdsEqual": true
+    },
+    {
+      "index": 9,
+      "generatedArtifactSha256": "0d20563c1a755858d5cd1d01ee26e95f28f74f24e80932fe02431a6d1a25f127",
+      "checkedInFormattingSha256": "b0ac3514b1bba04d45876ab8d1a30b813ba88e389e33746e52a404668ce4f392",
+      "jsonValuesAndIdsEqual": true
+    },
+    {
+      "index": 10,
+      "generatedArtifactSha256": "f9777fd7b7f9fd7852e07815979795629ae1c025eb2e51a1a19de2357bc49145",
+      "checkedInFormattingSha256": "427f866e66adadc30b5c3d897ec16415bbceb03cbb9ed815e6734e6ed9af88e3",
+      "jsonValuesAndIdsEqual": true
+    },
+    {
+      "index": 11,
+      "generatedArtifactSha256": "8041cacfd9391d75f10be46d880b2488b1be7019ba4fc4e9d3d5b7d39520c062",
+      "checkedInFormattingSha256": "ecbf579608529c4395f489508c2d3bff8fb556364a2117be0d95ed8352aec208",
+      "jsonValuesAndIdsEqual": true
+    },
+    {
+      "index": 12,
+      "generatedArtifactSha256": "82a09211f2de1264378cfca9959c2ca83d89f8e0a13cf151f19a36fdd4953e56",
+      "checkedInFormattingSha256": "bbb0b34d3642e3ed53e39468833e6c68980035b14c12618d797c065c8f2ae230",
+      "jsonValuesAndIdsEqual": true
+    },
+    {
+      "index": 13,
+      "generatedArtifactSha256": "ff390163af4fc8da26706a3b866d681dcd819013a6e129644168196fef4124f5",
+      "checkedInFormattingSha256": "286ccdfe39a12614a1e1c4c98cdedd46e7c62e850f7f55b137f1af9181f47e8b",
+      "jsonValuesAndIdsEqual": true
+    },
+    {
+      "index": 14,
+      "generatedArtifactSha256": "8c56a207e4b97d944b7a4a5989fd76a531dd9e7f7dd00f7d4482dc4609f97ea2",
+      "checkedInFormattingSha256": "dd2a16b08a81713289f2e4c3425878005df434a45160729e540ccc0df6bb3c56",
+      "jsonValuesAndIdsEqual": true
+    },
+    {
+      "index": 15,
+      "generatedArtifactSha256": "07cda9c9898636b9bf655b2552f4939741d0bbb7a0d4d05e4ca3ddd8945c5609",
+      "checkedInFormattingSha256": "b8fdb59423ba111cc480b1c1e2d45393470e803cf5d345f0d0607564d5a048a0",
+      "jsonValuesAndIdsEqual": true
+    },
+    {
+      "index": 16,
+      "generatedArtifactSha256": "b91ff8e33b965e0f9438eab77547afdded772d5171ee03076d043b55fd859ce3",
+      "checkedInFormattingSha256": "ccf70487553bb4c8bb59c7947d9bf4228162cacf7c5bfb6665c7e2d21c77a590",
+      "jsonValuesAndIdsEqual": true
+    },
+    {
+      "index": 17,
+      "generatedArtifactSha256": "47484704d6250d9cfbf2248469973f7bd778ab2bf537eed6cf492bfb0c27e22f",
+      "checkedInFormattingSha256": "f5fc5e1ec1e4a5dfd85e8375c66db42186da03f114f3c83c9e25562f421206e1",
+      "jsonValuesAndIdsEqual": true
+    }
+  ]
+}

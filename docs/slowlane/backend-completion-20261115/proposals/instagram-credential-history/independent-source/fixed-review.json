@@ -1,0 +1,39 @@
+{
+  "verdict": "SCOPED_SOURCE_PASS_FIXED_EXTERNAL_CREDENTIAL_PACKET",
+  "time": "2026-11-16T06:03:29.017618+00:00",
+  "reviewer": "domain_investigation",
+  "sourceFreezeSha256": "0044251e86075ff9e1fa75925fd267428cfb78a1f7ae7b1eb4d2b31977e5881b",
+  "sourcePins": {
+    "apps/web/src/modules/publishing/application/credential-payload.ts": "cd494e31a85545362e88d7e34ba582b498318fc005eabfb8dbac53d4d885db7b",
+    "apps/web/src/modules/publishing/application/ports.ts": "f5b1431e188e66433389e0954584badba70d1bcb411d4ad3fb63034a3b827232",
+    "apps/web/src/modules/publishing/infrastructure/credential-vault.ts": "ecdc2ea1fe1906dc4535b6ece8e66cfe16c404bbdbe178e1645077f4946aba1d",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential-codec.ts": "713549d3e0f0025d2a98c4fed410c08aecfd6a693cf49f68281be863b4724864",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential-repair.test.ts": "d319fdc4ef03565efe969037beb18315fa18b460d88c0e51ca2ba4352dcba202",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts": "93f619c60398409b36282ef5d04e532a79109fcaaf4fd89a04caf479897396a1",
+    "apps/web/src/modules/publishing/infrastructure/instagram-publication-credential.ts": "f7ea002e8394bc8b9ac6d657eda2dd7132bd47468345940113e06e2090fdcfce",
+    "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts": "7958be865813a53c634919ceb4b00f7423095299576f197c7ead7a9a2286efdd",
+    "apps/web/src/modules/publishing/infrastructure/secrets.ts": "77288a8bae4f54b6febab022c8c3a6b048d1388d41bdcc004829c553cb0058bd"
+  },
+  "closedFindings": {
+    "genericStoreReplace": "Closed owned Legacy4 snapshot captured synchronously before codec/await. Exact data descriptors, dense primitive copied scopes, strict parse and newly owned freeze prevent original getter enrichment; caller reference is not forwarded. Both original genuine-owner native witnesses reported green by independent Migration; not rerun here.",
+    "issuedTokenProvenance": "Exact issued object required; data-descriptor capture rejects accessors at entry. Requests and retained User/expiry use the immutable private issued values throughout discovery, not caller property rereads. App/version rechecked. Original expected assertion pair preserved in reviewer v2; logging-only null-coalesce qualification retained.",
+    "prospectiveSourceVersion": "Bad V3 SQL comparing numeric revision with opaque sourceVersion is removed. Callback is unconditionally FORBIDDEN/never and cannot emit a User token. Any future V3 implementation must provide separate numeric accountRevision and opaque accountSourceVersion."
+  },
+  "preservedConstraints": [
+    "Generic actual Metrics readers retain outer Page token only; no nested User field on generic loads.",
+    "Same-account candidate-to-account vault copy, original slot, actual grants/tasks/User/Page/app/version and expiry remain provider-derived.",
+    "No new requested scopes and no inference of BM=false or actual AppReview approval.",
+    "Legacy raw four-field credential remains readable; missing User variant is unavailable/reconnect."
+  ],
+  "verificationScope": {
+    "thisReview": "Read-only focused delta/source review; all exact nine pins checked; NO duplicate native run",
+    "peerReviewPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/fixed-review.json",
+    "peerReviewSha256": "335d145d30c8693f2234b9b1cf87cd6e936b856e1edf4a1e3d395b8c5ecc43cf",
+    "peerResults": "34 portable +5 actual canonical25 native, 1226 pins unchanged. Original generic2 unchanged; exchange v2 logging-only adjustment and identical assertion pair qualified."
+  },
+  "limits": [
+    "External proposal only; no main adoption authorized by this review.",
+    "No genuine V3 review or worker capability exists; User callback remains unavailable.",
+    "No approved-use/version/deployment/provider live acceptance, no default Instagram enablement."
+  ]
+}

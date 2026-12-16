@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import postgres from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/postgres/src/index.js';
+const base='/home/micha/.cache/slowlane-backend-acceptance-20261116',web='/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web';
+const allocation=JSON.parse(readFileSync(`${base}/evidence/recovered22-allocation.json`,'utf8')).allocations[0];
+const url='postgresql://micha@127.0.0.1:55493/test_backend_recovered22_20261116',db=postgres(url,{max:1,prepare:false});
+const additions={publishing_pilot_post_operations:['provider','provider_operation_id','creator_receipt_id'],publishing_pilot_post_phases:['protocol','fetch_token_hash','fetch_expires_at'],publishing_pilot_post_outcomes:['protocol','provider_receipt']};
+const capture=async(table,after)=>{
+ assert(/^[a-z0-9_]+$/.test(table));
+ const fields=after?(additions[table]??[]):[],expr='to_jsonb(t)'+(fields.length?' - ARRAY['+fields.map(f=>"'"+f+"'").join(',')+']::text[]':'');
+ const [r]=await db.unsafe(`SELECT coalesce(jsonb_agg((${expr}) ORDER BY (${expr})::text),'[]'::jsonb)::text AS rows FROM public."${table}" t`);return r.rows;
+};
+try{
+ const [identity]=await db`SELECT current_database() AS database,(SELECT oid::text FROM pg_database WHERE datname=current_database()) AS oid,current_setting('data_directory') AS directory,current_user AS role,host(inet_server_addr()) AS address,inet_server_port() AS port,current_setting('server_version_num') AS version`;assert.deepEqual({...identity},allocation);
+ const ledger=Array.from(await db`SELECT id,hash,created_at::text FROM drizzle.__drizzle_migrations ORDER BY id`);assert.equal(ledger.length,24);
+ const tables=(await db`SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename`).map(x=>x.tablename);assert.equal(tables.length,219);
+ const before={};for(const table of tables)before[table]=await capture(table,false);
+ writeFileSync(`${base}/evidence/publishing25-populated-before.json`,JSON.stringify({scope:'Preserve actual recovered public24 rows through guarded CLI25; genuine V1 original upgrade proof separate',allocation,ledger,tables:before},null,2)+'\n');
+ for(const label of ['populated24-to25','populated25-rerun']){
+  const log=execFileSync(process.execPath,['--import','tsx','src/lib/db/schema-parity-migration-ledger.ts'],{cwd:web,env:{...process.env,DATABASE_URL:url,DATABASE_URL_UNPOOLED:url},encoding:'utf8',timeout:120000,maxBuffer:8*1024*1024});
+  writeFileSync(`${base}/evidence/publishing25-${label}.log`,log);assert(log.includes('postflight verified'));
+  for(const table of tables)assert.equal(await capture(table,true),before[table],table);
+  const current=Array.from(await db`SELECT id,hash,created_at::text FROM drizzle.__drizzle_migrations ORDER BY id`);assert.equal(current.length,25);assert.deepEqual(current.slice(0,24),ledger);
+  assert.equal(current[24].hash,createHash('sha256').update(readFileSync(`${web}/drizzle/0032_provider_aware_publication_v2.sql`)).digest('hex'));
+  const [defaults]=await db`SELECT NOT EXISTS(SELECT 1 FROM publishing_pilot_post_operations WHERE provider IS DISTINCT FROM 'youtube' OR provider_operation_id IS NOT NULL OR creator_receipt_id IS NOT NULL) AS operations,NOT EXISTS(SELECT 1 FROM publishing_pilot_post_phases WHERE protocol IS DISTINCT FROM 'pilot_publishing_post_v1' OR fetch_token_hash IS NOT NULL OR fetch_expires_at IS NOT NULL) AS phases,NOT EXISTS(SELECT 1 FROM publishing_pilot_post_outcomes WHERE protocol IS DISTINCT FROM 'pilot_publishing_post_v1' OR provider_receipt IS NOT NULL) AS outcomes,NOT EXISTS(SELECT 1 FROM publishing_tiktok_creator_reviews) AS no_creator_rows`;
+  assert.deepEqual({...defaults},{operations:true,phases:true,outcomes:true,no_creator_rows:true});
+ }
+ const [count]=await db`SELECT count(*)::int AS count FROM pg_tables WHERE schemaname='public'`;assert.equal(count.count,220);
+ const nonemptyOldTables=Object.values(before).filter(v=>v!=='[]').length;
+ const result={status:'pass',allocation,actualGuardedCliPopulated24To25:true,actualGuardedCliRerun:true,oldTablesCompared:219,nonemptyOldTables,originalLedgerRowsPreserved:24,originalValuesBigintsAndMicrosecondsPreserved:true,newCreatorRows:0,publicTables:220,beforeSHA256:createHash('sha256').update(readFileSync(`${base}/evidence/publishing25-populated-before.json`)).digest('hex'),qualification:'Existing recovered public24 dataset, including illustrative legacy Performance and Advertising rows. This does not claim a pre-existing genuine V1 original; that proof is separate. No guards disabled or source rows fabricated.'};
+ writeFileSync(`${base}/evidence/publishing25-populated-result.json`,JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result));
+}finally{await db.end({timeout:5});}

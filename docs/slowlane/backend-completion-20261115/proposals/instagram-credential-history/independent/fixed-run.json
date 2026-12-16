@@ -1,0 +1,63 @@
+{
+  "inputCount": 1226,
+  "unchanged": true,
+  "changed": [],
+  "fixedSourceFreeze": {
+    "apps/web/src/modules/publishing/application/credential-payload.ts": "cd494e31a85545362e88d7e34ba582b498318fc005eabfb8dbac53d4d885db7b",
+    "apps/web/src/modules/publishing/application/ports.ts": "f5b1431e188e66433389e0954584badba70d1bcb411d4ad3fb63034a3b827232",
+    "apps/web/src/modules/publishing/infrastructure/credential-vault.ts": "ecdc2ea1fe1906dc4535b6ece8e66cfe16c404bbdbe178e1645077f4946aba1d",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential-codec.ts": "713549d3e0f0025d2a98c4fed410c08aecfd6a693cf49f68281be863b4724864",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential-repair.test.ts": "d319fdc4ef03565efe969037beb18315fa18b460d88c0e51ca2ba4352dcba202",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts": "93f619c60398409b36282ef5d04e532a79109fcaaf4fd89a04caf479897396a1",
+    "apps/web/src/modules/publishing/infrastructure/instagram-publication-credential.ts": "f7ea002e8394bc8b9ac6d657eda2dd7132bd47468345940113e06e2090fdcfce",
+    "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts": "7958be865813a53c634919ceb4b00f7423095299576f197c7ead7a9a2286efdd",
+    "apps/web/src/modules/publishing/infrastructure/secrets.ts": "77288a8bae4f54b6febab022c8c3a6b048d1388d41bdcc004829c553cb0058bd"
+  },
+  "unchangedOriginalGeneric2Probe": "adee98c86746006fb69a10a5ae3601069814b91b3f94b145d9c878ce45af36de",
+  "v2DiagnosticOnly": {
+    "scope": "Reviewer-owned v2 diagnostic-only null-coalesce after successful rejection; no all-callback-body identity claim",
+    "assertionCount": 2,
+    "assertionsByteExact": true,
+    "sourceHashes": {
+      "exchange-provenance.test.ts": "0748477935b556dd2e7a9a5e1e9ba8b325c39a4954cb71cdb56d0d5b2cb638fc",
+      "exchange-provenance-v2.test.ts": "2422f19e380c08588bdd940a1eae60171c00beefd1d863557ea811c86454b406"
+    }
+  },
+  "results": [
+    {
+      "log": "fixed-independent-portable.log",
+      "exitCode": 0,
+      "seconds": 8.52820348739624,
+      "command": [
+        "node",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+        "run",
+        "--config",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/fixed-portable.config.mjs",
+        "--reporter=verbose"
+      ],
+      "logSha256": "ae2f765e0c4f0deec7e2be7d6781f66c517fb0392f59b9437f48c23d2121cab7"
+    },
+    {
+      "log": "fixed-independent-native.log",
+      "exitCode": 0,
+      "seconds": 3.235670566558838,
+      "command": [
+        "flock",
+        "-w",
+        "60",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+        "env",
+        "node",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+        "run",
+        "--config",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/fixed-native.config.mjs",
+        "-t",
+        "PROPOSAL NATIVE|INDEPENDENT generic",
+        "--reporter=verbose"
+      ],
+      "logSha256": "cb60dea0b4b46a26b3711f0ef2ec297f4ecafc6e1cbc8b06bc6b5d77fba5e1ba"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+- alert: workspaces · Pitstop
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "No workspace" [disabled]
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification 181f7129 slowlane-verify-181f7129+clerk_test@example.com No workspace FREE pilot Usage is not available here yet.":
+    - text: VE
+    - strong: Verification 181f7129
+    - text: slowlane-verify-181f7129+clerk_test@example.com No workspace FREE pilot Usage is not available here yet.
+- main:
+  - link "‹ Settings":
+    - /url: /settings
+  - heading "Workspaces" [level=1]
+  - heading "Your workspaces" [level=2]
+  - heading "No workspaces" [level=2]
+  - paragraph: An invitation or workspace membership will appear here.
+  - heading "Create a workspace" [level=2]
+  - paragraph: A new workspace starts with you as its owner.
+  - text: Name
+  - textbox "Name": Verification 181f7129
+  - button "Create workspace"
+  - button "Cancel"

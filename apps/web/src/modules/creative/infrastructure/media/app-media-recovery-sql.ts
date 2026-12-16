@@ -12,15 +12,15 @@ import type {
   MediaQuotaReservation,
   VerifiedUploadFacts,
 } from "@/modules/billing/application/media-quota";
-import type { MediaRecoveryAction } from "../../application/media-recovery";
-import type { RecoverableMediaUpload } from "../../application/media-service";
-import type { CreativeTransaction } from "../../domain/contracts";
-import { appendCreativeAudit } from "../audit";
-import { creativeSqlStatement } from "../drizzle-sql-bridge";
+import type { MediaRecoveryAction } from "@/modules/creative/application/media-recovery";
+import type { RecoverableMediaUpload } from "@/modules/creative/application/media-service";
+import type { CreativeTransaction } from "@/modules/creative/domain/contracts";
+import { appendCreativeAudit } from "@/modules/creative/infrastructure/audit";
+import { creativeSqlStatement } from "@/modules/creative/infrastructure/drizzle-sql-bridge";
 import {
   MEDIA_DELETE_AUTHORITY,
   mediaDeleteBindingSha256,
-} from "./media-quota-evidence";
+} from "@/modules/creative/infrastructure/media/media-quota-evidence";
 
 function fragments(query: string, values: readonly unknown[]) {
   return creativeSqlStatement(query, values);
@@ -284,6 +284,33 @@ export function createAppMediaRecoverySql(
     const bound = await lockMedia(tx, input, serviceCapability);
     assertServiceCapability(serviceCapability, "creative.jobs.run");
     const { row } = await readLiveMedia(tx, input);
+    if (
+      [
+        "cleanup_storage",
+        "record_delete_intent",
+        "record_delete_receipt",
+        "reconcile_deleted",
+        "release_quota",
+      ].includes(input.action)
+    ) {
+      const [table] = driverRows<{ available: string | null }>(
+        await tx.execute(
+          drizzleSql`SELECT to_regclass('creative_instagram_copy_retentions')::text AS available`,
+        ),
+      );
+      if (table?.available) {
+        const [retained] = driverRows<Record<string, unknown>>(
+          await tx.execute(
+            drizzleSql`SELECT 1 FROM creative_instagram_copy_retentions WHERE workspace_id=${input.workspaceId}::uuid AND media_id=${input.uploadId}::uuid AND released_at IS NULL LIMIT 1`,
+          ),
+        );
+        if (retained)
+          throw new Error(
+            "Instagram copy remains retained by its original distribution effect.",
+          );
+      }
+    }
+
     const [membership] = await bound.unsafe<{ user_id: string }>(
       `SELECT user_id FROM identity_memberships WHERE workspace_id=$1 AND user_id=$2 LIMIT 1`,
       [input.workspaceId, input.actorId],

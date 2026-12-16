@@ -1,0 +1,226 @@
+$ pnpm --recursive --if-present build
+$ node scripts/build-creative-decoder.mjs && next build
+▲ Next.js 16.4.2 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.ts took 112ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 6.8s
+  Running TypeScript ...
+  Finished TypeScript in 23.0s ...
+  Collecting page data using 11 workers ...
+  Generating static pages using 11 workers (0/45) ...
+  Generating static pages using 11 workers (11/45) 
+  Generating static pages using 11 workers (22/45) 
+  Generating static pages using 11 workers (33/45) 
+✓ Generating static pages using 11 workers (45/45) in 227ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /[...path]
+├ ƒ /api/advertising/[workspaceId]/accounts/[accountId]/metrics-metadata
+├ ƒ /api/advertising/[workspaceId]/campaigns
+├ ƒ /api/advertising/[workspaceId]/campaigns/[campaignId]
+├ ƒ /api/advertising/[workspaceId]/campaigns/[campaignId]/ad-sets
+├ ƒ /api/advertising/[workspaceId]/campaigns/[campaignId]/ad-sets/[adSetId]
+├ ƒ /api/advertising/[workspaceId]/campaigns/[campaignId]/ad-sets/[adSetId]/ads
+├ ƒ /api/advertising/[workspaceId]/campaigns/[campaignId]/ad-sets/[adSetId]/ads/[adId]
+├ ƒ /api/advertising/[workspaceId]/campaigns/[campaignId]/cancel
+├ ƒ /api/advertising/[workspaceId]/campaigns/[campaignId]/remote-stop
+├ ƒ /api/advertising/[workspaceId]/campaigns/[campaignId]/remote-stop/confirm
+├ ƒ /api/advertising/[workspaceId]/campaigns/[campaignId]/remote-stop/reconcile
+├ ƒ /api/advertising/[workspaceId]/campaigns/[campaignId]/remote-stop/review
+├ ƒ /api/advertising/[workspaceId]/connections/meta
+├ ƒ /api/advertising/[workspaceId]/connections/meta/[connectionId]
+├ ƒ /api/advertising/[workspaceId]/connections/meta/pending
+├ ƒ /api/advertising/[workspaceId]/connections/meta/select
+├ ƒ /api/advertising/[workspaceId]/connections/meta/start
+├ ƒ /api/advertising/[workspaceId]/creative-assets
+├ ƒ /api/advertising/[workspaceId]/operations/[operationId]
+├ ƒ /api/advertising/oauth/meta/callback
+├ ƒ /api/billing/internal/run
+├ ƒ /api/billing/referrals
+├ ƒ /api/billing/webhooks/stripe
+├ ƒ /api/billing/workspaces/[workspaceId]/catalog
+├ ƒ /api/billing/workspaces/[workspaceId]/checkouts
+├ ƒ /api/billing/workspaces/[workspaceId]/feedback
+├ ƒ /api/billing/workspaces/[workspaceId]/ledger
+├ ƒ /api/billing/workspaces/[workspaceId]/pilot
+├ ƒ /api/billing/workspaces/[workspaceId]/pilot/competitor-recovery
+├ ƒ /api/billing/workspaces/[workspaceId]/quotes
+├ ƒ /api/billing/workspaces/[workspaceId]/reservations
+├ ƒ /api/billing/workspaces/[workspaceId]/summary
+├ ƒ /api/billing/workspaces/[workspaceId]/usage
+├ ƒ /api/brand/[workspaceId]/context
+├ ƒ /api/brand/[workspaceId]/media
+├ ƒ /api/brand/[workspaceId]/media/[linkId]
+├ ƒ /api/brand/[workspaceId]/media/order
+├ ƒ /api/brand/[workspaceId]/products
+├ ƒ /api/brand/[workspaceId]/products/[productId]
+├ ƒ /api/brand/[workspaceId]/products/[productId]/demo
+├ ƒ /api/brand/[workspaceId]/profile
+├ ƒ /api/brand/[workspaceId]/promotion
+├ ƒ /api/brand/[workspaceId]/pronunciation
+├ ƒ /api/brand/[workspaceId]/refresh
+├ ƒ /api/brand/[workspaceId]/refresh/[jobId]
+├ ƒ /api/brand/[workspaceId]/rules
+├ ƒ /api/brand/[workspaceId]/rules/[ruleId]
+├ ƒ /api/brand/pronunciation
+├ ƒ /api/chat
+├ ƒ /api/chat/usage
+├ ƒ /api/chats
+├ ƒ /api/chats/[id]
+├ ƒ /api/creative/creatives
+├ ƒ /api/creative/creatives/[creativeId]/variants
+├ ƒ /api/creative/provider-media
+├ ƒ /api/creative/quotes
+├ ƒ /api/creative/social-posts/capabilities
+├ ƒ /api/creative/variants/[variantId]/annotations
+├ ƒ /api/creative/variants/[variantId]/annotations/[revisionId]
+├ ƒ /api/datasets/[...path]
+├ ƒ /api/identity/bootstrap
+├ ƒ /api/identity/invitations/accept
+├ ƒ /api/identity/me
+├ ƒ /api/identity/me/preferences
+├ ƒ /api/identity/workspaces
+├ ƒ /api/identity/workspaces/[workspaceId]
+├ ƒ /api/identity/workspaces/[workspaceId]/audit
+├ ƒ /api/identity/workspaces/[workspaceId]/dataset-binding
+├ ƒ /api/identity/workspaces/[workspaceId]/invitations
+├ ƒ /api/identity/workspaces/[workspaceId]/invitations/[invitationId]/resend
+├ ƒ /api/identity/workspaces/[workspaceId]/invitations/[invitationId]/revoke
+├ ƒ /api/identity/workspaces/[workspaceId]/leave
+├ ƒ /api/identity/workspaces/[workspaceId]/members
+├ ƒ /api/identity/workspaces/[workspaceId]/members/[userId]
+├ ƒ /api/identity/workspaces/[workspaceId]/preferences
+├ ƒ /api/identity/workspaces/[workspaceId]/transfer
+├ ƒ /api/intelligence/internal/worker
+├ ƒ /api/intelligence/workspaces/[workspaceId]/audiences
+├ ƒ /api/intelligence/workspaces/[workspaceId]/audiences/[audienceId]
+├ ƒ /api/intelligence/workspaces/[workspaceId]/capabilities
+├ ƒ /api/intelligence/workspaces/[workspaceId]/competitors
+├ ƒ /api/intelligence/workspaces/[workspaceId]/competitors/[competitorId]
+├ ƒ /api/intelligence/workspaces/[workspaceId]/evidence
+├ ƒ /api/intelligence/workspaces/[workspaceId]/evidence/[evidenceId]
+├ ƒ /api/intelligence/workspaces/[workspaceId]/insights
+├ ƒ /api/intelligence/workspaces/[workspaceId]/insights/[insightId]
+├ ƒ /api/intelligence/workspaces/[workspaceId]/radar
+├ ƒ /api/intelligence/workspaces/[workspaceId]/research
+├ ƒ /api/intelligence/workspaces/[workspaceId]/research-jobs
+├ ƒ /api/intelligence/workspaces/[workspaceId]/research-jobs/[jobId]
+├ ƒ /api/intelligence/workspaces/[workspaceId]/research/[jobId]
+├ ƒ /api/internal/brand/refresh-jobs
+├ ƒ /api/internal/creative/media-recovery
+├ ƒ /api/internal/creative/runner
+├ ƒ /api/internal/jobs/advertising/run
+├ ƒ /api/internal/jobs/identity-invitations/run
+├ ƒ /api/internal/jobs/publishing/oauth-expiry
+├ ƒ /api/internal/jobs/publishing/run
+├ ƒ /api/internal/relay/pricing
+├ ƒ /api/performance/analytics
+├ ƒ /api/performance/consent
+├ ƒ /api/performance/conversions
+├ ƒ /api/performance/conversions/import
+├ ƒ /api/performance/decisions
+├ ƒ /api/performance/decisions/[id]
+├ ƒ /api/performance/jobs
+├ ƒ /api/performance/learnings
+├ ƒ /api/performance/summary
+├ ƒ /api/performance/sync
+├ ƒ /api/performance/sync/[id]
+├ ƒ /api/performance/touchpoints/import
+├ ƒ /api/planning/[...segments]
+├ ƒ /api/planning/internal/run
+├ ƒ /api/provisioning/[workspaceId]/accounts
+├ ƒ /api/provisioning/[workspaceId]/assignments/[assignmentId]/release
+├ ƒ /api/provisioning/[workspaceId]/offers
+├ ƒ /api/provisioning/[workspaceId]/orders
+├ ƒ /api/provisioning/[workspaceId]/orders/[orderId]
+├ ƒ /api/provisioning/[workspaceId]/orders/[orderId]/assign
+├ ƒ /api/provisioning/[workspaceId]/orders/[orderId]/cancel
+├ ƒ /api/provisioning/internal/run
+├ ƒ /api/publishing/connections/instagram/callback
+├ ƒ /api/publishing/connections/linkedin/callback
+├ ƒ /api/publishing/connections/tiktok/callback
+├ ƒ /api/publishing/connections/youtube/callback
+├ ƒ /api/publishing/oauth/[workspaceId]/[flowId]
+├ ƒ /api/publishing/oauth/[workspaceId]/[flowId]/cancel
+├ ƒ /api/publishing/oauth/[workspaceId]/[flowId]/resume
+├ ƒ /api/publishing/oauth/[workspaceId]/[flowId]/select
+├ ƒ /api/publishing/workspaces/[workspaceId]/accounts
+├ ƒ /api/publishing/workspaces/[workspaceId]/accounts/[accountId]/connection
+├ ƒ /api/publishing/workspaces/[workspaceId]/accounts/[accountId]/tiktok-creator-review
+├ ƒ /api/publishing/workspaces/[workspaceId]/calendar
+├ ƒ /api/publishing/workspaces/[workspaceId]/connection-capacity
+├ ƒ /api/publishing/workspaces/[workspaceId]/connection-flows
+├ ƒ /api/publishing/workspaces/[workspaceId]/connections/[provider]
+├ ƒ /api/publishing/workspaces/[workspaceId]/drafts
+├ ƒ /api/publishing/workspaces/[workspaceId]/drafts/[draftId]
+├ ƒ /api/publishing/workspaces/[workspaceId]/feed
+├ ƒ /api/publishing/workspaces/[workspaceId]/placements/[placementId]/delivery
+├ ƒ /api/publishing/workspaces/[workspaceId]/placements/[placementId]/delivery/evidence
+├ ƒ /api/publishing/workspaces/[workspaceId]/placements/[placementId]/editor
+├ ƒ /api/publishing/workspaces/[workspaceId]/placements/[placementId]/recheck
+├ ƒ /api/publishing/workspaces/[workspaceId]/placements/[placementId]/resume
+├ ƒ /api/publishing/workspaces/[workspaceId]/placements/cancel
+├ ƒ /api/publishing/workspaces/[workspaceId]/placements/confirm
+├ ƒ /api/publishing/workspaces/[workspaceId]/placements/options
+├ ƒ /api/publishing/workspaces/[workspaceId]/placements/reschedule/review
+├ ƒ /api/publishing/workspaces/[workspaceId]/placements/review
+├ ƒ /api/publishing/workspaces/[workspaceId]/policies
+├ ƒ /api/publishing/workspaces/[workspaceId]/requests
+├ ƒ /api/users
+├ ƒ /api/workspaces/[workspaceId]/creative/capabilities
+├ ƒ /api/workspaces/[workspaceId]/creative/creatives
+├ ƒ /api/workspaces/[workspaceId]/creative/creatives/[creativeId]
+├ ƒ /api/workspaces/[workspaceId]/creative/creatives/[creativeId]/scripts
+├ ƒ /api/workspaces/[workspaceId]/creative/creatives/[creativeId]/scripts/[scriptId]
+├ ƒ /api/workspaces/[workspaceId]/creative/creatives/[creativeId]/variants
+├ ƒ /api/workspaces/[workspaceId]/creative/jobs
+├ ƒ /api/workspaces/[workspaceId]/creative/jobs/[jobId]
+├ ƒ /api/workspaces/[workspaceId]/creative/jobs/[jobId]/cancel
+├ ƒ /api/workspaces/[workspaceId]/creative/jobs/[jobId]/retry
+├ ƒ /api/workspaces/[workspaceId]/creative/media
+├ ƒ /api/workspaces/[workspaceId]/creative/media/[mediaId]/access
+├ ƒ /api/workspaces/[workspaceId]/creative/media/[mediaId]/finalize
+├ ƒ /api/workspaces/[workspaceId]/creative/media/[mediaId]/preview
+├ ƒ /api/workspaces/[workspaceId]/creative/media/uploads
+├ ƒ /api/workspaces/[workspaceId]/creative/personas
+├ ƒ /api/workspaces/[workspaceId]/creative/personas/[personaId]
+├ ƒ /api/workspaces/[workspaceId]/creative/personas/[personaId]/base-review
+├ ƒ /api/workspaces/[workspaceId]/creative/quotes
+├ ƒ /api/workspaces/[workspaceId]/creative/sets
+├ ƒ /api/workspaces/[workspaceId]/creative/sets/[setId]
+├ ƒ /api/workspaces/[workspaceId]/creative/variants/[variantId]/annotations
+├ ƒ /api/workspaces/[workspaceId]/creative/variants/[variantId]/annotations/[revisionId]
+├ ƒ /api/workspaces/[workspaceId]/performance/analytics
+├ ƒ /api/workspaces/[workspaceId]/performance/consent
+├ ƒ /api/workspaces/[workspaceId]/performance/conversions
+├ ƒ /api/workspaces/[workspaceId]/performance/conversions/adjustments/import
+├ ƒ /api/workspaces/[workspaceId]/performance/conversions/import
+├ ƒ /api/workspaces/[workspaceId]/performance/decisions
+├ ƒ /api/workspaces/[workspaceId]/performance/decisions/[id]
+├ ƒ /api/workspaces/[workspaceId]/performance/learnings
+├ ƒ /api/workspaces/[workspaceId]/performance/source-options
+├ ƒ /api/workspaces/[workspaceId]/performance/sources
+├ ƒ /api/workspaces/[workspaceId]/performance/sources/[id]/configuration
+├ ƒ /api/workspaces/[workspaceId]/performance/summary
+├ ƒ /api/workspaces/[workspaceId]/performance/sync
+├ ƒ /api/workspaces/[workspaceId]/performance/sync/[id]
+├ ƒ /api/workspaces/[workspaceId]/performance/touchpoints/import
+├ ○ /blog
+├ ○ /blog/a-pitstop-on-marketing
+├ ƒ /datasets
+├ ○ /icon.svg
+├ ○ /invitations/accept
+├ ƒ /sign-in/[[...sign-in]]
+└ ƒ /sign-up/[[...sign-up]]
+
+
+ƒ Proxy (Middleware)
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

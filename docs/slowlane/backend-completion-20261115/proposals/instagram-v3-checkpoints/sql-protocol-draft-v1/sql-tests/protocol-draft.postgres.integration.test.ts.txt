@@ -1,0 +1,43 @@
+import {readFileSync} from 'node:fs';
+import {expect,it} from 'vitest';
+import {canonicalSnapshot} from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/domain/approval';
+import {openResearchFixture} from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture';
+it('external four-table Creative and complete V3 SQL draft applies over actual25 (syntax/helper controls only)',async()=>{
+ const url=process.env.PILOT_CONNECTION_TEST_DATABASE_URL;if(!url)throw new Error('owned_actual25_database_required');
+ const h=await openResearchFixture(url,25);
+ try{
+  const prefix='/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/';
+  await h.client.begin(async tx=>{await tx.unsafe(readFileSync('/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/contracts/creative-instagram-v3.sql','utf8'));await tx.unsafe(readFileSync('/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/contracts/creative-instagram-v3-derived.sql','utf8'));for(const file of ['01-publishing-declarations.sql','02-existing-columns.sql','03-review-and-budget-guards.sql','04-review-receipt-and-snapshot-guards.sql','05-legacy-outcome-hash.sql','06-v3-shapes-and-digests.sql','07-public-original-receipt.sql','08-v3-protocol-guards.sql','09-registered25-dispatch.sql'])await tx.unsafe(readFileSync(prefix+file,'utf8'));});
+  expect(await h.client`SELECT table_name FROM information_schema.tables WHERE table_schema=current_schema() AND table_name LIKE 'publishing_instagram_%'`).toHaveLength(6);
+  const [closed]=await h.client`SELECT publishing_instagram_provider_receipt_shape('container',NULL,'{"protocol":"instagram_container_v1","containerId":"123456"}'::jsonb) AS valid, publishing_instagram_provider_receipt_shape('container',NULL,'{"protocol":"instagram_container_v1","containerId":123456}'::jsonb) AS numeric, publishing_instagram_provider_receipt_shape('container',NULL,'{"protocol":"instagram_container_v1","containerId":"123456","extra":true}'::jsonb) AS extra, publishing_instagram_provider_receipt_shape('container',NULL,'{"protocol":"instagram_container_v1","containerId":null}'::jsonb) AS absent`;
+  expect(closed).toEqual({valid:true,numeric:false,extra:false,absent:false});
+  const [sets]=await h.client`SELECT publishing_instagram_string_set(ARRAY['a','b'],64,256) AS valid, publishing_instagram_string_set(ARRAY['a','a'],64,256) AS duplicate, publishing_instagram_string_set(ARRAY['a',NULL],64,256) AS absent`;
+  expect(sets).toEqual({valid:true,duplicate:false,absent:false});
+  await h.client.begin(async tx=>{
+   const input={id:'00000000-0000-0000-0000-000000000001',started_at:'2026-10-03T15:59:59.123456Z',deadline_at:'2026-10-03T16:00:09.123456Z'};
+   await tx`SET LOCAL TIME ZONE 'UTC'`;
+   const [utc]=await tx`SELECT publishing_instagram_review_request_hash(jsonb_populate_record(NULL::publishing_instagram_review_requests,${JSON.stringify(input)}::jsonb)) AS hash`;
+   await tx`SET LOCAL TIME ZONE 'Australia/Sydney'`;
+   const [sydney]=await tx`SELECT publishing_instagram_review_request_hash(jsonb_populate_record(NULL::publishing_instagram_review_requests,${JSON.stringify(input)}::jsonb)) AS hash`;
+   const [changed]=await tx`SELECT publishing_instagram_review_request_hash(jsonb_populate_record(NULL::publishing_instagram_review_requests,${JSON.stringify({...input,started_at:'2026-10-03T15:59:59.123457Z'})}::jsonb)) AS hash`;
+   expect(sydney.hash).toBe(utc.hash);expect(changed.hash).not.toBe(utc.hash);
+  });
+  const [legacy]=await h.client`WITH r AS (SELECT jsonb_populate_record(NULL::publishing_pilot_post_outcomes,jsonb_build_object('id','00000000-0000-0000-0000-000000000001','protocol','pilot_publishing_post_v2','sealed_session',decode('deadbeef','hex'),'provider_receipt',jsonb_build_object('protocol','controlled-original-v2'),'producer_version',9000000000000000::bigint)) AS value) SELECT publishing_post_outcome_hash(value) AS actual,encode(digest(convert_to((to_jsonb(value)-ARRAY['result_hash','created_at','instagram_public_receipt_id'])::text,'UTF8'),'sha256'),'hex') AS previous FROM r`;
+  expect(legacy.actual).toBe(legacy.previous);
+  const id='00000000-0000-0000-0000-000000000001';
+  const material={creativeVersionId:id,mediaId:id,mediaSha256:'A'.repeat(64),mediaBytes:1234,mediaContentType:'video/mp4',accountId:id,mode:'instagram_reels',caption:'Cafe\u0301 #owned',audience:'public',disclosures:['synthetic_media'],disclosurePolicyRevision:1,sourceRevision:2,providerOptions:{_slowlane_instagram_technical_v1:'{"receiptId":"controlled"}',_slowlane_duplicate_risk_v1:'retained',z:'last',a:'first'},scheduledAt:'2026-10-03T16:00:09.123Z',timeZone:'Australia/Sydney',chosenOffset:'+11:00',assetVersion:'3',immutableObjectVersion:'private-controlled-object-version',executionApprovalId:id,provenanceSourceId:id,provenanceApprovalDigest:'b'.repeat(64),accountSourceVersion:'opaque-account-source',campaignId:id,campaignVersion:4,campaignBriefId:id};
+  const canonical=canonicalSnapshot(material as Parameters<typeof canonicalSnapshot>[0]);
+  const names={creativeVersionId:'creative_version_id',mediaId:'media_id',mediaSha256:'media_sha256',mediaBytes:'media_bytes',mediaContentType:'media_content_type',accountId:'account_id',mode:'mode',caption:'caption',audience:'audience',disclosures:'disclosures',disclosurePolicyRevision:'disclosure_policy_revision',sourceRevision:'source_revision',providerOptions:'provider_options',scheduledAt:'scheduled_at',timeZone:'time_zone',chosenOffset:'chosen_offset',assetVersion:'asset_version',immutableObjectVersion:'immutable_object_version',executionApprovalId:'execution_approval_id',provenanceSourceId:'provenance_source_id',provenanceApprovalDigest:'provenance_approval_digest',accountSourceVersion:'account_source_version',campaignId:'campaign_id',campaignVersion:'campaign_version',campaignBriefId:'campaign_brief_id'};
+  const row=Object.fromEntries(Object.entries(material).map(([key,value])=>[names[key as keyof typeof names],value]));
+  row.provider_options={...material.providerOptions,_slowlane_instagram_reels_v1:'removed-review-only'};
+  await h.client.begin(async tx=>{
+   await tx`SET LOCAL TIME ZONE 'Australia/Sydney'`;
+   const [matched]=await tx`SELECT publishing_instagram_snapshot_material(jsonb_populate_record(NULL::publishing_placement_snapshots,${JSON.stringify(row)}::jsonb)) AS projected,encode(digest(convert_to(${canonical},'UTF8'),'sha256'),'hex') AS hash`;
+   expect(matched.projected).toEqual(JSON.parse(canonical));
+   const [changed]=await tx`SELECT publishing_instagram_snapshot_material(jsonb_populate_record(NULL::publishing_placement_snapshots,${JSON.stringify({...row,caption:'changed #owned'})}::jsonb)) AS caption,publishing_instagram_snapshot_material(jsonb_populate_record(NULL::publishing_placement_snapshots,${JSON.stringify({...row,scheduled_at:'2026-10-03T16:00:09.124Z'})}::jsonb)) AS time`;
+   expect(changed.caption).not.toEqual(matched.projected);expect(changed.time).not.toEqual(matched.projected);
+  });
+
+
+ }finally{await h.close();}
+},120000);

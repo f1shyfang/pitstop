@@ -7,6 +7,7 @@ import { chatLibrary } from "./chat-library";
 const { service, factory } = vi.hoisted(() => {
   const service = {
     workspaces: vi.fn(),
+    search: vi.fn(),
     planChat: vi.fn(),
     answer: vi.fn(),
     readAnswer: vi.fn(),
@@ -63,6 +64,7 @@ beforeEach(() => {
     purpose: "answer",
     reusePrevious: false,
   });
+  service.search.mockResolvedValue({ items: [] });
   service.answer.mockResolvedValue(reply.answer);
   service.readAnswer.mockResolvedValue(reply.answer);
 });
@@ -204,6 +206,133 @@ describe("automatic contextual library", () => {
     expect(
       service.answer.mock.calls[0][3].context.conversation,
     ).toBeUndefined();
+  });
+  it("routes imported-company questions to LinkedIn instead of the first X library", async () => {
+    const linkedin = randomUUID();
+    service.workspaces.mockResolvedValue([
+      {
+        id: workspace,
+        name: "X post library",
+        has_corpus: true,
+        platforms: ["x"],
+      },
+      {
+        id: linkedin,
+        name: "LinkedIn post library",
+        has_corpus: true,
+        platforms: ["linkedin"],
+      },
+    ]);
+    service.planChat.mockResolvedValue({
+      intent: "library",
+      response: "",
+      query: "Lyra burnout",
+      purpose: "answer",
+      reusePrevious: false,
+    });
+    service.search.mockImplementation(async (_user, input) => ({
+      items: input.workspaceId === linkedin ? [{ keywordRank: 0.8 }] : [],
+    }));
+    await chatLibrary.respond?.(
+      "owner",
+      [user("What concerns do Lyra comments raise about burnout?")],
+      new AbortController().signal,
+    );
+    expect(service.answer.mock.calls[0][1]).toMatchObject({
+      workspaceId: linkedin,
+      platform: "linkedin",
+    });
+  });
+  it("routes company topics to LinkedIn when the full query has no exact keyword hit", async () => {
+    const linkedin = randomUUID();
+    service.workspaces.mockResolvedValue([
+      {
+        id: workspace,
+        name: "X post library",
+        has_corpus: true,
+        platforms: ["x"],
+        first_corpus_at: "2026-10-30T00:00:00Z",
+      },
+      {
+        id: linkedin,
+        name: "LinkedIn post library",
+        has_corpus: true,
+        platforms: ["linkedin"],
+        topics: ["amazon"],
+        first_corpus_at: "2026-11-06T00:00:00Z",
+      },
+    ]);
+    service.planChat.mockResolvedValue({
+      intent: "library",
+      response: "",
+      query: "Amazon layoffs sentiment",
+      purpose: "answer",
+      reusePrevious: false,
+    });
+    await chatLibrary.respond?.(
+      "owner",
+      [user("What concerns do comments on Amazon posts raise?")],
+      new AbortController().signal,
+    );
+    expect(service.answer.mock.calls[0][1]).toMatchObject({
+      workspaceId: linkedin,
+      platform: "linkedin",
+    });
+  });
+  it("keeps LinkedIn citations for follow-ups even when the requested draft is an X post", async () => {
+    const linkedin = randomUUID();
+    const priorReply = {
+      ...reply,
+      workspaceId: linkedin,
+      workspaceName: "LinkedIn post library",
+      answer: {
+        ...reply.answer,
+        sources: reply.answer.sources.map((s) => ({
+          ...s,
+          platform: "linkedin" as const,
+        })),
+      },
+    };
+    service.workspaces.mockResolvedValue([
+      {
+        id: workspace,
+        name: "X post library",
+        has_corpus: true,
+        platforms: ["x"],
+      },
+      {
+        id: linkedin,
+        name: "LinkedIn post library",
+        has_corpus: true,
+        platforms: ["linkedin"],
+      },
+    ]);
+    service.planChat.mockResolvedValue({
+      intent: "library",
+      response: "",
+      query: "burnout",
+      purpose: "draft",
+      reusePrevious: true,
+    });
+    service.readAnswer.mockResolvedValue(priorReply.answer);
+    await chatLibrary.respond?.(
+      "owner",
+      [
+        {
+          id: randomUUID(),
+          role: "assistant",
+          parts: [{ type: "data-library", data: priorReply }],
+        },
+        user("Turn that into an X post"),
+      ],
+      new AbortController().signal,
+    );
+    expect(service.answer.mock.calls[0][1]).toMatchObject({
+      workspaceId: linkedin,
+      platform: "linkedin",
+      mode: "keyword",
+    });
+    expect(service.search).not.toHaveBeenCalled();
   });
   it("falls back to ordinary chat when no authorized corpus exists or datasets are disabled", async () => {
     service.workspaces.mockResolvedValue([]);

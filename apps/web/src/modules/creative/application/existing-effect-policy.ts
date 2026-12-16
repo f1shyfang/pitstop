@@ -1,4 +1,5 @@
 import type { CreativeExistingEffect } from "../infrastructure/postgres-creative-repository";
+import { pilotExistingEffectIsEligible } from "./pilot-existing-effect-policy";
 
 export type ExistingEffectJob = {
   id: string;
@@ -7,6 +8,10 @@ export type ExistingEffectJob = {
   provider_key: string | null;
   provider_external_id: string | null;
   reservation_id: string | null;
+  generation_funding_protocol?: string | null;
+  pilot_action_operation_id?: string | null;
+  has_pilot_action_binding?: boolean;
+  has_captured_output_deletion?: boolean;
   reserve_intent_at: Date | string | null;
   materialization_intents: Record<string, Record<string, unknown>>;
   output_quota_key?: string | null;
@@ -23,6 +28,11 @@ export function existingEffectIsEligible(
   work: ExistingEffectWork,
   effect: CreativeExistingEffect,
 ) {
+  if (
+    job.generation_funding_protocol != null ||
+    job.pilot_action_operation_id != null
+  )
+    return pilotExistingEffectIsEligible(job, work, effect);
   const operation = (name: string) =>
     work.operation_key === `creative:${job.id}:${name}`;
   const reconciliation = (name: string) =>
@@ -80,18 +90,29 @@ export function existingEffectIsEligible(
     job.settlement_state === "reserved" &&
     work.kind === "reserve" &&
     operation("reserve");
+  const capturedCleanup =
+    job.has_captured_output_deletion === true &&
+    job.execution_state === "output_verified" &&
+    job.settlement_state === "captured" &&
+    ["pending", "complete"].includes(
+      String(job.materialization_intents?.["0"]?.cleanupState),
+    );
   const cleanupEffect =
     work.kind === "cleanup" &&
-    ["failed_definitive", "cancelled_confirmed"].includes(
-      job.execution_state,
-    ) &&
     work.operation_key === `creative:${job.id}:output-cleanup` &&
-    (Object.values(job.materialization_intents ?? {}).some(
-      (intent) =>
-        intent.cleanupState === "pending" || intent.cleanupState === "complete",
-    ) ||
-      (["release_pending", "unknown"].includes(job.output_quota_state ?? "") &&
-        job.output_quota_key === `creative:output:${job.id}`));
+    (capturedCleanup ||
+      (["failed_definitive", "cancelled_confirmed"].includes(
+        job.execution_state,
+      ) &&
+        (Object.values(job.materialization_intents ?? {}).some(
+          (intent) =>
+            intent.cleanupState === "pending" ||
+            intent.cleanupState === "complete",
+        ) ||
+          (["release_pending", "unknown"].includes(
+            job.output_quota_state ?? "",
+          ) &&
+            job.output_quota_key === `creative:output:${job.id}`))));
   const queuedReservation =
     Boolean(job.reservation_id) &&
     job.execution_state === "queued" &&

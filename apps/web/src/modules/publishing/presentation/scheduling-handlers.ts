@@ -1,3 +1,7 @@
+import { instagramReviewSelectionSchema } from "../application/instagram-review-contract";
+import { duplicateRiskAcknowledgementSchema } from "../application/pilot-publication-risk-contract";
+import { tiktokDirectConsentSchema } from "../application/tiktok-publication-contract";
+import { publicInstagramReviewResponse } from "./instagram-review-response";
 import "server-only";
 import { z } from "zod";
 import { readJson } from "@/lib/api/validation";
@@ -38,6 +42,22 @@ export async function schedulingOptionsHandler(request: Request) {
 const review = z
   .object({
     requestKey: z.string().uuid(),
+    distributionRevisionId: z
+      .uuid()
+      .transform((value) => value.toLowerCase())
+      .optional(),
+    draft: z
+      .strictObject({
+        id: z
+          .string()
+          .uuid()
+          .transform((value) => value.toLowerCase()),
+        expectedRevision: z.number().int().min(1).max(2_147_483_646),
+      })
+      .optional(),
+    duplicateRiskAcknowledgement: duplicateRiskAcknowledgementSchema.optional(),
+    tiktokDirectConsent: tiktokDirectConsentSchema.optional(),
+    instagramReview: instagramReviewSelectionSchema.optional(),
     creativeVersionId: z.string().uuid(),
     mediaId: z.string().uuid(),
     assetVersion: z.string().regex(/^[1-9][0-9]{0,9}$/),
@@ -65,7 +85,13 @@ const review = z
   })
   .strict();
 export async function placementReviewHandler(request: Request) {
-  return reviewPlacement(workspaceId(request), await readJson(request, review));
+  const input = await readJson(request, review);
+  const result = await reviewPlacement(workspaceId(request), input, {
+    signal: request.signal,
+  });
+  return input.mode === "instagram_reels"
+    ? publicInstagramReviewResponse(result)
+    : result;
 }
 export async function placementConfirmHandler(request: Request) {
   return confirmPlacement(
@@ -84,25 +110,30 @@ export async function placementConfirmHandler(request: Request) {
   );
 }
 export async function placementRescheduleReviewHandler(request: Request) {
-  return reviewPlacementReschedule(
-    workspaceId(request),
-    await readJson(
-      request,
-      z
-        .object({
-          requestKey: z.string().uuid(),
-          placementId: z.string().uuid(),
-          expectedRevision: z.number().int().positive(),
-          localDateTime: z.string().min(16).max(40),
-          timeZone: z.string().min(1).max(64),
-          chosenOffset: z
-            .string()
-            .regex(/^[+-][0-9]{2}:[0-9]{2}$/)
-            .optional(),
-        })
-        .strict(),
-    ),
+  const input = await readJson(
+    request,
+    z
+      .object({
+        requestKey: z.string().uuid(),
+        placementId: z.string().uuid(),
+        expectedRevision: z.number().int().positive(),
+        tiktokDirectConsent: tiktokDirectConsentSchema.optional(),
+        instagramReview: instagramReviewSelectionSchema.optional(),
+        duplicateRiskAcknowledgement:
+          duplicateRiskAcknowledgementSchema.optional(),
+        localDateTime: z.string().min(16).max(40),
+        timeZone: z.string().min(1).max(64),
+        chosenOffset: z
+          .string()
+          .regex(/^[+-][0-9]{2}:[0-9]{2}$/)
+          .optional(),
+      })
+      .strict(),
   );
+  const result = await reviewPlacementReschedule(workspaceId(request), input, {
+    signal: request.signal,
+  });
+  return input.instagramReview ? publicInstagramReviewResponse(result) : result;
 }
 export async function placementCancelHandler(request: Request) {
   return cancelPlacement(

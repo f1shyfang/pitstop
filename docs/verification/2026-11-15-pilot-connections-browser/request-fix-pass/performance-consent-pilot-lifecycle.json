@@ -1,0 +1,17 @@
+{
+  "initial": {
+    "enabled": false,
+    "generation": "0",
+    "changedAt": null
+  },
+  "enabled": {
+    "enabled": true,
+    "generation": "1",
+    "changedAt": "2026-11-15T11:17:42.326Z"
+  },
+  "disabled": {
+    "enabled": false,
+    "generation": "2",
+    "changedAt": "2026-11-15T11:17:44.569Z"
+  }
+}

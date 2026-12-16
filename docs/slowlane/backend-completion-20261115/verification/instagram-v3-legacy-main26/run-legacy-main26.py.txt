@@ -1,0 +1,15 @@
+from pathlib import Path
+import subprocess,json,hashlib,os,time
+b=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116');root=Path('/home/micha/dev/fastlane-backend-acceptance-20261115');out=b/'evidence/legacy-main-canonical26'
+assert len(json.loads((root/'apps/web/drizzle/meta/_journal.json').read_text())['entries'])==26
+files=[f for p in ['apps/web/src','apps/web/drizzle','apps/web/test-harness'] for f in (root/p).rglob('*') if f.is_file() and f.suffix in ['.ts','.tsx','.mjs','.json','.sql']]
+files += [out/'vitest.config.mjs',Path(__file__).resolve()]
+def pins():return {str(f):hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(set(files))}
+env=dict(os.environ);env['PATH']=str(b/'node_modules/node/bin')+':'+str(b/'node_modules/.bin')+':'+env['PATH'];env.update(PILOT_CONNECTION_TEST_DATABASE_URL='postgresql://micha@127.0.0.1:55493/test_backend_publishing25_20261116',NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST=str(b/'evidence/publishing25-allocation.json'),INTERNAL_JOB_TOKEN='owned-legacy-canonical26-token-0000000000000',INTERNAL_JOB_SCOPES='intelligence.jobs.run,publishing.jobs.run')
+for k in ['PILOT_PUBLISHING_V2_DRAFT_SQL','V3_LEGACY_FULL_DIAGNOSTIC_PATTERN','V3_LEGACY_SAFE_DIAGNOSTICS']:env.pop(k,None)
+results={}
+for mode in ['v1','v2']:
+ d=out/mode;d.mkdir(exist_ok=False);before=pins();(d/'source-before.json').write_text(json.dumps(before,indent=2)+'\n');env.update(V3_LEGACY_FULL_MODE=mode,V3_LEGACY_FULL_EVIDENCE_DIR=str(d))
+ command=['flock','-o','-w','60',str(b/'native.lock'),str(b/'node_modules/node/bin/node'),str(root/'apps/web/node_modules/vitest/vitest.mjs'),'run','--config',str(out/'vitest.config.mjs'),'--reporter=verbose'];start=time.monotonic()
+ with(d/'native.log').open('w') as log:r=subprocess.run(command,cwd=root/'apps/web',env=env,stdout=log,stderr=subprocess.STDOUT)
+ after=pins();(d/'source-after.json').write_text(json.dumps(after,indent=2)+'\n');result={'exitCode':r.returncode,'seconds':round(time.monotonic()-start,2),'expectedCases':17 if mode=='v1' else 16,'sourceCount':len(before),'changedInputs':[p for p in set(before)|set(after) if before.get(p)!=after.get(p)],'scope':'Actual main production runtime with actual registered26; no manual candidate SQL. All original callback bodies unchanged; owned per-case lifecycle bootstrap only. Controlled native prerequisites, no live provider/Clerk proof.','command':command};(d/'result.json').write_text(json.dumps(result,indent=2)+'\n');results[mode]=result;(out/'result.json').write_text(json.dumps(results,indent=2)+'\n');print(json.dumps({mode:result}),flush=True)

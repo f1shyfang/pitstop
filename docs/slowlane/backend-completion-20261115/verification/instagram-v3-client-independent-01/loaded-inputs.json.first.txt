@@ -1,0 +1,9 @@
+{
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-schedule.test.tsx": "76d23a717ef8101769ae073498ae7c932d80580f27e53dd82d2735d8c35442bd",
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-copy-review.test.tsx": "3461645f02bd0679eb64fa89065acc947c47cd0219d0065173b1d3a28c894f3d",
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-01/identity-transition.test.tsx": "a6ec1ed9f3739b805dabbab0aa95a617791df99454895b9b5103fe8d2717b33f",
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-copy-review.tsx": "8a73092902edf9b76d48b2fa5df14d5df61cf6ca434ca7888b9fc06f82800f47",
+  "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/client/api-fetch.ts": "0e306e6a6fc997d4cf66a57240d9b9d6957aeb99565bc67e66c9dae7c59ca487",
+  "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/components/providers/workspace-provider.tsx": "9c842fbe8f080d3b2f47693e095f3694c7747654ce26f3bc42494516e41b7a2b",
+  "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/components/providers/workspace-fence.ts": "367bfe3b426f0b926ea9e74f7997b9d81cdbe6919a9c8a5e30908a099077da9c"
+}

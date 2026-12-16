@@ -1,0 +1,31 @@
+    it("AUTHOR V3 candidate preserves genuine pending V2 proofs and resumes original once", async () => {
+      const f=await owner(),{reviewed,scheduled}=await schedule(f,3000);
+      const run=createPilotPublicationRuntime(h.db),cap=serviceCapabilityForCli("publishing.jobs.run");
+      await due(reviewed);await tick(scheduled.jobId);await tick(scheduled.jobId);
+      const [original]=await h.client`SELECT id,protocol,state,sealed_session IS NOT NULL AS has_session,reservation_id FROM publishing_pilot_post_operations WHERE workspace_id=${f.workspaceId}`;
+      expect(original).toMatchObject({protocol:"pilot_publishing_post_v2",state:"ready",has_session:true});
+      expect(await usage(f.workspaceId)).toEqual({used:"0",held:"1"});
+      const newFields:Record<string,string[]>={publishing_pilot_post_operations:['instagram_review_id','instagram_container_outcome_id','instagram_media_outcome_id'],publishing_pilot_post_phases:['observed_account_revision','observed_account_source_version','observed_credential_revision','observed_credential_fingerprint','instagram_intent_stage'],publishing_pilot_post_outcomes:['instagram_public_receipt_id'],publishing_placement_snapshots:['instagram_review_id']};
+      const tables=[...Object.keys(newFields),'publishing_jobs','publishing_placements','publishing_reviews','billing_pilot_reservations','billing_pilot_reservation_lines','billing_pilot_usage','identity_audit_events','creative_distribution_retentions','publishing_tiktok_creator_reviews'];
+      async function fingerprint(project:boolean){const result:Record<string,string[]>={};for(const table of tables){const fields=project?newFields[table]??[]:[];const expression=fields.length?"(to_jsonb(t)-ARRAY["+fields.map(field=>"'"+field+"'").join(',')+"]::text[])":"to_jsonb(t)";const rows=await h.client.unsafe(`SELECT ${expression}::text AS row FROM ${table} t WHERE workspace_id=$1 ORDER BY ${expression}::text`,[f.workspaceId]);result[table]=rows.map(row=>row.row)}return result}
+      const before=await fingerprint(false);
+      const oldHashes=await h.client`SELECT id,result_hash,publishing_post_outcome_hash(r) AS recomputed FROM publishing_pilot_post_outcomes r WHERE workspace_id=${f.workspaceId}`;
+      expect(oldHashes.length).toBeGreaterThan(0);for(const row of oldHashes)expect(row.result_hash).toBe(row.recomputed);
+      const prefix='/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/';
+      await h.client.begin(async tx=>{for(const file of ['instagram-creative-v3/contracts/creative-instagram-v3.sql','instagram-creative-v3/contracts/creative-instagram-v3-derived.sql',...['01-publishing-declarations.sql','02-existing-columns.sql','03-review-and-budget-guards.sql','04-review-receipt-and-snapshot-guards.sql','05-legacy-outcome-hash.sql','06-v3-shapes-and-digests.sql','07-public-original-receipt.sql','08-v3-protocol-guards.sql','09-registered25-dispatch.sql'].map(name=>'instagram-v3-implementation/sql/'+name)])await tx.unsafe(readFileSync(prefix+file,'utf8'))});
+      expect(await fingerprint(true)).toEqual(before);
+      const afterHashes=await h.client`SELECT id,result_hash,publishing_post_outcome_hash(r) AS recomputed FROM publishing_pilot_post_outcomes r WHERE workspace_id=${f.workspaceId}`;
+      expect(afterHashes).toEqual(oldHashes);
+      for(const [table,fields] of Object.entries(newFields)) {const [row]=await h.client.unsafe(`SELECT bool_and(${fields.map(field=>field+' IS NULL').join(' AND ')}) AS valid FROM ${table} WHERE workspace_id=$1`,[f.workspaceId]);expect(row.valid).toBe(true)}
+      // This is a rerun of actual canonical25 after additive candidate DDL. The
+      // candidate itself has no registered journal entry or fabricated ledger.
+      await h.upgrade(25);expect(await fingerprint(true)).toEqual(before);
+      expect(await h.client`SELECT id,result_hash,publishing_post_outcome_hash(r) AS recomputed FROM publishing_pilot_post_outcomes r WHERE workspace_id=${f.workspaceId}`).toEqual(oldHashes);
+      await tick(scheduled.jobId);await tick(scheduled.jobId);expect(await usage(f.workspaceId)).toEqual({used:'1',held:'0'});
+      const [final]=await h.client`SELECT id,protocol,provider,state,remote_id,reservation_id,final_outcome_id FROM publishing_pilot_post_operations WHERE workspace_id=${f.workspaceId}`;
+      expect(final).toMatchObject({id:original.id,protocol:'pilot_publishing_post_v2',provider:'tiktok',state:'published',remote_id:'9007199254740993',reservation_id:original.reservation_id});
+      expect(await h.client`SELECT reservation_id FROM billing_pilot_settlement_evidence WHERE workspace_id=${f.workspaceId}`).toEqual([{reservation_id:original.reservation_id}]);
+      expect(contentCreates).toBe(1);
+      const count=contentCreates;await run(cap,{maxJobs:1});expect(contentCreates).toBe(count);expect(await usage(f.workspaceId)).toEqual({used:'1',held:'0'});
+      console.log(JSON.stringify({scope:'AUTHOR pending V2 under unregistered V3 candidate; actual canonical25 rerun only',namespace:h.namespace,originalId:original.id,reservationId:original.reservation_id,oldProofRows:Object.fromEntries(Object.entries(before).map(([table,rows])=>[table,rows.length])),oldHashes,used:'1',held:'0',controlledInitializeCalls:1}));
+    },45000);

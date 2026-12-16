@@ -1,0 +1,252 @@
+{
+  "status": "READONLY_SOURCE_MAP_AT_PACKET_CAPTURE_NOT_EDIT_AUTHORIZATION",
+  "gitHead": "6550a1abe0da010a8a310278a3b881ecd13ac376",
+  "journal": {
+    "path": "apps/web/drizzle/meta/_journal.json",
+    "sha256": "c392abd9eafa61b1147a9cf7167630af14506b975b4de8566fa2a0f0c68b4848",
+    "entries": 25
+  },
+  "currentSource": {
+    "apps/web/src/modules/publishing/presentation/scheduling-handlers.ts": {
+      "functions": [
+        "placementReviewHandler",
+        "placementRescheduleReviewHandler"
+      ],
+      "change": "Add closed Instagram selectedHashtag/expectedAccountRevision input. Keep real command/CAS shapes; no arbitrary token GET endpoint.",
+      "sha256": "e3a9c4e97ee0ced0ce1408b98258e4c8059b1ff0004989d773d2f6e74ad93f7a"
+    },
+    "apps/web/src/modules/publishing/scheduling-composition.ts": {
+      "functions": [
+        "service.prepareReviewOptions",
+        "service.assertReviewStillApproved",
+        "reviewPlacement",
+        "reviewPlacementReschedule",
+        "campaign"
+      ],
+      "change": "Instagram-only Tx A / network / Tx B orchestrator runs before the existing outer withWorkspaceMutation. Reuse real dependency bindings and duplicate-risk policy; prepareReviewOptions only checks the private persisted receipt.",
+      "sha256": "04b80fc6165dbd69edbe0703bd768ec0ba1877977a1fd1a807adce82bcc5d75c"
+    },
+    "apps/web/src/modules/publishing/application/scheduling.ts": {
+      "functions": [
+        "createSchedulingService.review",
+        "reviewReschedule",
+        "confirm",
+        "currentAccount",
+        "validateCurrentDependencies",
+        "inspectPlacementJobs"
+      ],
+      "change": "Share actual read-only material construction, preserving command/CAS/history behavior. Add an opaque Instagram receipt context, actual rescheduling review-author binding and effective receipt expiry.",
+      "sha256": "3a3ba3e1c3fb63c0b2603f1acbd73983e607810c2113de58aa0d7732011ccdf3"
+    },
+    "apps/web/src/modules/publishing/domain/approval.ts": {
+      "functions": [
+        "canonicalSnapshot",
+        "snapshotDigest"
+      ],
+      "change": "retain hash algorithm; new bounded canonical-string private Instagramcontext carried in providerOptions; helper materialhash removes ONLY owncontext",
+      "sha256": "e88025ba8920550985ec99272a92a2feff5901c5efb8da542e6287ecbbcb9177"
+    },
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-duplicate-risk.ts": {
+      "functions": [
+        "prepareDuplicateRiskReview",
+        "assertDuplicateRiskStillApproved"
+      ],
+      "change": "reuse actual prior original video/account warning+ack, include publish phase where needed; retain current metadata and replay semantics",
+      "sha256": "9b6d3fe54d2545bb4ca7d528f04fced6ec7b57f2da0454b0a85ba5306bea4baa"
+    },
+    "apps/web/src/modules/billing/application/pilot-publishing-post-contract.ts": {
+      "functions": [
+        "PreparedPilotPost",
+        "PilotPublishingPostFactory"
+      ],
+      "change": "add explicit V3 protocol only; retain original private same-AppTx admission/terminal interfaces",
+      "sha256": "6c0ea4656b150d4c40087ac6e898d4e465ef99cd478d7d8ad8e385e95efb9f52"
+    },
+    "apps/web/src/modules/billing/infrastructure/pilot-publishing-post-runtime.ts": {
+      "functions": [
+        "createPilotPublishingPostFactory",
+        "createPilotPublishingPostEvidenceVerifier"
+      ],
+      "change": "Add explicit V3 selection and real receipt/snapshot/audit/ready-job assertions. Preserve one original reservation in the shared50-unit grant and existing verifier; already-valid terminal settlement needs no current optional network prerequisites.",
+      "sha256": "6113ab29e7f217f2d838f2e61824f383860c2db0f8920b5a2ee5588d426f2275"
+    },
+    "apps/web/src/modules/billing/infrastructure/pilot-publishing-post-repository.ts": {
+      "functions": [
+        "lockPilotPostAvailability"
+      ],
+      "change": "Reuse actual installed policy/grant/verified used+held50 lock order. No new allowance, opening reset or quota mutation on availability reads.",
+      "sha256": "d94f5579bbc25d80da5a1792eeffe38f376cd8759629d70f294482f7c17de67c"
+    },
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-admission.ts": {
+      "functions": [
+        "admitConfirmedPilotPost"
+      ],
+      "change": "V3 binding actual receipt/actor/job/audit+realaccount; no fakecommercialscope; sameTx factoryprepare/commit",
+      "sha256": "7401513451267bebf8d22faf6483deed7cd80977504e04e4b6652b85c43a27e7"
+    },
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-runtime.ts": {
+      "functions": [
+        "createPilotPublicationRuntime"
+      ],
+      "change": "Explicitly delegate V3 cohort. Preserve original member content authority, current owner read-only adoption and existing terminal accounting authority. Keep actual budget/COMMIT gates and bounded discovery; no fallback to V1.",
+      "sha256": "f3931df6e5f3b2e63ef85781e74fba52d1864c0040e350bd3c72802ccf3df80b"
+    },
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts": {
+      "functions": [
+        "writePostOutcomeInTransaction"
+      ],
+      "change": "add closed V3 dispatch with capability asserted before any write; immutable container/media/public/late branches and exactonce genuinefactorysettle",
+      "sha256": "665fcb2ce16830c00dce1280b5c1fb0643e18f81b0b791ceeb63146f0e0bcf29"
+    },
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts": {
+      "functions": [
+        "original phase/operation readers"
+      ],
+      "change": "load V3 facts/FKs without weakening V1V2; exact sourcephase/fence latecorrelation",
+      "sha256": "77f63b629119c9045554d981da3e97671d73933ca7aad033f090e4e305e4e0f6"
+    },
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-recovery.ts": {
+      "functions": [
+        "recheckPublication",
+        "resumePublication",
+        "delivery projections"
+      ],
+      "change": "Expose reachable late V3 local recovery through existing member/owner checks. Never advertise V3 resume/content. Preserve safe all-ID projection and actual actor/version CAS.",
+      "sha256": "445db3ce545d52967ecaa478aec94c4a41b54e3b3996129a49830fb1571621d9"
+    },
+    "apps/web/src/modules/publishing/infrastructure/publication-cardinality.ts": {
+      "functions": [
+        "operation/workspace actual publicID union"
+      ],
+      "change": "add actual V3 original IDs across validoutcomes/late; preserve marker+peroriginalgrouping and no historymutation",
+      "sha256": "a3bb7770d751b76c2606bce246654586b0619194141bef8a553ff12661689a80"
+    },
+    "apps/web/src/modules/publishing/infrastructure/publication-runtime-budget.ts": {
+      "functions": [
+        "budgeted",
+        "settleKnownOriginal"
+      ],
+      "change": "Reuse actual capability-first SQL timeouts and separately bounded accounting settlement. V3 captures one physical+wall original budget; no new dispatch deadline after blocking work.",
+      "sha256": "cab1d75639968b0bb5ba5247db3c0a70c1f91c90791a2bd6be7811f31e51fe59"
+    },
+    "apps/web/src/modules/publishing/infrastructure/tiktok-creator-budget.ts": {
+      "functions": [
+        "createTikTokCreatorBudget",
+        "withTikTokCreatorTransaction"
+      ],
+      "change": "pattern/reference only; do not repurpose TikTok named authority or modify closedcurrentbehavior",
+      "sha256": "1463c7c09d2fa8a1535c6c831145b4f81c45cf84e1ae0a90c1a29c9a26e8126f"
+    },
+    "apps/web/src/modules/publishing/infrastructure/tiktok-creator-session.ts": {
+      "functions": [
+        "deriveTikTokCreatorSessionBinding"
+      ],
+      "change": "pattern/reference only; new domain-separated IG sessionHMAC actualkey; do not borrow TikTokconsent",
+      "sha256": "fd1f45d15df13aceb8c8e8d12b93af8990d62be373d91b81186d1f7e3727d70b"
+    },
+    "apps/web/src/modules/publishing/infrastructure/providers/instagram-public-evidence.ts": {
+      "functions": [
+        "conditional exact-original leaf"
+      ],
+      "change": "retain tested physicalbudget/identity+Top logic; add separately reviewed minimal-original receipt adapter excluding siblingID pageDigest; no leafasfactoryauthority",
+      "sha256": "3f9a56018c68cdf49dcc5aa943a9ee27ca1a3b66b58fc3f54f587a38fc59f149"
+    },
+    "apps/web/src/modules/publishing/application/instagram-public-contract.ts": {
+      "functions": [
+        "closed v27 schemas"
+      ],
+      "change": "reference already adopted leaf facts; V3 authority/evidence uses distinct minimal receipt/protocol schema",
+      "sha256": "1d8506ee94f8613cbd325f2ea98236644a099dea37723957a95146d45c756c77"
+    },
+    "apps/web/src/modules/publishing/infrastructure/providers/instagram.ts": {
+      "functions": [
+        "create/status/publish legacyhelpers"
+      ],
+      "change": "new strict V3 wrappers parse PUBLISHED distinctly, actualAIpayload, original container and exactmedia; legacyfalsepublic remainsfailclosed",
+      "sha256": "0a7fd5c790fce0933a44b5011cb978f541f4894edcf8e9100d4ce03dc655a9f2"
+    },
+    "apps/web/src/modules/publishing/composition.ts": {
+      "functions": [
+        "listPlanningOrganicAccountsInTransaction",
+        "stableAccountFingerprint",
+        "account capabilities"
+      ],
+      "change": "keep opaque sourceVersion; defaultIGavailable only actual implementation+allprerequisites; connection readiness and publication readiness remain distinct",
+      "sha256": "267890e8f707b9366efe835c64479b36e21e36412fc45d6ae5975391e02673ff"
+    },
+    "apps/web/src/modules/creative/application/provider-fetch-contract.ts": {
+      "functions": [
+        "closed providerfetchclaim"
+      ],
+      "change": "add separate IG provider/protocol with reviewedoriginalcap/fetchTTL; no TikToktoken cast",
+      "sha256": "661512485c0a25bbb3f1f3a813dac22877d506b07fb85d366a026662cfe3233e"
+    },
+    "apps/web/src/modules/creative/infrastructure/provider-fetch-media.ts": {
+      "functions": [
+        "actual providerfetch media authority"
+      ],
+      "change": "Instagramoriginaloperation/phase branch; actualpersisted technicalfacts facade; preserve R2privacy/provenance/retention/perchunkchecks",
+      "sha256": "e92644bd10ae0f711806cc07ff8d81e9ac7319176c7811a0a1c110c25d19c291"
+    },
+    "apps/web/src/modules/creative/infrastructure/provider-fetch-runtime.ts": {
+      "functions": [
+        "fixed GETHEAD route runtime"
+      ],
+      "change": "separate IG configured ownedorigin branch; existingexactorigin/no-store/range/budget guards unchanged",
+      "sha256": "e8e193e33b79280de5680bb739debb43bf9f104e931416c96cef9beb274c9a48"
+    },
+    "apps/web/drizzle/0029_pilot_publishing_posts.sql": {
+      "functions": [
+        "publishing_post_assert_admission",
+        "publishing_post_assert_bound",
+        "publishing_post_assert_terminal",
+        "operation/phase/outcome/late guards"
+      ],
+      "change": "REFERENCE IMMUTABLE: additive newmigration replaces dispatcher functions with preserved V1/V2branches plus separate V3 guardfunctions, NEVER editthisfile",
+      "sha256": "83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a"
+    },
+    "apps/web/drizzle/0032_provider_aware_publication_v2.sql": {
+      "functions": [
+        "publishing_post_v2_*",
+        "hash and guarddispatch"
+      ],
+      "change": "REFERENCE IMMUTABLE: preserve exact original V2 hash/branch and current cardinality fixedpredicate; additive V3 only",
+      "sha256": "aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4"
+    }
+  },
+  "proposedNewFilesRelativeModules": [
+    "publishing/application/instagram-publication-contract.ts",
+    "publishing/application/instagram-review-contract.ts",
+    "publishing/infrastructure/instagram-review-budget.ts",
+    "publishing/infrastructure/instagram-review-session.ts",
+    "publishing/infrastructure/instagram-review-factory.ts",
+    "publishing/infrastructure/instagram-review-orchestrator.ts",
+    "publishing/infrastructure/instagram-hashtag-budget.ts",
+    "publishing/infrastructure/instagram-publication-configuration.ts",
+    "publishing/infrastructure/instagram-publication-runtime.ts",
+    "publishing/infrastructure/instagram-publication-outcome.ts",
+    "publishing/infrastructure/providers/instagram-publication.ts",
+    "publishing/presentation/instagram-review-handlers.ts"
+  ],
+  "capabilityInterfaces": {
+    "InstagramReviewPrepareScope": "Same genuine AppTx/currentActor/session private scope only; prepare(metadata/input) returns opaque handle, commit verifies inserted actual request/attempt/audit and drains failures; handleclone/escape/wrongTx invalid.",
+    "InstagramCommittedReviewRead": "Separate private handle tied to the committed acknowledged request/dispatch generation and original physical budget. Fixed GET methods return parsed safe facts only; no raw-token callback/URL/method input. Revalidate the same actual current Actor/session/account/vault binding in a short bounded transaction before each HTTP; no locks across network, no budget renewal or automatic replay.",
+    "InstagramReviewFinishScope": "Genuine bounded TxB+current originalActor/session; accepts private actualexecutor facts handle and rootrequest; rechecks actualmaterial/credential/campaign; returns opaque actualreceiptcontext consumed by Scheduling in sameTx.",
+    "InstagramOriginalPhaseRead": "Actual publishing.jobs.run +real leased persisted V3 originaljob/phase/fence/reservation/snapshot/review binding and genuine original-member or current adopted-owner selection; exact original account/subject/Page/app/version/vault locator; only fixed permitted GETs/safe facts/originalbudget. Readonly in-place vault refresh records separate observed current versions/fingerprint; no Metricsauthority/new locator/content.",
+    "InstagramOriginalContent": "Strict subset actual original initiator/currentmembership/account/grant/media/credential/use +persistedinitializedphase, COMMITack; only prepared original create/publish request; never adoption/recheck.",
+    "InstagramTerminalSettlement": "EXISTING actual publishing.jobs.run+genuine factory original immutable already-valid terminal outcome; no current optional member/config/media required to finish accounting. NOT a new scope to promote late evidence without current member/adopted-owner phase authority; no credential/content executor."
+  },
+  "credentialProposalDependency": {
+    "directory": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed",
+    "freezeSha256": "0044251e86075ff9e1fa75925fd267428cfb78a1f7ae7b1eb4d2b31977e5881b",
+    "sourceReview": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent-source/fixed-review.json",
+    "sourceReviewSha256": "e809c99ffdf17ffebfa6c56b44e8c1b1bf1a3ce098de2c6c4a4e8977145a1e59",
+    "state": "external scopedpass only atcapture; no V3positive; future tokenfacade must integrate genuine distinct review/worker caps"
+  },
+  "forbiddenEdits": [
+    "No PR113 Planning-owned schema/source changes",
+    "No appliedcanonicalSQL/snapshot rewrites",
+    "No defaultpaidplan/commercialcast/secondpostsallowance",
+    "No Inbox gate change/newscopes/liveprovideractivation"
+  ]
+}

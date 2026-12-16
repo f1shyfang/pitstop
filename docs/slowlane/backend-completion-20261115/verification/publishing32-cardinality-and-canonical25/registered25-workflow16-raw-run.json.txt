@@ -1,0 +1,33 @@
+{
+  "scope": "Actual registered25 workflow;16 workflow cases (original13 callbacks unchanged plus3 focused controls), one owned namespace per case; separate candidate-only syntax case excluded",
+  "at": "2026-11-16T04:26:55.207940+00:00",
+  "exitCode": 0,
+  "sourceCount": 557,
+  "sourceUnchanged": true,
+  "changedDuringRun": [],
+  "workflowSha256": "94396aa62004bbe37ec06f47f327786315eed7a18e53e0b5f6e0956532a83009",
+  "draftEnvironmentPresent": false,
+  "registeredPrefix": 25,
+  "allBootstrapsRegisteredWithoutManualDraft": true,
+  "bootstrapCount": 16,
+  "verifiedAbsentNamespaces": [
+    "research_foundation_6733f73b6eb345eab8740ea718cc3e4a",
+    "research_foundation_a8e4a9d9eb0f418da1c69eb6bd54eda2",
+    "research_foundation_d5cb5d0de88d4e9d89b3552ab76d607c",
+    "research_foundation_d6340f7a25e14de295d81f120093a3df",
+    "research_foundation_7a354326716a4405b8a00fe2770f61d5",
+    "research_foundation_f7a086f82e214c16bc6239e2109d6530",
+    "research_foundation_a3592c013e5d44e0952164e7f5991970",
+    "research_foundation_f49d914876d145e281cdd4e1584698a7",
+    "research_foundation_8fbe6e11e139426eb504692646e6445f",
+    "research_foundation_4f2521deed1b4dee9d28438b0ea61760",
+    "research_foundation_581f8e232d3d466b9b2c89e10289d673",
+    "research_foundation_118565cdf0014e7295ef096fe713fddc",
+    "research_foundation_9b265a3b7e834565b7761ddb25e76bb6",
+    "research_foundation_67bd06b85b724d55a5afb1e003bb2069",
+    "research_foundation_2ff5955460c64b7e874ec4b916dcd969",
+    "research_foundation_50e64fa96f5a41899c056a861f641b85"
+  ],
+  "cleanupCount": 16,
+  "logSha256": "46f9b159334498f0a1ecf8be7ed895ab9e32eb7237f880677b57d6f2635ffb6b"
+}

@@ -1,0 +1,27 @@
+{
+  "status": 200,
+  "body": {
+    "data": {
+      "preparationId": "f9ad8188-666f-45af-aeae-5baaff2d74bf",
+      "state": "ready",
+      "media": {
+        "id": "c336f93b-54d4-81cc-a7eb-603a275ac0ef",
+        "version": 3,
+        "mimeType": "video/mp4",
+        "bytes": 10425,
+        "width": 720,
+        "height": 1280,
+        "durationMs": 3221,
+        "status": "ready",
+        "mediaType": "video",
+        "context": "library"
+      },
+      "technicalReceipt": {
+        "id": "5506e7f4-e27d-4c9f-89c1-8409292d2b91",
+        "policy": "creative-instagram-h264-copy-v1",
+        "sourceMediaId": "cd2377e7-84d2-5d2d-9163-3c8a49cd9563",
+        "sourceVersion": 1
+      }
+    }
+  }
+}

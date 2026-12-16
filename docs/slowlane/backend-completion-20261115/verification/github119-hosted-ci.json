@@ -1,0 +1,30 @@
+{
+  "pr": "https://github.com/f1shyfang/fastlane-proj/pull/119",
+  "head": "e97b29ff43887f630ecb54227afadac94ae66fee",
+  "observedAtUtc": "2026-11-16T05:14:36.026025+00:00",
+  "draft": true,
+  "mergeableAfterGitHubComputation": true,
+  "localQuality": "passed; see registered25-quality",
+  "hostedStatus": "jobs prevented from starting",
+  "reason": "GitHub annotation reports recent account payment failures or spending limit requiring attention; no job steps executed",
+  "accountSettingsChanged": false,
+  "runs": [
+    {
+      "name": "Brand Kit native PostgreSQL",
+      "runId": 43807587200,
+      "jobId": 133101775150
+    },
+    {
+      "name": "Dataset worker image",
+      "runId": 43807587207,
+      "jobId": 133101775337
+    },
+    {
+      "name": "CI",
+      "runId": 43807587209,
+      "jobId": 133101775474
+    }
+  ],
+  "evidence": "Connected GitHub workflow/job snapshots plus read-only gh api check-runs/<jobId>/annotations; all three return the same not-started account payment/spending-limit annotation. Quality job raw snapshot has empty steps and runner_name. Connector could list jobs but could not read the annotation endpoint; CLI was the fallback.",
+  "qualification": "Source checkpoint e97 only; later commit checks require their own observation. This is not a source test failure or permission to change commercial settings."
+}

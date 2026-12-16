@@ -1,0 +1,9 @@
+# Current external recovery boundaries
+
+A completed original preparation returns its safe receipt under current real membership without reopening storage or creating another allocation. Encoding can be reclaimed only after its actual original lease expires, with the same source/output identity and incremented numeric fence. Uploading or unknown original preparations are lookup-only after reclaim; no blind multipart creation, part replay, or fresh output identity is permitted.
+
+The current known-capacity-denial control proves no new multipart request, output media, reservation or quota change. It also records an explicit remaining usability limit: normalized preparation state remains `uploading` when the real inner upload admission transaction rejects capacity before creating its media intent. The original retry stays failclosed/lookup-only; this checkpoint does not claim a completed recovery UX after capacity is freed. A later narrowly evidenced known-nonsubmission transition may improve that path; it must not generalize to uncertain upload completion.
+
+A delayed acknowledgment after an actual committed preparation may exhaust the original request budget. The persisted original encoding intent remains truthful and reclaimable after its original lease; no storage/encoder dispatch follows the late acknowledgment. There is no fresh completion budget.
+
+Derived retention, terminal release and original-init fetch are implemented in this proposal but still await a genuine full V3 claimed-job/COMMIT-receipt integration proof. No standalone test map, fabricated Publishing operation, fake Actor, or borrowed Metrics capability is used to claim a positive URL. Unknown/provider-public settlement and original cleanup authority remain the Publishing author's genuine protocol responsibility.

@@ -1,0 +1,269 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv4.1.12 [39m[90m/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web[39m
+
+[90mstdout[2m | src/lib/db/schema-parity.postgres.integration.test.ts[2m > [22m[2mwhole canonical/Drizzle native catalog parity[2m > [22m[2mgenerates the actual schema union in scratch space and reports every representable catalog difference
+[22m[39m{
+  severity_local: [32m'NOTICE'[39m,
+  severity: [32m'NOTICE'[39m,
+  code: [32m'42622'[39m,
+  message: [32m'identifier "dataset_evidence_workspace_id_recording_id_generation_occurrence_key_unique" will be truncated to "dataset_evidence_workspace_id_recording_id_generation_occurrenc"'[39m,
+  file: [32m'scansup.c'[39m,
+  line: [32m'99'[39m,
+  routine: [32m'truncate_identifier'[39m
+}
+
+[90mstdout[2m | src/lib/db/schema-parity.postgres.integration.test.ts[2m > [22m[2mwhole canonical/Drizzle native catalog parity[2m > [22m[2mgenerates the actual schema union in scratch space and reports every representable catalog difference
+[22m[39m{
+  severity_local: [32m'NOTICE'[39m,
+  severity: [32m'NOTICE'[39m,
+  code: [32m'42622'[39m,
+  message: [32m'identifier "dataset_jobs_workspace_id_subject_id_stage_generation_manifest_unique" will be truncated to "dataset_jobs_workspace_id_subject_id_stage_generation_manifest_"'[39m,
+  file: [32m'scansup.c'[39m,
+  line: [32m'99'[39m,
+  routine: [32m'truncate_identifier'[39m
+}
+
+[90mstdout[2m | src/lib/db/schema-parity.postgres.integration.test.ts[2m > [22m[2mwhole canonical/Drizzle native catalog parity[2m > [22m[2mgenerates the actual schema union in scratch space and reports every representable catalog difference
+[22m[39m{
+  severity_local: [32m'NOTICE'[39m,
+  severity: [32m'NOTICE'[39m,
+  code: [32m'42622'[39m,
+  message: [32m'identifier "identity_dataset_bindings_workspace_id_identity_workspaces_id_fk" will be truncated to "identity_dataset_bindings_workspace_id_identity_workspaces_id_f"'[39m,
+  file: [32m'scansup.c'[39m,
+  line: [32m'99'[39m,
+  routine: [32m'truncate_identifier'[39m
+}
+
+[90mstdout[2m | src/lib/db/schema-parity.postgres.integration.test.ts[2m > [22m[2mwhole canonical/Drizzle native catalog parity[2m > [22m[2mgenerates the actual schema union in scratch space and reports every representable catalog difference
+[22m[39m{
+  severity_local: [32m'NOTICE'[39m,
+  severity: [32m'NOTICE'[39m,
+  code: [32m'42622'[39m,
+  message: [32m'identifier "identity_dataset_bindings_dataset_workspace_id_dataset_workspaces_id_fk" will be truncated to "identity_dataset_bindings_dataset_workspace_id_dataset_workspac"'[39m,
+  file: [32m'scansup.c'[39m,
+  line: [32m'99'[39m,
+  routine: [32m'truncate_identifier'[39m
+}
+
+[90mstdout[2m | src/lib/db/schema-parity.postgres.integration.test.ts[2m > [22m[2mwhole canonical/Drizzle native catalog parity[2m > [22m[2mgenerates the actual schema union in scratch space and reports every representable catalog difference
+[22m[39m{
+  severity_local: [32m'NOTICE'[39m,
+  severity: [32m'NOTICE'[39m,
+  code: [32m'42622'[39m,
+  message: [32m'identifier "dataset_duplicates_workspace_id_left_id_dataset_posts_workspace_id_id_fk" will be truncated to "dataset_duplicates_workspace_id_left_id_dataset_posts_workspace"'[39m,
+  file: [32m'scansup.c'[39m,
+  line: [32m'99'[39m,
+  routine: [32m'truncate_identifier'[39m
+}
+
+[90mstdout[2m | src/lib/db/schema-parity.postgres.integration.test.ts[2m > [22m[2mwhole canonical/Drizzle native catalog parity[2m > [22m[2mgenerates the actual schema union in scratch space and reports every representable catalog difference
+[22m[39m{
+  severity_local: [32m'NOTICE'[39m,
+  severity: [32m'NOTICE'[39m,
+  code: [32m'42622'[39m,
+  message: [32m'identifier "dataset_duplicates_workspace_id_right_id_dataset_posts_workspace_id_id_fk" will be truncated to "dataset_duplicates_workspace_id_right_id_dataset_posts_workspac"'[39m,
+  file: [32m'scansup.c'[39m,
+  line: [32m'99'[39m,
+  routine: [32m'truncate_identifier'[39m
+}
+
+[90mstdout[2m | src/lib/db/schema-parity.postgres.integration.test.ts[2m > [22m[2mwhole canonical/Drizzle native catalog parity[2m > [22m[2mgenerates the actual schema union in scratch space and reports every representable catalog difference
+[22m[39m{
+  severity_local: [32m'NOTICE'[39m,
+  severity: [32m'NOTICE'[39m,
+  code: [32m'42622'[39m,
+  message: [32m'identifier "dataset_embeddings_workspace_id_revision_id_dataset_revisions_workspace_id_id_fk" will be truncated to "dataset_embeddings_workspace_id_revision_id_dataset_revisions_w"'[39m,
+  file: [32m'scansup.c'[39m,
+  line: [32m'99'[39m,
+  routine: [32m'truncate_identifier'[39m
+}
+
+[90mstdout[2m | src/lib/db/schema-parity.postgres.integration.test.ts[2m > [22m[2mwhole canonical/Drizzle native catalog parity[2m > [22m[2mgenerates the actual schema union in scratch space and reports every representable catalog difference
+[22m[39m{
+  severity_local: [32m'NOTICE'[39m,
+  severity: [32m'NOTICE'[39m,
+  code: [32m'42622'[39m,
+  message: [32m'identifier "dataset_evidence_workspace_id_post_id_dataset_posts_workspace_id_id_fk" will be truncated to "dataset_evidence_workspace_id_post_id_dataset_posts_workspace_i"'[39m,
+  file: [32m'scansup.c'[39m,
+  line: [32m'99'[39m,
+  routine: [32m'truncate_identifier'[39m
+}
+
+[90mstdout[2m | src/lib/db/schema-parity.postgres.integration.test.ts[2m > [22m[2mwhole canonical/Drizzle native catalog parity[2m > [22m[2mgenerates the actual schema union in scratch space and reports every representable catalog difference
+[22m[39m{
+  severity_local: [32m'NOTICE'[39m,
+  severity: [32m'NOTICE'[39m,
+  code: [32m'42622'[39m,
+  message: [32m'identifier "dataset_evidence_workspace_id_recording_id_dataset_recordings_workspace_id_id_fk" will be truncated to "dataset_evidence_workspace_id_recording_id_dataset_recordings_w"'[39m,
+  file: [32m'scansup.c'[39m,
+  line: [32m'99'[39m,
+  routine: [32m'truncate_identifier'[39m
+}
+
+[90mstdout[2m | src/lib/db/schema-parity.postgres.integration.test.ts[2m > [22m[2mwhole canonical/Drizzle native catalog parity[2m > [22m[2mgenerates the actual schema union in scratch space and reports every representable catalog difference
+[22m[39m{
+  severity_local: [32m'NOTICE'[39m,
+  severity: [32m'NOTICE'[39m,
+  code: [32m'42622'[39m,
+  message: [32m'identifier "dataset_jobs_workspace_id_recording_id_dataset_recordings_workspace_id_id_fk" will be truncated to "dataset_jobs_workspace_id_recording_id_dataset_recordings_works"'[39m,
+  file: [32m'scansup.c'[39m,
+  line: [32m'99'[39m,
+  routine: [32m'truncate_identifier'[39m
+}
+
+[90mstdout[2m | src/lib/db/schema-parity.postgres.integration.test.ts[2m > [22m[2mwhole canonical/Drizzle native catalog parity[2m > [22m[2mgenerates the actual schema union in scratch space and reports every representable catalog difference
+[22m[39m{
+  severity_local: [32m'NOTICE'[39m,
+  severity: [32m'NOTICE'[39m,
+  code: [32m'42622'[39m,
+  message: [32m'identifier "dataset_posts_workspace_id_canonical_id_dataset_posts_workspace_id_id_fk" will be truncated to "dataset_posts_workspace_id_canonical_id_dataset_posts_workspace"'[39m,
+  file: [32m'scansup.c'[39m,
+  line: [32m'99'[39m,
+  routine: [32m'truncate_identifier'[39m
+}
+
+[90mstdout[2m | src/lib/db/schema-parity.postgres.integration.test.ts[2m > [22m[2mwhole canonical/Drizzle native catalog parity[2m > [22m[2mgenerates the actual schema union in scratch space and reports every representable catalog difference
+[22m[39m{
+  severity_local: [32m'NOTICE'[39m,
+  severity: [32m'NOTICE'[39m,
+  code: [32m'42622'[39m,
+  message: [32m'identifier "dataset_revisions_workspace_id_post_id_dataset_posts_workspace_id_id_fk" will be truncated to "dataset_revisions_workspace_id_post_id_dataset_posts_workspace_"'[39m,
+  file: [32m'scansup.c'[39m,
+  line: [32m'99'[39m,
+  routine: [32m'truncate_identifier'[39m
+}
+
+[90mstdout[2m | src/lib/db/schema-parity.postgres.integration.test.ts[2m > [22m[2mwhole canonical/Drizzle native catalog parity[2m > [22m[2mgenerates the actual schema union in scratch space and reports every representable catalog difference
+[22m[39m{
+  severity_local: [32m'NOTICE'[39m,
+  severity: [32m'NOTICE'[39m,
+  code: [32m'42622'[39m,
+  message: [32m'identifier "dataset_spending_requests_workspace_id_dataset_spending_workspace_id_fk" will be truncated to "dataset_spending_requests_workspace_id_dataset_spending_workspa"'[39m,
+  file: [32m'scansup.c'[39m,
+  line: [32m'99'[39m,
+  routine: [32m'truncate_identifier'[39m
+}
+
+[90mstdout[2m | src/lib/db/schema-parity.postgres.integration.test.ts[2m > [22m[2mwhole canonical/Drizzle native catalog parity[2m > [22m[2mgenerates the actual schema union in scratch space and reports every representable catalog difference
+[22m[39m{"failedStatements":0,"differences":476,"byCategory":{"relations":0,"columns":476,"constraints":0,"indexes":0,"enums":0,"sequences":0,"policies":0}}
+
+[90mstdout[2m | src/lib/db/schema-parity.postgres.integration.test.ts[2m > [22m[2mwhole canonical/Drizzle native catalog parity[2m > [22m[2mgenerates the actual schema union in scratch space and reports every representable catalog difference
+[22m[39m{
+  severity_local: [32m'NOTICE'[39m,
+  severity: [32m'NOTICE'[39m,
+  code: [32m'00000'[39m,
+  message: [32m'drop cascades to 242 other objects'[39m,
+  detail: [32m'drop cascades to function planning_canonical_jsonb(jsonb)\n'[39m +
+    [32m'drop cascades to function publishing_instagram_exact_object(jsonb,text[])\n'[39m +
+    [32m'drop cascades to function publishing_instagram_id_array(jsonb)\n'[39m +
+    [32m'drop cascades to function publishing_instagram_provider_receipt_shape(text,text,jsonb)\n'[39m +
+    [32m'drop cascades to function publishing_instagram_string_set(text[],integer,integer)\n'[39m +
+    [32m'drop cascades to function publishing_pilot_terminal_semantics(text,text,text,uuid,text)\n'[39m +
+    [32m'drop cascades to type provisioning_fulfillment_state\n'[39m +
+    [32m'drop cascades to type provisioning_payment_state\n'[39m +
+    [32m'drop cascades to type provisioning_platform\n'[39m +
+    [32m'drop cascades to type provisioning_recovery_state\n'[39m +
+    [32m'drop cascades to table users\n'[39m +
+    [32m'drop cascades to table chat_conversations\n'[39m +
+    [32m'drop cascades to table identity_audit_events\n'[39m +
+    [32m'drop cascades to table identity_invitation_attempts\n'[39m +
+    [32m'drop cascades to table identity_invitations\n'[39m +
+    [32m'drop cascades to table identity_member_preferences\n'[39m +
+    [32m'drop cascades to table identity_memberships\n'[39m +
+    [32m'drop cascades to table identity_operations\n'[39m +
+    [32m'drop cascades to table identity_preferences\n'[39m +
+    [32m'drop cascades to table identity_workspace_preferences\n'[39m +
+    [32m'drop cascades to table identity_workspaces\n'[39m +
+    [32m'drop cascades to table identity_dataset_bindings\n'[39m +
+    [32m'drop cascades to table dataset_budget\n'[39m +
+    [32m'drop cascades to table dataset_decisions\n'[39m +
+    [32m'drop cascades to table dataset_duplicates\n'[39m +
+    [32m'drop cascades to table dataset_embeddings\n'[39m +
+    [32m'drop cascades to table dataset_evidence\n'[39m +
+    [32m'drop cascades to table dataset_exports\n'[39m +
+    [32m'drop cascades to table dataset_idempotency\n'[39m +
+    [32m'drop cascades to table dataset_jobs\n'[39m +
+    [32m'drop cascades to table dataset_memberships\n'[39m +
+    [32m'drop cascades to table dataset_posts\n'[39m +
+    [32m'drop cascades to table dataset_pricing_validation\n'[39m +
+    [32m'drop cascades to table dataset_recordings\n'[39m +
+    [32m'drop cascades to table dataset_revisions\n'[39m +
+    [32m'drop cascades to table dataset_spending\n'[39m +
+    [32m'drop cascades to table dataset_spending_requests\n'[39m +
+    [32m'drop cascades to table dataset_workspaces\n'[39m +
+    [32m'drop cascades to table brand_command_receipts\n'[39m +
+    [32m'drop cascades to table brand_products\n'[39m +
+    [32m'drop cascades to table brand_profiles\n'[39m +
+    [32m'drop cascades to table brand_promotions\n'[39m +
+    [32m'drop cascades to table brand_refresh_jobs\n'[39m +
+    [32m'drop cascades to table brand_rules\n'[39m +
+    [32m'drop cascades to table brand_media_links\n'[39m +
+    [32m'drop cascades to table intelligence_audiences\n'[39m +
+    [32m'drop cascades to table intelligence_batch_observations\n'[39m +
+    [32m'drop cascades to table intelligence_competitors\n'[39m +
+    [32m'drop cascades to table intelligence_evidence\n'[39m +
+    [32m'drop cascades to table intelligence_evidence_revisions\n'[39m +
+    [32m'drop cascades to table intelligence_insight_sources\n'[39m +
+    [32m'drop cascades to table intelligence_insights\n'[39m +
+    [32m'drop cascades to table intelligence_invalidation_outbox\n'[39m +
+    [32m'drop cascades to table intelligence_mutation_receipts\n'[39m +
+    [32m'drop cascades to table intelligence_receipt_sources\n'[39m +
+    [32m'drop cascades to table intelligence_research_batches\n'[39m +
+    [32m'drop cascades to table intelligence_research_job_inputs\n'[39m +
+    [32m'drop cascades to table intelligence_research_jobs\n'[39m +
+    [32m'drop cascades to table intelligence_workspace_state\n'[39m +
+    [32m'drop cascades to table intelligence_pilot_research_operations\n'[39m +
+    [32m'drop cascades to table intelligence_research_aggregates\n'[39m +
+    [32m'drop cascades to table intelligence_research_authorizations\n'[39m +
+    [32m'drop cascades to table intelligence_research_children\n'[39m +
+    [32m'drop cascades to table intelligence_research_deliveries\n'[39m +
+    [32m'drop cascades to table intelligence_research_finalities\n'[39m +
+    [32m'drop cascades to table intelligence_research_request_bindings\n'[39m +
+    [32m'drop cascades to table planning_angles\n'[39m +
+    [32m'drop cascades to table planning_request_attempts\n'[39m +
+    [32m'drop cascades to table planning_billing_settlement_outbox\n'[39m +
+    [32m'drop cascades to table planning_brief_events\n'[39m +
+    [32m'drop cascades to table planning_briefs\n'[39m +
+    [32m'drop cascades to table planning_campaign_accounts\n'[39m +
+    [32m'drop cascades to table planning_campaign_angles\n'[39m +
+    [32m'drop cascades to table planning_campaigns\n'[39m +
+    [32m'drop cascades to table planning_idempotency\n'[39m +
+    [32m'drop cascades to table planning_message_media\n'[39m +
+    [32m'drop cascades to table planning_messages\n'[39m +
+    [32m'drop cascades to table planning_objectives\n'[39m +
+    [32m'drop cascades to table planning_preferences\n'[39m +
+    [32m'drop cascades to table planning_proposals\n'[39m +
+    [32m'drop cascades to table planning_recommendation_receipts\n'[39m +
+    [32m'drop cascades to table planning_relay_policies\n'[39m +
+    [32m'drop cascades to table planning_requests\n'[39m +
+    [32m'drop cascades to table planning_suggestion_acceptances\n'[39m +
+    [32m'drop cascades to table planning_suggestion_results\n'[39m +
+    [32m'drop cascades to table planning_threads\n'[39m +
+    [32m'drop cascades to table creative_annotation_heads\n'[39m +
+    [32m'drop cascades to table creative_annotation_revisions\n'[39m +
+    [32m'drop cascades to table creative_brand_preparations\n'[39m +
+    [32m'drop cascades to table creative_creatives\n'[39m +
+    [32m'drop cascades to table creative_distribution_retentions\n'[39m +
+    [32m'drop cascades to table creative_generation_receipts\n'[39m +
+    [32m'drop cascades to table creative_job_events\n'[39m +
+    [32m'drop cascades to table creative_jobs\n'[39m +
+    [32m'drop cascades to table creative_media\n'[39m +
+    [32m'drop cascades to table creative_media_effects\n'[39m +
+    [32m'drop cascades to table creative_outbox\n'[39m +
+    [32m'drop cascades to table creative_personas\n'[39m +
+    [32m'drop cascades to table creative_provider_inbox\n'[39m +
+    [32m'drop cascades to table creative_quotes\n'[39m +
+    [32m'and 142 other objects (see server log for list)'[39m,
+  file: [32m'dependency.c'[39m,
+  line: [32m'1165'[39m,
+  routine: [32m'reportDependentObjects'[39m
+}
+
+ [32m✓[39m src/lib/db/schema-parity.postgres.integration.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 4843[2mms[22m[39m
+     [33m[2m✓[22m[39m generates the actual schema union in scratch space and reports every representable catalog difference [33m 4842[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m   Start at [22m 12:31:46
+[2m   Duration [22m 5.29s[2m (transform 123ms, setup 0ms, import 339ms, tests 4.84s, environment 0ms)[22m
+

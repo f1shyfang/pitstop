@@ -1,0 +1,102 @@
+{
+  "verdict": "NEEDS_CHANGES",
+  "atUtc": "2026-11-16T05:37:54.827192+00:00",
+  "scope": "Independent read-only review of8 external credential paths; peer native/provider-only counterexamples inspected, no main adoption",
+  "sourcePins": {
+    "apps/web/src/modules/publishing/application/credential-payload.ts": "cd494e31a85545362e88d7e34ba582b498318fc005eabfb8dbac53d4d885db7b",
+    "apps/web/src/modules/publishing/application/ports.ts": "f5b1431e188e66433389e0954584badba70d1bcb411d4ad3fb63034a3b827232",
+    "apps/web/src/modules/publishing/infrastructure/credential-vault.ts": "534344d9c3b387289a3d0a77776868797a18cae93aef1179da42bbf2fcc32254",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential-codec.ts": "163c855f3907dbdedda9349361d93a2f90f6611fb0fb7d9ed33bfb276968704a",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts": "93f619c60398409b36282ef5d04e532a79109fcaaf4fd89a04caf479897396a1",
+    "apps/web/src/modules/publishing/infrastructure/instagram-publication-credential.ts": "097b63260bf7db9ff8f21208bcef989d42430e04796fb8112fb7a1a23124cea1",
+    "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts": "be2017c48942e4eb279740fb8d5f21a306c4cbcd3d3142231cb1c8b03f4a3268",
+    "apps/web/src/modules/publishing/infrastructure/secrets.ts": "77288a8bae4f54b6febab022c8c3a6b048d1388d41bdcc004829c553cb0058bd"
+  },
+  "findings": [
+    {
+      "id": "generic-write-private-producer-bypass",
+      "status": "REPRODUCED_NATIVE",
+      "path": "apps/web/src/modules/publishing/infrastructure/credential-vault.ts",
+      "line": 133,
+      "problem": "genericPayload presence-checks then forwards the caller object. A scopes getter can introduce the nested User variant during codec parsing. Actual genuine owner authorized store and replace both committed that supplied variant.",
+      "requiredRepair": "Own a validated closed legacy snapshot before sealing; reject variant introduced during access. Do not forward caller objects or erase the private OAuth producer boundary."
+    },
+    {
+      "id": "registered-exchange-getter-substitution",
+      "status": "REPRODUCED_CONTROLLED_PROVIDER_ONLY",
+      "path": "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts",
+      "problem": "Discovery captures credential.accessToken before private sameExchange comparisons. A getter returns substituted token for capture and original registered token for comparisons, so3 actual controlled fixed Graph GETs and retained nestedUser use substitution.",
+      "requiredRepair": "Use the private registered immutable exchange values for all provider requests and retained fields, with a single validated snapshot of any supplied values. Do not accept dynamic property reads as original exchange proof.",
+      "limit": "This proves source token-provenance failure under controlled HTTP, not live Meta acceptance of a substituted Page credential."
+    },
+    {
+      "id": "future-v3-source-version-revision-mismatch",
+      "status": "STATIC_PROSPECTIVE_CONTRACT_DEFECT",
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-publication-credential.ts",
+      "line": 186,
+      "problem": "s.account_source_version is compared with numeric expectedAccountRevision. Main Scheduling sourceVersion is a SHA256 stable-account fingerprint, distinct from numeric revision.",
+      "requiredRepair": "Keep unavailable until genuineV3 authority exists or bind separate original accountSourceVersion/accountRevision explicitly. Do not fabricate positiveV3 records on canonical25.",
+      "limit": "No currentV3 positive path exists or was tested on25."
+    }
+  ],
+  "verifiedBoundaries": [
+    "Generic read projection explicitly clones legacy4fields/Page token with copied scopes; no direct nested User read leak found.",
+    "No requested OAuth scope was added. BM uncertainty remains unavailable without actual preexisting ads_read or ads_management; Page tasks never imply BM=false.",
+    "Optional closed encrypted variant retains old4field envelope/AAD/payload-version compatibility; non-Instagram enrichment is rejected.",
+    "Actual existing OAuth selection/refresh retains same accountUUID/allocation/generation; malformed postexchange discovery remains exchange_unknown/held1.",
+    "Current25 has no trueV3 review/original/phase authority; retention,Page projection and User-reader denial are the bounded native scope. Distinct future review capability remains mandatory."
+  ],
+  "peerEvidence": [
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/run.json",
+      "sha256": "394e88023155ea4c7bee46878bc56465b1872f0ed768a415a59cf70a12fec50f"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/native.log",
+      "sha256": "fcfd64470f57a0477abdefbe0dba82873cbe802b6b385bd62003c301fd5c5a3c"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/generic-boundary.inject.txt",
+      "sha256": "adee98c86746006fb69a10a5ae3601069814b91b3f94b145d9c878ce45af36de"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/portable-run.json",
+      "sha256": "ed7b62166a372681d46d178f0590a2d3caa4c9a73922d3ce741ee4d979480a9b"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/portable.log",
+      "sha256": "fbfe60b1ac79fa5dfd17e8ed1e1c8119a13478e751cdbd462613dcc3f96e602f"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/exchange-provenance.test.ts",
+      "sha256": "0748477935b556dd2e7a9a5e1e9ba8b325c39a4954cb71cdb56d0d5b2cb638fc"
+    }
+  ],
+  "nativeQualification": {
+    "author2Passed": true,
+    "genericBoundary2Failed": true,
+    "actualCanonicalPrefix": 25,
+    "inputPinsUnchanged": 1219,
+    "namespaceCleanupVerified": true,
+    "executedByThisSourceReviewer": false
+  },
+  "providerOnlyQualification": {
+    "author28Passed": true,
+    "newExchangeCaseFailed": true,
+    "inputPinsUnchanged": 1220,
+    "liveAcceptanceNotClaimed": true
+  },
+  "sourceVersionAuthority": {
+    "path": "apps/web/src/modules/publishing/composition.ts",
+    "sha256": "267890e8f707b9366efe835c64479b36e21e36412fc45d6ae5975391e02673ff",
+    "function": "listPlanningOrganicAccountsInTransaction"
+  },
+  "mainOrProposalEditsByReviewer": false,
+  "liveCalls": false,
+  "notClaimed": [
+    "FullInstagram/MVP approval",
+    "Actual AppReview/use/retention/version/global30tag evidence",
+    "PositiveV3 User authority or defaultactivation",
+    "Re-running complete originalOAuth/YT/Meta native suites"
+  ]
+}

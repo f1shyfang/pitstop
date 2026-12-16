@@ -9,10 +9,21 @@ export const workerRequestSchema = z
   .strict();
 export type WorkerRequest = z.infer<typeof workerRequestSchema>;
 export type WorkerResult = {
+  evidenceExpired: number;
+  insightsExpired: number;
+  ordinaryReceiptsCleared: number;
+  expiredEvidencePending: number;
+  expiredInsightsPending: number;
+  expiredOrdinaryReceiptsPending: number;
+  terminalQueriesCleared: number;
+  terminalQueriesPending: number;
   jobsClaimed: number;
   jobsFinished: number;
   outboxDelivered: number;
   outboxPending: number;
+  outboxDue: number;
+  outboxOverdue: number;
+  outboxOldestPendingAgeSeconds: number | null;
   continuation: boolean;
 };
 export interface WorkerRuntime {

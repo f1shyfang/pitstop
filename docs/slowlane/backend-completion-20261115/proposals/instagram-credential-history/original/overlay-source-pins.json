@@ -1,0 +1,10 @@
+{
+  "apps/web/src/modules/publishing/application/credential-payload.ts": "cd494e31a85545362e88d7e34ba582b498318fc005eabfb8dbac53d4d885db7b",
+  "apps/web/src/modules/publishing/application/ports.ts": "f5b1431e188e66433389e0954584badba70d1bcb411d4ad3fb63034a3b827232",
+  "apps/web/src/modules/publishing/infrastructure/credential-vault.ts": "534344d9c3b387289a3d0a77776868797a18cae93aef1179da42bbf2fcc32254",
+  "apps/web/src/modules/publishing/infrastructure/instagram-credential-codec.ts": "163c855f3907dbdedda9349361d93a2f90f6611fb0fb7d9ed33bfb276968704a",
+  "apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts": "93f619c60398409b36282ef5d04e532a79109fcaaf4fd89a04caf479897396a1",
+  "apps/web/src/modules/publishing/infrastructure/instagram-publication-credential.ts": "097b63260bf7db9ff8f21208bcef989d42430e04796fb8112fb7a1a23124cea1",
+  "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts": "be2017c48942e4eb279740fb8d5f21a306c4cbcd3d3142231cb1c8b03f4a3268",
+  "apps/web/src/modules/publishing/infrastructure/secrets.ts": "77288a8bae4f54b6febab022c8c3a6b048d1388d41bdcc004829c553cb0058bd"
+}

@@ -5,6 +5,23 @@ import type {
   PlanningRecommendationCommand,
 } from "@/modules/planning/application/accept-recommendation";
 
+/** Server-resolved receipt destination; null preserves unmatched legacy decisions. */
+export type PerformancePlanningDestination = Readonly<{
+  planningCampaignId: string | null;
+}>;
+
+export type PerformanceConsentPurgeStatus =
+  | "none"
+  | "pending"
+  | "blocked"
+  | "complete";
+export type PerformanceConsentState = Readonly<{
+  enabled: boolean;
+  generation: string;
+  changedAt: string | null;
+  purgeStatus: PerformanceConsentPurgeStatus;
+}>;
+
 export type PerformancePermission =
   | "performance:read"
   | "performance:write"
@@ -38,6 +55,7 @@ export interface PerformanceIdentityPort {
   resolve(
     request: Request,
     permission: PerformancePermission,
+    access?: "analytics" | "consent-recovery",
   ): Promise<PerformanceActorContext>;
 }
 
@@ -116,6 +134,7 @@ export class PerformanceError extends Error {
       | "NOT_FOUND"
       | "FORBIDDEN"
       | "PLAN_REQUIRED"
+      | "RATE_LIMITED"
       | "PROVIDER_UNAVAILABLE"
       | "UPSTREAM_FAILED"
       | "IDENTITY_UNAVAILABLE",

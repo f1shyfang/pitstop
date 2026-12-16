@@ -1,0 +1,79 @@
+{
+  "createdAt": "2026-11-17T04:04:46.681042+00:00",
+  "scope": "External unexecuted A1 producer/schema protocol for first review; incomplete real factory/collector/native/default binding explicitly open",
+  "rootSemantics": "one original10 capacity slot per unarchived local Ads campaign; no restore/new allowance/unknown release",
+  "mainWrites": false,
+  "databaseBrowserProviderCalls": false,
+  "portable": {
+    "passed": 27,
+    "native": false
+  },
+  "typecheckQualification": "logged previous source snapshot0; current raw-command successor needs rerun",
+  "files": [
+    {
+      "path": "A1-PROTOCOL.md",
+      "sha256": "e71e37f24e00b21f712908a6a8e20e3e93f8cc07397588418776d8af092491fc",
+      "bytes": 9744
+    },
+    {
+      "path": "sql/01-advertising-capacity-protocol.sql",
+      "sha256": "d01b167b862ca88ff07a6a1ee7b400681f15a1d9da139d8e0deac3aba6fea05a",
+      "bytes": 6537
+    },
+    {
+      "path": "sql/02-advertising-capacity-producers.sql",
+      "sha256": "1d79c0097c14de7f307f966fc13f04bc485ce2a6d8d8165797d4aec80fd3ff66",
+      "bytes": 19999
+    },
+    {
+      "path": "sql/03-advertising-capacity-billing.sql",
+      "sha256": "d5206e835f9952507666ee38b87db0cec6755cc361ae475e77afcb37261b2633",
+      "bytes": 27961
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/application/campaign-capacity-contract.ts",
+      "sha256": "63cf22e0bf07ce1affbb1742c9b315fc7d92bf147e4f968f0e025eb1f298196b",
+      "bytes": 5116
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/application/campaign-capacity-contract.test.ts",
+      "sha256": "ff4cf47d1a684aa24d8b40a06f3df3d955d364f68f75e4a77f7f3f38f5758dfe",
+      "bytes": 6780
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/infrastructure/planning-account-reference.ts",
+      "sha256": "ca452fca87688d95da32234b9aa8de9f8233ad12c40742fffae32c68240a95ce",
+      "bytes": 5657
+    },
+    {
+      "path": "typecheck.cjs",
+      "sha256": "fdadf835a4875a4be886ad0305bd42e1fb4abf72c477007d38cad8d2376f00b0",
+      "bytes": 1497
+    },
+    {
+      "path": "vitest.config.mjs",
+      "sha256": "1a9c1667ce1873b5638b53b48fa1ac1a72bef53e339008971b6039eda55045e9",
+      "bytes": 2189
+    },
+    {
+      "path": "capacity-contract-first.log",
+      "sha256": "0d179d81ff868cc95a802e545de56744f9dd51d206ffff5ef4993d83210a8ed0",
+      "bytes": 245
+    },
+    {
+      "path": "capacity-contract-successor.log",
+      "sha256": "ea51c7a0133a3a5bb25008ac15d1ce4e7c23e666e0dd751e355c9c5fa6a9a4d3",
+      "bytes": 245
+    },
+    {
+      "path": "account-facade-typecheck-first.log",
+      "sha256": "04d5ffe5febe7a8f6655aeba7ed2b452b003c93e7e716758d1c4bed871dabd3b",
+      "bytes": 91
+    },
+    {
+      "path": "a1-contract-typecheck.log",
+      "sha256": "48e698d2fc267d63ef71d25cefa64c69bc23356c7cb40d9527c4fd98b31bb11c",
+      "bytes": 91
+    }
+  ]
+}

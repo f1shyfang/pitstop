@@ -4,6 +4,7 @@ import {
   createOpenAIIntelligence,
   DatasetService,
   DEFAULT_USD_LIMIT,
+  databaseCorpusStore,
   localStore,
   s3Store,
 } from "@repo/datasets-infrastructure";
@@ -75,7 +76,7 @@ export function datasetService(
   }
   const instance = new DatasetService(
     db,
-    storage,
+    databaseCorpusStore(db, storage),
     ai,
     config.embeddingModel ?? "",
     options.cleanupOnly ? 0 : config.maxAiCalls,

@@ -1,0 +1,62 @@
+--- before-owned-freeze
++++ after-owned-freeze
+@@ -133,6 +133,38 @@
+   InstagramDispatchObservation,
+   InstagramObservedResult,
+ } from "./instagram-publication-types";
++/** Only fresh parser-owned JSON values reach this freezer. Never freeze
++ * caller/provider-owned objects, and never clone an opaque WeakMap handle. */
++function freezeOwnedResult<T>(value: T): T {
++  if (value !== null && typeof value === "object") {
++    for (const nested of Object.values(value)) freezeOwnedResult(nested);
++    Object.freeze(value);
++  }
++  return value;
++}
++function ownInstagramObservedResult(
++  result: InstagramObservedResult,
++): InstagramObservedResult {
++  if (result.kind === "public_fact") {
++    if (
++      !Object.isFrozen(result.observation) ||
++      !publicObservations.has(result.observation)
++    )
++      throw unavailable();
++    return Object.freeze({
++      kind: "public_fact",
++      observation: result.observation,
++    });
++  }
++  const owned = instagramPublicationOutcomeSchema.parse(result);
++  if (
++    owned.kind === "public" ||
++    owned.kind === "cancelled" ||
++    owned.kind === "unsent"
++  )
++    throw unavailable();
++  return freezeOwnedResult(owned);
++}
+ const dispatchObservations = new WeakMap<
+   object,
+   {
+@@ -216,7 +248,10 @@
+ } from "./providers/instagram-review";
+ import { assertInstagramResponseAvailable } from "./providers/instagram-response";
+ import { createInstagramEvidenceReader } from "./providers/instagram-public-evidence";
+-import { instagramLateReceiptSchema } from "../application/instagram-publication-contract";
++import {
++  instagramLateReceiptSchema,
++  instagramPublicationOutcomeSchema,
++} from "../application/instagram-publication-contract";
+ import type { PlacementSnapshot } from "../contracts";
+ 
+ function keyringConfigurationFingerprint() {
+@@ -1039,7 +1074,7 @@
+     workspaceId: op.workspace_id,
+     operationId: op.id,
+     source: phase,
+-    result,
++    result: ownInstagramObservedResult(result),
+     httpInvoked,
+     mutationInvoked,
+   });

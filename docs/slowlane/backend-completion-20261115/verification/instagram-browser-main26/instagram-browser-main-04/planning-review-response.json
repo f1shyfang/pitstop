@@ -1,0 +1,17 @@
+{
+  "status": 422,
+  "submitted": {
+    "expectedVersion": 7,
+    "brandRef": {
+      "kind": "current",
+      "expectedKnowledgeRevision": 0
+    }
+  },
+  "body": {
+    "error": {
+      "code": "VALIDATION_ERROR",
+      "message": "Choose a connected organic account.",
+      "requestId": "a25cd929-d4a2-4e6c-aa2c-9b9b26c21e75"
+    }
+  }
+}

@@ -1,0 +1,2 @@
+import base from '/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/regression.config.mjs';
+export default {...base,test:{...base.test,include:[...base.test.include,'/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/exchange-provenance.test.ts'],passWithNoTests:false}};

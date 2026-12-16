@@ -1,0 +1,24 @@
+{
+  "identity": {
+    "directory": "/Users/mf/.codex/verification/backend-planning-20261211/data17",
+    "version": "170012",
+    "database": "test_creative_final_20261211",
+    "role": "backend_test",
+    "address": "127.0.0.1",
+    "port": 55486,
+    "oid": "620256"
+  },
+  "exactOwnedDropped": [
+    "research_foundation_9513c1bf869d4d9ab00eeca61ad5a4c5",
+    "research_foundation_0b082f68293e4d80b7e8eb1a3f2b4f06",
+    "research_foundation_ef72ae9ee91b46d688390f3994fa0661",
+    "research_foundation_63833252825b4c8ab45a7137de8aa90c",
+    "research_foundation_8c5c5002f98f452b9453790f0706fad5",
+    "research_foundation_2ec5c25b995e428f9246a36aa743ad8f",
+    "research_foundation_900c274bec0940118ee694143542ffef"
+  ],
+  "ownershipProofLog": "/Users/mf/.codex/verification/backend-planning-20261211/w03-retry-native-final-regression.log",
+  "namespaces": [],
+  "sessions": [],
+  "ownConnectionClosedAfterAttestation": true
+}

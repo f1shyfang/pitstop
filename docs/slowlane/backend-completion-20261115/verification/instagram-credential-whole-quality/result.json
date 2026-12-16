@@ -1,0 +1,50 @@
+{
+  "sourceHead": "6550a1abe0da010a8a310278a3b881ecd13ac376",
+  "checks": {
+    "lint": {
+      "exitCode": 0,
+      "seconds": 1.26
+    },
+    "typecheck": {
+      "exitCode": 0,
+      "seconds": 6.96
+    },
+    "test": {
+      "exitCode": 0,
+      "seconds": 138.51
+    },
+    "build": {
+      "exitCode": 0,
+      "seconds": 15.88
+    }
+  },
+  "sourceCount": 1502,
+  "changedSources": [],
+  "allChecksPassed": true,
+  "deliveredSourceCommit": "1fc865eb029fe6858e061b7ce7ae94134fca200e",
+  "sourceContentsAllMatchDeliveredCommit": true,
+  "invocationScope": "Runner began on6550a1ab plus reviewed credential worktree changes; all1502 runtime/package inputs match committed1fc865eb byte-for-byte. Commit was created during checks without changing runtime contents.",
+  "web": {
+    "passed": 2592,
+    "skipped": 681,
+    "todo": 7,
+    "testFilesPassed": 336,
+    "testFilesSkipped": 77
+  },
+  "packages": {
+    "passed": 88,
+    "skipped": 6
+  },
+  "total": {
+    "passed": 2680,
+    "skipped": 687,
+    "todo": 7
+  },
+  "lint": {
+    "errors": 0,
+    "warnings": 905,
+    "infos": 50
+  },
+  "nativeQualification": "Ordinary skipped native tests are not claimed pass; separate author31 and independent5 canonical25 credential runs retained.",
+  "generatedNextEnv": "Only known .next/types versus .next/dev/types imports restored after build; no reviewed application source changed."
+}

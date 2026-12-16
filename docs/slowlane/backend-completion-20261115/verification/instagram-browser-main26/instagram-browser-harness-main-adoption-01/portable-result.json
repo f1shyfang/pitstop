@@ -1,0 +1,7 @@
+{
+  "checks": {
+    "launcher-python": 0,
+    "launcher-node": 0
+  },
+  "scope": "Actualtracked17portablecontrols; positivePythonSDKPUT fixture now uses actualproduction Blob type; SDKdiagnostic output retargeted to existingownedevidence variable. Firstmisconfiguredprobesretained; no guardchange/no actualPG/Next/browserclaim."
+}

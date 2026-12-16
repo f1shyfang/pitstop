@@ -1,0 +1,70 @@
+{
+  "verdict": "PASS: one genuine populated V1 prefix24 to registered25 upgrade and continuation",
+  "gitHead": "7eb826cef3deb3f82239ddeaee26a99ef9a8a0b9",
+  "targetSqlSha256": "aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4",
+  "original": {
+    "operationId": "5bf0f469-9c38-4d9e-8824-15d04a63c387",
+    "phaseId": "7bab9901-51ee-4cd8-90da-f9e775dfd58b",
+    "outcomeId": "11112524-705e-4fd4-8c0c-d4aef431476a",
+    "reservationId": "8d837021-aea5-4492-afcb-a38b5cb07924",
+    "phaseCreatedAt": "2026-11-16 15:24:45.017985+11"
+  },
+  "beforeSha256": "66e7b9792ee29555f25eebf1fe060e0f7c23b400caf5f7af6544d70da84071ac",
+  "defaults": {
+    "operation_protocol": "pilot_publishing_post_v1",
+    "provider": "youtube",
+    "provider_operation_id": null,
+    "creator_receipt_id": null,
+    "phase_protocol": "pilot_publishing_post_v1",
+    "fetch_token_hash": null,
+    "fetch_expires_at": null,
+    "outcome_protocol": "pilot_publishing_post_v1",
+    "provider_receipt": null
+  },
+  "final": {
+    "id": "5bf0f469-9c38-4d9e-8824-15d04a63c387",
+    "protocol": "pilot_publishing_post_v1",
+    "provider": "youtube",
+    "state": "published",
+    "remote_id": "original-video",
+    "reservation_id": "8d837021-aea5-4492-afcb-a38b5cb07924",
+    "final_outcome_id": "aceb94ce-bce4-41fa-8f4a-2955837a5120"
+  },
+  "controlledProviderCallCount": 5,
+  "native": {
+    "passed": 1,
+    "filteredOriginalCallbacks": 17,
+    "failed": 0,
+    "durationSeconds": 7.72,
+    "command": "flock -w 60 /home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock env PATH=\"/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin:/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/.bin:$PATH\" NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST=/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/advertising24-allocation.json PILOT_CONNECTION_TEST_DATABASE_URL=postgresql://micha@127.0.0.1:55493/test_backend_advertising24_20261116 pnpm exec vitest run --config /home/micha/.cache/slowlane-review-20261116/v1-upgrade25/upgrade.config.mjs -t INDEPENDENT --reporter=verbose",
+    "namespace": "research_foundation_0dc5895ee715486ead1bef35819cf5c3",
+    "namespaceCleanupConfirmed": true
+  },
+  "assertions": [
+    "Actual existing owner/OAuth fixture produced original V1 YouTube placement,50 allowance admission,initialize phase and encrypted original session outcome on genuine prefix24",
+    "Actual fixture upgrade runs canonical25 migrator twice; no manually applied candidate SQL",
+    "Every old field of3 protocol rows including microseconds and encrypted original session unchanged after removing only newly added25 fields",
+    "Entire7 supporting table row sets unchanged across upgrade",
+    "New fields have actual YouTube/V1 defaults and NULL provider locator/creator/fetch/receipt",
+    "Same original operation/reservation continued through upload/public verification; held1 to used1 and exactly1 settlement",
+    "Exactly1 initialization POST total; final retry causes no HTTP or new settlement"
+  ],
+  "qualifiedSetupFailure": "First external injected review used100ms future input; existing helper truncates toseconds, so real route correctly returned400 Choose a future publishing time before original creation. External input corrected to existing default3000ms; no product/test-source edit. First failure log retained.",
+  "limits": [
+    "One new upgrade case only; original17 callback bodies deliberately filtered, not passed in this run",
+    "Full canonical25 original17 compatibility run is separately pending",
+    "Controlled provider/storage HTTP only; no live provider/browser acceptance",
+    "No production/original test source edits; external Vite transform changes bootstrap22 to24 and adds1 case"
+  ],
+  "artifacts": {
+    "actual25-first.log": "29a13696529c5351627915dc92a18d2084abb0bde49c1b88af492706ea6d5a1d",
+    "actual25-second.log": "ca466b11886cea5fb3aaaec78fea89b2a643283b897213fa1ff310cb3001ef96",
+    "allocation.json": "b7ae8b3f3bfdaaa63ca50834acbe0675e8451d51262373e5c22b03fa79de963b",
+    "full25.config.mjs": "d0d77784b98378659dcad7a6bbfd9e25813f3ed9aa6cdba62bf870c2a06386d0",
+    "hash-v1-bodies.cjs": "2d518d890bd6148906cbd5559ae2d833cc49c904bec78cc25da018f071456e00",
+    "original17-before.json": "fd919408770da39d6758ad0b4259b7343c6a310d65ff6630f068f9fe32ac4c87",
+    "result.json": "99916b4de7079187bc8694c906b05eb640c3155511930fc1173fa247ff5210d1",
+    "upgrade.config.mjs": "42f9be0df3d080ed20de210d16ed027a1debb9aa8c8aaf9c11f3e91b12477831",
+    "upgrade.inject.txt": "062255e793970785799b28c35512acbc2bea69158f4a344b3d8a8ca40e85ba1b"
+  }
+}

@@ -1,0 +1,58 @@
+- alert: workspaces · Pitstop
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Verification 69d33084"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification 69d33084 slowlane-verify-69d33084+clerk_test@example.com Verification 69d33084 Free Pilot · active":
+    - text: VE
+    - strong: Verification 69d33084
+    - text: slowlane-verify-69d33084+clerk_test@example.com Verification 69d33084 Free Pilot · active
+- main:
+  - link "‹ Settings":
+    - /url: /settings
+  - heading "Workspaces" [level=1]
+  - heading "Your workspaces" [level=2]
+  - strong: Verification 69d33084
+  - paragraph: Owner · Joined 11/17/2026
+  - button "Current workspace" [disabled]
+  - heading "Workspace details" [level=2]
+  - strong: Renamed 69d33084
+  - paragraph: Only the owner can rename this workspace.
+  - button "Rename"
+  - text: Workspace name
+  - textbox "Workspace name": Renamed 69d33084
+  - button "Save name"
+  - button "Cancel"
+  - heading "Create a workspace" [level=2]
+  - paragraph: A new workspace starts with you as its owner.
+  - button "New workspace"
+- status: Workspace created.

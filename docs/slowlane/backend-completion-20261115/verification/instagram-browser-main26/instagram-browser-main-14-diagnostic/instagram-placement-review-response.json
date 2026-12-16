@@ -1,0 +1,34 @@
+{
+  "status": 200,
+  "body": {
+    "data": {
+      "placementId": "d7688f81-386a-4227-b945-bf971671ca67",
+      "revision": 1,
+      "digest": "e791f73e4acec76640fae6c82015b71a3d82d6208cd8e71acda562de567a0302",
+      "expiresAt": "2026-11-17T05:16:36.438Z",
+      "accountLabel": "Controlled browser Page",
+      "snapshot": {
+        "creativeVersionId": "5b688ca7-5fe7-41e0-ad2a-2930cfbaf15d",
+        "mediaId": "c336f93b-54d4-81cc-a7eb-603a275ac0ef",
+        "assetVersion": "3",
+        "mediaContentType": "video/mp4",
+        "mediaBytes": 10425,
+        "accountId": "81c9889a-5f6c-4349-97ad-2d44c3596227",
+        "mode": "instagram_reels",
+        "caption": "Synthetic producer fixture for scheduling verification. #existing",
+        "audience": "public",
+        "disclosures": [
+          "synthetic_media"
+        ],
+        "providerOptions": {},
+        "scheduledAt": "2026-11-17T06:11:00.000Z",
+        "timeZone": "UTC",
+        "chosenOffset": "+00:00",
+        "campaignId": "188c652f-7a88-4a5b-96d4-e97740fd8bdc"
+      }
+    },
+    "meta": {
+      "requestId": "e1807b61-1f81-4737-8f6a-a17ed8e6c24e"
+    }
+  }
+}

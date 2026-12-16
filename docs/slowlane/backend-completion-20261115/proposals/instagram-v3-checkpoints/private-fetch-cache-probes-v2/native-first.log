@@ -1,0 +1,24 @@
+failed to load config from /home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/private-fetch-cache-probes/native.config.mjs
+
+⎯⎯⎯⎯⎯⎯⎯ Startup Error ⎯⎯⎯⎯⎯⎯⎯⎯
+Error: Build failed with 1 error:
+
+[31m[PARSE_ERROR] [0mExpected `,` or `}` but found `]`
+ - `,` or `}` expected in private-fetch-cache-probes/native.config.mjs at 2087..2088
+ - Opened here in private-fetch-cache-probes/native.config.mjs at 1279..1280
+
+    at aggregateBindingErrorsIntoJsError (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/rolldown@1.2.15/node_modules/rolldown/dist/shared/error-D0SD8_tL.mjs:49:18)
+    at unwrapBindingResult (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/rolldown@1.2.15/node_modules/rolldown/dist/shared/error-D0SD8_tL.mjs:19:128)
+    at #build (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/rolldown@1.2.15/node_modules/rolldown/dist/shared/rolldown-CMhwwZPA.mjs:145:34)
+    at async bundleConfigFile (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/vite@8.3.5_@types+node@24.19.2_esbuild@0.28.2_jiti@2.7.0_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/node.js:38209:12)
+    at async bundleAndLoadConfigFile (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/vite@8.3.5_@types+node@24.19.2_esbuild@0.28.2_jiti@2.7.0_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/node.js:38105:18)
+    at async loadConfigFromFile (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/vite@8.3.5_@types+node@24.19.2_esbuild@0.28.2_jiti@2.7.0_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/node.js:38066:42)
+    at async resolveConfig (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/vite@8.3.5_@types+node@24.19.2_esbuild@0.28.2_jiti@2.7.0_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/node.js:37668:22)
+    at async _createServer (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/vite@8.3.5_@types+node@24.19.2_esbuild@0.28.2_jiti@2.7.0_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/node.js:24801:65)
+    at async createViteServer (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/vitest@4.1.12_@types+node@24.19.2_jsdom@30.1.3_vite@8.3.5_@types+node@24.19.2_esbuild@0_d48f612639130861881787fe119e5d91/node_modules/vitest/dist/chunks/cli-api.B0Pz1_R7.js:8902:17)
+    at async createVitest (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/vitest@4.1.12_@types+node@24.19.2_jsdom@30.1.3_vite@8.3.5_@types+node@24.19.2_esbuild@0_d48f612639130861881787fe119e5d91/node_modules/vitest/dist/chunks/cli-api.B0Pz1_R7.js:14288:18) {
+  errors: [Getter/Setter]
+}
+
+
+

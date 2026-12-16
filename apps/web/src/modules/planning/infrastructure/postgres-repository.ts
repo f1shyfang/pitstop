@@ -14,6 +14,10 @@ import type {
   CampaignFormat,
   CampaignPace,
 } from "../domain/model";
+import type {
+  PlanningCampaignAuditRecorder,
+  PlanningCampaignCapacityCommand,
+} from "./audit-actions";
 
 /** Thin adapter target for the shared Identity AppTx. The caller owns BEGIN/COMMIT. */
 export interface PlanningSqlConnection {
@@ -95,8 +99,18 @@ function isActiveAngleNameConflict(error: unknown): boolean {
   return false;
 }
 
+export type ReviewQueueView = "default" | "calendar";
+export type ReviewQueueKey = Readonly<{
+  createdAt: string;
+  updatedAt: string;
+  id: string;
+}>;
+
 export class PlanningPostgresRepository {
-  constructor(private readonly connection: PlanningSqlConnection) {}
+  constructor(
+    private readonly connection: PlanningSqlConnection,
+    private readonly recordCampaignAudit?: PlanningCampaignAuditRecorder,
+  ) {}
 
   async getObjective(workspaceId: string): Promise<ObjectiveRow | null> {
     const result = await this.connection.query<ObjectiveRow>(
@@ -208,6 +222,11 @@ export class PlanningPostgresRepository {
     );
     const row = inserted.rows[0];
     if (!row) throw new Error("CAMPAIGN_INSERT_FAILED");
+    await this.recordCampaignAudit?.("created", row.id, {
+      source: "http",
+      key: input.idempotencyKey,
+      digest,
+    });
     await this.setIdempotencyResult(
       input.workspaceId,
       input.actorId,
@@ -227,6 +246,7 @@ export class PlanningPostgresRepository {
     audienceId: string | null;
     audienceSnapshot: { label: string; version: number } | null;
     angleIds: string[];
+    capacityCommand: PlanningCampaignCapacityCommand;
   }): Promise<{ id: string }> {
     const inserted = await this.connection.query<{ id: string }>(
       `INSERT INTO planning_campaigns
@@ -250,6 +270,7 @@ export class PlanningPostgresRepository {
         [input.workspaceId, id, angleId, position],
       );
     }
+    await this.recordCampaignAudit?.("created", id, input.capacityCommand);
     return { id };
   }
 
@@ -528,7 +549,35 @@ export class PlanningPostgresRepository {
     workspaceId: string,
     limit = 25,
   ): Promise<Array<Record<string, unknown>>> {
+    return (await this.listReviewQueuePage(workspaceId, "default", limit, null))
+      .items;
+  }
+
+  async listReviewQueuePage(
+    workspaceId: string,
+    view: ReviewQueueView,
+    limit: number,
+    cursor: ReviewQueueKey | null,
+  ): Promise<{
+    items: Array<Record<string, unknown>>;
+    nextKey: ReviewQueueKey | null;
+  }> {
     const bounded = Math.max(1, Math.min(limit, 100));
+    const calendar = view === "calendar";
+    const predicate = !cursor
+      ? ""
+      : calendar
+        ? "AND (b.created_at,b.id) < ($3::timestamptz,$4::uuid)"
+        : "AND (c.updated_at,b.created_at,b.id) < ($3::timestamptz,$4::timestamptz,$5::uuid)";
+    const parameters = [
+      workspaceId,
+      bounded + 1,
+      ...(cursor
+        ? calendar
+          ? [cursor.createdAt, cursor.id]
+          : [cursor.updatedAt, cursor.createdAt, cursor.id]
+        : []),
+    ];
     const result = await this.connection.query<{
       id: string;
       campaign_id: string;
@@ -540,26 +589,54 @@ export class PlanningPostgresRepository {
       brand_snapshot_hash: string | null;
       brand_knowledge_revision: number | null;
       created_at: Date;
+      queue_created_at: string;
+      queue_updated_at: string;
     }>(
-      `SELECT b.id,b.campaign_id,b.revision,b.source_campaign_version,b.schema_version,b.snapshot,b.brand_snapshot,b.brand_snapshot_hash,b.brand_knowledge_revision,b.created_at
+      `SELECT b.id,b.campaign_id,b.revision,b.source_campaign_version,b.schema_version,b.snapshot,b.brand_snapshot,b.brand_snapshot_hash,b.brand_knowledge_revision,b.created_at,
+              b.created_at::text AS queue_created_at,c.updated_at::text AS queue_updated_at
          FROM planning_briefs b JOIN planning_campaigns c
            ON c.workspace_id=b.workspace_id AND c.id=b.campaign_id
          WHERE b.workspace_id=$1 AND c.state='review' AND c.review_brief_id=b.id AND c.archived_at IS NULL
-         ORDER BY c.updated_at DESC,b.created_at DESC,b.id DESC LIMIT $2`,
-      [workspaceId, bounded],
+         ${predicate}
+         ORDER BY ${calendar ? "b.created_at DESC,b.id DESC" : "c.updated_at DESC,b.created_at DESC,b.id DESC"} LIMIT $2`,
+      parameters,
     );
-    return result.rows.map((brief) => ({
-      id: brief.id,
-      campaignId: brief.campaign_id,
-      revision: brief.revision,
-      sourceCampaignVersion: brief.source_campaign_version,
-      schemaVersion: brief.schema_version,
-      snapshot: brief.snapshot,
-      brandSnapshot: brief.brand_snapshot,
-      brandSnapshotHash: brief.brand_snapshot_hash,
-      brandKnowledgeRevision: brief.brand_knowledge_revision,
-      createdAt: brief.created_at,
-    }));
+    const page = result.rows.slice(0, bounded);
+    const last = page.at(-1);
+    return {
+      items: page.map((brief) =>
+        calendar
+          ? {
+              id: brief.id,
+              campaignId: brief.campaign_id,
+              revision: brief.revision,
+              title:
+                typeof brief.snapshot.objective?.text === "string"
+                  ? brief.snapshot.objective.text
+                  : "Untitled campaign",
+            }
+          : {
+              id: brief.id,
+              campaignId: brief.campaign_id,
+              revision: brief.revision,
+              sourceCampaignVersion: brief.source_campaign_version,
+              schemaVersion: brief.schema_version,
+              snapshot: brief.snapshot,
+              brandSnapshot: brief.brand_snapshot,
+              brandSnapshotHash: brief.brand_snapshot_hash,
+              brandKnowledgeRevision: brief.brand_knowledge_revision,
+              createdAt: brief.created_at,
+            },
+      ),
+      nextKey:
+        result.rows.length > bounded && last
+          ? {
+              id: last.id,
+              createdAt: last.queue_created_at,
+              updatedAt: last.queue_updated_at,
+            }
+          : null,
+    };
   }
 
   async getCampaignDetails(
@@ -917,6 +994,18 @@ export class PlanningPostgresRepository {
         "Campaign changed. Reload to keep both edits.",
         409,
       );
+    if (audienceChanged) {
+      // The caller holds Identity then Intelligence before entering this mutation.
+      // Returning to the old audience cannot revive the previously selected use.
+      await this.connection.query(
+        `UPDATE planning_campaign_research_uses AS u SET state='stale',
+         invalidated_generation=GREATEST(u.source_generation,COALESCE(u.invalidated_generation,0),s.generation)
+         FROM intelligence_workspace_state s
+         WHERE u.workspace_id=$1 AND u.campaign_id=$2 AND u.is_current AND u.state='current'
+           AND s.workspace_id=u.workspace_id`,
+        [input.workspaceId, input.campaignId],
+      );
+    }
     if (patch.angleIds !== undefined || audienceChanged) {
       const selected = audienceChanged ? [] : (requestedAngleIds ?? []);
       await this.connection.query(
@@ -1050,6 +1139,11 @@ export class PlanningPostgresRepository {
           "Campaign changed. Reload before continuing.",
           409,
         );
+      await this.recordCampaignAudit?.("archived", result.id, {
+        source: "http",
+        key: input.idempotencyKey,
+        digest,
+      });
       await this.setIdempotencyResult(
         input.workspaceId,
         input.actorId,
@@ -1143,6 +1237,7 @@ export class PlanningPostgresRepository {
         "Campaign changed. Reload before continuing.",
         409,
       );
+    await this.recordCampaignAudit?.("revised", result.id);
     await this.setIdempotencyResult(
       input.workspaceId,
       input.actorId,

@@ -1,0 +1,521 @@
+CREATE TABLE "creative_instagram_copy_approvals" (
+	"id" uuid DEFAULT gen_random_uuid() NOT NULL,
+	"workspace_id" uuid NOT NULL,
+	"protocol" text NOT NULL,
+	"preparation_id" uuid NOT NULL,
+	"media_id" uuid NOT NULL,
+	"media_version" integer NOT NULL,
+	"technical_receipt_id" uuid NOT NULL,
+	"technical_digest" text NOT NULL,
+	"parent_provenance_digest" text NOT NULL,
+	"creative_version_id" uuid NOT NULL,
+	"variant_version" integer NOT NULL,
+	"annotation_revision_id" uuid NOT NULL,
+	"annotation_revision" integer NOT NULL,
+	"annotation_head_version" integer NOT NULL,
+	"actor_user_id" uuid NOT NULL,
+	"actor_session_hash" text NOT NULL,
+	"session_key_id" text NOT NULL,
+	"request_key" uuid NOT NULL,
+	"request_digest" text NOT NULL,
+	"source_version" text NOT NULL,
+	"approval_digest" text NOT NULL,
+	"disclosure_policy_revision" integer NOT NULL,
+	"mandatory_disclosures" jsonb NOT NULL,
+	"audit_event_id" uuid NOT NULL,
+	"created_at" timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+	"creation_transaction_id" bigint DEFAULT txid_current() NOT NULL,
+	CONSTRAINT "creative_instagram_copy_approvals_pkey" PRIMARY KEY("id"),
+	CONSTRAINT "creative_instagram_copy_appro_workspace_id_actor_user_id_re_key" UNIQUE("workspace_id","actor_user_id","request_key"),
+	CONSTRAINT "creative_instagram_copy_approvals_workspace_id_id_key" UNIQUE("workspace_id","id"),
+	CONSTRAINT "creative_instagram_copy_approv_disclosure_policy_revision_check" CHECK (disclosure_policy_revision > 0),
+	CONSTRAINT "creative_instagram_copy_approval_parent_provenance_digest_check" CHECK (parent_provenance_digest ~ '^[0-9a-f]{64}$'::text),
+	CONSTRAINT "creative_instagram_copy_approvals_actor_session_hash_check" CHECK (actor_session_hash ~ '^[0-9a-f]{64}$'::text),
+	CONSTRAINT "creative_instagram_copy_approvals_annotation_head_version_check" CHECK (annotation_head_version > 0),
+	CONSTRAINT "creative_instagram_copy_approvals_annotation_revision_check" CHECK (annotation_revision > 0),
+	CONSTRAINT "creative_instagram_copy_approvals_approval_digest_check" CHECK (approval_digest ~ '^[0-9a-f]{64}$'::text),
+	CONSTRAINT "creative_instagram_copy_approvals_mandatory_disclosures_check" CHECK (jsonb_typeof(mandatory_disclosures) = 'array'::text),
+	CONSTRAINT "creative_instagram_copy_approvals_media_version_check" CHECK (media_version > 0),
+	CONSTRAINT "creative_instagram_copy_approvals_protocol_check" CHECK (protocol = 'creative_instagram_derived_approval_v1'::text),
+	CONSTRAINT "creative_instagram_copy_approvals_request_digest_check" CHECK (request_digest ~ '^[0-9a-f]{64}$'::text),
+	CONSTRAINT "creative_instagram_copy_approvals_session_key_id_check" CHECK (session_key_id ~ '^[A-Za-z0-9._-]{1,64}$'::text),
+	CONSTRAINT "creative_instagram_copy_approvals_source_version_check" CHECK (source_version ~ '^[0-9a-f]{64}$'::text),
+	CONSTRAINT "creative_instagram_copy_approvals_technical_digest_check" CHECK (technical_digest ~ '^[0-9a-f]{64}$'::text),
+	CONSTRAINT "creative_instagram_copy_approvals_variant_version_check" CHECK (variant_version > 0)
+);
+--> statement-breakpoint
+CREATE TABLE "creative_instagram_copy_preparations" (
+	"id" uuid DEFAULT gen_random_uuid() NOT NULL,
+	"workspace_id" uuid NOT NULL,
+	"actor_id" uuid NOT NULL,
+	"request_key" uuid NOT NULL,
+	"source_media_id" uuid NOT NULL,
+	"source_media_version" integer NOT NULL,
+	"source_object_version" text NOT NULL,
+	"source_checksum_sha256" text NOT NULL,
+	"source_bytes" bigint NOT NULL,
+	"output_media_id" uuid NOT NULL,
+	"state" text NOT NULL,
+	"lease_token" uuid NOT NULL,
+	"fence" bigint NOT NULL,
+	"lease_until" timestamp with time zone NOT NULL,
+	"normalized_checksum_sha256" text,
+	"normalized_bytes" bigint,
+	"technical_facts" jsonb,
+	"created_at" timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+	"creation_transaction_id" bigint DEFAULT txid_current() NOT NULL,
+	"source_kind" text DEFAULT 'uploaded'::text NOT NULL,
+	"parent_creative_version_id" uuid,
+	"parent_source_job_id" uuid,
+	"parent_quote_id" uuid,
+	"parent_annotation_revision_id" uuid,
+	"parent_provenance" jsonb,
+	"parent_provenance_digest" text,
+	CONSTRAINT "creative_instagram_copy_preparations_pkey" PRIMARY KEY("id"),
+	CONSTRAINT "creative_instagram_copy_prepa_workspace_id_actor_id_request_key" UNIQUE("workspace_id","actor_id","request_key"),
+	CONSTRAINT "creative_instagram_copy_prepar_workspace_id_output_media_id_key" UNIQUE("workspace_id","output_media_id"),
+	CONSTRAINT "creative_instagram_copy_preparations_workspace_id_id_key" UNIQUE("workspace_id","id"),
+	CONSTRAINT "creative_instagram_copy_preparatio_source_checksum_sha256_check" CHECK (source_checksum_sha256 ~ '^[0-9a-f]{64}$'::text),
+	CONSTRAINT "creative_instagram_copy_preparations_check" CHECK (source_media_id <> output_media_id),
+	CONSTRAINT "creative_instagram_copy_preparations_check1" CHECK (((state = ANY (ARRAY['encoding'::text, 'failed'::text])) AND normalized_checksum_sha256 IS NULL AND normalized_bytes IS NULL AND technical_facts IS NULL OR (state = ANY (ARRAY['uploading'::text, 'ready'::text, 'unknown'::text, 'capacity_denied'::text])) AND normalized_checksum_sha256 ~ '^[0-9a-f]{64}$'::text AND normalized_bytes >= 1 AND normalized_bytes <= 52428800 AND jsonb_typeof(technical_facts) = 'object'::text) IS TRUE),
+	CONSTRAINT "creative_instagram_copy_preparations_fence_check" CHECK (fence > 0),
+	CONSTRAINT "creative_instagram_copy_preparations_source_bytes_check" CHECK (source_bytes >= 1 AND source_bytes <= 52428800),
+	CONSTRAINT "creative_instagram_copy_preparations_source_kind_check" CHECK (source_kind = ANY (ARRAY['uploaded'::text, 'generated'::text])),
+	CONSTRAINT "creative_instagram_copy_preparations_source_media_version_check" CHECK (source_media_version > 0),
+	CONSTRAINT "creative_instagram_copy_preparations_state_check" CHECK (state = ANY (ARRAY['encoding'::text, 'uploading'::text, 'ready'::text, 'unknown'::text, 'failed'::text, 'capacity_denied'::text])),
+	CONSTRAINT "creative_instagram_parent_closed_ck" CHECK ((source_kind = 'uploaded'::text AND parent_creative_version_id IS NULL AND parent_source_job_id IS NULL AND parent_quote_id IS NULL AND parent_annotation_revision_id IS NULL AND parent_provenance IS NULL AND parent_provenance_digest IS NULL OR source_kind = 'generated'::text AND parent_creative_version_id IS NOT NULL AND parent_source_job_id IS NOT NULL AND parent_quote_id IS NOT NULL AND parent_annotation_revision_id IS NOT NULL AND jsonb_typeof(parent_provenance) = 'object'::text AND parent_provenance_digest ~ '^[0-9a-f]{64}$'::text) IS TRUE)
+);
+--> statement-breakpoint
+CREATE TABLE "creative_instagram_copy_retentions" (
+	"workspace_id" uuid NOT NULL,
+	"placement_id" uuid NOT NULL,
+	"placement_revision" integer NOT NULL,
+	"media_id" uuid NOT NULL,
+	"media_version" integer NOT NULL,
+	"creative_version_id" uuid NOT NULL,
+	"derived_approval_id" uuid NOT NULL,
+	"technical_receipt_id" uuid NOT NULL,
+	"technical_digest" text NOT NULL,
+	"snapshot_digest" text NOT NULL,
+	"source_revision" integer NOT NULL,
+	"disclosure_policy_revision" integer NOT NULL,
+	"mandatory_disclosures" jsonb NOT NULL,
+	"object_key" text NOT NULL,
+	"object_version" text NOT NULL,
+	"checksum_sha256" text NOT NULL,
+	"byte_size" bigint NOT NULL,
+	"content_type" text NOT NULL,
+	"created_at" timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+	"released_at" timestamp with time zone,
+	CONSTRAINT "creative_instagram_copy_retentions_pkey" PRIMARY KEY("workspace_id","placement_id","placement_revision","media_id"),
+	CONSTRAINT "creative_instagram_copy_retent_disclosure_policy_revision_check" CHECK (disclosure_policy_revision > 0),
+	CONSTRAINT "creative_instagram_copy_retentions_byte_size_check" CHECK (byte_size >= 1 AND byte_size <= 52428800),
+	CONSTRAINT "creative_instagram_copy_retentions_check" CHECK (released_at IS NULL OR released_at >= created_at),
+	CONSTRAINT "creative_instagram_copy_retentions_checksum_sha256_check" CHECK (checksum_sha256 ~ '^[0-9a-f]{64}$'::text),
+	CONSTRAINT "creative_instagram_copy_retentions_content_type_check" CHECK (content_type = 'video/mp4'::text),
+	CONSTRAINT "creative_instagram_copy_retentions_mandatory_disclosures_check" CHECK (jsonb_typeof(mandatory_disclosures) = 'array'::text),
+	CONSTRAINT "creative_instagram_copy_retentions_media_version_check" CHECK (media_version > 0),
+	CONSTRAINT "creative_instagram_copy_retentions_object_key_check" CHECK (length(object_key) > 0),
+	CONSTRAINT "creative_instagram_copy_retentions_object_version_check" CHECK (length(object_version) > 0),
+	CONSTRAINT "creative_instagram_copy_retentions_placement_revision_check" CHECK (placement_revision > 0),
+	CONSTRAINT "creative_instagram_copy_retentions_snapshot_digest_check" CHECK (snapshot_digest ~ '^[0-9a-f]{64}$'::text),
+	CONSTRAINT "creative_instagram_copy_retentions_source_revision_check" CHECK (source_revision > 0),
+	CONSTRAINT "creative_instagram_copy_retentions_technical_digest_check" CHECK (technical_digest ~ '^[0-9a-f]{64}$'::text)
+);
+--> statement-breakpoint
+CREATE TABLE "creative_instagram_technical_receipts" (
+	"id" uuid DEFAULT gen_random_uuid() NOT NULL,
+	"workspace_id" uuid NOT NULL,
+	"preparation_id" uuid NOT NULL,
+	"media_id" uuid NOT NULL,
+	"media_version" integer NOT NULL,
+	"object_version_digest" text NOT NULL,
+	"checksum_sha256" text NOT NULL,
+	"byte_size" bigint NOT NULL,
+	"source_media_id" uuid NOT NULL,
+	"source_media_version" integer NOT NULL,
+	"source_checksum_sha256" text NOT NULL,
+	"encoder_policy" text NOT NULL,
+	"technical_facts" jsonb NOT NULL,
+	"technical_digest" text NOT NULL,
+	"audit_event_id" uuid NOT NULL,
+	"created_at" timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+	"creation_transaction_id" bigint DEFAULT txid_current() NOT NULL,
+	CONSTRAINT "creative_instagram_technical_receipts_pkey" PRIMARY KEY("id"),
+	CONSTRAINT "creative_instagram_technical__workspace_id_media_id_media_v_key" UNIQUE("workspace_id","media_id","media_version"),
+	CONSTRAINT "creative_instagram_technical_receipts_preparation_id_key" UNIQUE("preparation_id"),
+	CONSTRAINT "creative_instagram_technical_receipts_workspace_id_id_key" UNIQUE("workspace_id","id"),
+	CONSTRAINT "creative_instagram_technical_recei_source_checksum_sha256_check" CHECK (source_checksum_sha256 ~ '^[0-9a-f]{64}$'::text),
+	CONSTRAINT "creative_instagram_technical_receip_object_version_digest_check" CHECK (object_version_digest ~ '^[0-9a-f]{64}$'::text),
+	CONSTRAINT "creative_instagram_technical_receipt_source_media_version_check" CHECK (source_media_version > 0),
+	CONSTRAINT "creative_instagram_technical_receipts_byte_size_check" CHECK (byte_size >= 1 AND byte_size <= 52428800),
+	CONSTRAINT "creative_instagram_technical_receipts_check" CHECK (media_id <> source_media_id),
+	CONSTRAINT "creative_instagram_technical_receipts_checksum_sha256_check" CHECK (checksum_sha256 ~ '^[0-9a-f]{64}$'::text),
+	CONSTRAINT "creative_instagram_technical_receipts_encoder_policy_check" CHECK (encoder_policy = 'creative-instagram-h264-copy-v1'::text),
+	CONSTRAINT "creative_instagram_technical_receipts_media_version_check" CHECK (media_version > 0),
+	CONSTRAINT "creative_instagram_technical_receipts_technical_digest_check" CHECK (technical_digest ~ '^[0-9a-f]{64}$'::text)
+);
+--> statement-breakpoint
+CREATE TABLE "publishing_instagram_deployment_pins" (
+	"product" text NOT NULL,
+	"app_id" text NOT NULL,
+	"created_at" timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+	"created_transaction_id" bigint DEFAULT txid_current() NOT NULL,
+	CONSTRAINT "publishing_instagram_deployment_pins_pk" PRIMARY KEY("product"),
+	CONSTRAINT "publishing_instagram_deployment_pins_bounds_ck" CHECK ((product = 'instagram_facebook_login_page_linked'::text AND app_id ~ '^[1-9][0-9]{0,63}$'::text) IS TRUE)
+);
+--> statement-breakpoint
+CREATE TABLE "publishing_instagram_hashtag_attempts" (
+	"id" uuid NOT NULL,
+	"bucket_id" uuid NOT NULL,
+	"workspace_id" uuid NOT NULL,
+	"origin_kind" text NOT NULL,
+	"review_request_id" uuid,
+	"operation_id" uuid,
+	"phase_id" uuid,
+	"job_fence" bigint,
+	"approved_hashtag" text NOT NULL,
+	"unresolved_query_hash" text NOT NULL,
+	"known_hashtag_id" text,
+	"request_digest" text NOT NULL,
+	"credential_fingerprint" text NOT NULL,
+	"use_manifest_hash" text NOT NULL,
+	"prepared_at" timestamp with time zone NOT NULL,
+	"original_deadline_at" timestamp with time zone NOT NULL,
+	"count_until" timestamp with time zone NOT NULL,
+	"created_transaction_id" bigint DEFAULT txid_current() NOT NULL,
+	"audit_id" uuid NOT NULL,
+	"intent_hash" text NOT NULL,
+	"window_id" uuid NOT NULL,
+	CONSTRAINT "publishing_instagram_hashtag_attempts_pk" PRIMARY KEY("id"),
+	CONSTRAINT "publishing_instagram_hashtag_attempts_bucket_id_uq" UNIQUE("bucket_id","id"),
+	CONSTRAINT "publishing_instagram_hashtag_attempts_tenant_uq" UNIQUE("workspace_id","id"),
+	CONSTRAINT "publishing_instagram_hashtag_attempts_bounds_ck" CHECK (((job_fence IS NULL OR job_fence > 0) AND approved_hashtag ~ '^#[A-Za-z0-9_]{1,100}$'::text AND unresolved_query_hash ~ '^[a-f0-9]{64}$'::text AND (known_hashtag_id IS NULL OR known_hashtag_id ~ '^[1-9][0-9]{0,63}$'::text) AND request_digest ~ '^[a-f0-9]{64}$'::text AND credential_fingerprint ~ '^[a-f0-9]{64}$'::text AND use_manifest_hash ~ '^[a-f0-9]{64}$'::text AND intent_hash ~ '^[a-f0-9]{64}$'::text AND (origin_kind = 'review'::text AND review_request_id IS NOT NULL AND operation_id IS NULL AND phase_id IS NULL AND job_fence IS NULL OR origin_kind = 'phase'::text AND review_request_id IS NULL AND operation_id IS NOT NULL AND phase_id IS NOT NULL AND job_fence IS NOT NULL) AND original_deadline_at > prepared_at AND original_deadline_at <= (prepared_at + '00:00:25'::interval) AND count_until > prepared_at AND count_until <= (original_deadline_at + '168:00:00'::interval) AND unresolved_query_hash = encode(digest(convert_to(approved_hashtag, 'UTF8'::name), 'sha256'::text), 'hex'::text)) IS TRUE)
+);
+--> statement-breakpoint
+CREATE TABLE "publishing_instagram_hashtag_buckets" (
+	"id" uuid NOT NULL,
+	"product" text NOT NULL,
+	"app_id" text NOT NULL,
+	"professional_subject" text NOT NULL,
+	"created_at" timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+	"version" bigint DEFAULT 0 NOT NULL,
+	"last_mutation_transaction_id" bigint,
+	CONSTRAINT "publishing_instagram_hashtag_buckets_pk" PRIMARY KEY("id"),
+	CONSTRAINT "publishing_instagram_hashtag_buckets_identity_uq" UNIQUE("product","professional_subject"),
+	CONSTRAINT "publishing_instagram_hashtag_buckets_bounds_ck" CHECK ((product = 'instagram_facebook_login_page_linked'::text AND app_id ~ '^[1-9][0-9]{0,63}$'::text AND professional_subject ~ '^[1-9][0-9]{0,63}$'::text AND version >= 0 AND version <= '9000000000000000'::bigint AND (version = 0 AND last_mutation_transaction_id IS NULL OR version > 0 AND last_mutation_transaction_id IS NOT NULL)) IS TRUE)
+);
+--> statement-breakpoint
+CREATE TABLE "publishing_instagram_hashtag_resolutions" (
+	"id" uuid NOT NULL,
+	"workspace_id" uuid NOT NULL,
+	"attempt_id" uuid NOT NULL,
+	"protocol" text NOT NULL,
+	"approved_hashtag" text NOT NULL,
+	"hashtag_id" text NOT NULL,
+	"app_id" text NOT NULL,
+	"professional_subject" text NOT NULL,
+	"graph_version" text NOT NULL,
+	"observed_at" timestamp with time zone NOT NULL,
+	"audit_id" uuid NOT NULL,
+	"created_transaction_id" bigint DEFAULT txid_current() NOT NULL,
+	"result_hash" text NOT NULL,
+	"bucket_id" uuid NOT NULL,
+	"canonical_window_id" uuid NOT NULL,
+	CONSTRAINT "publishing_instagram_hashtag_resolutions_pk" PRIMARY KEY("id"),
+	CONSTRAINT "publishing_instagram_hashtag_resolutions_identity_uq" UNIQUE("workspace_id","attempt_id"),
+	CONSTRAINT "publishing_instagram_hashtag_resolutions_tenant_uq" UNIQUE("workspace_id","id"),
+	CONSTRAINT "publishing_instagram_hashtag_resolutions_bounds_ck" CHECK ((approved_hashtag ~ '^#[A-Za-z0-9_]{1,100}$'::text AND hashtag_id ~ '^[1-9][0-9]{0,63}$'::text AND app_id ~ '^[1-9][0-9]{0,63}$'::text AND professional_subject ~ '^[1-9][0-9]{0,63}$'::text AND graph_version = 'v27.0'::text AND result_hash ~ '^[a-f0-9]{64}$'::text AND protocol = 'instagram_hashtag_resolution_v1'::text) IS TRUE)
+);
+--> statement-breakpoint
+CREATE TABLE "publishing_instagram_hashtag_windows" (
+	"id" uuid NOT NULL,
+	"bucket_id" uuid NOT NULL,
+	"key_kind" text NOT NULL,
+	"key_value" text NOT NULL,
+	"generation" bigint NOT NULL,
+	"first_attempt_id" uuid NOT NULL,
+	"anchor_deadline_at" timestamp with time zone NOT NULL,
+	"count_until" timestamp with time zone NOT NULL,
+	"created_at" timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+	"created_transaction_id" bigint DEFAULT txid_current() NOT NULL,
+	CONSTRAINT "publishing_instagram_hashtag_windows_pk" PRIMARY KEY("id"),
+	CONSTRAINT "publishing_instagram_hashtag_windows_bucket_id_uq" UNIQUE("bucket_id","id"),
+	CONSTRAINT "publishing_instagram_hashtag_windows_identity_uq" UNIQUE("bucket_id","key_kind","key_value","generation"),
+	CONSTRAINT "publishing_instagram_hashtag_windows_bounds_ck" CHECK ((generation >= 1 AND generation <= '9000000000000000'::bigint AND (key_kind = 'query'::text AND key_value ~ '^[a-f0-9]{64}$'::text OR key_kind = 'id'::text AND key_value ~ '^[1-9][0-9]{0,63}$'::text) AND count_until = (anchor_deadline_at + '168:00:00'::interval)) IS TRUE)
+);
+--> statement-breakpoint
+CREATE TABLE "publishing_instagram_public_receipts" (
+	"id" uuid NOT NULL,
+	"workspace_id" uuid NOT NULL,
+	"operation_id" uuid NOT NULL,
+	"phase_id" uuid NOT NULL,
+	"job_fence" bigint NOT NULL,
+	"protocol" text NOT NULL,
+	"request_digest" text NOT NULL,
+	"review_receipt_id" uuid NOT NULL,
+	"tag_attempt_id" uuid NOT NULL,
+	"hashtag_resolution_id" uuid NOT NULL,
+	"original_container_id" text NOT NULL,
+	"original_media_id" text NOT NULL,
+	"original_owner_id" text NOT NULL,
+	"app_id" text NOT NULL,
+	"graph_version" text NOT NULL,
+	"hashtag_id" text NOT NULL,
+	"media_type" text NOT NULL,
+	"media_product_type" text NOT NULL,
+	"required_disclosures" text[] NOT NULL,
+	"is_ai_generated" boolean NOT NULL,
+	"source_edge" text NOT NULL,
+	"matched_media_id" text NOT NULL,
+	"page_ordinal" integer NOT NULL,
+	"identity_fact_hash" text NOT NULL,
+	"original_public_fact_hash" text NOT NULL,
+	"credential_fingerprint" text NOT NULL,
+	"use_manifest_hash" text NOT NULL,
+	"contract_revision" text NOT NULL,
+	"observed_at" timestamp with time zone NOT NULL,
+	"audit_id" uuid NOT NULL,
+	"created_transaction_id" bigint DEFAULT txid_current() NOT NULL,
+	"result_hash" text NOT NULL,
+	CONSTRAINT "publishing_instagram_public_receipts_pk" PRIMARY KEY("id"),
+	CONSTRAINT "publishing_instagram_public_receipts_identity_uq" UNIQUE("workspace_id","phase_id"),
+	CONSTRAINT "publishing_instagram_public_receipts_tenant_uq" UNIQUE("workspace_id","id"),
+	CONSTRAINT "publishing_instagram_public_receipts_bounds_ck" CHECK ((job_fence > 0 AND request_digest ~ '^[a-f0-9]{64}$'::text AND original_container_id ~ '^[1-9][0-9]{0,63}$'::text AND original_media_id ~ '^[1-9][0-9]{0,63}$'::text AND original_owner_id ~ '^[1-9][0-9]{0,63}$'::text AND app_id ~ '^[1-9][0-9]{0,63}$'::text AND graph_version = 'v27.0'::text AND hashtag_id ~ '^[1-9][0-9]{0,63}$'::text AND required_disclosures = ARRAY['synthetic_media'::text] AND matched_media_id ~ '^[1-9][0-9]{0,63}$'::text AND identity_fact_hash ~ '^[a-f0-9]{64}$'::text AND original_public_fact_hash ~ '^[a-f0-9]{64}$'::text AND credential_fingerprint ~ '^[a-f0-9]{64}$'::text AND use_manifest_hash ~ '^[a-f0-9]{64}$'::text AND contract_revision ~ '^[a-f0-9]{64}$'::text AND result_hash ~ '^[a-f0-9]{64}$'::text AND protocol = 'instagram_original_top_media_public_v1'::text AND media_type = 'VIDEO'::text AND media_product_type = 'REELS'::text AND is_ai_generated IS TRUE AND source_edge = 'ig_hashtag.top_media'::text AND matched_media_id = original_media_id AND page_ordinal >= 1 AND page_ordinal <= 3) IS TRUE)
+);
+--> statement-breakpoint
+CREATE TABLE "publishing_instagram_review_receipts" (
+	"id" uuid NOT NULL,
+	"workspace_id" uuid NOT NULL,
+	"request_id" uuid NOT NULL,
+	"protocol" text NOT NULL,
+	"actor_user_id" uuid NOT NULL,
+	"actor_session_hash" text NOT NULL,
+	"session_key_id" text NOT NULL,
+	"account_id" uuid NOT NULL,
+	"account_revision" bigint NOT NULL,
+	"account_source_version" text NOT NULL,
+	"credential_id" uuid NOT NULL,
+	"credential_revision" bigint NOT NULL,
+	"credential_fingerprint" text NOT NULL,
+	"app_id" text NOT NULL,
+	"graph_version" text NOT NULL,
+	"facebook_user_id" text NOT NULL,
+	"page_id" text NOT NULL,
+	"professional_subject" text NOT NULL,
+	"page_tasks" text[] NOT NULL,
+	"granted_scopes" text[] NOT NULL,
+	"user_expires_at" timestamp with time zone NOT NULL,
+	"campaign_id" uuid NOT NULL,
+	"campaign_version" integer NOT NULL,
+	"campaign_brief_id" uuid NOT NULL,
+	"material_digest" text NOT NULL,
+	"approved_hashtag" text NOT NULL,
+	"hashtag_id" text NOT NULL,
+	"required_disclosures" text[] NOT NULL,
+	"tag_attempt_id" uuid NOT NULL,
+	"resolution_id" uuid NOT NULL,
+	"access_probe_hash" text NOT NULL,
+	"use_manifest_hash" text NOT NULL,
+	"contract_revision" text NOT NULL,
+	"observed_at" timestamp with time zone NOT NULL,
+	"expires_at" timestamp with time zone NOT NULL,
+	"audit_id" uuid NOT NULL,
+	"created_transaction_id" bigint DEFAULT txid_current() NOT NULL,
+	"result_hash" text NOT NULL,
+	"technical_receipt_id" uuid NOT NULL,
+	"technical_digest" text NOT NULL,
+	"derived_approval_id" uuid NOT NULL,
+	"quota_usage" bigint NOT NULL,
+	"quota_total" bigint NOT NULL,
+	"quota_duration" integer NOT NULL,
+	"quota_observed_at" timestamp with time zone NOT NULL,
+	CONSTRAINT "publishing_instagram_review_receipts_pk" PRIMARY KEY("id"),
+	CONSTRAINT "publishing_instagram_review_receipts_identity_uq" UNIQUE("workspace_id","request_id"),
+	CONSTRAINT "publishing_instagram_review_receipts_tenant_uq" UNIQUE("workspace_id","id"),
+	CONSTRAINT "publishing_instagram_review_receipts_bounds_ck" CHECK ((actor_session_hash ~ '^[a-f0-9]{64}$'::text AND session_key_id ~ '^[A-Za-z0-9._-]{1,64}$'::text AND account_revision >= 1 AND account_revision <= '9000000000000000'::bigint AND octet_length(account_source_version) >= 1 AND octet_length(account_source_version) <= 120 AND credential_revision >= 1 AND credential_revision <= '9000000000000000'::bigint AND credential_fingerprint ~ '^[a-f0-9]{64}$'::text AND app_id ~ '^[1-9][0-9]{0,63}$'::text AND graph_version = 'v27.0'::text AND facebook_user_id ~ '^[1-9][0-9]{0,63}$'::text AND page_id ~ '^[1-9][0-9]{0,63}$'::text AND professional_subject ~ '^[1-9][0-9]{0,63}$'::text AND campaign_version > 0 AND material_digest ~ '^[a-f0-9]{64}$'::text AND approved_hashtag ~ '^#[A-Za-z0-9_]{1,100}$'::text AND hashtag_id ~ '^[1-9][0-9]{0,63}$'::text AND required_disclosures = ARRAY['synthetic_media'::text] AND access_probe_hash ~ '^[a-f0-9]{64}$'::text AND use_manifest_hash ~ '^[a-f0-9]{64}$'::text AND contract_revision ~ '^[a-f0-9]{64}$'::text AND result_hash ~ '^[a-f0-9]{64}$'::text AND technical_digest ~ '^[a-f0-9]{64}$'::text AND quota_total >= 1 AND quota_total <= '9000000000000000'::bigint AND protocol = 'instagram_reels_review_v1'::text AND expires_at = (observed_at + '00:05:00'::interval) AND user_expires_at > observed_at AND quota_usage >= 0 AND quota_usage <= '9000000000000000'::bigint AND quota_usage < quota_total AND quota_duration = 86400 AND quota_observed_at <= observed_at AND publishing_instagram_string_set(page_tasks, 64, 64) AND page_tasks && ARRAY['MANAGE'::text, 'CREATE_CONTENT'::text] AND publishing_instagram_string_set(granted_scopes, 64, 256) AND granted_scopes @> ARRAY['instagram_basic'::text, 'instagram_content_publish'::text, 'pages_show_list'::text, 'pages_read_engagement'::text] AND granted_scopes && ARRAY['ads_read'::text, 'ads_management'::text]) IS TRUE)
+);
+--> statement-breakpoint
+CREATE TABLE "publishing_instagram_review_requests" (
+	"id" uuid NOT NULL,
+	"workspace_id" uuid NOT NULL,
+	"request_key" uuid NOT NULL,
+	"protocol" text NOT NULL,
+	"actor_user_id" uuid NOT NULL,
+	"actor_session_hash" text NOT NULL,
+	"session_key_id" text NOT NULL,
+	"command_digest" text NOT NULL,
+	"scheduling_intent_digest" text NOT NULL,
+	"kind" text NOT NULL,
+	"placement_id" uuid,
+	"expected_placement_revision" integer,
+	"account_id" uuid NOT NULL,
+	"account_revision" bigint NOT NULL,
+	"account_source_version" text NOT NULL,
+	"credential_id" uuid NOT NULL,
+	"credential_revision" bigint NOT NULL,
+	"credential_fingerprint" text NOT NULL,
+	"app_id" text NOT NULL,
+	"graph_version" text NOT NULL,
+	"product" text NOT NULL,
+	"facebook_user_id" text NOT NULL,
+	"page_id" text NOT NULL,
+	"professional_subject" text NOT NULL,
+	"campaign_id" uuid NOT NULL,
+	"campaign_version" integer NOT NULL,
+	"campaign_brief_id" uuid NOT NULL,
+	"material_digest" text NOT NULL,
+	"approved_hashtag" text NOT NULL,
+	"required_disclosures" text[] NOT NULL,
+	"use_manifest_hash" text NOT NULL,
+	"contract_revision" text NOT NULL,
+	"started_at" timestamp with time zone NOT NULL,
+	"deadline_at" timestamp with time zone NOT NULL,
+	"max_gets" integer NOT NULL,
+	"execution_state" text DEFAULT 'prepared'::text NOT NULL,
+	"dispatch_generation" integer NOT NULL,
+	"created_transaction_id" bigint DEFAULT txid_current() NOT NULL,
+	"audit_id" uuid NOT NULL,
+	"request_hash" text NOT NULL,
+	"operator_use_manifest" jsonb NOT NULL,
+	"material_canonical" text NOT NULL,
+	"media_id" uuid NOT NULL,
+	"media_version" integer NOT NULL,
+	"media_object_version_digest" text NOT NULL,
+	"media_checksum_sha256" text NOT NULL,
+	"media_bytes" bigint NOT NULL,
+	"technical_receipt_id" uuid NOT NULL,
+	"technical_digest" text NOT NULL,
+	"derived_approval_id" uuid NOT NULL,
+	"creative_version_id" uuid NOT NULL,
+	"source_revision" integer NOT NULL,
+	CONSTRAINT "publishing_instagram_review_requests_pk" PRIMARY KEY("id"),
+	CONSTRAINT "publishing_instagram_review_requests_identity_uq" UNIQUE("workspace_id","request_key"),
+	CONSTRAINT "publishing_instagram_review_requests_tenant_uq" UNIQUE("workspace_id","id"),
+	CONSTRAINT "publishing_instagram_review_requests_bounds_ck" CHECK ((actor_session_hash ~ '^[a-f0-9]{64}$'::text AND session_key_id ~ '^[A-Za-z0-9._-]{1,64}$'::text AND command_digest ~ '^[a-f0-9]{64}$'::text AND scheduling_intent_digest ~ '^[a-f0-9]{64}$'::text AND (expected_placement_revision IS NULL OR expected_placement_revision > 0) AND account_revision >= 1 AND account_revision <= '9000000000000000'::bigint AND account_source_version ~ '^[a-f0-9]{64}$'::text AND octet_length(account_source_version) >= 1 AND octet_length(account_source_version) <= 120 AND credential_revision >= 1 AND credential_revision <= '9000000000000000'::bigint AND credential_fingerprint ~ '^[a-f0-9]{64}$'::text AND app_id ~ '^[1-9][0-9]{0,63}$'::text AND graph_version = 'v27.0'::text AND product = 'instagram_facebook_login_page_linked'::text AND facebook_user_id ~ '^[1-9][0-9]{0,63}$'::text AND page_id ~ '^[1-9][0-9]{0,63}$'::text AND professional_subject ~ '^[1-9][0-9]{0,63}$'::text AND campaign_version > 0 AND material_digest ~ '^[a-f0-9]{64}$'::text AND approved_hashtag ~ '^#[A-Za-z0-9_]{1,100}$'::text AND required_disclosures = ARRAY['synthetic_media'::text] AND use_manifest_hash ~ '^[a-f0-9]{64}$'::text AND contract_revision ~ '^[a-f0-9]{64}$'::text AND request_hash ~ '^[a-f0-9]{64}$'::text AND media_version > 0 AND media_object_version_digest ~ '^[a-f0-9]{64}$'::text AND media_checksum_sha256 ~ '^[a-f0-9]{64}$'::text AND media_bytes >= 1 AND media_bytes <= '9000000000000000'::bigint AND technical_digest ~ '^[a-f0-9]{64}$'::text AND source_revision > 0 AND protocol = 'instagram_review_request_v1'::text AND (kind = 'create'::text AND placement_id IS NULL AND expected_placement_revision IS NULL OR kind = 'reschedule'::text AND placement_id IS NOT NULL AND expected_placement_revision IS NOT NULL) AND deadline_at > started_at AND deadline_at <= (started_at + '00:00:10'::interval) AND max_gets = 7 AND dispatch_generation = 1 AND (execution_state = ANY (ARRAY['prepared'::text, 'complete'::text, 'abandoned'::text])) AND octet_length(operator_use_manifest::text) <= 8192 AND octet_length(material_canonical) >= 2 AND octet_length(material_canonical) <= 32768 AND material_digest = encode(digest(convert_to(material_canonical, 'UTF8'::name), 'sha256'::text), 'hex'::text)) IS TRUE)
+);
+--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_operations" DROP CONSTRAINT "publishing_post_operation_protocol_ck";--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_outcomes" DROP CONSTRAINT "publishing_post_outcome_matrix_ck";--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_phases" DROP CONSTRAINT "publishing_post_phase_kind_ck";--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_operations" ADD COLUMN "instagram_review_id" uuid;--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_operations" ADD COLUMN "instagram_container_outcome_id" uuid;--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_operations" ADD COLUMN "instagram_media_outcome_id" uuid;--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_outcomes" ADD COLUMN "instagram_public_receipt_id" uuid;--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_phases" ADD COLUMN "observed_account_revision" bigint;--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_phases" ADD COLUMN "observed_account_source_version" text;--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_phases" ADD COLUMN "observed_credential_revision" bigint;--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_phases" ADD COLUMN "observed_credential_fingerprint" text;--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_phases" ADD COLUMN "instagram_intent_stage" text;--> statement-breakpoint
+ALTER TABLE "publishing_placement_snapshots" ADD COLUMN "instagram_review_id" uuid;--> statement-breakpoint
+ALTER TABLE "creative_instagram_copy_approvals" ADD CONSTRAINT "creative_instagram_copy_appr_workspace_id_creative_versio_fkey1" FOREIGN KEY ("workspace_id","creative_version_id","annotation_revision_id") REFERENCES "public"."creative_annotation_revisions"("workspace_id","variant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_copy_approvals" ADD CONSTRAINT "creative_instagram_copy_appro_workspace_id_creative_versio_fkey" FOREIGN KEY ("workspace_id","creative_version_id") REFERENCES "public"."creative_variants"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_copy_approvals" ADD CONSTRAINT "creative_instagram_copy_appro_workspace_id_technical_recei_fkey" FOREIGN KEY ("workspace_id","technical_receipt_id") REFERENCES "public"."creative_instagram_technical_receipts"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_copy_approvals" ADD CONSTRAINT "creative_instagram_copy_approv_workspace_id_preparation_id_fkey" FOREIGN KEY ("workspace_id","preparation_id") REFERENCES "public"."creative_instagram_copy_preparations"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_copy_approvals" ADD CONSTRAINT "creative_instagram_copy_approvals_actor_user_id_fkey" FOREIGN KEY ("actor_user_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_copy_approvals" ADD CONSTRAINT "creative_instagram_copy_approvals_audit_event_id_fkey" FOREIGN KEY ("audit_event_id") REFERENCES "public"."identity_audit_events"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_copy_approvals" ADD CONSTRAINT "creative_instagram_copy_approvals_workspace_id_media_id_fkey" FOREIGN KEY ("workspace_id","media_id") REFERENCES "public"."creative_media"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_copy_preparations" ADD CONSTRAINT "creative_instagram_copy_prepa_workspace_id_source_media_id_fkey" FOREIGN KEY ("workspace_id","source_media_id") REFERENCES "public"."creative_media"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_copy_preparations" ADD CONSTRAINT "creative_instagram_copy_preparations_actor_id_fkey" FOREIGN KEY ("actor_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_copy_preparations" ADD CONSTRAINT "creative_instagram_copy_preparations_workspace_id_fkey" FOREIGN KEY ("workspace_id") REFERENCES "public"."identity_workspaces"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_copy_preparations" ADD CONSTRAINT "creative_instagram_parent_annotation_fk" FOREIGN KEY ("workspace_id","parent_annotation_revision_id") REFERENCES "public"."creative_annotation_revisions"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_copy_preparations" ADD CONSTRAINT "creative_instagram_parent_job_fk" FOREIGN KEY ("workspace_id","parent_source_job_id") REFERENCES "public"."creative_jobs"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_copy_preparations" ADD CONSTRAINT "creative_instagram_parent_quote_fk" FOREIGN KEY ("workspace_id","parent_quote_id") REFERENCES "public"."creative_quotes"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_copy_preparations" ADD CONSTRAINT "creative_instagram_parent_variant_fk" FOREIGN KEY ("workspace_id","parent_creative_version_id") REFERENCES "public"."creative_variants"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_copy_retentions" ADD CONSTRAINT "creative_instagram_copy_reten_workspace_id_creative_versio_fkey" FOREIGN KEY ("workspace_id","creative_version_id") REFERENCES "public"."creative_variants"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_copy_retentions" ADD CONSTRAINT "creative_instagram_copy_reten_workspace_id_derived_approva_fkey" FOREIGN KEY ("workspace_id","derived_approval_id") REFERENCES "public"."creative_instagram_copy_approvals"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_copy_retentions" ADD CONSTRAINT "creative_instagram_copy_reten_workspace_id_technical_recei_fkey" FOREIGN KEY ("workspace_id","technical_receipt_id") REFERENCES "public"."creative_instagram_technical_receipts"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_copy_retentions" ADD CONSTRAINT "creative_instagram_copy_retentio_workspace_id_placement_id_fkey" FOREIGN KEY ("workspace_id","placement_id") REFERENCES "public"."publishing_placements"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_copy_retentions" ADD CONSTRAINT "creative_instagram_copy_retentions_workspace_id_media_id_fkey" FOREIGN KEY ("workspace_id","media_id") REFERENCES "public"."creative_media"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_technical_receipts" ADD CONSTRAINT "creative_instagram_technical__workspace_id_source_media_id_fkey" FOREIGN KEY ("workspace_id","source_media_id") REFERENCES "public"."creative_media"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_technical_receipts" ADD CONSTRAINT "creative_instagram_technical_r_workspace_id_preparation_id_fkey" FOREIGN KEY ("workspace_id","preparation_id") REFERENCES "public"."creative_instagram_copy_preparations"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_technical_receipts" ADD CONSTRAINT "creative_instagram_technical_receipt_workspace_id_media_id_fkey" FOREIGN KEY ("workspace_id","media_id") REFERENCES "public"."creative_media"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "creative_instagram_technical_receipts" ADD CONSTRAINT "creative_instagram_technical_receipts_audit_event_id_fkey" FOREIGN KEY ("audit_event_id") REFERENCES "public"."identity_audit_events"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_hashtag_attempts" ADD CONSTRAINT "publishing_instagram_hashtag_attempts_audit_id_fk" FOREIGN KEY ("audit_id") REFERENCES "public"."identity_audit_events"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_hashtag_attempts" ADD CONSTRAINT "publishing_instagram_hashtag_attempts_bucket_fk" FOREIGN KEY ("bucket_id") REFERENCES "public"."publishing_instagram_hashtag_buckets"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_hashtag_attempts" ADD CONSTRAINT "publishing_instagram_hashtag_attempts_operation_id_fk" FOREIGN KEY ("workspace_id","operation_id") REFERENCES "public"."publishing_pilot_post_operations"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_hashtag_attempts" ADD CONSTRAINT "publishing_instagram_hashtag_attempts_phase_id_fk" FOREIGN KEY ("workspace_id","phase_id") REFERENCES "public"."publishing_pilot_post_phases"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_hashtag_attempts" ADD CONSTRAINT "publishing_instagram_hashtag_attempts_review_request_id_fk" FOREIGN KEY ("workspace_id","review_request_id") REFERENCES "public"."publishing_instagram_review_requests"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_hashtag_attempts" ADD CONSTRAINT "publishing_instagram_hashtag_attempts_window_fk" FOREIGN KEY ("bucket_id","window_id") REFERENCES "public"."publishing_instagram_hashtag_windows"("bucket_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_hashtag_attempts" ADD CONSTRAINT "publishing_instagram_hashtag_attempts_workspace_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."identity_workspaces"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_hashtag_resolutions" ADD CONSTRAINT "publishing_instagram_hashtag_resolutions_attempt_id_fk" FOREIGN KEY ("workspace_id","attempt_id") REFERENCES "public"."publishing_instagram_hashtag_attempts"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_hashtag_resolutions" ADD CONSTRAINT "publishing_instagram_hashtag_resolutions_audit_id_fk" FOREIGN KEY ("audit_id") REFERENCES "public"."identity_audit_events"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_hashtag_resolutions" ADD CONSTRAINT "publishing_instagram_hashtag_resolutions_bucket_fk" FOREIGN KEY ("bucket_id") REFERENCES "public"."publishing_instagram_hashtag_buckets"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_hashtag_resolutions" ADD CONSTRAINT "publishing_instagram_hashtag_resolutions_canonical_window_fk" FOREIGN KEY ("bucket_id","canonical_window_id") REFERENCES "public"."publishing_instagram_hashtag_windows"("bucket_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_hashtag_resolutions" ADD CONSTRAINT "publishing_instagram_hashtag_resolutions_workspace_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."identity_workspaces"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_hashtag_windows" ADD CONSTRAINT "publishing_instagram_hashtag_windows_bucket_fk" FOREIGN KEY ("bucket_id") REFERENCES "public"."publishing_instagram_hashtag_buckets"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_hashtag_windows" ADD CONSTRAINT "publishing_instagram_hashtag_windows_first_attempt_fk" FOREIGN KEY ("bucket_id","first_attempt_id") REFERENCES "public"."publishing_instagram_hashtag_attempts"("bucket_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_public_receipts" ADD CONSTRAINT "publishing_instagram_public_receipts_audit_id_fk" FOREIGN KEY ("audit_id") REFERENCES "public"."identity_audit_events"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_public_receipts" ADD CONSTRAINT "publishing_instagram_public_receipts_hashtag_resolution_id_fk" FOREIGN KEY ("workspace_id","hashtag_resolution_id") REFERENCES "public"."publishing_instagram_hashtag_resolutions"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_public_receipts" ADD CONSTRAINT "publishing_instagram_public_receipts_operation_id_fk" FOREIGN KEY ("workspace_id","operation_id") REFERENCES "public"."publishing_pilot_post_operations"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_public_receipts" ADD CONSTRAINT "publishing_instagram_public_receipts_phase_id_fk" FOREIGN KEY ("workspace_id","phase_id") REFERENCES "public"."publishing_pilot_post_phases"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_public_receipts" ADD CONSTRAINT "publishing_instagram_public_receipts_review_receipt_id_fk" FOREIGN KEY ("workspace_id","review_receipt_id") REFERENCES "public"."publishing_instagram_review_receipts"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_public_receipts" ADD CONSTRAINT "publishing_instagram_public_receipts_tag_attempt_id_fk" FOREIGN KEY ("workspace_id","tag_attempt_id") REFERENCES "public"."publishing_instagram_hashtag_attempts"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_public_receipts" ADD CONSTRAINT "publishing_instagram_public_receipts_workspace_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."identity_workspaces"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_receipts" ADD CONSTRAINT "publishing_instagram_review_receipts_account_id_fk" FOREIGN KEY ("workspace_id","account_id") REFERENCES "public"."publishing_accounts"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_receipts" ADD CONSTRAINT "publishing_instagram_review_receipts_actor_user_id_fk" FOREIGN KEY ("actor_user_id") REFERENCES "public"."users"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_receipts" ADD CONSTRAINT "publishing_instagram_review_receipts_audit_id_fk" FOREIGN KEY ("audit_id") REFERENCES "public"."identity_audit_events"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_receipts" ADD CONSTRAINT "publishing_instagram_review_receipts_brief_fk" FOREIGN KEY ("campaign_brief_id","workspace_id","campaign_id") REFERENCES "public"."planning_briefs"("id","workspace_id","campaign_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_receipts" ADD CONSTRAINT "publishing_instagram_review_receipts_campaign_fk" FOREIGN KEY ("campaign_id","workspace_id") REFERENCES "public"."planning_campaigns"("id","workspace_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_receipts" ADD CONSTRAINT "publishing_instagram_review_receipts_credential_id_fk" FOREIGN KEY ("workspace_id","credential_id") REFERENCES "public"."publishing_credential_vault"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_receipts" ADD CONSTRAINT "publishing_instagram_review_receipts_derived_approval_id_fk" FOREIGN KEY ("workspace_id","derived_approval_id") REFERENCES "public"."creative_instagram_copy_approvals"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_receipts" ADD CONSTRAINT "publishing_instagram_review_receipts_request_id_fk" FOREIGN KEY ("workspace_id","request_id") REFERENCES "public"."publishing_instagram_review_requests"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_receipts" ADD CONSTRAINT "publishing_instagram_review_receipts_resolution_id_fk" FOREIGN KEY ("workspace_id","resolution_id") REFERENCES "public"."publishing_instagram_hashtag_resolutions"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_receipts" ADD CONSTRAINT "publishing_instagram_review_receipts_tag_attempt_id_fk" FOREIGN KEY ("workspace_id","tag_attempt_id") REFERENCES "public"."publishing_instagram_hashtag_attempts"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_receipts" ADD CONSTRAINT "publishing_instagram_review_receipts_technical_receipt_id_fk" FOREIGN KEY ("workspace_id","technical_receipt_id") REFERENCES "public"."creative_instagram_technical_receipts"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_receipts" ADD CONSTRAINT "publishing_instagram_review_receipts_workspace_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."identity_workspaces"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_requests" ADD CONSTRAINT "publishing_instagram_review_requests_account_id_fk" FOREIGN KEY ("workspace_id","account_id") REFERENCES "public"."publishing_accounts"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_requests" ADD CONSTRAINT "publishing_instagram_review_requests_actor_user_id_fk" FOREIGN KEY ("actor_user_id") REFERENCES "public"."users"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_requests" ADD CONSTRAINT "publishing_instagram_review_requests_audit_id_fk" FOREIGN KEY ("audit_id") REFERENCES "public"."identity_audit_events"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_requests" ADD CONSTRAINT "publishing_instagram_review_requests_brief_fk" FOREIGN KEY ("campaign_brief_id","workspace_id","campaign_id") REFERENCES "public"."planning_briefs"("id","workspace_id","campaign_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_requests" ADD CONSTRAINT "publishing_instagram_review_requests_campaign_fk" FOREIGN KEY ("campaign_id","workspace_id") REFERENCES "public"."planning_campaigns"("id","workspace_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_requests" ADD CONSTRAINT "publishing_instagram_review_requests_creative_version_id_fk" FOREIGN KEY ("workspace_id","creative_version_id") REFERENCES "public"."creative_variants"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_requests" ADD CONSTRAINT "publishing_instagram_review_requests_credential_id_fk" FOREIGN KEY ("workspace_id","credential_id") REFERENCES "public"."publishing_credential_vault"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_requests" ADD CONSTRAINT "publishing_instagram_review_requests_derived_approval_id_fk" FOREIGN KEY ("workspace_id","derived_approval_id") REFERENCES "public"."creative_instagram_copy_approvals"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_requests" ADD CONSTRAINT "publishing_instagram_review_requests_placement_fk" FOREIGN KEY ("workspace_id","placement_id") REFERENCES "public"."publishing_placements"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_requests" ADD CONSTRAINT "publishing_instagram_review_requests_technical_receipt_id_fk" FOREIGN KEY ("workspace_id","technical_receipt_id") REFERENCES "public"."creative_instagram_technical_receipts"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_instagram_review_requests" ADD CONSTRAINT "publishing_instagram_review_requests_workspace_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."identity_workspaces"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "creative_instagram_approval_actor_idx" ON "creative_instagram_copy_approvals" USING btree (actor_user_id);--> statement-breakpoint
+CREATE INDEX "creative_instagram_approval_annotation_idx" ON "creative_instagram_copy_approvals" USING btree (workspace_id,creative_version_id,annotation_revision_id);--> statement-breakpoint
+CREATE INDEX "creative_instagram_approval_audit_idx" ON "creative_instagram_copy_approvals" USING btree (audit_event_id);--> statement-breakpoint
+CREATE INDEX "creative_instagram_approval_material_idx" ON "creative_instagram_copy_approvals" USING btree (workspace_id,creative_version_id,media_id,media_version);--> statement-breakpoint
+CREATE INDEX "creative_instagram_approval_preparation_idx" ON "creative_instagram_copy_approvals" USING btree (workspace_id,preparation_id);--> statement-breakpoint
+CREATE INDEX "creative_instagram_approval_technical_idx" ON "creative_instagram_copy_approvals" USING btree (workspace_id,technical_receipt_id);--> statement-breakpoint
+CREATE INDEX "creative_instagram_parent_annotation_idx" ON "creative_instagram_copy_preparations" USING btree (workspace_id,parent_annotation_revision_id);--> statement-breakpoint
+CREATE INDEX "creative_instagram_parent_job_idx" ON "creative_instagram_copy_preparations" USING btree (workspace_id,parent_source_job_id);--> statement-breakpoint
+CREATE INDEX "creative_instagram_parent_quote_idx" ON "creative_instagram_copy_preparations" USING btree (workspace_id,parent_quote_id);--> statement-breakpoint
+CREATE INDEX "creative_instagram_parent_variant_idx" ON "creative_instagram_copy_preparations" USING btree (workspace_id,parent_creative_version_id);--> statement-breakpoint
+CREATE INDEX "creative_instagram_preparation_actor_idx" ON "creative_instagram_copy_preparations" USING btree (actor_id);--> statement-breakpoint
+CREATE INDEX "creative_instagram_preparation_source_idx" ON "creative_instagram_copy_preparations" USING btree (workspace_id,source_media_id);--> statement-breakpoint
+CREATE INDEX "creative_instagram_retention_active_media_idx" ON "creative_instagram_copy_retentions" USING btree (workspace_id,media_id) WHERE (released_at IS NULL);--> statement-breakpoint
+CREATE INDEX "creative_instagram_retention_approval_idx" ON "creative_instagram_copy_retentions" USING btree (workspace_id,derived_approval_id);--> statement-breakpoint
+CREATE INDEX "creative_instagram_retention_technical_idx" ON "creative_instagram_copy_retentions" USING btree (workspace_id,technical_receipt_id);--> statement-breakpoint
+CREATE INDEX "creative_instagram_retention_variant_idx" ON "creative_instagram_copy_retentions" USING btree (workspace_id,creative_version_id);--> statement-breakpoint
+CREATE INDEX "creative_instagram_receipt_audit_idx" ON "creative_instagram_technical_receipts" USING btree (audit_event_id);--> statement-breakpoint
+CREATE INDEX "creative_instagram_receipt_source_idx" ON "creative_instagram_technical_receipts" USING btree (workspace_id,source_media_id);--> statement-breakpoint
+CREATE INDEX "publishing_instagram_attempt_active_idx" ON "publishing_instagram_hashtag_attempts" USING btree (bucket_id,count_until,unresolved_query_hash);--> statement-breakpoint
+CREATE INDEX "publishing_instagram_attempt_known_idx" ON "publishing_instagram_hashtag_attempts" USING btree (bucket_id,known_hashtag_id,count_until) WHERE known_hashtag_id IS NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "publishing_instagram_attempt_phase_uq" ON "publishing_instagram_hashtag_attempts" USING btree (workspace_id,phase_id) WHERE origin_kind = 'phase'::text;--> statement-breakpoint
+CREATE UNIQUE INDEX "publishing_instagram_attempt_review_uq" ON "publishing_instagram_hashtag_attempts" USING btree (review_request_id) WHERE origin_kind = 'review'::text;--> statement-breakpoint
+CREATE INDEX "publishing_instagram_resolution_subject_idx" ON "publishing_instagram_hashtag_resolutions" USING btree (app_id,professional_subject,approved_hashtag,hashtag_id,observed_at);--> statement-breakpoint
+CREATE INDEX "publishing_instagram_resolution_window_idx" ON "publishing_instagram_hashtag_resolutions" USING btree (bucket_id,canonical_window_id);--> statement-breakpoint
+CREATE INDEX "publishing_instagram_window_active_idx" ON "publishing_instagram_hashtag_windows" USING btree (bucket_id,count_until,key_kind,key_value);--> statement-breakpoint
+CREATE INDEX "publishing_instagram_window_first_attempt_idx" ON "publishing_instagram_hashtag_windows" USING btree (first_attempt_id);--> statement-breakpoint
+CREATE INDEX "publishing_instagram_public_operation_idx" ON "publishing_instagram_public_receipts" USING btree (workspace_id,operation_id,observed_at,id);--> statement-breakpoint
+CREATE INDEX "publishing_instagram_review_receipt_account_idx" ON "publishing_instagram_review_receipts" USING btree (workspace_id,account_id,observed_at,id);--> statement-breakpoint
+CREATE INDEX "publishing_instagram_review_request_account_idx" ON "publishing_instagram_review_requests" USING btree (workspace_id,account_id,started_at,id);--> statement-breakpoint
+CREATE INDEX "publishing_instagram_review_request_deadline_idx" ON "publishing_instagram_review_requests" USING btree (deadline_at,id);--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_operations" ADD CONSTRAINT "publishing_post_instagram_container_fk" FOREIGN KEY ("workspace_id","instagram_container_outcome_id") REFERENCES "public"."publishing_pilot_post_outcomes"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_operations" ADD CONSTRAINT "publishing_post_instagram_media_fk" FOREIGN KEY ("workspace_id","instagram_media_outcome_id") REFERENCES "public"."publishing_pilot_post_outcomes"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_operations" ADD CONSTRAINT "publishing_post_instagram_review_fk" FOREIGN KEY ("workspace_id","instagram_review_id") REFERENCES "public"."publishing_instagram_review_receipts"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_outcomes" ADD CONSTRAINT "publishing_post_instagram_public_fk" FOREIGN KEY ("workspace_id","instagram_public_receipt_id") REFERENCES "public"."publishing_instagram_public_receipts"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "publishing_placement_snapshots" ADD CONSTRAINT "publishing_snapshot_instagram_review_fk" FOREIGN KEY ("workspace_id","instagram_review_id") REFERENCES "public"."publishing_instagram_review_receipts"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "publishing_snapshot_instagram_review_uq" ON "publishing_placement_snapshots" USING btree (workspace_id,instagram_review_id) WHERE instagram_review_id IS NOT NULL;--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_operations" ADD CONSTRAINT "publishing_post_instagram_columns_ck" CHECK ((protocol = 'pilot_publishing_post_v3'::text AND instagram_review_id IS NOT NULL OR protocol <> 'pilot_publishing_post_v3'::text AND instagram_review_id IS NULL AND instagram_container_outcome_id IS NULL AND instagram_media_outcome_id IS NULL) IS TRUE);--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_operations" ADD CONSTRAINT "publishing_post_operation_protocol_ck" CHECK (((protocol = 'pilot_publishing_post_v1'::text AND provider = 'youtube'::text AND creator_receipt_id IS NULL AND provider_operation_id IS NULL OR protocol = 'pilot_publishing_post_v2'::text AND provider = 'tiktok'::text AND creator_receipt_id IS NOT NULL AND next_offset = 0 AND (provider_operation_id IS NULL OR length(provider_operation_id) >= 1 AND length(provider_operation_id) <= 64)) IS TRUE OR protocol = 'pilot_publishing_post_v3'::text AND provider = 'instagram'::text AND creator_receipt_id IS NULL AND next_offset = 0 AND sealed_session IS NULL AND session_key_id IS NULL AND (provider_operation_id IS NULL OR provider_operation_id ~ '^[1-9][0-9]{0,63}$'::text) AND (remote_id IS NULL OR remote_id ~ '^[1-9][0-9]{0,63}$'::text)) IS TRUE);--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_outcomes" ADD CONSTRAINT "publishing_post_instagram_public_kind_ck" CHECK ((protocol = 'pilot_publishing_post_v3'::text AND kind = 'public'::text AND instagram_public_receipt_id IS NOT NULL OR (protocol <> 'pilot_publishing_post_v3'::text OR kind <> 'public'::text) AND instagram_public_receipt_id IS NULL) IS TRUE);--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_outcomes" ADD CONSTRAINT "publishing_post_outcome_matrix_ck" CHECK (((protocol = 'pilot_publishing_post_v1'::text AND provider_receipt IS NULL AND (kind = 'session'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NOT NULL AND octet_length(sealed_session) >= 29 AND octet_length(sealed_session) <= 16384 AND session_key_id ~ '^[A-Za-z0-9._-]{1,64}$'::text AND evidence_hash IS NULL OR kind = 'progress'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND next_offset >= 0 AND next_offset <= 52428800 AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL OR kind = 'video'::text AND phase_id IS NOT NULL AND reason IS NULL AND length(remote_id) >= 1 AND length(remote_id) <= 256 AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL OR kind = 'public'::text AND phase_id IS NOT NULL AND reason IS NULL AND length(remote_id) >= 1 AND length(remote_id) <= 256 AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash ~ '^[a-f0-9]{64}$'::text OR kind = 'unknown'::text AND phase_id IS NOT NULL AND (reason = ANY (ARRAY['request_uncertain'::text, 'evidence_unavailable'::text, 'provider_failed'::text, 'authority_unavailable'::text, 'configuration_unavailable'::text])) AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL OR kind = 'nonsubmitted'::text AND phase_id IS NOT NULL AND reason = 'deadline_before_dispatch'::text AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL OR kind = 'cancelled'::text AND phase_id IS NULL AND reason = 'cancelled_before_claim'::text AND job_fence = 0 AND actor_user_id IS NOT NULL AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL OR kind = 'unsent'::text AND phase_id IS NULL AND (reason = ANY (ARRAY['authority_revoked'::text, 'grant_revoked'::text, 'schedule_overdue'::text])) AND job_fence = 0 AND actor_user_id IS NULL AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL) IS TRUE OR protocol = 'pilot_publishing_post_v2'::text AND (provider_receipt IS NULL OR octet_length(provider_receipt::text) <= 32768) AND next_offset IS NULL AND (kind = 'creator'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND actor_user_id IS NULL AND (provider_receipt ->> 'protocol'::text) = 'tiktok_creator_check_v1'::text AND jsonb_typeof(provider_receipt -> 'eligible'::text) = 'boolean'::text AND jsonb_typeof(provider_receipt -> 'creator'::text) = 'object'::text OR kind = 'session'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND sealed_session IS NOT NULL AND octet_length(sealed_session) >= 29 AND octet_length(sealed_session) <= 16384 AND session_key_id ~ '^[A-Za-z0-9._-]{1,64}$'::text AND evidence_hash IS NULL AND actor_user_id IS NULL AND (provider_receipt ->> 'protocol'::text) = 'tiktok_direct_session_v1'::text AND length(provider_receipt ->> 'publishId'::text) >= 1 AND length(provider_receipt ->> 'publishId'::text) <= 64 AND (provider_receipt ->> 'sourceTokenDigest'::text) ~ '^[a-f0-9]{64}$'::text AND (provider_receipt ->> 'sourceExpiresAtMs'::text) ~ '^[0-9]{1,16}$'::text OR kind = 'processing'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND actor_user_id IS NULL AND (provider_receipt ->> 'protocol'::text) = 'tiktok_direct_status_v1'::text AND (provider_receipt ->> 'status'::text) = 'PROCESSING_DOWNLOAD'::text OR kind = 'public'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id ~ '^[0-9]{1,20}$'::text AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash ~ '^[a-f0-9]{64}$'::text AND actor_user_id IS NULL AND (provider_receipt ->> 'protocol'::text) = 'tiktok_direct_status_v1'::text AND (provider_receipt ->> 'status'::text) = 'PUBLISH_COMPLETE'::text AND jsonb_array_length(provider_receipt -> 'publicIds'::text) = 1 OR kind = 'unknown'::text AND phase_id IS NOT NULL AND (reason = ANY (ARRAY['request_uncertain'::text, 'evidence_unavailable'::text, 'provider_failed'::text, 'authority_unavailable'::text, 'configuration_unavailable'::text, 'public_cardinality_unavailable'::text])) AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND actor_user_id IS NULL AND (reason = 'public_cardinality_unavailable'::text AND (provider_receipt ->> 'protocol'::text) = 'tiktok_direct_status_v1'::text AND (provider_receipt ->> 'status'::text) = 'PUBLISH_COMPLETE'::text AND jsonb_array_length(provider_receipt -> 'publicIds'::text) >= 1 AND jsonb_array_length(provider_receipt -> 'publicIds'::text) <= 100 OR reason <> 'public_cardinality_unavailable'::text AND provider_receipt IS NULL) OR kind = 'nonsubmitted'::text AND phase_id IS NOT NULL AND reason = 'deadline_before_dispatch'::text AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND provider_receipt IS NULL AND actor_user_id IS NULL OR kind = 'cancelled'::text AND phase_id IS NULL AND reason = 'cancelled_before_content'::text AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND provider_receipt IS NULL AND actor_user_id IS NOT NULL OR kind = 'unsent'::text AND phase_id IS NULL AND (reason = ANY (ARRAY['authority_revoked'::text, 'grant_revoked'::text, 'schedule_overdue'::text])) AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND provider_receipt IS NULL AND actor_user_id IS NULL)) IS TRUE OR protocol = 'pilot_publishing_post_v3'::text AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND (provider_receipt IS NULL OR octet_length(provider_receipt::text) <= 8192) AND publishing_instagram_provider_receipt_shape(kind, reason, provider_receipt) AND (phase_id IS NOT NULL AND actor_user_id IS NULL AND ((kind = ANY (ARRAY['prerequisites'::text, 'container'::text, 'container_status'::text, 'media'::text])) AND reason IS NULL AND evidence_hash IS NULL AND (kind = 'media'::text AND remote_id = (provider_receipt ->> 'mediaId'::text) OR kind <> 'media'::text AND remote_id IS NULL) OR kind = 'public'::text AND reason IS NULL AND remote_id ~ '^[1-9][0-9]{0,63}$'::text AND evidence_hash ~ '^[a-f0-9]{64}$'::text AND instagram_public_receipt_id::text = (provider_receipt ->> 'receiptId'::text) OR kind = 'unknown'::text AND (reason = ANY (ARRAY['request_uncertain'::text, 'evidence_unavailable'::text, 'provider_failed'::text, 'authority_unavailable'::text, 'configuration_unavailable'::text, 'original_locator_conflict'::text])) AND remote_id IS NULL AND evidence_hash IS NULL OR kind = 'nonsubmitted'::text AND (reason = ANY (ARRAY['deadline_before_dispatch'::text, 'local_precondition_before_dispatch'::text])) AND remote_id IS NULL AND evidence_hash IS NULL) OR phase_id IS NULL AND provider_receipt IS NULL AND remote_id IS NULL AND evidence_hash IS NULL AND (kind = 'cancelled'::text AND reason = 'cancelled_before_content'::text AND actor_user_id IS NOT NULL OR kind = 'unsent'::text AND (reason = ANY (ARRAY['authority_revoked'::text, 'grant_revoked'::text, 'schedule_overdue'::text])) AND actor_user_id IS NULL))) IS TRUE);--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_phases" ADD CONSTRAINT "publishing_post_instagram_observation_ck" CHECK ((protocol <> 'pilot_publishing_post_v3'::text AND observed_account_revision IS NULL AND observed_account_source_version IS NULL AND observed_credential_revision IS NULL AND observed_credential_fingerprint IS NULL AND instagram_intent_stage IS NULL OR protocol = 'pilot_publishing_post_v3'::text AND (kind = 'recover'::text AND observed_account_revision IS NULL AND observed_account_source_version IS NULL AND observed_credential_revision IS NULL AND observed_credential_fingerprint IS NULL OR kind <> 'recover'::text AND observed_account_revision >= 1 AND observed_account_revision <= '9000000000000000'::bigint AND octet_length(observed_account_source_version) >= 1 AND octet_length(observed_account_source_version) <= 120 AND observed_credential_revision >= 1 AND observed_credential_revision <= '9000000000000000'::bigint AND observed_credential_fingerprint ~ '^[a-f0-9]{64}$'::text) AND (kind = 'preflight'::text AND (instagram_intent_stage = ANY (ARRAY['before_initialize'::text, 'before_publish'::text])) OR kind <> 'preflight'::text AND instagram_intent_stage IS NULL)) IS TRUE);--> statement-breakpoint
+ALTER TABLE "publishing_pilot_post_phases" ADD CONSTRAINT "publishing_post_phase_kind_ck" CHECK ((((protocol = 'pilot_publishing_post_v1'::text AND (kind = ANY (ARRAY['initialize'::text, 'upload'::text, 'probe'::text, 'verify'::text, 'recover'::text])) AND fetch_token_hash IS NULL AND fetch_expires_at IS NULL OR protocol = 'pilot_publishing_post_v2'::text AND (kind = ANY (ARRAY['creator_check'::text, 'initialize'::text, 'probe'::text, 'verify'::text, 'recover'::text])) AND start_offset = 0 AND (kind = 'initialize'::text AND fetch_token_hash ~ '^[a-f0-9]{64}$'::text AND fetch_expires_at > created_at AND fetch_expires_at <= (created_at + '00:15:00'::interval) OR kind <> 'initialize'::text AND fetch_token_hash IS NULL AND fetch_expires_at IS NULL)) AND request_digest ~ '^[a-f0-9]{64}$'::text AND (kind = 'recover'::text) = (recovery_evidence_id IS NOT NULL)) IS TRUE OR protocol = 'pilot_publishing_post_v3'::text AND (kind = ANY (ARRAY['preflight'::text, 'initialize'::text, 'probe'::text, 'publish'::text, 'verify'::text, 'recover'::text])) AND start_offset = 0 AND request_digest ~ '^[a-f0-9]{64}$'::text AND (kind = 'recover'::text) = (recovery_evidence_id IS NOT NULL) AND (kind = 'initialize'::text AND fetch_token_hash ~ '^[a-f0-9]{64}$'::text AND fetch_expires_at > created_at AND fetch_expires_at <= (created_at + '24:00:00'::interval) OR kind <> 'initialize'::text AND fetch_token_hash IS NULL AND fetch_expires_at IS NULL)) IS TRUE);--> statement-breakpoint
+ALTER TABLE "publishing_placement_snapshots" ADD CONSTRAINT "publishing_snapshot_instagram_kind_ck" CHECK ((mode = 'instagram_reels'::text OR instagram_review_id IS NULL) IS TRUE);

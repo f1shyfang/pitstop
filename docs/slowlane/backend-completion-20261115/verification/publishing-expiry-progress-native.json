@@ -1,0 +1,63 @@
+{
+  "status": "FAIRNESS_FIX_NATIVE_VERIFIED_AWAITING_FINAL_INDEPENDENT_SEAL",
+  "created_at_utc": "2026-11-15T11:18:56.317777+00:00",
+  "workspace": "/home/micha/dev/fastlane-backend-acceptance-20261115",
+  "source_sha256": {
+    "apps/web/drizzle/0027_publishing_oauth_expiry_progress.sql": "abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666",
+    "apps/web/src/modules/publishing/infrastructure/schema.ts": "57e17682f30a67aa94247f038943d6d70605bd10564c90a912f89b05f00bcc77",
+    "apps/web/src/modules/publishing/application/pilot-oauth-expiry-worker.ts": "a7cbb2da6288b34128547ec61520b5b124c0afdc8af97083183cbc84b2e1a78c",
+    "apps/web/src/modules/publishing/application/pilot-oauth-expiry-worker.test.ts": "ac919c9902182136b3b20cf5095db622753437625e54c02823414426701c030b",
+    "apps/web/src/modules/publishing/infrastructure/pilot-oauth-expiry-progress.ts": "c3cff95028f0046625e52acf21d1734a34919c578e15eef9b0996d373a0eb056",
+    "apps/web/src/modules/publishing/infrastructure/pilot-oauth-expiry-runtime.ts": "42b89d9210a3779614300ff5164b329e130892a2c3123875250797ae8cfc9076",
+    "apps/web/src/modules/publishing/infrastructure/pilot-oauth-expiry-progress.postgres.integration.test.ts": "6e47d6c36881f7cd95e270429da0744d56e7f006a4906bf90dc041cd4753eafe",
+    "apps/web/src/modules/publishing/infrastructure/pilot-oauth-recovery.postgres.integration.test.ts": "6977b9006feedb6f0f7f337303ae01135614c6baf73d05b97ec98524966e68e5",
+    "docs/slowlane/backend-completion-20261115/publishing-oauth-recovery.md": "68d30b1265937ca309fd05211895d65d6642aaf37dea422a4c99be8ff6333980"
+  },
+  "actual_registered_prefix": 20,
+  "actual_typed_catalog_tables": 205,
+  "allocation_manifest": "/tmp/slowlane-evidence-20261115/connections-registered20-allocation.json",
+  "checks": {
+    "native_progress_and_mounted_recovery": {
+      "passed": 19,
+      "skipped": 0,
+      "files": 2,
+      "trace": "/tmp/slowlane-evidence-20261115/publishing-expiry-progress-native-final.txt"
+    },
+    "unit_orchestration": {
+      "passed": 6,
+      "skipped": 0,
+      "trace": "/tmp/slowlane-evidence-20261115/publishing-expiry-progress-unit-final.txt"
+    },
+    "independent_original51_probe": {
+      "status": "PASS on registered20 without caller continuation",
+      "first_batch": "scanned50 blocked50 closed0",
+      "second_batch": "scanned2 blocked1 closed1",
+      "blocked_originals_preserved": 51,
+      "provider_calls": 0,
+      "receipt": "/tmp/slowlane-evidence-20261115/publishing-expiry-starvation-green.json",
+      "log": "/tmp/slowlane-evidence-20261115/publishing-expiry-starvation-probe-green.log",
+      "note": "Reviewer resealing final runtime comment/format hash; worker/progress hashes unchanged."
+    },
+    "biome": {
+      "exit_code": 0,
+      "trace": "/tmp/slowlane-evidence-20261115/publishing-expiry-progress-biome-final.txt"
+    },
+    "full_typecheck": {
+      "publishing_errors": 0,
+      "other_in_progress_error": "Performance consent-jobs.ts5 missing processConsentPrivacyBatch export during parallel authorized implementation",
+      "trace": "/tmp/slowlane-evidence-20261115/publishing-expiry-progress-typecheck-final.txt"
+    }
+  },
+  "invariants": [
+    "Only operational fixed-key row/cursor/boundedlease added; original flow/quota authority unchanged.",
+    "Genuine capability before DB; no caller continuation or tenant locator accepted.",
+    "Fixed DB cutoff/keyset; fresh-clock wrap only when tail exhausted; genuinely empty row/version stable.",
+    "Every attempted row checkpoints including genuine blocked rollback; checkpoint failure stopsbatch.",
+    "Exact6digit SQL timestamps and PG UUID tie order preserved.",
+    "Conditional current-version/token checkpoints and release; expired/stale owner cannot regress newerprogress.",
+    "Crash after actualclosure before checkpoint safely skips terminal flow without duplicate effect.",
+    "51 blocked originals remainpending/nullable-vault policy notwidened; later safe flow gets actualonce-only result.",
+    "No schema26/journal/snapshot mutations by implementation agent; root registered actualnormalCLI20 metadata."
+  ],
+  "own_processes_running": false
+}

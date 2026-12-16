@@ -1,0 +1,46 @@
+// @vitest-environment jsdom
+import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import {InstagramCopyReview,createInstagramCopyRequestIdentity} from '/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-copy-review';
+import {ApiError} from '@/lib/client/api-fetch';
+const {api,workspace}=vi.hoisted(()=>({api:{request:vi.fn(),isCurrent:()=>true},workspace:{status:'ready',id:'independent-workspace',actorId:'independent-actor',generation:11}}));
+vi.mock('@/modules/creative/client/workspace-client',()=>({useWorkspace:()=>workspace,useWorkspaceApi:()=>api}));
+const source={id:'10000000-0000-4000-8000-000000000001',assetVersion:'2'};
+const creativeVersionId='20000000-0000-4000-8000-000000000001';
+const media={id:'30000000-0000-4000-8000-000000000001',version:1,mimeType:'video/mp4',bytes:1234,durationMs:1000};
+const otherMedia={...media,id:'30000000-0000-4000-8000-000000000002'};
+const preview={variantVersion:4,annotationRevisionId:'50000000-0000-4000-8000-000000000001',annotationHeadVersion:7,sourceVersion:'a'.repeat(64),caption:'Independent exact caption #existing'};
+const approvalId='40000000-0000-4000-8000-000000000001';
+const prepare=()=>fireEvent.click(screen.getByRole('button',{name:'Prepare new Instagram copy'}));
+const key=(n:number)=>new Headers(api.request.mock.calls[n]?.[1]?.headers).get('Idempotency-Key');
+beforeEach(()=>api.request.mockReset());afterEach(cleanup);
+it('replaces request identity with identical material and rejects the prior preparation before another preview GET',async()=>{
+ let finish!:(v:unknown)=>void;
+ api.request.mockReturnValueOnce(new Promise(r=>{finish=r}));
+ const approved=vi.fn(),a=createInstagramCopyRequestIdentity(),b=createInstagramCopyRequestIdentity();
+ const view=render(<InstagramCopyReview creativeVersionId={creativeVersionId} source={source} requestIdentity={a} onApproved={approved}/>);
+ prepare();const originalKey=key(0);expect(originalKey).toBeTruthy();
+ view.rerender(<InstagramCopyReview creativeVersionId={creativeVersionId} source={source} requestIdentity={b} onApproved={approved}/>);
+ await act(async()=>finish({state:'ready',media}));
+ expect(api.request).toHaveBeenCalledTimes(1);expect(approved).not.toHaveBeenCalled();expect(screen.queryByLabelText('New Instagram copy')).toBeNull();
+ api.request.mockResolvedValueOnce({state:'ready',media:otherMedia}).mockResolvedValueOnce(preview);
+ prepare();await screen.findByText(preview.caption);
+ expect(key(1)).not.toBe(originalKey);expect((screen.getByLabelText('New Instagram copy') as HTMLVideoElement).src).toContain(otherMedia.id);
+ expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);expect(approved).not.toHaveBeenCalled();
+});
+it.each(['late-success','late-definite-stale'] as const)('quarantines %s from an older request identity with unchanged source and workspace',async(kind)=>{
+ let finish!:(v:unknown)=>void,reject!:(e:unknown)=>void;
+ api.request.mockResolvedValueOnce({state:'ready',media}).mockResolvedValueOnce(preview).mockReturnValueOnce(new Promise((r,j)=>{finish=r;reject=j}));
+ const approved=vi.fn(),a=createInstagramCopyRequestIdentity(),b=createInstagramCopyRequestIdentity();
+ const view=render(<InstagramCopyReview creativeVersionId={creativeVersionId} source={source} requestIdentity={a} onApproved={approved}/>);
+ prepare();await screen.findByText(preview.caption);fireEvent.click(screen.getByRole('checkbox'));fireEvent.click(screen.getByRole('button',{name:'Approve and select new copy'}));
+ await waitFor(()=>expect(api.request).toHaveBeenCalledTimes(3));
+ view.rerender(<InstagramCopyReview creativeVersionId={creativeVersionId} source={source} requestIdentity={b} onApproved={approved}/>);
+ expect(screen.queryByLabelText('New Instagram copy')).toBeNull();
+ await act(async()=>{if(kind==='late-success')finish({approvalId});else reject(new ApiError('STALE_VERSION','Old annotation rejected',409,{copyApproval:'fresh_review_required'}));});
+ expect(approved).not.toHaveBeenCalled();expect(screen.queryByRole('alert')).toBeNull();expect(screen.queryByRole('checkbox')).toBeNull();
+ api.request.mockResolvedValueOnce({state:'ready',media:otherMedia}).mockResolvedValueOnce({...preview,sourceVersion:'b'.repeat(64)}).mockResolvedValueOnce({approvalId});
+ prepare();await screen.findByText(preview.caption);expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+ fireEvent.click(screen.getByRole('checkbox'));fireEvent.click(screen.getByRole('button',{name:'Approve and select new copy'}));
+ await waitFor(()=>expect(approved).toHaveBeenCalledOnce());expect(approved.mock.calls[0]?.[0].id).toBe(otherMedia.id);expect(key(5)).not.toBe(key(2));
+});

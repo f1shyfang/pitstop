@@ -1,0 +1,8 @@
+from pathlib import Path
+import tempfile,secrets,textwrap,json,hashlib
+source=Path('/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/control.py').read_text();start=source.index('        if verify_brand_refresh:\n            refresh_token = secrets.token_urlsafe(48)');end=source.index("        web = repo / 'apps/web'",start);block=textwrap.dedent(source[start:end]);base=Path(__file__).parent
+with tempfile.TemporaryDirectory(prefix='owned-flag-probe-',dir=base) as directory:
+ env={};state={'producer_fixtures':True};scope={'verify_brand_refresh':True,'env':env,'state':state,'scratch':Path(directory),'path':None,'save':lambda *_:None,'secrets':secrets}
+ exec(compile(block,'actual_control_scoped_env_blocks','exec'),scope)
+ result={'actualControlSha256':hashlib.sha256(source.encode()).hexdigest(),'actualExtractedBranchSha256':hashlib.sha256(block.encode()).hexdigest(),'combinedFlags':True,'nextAndBrandSchedulerTokensAgree':env['INTERNAL_JOB_TOKEN']==scope['refresh_token'],'enabledPurposes':env['INTERNAL_JOB_SCOPES'].split(','),'brandScheduleConfigured':env.get('BRAND_REFRESH_SCHEDULE_CONFIGURED'),'noSecretPrintedOrRetained':True,'networkOrDbCalls':0}
+ print(json.dumps(result,indent=2))

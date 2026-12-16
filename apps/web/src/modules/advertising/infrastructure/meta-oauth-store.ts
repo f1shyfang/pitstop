@@ -106,7 +106,7 @@ export function createMetaOAuthStore(input: {
           await tx
             .update(advertisingOauthStates)
             .set({
-              consumedAt: sql`coalesce(${advertisingOauthStates.consumedAt}, ${now})`,
+              consumedAt: sql`coalesce(${advertisingOauthStates.consumedAt}, ${now.toISOString()}::timestamptz)`,
               consumedStatus: "superseded",
             })
             .where(
@@ -1312,7 +1312,7 @@ export function createMetaOAuthStore(input: {
           await tx
             .update(advertisingOauthStates)
             .set({
-              consumedAt: sql`coalesce(${advertisingOauthStates.consumedAt}, ${now})`,
+              consumedAt: sql`coalesce(${advertisingOauthStates.consumedAt}, ${now.toISOString()}::timestamptz)`,
               consumedStatus: "cancelled",
             })
             .where(

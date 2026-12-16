@@ -1,0 +1,13 @@
+{
+  "loadedFiles": 265,
+  "sqlFiles": 11,
+  "ownProductionFiles": 23,
+  "unchangedCurrent": 278,
+  "postResultChangesAfterExplicitHoldRelease": [
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-candidate.ts",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/08-v3-protocol-guards.sql"
+  ],
+  "changesPredatingResult": [],
+  "missing": [],
+  "qualification": "Allowners enforcedsource/SQLholdthroughnative result; follow-upsourcechecks mayseeauthorizedcandidatefixesAFTERpinwindowreleased, listedseparately."
+}

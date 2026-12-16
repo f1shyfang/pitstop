@@ -1,0 +1,299 @@
+{
+  "version": 1,
+  "schemas": [
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/users/infrastructure/schema.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/chat/schema.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/identity/infrastructure/schema.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/identity/infrastructure/dataset-bindings-schema.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/packages/datasets-infrastructure/src/schema.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/brand/infrastructure/schema.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/brand/infrastructure/media-schema.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/intelligence/infrastructure/schema.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/planning/infrastructure/schema.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/creative/infrastructure/schema.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/schema.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/infrastructure/schema.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/performance/infrastructure/schema.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/billing/infrastructure/schema.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/provisioning/infrastructure/schema.ts"
+  ],
+  "tools": [
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-contracts.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-deferred-pilot.postgres.integration.test.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-deferred.postgres.integration.test.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-generation-guard.test.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-generation-guard.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-history-audit.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-history-reconstruction.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-inputs.test.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-inputs.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-migration-ledger.test.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-migration-ledger.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-probe.test.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-probe.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-proposal.test.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-proposal.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-routine-prerequisites.postgres.integration.test.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-routine-prerequisites.test.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-routine-prerequisites.ts",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity.postgres.integration.test.ts"
+  ],
+  "files": [
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/drizzle.config.ts",
+      "sha256": "365cd847f9788740bb63ad2c965d0f421841bb280316144502aa8f756df00cd8",
+      "bytes": 1101
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/package.json",
+      "sha256": "4c4693bbce66c80801f7f65c32df502d78170e99b69a9efd907c25038a9f38dd",
+      "bytes": 2843
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/scripts/drizzle-bigint-json.cjs",
+      "sha256": "446880c03f2f61b3d521d7c22aeef6386fca1473bed16519c689fc3aa1ed32cf",
+      "bytes": 224
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-contracts.ts",
+      "sha256": "524500b4845c7725cca8ff6418200802ed9e127223eee8835e4b849a0c211f74",
+      "bytes": 244
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-deferred-pilot.postgres.integration.test.ts",
+      "sha256": "3ab91ab7ea3eff0bbbd056159a91f2d01fb8af571a0abcc1cbe96afa7c47f08a",
+      "bytes": 38615
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-deferred.postgres.integration.test.ts",
+      "sha256": "946a54a2245fd3bb766d307fc6fce078877ad1f8f6e33420d5494f842561f501",
+      "bytes": 5075
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-generation-guard.test.ts",
+      "sha256": "e3b7ec2393f2cfe334f7538725cbc3a32a3ddbd70b384e672c0a2ea5dd2a0d3c",
+      "bytes": 8962
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-generation-guard.ts",
+      "sha256": "0169f3e57cee64f6e2bfdff741f4047260b0191e7857c61a3504858ba9f78947",
+      "bytes": 19904
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-history-audit.ts",
+      "sha256": "02519d324c050d433e5bc0b56f355722595165a47b9085f05e381efbb3ebbf6d",
+      "bytes": 12993
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-history-reconstruction.ts",
+      "sha256": "442cde2bbdf76764557418dd748312c5a197ccefa2afe65f8a6d2006e9572342",
+      "bytes": 13882
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-inputs.test.ts",
+      "sha256": "ad964069fff35f2743f743f53e364144ee5ce29360ea3add3f8544edd697eb3a",
+      "bytes": 4731
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-inputs.ts",
+      "sha256": "d1760aed82467fa0232adde2f15e4153ac7af2e9a2a79f5a2eb4e8e54653fdcf",
+      "bytes": 7222
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-migration-ledger.test.ts",
+      "sha256": "d1598f46a5a9c492db28b15b5bb9ce0edfb34e1b92d297c978b76908a82e5b0e",
+      "bytes": 24205
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-migration-ledger.ts",
+      "sha256": "b5865b664a1ba6d2c370b4ab4b17465617cfb81f7772fea12e01604d95424ace",
+      "bytes": 10829
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-probe.test.ts",
+      "sha256": "7c1e8ba011ece70efe594c2383757d2dd0b4b122bcb756675af7d68e83175c51",
+      "bytes": 3950
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-probe.ts",
+      "sha256": "31ba5a73f050ef0643e7a163269d3aadb700b1112792b06356b31e68621b5806",
+      "bytes": 12436
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-proposal.test.ts",
+      "sha256": "871a5b15494d6c7a0a750ddfc8d1872702316a3ce64d2a15409aefc6eb47413a",
+      "bytes": 2028
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-proposal.ts",
+      "sha256": "3907eb20ce4ecf2702c13ec24218481b9ab3cb349bd9e8dc76947f2c0dd91cde",
+      "bytes": 24993
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-routine-prerequisites.postgres.integration.test.ts",
+      "sha256": "d106a593fb8596353bf8fdfcd14cdc4c4fddeeb5b6eb7d0cd82cb8c59525106c",
+      "bytes": 4424
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-routine-prerequisites.test.ts",
+      "sha256": "db96a205b8bebd4064ebc6496fbe580634eb70d6ed5e2f402a36ae40522cf146",
+      "bytes": 2981
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-routine-prerequisites.ts",
+      "sha256": "ac799ad4f906ddf14924b15f54282f4d9e93b5da84948c23cae85265abee2e39",
+      "bytes": 6734
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity.postgres.integration.test.ts",
+      "sha256": "8bc5a61e22d538992abc2a41194a863725e601f940d30c598ad5b0a232355353",
+      "bytes": 17973
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema.ts",
+      "sha256": "529caeee51fcfff3b1f7f0fb7bb139a0e764e73ba511798b0a74a1cd392ec593",
+      "bytes": 1046
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/infrastructure/schema.ts",
+      "sha256": "52cb8df6c2a9e02858b0b5255833c08406a4728fce2966017a806a144467ad21",
+      "bytes": 68365
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/billing/infrastructure/pilot-schema.ts",
+      "sha256": "d78ff343a0593bc6ff8bd62599df76d4fdce73c0aa179ee0264466e95a22ae71",
+      "bytes": 75015
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/billing/infrastructure/schema.ts",
+      "sha256": "8bb8c8453b4182d98134276b01451bb4d5c74c68596deadaafdc6d790a754a07",
+      "bytes": 38215
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/brand/infrastructure/media-schema.ts",
+      "sha256": "87d6ac72c39966a3e13c7170226647381595f1e4a40772e1e7d6108393c6b6e0",
+      "bytes": 3447
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/brand/infrastructure/schema.ts",
+      "sha256": "c0836efb7d65f3896f789faaacbb338608d8f6e02274a500eb66fbbe9af602ee",
+      "bytes": 8166
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/chat/schema.ts",
+      "sha256": "a05471f20695b13878cdc0f92dc3e086538e4c18d59a1715d62c90d01688377e",
+      "bytes": 960
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/creative/infrastructure/schema.ts",
+      "sha256": "b5a3a9864509f6dfbbbc5e946b57925aeed19eb35e529866c33c24dc9fd0a332",
+      "bytes": 50522
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/identity/infrastructure/dataset-bindings-schema.ts",
+      "sha256": "9769dae3980aaa401dba4410c2fe4610ed6a5fe77481433cd06cf5545bb62504",
+      "bytes": 1291
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/identity/infrastructure/schema.ts",
+      "sha256": "10a9bab70ef24b461a9725fc9d6863e20a9c02c2867d371b6c92ea0109288d72",
+      "bytes": 16154
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/intelligence/infrastructure/pilot-research-schema.ts",
+      "sha256": "1e848ab19de9df7e77e877d486c288451fbfa0bb3e684e8078e3d1467f7744c6",
+      "bytes": 17450
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/intelligence/infrastructure/schema.ts",
+      "sha256": "3825e210f9c8de44e6e84a7bc4cd26b0202b5fab8174decf28a77f630b41f797",
+      "bytes": 31225
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/performance/infrastructure/schema.ts",
+      "sha256": "274aa3dc4e88e46195e01139df313f035230f489d0cf360bb3252a78c5d7da55",
+      "bytes": 49797
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/planning/infrastructure/schema.ts",
+      "sha256": "6b4b18495a6545bded43e02c2eb629058b57e1d7debf8403ffee223a34304da7",
+      "bytes": 39654
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/provisioning/infrastructure/schema.ts",
+      "sha256": "5ab3d2d51340daccda4162e42e10db2e6e857b4e31deae0236ecb18b004af743",
+      "bytes": 19639
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/schema.ts",
+      "sha256": "81d7ff27871a2eed3fd02d9f7703fc41811ffb01f5eb5b971f8716ba3d64cd41",
+      "bytes": 78358
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/users/infrastructure/schema.ts",
+      "sha256": "07f3edb779e90159a77a95157a19b155a358542eef238b49fead346765427331",
+      "bytes": 649
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/test/native-database-allocation.ts",
+      "sha256": "6c23550309ff9f434df20f45d437a5812114d042181087743d489757d86ae8d2",
+      "bytes": 2641
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/tsconfig.json",
+      "sha256": "6afbf461bfa7cc2cd8f894505561821e61d8ae7efb0edc147ed27d3f4ace9224",
+      "bytes": 654
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/drizzle-kit@0.31.11/node_modules/drizzle-kit/bin.cjs",
+      "sha256": "b4165b8d47e66b2279e9c8f835748fdc2e56e0a54d3ee191896af51ce95d77e1",
+      "bytes": 3693923
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/drizzle-kit@0.31.11/node_modules/drizzle-kit/package.json",
+      "sha256": "7e2f9e78650d4d55f2fd40e273a68e0bf8c6dc3eee7ab386e09a608628fe097a",
+      "bytes": 3648
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/drizzle-orm@0.44.7_@electric-sql+pglite@0.5.11_postgres@3.4.9/node_modules/drizzle-orm/package.json",
+      "sha256": "03d393abfc80f9489693a4a81d91122d789f20209a7ac1d591681fa8d8ba9ae0",
+      "bytes": 177277
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/package.json",
+      "sha256": "7a567da65f5df9360f81f976d604536a9f6b22534b1797aea133a459a35855d9",
+      "bytes": 840
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/packages/datasets-infrastructure/package.json",
+      "sha256": "73c531b017b1a26256392119f4f50089446defe1a0736f3d9eb5c53ff10a5cf2",
+      "bytes": 864
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/packages/datasets-infrastructure/src/schema.ts",
+      "sha256": "c44f2ee7515c59fd4a6903120fc4d3fc97f6109b753a9c78285da34a8c7fe349",
+      "bytes": 11226
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/packages/env/package.json",
+      "sha256": "45424c5d25f46768d56df82624c03d1cca1675c60cdfe9dabe428bebe21c7ed9",
+      "bytes": 687
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/packages/env/src/server-env.ts",
+      "sha256": "41531cb88036e1a5d070fd1fad4ba8ee0f18a9a20286b9f0f4266deddde6921f",
+      "bytes": 1748
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/packages/env/src/server.ts",
+      "sha256": "22d94c311cea0067cf689f58de68790ef23afb5343e686d8b79f49b3987e432b",
+      "bytes": 773
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/pnpm-lock.yaml",
+      "sha256": "5f8c4232a9bde853e3e3c7b4e444187eef84bd6ab3196f2a2acce63f74c3719e",
+      "bytes": 145387
+    }
+  ],
+  "sha256": "32e0ce5ae9c16f277aa947238c32e8302d0c1b455de45a308ce5a16e94936e93"
+}

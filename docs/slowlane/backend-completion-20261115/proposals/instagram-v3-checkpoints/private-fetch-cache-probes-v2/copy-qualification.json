@@ -1,0 +1,6 @@
+{
+  "loaded": 266,
+  "testedSourceCopies": 266,
+  "missingBecauseChangedAfterRelease": [],
+  "sourceAtTestEnd": "after-check.json verifies all loaded+SQL+own-production unchanged before/after test; a later unavailable copy does not change tested hashes"
+}

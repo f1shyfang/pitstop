@@ -5,7 +5,12 @@ import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { describe, expect, it, vi } from "vitest";
 import type { AppTx } from "@/lib/db";
+import { applyPublishingConnectionComponentColumns } from "@/modules/publishing/infrastructure/component-connection-columns.test-fixture";
 import { setupPgliteTestPool } from "@/test/pglite-pool";
+import {
+  applyPublishingPostComponentTables,
+  applyPublishingSnapshotComponentColumns,
+} from "../infrastructure/component-publication-tables.test-fixture";
 import * as schema from "../infrastructure/schema";
 import type {
   PlacementCancelRequest,
@@ -60,6 +65,9 @@ async function createDatabase() {
   `);
   for (const path of migrationPaths)
     await client.exec(await readFile(path, "utf8"));
+  await applyPublishingConnectionComponentColumns(client);
+  await applyPublishingPostComponentTables(client);
+  await applyPublishingSnapshotComponentColumns(client);
   await client.query(
     `INSERT INTO publishing_accounts(id,workspace_id,provider,provider_subject,display_name)
      VALUES ($1,$2,'tiktok','synthetic-account','Studio account')`,
@@ -1226,5 +1234,93 @@ describe("Scheduling review and confirmation on real PostgreSQL semantics (PGlit
         context(otherAuthorId),
       ),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+it.each(["instagram_reels", "linkedin_video", "tiktok_inbox"] as const)(
+  "rejects unsupported DCR mode %s before account, entitlement or media dependencies",
+  async (mode) => {
+    const { db } = await createDatabase();
+    const accounts = vi.fn(async () => {
+      throw new Error("must not read accounts");
+    });
+    const requireEntitlement = vi.fn(async () => {
+      throw new Error("must not read entitlement");
+    });
+    const { creative } = setup();
+    const service = createSchedulingService({
+      creative,
+      accounts,
+      requireEntitlement,
+      campaign: async () => {
+        throw new Error("must not read campaign");
+      },
+    });
+    await expect(
+      review(
+        db,
+        service,
+        reviewInput({
+          distributionRevisionId: "10000000-0000-4000-8000-000000000001",
+          mode,
+        }),
+      ),
+    ).rejects.toMatchObject({
+      code: "PROVIDER_UNAVAILABLE",
+      message:
+        "Distribution content revisions are available only for YouTube Shorts and TikTok Direct.",
+    });
+    expect(accounts).not.toHaveBeenCalled();
+    expect(requireEntitlement).not.toHaveBeenCalled();
+    expect(creative.loadReadyVersion).not.toHaveBeenCalled();
+  },
+);
+
+it("retains the exact TikTok DCR binding through component review and confirmation", async () => {
+  const { db, client } = await createDatabase();
+  // This component proof supplies Creative's validated projection. The mounted
+  // native workflow owns genuine generated-source and TikTok consent authority.
+  const distributionRevision = {
+    id: "10000000-0000-4000-8000-000000000031",
+    contentDigest: "d".repeat(64),
+    annotationRevisionId: "10000000-0000-4000-8000-000000000032",
+    caption: "Revised generated TikTok caption",
+    mandatoryFacts: { generated: true, syntheticMedia: true } as const,
+    policyRevision: 1 as const,
+  };
+  const { service, creative } = setup({
+    media: { ...readyMedia, distributionRevision },
+  });
+  const reviewed = await review(
+    db,
+    service,
+    reviewInput({
+      distributionRevisionId: distributionRevision.id,
+      caption: distributionRevision.caption,
+    }),
+  );
+  expect(creative.loadReadyVersion).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.anything(),
+    expect.objectContaining({
+      distributionRevisionId: distributionRevision.id,
+    }),
+  );
+  await confirm(db, service, reviewed);
+  const snapshots = await client.query<{
+    distribution_revision_id: string;
+    distribution_content_digest: string;
+    caption: string;
+    mode: string;
+  }>(
+    "SELECT distribution_revision_id,distribution_content_digest,caption,mode FROM publishing_placement_snapshots WHERE workspace_id=$1 AND placement_id=$2",
+    [workspaceId, reviewed.placementId],
+  );
+  expect(snapshots.rows).toHaveLength(1);
+  expect(snapshots.rows[0]).toMatchObject({
+    distribution_revision_id: distributionRevision.id,
+    distribution_content_digest: distributionRevision.contentDigest,
+    caption: distributionRevision.caption,
+    mode: "tiktok_direct",
   });
 });

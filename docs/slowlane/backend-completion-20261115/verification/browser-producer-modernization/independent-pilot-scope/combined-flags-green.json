@@ -1,0 +1,13 @@
+{
+  "actualControlSha256": "e09fd9c717c493b700107811e2dcb68cea3ef379c4bf96e59e5bb727c3e6283b",
+  "actualExtractedBranchSha256": "f9f19ff7cbfe0b562a1661fc10b4c4bcc9dfa9ee0db43dd6683b85305741ad38",
+  "combinedFlags": true,
+  "nextAndBrandSchedulerTokensAgree": true,
+  "enabledPurposes": [
+    "publishing.jobs.run",
+    "brand.jobs.run"
+  ],
+  "brandScheduleConfigured": "true",
+  "noSecretPrintedOrRetained": true,
+  "networkOrDbCalls": 0
+}

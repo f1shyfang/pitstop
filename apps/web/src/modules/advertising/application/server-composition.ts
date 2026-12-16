@@ -26,6 +26,11 @@ import type {
   ProviderStepResult,
 } from "../domain/provider";
 import {
+  type OriginalAdvertisingDispatch,
+  retainOriginalDispatchResultInTransaction,
+  retainOriginalOperationDispatchInTransaction,
+} from "../infrastructure/dispatch-terminal-repository";
+import {
   buildExpectedRemoteHierarchy,
   createMetaProvider,
 } from "../infrastructure/meta-provider";
@@ -143,6 +148,7 @@ function toRunnerOperation(
     workspaceId: operation.workspaceId,
     campaignId: operation.campaignId,
     actorId: operation.actorId,
+    intentGeneration: operation.intentGeneration,
     kind: operation.kind as RunnerOperation["kind"],
     state: operation.state as RunnerOperation["state"],
     fence: operation.fence,
@@ -314,13 +320,13 @@ async function assetsReadyInTransaction(
   }
 }
 
-function makeRepository(
+export function createAdvertisingRunnerRepository(
   deps: AdvertisingServerDependencies,
   capability: ServiceCapability,
   job: { workspaceId: string; initiatorUserId: string; operationId: string },
 ): RunnerRepository {
   const withMutation = deps.withServiceMutation ?? withServiceWorkspaceMutation;
-  const now = deps.now ?? (() => new Date());
+  const originals = new Map<string, OriginalAdvertisingDispatch>();
   const service = <T>(
     work: (tx: AppTx, ctx: ServiceWorkspaceContext) => Promise<T>,
   ) =>
@@ -367,12 +373,16 @@ function makeRepository(
       );
     },
     async reserve({ operation, step, workerId, now: reserveAt }) {
-      return service(async (tx) => {
-        if (
-          !(await assetsReadyInTransaction(tx, deps.creativeAssets, operation))
-        )
-          return false;
-        try {
+      try {
+        const original = await service(async (tx, ctx) => {
+          if (
+            !(await assetsReadyInTransaction(
+              tx,
+              deps.creativeAssets,
+              operation,
+            ))
+          )
+            return null;
           await reserveAdvertisingStep(tx, {
             workspaceId: job.workspaceId,
             operationId: operation.id,
@@ -382,25 +392,65 @@ function makeRepository(
             fence: operation.fence,
             now: reserveAt,
           });
-          return true;
-        } catch {
-          return false;
-        }
-      });
+          return retainOriginalOperationDispatchInTransaction(tx, ctx.service, {
+            workspaceId: job.workspaceId,
+            operationId: operation.id,
+            ordinal: step.ordinal,
+            workerId,
+            fence: operation.fence,
+          });
+        });
+        if (!original) return false;
+        // Installed only AFTER the actual transaction commits. A rollback never
+        // exposes original completion authority or permits the transport.
+        originals.set(
+          `${operation.id}:${step.ordinal}:${operation.fence}`,
+          original,
+        );
+        return true;
+      } catch {
+        return false;
+      }
     },
     async record({ operation, step, workerId, result, now: recordAt }) {
-      return service(async (tx) => {
-        const persisted = await recordAdvertisingStepResult(tx, {
-          workspaceId: job.workspaceId,
-          operationId: operation.id,
-          ordinal: step.ordinal,
-          workerId,
-          fence: operation.fence,
+      const original = originals.get(
+        `${operation.id}:${step.ordinal}:${operation.fence}`,
+      );
+      if (!original)
+        throw conflict("The original dispatcher reservation is unavailable.");
+      await (deps.db ?? getDb()).transaction((tx) =>
+        retainOriginalDispatchResultInTransaction(
+          tx,
+          capability,
+          original,
           result,
-          now: recordAt,
+        ),
+      );
+      try {
+        return await service(async (tx) => {
+          const persisted = await recordAdvertisingStepResult(tx, {
+            workspaceId: job.workspaceId,
+            operationId: operation.id,
+            ordinal: step.ordinal,
+            workerId,
+            fence: operation.fence,
+            result,
+            now: recordAt,
+          });
+          return persisted.acceptedByFence;
         });
-        return persisted.acceptedByFence;
-      });
+      } catch (error) {
+        // Current authority can disappear while the original transport is in
+        // flight. Its immutable receipt above survives; no acceptance is made.
+        if (
+          error &&
+          typeof error === "object" &&
+          "code" in error &&
+          ["NOT_FOUND", "FORBIDDEN", "CONFLICT"].includes(String(error.code))
+        )
+          return false;
+        throw error;
+      }
     },
     async finish({
       operation,
@@ -734,7 +784,7 @@ function makeRunnerInput(
     operationId: candidate.operationId,
   };
   return {
-    repository: makeRepository(deps, capability, job),
+    repository: createAdvertisingRunnerRepository(deps, capability, job),
     provider: deps.provider,
     dispatchContext: (operation, signal) =>
       ({

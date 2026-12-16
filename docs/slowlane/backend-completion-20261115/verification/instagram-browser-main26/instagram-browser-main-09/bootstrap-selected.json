@@ -1,0 +1,17 @@
+{
+  "items": [
+    {
+      "id": "97cae7fe-0583-42b0-9687-449271c6953e",
+      "name": "Renamed ffcc377c",
+      "role": "owner",
+      "joinedAt": "2026-11-17T04:26:12.182Z"
+    },
+    {
+      "id": "12c2d7f1-9eb7-490d-ad87-0e5e11e95a5a",
+      "name": "Second ffcc377c",
+      "role": "owner",
+      "joinedAt": "2026-11-17T04:26:16.727Z"
+    }
+  ],
+  "nextCursor": null
+}

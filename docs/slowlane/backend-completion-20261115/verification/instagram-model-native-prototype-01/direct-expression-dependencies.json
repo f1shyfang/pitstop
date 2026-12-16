@@ -1,0 +1,22 @@
+[
+  {
+    "namespace": "public",
+    "signature": "digest(bytea, text)"
+  },
+  {
+    "namespace": "parity_prefix_5bf46c05ccaf4db1a5115fc385851698",
+    "signature": "planning_canonical_jsonb(jsonb)"
+  },
+  {
+    "namespace": "parity_prefix_5bf46c05ccaf4db1a5115fc385851698",
+    "signature": "publishing_instagram_provider_receipt_shape(text, text, jsonb)"
+  },
+  {
+    "namespace": "parity_prefix_5bf46c05ccaf4db1a5115fc385851698",
+    "signature": "publishing_instagram_string_set(text[], integer, integer)"
+  },
+  {
+    "namespace": "parity_prefix_5bf46c05ccaf4db1a5115fc385851698",
+    "signature": "publishing_pilot_terminal_semantics(text, text, text, uuid, text)"
+  }
+]

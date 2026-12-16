@@ -1,0 +1,48 @@
+{
+  "scratch": "/tmp/slowlane-verify-h9b28shv",
+  "pgbin": "/home/micha/.cache/slowlane-backend-acceptance-20261116/pg-root/usr/lib/postgresql/17/bin",
+  "revision": "a70571a699e1ecbc0342e464ce5e94b22f336e5b",
+  "node_version": "v24.22.1",
+  "brand_refresh": {
+    "enabled": false,
+    "schedule_mode": null
+  },
+  "database": "postgres://micha@127.0.0.1:37613/slowlane_verify",
+  "port": 54885,
+  "url": "http://127.0.0.1:54885",
+  "live_relay": false,
+  "producer_fixtures": true,
+  "multi_member_verification": false,
+  "publishing_factory_scope": {
+    "purpose": "publishing.jobs.run",
+    "worker_started": false,
+    "secret_persisted_in_evidence": false
+  },
+  "synthetic_producer_environment": {
+    "PUBLISHING_KEYRING_ACTIVE_ID": "slowlane-verify-fixture-v1",
+    "PUBLISHING_KEYRING_KEYS": "{\"slowlane-verify-fixture-v1\":\"WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=\"}",
+    "GOOGLE_CLIENT_ID": "slowlane-fixture-client-id",
+    "GOOGLE_CLIENT_SECRET": "slowlane-fixture-client-secret",
+    "CREATIVE_MEDIA_STORAGE_PROVIDER": "r2",
+    "CREATIVE_MEDIA_R2_ACCOUNT_ID": "00000000000000000000000000000000",
+    "CREATIVE_MEDIA_R2_BUCKET": "slowlane-verify-fixture",
+    "CREATIVE_MEDIA_R2_ACCESS_KEY_ID": "slowlane-fixture-access",
+    "CREATIVE_MEDIA_R2_SECRET_ACCESS_KEY": "slowlane-fixture-secret",
+    "CREATIVE_MEDIA_SESSION_SECRET": "slowlane-fixture-session-secret-0123456789"
+  },
+  "controlled_r2_transport": {
+    "enabled": true,
+    "wrapper": "/tmp/slowlane-verify-h9b28shv/fixture-client-s3.mjs",
+    "object_manifest": "/tmp/slowlane-verify-h9b28shv/producer-r2-objects.json",
+    "live_network_guard": true,
+    "actual_sdk_entry": "/home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@aws-sdk+client-s3@3.1156.0/node_modules/@aws-sdk/client-s3/dist-cjs/index.js",
+    "actual_sdk_entry_sha256": "fd68ade03941fac57736b94f03e7b24abb439f8b14636b4e69e5312e48b84a2f",
+    "wrapper_sha256": "9ba3c53c8cf99ee782e7e3a4402cd01520000aadc45b03cd1b15a43fe4a2275d"
+  },
+  "webpack_scaffold": "nextConfig.transpilePackages = [...new Set([...(nextConfig.transpilePackages ?? []), '@aws-sdk/client-s3'])];\nconst verificationWebpack = nextConfig.webpack;\nnextConfig.webpack = (config, context) => { const result = verificationWebpack ? verificationWebpack(config, context) : config; result.cache = false; if (context.isServer) result.resolve.alias[\"@aws-sdk/client-s3$\"] = \"/tmp/slowlane-verify-h9b28shv/fixture-client-s3.mjs\"; return result; };\n",
+  "webpack_disk_cache": false,
+  "migrations": 25,
+  "pid": 179919,
+  "started": "linux:02549aff-221b-4321-9ec4-16240b5245ee:2302245",
+  "cleaned": true
+}

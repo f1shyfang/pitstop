@@ -1,0 +1,9 @@
+# Root05 bounded external ReviewFactory repair
+
+Unregistered/external source only; no main adoption or provider effects. Genuine native RED: reviewed-use removed only after actual GET-reauthorization COMMIT acknowledgement, yet one Graph GET ran while absent. Same frozen callback d60d... now issues zero GETs. Actual native Actor/AppTx/Creative/OAuth/Planning parents, no fabricated authority.
+
+Four UNIQUE controls pass across two runs: removed reviewed use, changed reviewed evidence, removed keyring ->503/zero Graph GET/no receipt or placement; unchanged configuration ->200/six bounded Graph GETs/one receipt+placement. Mixed first batch was THREE PASS plus one PRE-REVIEW genuine Generation storagehold40001 failure; raw retained, not a full batch pass. The unchanged keyring callback passed alone in a fresh owned namespace afterward. Each valid test retains actual original intent1, publishing used0held0; namespace cleanup receipts included.
+
+Fix synchronously compares current parsed reviewed-use manifest/app/version after COMMIT with the privately captured parsed JS manifest; no PG/JS hash-equivalence claim. It verifies the same valid raw keyring configuration fingerprint and actual outer/User expiry before transport, and retains the first credential-read physical expiry cutoff through every GET. Existing SQL read adds expiry to projection; no new SQL hop, no renewed deadline or timer, no exported token callback.
+
+Biome zero errors and whole composite TypeScript zero diagnostics/74 external files. No independent peer SOURCE verdict claimed, no isolated physical-credential-expiry negative claimed, no full V3 worker acceptance on these changed Factory bytes. Existing successful worker proof is predecessor scope; broader phase/manual/retention/fairness review remains pending.

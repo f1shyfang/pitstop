@@ -1,0 +1,6 @@
+[
+  "/home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.bin/biome",
+  "check",
+  "apps/web/src/modules/creative/infrastructure/media/app-media-recovery-sql.ts",
+  "apps/web/src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts"
+]

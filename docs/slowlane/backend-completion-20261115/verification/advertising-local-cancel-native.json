@@ -1,0 +1,103 @@
+{
+  "unit": "advertising-local-cancellation-registered21",
+  "createdAt": "2026-11-15T12:00:30.934295+00:00",
+  "sourceFrozen": true,
+  "sourceBeforeAfterEqual": true,
+  "source": {
+    "apps/web/src/modules/advertising/application/stopping.ts": "1a7e3cbb721eccf7b90c96352276862c8ed9e5bff46b18c149ecfbfc2165474e",
+    "apps/web/src/modules/advertising/application/stopping.test.ts": "0ba31edbeec19abcfe943ad308d0a02e714a993bde55a674cff28f73678e63ee",
+    "apps/web/src/modules/advertising/application/runner.ts": "ed084f99ca9250444a05eeff7b80796c9da48b15988de0c8d6b4a0a83072482d",
+    "apps/web/src/modules/advertising/application/runner.test.ts": "60d8c8c8689f13078b419c0345f8356f1a3cc6af49627c5cd35c8775f0b9cf22",
+    "apps/web/src/modules/advertising/application/server-composition.ts": "14e74ff3078b8dcb264d641fa966ed550cae571098a906f348853e2378d04d98",
+    "apps/web/src/modules/advertising/infrastructure/stopping-repository.ts": "cb609ff34eeea9dac052fb6c349d592dac7052f076520f915acd7c434dd84ed8",
+    "apps/web/src/modules/advertising/infrastructure/stopping.postgres.integration.test.ts": "1ba8d726ac0d13d3af64fffd53bec23b6e4c26a15224a53258afa154a1ab8cc9",
+    "apps/web/src/modules/advertising/infrastructure/operations-repository.ts": "48933de8691245a6a82fc9eac2c99d0be78941d5b2771f35f4e946378a78f2b8",
+    "apps/web/src/modules/advertising/infrastructure/operations-repository.test.ts": "3d9765815c92512b07d6dcd03195254c72ed26cb462a869fdd4f449e859402aa",
+    "apps/web/src/modules/advertising/infrastructure/repository.ts": "c0abf6ab8159b415f4f866dfac69ae0182fe21c5a80a1210b45890620fb19836",
+    "apps/web/src/modules/advertising/infrastructure/repository.test.ts": "431e0d0abbcb4151a457c31a829be4d0821d4e5dc36ddd9cbfb938b0edfa8c84",
+    "apps/web/src/modules/advertising/infrastructure/budget-review.test.ts": "04a8fa28b0300cbda3290d11d5da51d1f8b641b3119f1a21dbbe7c1eb909427a",
+    "apps/web/src/modules/advertising/infrastructure/operation-confirmation.test.ts": "cd7d934e3471060c36dea2ac2cd9d08f5db87846eaead0f99650c0f5d6c62c14",
+    "apps/web/src/modules/advertising/infrastructure/operation-status-read.integration.test.ts": "5ae41e605ed585446b5efc4667a12302d0161aa0e27681b10eb704e44bb2379d",
+    "apps/web/src/modules/advertising/infrastructure/performance-lookup.test.ts": "a76847394e2f5a74e86455b8e4e3f868cbb444ef979f00a72009ae19cb5dc9cf",
+    "apps/web/src/modules/advertising/infrastructure/schema.ts": "aeabe43d4f613d79b7bd8c9caffbd52930e21a8c77cc1c634f00731ef7cd467a",
+    "apps/web/src/modules/advertising/presentation/campaign-cancel-panel.tsx": "f4a3fd55f24196f4f7f2b458f4d4ffc6709421e95dfb0b0c18fccbc8db479a54",
+    "apps/web/src/modules/advertising/presentation/campaign-cancel-panel.test.tsx": "1a227cd9e7d6753191dcf2837d4185d614a0265d1c563690452d1c8d92150d3f",
+    "apps/web/src/modules/advertising/presentation/stop-routes.ts": "4c5b6345158352f348b53f816e602164a8c2970216abde41cf191c05b61e1718",
+    "apps/web/src/modules/advertising/presentation/paid-advertising-settings.tsx": "bbda7cb6fe865cf02f8e86d12311eb9f79607765ad4e70a3b24b30ad42198d73",
+    "apps/web/src/app/api/advertising/[workspaceId]/campaigns/[campaignId]/cancel/route.ts": "deb639cd9edbb39a2e01046ce3414038d749c442270bd013db8fd0c82fc1e8bb",
+    "apps/web/src/test/advertising-cancellation-columns.ts": "5bb5dedfe57e44463a9ace39ae87c089fac346ce751d910d495c9b3cba8d5ceb",
+    "apps/web/drizzle/0028_advertising_local_cancellation.sql": "8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a",
+    "apps/web/drizzle/meta/_journal.json": "726d991180646a5e62c3a56a0f9579db0f3dd0972219b043039328be4e0ca4ed",
+    "apps/web/drizzle/meta/0020_snapshot.json": "c5c8ac762542073d9ed2efc6206a044e0279fabd7522ef3a47e191aafd197344",
+    "docs/slowlane/backend-completion-20261115/advertising-local-cancellation.md": "f783a3cc7bc6c5198a2c4c5c4a875a177ba7c956769f70647bd31247000a5fea"
+  },
+  "logs": {
+    "advertising-local-cancel-native-frozen.log": "3c31359de70689ecf25f1b31deda30961bb1076bf8683528b38b970e35344d06",
+    "advertising-local-cancel-retained-frozen.log": "a9100567f08d8a72d1d462401687bc5b1d9c53668a232029aa943a3b8baa4f59",
+    "advertising-local-cancel-ui-tests.log": "a7c8476cf852d9605d9549f807bab3d7d96f834ba1b310182df517e2b974e04b",
+    "advertising-local-cancel-new-final-biome.log": "eeb8eaf85ffbbd64c0c656979f2bb3830f52fc587c5434f5372d2e9d6cfb0369",
+    "advertising-local-cancel-frozen-tsc.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "advertising-local-cancel-final-operations-biome.log": "ccabb4536d5c3a52d335cce54fae84a1680a043987fdd2b3c39cd8b30e4c229e"
+  },
+  "checks": {
+    "actualRegistered21Native": {
+      "passed": 12,
+      "skipped": 0,
+      "file": "src/modules/advertising/infrastructure/stopping.postgres.integration.test.ts"
+    },
+    "retainedAdvertising": {
+      "files": 17,
+      "passed": 114,
+      "includesContractAndChildUI": true
+    },
+    "newFilesBiome": {
+      "files": 9,
+      "exitCode": 0,
+      "warnings": 0
+    },
+    "fullTypecheck": {
+      "exitCode": 0
+    },
+    "modifiedLegacyOperationsBiome": {
+      "exitCode": 0,
+      "styleWarnings": 6
+    }
+  },
+  "nativeCommand": "ADVERTISING_STOP_TEST_DATABASE_URL=postgres://micha@127.0.0.1:55491/test_backend_advertising_registered21_20261115 ADVERTISING_STOP_NATIVE_REQUIRED=true NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST=/tmp/slowlane-evidence-20261115/advertising-registered21-allocation.json pnpm exec vitest run src/modules/advertising/infrastructure/stopping.postgres.integration.test.ts",
+  "commandWorkingDirectory": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web",
+  "nativeBoundaries": [
+    "Genuine current Identity owner and same AppTx audit",
+    "Actual registered full21 chain in random owned schema, cleanup",
+    "Real held Billing reservation and full workspace accounting digest unchanged",
+    "Distinct-key two-client race coalesces one generation advance",
+    "Current-owner replay, member and foreigntenant denial",
+    "CSRF, anonymous and strict-body mounted route negatives",
+    "Actual outer transaction rollback",
+    "Cancellation-first second-client claim and reserve wait barriers",
+    "Reserve-first second-client cancellation with original review and command facts preserved",
+    "Late ACTIVE/provider ID only stale evidence; finish and reconciliation reclaim refused",
+    "Both immutable tables UPDATE DELETE TRUNCATE CASCADE native55000"
+  ],
+  "limits": [
+    "Clerk transport stubbed; no browser or real Clerk session claim",
+    "Controlled queued Advertising command facts; no live provider acceptance",
+    "No provider stop/quiescence authority; remotePaused and remotePauseConfirmed always false",
+    "No Billing settlement or reservation release",
+    "Default provider/dependency composition not enabled",
+    "Cancellation key namespace separate from historical create/activate operation keys"
+  ],
+  "scopeNotes": [
+    "First3 registered ALTER statements reused solely for old embedded fixture columns; no new records/triggers fabricated",
+    "Earlier red logs retained separately; final assertions use unchanged canonical21 SQL",
+    "Root independently owns schema/journal/snapshot registration and metadata proof"
+  ],
+  "rootIndependentReview": {
+    "source": "pass for local cancellation unit; no provider stop/quiescence or activation enablement acceptance",
+    "registeredPrefix": 21,
+    "nativePassed": 12,
+    "skipped": 0,
+    "sourceBeforeAfterEqual": true,
+    "logSha256": "c08ab8d474e312afbf51c2fc3d72ec5cc0d005cf1d61292ace39dad60c575ad4",
+    "remaining": "Preexisting post-lock clock and pre-HTTP runner deadline gaps are assigned next, with real RED probes; not claimed fixed by this unit."
+  }
+}

@@ -1,0 +1,117 @@
+{
+  "unit": "Independent external Instagram credential v1 review",
+  "verdict": "SOURCE_APPROVAL_WITHHELD_CONFIRMED_RED",
+  "at": "2026-11-16T05:37:25.951953+00:00",
+  "packet": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1",
+  "packetReceiptSha256": "2300724fa32adf867715cbc66a628e05a7b0e1cfcf9519d4d61cc048c3ef5772",
+  "overlaySourcePins": {
+    "apps/web/src/modules/publishing/application/credential-payload.ts": "cd494e31a85545362e88d7e34ba582b498318fc005eabfb8dbac53d4d885db7b",
+    "apps/web/src/modules/publishing/application/ports.ts": "f5b1431e188e66433389e0954584badba70d1bcb411d4ad3fb63034a3b827232",
+    "apps/web/src/modules/publishing/infrastructure/credential-vault.ts": "534344d9c3b387289a3d0a77776868797a18cae93aef1179da42bbf2fcc32254",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential-codec.ts": "163c855f3907dbdedda9349361d93a2f90f6611fb0fb7d9ed33bfb276968704a",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts": "93f619c60398409b36282ef5d04e532a79109fcaaf4fd89a04caf479897396a1",
+    "apps/web/src/modules/publishing/infrastructure/instagram-publication-credential.ts": "097b63260bf7db9ff8f21208bcef989d42430e04796fb8112fb7a1a23124cea1",
+    "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts": "be2017c48942e4eb279740fb8d5f21a306c4cbcd3d3142231cb1c8b03f4a3268",
+    "apps/web/src/modules/publishing/infrastructure/secrets.ts": "77288a8bae4f54b6febab022c8c3a6b048d1388d41bdcc004829c553cb0058bd"
+  },
+  "native": {
+    "authorOAuthCasesPassed": 2,
+    "independentBoundaryCasesFailed": 2,
+    "originalOAuthCasesDeliberatelyFiltered": 18,
+    "actualCanonicalPrefix": 25,
+    "allocationManifest": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/publishing25-allocation.json",
+    "namespace": "research_foundation_f88b72ebd21b46c78ff989ab450e406e",
+    "cleanupConfirmed": true,
+    "run": {
+      "exitCode": 1,
+      "seconds": 3.782468557357788,
+      "inputCount": 1219,
+      "unchanged": true,
+      "changed": [],
+      "command": [
+        "flock",
+        "-w",
+        "60",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+        "env",
+        "node",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+        "run",
+        "--config",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/native.config.mjs",
+        "-t",
+        "PROPOSAL NATIVE|INDEPENDENT generic",
+        "--reporter=verbose"
+      ]
+    }
+  },
+  "portable": {
+    "unchangedAuthorAndLegacyCasesPassed": 28,
+    "independentProvenanceCasesFailed": 1,
+    "run": {
+      "exitCode": 1,
+      "seconds": 8.129996538162231,
+      "inputCount": 1220,
+      "unchanged": true,
+      "changed": [],
+      "command": [
+        "node",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+        "run",
+        "--config",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/portable.config.mjs",
+        "--reporter=verbose"
+      ]
+    }
+  },
+  "findings": [
+    {
+      "id": "generic-variant-late-injection",
+      "severity": "P1",
+      "nativeConfirmed": true,
+      "source": "overlay/apps/web/src/modules/publishing/infrastructure/credential-vault.ts:133",
+      "trigger": "A legacy-typed payload owns a scopes getter that adds the nested User variant after the generic presence assertion. Genuine owner withAuthorizedTransaction calls store or replace.",
+      "actual": "Both real transactions commit the caller-declared User variant; durable vault load confirms persistedVariant=true. Store changes 0 to1 rows; replace changes sealed payload/revision.",
+      "expected": "Generic write must reject or snapshot only validated legacy fields; no caller-declared User variant may reach private codec.",
+      "probe": "generic-boundary.inject.txt",
+      "noExternalExploitClaim": "Controlled local caller object; no HTTP input-to-JS-getter exploit or live Meta acceptance claimed."
+    },
+    {
+      "id": "issued-exchange-getter-substitution",
+      "severity": "P1",
+      "portableConfirmed": true,
+      "source": "overlay/apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts:255",
+      "trigger": "Mutate actual issued exchange object accessToken into getter giving substituted token at initial destructure and original token during WeakMap comparisons.",
+      "actual": "Discovery accepts and uses substituted token for all3 controlled GETs, then retains it as nested userAccessToken.",
+      "expected": "Private issued exchange must be immutable or use an owned validated immutable snapshot consistently; supplied/mutated token cannot acquire User provenance.",
+      "probe": "exchange-provenance.test.ts",
+      "noLiveClaim": "Controlled provider responses demonstrate internal provenance invariant bypass only; no claim real Meta would accept these responses for a Page token."
+    },
+    {
+      "id": "prospective-v3-source-version-mismatch",
+      "severity": "P2",
+      "nativeConfirmed": false,
+      "sourceOnly": true,
+      "source": "overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-credential.ts:186",
+      "actual": "s.account_source_version is compared to selector.expectedAccountRevision. Current composition.ts:333 derives account version from sha256 stableAccountFingerprint, distinct from numeric account revision.",
+      "qualification": "Canonical25 cannot produce V3; no genuine positive job exists to exercise this branch. Keep prospective branch unapproved/stubbed or separate expected sourceVersion before V3 binding; existing denial is not positive acceptance."
+    }
+  ],
+  "primarySources": [
+    {
+      "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-facebook-login/get-started",
+      "review": "Official guide distinguishes User exchange from selected Page token, real Page tasks and linked professional subject."
+    },
+    {
+      "url": "https://developers.facebook.com/docs/graph-api/reference/user/accounts/",
+      "review": "Official tasks field is actual User Page assignment; local scope/role alone cannot replace it."
+    }
+  ],
+  "bounds": [
+    "External overlay only; no main changes by reviewer.",
+    "All provider HTTP denied except exact controlled transports; no live effects or spend.",
+    "Actual genuine Identity owner, AppTx, Billing factory, OAuth/account/vault used for native cases; no fabricated Actor, capability or V3 grants.",
+    "V3 positive publication/review authority absent canonical25; no readiness/default Instagram Metrics/publication activation or AppReview/retention acceptance.",
+    "Original packet and author callback bodies unmodified; preserve these RED receipts after repair."
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "unit": "Independent frozen external Instagram credential v1 fixed proposal",
+  "verdict": "SCOPED_SOURCE_PASS_EXTERNAL_CREDENTIAL_RETENTION_ONLY",
+  "at": "2026-11-16T05:53:57.131061+00:00",
+  "fixedPacket": "/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed",
+  "fixedSourceFreezeSha256": "0044251e86075ff9e1fa75925fd267428cfb78a1f7ae7b1eb4d2b31977e5881b",
+  "fixedSourcePins": {
+    "apps/web/src/modules/publishing/application/credential-payload.ts": "cd494e31a85545362e88d7e34ba582b498318fc005eabfb8dbac53d4d885db7b",
+    "apps/web/src/modules/publishing/application/ports.ts": "f5b1431e188e66433389e0954584badba70d1bcb411d4ad3fb63034a3b827232",
+    "apps/web/src/modules/publishing/infrastructure/credential-vault.ts": "ecdc2ea1fe1906dc4535b6ece8e66cfe16c404bbdbe178e1645077f4946aba1d",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential-codec.ts": "713549d3e0f0025d2a98c4fed410c08aecfd6a693cf49f68281be863b4724864",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential-repair.test.ts": "d319fdc4ef03565efe969037beb18315fa18b460d88c0e51ca2ba4352dcba202",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts": "93f619c60398409b36282ef5d04e532a79109fcaaf4fd89a04caf479897396a1",
+    "apps/web/src/modules/publishing/infrastructure/instagram-publication-credential.ts": "f7ea002e8394bc8b9ac6d657eda2dd7132bd47468345940113e06e2090fdcfce",
+    "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts": "7958be865813a53c634919ceb4b00f7423095299576f197c7ead7a9a2286efdd",
+    "apps/web/src/modules/publishing/infrastructure/secrets.ts": "77288a8bae4f54b6febab022c8c3a6b048d1388d41bdcc004829c553cb0058bd"
+  },
+  "sourceReview": {
+    "ownedLegacySnapshot": "Closed four-field data descriptors reject accessors without invocation; primitive string values and dense scopes copied/validated/frozen in newly owned data. Generic store/replace pass this owned snapshot into the enriched private codec before awaiting. Caller data stays unfrozen and never reaches that codec.",
+    "issuedProvenance": "Exact issued object is still required. Private immutable registry captures token/expiry/scopes/app/version once. Discovery rejects changed/accessor values at entry, then uses private original token/expiry/config consistently through provider reads and private retained variant. Actual granted permissions/Page tasks/subjects come from controlled provider facts, not later caller mutations.",
+    "legacyProjection": "Generic consumer loads still expose exactly Page-token legacy four fields; full User variant retained only in encrypted private storage. Existing AAD/ciphertext/revision and same-slot refresh semantics retained.",
+    "ownerMetadata": "Real current-owner same-AppTx authorization remains; token-free retained metadata bound to current account/vault revisions/fingerprint/provider subject/grants and configured app/version. It is not fresh provider approval.",
+    "V3Stub": "Prospective incompatible sourceVersion/revision query and raw User callback removed. withOriginalJobCredential unconditionally rejects FORBIDDEN and cannot call its callback, load User secret or fabricate publication authority.",
+    "noFurtherActionableFindingWithinScope": true
+  },
+  "verification": {
+    "portable": {
+      "passed": 34,
+      "failed": 0,
+      "skipped": 0,
+      "files": 6,
+      "breakdown": {
+        "unchangedAuthorAndExistingLegacy": 28,
+        "authorRepairCases": 2,
+        "reviewerDiagnosticV2Witness": 1,
+        "reviewerAdditionalIssuedMutationControls": 3
+      }
+    },
+    "native": {
+      "passed": 5,
+      "failed": 0,
+      "originalOAuthCallbacksDeliberatelyFiltered": 18,
+      "actualCanonicalPrefix": 25,
+      "namespace": "research_foundation_0271044f87a342b18545c518719af57b",
+      "cleanupConfirmed": true,
+      "breakdown": {
+        "unchangedAuthorOAuthRetentionRefreshAndMalformedEvidence": 2,
+        "byteUnchangedReviewerGenericStoreReplace": 2,
+        "reviewerGenuineOwnerImmediateMutationSnapshot": 1
+      },
+      "genuineIdentityAppTxVaultBilling": true,
+      "noFabricatedActorCapabilityOrV3Grant": true
+    },
+    "sourceInputCount": 1226,
+    "allInputsUnchangedBeforeAfter": true,
+    "runReceipt": "fixed-run.json",
+    "v2DiagnosticEquivalence": {
+      "scope": "Reviewer-owned v2 diagnostic-only null-coalesce after successful rejection; no all-callback-body identity claim",
+      "assertionCount": 2,
+      "assertionsByteExact": true,
+      "sourceHashes": {
+        "exchange-provenance.test.ts": "0748477935b556dd2e7a9a5e1e9ba8b325c39a4954cb71cdb56d0d5b2cb638fc",
+        "exchange-provenance-v2.test.ts": "2422f19e380c08588bdd940a1eae60171c00beefd1d863557ea811c86454b406"
+      }
+    },
+    "originalAuthorNativeInjectionByteExact": true,
+    "originalAuthorProposalTestByteExact": true
+  },
+  "history": {
+    "originalRedReviewSha256": "ac1348aa81729b678b40c02c15383bfd3bc01e07b2217f7ba3d292fb9a7c1a7c",
+    "originalRedPacketAndSourceStillExact": true,
+    "originalV1WitnessSha256": "0748477935b556dd2e7a9a5e1e9ba8b325c39a4954cb71cdb56d0d5b2cb638fc",
+    "originalV1LoggingCrashRetained": "retained-v1-diagnostic-crash.log",
+    "v2Qualification": "Root-authorized reviewer-only diagnostic null-coalesce fixes JSON.stringify(undefined).includes after successful early rejection. Both original expectation AST texts exact; full portable callback body is intentionally not byte-identical. Original native two callbacks are byte-identical.",
+    "generic2ProbeSha256": "adee98c86746006fb69a10a5ae3601069814b91b3f94b145d9c878ce45af36de"
+  },
+  "primarySources": [
+    {
+      "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-facebook-login/get-started",
+      "supports": "Actual User exchange, real Page token/tasks and linked professional subject."
+    },
+    {
+      "url": "https://developers.facebook.com/docs/graph-api/reference/user/accounts/",
+      "supports": "Actual tasks field reports User Page assignment."
+    },
+    {
+      "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "supports": "User token/create permissions/Page task requirements and conditional ads grant; proposal conservatively retains this boundary without expanded requested scopes."
+    }
+  ],
+  "remainingLimits": [
+    "External proposal only; no main credential adoption or runtime/factory/readiness/OAuth scope activation by reviewer.",
+    "No genuine V3 review/operation/phase authority exists under canonical25; User-token callback intentionally unavailable.",
+    "No positive live provider/AppReview/use/retention/effectiveGraphversion or global30tagbudget acceptance.",
+    "No full original18 native OAuth, YouTube17 or Meta native suite rerun claimed here. Existing unchanged nonIG6/type0 are author evidence, separately qualified.",
+    "No live provider effects, spend, SQL/schema/journal changes or production mutation."
+  ]
+}

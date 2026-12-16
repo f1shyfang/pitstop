@@ -1,0 +1,12 @@
+import {PGlite} from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/@electric-sql/pglite/dist/index.js';
+import {writeFile} from 'node:fs/promises';
+const db=new PGlite(),result={scope:'Unmodified actual PGlite0.5.11 clock_timestamp across sequential driver query boundaries; no mocked time',startedAt:new Date().toISOString(),samples:0,backwards:0,witnesses:[]};
+try{
+ let previous=null;
+ for(let i=0;i<20000;i++){
+  const row=(await db.query(`SELECT (extract(epoch FROM clock_timestamp())*1000000)::bigint::text AS micros,clock_timestamp()::text AS display`)).rows[0];
+  const current=BigInt(row.micros);if(previous&&current<BigInt(previous.micros)){result.backwards++;if(result.witnesses.length<8)result.witnesses.push({ordinal:i,previous,current:row});}
+  result.samples++;previous=row;
+ }
+}finally{await db.close();result.finishedAt=new Date().toISOString();await writeFile(new URL('./clock-query-boundaries.json',import.meta.url),JSON.stringify(result,null,2)+'\n');}
+console.log(JSON.stringify(result));

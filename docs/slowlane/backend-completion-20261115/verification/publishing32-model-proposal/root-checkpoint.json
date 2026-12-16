@@ -1,0 +1,28 @@
+{
+  "scope": "WIP compiled Publishing model adoption and genuine normal-CLI proposal backup; canonical registration/fresh/populated/native catalog/history/no-op remain pending",
+  "compiledSchema": {
+    "path": "apps/web/src/modules/publishing/infrastructure/schema.ts",
+    "sha256": "81d7ff27871a2eed3fd02d9f7703fc41811ffb01f5eb5b971f8716ba3d64cd41"
+  },
+  "registeredEntriesAtCheckpoint": 24,
+  "prospectiveTables": 220,
+  "normalCliProposal": {
+    "entry": {
+      "idx": 24,
+      "version": "7",
+      "when": 1794800050674,
+      "tag": "0024_provider_aware_publication_v2",
+      "breakpoints": true
+    },
+    "snapshotId": "2115567b-cdcd-4e86-b697-247af2581fda",
+    "snapshotPrevId": "9f850d3c-4aa9-422d-971c-22c07b75c18e",
+    "snapshotSha256": "c2c00f107108ba5a150ce3786b3d22b91cf4a5ae96d21b339ee07a931e38e43b",
+    "generatedSqlSha256": "b975d3ebaccf5bd80d127d06bb576672f2e4668bd56a0736cc1a5add944dfe38"
+  },
+  "modelDerivation": "Original native model proposal used stage7db8. Subsequent cardinality predicate-only fix560da changes no modeled table/column/constraint/index; final canonical parity will verify this rather than treating prior behavior proof as current.",
+  "notClaimed": [
+    "canonical25 registration",
+    "current native25 catalog or workflow",
+    "whole-backend completion"
+  ]
+}

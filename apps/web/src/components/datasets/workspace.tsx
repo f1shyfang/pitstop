@@ -13,7 +13,13 @@ import { useEffect, useState } from "react";
 import DatasetRelay from "./relay";
 import styles from "./workspace.module.css";
 
-type Workspace = { id: string; name: string; role: Role; has_corpus?: boolean };
+type Workspace = {
+  id: string;
+  name: string;
+  role: Role;
+  has_corpus?: boolean;
+  platforms?: Array<"x" | "linkedin">;
+};
 type Recording = {
   id: string;
   filename: string;
@@ -344,7 +350,13 @@ export default function DatasetWorkspace({
           ))}
           {busy && <p role="status">Working…</p>}
           {tab === "relay" && (
-            <DatasetRelay key={workspace} workspaceId={workspace} />
+            <DatasetRelay
+              key={workspace}
+              workspaceId={workspace}
+              defaultPlatform={
+                active.platforms?.length === 1 ? active.platforms[0] : "x"
+              }
+            />
           )}
           {tab === "recordings" && permits(active.role, "curator") && (
             <div className={styles.grid}>

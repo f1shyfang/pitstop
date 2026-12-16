@@ -1,0 +1,20 @@
+{
+  "scope": "AUTHOR genuine cross-workspace READ COMMITTED lock-wait boundary proof; independent peer review pending",
+  "proof": [
+    "two actual preparedTxA requests concurrentlyblocked on sameprovider bucket",
+    "one200 one503",
+    "30distinctknownIDs/30committedattempts",
+    "oneadditionalresolverGET",
+    "rejectedrequestzeroGraphGET"
+  ],
+  "cleanup": "separate actual allocation-verified read-only catalog confirms namespace absent; raw successful test suppressed console output",
+  "remaining": [
+    "REPEATABLE READ",
+    "SERIALIZABLE",
+    "resolvedaliases",
+    "forgerycontrols",
+    "reproduciblecondition behindpriorseed7combinedguardfailure"
+  ],
+  "rawLogSha256": "9f8fe40eb61bf387914306d49158618ddd4eed9120590285b4ad553c19aa5f55",
+  "resultSha256": "14ef9a60397f9f669b2dc68504fb295fbd3c77f4343bc2d5037d848e8ef6e9c9"
+}

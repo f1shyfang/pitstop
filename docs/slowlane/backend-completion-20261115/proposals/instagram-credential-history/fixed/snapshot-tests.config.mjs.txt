@@ -1,0 +1,2 @@
+import base from './proposal.config.mjs';
+export default {...base,test:{...base.test,include:['/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential-repair.test.ts']}};

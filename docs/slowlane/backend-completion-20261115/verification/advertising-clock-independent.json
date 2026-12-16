@@ -1,0 +1,22 @@
+{
+  "unit": "advertising-postlock-db-clock-and-remaining-dispatch-budget",
+  "status": "independent-source-and-native-pass",
+  "canonicalPrefix": 21,
+  "nativePassed": 17,
+  "nativeSkipped": 0,
+  "logSha256": "08c2b293444df31b3d01ab844f81d17437b4753eab803d1fe91af3bbd36bf112",
+  "sourceBeforeAfterMatchesAuthorFrozenManifest": true,
+  "source": {
+    "apps/web/src/modules/advertising/infrastructure/operations-repository.ts": "8698f3cf93f44725db532a9a3d5f109b424b1689a13567fa52650d44cdef9f91",
+    "apps/web/src/modules/advertising/application/runner.ts": "53b3cbf495125f58f10aa7f19d29b57fe11f3d0c9308ef1de3258da60e397e18",
+    "apps/web/src/modules/advertising/domain/provider.ts": "dfd586638a2228772c116acd4f38c8acf313873490a92a8162d1c73ee7f40e3f",
+    "apps/web/src/modules/advertising/infrastructure/meta-provider.ts": "04ba1bd8e264f8b8ab4846bf78cd77747002f794f7c70ec9975f68ae939032ea",
+    "apps/web/src/modules/advertising/infrastructure/stopping.postgres.integration.test.ts": "0d99113e21f737ea2d58107da7373581f4eca6f134bfe08053237c86b9d1839f",
+    "apps/web/src/modules/advertising/application/runner.test.ts": "67857e6c53ac1c1675383f2e1814821aa1a12ec6cbf7834e21e7d74ac06f60e4",
+    "apps/web/src/modules/advertising/infrastructure/meta-provider.test.ts": "e6a23e30f3b8bb79551ede703db85c8186db6f88cf169feb1b1511bc2cb2efe2",
+    "apps/web/drizzle/0028_advertising_local_cancellation.sql": "8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a",
+    "apps/web/drizzle/meta/_journal.json": "726d991180646a5e62c3a56a0f9579db0f3dd0972219b043039328be4e0ca4ed",
+    "docs/slowlane/backend-completion-20261115/advertising-dispatch-clock-safety.md": "34bcfa133f4ed70dd56a2e33aafdef8f71df49722221319af8d0f0557e7ad8ba"
+  },
+  "qualification": "Actual PostgreSQL17 registered21 fixtures; controlled Clerk/provider boundaries. Confirms lock-wait/lease/deadline controls, no live transport or remote-stop acceptance."
+}

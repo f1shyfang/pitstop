@@ -1,0 +1,18 @@
+{
+  "status": "pass",
+  "allocation": {
+    "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data",
+    "version": "170012",
+    "database": "test_backend_publishing25_20261116",
+    "role": "micha",
+    "address": "127.0.0.1",
+    "port": 55493,
+    "oid": "561039"
+  },
+  "actualGuardedCliFresh": true,
+  "actualGuardedCliRerun": true,
+  "registered": 25,
+  "publicTables": 220,
+  "allLedgerHashesMatch": true,
+  "qualification": "New owned empty allocation; current catalog/history/upgrade proof separate."
+}

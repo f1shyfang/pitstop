@@ -9,6 +9,7 @@ import { requireActor } from "@/lib/auth/actor";
 import type { AppDb } from "@/lib/db";
 import * as identitySchema from "@/lib/db/schema";
 import { transferOwnershipWithDb } from "@/modules/identity/application/workspaces";
+import { applyAdvertisingFixtureColumns } from "@/test/advertising-fixture-columns";
 import * as advertisingSchema from "./schema";
 
 const fixture = vi.hoisted(() => ({
@@ -407,6 +408,7 @@ beforeEach(async () => {
     client = new PGlite();
     for (const file of migrationFiles)
       await client.exec(await readMigration(file));
+    await applyAdvertisingFixtureColumns(client);
     const applicationSchema = { ...identitySchema, ...advertisingSchema };
     db = drizzle(client, {
       schema: applicationSchema,
@@ -496,8 +498,11 @@ describe("authenticated Advertising persisted operation status GET", () => {
     expect(Object.keys(data).sort()).toEqual([
       "acceptedAt",
       "campaignId",
+      "campaignIntentGeneration",
+      "cancellation",
       "createdAt",
       "id",
+      "intentGeneration",
       "kind",
       "state",
       "steps",

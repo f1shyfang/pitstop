@@ -1,0 +1,23 @@
+{
+  "sourceSha256": "41e4a8cb08fd16e4aa03efaa6b380d65bbcbfd66ffed3430601b7e122b975989",
+  "original17Callbacks": {
+    "applies the actual candidate protocol DDL": "025641e74a958205e014d6fa97bb00f77e023d83e3bfceceaf9de3cfbeebc78b",
+    "reviews without holds then publishes one exact original through real admission, storage, phases, public proof and settlement": "93d5c2186e812842d1defed8f94103bf63835a0696a61e532255a68301ffbe96",
+    "replays permanent confirmation before provider and storage configuration outages": "df414c6646eb14004306d23504abf1e4f475fe1d18023690981b127deb04e3a3",
+    "holds unknown initialization without another create, blind cancellation or unsafe recheck": "49cafc436ba7875f8d653a3c7fc31470835572b3caed78093d1fc87cddb17ed9",
+    "binds explicit duplicate-risk consent to actual original facts and rechecks them before a new hold": "431b443179b13e46b2d074d0f8b7d8ae44fb93d9531ed75338b4e074bde19144",
+    "rejects unsupported YouTube payloads before persisting a review or reserving quota": "09dcbf9c33b676c718356121f4cffb8c0e52eb8dc0650da34d2ed8e1a8982420",
+    "keeps a private or nonfinal provider result held and exposes a lookup-only recheck": "885d96cfcc07c5a11f29e77c77749defa938f867396df8fe0da818bd7a577aa5",
+    "settles actual public evidence after original membership and grant revocation without current-source authority": "995cb62bbf69ac2433aec69b3d95618ff7ab17b6ac049f66bcae7b81f0149854",
+    "releases a genuinely never-claimed original after membership revocation with no provider call": "7e8540d0af1c5e19544803ea926764dfa7ce597570e4eef701767d9525ac701f",
+    "recovers an actual late initialization acknowledgement under a fresh fence without creating again": "0956c04f9b43f12d7f3aa71e3a528321c9dbf18722738d257a578e15184415e4",
+    "reschedules a never-claimed placement under another genuine member's new review without duplicating the original unit": "052b52b433b77bbc742b6cafa23022b162e8db2edbc3e86c724e4ba88a358251",
+    "rejects forged/wrong-purpose nonterminal writers and closed nullable outcomes without altering the original hold": "df5d828ae274d7049c62cf74b32e60590f3ebc1be6733359d6c10ef1df2f2d36",
+    "does not dispatch while an original workspace lock exhausts the live DB budget": "a56667ff1563d48521fad148751b163f76dba6c36d8c999b86994dfd37d67bc3",
+    "settles actual nonsubmission after a real committed claim acknowledgement arrives past its original deadline": "8f1e0fba3ec4e9c170c8be8874fab4ce51569ae75e9ef111325ae541496ad159",
+    "propagates an in-flight caller abort to actual provider HTTP and preserves its unknown original hold": "1d16bbf712d1c47700b967b3ff620a6798dc8fb4e2e87244382bcbe0d96539a4",
+    "serializes the actual fiftieth and fifty-first confirms against one finite lifetime allowance": "2dde6a6df2ef513a4c8b21ec3484d5948205e3a00b7f46eed76cff1d8859c537",
+    "executes the actual standalone CLI with original unsent terminal authority and zero provider requests": "02bde23cf68b02766592cb02e3838c46937f9575bade9fabc936a79d1ef9c8a6"
+  },
+  "bootstrapOnlyTransformationPreservesAll17CallbackHashes": true
+}

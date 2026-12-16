@@ -1,0 +1,18 @@
+import{readFileSync}from'node:fs';
+import base from'../review-native.config.mjs';
+const folder='/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation';
+const target=folder+'/review-native.test.ts';const control=readFileSync(folder+'/sql-tests/global-tag-race.inject.txt','utf8');
+export default{...base,plugins:[...(base.plugins??[]),{name:'independent-genuine-cross-workspace-tag-race',enforce:'pre',transform(code,id){if(id.split('?')[0]!==target)return;
+ const auth="vi.mock('@clerk/nextjs/server',()=>({auth:async()=>({userId:bound.clerkId,sessionId:bound.sessionId})}));";
+ if(code.split(auth).length!==2)throw Error('actual_clerk_mock_anchor_changed');
+ code=code.replace(auth,"vi.mock('@clerk/nextjs/server',()=>({auth:async()=>independentRaceAuth.read?independentRaceAuth.read():({userId:bound.clerkId,sessionId:bound.sessionId})}));");
+ const setup=' beforeAll(async()=>{h=await openResearchFixture(url!);';
+ if(code.split(setup).length!==2)throw Error('native_setup_anchor_changed');
+ code=code.replace(setup," beforeEach(async()=>{bound.transport=null;bound.sdkRequestHandler=undefined;vi.stubGlobal('fetch',(...args:Parameters<typeof fetch>)=>{if(!bound.transport)throw new Error('unowned_external_http');return bound.transport(...args);});h=await openResearchFixture(url!,25);");
+ const cleanup=' afterAll(async()=>{bound.db=null;';if(code.split(cleanup).length!==2)throw Error('native_cleanup_anchor_changed');code=code.replace(cleanup,' afterEach(async()=>{bound.db=null;');
+ if(process.env.V3_RACE_SQL_BASELINE==='seven-table'){
+  const current=folder+'/sql/';const frozen=folder+'/revisions/sql-protocol-app-pin-v2/sql/';if(!code.includes(current))throw Error('candidate_SQL_source_anchor_changed');code=code.replaceAll(current,frozen);
+ }
+ const anchor=" it('produces a real current Instagram review";const at=code.indexOf(anchor);if(at<0)throw Error('native_callback_anchor_changed');
+ return "import{createRequire as raceRequire}from'node:module';\nimport{nativeAllocationForUrl as allocationForRace,assertNativeDatabaseIdentity as assertRaceIdentity}from'@/test/native-database-allocation';\nconst makeRaceSql=raceRequire('/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/package.json')('postgres');\nimport{beforeEach,afterEach}from'vitest';\nimport{AsyncLocalStorage as IndependentAsyncLocalStorage}from'node:async_hooks';\nimport{createGenuineInstagramReviewFixture}from'./test-support/create-genuine-instagram-review';\nimport{writeFileSync as saveRaceEvidence}from'node:fs';\nconst independentRaceAuth=vi.hoisted(()=>({read:null as null|(()=>Promise<{userId:string;sessionId:string}>)}));\n"+code.slice(0,at)+control+code.slice(at);
+ }}],test:{...base.test,passWithNoTests:false,testNamePattern:process.env.V3_RACE_TEST_PATTERN??'INDEPENDENT global thirty-tag race',testTimeout:120000,hookTimeout:120000}};

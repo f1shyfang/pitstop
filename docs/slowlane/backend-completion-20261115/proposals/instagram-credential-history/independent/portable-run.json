@@ -1,0 +1,15 @@
+{
+  "exitCode": 1,
+  "seconds": 8.129996538162231,
+  "inputCount": 1220,
+  "unchanged": true,
+  "changed": [],
+  "command": [
+    "node",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-credential-independent/portable.config.mjs",
+    "--reporter=verbose"
+  ]
+}

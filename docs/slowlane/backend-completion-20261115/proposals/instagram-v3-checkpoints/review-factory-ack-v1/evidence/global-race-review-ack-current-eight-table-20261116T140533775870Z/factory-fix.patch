@@ -1,0 +1,254 @@
+--- external-factory-Root05-RED
++++ external-factory-Root05-fixed
+@@ -1,3 +1,5 @@
++import { createHash } from "node:crypto";
++import { performance } from "node:perf_hooks";
+ import { assertInstagramResponseAvailable } from "./providers/instagram-response";
+ import "server-only";
+ import { sql } from "drizzle-orm";
+@@ -8,55 +10,58 @@
+   requireWorkspaceInTransaction,
+   type WorkspaceContext,
+ } from "@/lib/auth/workspace";
+-import { getDb, type AppTx } from "@/lib/db";
++import { type AppTx, getDb } from "@/lib/db";
+ import { canonicalJson } from "@/modules/billing/domain/pilot-policy";
+-import type { PlacementSnapshot } from "../contracts";
+ import type {
+   InstagramReviewReceiptHandle,
+   InstagramReviewSelection,
+ } from "../application/instagram-review-contract";
+ import { instagramReviewSelectionSchema } from "../application/instagram-review-contract";
++import type { DuplicateRiskAcknowledgement } from "../application/pilot-publication-risk-contract";
+ import { intentDigest } from "../application/scheduling";
+-import type {
+-  PlacementReviewRequest,
+-  PlacementRescheduleReviewRequest,
+-  PlacementReviewResult,
+-} from "../scheduling-contracts";
++import type { PlacementSnapshot } from "../contracts";
+ import { PublishingError } from "../domain/errors";
+ import {
+   inspectInstagramSchedulingMaterial,
+   writeInstagramSchedulingReview,
+ } from "../scheduling-composition";
++import type {
++  PlacementRescheduleReviewRequest,
++  PlacementReviewRequest,
++  PlacementReviewResult,
++} from "../scheduling-contracts";
+ import { instagramPublicationPrerequisite } from "./instagram-credential-codec";
+ import {
++  instagramReviewedUseConfiguration,
++  instagramReviewedUseHashInTransaction,
++} from "./instagram-publication-configuration";
++import {
+   createInstagramReviewBudget,
++  type InstagramReviewBudget,
+   withInstagramReviewTransaction,
+-  type InstagramReviewBudget,
+ } from "./instagram-review-budget";
+-import { instagramReviewedUseHashInTransaction } from "./instagram-publication-configuration";
++import {
++  INSTAGRAM_REVIEW_CONTEXT_KEY,
++  instagramMaterialDigest,
++  prepareInstagramMaterialInTransaction,
++} from "./instagram-review-material";
++import {
++  type InstagramReviewOriginal,
++  prepareInstagramReviewOriginal,
++  readInstagramReviewOriginal,
++  readInstagramSchedulingCommand,
++  writeInstagramReviewReceipt,
++} from "./instagram-review-repository";
+ import { deriveInstagramReviewSession } from "./instagram-review-session";
+ import {
+-  instagramMaterialDigest,
+-  prepareInstagramMaterialInTransaction,
+-  INSTAGRAM_REVIEW_CONTEXT_KEY,
+-} from "./instagram-review-material";
+-import {
+-  readInstagramReviewOriginal,
+-  readInstagramSchedulingCommand,
+-  prepareInstagramReviewOriginal,
+-  writeInstagramReviewReceipt,
+-  type InstagramReviewOriginal,
+-} from "./instagram-review-repository";
++  instagramReviewGetUrl,
++  observeInstagramReview,
++} from "./providers/instagram-review";
+ import {
+   createDurableCredentialVault,
+   publishingKeyringFromEnvironment,
+ } from "./secrets";
+ import { createProviderTransport, responseJson } from "./transport";
+-import {
+-  instagramReviewGetUrl,
+-  observeInstagramReview,
+-} from "./providers/instagram-review";
+-import type { DuplicateRiskAcknowledgement } from "../application/pilot-publication-risk-contract";
+ 
+ type ReviewInput = PlacementReviewRequest | PlacementRescheduleReviewRequest;
+ type Kind = "create" | "reschedule";
+@@ -75,12 +80,23 @@
+   const actor = await requireActor({ tx });
+   return requireWorkspaceInTransaction(tx, actor, workspaceId, "member");
+ }
++function reviewKeyringConfigurationFingerprint() {
++  const active = process.env.PUBLISHING_KEYRING_ACTIVE_ID,
++    keys = process.env.PUBLISHING_KEYRING_KEYS;
++  return active && keys
++    ? createHash("sha256")
++        .update(JSON.stringify([active, keys]))
++        .digest("hex")
++    : null;
++}
+ async function credential(
+   tx: AppTx,
+   current: WorkspaceContext,
+   accountId: string,
+   expectedRevision: string,
+ ) {
++  const credentialEntryPhysical = performance.now(),
++    keyringFingerprint = reviewKeyringConfigurationFingerprint();
+   const keyring = publishingKeyringFromEnvironment();
+   if (!keyring)
+     throw new PublishingError(
+@@ -89,7 +105,7 @@
+     );
+   const [account] =
+     await tx.execute(sql`SELECT a.id,a.revision::text AS account_revision,a.provider_subject,a.credential_id,a.granted_scopes,
+- v.revision::text AS credential_revision,encode(digest(v.sealed_payload,'sha256'),'hex') AS credential_fingerprint,clock_timestamp()::text AS now
++ v.revision::text AS credential_revision,encode(digest(v.sealed_payload,'sha256'),'hex') AS credential_fingerprint,v.expires_at::text AS outer_expires_at,clock_timestamp()::text AS now
+  FROM publishing_accounts a JOIN publishing_credential_vault v ON v.workspace_id=a.workspace_id AND v.id=a.credential_id
+  WHERE a.workspace_id=${current.workspaceId}::uuid AND a.id=${accountId}::uuid AND a.provider='instagram' AND a.status='connected'
+  AND a.revision=${expectedRevision}::bigint AND v.provider='instagram' AND v.purpose='publishing' AND v.subject_ref=a.id::text AND v.revoked_at IS NULL AND v.expires_at>clock_timestamp() FOR SHARE OF a,v`);
+@@ -143,6 +159,20 @@
+       userExpiresAt: value.userExpiresAt!,
+     }),
+     token: value.userAccessToken,
++    keyringFingerprint,
++    outerExpiresAtMs: Date.parse(String(account.outer_expires_at)),
++    // Anchor before awaits; one ms conservatively covers native microsecond truncation.
++    credentialPhysicalDeadline:
++      credentialEntryPhysical +
++      Math.max(
++        0,
++        Math.min(
++          Date.parse(String(account.outer_expires_at)),
++          Date.parse(value.userExpiresAt!),
++        ) -
++          Date.parse(String(account.now)) -
++          1,
++      ),
+   };
+ }
+ async function authenticateOriginal(
+@@ -330,16 +360,33 @@
+ /** Only a definite native serialization rollback before ANY Graph request may
+  * retry. The original input/key/physical budget remain unchanged; an ambiguous
+  * COMMIT/network/timeout or TxB failure never enters this loop. */
+-async function prepareWithDefiniteSerializationRetry<T>(db:ReturnType<typeof getDb>,budget:InstagramReviewBudget,run:(tx:AppTx)=>Promise<T>):Promise<T>{
+- for(let attempt=0;attempt<3;attempt++){
+-  budget.assert();
+-  try{return await withInstagramReviewTransaction(db,budget,run);}catch(error){
+-   let cause:unknown=error,rollback=false;
+-   for(let depth=0;depth<8&&cause&&typeof cause==="object";depth++){if("code" in cause&&cause.code==="40001"){rollback=true;break;}cause="cause" in cause?cause.cause:null;}
+-   if(!rollback||attempt===2)throw error;
++async function prepareWithDefiniteSerializationRetry<T>(
++  db: ReturnType<typeof getDb>,
++  budget: InstagramReviewBudget,
++  run: (tx: AppTx) => Promise<T>,
++): Promise<T> {
++  for (let attempt = 0; attempt < 3; attempt++) {
++    budget.assert();
++    try {
++      return await withInstagramReviewTransaction(db, budget, run);
++    } catch (error) {
++      let cause: unknown = error,
++        rollback = false;
++      for (
++        let depth = 0;
++        depth < 8 && cause && typeof cause === "object";
++        depth++
++      ) {
++        if ("code" in cause && cause.code === "40001") {
++          rollback = true;
++          break;
++        }
++        cause = "cause" in cause ? cause.cause : null;
++      }
++      if (!rollback || attempt === 2) throw error;
++    }
+   }
+- }
+- throw invalid();
++  throw invalid();
+ }
+ /** Permanent original review request; this entry owns both real transaction
+  * boundaries, so a caller cannot forge a committed dispatch acknowledgement. */
+@@ -455,7 +502,12 @@
+           use,
+           deadlineAtMs: budget.deadlineAtMs,
+         });
+-        return { replay: false as const, original, schedulingDigest };
++        return {
++          replay: false as const,
++          original,
++          schedulingDigest,
++          originalCredentialPhysicalDeadline: actual.credentialPhysicalDeadline,
++        };
+       },
+     );
+     if (prepared.replay) return prepared.response;
+@@ -513,9 +565,38 @@
+                 original.professional_subject
+             )
+               throw invalid();
+-            return value;
++            return {
++              ...value,
++              useManifestCanonical: canonicalJson(use.manifest),
++            };
+           },
+         );
++        // COMMIT acknowledgement is an await boundary. This synchronous gate
++        // compares parsed JS manifests; it makes no PG/JS hash equivalence claim.
++        // No await is introduced between this gate and the actual transport.
++        budget.assert();
++        const currentUse = instagramReviewedUseConfiguration(),
++          now = Date.now();
++        if (
++          !currentUse ||
++          canonicalJson(currentUse) !== actual.useManifestCanonical ||
++          currentUse.appId !== actual.metadata.appId ||
++          currentUse.graphVersion !== actual.metadata.graphVersion ||
++          !publishingKeyringFromEnvironment() ||
++          reviewKeyringConfigurationFingerprint() !==
++            actual.keyringFingerprint ||
++          !Number.isFinite(actual.outerExpiresAtMs) ||
++          actual.outerExpiresAtMs <= now ||
++          Date.parse(actual.metadata.userExpiresAt) <= now ||
++          !Number.isFinite(prepared.originalCredentialPhysicalDeadline) ||
++          !Number.isFinite(actual.credentialPhysicalDeadline) ||
++          performance.now() >=
++            Math.min(
++              prepared.originalCredentialPhysicalDeadline,
++              actual.credentialPhysicalDeadline,
++            )
++        )
++          throw invalid();
+         const response = await createProviderTransport(fetch, {
+           deadlineAtMs: budget.deadlineAtMs,
+           callerAbortSignal: budget.signal,
+@@ -651,7 +732,9 @@
+         (facts.constraint_name ===
+           "publishing_instagram_hashtag_budget_exhausted" ||
+           facts.constraint_name ===
+-            "publishing_instagram_deployment_app_changed" || facts.constraint_name === "publishing_instagram_hashtag_window_boundary")
++            "publishing_instagram_deployment_app_changed" ||
++          facts.constraint_name ===
++            "publishing_instagram_hashtag_window_boundary")
+       ) {
+         throw new PublishingError(
+           "PROVIDER_UNAVAILABLE",

@@ -1,0 +1,9 @@
+# External Instagram model generator prototype
+
+The real installed DrizzleKit generated232tables from the complete external Publishing8/Creative4 model in an isolated file view. All25prior SQL files and25snapshots stayed byte exact; captured main and external typed inputs stayed unchanged. The snapshot diff adds12tables,10nullable columns and their scoped constraints/index, and changes only the three intended Publishing protocol CHECK definitions on existing tables. It removes no table or column and changes no other snapshot section. Native model/catalog parity, unsupported deferred semantics, final source/legacy acceptance and canonical registration remain pending.
+
+The generated `0025` SQL tag follows DrizzleKit journal index25. It is an unregistered prototype name and does not allocate or occupy reserved0024–25, or change their PR109 ownership. Its declarative SQL is not the authoritative candidate routines/triggers migration. The generated snapshot/SQL are retained verbatim; source files are archived as text.
+
+Attempt01 failed because the isolated copy lacked per-workspace package dependencies. DrizzleKit printed an import error but exited0; the wrapper correctly rejected the unchanged25-entry journal. First stdout and a qualified failure receipt are retained; the original stderr exists only in the tool result and is not claimed as a persisted complete raw log. Attempt02 adds symlinks to the unchanged installed workspace dependencies and records both stdout/stderr plus the actual generated journal/snapshot. No database was contacted and no main source, canonical migration or production database was changed.
+
+The redundant copied25history files and complete source view remain external; their exact hashes are retained in the input manifests. This archive includes the generated outputs, complete proposed typed overrides, the view-only Creative export, runner and both attempt receipts.

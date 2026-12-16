@@ -1,0 +1,288 @@
+{
+  "base_main": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
+  "status": "Local behavioral/native/schema/build/type checks and independentfinalreview PASS; committed-headCI/merge pending",
+  "scope": "Seven finite criteria in w03-retry-acceptance.md",
+  "source_manifest": "w03-retry-source-manifest.json",
+  "results": {
+    "native_passed": 52,
+    "native_skipped": 0,
+    "native_seconds": 50.87,
+    "focused_portable_passed": 50,
+    "broader_portable_passed": 487,
+    "broader_portable_skipped": 152,
+    "typescript": "PASS",
+    "next_production_build": "PASS",
+    "scoped_biome": "PASS; existing handler informational diagnostics retained",
+    "canonical_fresh_repeat": "PASS unmodified guardedCLI33",
+    "current_native_parity": {
+      "tables": 241,
+      "semantic_differences": 0,
+      "failed_statements": 0,
+      "negative_controls": "PASS"
+    },
+    "historical_prefixes": 33,
+    "baseline_record": "PASS existing guard validated every prefix artifact",
+    "generation_noop": "PASS",
+    "populated_upgrade": {
+      "from": 32,
+      "to": 33,
+      "tables": 241,
+      "rows": 133,
+      "events": 4,
+      "actual_receipts": 1,
+      "unknown_pilot_work": "genuine prior lost-response reservation preserved",
+      "ledger": "prior32 unchanged; repeat no-op"
+    }
+  },
+  "integration": "ActualPR125main79a integrated; all tested candidate source bytes preserved, main lockorder fix retained.",
+  "retained_failures": [
+    "Actual3native and4portableRED before implementation",
+    "Actual40P01deadlock fixed in precedingPR125, sameprefix retained",
+    "Actual22003ACKcounter overflow fixed narrowly in this increment",
+    "Olddefault immediate-retry expectation andcurrent32count assertions updated afterRED",
+    "Parallel native53200resource limit:25PASS8FAIL19unreached; same52 serialcasesPASS, no server configuration change",
+    "Seven exactly attested failed-run namespaces cleaned individually, no broad cleanup",
+    "Initial parity lacked config-required DATABASE_URL; corrected explicit unusedURL, actual targets separately attested",
+    "Initial baseline record received raw per-prefix summary without aggregate status; all33actualreports/hash checks produced compatible aggregate, raw summary preserved andrecord guard independently validated all reports"
+  ],
+  "verification_limits": [
+    "Clerk/getDb bindings and synthetic data controlled; actual producer/receipt/coordinator/transactions/defaultentries exercised.",
+    "Retry time boundaries may use owned fixture schedule controls; real first5s default retry wait also verified.",
+    "Populated upgrade uses namespace-adapted actual guarded migrator; unmodified canonical CLI fresh/repeat separately passes.",
+    "Operational warning emission is verified, external alert delivery is not.",
+    "No live provider/browser/deployment/private-sharing/backup-restore activation or wholeMVP acceptance.",
+    "Newsharing defaultreadiness/resolvers remain unavailable; terminalquery24h/generalretention/tombstone/restore andoriginaljourney work remain separate unfinished requirements."
+  ],
+  "reviews": [
+    "evidence/w03-retry/backend-w03-retry-production-schema-review-20261211.md",
+    "evidence/w03-retry/backend-w03-retry-native-upgrade-review-20261211.md",
+    "evidence/w03-retry/backend-w03-retry-final-schema-review-20261211.md"
+  ],
+  "cleanup": "Cexact7orphan cleanup androot0paritynamespaces/0clients; ownedPG17stopped afterallleases returned",
+  "artifacts": [
+    {
+      "path": "evidence/w03-retry/allocation17.json",
+      "sha256": "59e2ae99873fd7ec46e3623761a9de2acc0fed0b4417d2f5a863a9250ccc9606"
+    },
+    {
+      "path": "evidence/w03-retry/backend-w03-e038-final-head-attestation-20261211.md",
+      "sha256": "63cb229ec3e42b476db5c42c5864a541441b2f732d81bfe8abd1a2279818e071"
+    },
+    {
+      "path": "evidence/w03-retry/backend-w03-outbox-retry-reporting-implementation-20261211.md",
+      "sha256": "a6414106dc95951a78172fa6c9923c52001e9a13407ebd17e54c76f14e4afba7"
+    },
+    {
+      "path": "evidence/w03-retry/backend-w03-outbox-retry-reporting-source-hashes-20261211.json",
+      "sha256": "ceca96fb88e5a556443640a51ad8246aeaf7712477ad37fce0ac2f72329a0e32"
+    },
+    {
+      "path": "evidence/w03-retry/backend-w03-retry-final-schema-review-20261211.md",
+      "sha256": "85f0c99d31c627672bc1a21a9b249d1ad05f9faa407897a9e91175a5234bb7ce"
+    },
+    {
+      "path": "evidence/w03-retry/backend-w03-retry-native-review-hashes-20261211.json",
+      "sha256": "4514885e82f2e20ed6dc29fd0519c59e8c671cc671e326ab6195f8d58009cfb7"
+    },
+    {
+      "path": "evidence/w03-retry/backend-w03-retry-native-upgrade-review-20261211.md",
+      "sha256": "77510b75bb78ae6fdb7f68d626fa8dd38c4fdc331d8e2243cc61d3f516f8a4f9"
+    },
+    {
+      "path": "evidence/w03-retry/backend-w03-retry-native-verification-20261211.md",
+      "sha256": "75a8e638e9f8f306ce441b9a2285d412bf529e00dd8302bf03f3b8c4c056eb8c"
+    },
+    {
+      "path": "evidence/w03-retry/backend-w03-retry-production-schema-review-20261211.md",
+      "sha256": "25738a55dc34d8b7b87c9bf03e0779b71e546c84084474f1238af41df7f9c8b9"
+    },
+    {
+      "path": "evidence/w03-retry/backend-w03-retry-schema-integrity-result-20261211.json",
+      "sha256": "295d83ac9cf122565be986a89247e4b905b1fb9b82d91de5c13e07490a2da2ff"
+    },
+    {
+      "path": "evidence/w03-retry/history33-members.json",
+      "sha256": "2ab8b08d064142042e8b406af3d9585682677f203b0559629f088835aa886e1f"
+    },
+    {
+      "path": "evidence/w03-retry/history33.tar.gz",
+      "sha256": "4c8e9f8642a856cb2c9dab6969440eae68cf8b88df7e0094d506fd04caf21aad"
+    },
+    {
+      "path": "evidence/w03-retry/parity-catalog-report.json.gz",
+      "sha256": "6fb5dd475db8cac3b0ac1995fb2fa7d0dfee59cef2c8f147d34a6df0d500a617"
+    },
+    {
+      "path": "evidence/w03-retry/parity-generated-snapshot.json.gz",
+      "sha256": "c05b484f27318e065dab00c6429f6e7d1f4b53b84954da74b194c9cce0612f2c"
+    },
+    {
+      "path": "evidence/w03-retry/parity-generated.sql.gz",
+      "sha256": "40097ed42d4bbb835c8a0c74d01576ead1039481d3438818353ec06507e01b30"
+    },
+    {
+      "path": "evidence/w03-retry/raw-artifacts.json",
+      "sha256": "512385ae93ed4b59387aa679c62de13f3e544d688258aa03f2ba65231b0fd6de"
+    },
+    {
+      "path": "evidence/w03-retry/root-parity-cleanup.json",
+      "sha256": "367896da060ed06ca04790fbb4c42425b8e960c593dd9379ea109cd4af69ed3c"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-baseline-record-final.log.gz",
+      "sha256": "59129bd35c5f1b4c1792886e8743712ecab22ac99eae376a295c658f5344732d"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-baseline-record.log.gz",
+      "sha256": "d29ab176f559ae5cf62d6e44625ad507bc4b71346d9873d837a246456771b62b"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-biome.log.gz",
+      "sha256": "4cf217f44b6906df141b9a4cae2413afc25ca0efc0913bd313ebe962e63a2270"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-broader-portable.log.gz",
+      "sha256": "e9ca12c41cb52fbcddea10b1a20a61eb69b0b1ff1cc500a8293121674a26f603"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-canonical-fresh33.log.gz",
+      "sha256": "35c5e6e6af80843fd1dd456b9c6aa69404b71b812f028baf3c9dd32c6edff634"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-canonical-repeat33.log.gz",
+      "sha256": "e8bfb9dec3555d61c5ba85bc8db1f20b6bf2e931109b0ee678ff6597fce76cdd"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-current-count-red.log.gz",
+      "sha256": "4baeaa66c52e2a7ef254dbb41cff5ea009b1540df225c0608dbc16df6039a7d6"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-generated-raw.sql",
+      "sha256": "80bdbdfbd6f24390151a6693fb4c65908a0c69a7ac1a14d1ece8d597b81e2398"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-generation-noop.log.gz",
+      "sha256": "9d93f8b92e689a439f34fecba71e14186f96965a9872f6deaa9b7a0e8d4a73ce"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-generation.log.gz",
+      "sha256": "bb6aa109f831344c094a24604383db5e54cea89b50887926ba005faf554072e1"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-history33.log.gz",
+      "sha256": "e40e8570a6cb7c50b39880bfbbba9696cc07952e18d19e6c1996458afa6c6715"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-native-biome.log.gz",
+      "sha256": "8e149f5f00d836768014b6b6a17ede29959c4b838a36a346875a639362f7fd97"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-native-cleanup.json",
+      "sha256": "21121674ae987a63a96e4387b0bdb7bc84dc84719ef735ee3e1994b07f4bc381"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-native-final-regression.log.gz",
+      "sha256": "7e25e56a9103d55a9f6889568039d3d2d81ebcff65024d34bedc18b8eae82d23"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-native-first-matrix.log.gz",
+      "sha256": "e0a2496f481c3a8db7f13c191068fb8e14b5486898c9b0d63bfd173087e9b864"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-native-intmax-ack-causal-red.log.gz",
+      "sha256": "b6977a1640f110557068fd20fb1232307e0691c80c4fd917f3a3f5e917b070d7"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-native-intmax-ack-red.log.gz",
+      "sha256": "73e44b59b8142e44ea8658f80de9d18207661e99b3b1aeff8aa3b4b5097586b0"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-native-invocation.json",
+      "sha256": "b28643c46cc4da8a26b07f6b25957546890e752bc55c2768434df3f39b2ef93e"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-native-lock-real-red.log.gz",
+      "sha256": "9cc04d92ffbc0b735c35ac5003ef15572cd8e2d4068d97665ce173ef1df59694"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-native-lock-red.log.gz",
+      "sha256": "2f49fb6fda333fce47465e33c7b843754022e64f0d24d96f752dfab140ce7bad"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-native-owned-cleanup.log.gz",
+      "sha256": "0ae5561708159f2c50ea532aac38e4b69867715a60dd82efa1a0261cf68b1b06"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-native-owned-cleanup.mts.txt",
+      "sha256": "5169c490e17424cdd056f72d739c598bdfb3f15aa61801457668f04bbff536d5"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-native-precleanup.log.gz",
+      "sha256": "3d6552a07fe6cc15704e0a2baff119cc13a30ee1cb1058de335e845d0bacd5ff"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-native-red.log.gz",
+      "sha256": "341fce99b55bc407c1f32248fffbbb5c00cce707015db24a3c22f49acea23805"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-native-serialized-final-run.log.gz",
+      "sha256": "7c880826a704be532b0a22c565a51f1296ff1b9b2689cb850c273d45f57bf9ae"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-native-serialized-final.log.gz",
+      "sha256": "6329151ea48e33169c08fc7fbb57e094a13fdd80057c0ed171ee2859067b8c0e"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-native-source-sha256.txt",
+      "sha256": "3aeb05200ab5bdc79f880399995fcda20b615e093b500689770a3a8d0bc8b0c5"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-old-default-expectation-red.log.gz",
+      "sha256": "074b3e4c57bbb83ed1224f7ae34263bcea950f691f11780f482dc56d03e97699"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-parity33-configured.log.gz",
+      "sha256": "da58cc5972bf496a770669c7aa563bc73ee7e3150c7d816004a4375dd69b1fbc"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-parity33.log.gz",
+      "sha256": "8efcbbfabf1fb89fdd551080aba2a975a87e2afaa2dfe197a219c15af2fffa8d"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-populated-upgrade.json",
+      "sha256": "77f7b7d7c7f478a13fe937a687a858b6f5a9b89be5a9016cd7e43340ae886c11"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-portable-final-20261211.log.gz",
+      "sha256": "f64783936ff9dbd3a8fa53dd9e61247f557a97a0ec02ea7e998492241fc493b7"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-portable-graph-20261211.log.gz",
+      "sha256": "6bb6216c80a2fbf9bbfef06832611019e4dcb7e7dd32656a02903500cf0ed65a"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-portable-green-20261211.log.gz",
+      "sha256": "4402b61bd86d6c263ae1f52dcd447dfb6d087f8addab45a290e8de514381411e"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-portable-prefix-20261211.log.gz",
+      "sha256": "93a4589ae0f1c18bf7223aefff7dc388d34e65f27debbdf1ef0706815cbe1178"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-portable-red-20261211.log.gz",
+      "sha256": "8c0658fd126b30fe9626cee25c0ff448d7ac638bf3cc3fec364b51e2df6df749"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-production-build.log.gz",
+      "sha256": "2eeb37e7d0655e7edc54f6fe269a127be5d987c20fb2a417c8d4cbba36f370f1"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-types-20261211.log.gz",
+      "sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "path": "evidence/w03-retry/w03-retry-types-final-20261211.log.gz",
+      "sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    }
+  ]
+}

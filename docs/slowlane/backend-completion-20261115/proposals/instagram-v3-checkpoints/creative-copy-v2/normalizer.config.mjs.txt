@@ -1,0 +1,2 @@
+import {defineConfig} from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/dist/config.js';
+export default defineConfig({root:'/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3',resolve:{alias:{'server-only':'/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/test/server-only.ts'}},test:{include:['normalizer.test.ts'],environment:'node',testTimeout:60000,maxWorkers:1}});

@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFileSync,writeFileSync} from 'node:fs';
+import postgres from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/postgres/src/index.js';
+const base='/home/micha/.cache/slowlane-backend-acceptance-20261116',web='/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web',folder=`${base}/evidence/history-registered25-sequential`;
+const hash=b=>createHash('sha256').update(b).digest('hex');
+const raw=readFileSync(`${folder}/prefix-summary.json`),summary=JSON.parse(raw),journalBytes=readFileSync(`${web}/drizzle/meta/_journal.json`),journal=JSON.parse(journalBytes);
+assert.equal(summary.journalSha256,hash(journalBytes));assert.equal(journal.entries.length,25);assert.equal(summary.prefixes.length,25);
+const reports=[];
+for(const [index,entry] of journal.entries.entries()){
+ const prefix=summary.prefixes[index],sql=readFileSync(`${web}/drizzle/${entry.tag}.sql`),snapshot=readFileSync(`${web}/drizzle/meta/${String(index).padStart(4,'0')}_snapshot.json`),stored=readFileSync(`${folder}/${String(index).padStart(4,'0')}-stored-snapshot.json`),nativeBytes=readFileSync(`${folder}/${prefix.report}`),native=JSON.parse(nativeBytes);
+ assert.equal(prefix.index,index);assert.equal(prefix.tag,entry.tag);assert.equal(prefix.status,'representable-prefix-parity');assert.equal(prefix.failedStatements,0);assert.equal(prefix.semanticDifferences,0);
+ assert.equal(prefix.sourceSha256,hash(sql));assert.equal(prefix.snapshotSha256,hash(snapshot));assert.equal(prefix.originalSnapshotSha256,hash(snapshot));assert.equal(hash(stored),hash(snapshot));
+ assert.equal(native.status,'representable-prefix-parity');assert.equal(native.failures.length,0);assert.equal(native.semanticDifferences.length,0);assert.equal(native.applied.length,index+1);assert.equal(native.snapshotSha256,hash(snapshot));assert.equal(native.sourceSha256,hash(sql));
+ reports.push({index,report:prefix.report,sha256:hash(nativeBytes)});
+}
+const db=postgres('postgresql://micha@127.0.0.1:55493/test_backend_model_20261116',{max:1,prepare:false});
+try{
+ const [identity]=await db`SELECT current_database() AS database,(SELECT oid::text FROM pg_database WHERE datname=current_database()) AS oid,current_setting('data_directory') AS directory,current_user AS role,host(inet_server_addr()) AS address,inet_server_port() AS port,current_setting('server_version_num') AS version`;assert.deepEqual({...identity},summary.allocation);
+ const remaining=await db`SELECT nspname FROM pg_namespace WHERE nspname LIKE 'parity_prefix_%' OR nspname LIKE 'parity_audit_ledger_%' OR nspname LIKE 'parity_model_%'`;assert.equal(remaining.length,0);
+ const result={status:'all-registered-prefixes-native-parity',prefixes:summary.prefixes,sourceSummarySha256:hash(raw),sourceSummaryPath:`${folder}/prefix-summary.json`,journalSha256:hash(journalBytes),allocation:summary.allocation,reports,cleanupVerified:true,preservedOriginalSnapshots:journal.entries.map((_,i)=>i),reconstructedSnapshots:[],qualification:'Derived aggregate envelope for the unchanged generation guard after all25 raw native prefix reports, actual SQL hashes, stored/original snapshot bytes and owned-namespace cleanup were verified. The raw audit summary is preserved unchanged; no metadata reconstruction or native behavior certification is inferred.'};
+ writeFileSync(`${base}/evidence/history-registered25-summary.json`,JSON.stringify(result,null,2)+'\n');console.log('PASS all25 immutable native prefix reports and owned-namespace cleanup; derived aggregate envelope ready');
+}finally{await db.end({timeout:5});}

@@ -21,6 +21,8 @@ export type PublicationState =
 export type Audience = "public" | "private" | "unknown" | "inbox_user_choice";
 
 export type PlacementSnapshot = Readonly<{
+  distributionRevisionId?: string;
+  distributionContentDigest?: string;
   creativeVersionId: string;
   mediaId: string;
   mediaSha256: string;
@@ -63,12 +65,18 @@ export type Capability = Readonly<{
 
 export type AccountSummary = Readonly<{
   id: string;
+  revision: string;
   provider: "tiktok" | "instagram" | "youtube" | "linkedin";
   displayName: string;
   handle: string | null;
   status: "connected" | "reconnect_required" | "disabled";
   grantedScopes: readonly string[];
   capabilities: readonly Capability[];
+}>;
+
+export type AccountListPage = Readonly<{
+  items: AccountSummary[];
+  nextCursor: string | null;
 }>;
 
 export type PublicationSummary = Readonly<{
@@ -98,20 +106,30 @@ export type PublishingCalendarPage = Readonly<{
   from: string;
   to: string;
   displayTimeZone: string;
+  preferenceVersion?: number;
   coverage: Readonly<{
     dateBasis: "current_snapshot_scheduled_at";
-    plannedDrafts: "unavailable";
+    plannedDrafts: "dated_current_snapshots" | "unavailable";
   }>;
   items: readonly PublishingCalendarItem[];
   nextCursor: string | null;
+}>;
+
+export type DraftSource = Readonly<{
+  distributionRevisionId?: string;
+  creativeVersionId: string;
+  mediaId: string;
+  assetVersion: string;
 }>;
 
 export type DraftEditRequest = Readonly<{
   requestKey: string;
   expectedRevision: number;
   caption: string;
-  creativeVersionId: null;
-  mediaId: null;
+  creativeVersionId: string | null;
+  mediaId: string | null;
+  assetVersion?: string;
+  distributionRevisionId?: string;
 }>;
 
 export type DraftEditResult = Readonly<{
@@ -126,6 +144,7 @@ export type DraftDetail = Readonly<{
   revision: number;
   caption: string;
   updatedAt: string;
+  source?: (DraftSource & { distributionContentDigest?: string }) | null;
 }>;
 
 export type DraftListItem = Readonly<{

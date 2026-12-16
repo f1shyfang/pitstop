@@ -1,0 +1,31 @@
+{
+  "status": "Draft runtime integration checkpoint only; actual provider issuer/SQL matrix/native positives incomplete, NOT acceptance",
+  "pins": {
+    "apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.ts": "16aff95a48c5c01675685d6b2385675f360f5413bf47ebe0bb86d011aa6d088b",
+    "apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts": "763f302979fa0fb6678decd80f9a2454ff161a1abb6a96cfd7aa19fcda35f91f",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts": "27e62d7e4ebcb353186a6309d6d47c90ae6e9b09d755ea50fb2d15f040a56074",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts": "e22f1766915f3a234b68a9c1eea6a5ff70506099e14c3a03def9558f5cc75eff"
+  },
+  "portableNegativeCasesPassed": 5,
+  "compositeTypeScriptDiagnostics": 0,
+  "compositeFileCount": 46,
+  "readOnlyFormat": "4filesformatted,3changed; no main modifications",
+  "legacyOutcomeBodyAfterV3DispatchByteExact": true,
+  "legacyRepositoryFunctionsByteExact": true,
+  "remaining": [
+    "DerivedCreative approval/retention SQL exactparents",
+    "CompleteV3phase/outcome/late/terminal SQL guards",
+    "Actualclosedexecutor observation producer and genuine native outcomes/late/terminal tests",
+    "Global30 actualRR/Serializable races and repair",
+    "Sourcepinclosed wholeintegration and independentreview"
+  ],
+  "logs": [
+    "sql-tests/outcome-private-forgery-first.log",
+    "sql-tests/outcome-private-forgery-second.log",
+    "sql-tests/outcome-private-forgery-third.log",
+    "sql-tests/outcome-private-forgery-formatted.log",
+    "sql-tests/outcome-first-typecheck.log",
+    "sql-tests/outcome-second-typecheck.log"
+  ],
+  "retainedSetupDiagnostics": "Firstdirectoryresolverfailed; secondnewV3staticadmissionimporteagerlyrequiredDB. SharedresolverandV3-onlydynamicimportfixedbyDomain; no fakeDBenv, then unchanged5callbackspassed."
+}

@@ -1,0 +1,7 @@
+import {readFileSync,writeFileSync,existsSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import original,{candidate} from '/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/vitest.config.mjs';
+const out='/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-01';
+const overlay='/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client';
+const inputs={};
+export default {...original,plugins:[{name:'root-actual-candidate-resolver',enforce:'pre',resolveId: candidate,load(id){const p=id.split('?')[0];if(p.includes('/node_modules/')||!existsSync(p))return;if(!p.startsWith('/home/micha/'))return;inputs[p]=createHash('sha256').update(readFileSync(p)).digest('hex');writeFileSync(out+'/loaded-inputs.json',JSON.stringify(inputs,null,2)+'\n');}}],test:{...original.test,include:[out+'/identity-transition.test.tsx',overlay+'/instagram-copy-review.test.tsx',overlay+'/instagram-schedule.test.tsx']}};

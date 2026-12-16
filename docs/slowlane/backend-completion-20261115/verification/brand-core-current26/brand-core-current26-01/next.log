@@ -1,0 +1,81 @@
+▲ Next.js 16.4.2 (webpack)
+- Local:         http://127.0.0.1:37349
+- Network:       http://127.0.0.1:37349
+✓ Ready in 216ms
+✓ Running next.config.ts took 121ms
+
+Clerk - DEPRECATION WARNING: "createRouteMatcher" is deprecated and will be removed in the next major release.
+Use resource-based auth checks instead. Move auth checks into each page, layout, API route, or Server Function that accesses protected data. Middleware-based auth checks rely on path matching, which can diverge from how Next.js routes requests and leave protected resources reachable. For a migration guide, see: https://clerk.com/docs/guides/development/upgrading/upgrade-guides/migrate-from-create-route-matcher
+Attention: Clerk collects telemetry data from its SDKs when connected to development instances.
+The data collected is used to inform Clerk's product roadmap.
+To learn more, including how to opt-out from the telemetry program, visit: https://clerk.com/docs/telemetry.
+
+○ Compiling /page ...
+Clerk - DEPRECATION WARNING: "createRouteMatcher" is deprecated and will be removed in the next major release.
+Use resource-based auth checks instead. Move auth checks into each page, layout, API route, or Server Function that accesses protected data. Middleware-based auth checks rely on path matching, which can diverge from how Next.js routes requests and leave protected resources reachable. For a migration guide, see: https://clerk.com/docs/guides/development/upgrading/upgrade-guides/migrate-from-create-route-matcher
+ GET / 200 in 375ms (next.js: 47ms, proxy.ts: 145ms, application-code: 183ms)
+ GET / 200 in 35ms (next.js: 1.8ms, proxy.ts: 6ms, application-code: 27ms)
+ GET / 200 in 30ms (next.js: 1.3ms, proxy.ts: 5ms, application-code: 23ms)
+ GET /sign-in 200 in 940ms (next.js: 798ms, proxy.ts: 6ms, application-code: 135ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /sign-in/SignIn_clerk_catchall_check_1794894192850 200 in 63ms (next.js: 21ms, proxy.ts: 6ms, application-code: 36ms)
+ POST /sign-in/client-trust 200 in 52ms (next.js: 18ms, proxy.ts: 6ms, application-code: 27ms)
+  └─ ƒ invalidateCacheAction() in 3ms ../../../../../../home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@clerk+nextjs@7.9.19_next@16.4.2_@types+node@24.19.2_react-dom@19.3.1_react@19.3.1__rea_d3db3606bce0143f351e7e104a65212d/node_modules/@clerk/nextjs/dist/esm/app-router/server-actions.js
+ GET /sign-in/client-trust/SignIn_clerk_catchall_check_1794894198213 200 in 35ms (next.js: 3ms, proxy.ts: 6ms, application-code: 27ms)
+ GET /home/new 200 in 2.7s (next.js: 2.7s, proxy.ts: 9ms, application-code: 28ms)
+Clerk - DEPRECATION WARNING: "createRouteMatcher" is deprecated and will be removed in the next major release.
+Use resource-based auth checks instead. Move auth checks into each page, layout, API route, or Server Function that accesses protected data. Middleware-based auth checks rely on path matching, which can diverge from how Next.js routes requests and leave protected resources reachable. For a migration guide, see: https://clerk.com/docs/guides/development/upgrading/upgrade-guides/migrate-from-create-route-matcher
+ GET /home/new 200 in 2.3s (next.js: 2.2s, proxy.ts: 12ms, application-code: 98ms)
+ POST /api/identity/bootstrap 200 in 2.6s (next.js: 2.1s, proxy.ts: 12ms, application-code: 521ms)
+ GET /settings/workspaces 200 in 719ms (next.js: 3ms, proxy.ts: 459ms, application-code: 257ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ POST /api/identity/bootstrap 200 in 321ms (next.js: 3ms, proxy.ts: 10ms, application-code: 308ms)
+ GET /api/chats?workspace=No%20workspace 200 in 2.2s (next.js: 2.0s, proxy.ts: 11ms, application-code: 191ms)
+ POST /api/identity/workspaces 200 in 1134ms (next.js: 664ms, proxy.ts: 310ms, application-code: 160ms)
+ POST /api/identity/bootstrap 200 in 336ms (next.js: 11ms, proxy.ts: 7ms, application-code: 317ms)
+ GET /api/chats?workspace=Brand%20primary%2083c2daa9 200 in 101ms (next.js: 19ms, proxy.ts: 11ms, application-code: 71ms)
+ GET /api/identity/workspaces/569952e5-6749-41f1-bd8c-f88d5fb665d0 200 in 1793ms (next.js: 1697ms, proxy.ts: 10ms, application-code: 85ms)
+ GET /api/identity/me 200 in 800ms (next.js: 655ms, proxy.ts: 84ms, application-code: 61ms)
+ GET /api/billing/workspaces/569952e5-6749-41f1-bd8c-f88d5fb665d0/pilot 200 in 1894ms (next.js: 1755ms, proxy.ts: 7ms, application-code: 132ms)
+ GET /brand 200 in 330ms (next.js: 84ms, proxy.ts: 9ms, application-code: 238ms)
+⚠ Fast Refresh had to perform a full reload. Read more: https://nextjs.org/docs/messages/fast-refresh-reload
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 95ms (next.js: 54ms, proxy.ts: 10ms, application-code: 31ms)
+ POST /api/identity/bootstrap 200 in 385ms (next.js: 18ms, proxy.ts: 9ms, application-code: 358ms)
+ GET /api/chats?workspace=Brand%20primary%2083c2daa9 200 in 76ms (next.js: 2.0ms, proxy.ts: 16ms, application-code: 58ms)
+ GET /api/billing/workspaces/569952e5-6749-41f1-bd8c-f88d5fb665d0/pilot 200 in 112ms (next.js: 44ms, proxy.ts: 13ms, application-code: 55ms)
+ GET /api/billing/workspaces/569952e5-6749-41f1-bd8c-f88d5fb665d0/pilot 200 in 191ms (next.js: 48ms, proxy.ts: 14ms, application-code: 128ms)
+ GET /api/brand/569952e5-6749-41f1-bd8c-f88d5fb665d0/profile 200 in 1844ms (next.js: 1757ms, proxy.ts: 15ms, application-code: 72ms)
+ GET /api/brand/569952e5-6749-41f1-bd8c-f88d5fb665d0/context 200 in 1852ms (next.js: 1816ms, proxy.ts: 15ms, application-code: 20ms)
+ GET /api/brand/569952e5-6749-41f1-bd8c-f88d5fb665d0/profile 200 in 40ms (next.js: 24ms, proxy.ts: 7ms, application-code: 10ms)
+ GET /api/chats?workspace=Brand%20primary%2083c2daa9 200 in 61ms (next.js: 11ms, proxy.ts: 11ms, application-code: 39ms)
+ GET /sign-in 200 in 112ms (next.js: 34ms, proxy.ts: 7ms, application-code: 72ms)
+ GET /brand 200 in 167ms (next.js: 35ms, proxy.ts: 6ms, application-code: 125ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /sign-in/SignIn_clerk_catchall_check_1794894224952 200 in 65ms (next.js: 28ms, proxy.ts: 7ms, application-code: 31ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 43ms (next.js: 26ms, proxy.ts: 9ms, application-code: 8ms)
+ POST /api/identity/bootstrap 200 in 398ms (next.js: 11ms, proxy.ts: 8ms, application-code: 379ms)
+ GET /api/chats?workspace=Brand%20primary%2083c2daa9 200 in 124ms (next.js: 2ms, proxy.ts: 16ms, application-code: 105ms)
+ GET /api/billing/workspaces/569952e5-6749-41f1-bd8c-f88d5fb665d0/pilot 200 in 137ms (next.js: 44ms, proxy.ts: 13ms, application-code: 79ms)
+ GET /api/billing/workspaces/569952e5-6749-41f1-bd8c-f88d5fb665d0/pilot 200 in 145ms (next.js: 49ms, proxy.ts: 14ms, application-code: 82ms)
+ GET /api/brand/569952e5-6749-41f1-bd8c-f88d5fb665d0/context 200 in 152ms (next.js: 102ms, proxy.ts: 15ms, application-code: 34ms)
+ GET /api/brand/569952e5-6749-41f1-bd8c-f88d5fb665d0/profile 200 in 157ms (next.js: 75ms, proxy.ts: 15ms, application-code: 68ms)
+ POST /sign-in/client-trust 200 in 55ms (next.js: 24ms, proxy.ts: 6ms, application-code: 25ms)
+  └─ ƒ invalidateCacheAction() in 2ms ../../../../../../home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@clerk+nextjs@7.9.19_next@16.4.2_@types+node@24.19.2_react-dom@19.3.1_react@19.3.1__rea_d3db3606bce0143f351e7e104a65212d/node_modules/@clerk/nextjs/dist/esm/app-router/server-actions.js
+ GET /sign-in/client-trust/SignIn_clerk_catchall_check_1794894231724 200 in 44ms (next.js: 3ms, proxy.ts: 9ms, application-code: 32ms)
+ GET /home/new 200 in 44ms (next.js: 23ms, proxy.ts: 6ms, application-code: 14ms)
+ GET /home/new 200 in 42ms (next.js: 11ms, proxy.ts: 10ms, application-code: 22ms)
+ GET /brand 200 in 41ms (next.js: 3ms, proxy.ts: 7ms, application-code: 31ms)
+ POST /api/identity/bootstrap 200 in 219ms (next.js: 3ms, proxy.ts: 9ms, application-code: 206ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://unified-polecat-311.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:40:1032)
+ GET /api/chats?workspace=No%20workspace 200 in 20ms (next.js: 5ms, proxy.ts: 9ms, application-code: 7ms)
+ POST /api/identity/bootstrap 200 in 274ms (next.js: 2.0ms, proxy.ts: 8ms, application-code: 264ms)
+ GET /api/chats?workspace=Brand%20primary%2083c2daa9 200 in 107ms (next.js: 2ms, proxy.ts: 18ms, application-code: 87ms)
+ GET /api/billing/workspaces/569952e5-6749-41f1-bd8c-f88d5fb665d0/pilot 200 in 135ms (next.js: 33ms, proxy.ts: 16ms, application-code: 86ms)
+ GET /api/billing/workspaces/569952e5-6749-41f1-bd8c-f88d5fb665d0/pilot 200 in 143ms (next.js: 30ms, proxy.ts: 15ms, application-code: 98ms)
+ GET /api/brand/569952e5-6749-41f1-bd8c-f88d5fb665d0/profile 200 in 148ms (next.js: 58ms, proxy.ts: 16ms, application-code: 74ms)
+ GET /api/brand/569952e5-6749-41f1-bd8c-f88d5fb665d0/context 200 in 154ms (next.js: 85ms, proxy.ts: 17ms, application-code: 53ms)
+ GET /api/brand/569952e5-6749-41f1-bd8c-f88d5fb665d0/profile 200 in 49ms (next.js: 4ms, proxy.ts: 11ms, application-code: 34ms)
+ GET /api/chats?workspace=Brand%20primary%2083c2daa9 200 in 14ms (next.js: 1.6ms, proxy.ts: 7ms, application-code: 5ms)
+[?25h

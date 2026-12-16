@@ -1,5 +1,7 @@
+import { parseErasureKeyring } from "../application/erasure";
+import { createIntelligenceErasurePort } from "./erasure-repository";
 import "server-only";
-import { appendAudit } from "@/lib/audit";
+import { appendAudit, registerAuditActions } from "@/lib/audit";
 import { type AppTx, getDb } from "@/lib/db";
 import {
   assertServiceCapability,
@@ -27,6 +29,8 @@ import {
   type AppTxExecutor,
   IntelligenceRepository,
 } from "./drizzle-repository";
+import { runPilotSourceResearchBatch } from "./pilot-research-worker";
+import { deliverPlanningInvalidation } from "./planning-invalidation-coordinator";
 import { researchProviderConfigRevision } from "./provider-config";
 import { readCompetitorAds } from "./providers/meta-ad-library";
 import type { ProviderResult } from "./providers/shared";
@@ -37,31 +41,34 @@ import {
   expireResearchTerminal,
 } from "./research-terminal";
 
+registerAuditActions("intelligence", {
+  "evidence.content_expired": {
+    targetType: "evidence",
+    metadata: { outcome: { kind: "enum", values: ["redacted"] } },
+  },
+  "insight.content_expired": {
+    targetType: "insight",
+    metadata: { outcome: { kind: "enum", values: ["redacted"] } },
+  },
+  "receipt.expired": {
+    targetType: "workspace",
+    metadata: { outcome: { kind: "enum", values: ["cleared"] } },
+  },
+  "research.query_scrubbed": {
+    targetType: "research_job",
+    metadata: { outcome: { kind: "enum", values: ["cleared"] } },
+  },
+});
+
 const repository = new IntelligenceRepository(async () => {
   throw new Error("worker_requires_trusted_service_transaction");
-});
+}, createIntelligenceErasurePort());
 
 function getBillingPort(): IntelligenceBillingPort | null {
   return null;
 }
 function getPrivacyConsumer(): IntelligenceInvalidationConsumer | null {
   return null;
-}
-
-function auditInvalidation(
-  tx: AppTxExecutor,
-  workspaceId: string,
-  eventId: string,
-) {
-  return appendAudit(tx as AppTx, {
-    workspaceId: workspaceId as never,
-    actorUserId: null,
-    actorKind: "system",
-    action: "intelligence.research.invalidation_delivered",
-    targetType: "invalidation_event",
-    targetId: eventId,
-    metadata: { outcome: "delivered" },
-  });
 }
 
 function audit(
@@ -139,6 +146,7 @@ export function runIntelligenceWorkerWithCapabilityForTests(
   overrides: {
     billing: IntelligenceBillingPort;
     schedulerEnabled: boolean;
+    planningInvalidation?: typeof deliverPlanningInvalidation;
     providerPorts: ResearchProviderPorts;
   },
 ): Promise<WorkerResult> {
@@ -151,6 +159,7 @@ function runWithCapability(
   overrides?: {
     billing?: IntelligenceBillingPort;
     schedulerEnabled?: boolean;
+    planningInvalidation?: typeof deliverPlanningInvalidation;
     providerPorts?: ResearchProviderPorts;
   },
 ): Promise<WorkerResult> {
@@ -158,17 +167,115 @@ function runWithCapability(
   return runWorker(
     {
       async runAuthorized(options) {
+        const terminalQueriesCleared = await getDb().transaction(async (tx) => {
+          assertServiceCapability(capability, "intelligence.jobs.run");
+          const count = await repository.clearExpiredTerminalQueries(
+            tx as unknown as AppTxExecutor,
+            {
+              shouldContinue() {
+                assertServiceCapability(capability, "intelligence.jobs.run");
+                return !options.signal.aborted && Date.now() < options.deadline;
+              },
+              async onCleared(workspaceId, jobId) {
+                assertServiceCapability(capability, "intelligence.jobs.run");
+                await appendAudit(tx, {
+                  workspaceId: workspaceId as never,
+                  actorUserId: null,
+                  actorKind: "system",
+                  action: "intelligence.research.query_scrubbed",
+                  targetType: "research_job",
+                  targetId: jobId,
+                  metadata: { outcome: "cleared" },
+                });
+                assertServiceCapability(capability, "intelligence.jobs.run");
+              },
+            },
+          );
+          assertServiceCapability(capability, "intelligence.jobs.run");
+          return count;
+        });
+        let canExpireEvidence = true;
+        try {
+          parseErasureKeyring(process.env.INTELLIGENCE_ERASURE_HMAC_KEYRING);
+        } catch (error) {
+          if (
+            !(error instanceof IntelligenceError) ||
+            error.code !== "unavailable" ||
+            error.reason !== "erasure_keyring_unavailable"
+          )
+            throw error;
+          // Missing privacy configuration cannot obstruct original content-free financial reconciliation.
+          canExpireEvidence = false;
+        }
+        const retention = await getDb().transaction(async (tx) => {
+          const executor = tx as unknown as AppTxExecutor;
+          const shouldContinue = () => {
+            assertServiceCapability(capability, "intelligence.jobs.run");
+            return !options.signal.aborted && Date.now() < options.deadline;
+          };
+          assertServiceCapability(capability, "intelligence.jobs.run");
+          const content = await repository.expireRetainedContent(executor, {
+            canExpireEvidence,
+            shouldContinue,
+            async onExpired(workspaceId, id, kind) {
+              assertServiceCapability(capability, "intelligence.jobs.run");
+              await appendAudit(tx, {
+                workspaceId: workspaceId as never,
+                actorUserId: null,
+                actorKind: "system",
+                action: `intelligence.${kind}.content_expired`,
+                targetType: kind,
+                targetId: id,
+                metadata: { outcome: "redacted" },
+              });
+              assertServiceCapability(capability, "intelligence.jobs.run");
+            },
+          });
+          const ordinaryReceiptsCleared =
+            await repository.clearExpiredOrdinaryReceipts(executor, {
+              shouldContinue,
+              async onCleared(workspaceId) {
+                assertServiceCapability(capability, "intelligence.jobs.run");
+                await appendAudit(tx, {
+                  workspaceId: workspaceId as never,
+                  actorUserId: null,
+                  actorKind: "system",
+                  action: "intelligence.receipt.expired",
+                  targetType: "workspace",
+                  targetId: workspaceId,
+                  metadata: { outcome: "cleared" },
+                });
+                assertServiceCapability(capability, "intelligence.jobs.run");
+              },
+            });
+          assertServiceCapability(capability, "intelligence.jobs.run");
+          return { ...content, ordinaryReceiptsCleared };
+        });
+        const pilot = overrides
+          ? {
+              jobsConsidered: 0,
+              jobsClaimed: 0,
+              jobsFinished: 0,
+              continuation: false,
+            }
+          : await runPilotSourceResearchBatch(capability, options);
+        const legacyLimit = options.maxJobs - pilot.jobsConsidered;
         const billing = overrides?.billing ?? getBillingPort();
         const consumer = getPrivacyConsumer();
         const schedulerEnabled =
           overrides?.schedulerEnabled ??
           process.env.INTELLIGENCE_RUNNER_ENABLED === "true";
-        const outbox = await getDb().transaction((tx) =>
-          repository.pendingInvalidations(
-            tx as unknown as AppTxExecutor,
-            options.maxOutbox,
-          ),
-        );
+        const outbox =
+          options.maxOutbox > 0 &&
+          !options.signal.aborted &&
+          Date.now() < options.deadline
+            ? await getDb().transaction((tx) =>
+                repository.pendingInvalidations(
+                  tx as unknown as AppTxExecutor,
+                  Math.min(options.maxOutbox, 10),
+                ),
+              )
+            : [];
         const lifecycle = createResearchWorker({
           billing,
           consumers: consumer ?? {
@@ -246,59 +353,94 @@ function runWithCapability(
         });
 
         let outboxDelivered = 0;
-        if (consumer) {
-          const lifecycle = createResearchWorker({
-            billing: billing as IntelligenceBillingPort,
-            consumers: consumer,
-            providerPorts: {
-              async discover() {
-                throw new IntelligenceError(
-                  "unavailable",
-                  "provider_not_configured",
-                );
-              },
-            },
-          });
-          for (const event of outbox) {
-            if (options.signal.aborted || Date.now() >= options.deadline) break;
-            const acknowledged = await withServiceWorkspaceMutation(
-              capability,
-              {
+        // Existing-event cleanup only; new-sharing readiness remains unavailable.
+        const planningInvalidation =
+          overrides?.planningInvalidation ?? deliverPlanningInvalidation;
+        for (const event of outbox) {
+          if (options.signal.aborted || Date.now() >= options.deadline) break;
+          if (event.destination !== "planning") continue;
+          assertServiceCapability(capability, "intelligence.jobs.run");
+          try {
+            const acknowledged = await getDb().transaction((tx) =>
+              planningInvalidation(tx, capability, {
                 workspaceId: event.workspace_id,
-                initiatorUserId: event.owner_user_id,
-              },
-              "owner",
-              async (tx) =>
-                lifecycle.deliverAndAcknowledge({
-                  tx: tx as unknown as AppTxExecutor,
-                  event: {
-                    id: event.id,
-                    workspaceId: event.workspace_id,
-                    generation: event.generation,
-                    eventType: event.event_type,
-                    evidenceId: event.evidence_id,
-                    insightId: event.insight_id,
-                    destination: event.destination,
-                  },
-                  acknowledge: async (receipt) => {
-                    const acked = await repository.acknowledgeInvalidation(
-                      tx as unknown as AppTxExecutor,
-                      event.workspace_id,
-                      event.id,
-                      receipt,
-                    );
-                    if (acked)
-                      await auditInvalidation(
-                        tx as unknown as AppTxExecutor,
-                        event.workspace_id,
-                        event.id,
-                      );
-                    return acked;
-                  },
-                }),
+                eventId: event.id,
+              }),
             );
             if (acknowledged) outboxDelivered++;
+          } catch {
+            // The receipt/application/ACK transaction has rolled back. Persist only
+            // safe retry metadata, then leave later bounded work free to progress.
+            await getDb().transaction(async (tx) => {
+              assertServiceCapability(capability, "intelligence.jobs.run");
+              await repository.recordPlanningInvalidationFailure(
+                tx as unknown as AppTxExecutor,
+                event.workspace_id,
+                event.id,
+              );
+              assertServiceCapability(capability, "intelligence.jobs.run");
+            });
           }
+        }
+        async function summarize(work: {
+          jobsClaimed: number;
+          jobsFinished: number;
+          continuation: boolean;
+        }): Promise<WorkerResult> {
+          // Include events created by any source/terminal work in this invocation.
+          const summary = await getDb().transaction(async (tx) => {
+            assertServiceCapability(capability, "intelligence.jobs.run");
+            const result = await repository.pendingInvalidationSummary(
+              tx as unknown as AppTxExecutor,
+            );
+            const terminalQueriesPending =
+              await repository.expiredTerminalQueryCount(
+                tx as unknown as AppTxExecutor,
+              );
+            assertServiceCapability(capability, "intelligence.jobs.run");
+            const content = await repository.expiredRetainedContentSummary(
+              tx as unknown as AppTxExecutor,
+            );
+            const expiredOrdinaryReceiptsPending =
+              await repository.expiredOrdinaryReceiptCount(
+                tx as unknown as AppTxExecutor,
+              );
+            assertServiceCapability(capability, "intelligence.jobs.run");
+            return {
+              ...result,
+              terminalQueriesPending,
+              ...content,
+              expiredOrdinaryReceiptsPending,
+            };
+          });
+          if (summary.overdue > 0)
+            console.warn("intelligence.invalidation_pending_overdue", {
+              pending: summary.pending,
+              overdue: summary.overdue,
+              oldestPendingAgeSeconds: summary.oldestPendingAgeSeconds,
+            });
+          return {
+            ...work,
+            ...retention,
+            expiredEvidencePending: summary.expiredEvidencePending,
+            expiredInsightsPending: summary.expiredInsightsPending,
+            expiredOrdinaryReceiptsPending:
+              summary.expiredOrdinaryReceiptsPending,
+            terminalQueriesCleared,
+            terminalQueriesPending: summary.terminalQueriesPending,
+            outboxDelivered,
+            outboxPending: summary.pending,
+            outboxDue: summary.due,
+            outboxOverdue: summary.overdue,
+            outboxOldestPendingAgeSeconds: summary.oldestPendingAgeSeconds,
+            continuation:
+              work.continuation ||
+              summary.pending > 0 ||
+              summary.terminalQueriesPending > 0 ||
+              summary.expiredEvidencePending > 0 ||
+              summary.expiredInsightsPending > 0 ||
+              summary.expiredOrdinaryReceiptsPending > 0,
+          };
         }
 
         const expired = await getDb().transaction((tx) =>
@@ -358,26 +500,33 @@ function runWithCapability(
           } catch {}
         }
 
-        const candidates = await getDb().transaction((tx) =>
-          repository.runnableResearchJobs(
-            tx as unknown as AppTxExecutor,
-            options.maxJobs,
-          ),
-        );
+        const candidates =
+          legacyLimit > 0
+            ? await getDb().transaction((tx) =>
+                repository.runnableResearchJobs(
+                  tx as unknown as AppTxExecutor,
+                  legacyLimit,
+                ),
+              )
+            : [];
         if (!candidates.length)
-          return {
-            jobsClaimed: 0,
-            jobsFinished: 0,
-            outboxDelivered,
-            outboxPending: outbox.length - outboxDelivered,
-            continuation:
-              options.maxOutbox > 0 && outbox.length >= options.maxOutbox,
-          };
-        if (!billing || !schedulerEnabled)
+          return summarize({
+            jobsClaimed: pilot.jobsClaimed,
+            jobsFinished: pilot.jobsFinished,
+            continuation: pilot.continuation,
+          });
+        if (!billing || !schedulerEnabled) {
+          if (!overrides)
+            return summarize({
+              jobsClaimed: pilot.jobsClaimed,
+              jobsFinished: pilot.jobsFinished,
+              continuation: true,
+            });
           throw new IntelligenceError(
             "unavailable",
             "research_execution_dependencies_unavailable",
           );
+        }
 
         let jobsClaimed = 0;
         let jobsFinished = 0;
@@ -491,15 +640,11 @@ function runWithCapability(
         const remaining = await getDb().transaction((tx) =>
           repository.runnableResearchJobs(tx as unknown as AppTxExecutor, 1),
         );
-        return {
-          jobsClaimed,
-          jobsFinished,
-          outboxDelivered,
-          outboxPending: outbox.length - outboxDelivered,
-          continuation:
-            remaining.length > 0 ||
-            (options.maxOutbox > 0 && outbox.length >= options.maxOutbox),
-        };
+        return summarize({
+          jobsClaimed: jobsClaimed + pilot.jobsClaimed,
+          jobsFinished: jobsFinished + pilot.jobsFinished,
+          continuation: pilot.continuation || remaining.length > 0,
+        });
       },
     },
     input,

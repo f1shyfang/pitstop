@@ -1,0 +1,81 @@
+{
+  "status": "SCOPED_CANDIDATE_EVIDENCE_NOT_CANONICAL_OR_WHOLE_ACCEPTANCE",
+  "sourceManifestSha256": "94768dc8297e33411b79f9a04f406d764106a668519634e0b3c715ca84e054a3",
+  "files": [
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-02/artifact-manifest.json",
+      "archive": "artifact-manifest.json",
+      "sha256": "94768dc8297e33411b79f9a04f406d764106a668519634e0b3c715ca84e054a3"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-02/author-freeze-v3.json",
+      "archive": "author-freeze-v3.json",
+      "sha256": "12ac4bcf274ab2ddda7cccfdeebb23fbbcf6730bf7664909c0df1385587a8fba"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-02/author20.log",
+      "archive": "author20.log",
+      "sha256": "aaeb204d2d327f1f0ea1e0969e41d4c2767736017952880cecec595becd8d981"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-02/identity-transition.test.tsx",
+      "archive": "identity-transition.test.tsx.txt",
+      "sha256": "a6ec1ed9f3739b805dabbab0aa95a617791df99454895b9b5103fe8d2717b33f"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-02/loaded-inputs.json",
+      "archive": "loaded-inputs.json",
+      "sha256": "13189b428f1f02854d92d2f8a423253795d802c47517e57a35a4c9fbf97a55d9"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-02/receipt.json",
+      "archive": "receipt.json",
+      "sha256": "1373fde7416b8198bdffc57717a1718f5da50ed49cf74ce15550b3a38b205301"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-02/result.json",
+      "archive": "result.json",
+      "sha256": "d4d65e67d5384be65bc19e7e839b71db5ddfe6260b4114782764ee29cded14ab"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-02/root3.log",
+      "archive": "root3.log",
+      "sha256": "aa586dff3e97080831fe909690c3724d4422394ec129a37af64b88387198b43b"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-02/source-after.json",
+      "archive": "source-after.json",
+      "sha256": "c38201c7bfd0462bc17404c4651bbce8e9055696d2635ba2b45666916a657fef"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-02/source-before.json",
+      "archive": "source-before.json",
+      "sha256": "c38201c7bfd0462bc17404c4651bbce8e9055696d2635ba2b45666916a657fef"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-02/tested-client/instagram-copy-review.test.tsx",
+      "archive": "tested-client/instagram-copy-review.test.tsx.txt",
+      "sha256": "97b327d12e6e407efef8fb277a23a23883e971dc408549132d5fd338fe8e13e9"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-02/tested-client/instagram-copy-review.tsx",
+      "archive": "tested-client/instagram-copy-review.tsx.txt",
+      "sha256": "650622af908cab157c910948270fc2894f41108d78a50ebd6599a3dab6062871"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-02/tested-client/instagram-schedule.test.tsx",
+      "archive": "tested-client/instagram-schedule.test.tsx.txt",
+      "sha256": "76d23a717ef8101769ae073498ae7c932d80580f27e53dd82d2735d8c35442bd"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-02/tested-client/schedule-placement.tsx",
+      "archive": "tested-client/schedule-placement.tsx.txt",
+      "sha256": "cbb9b9c2b442e999efb4aa94d85a1120631bfc90b093d665c611c6e9542bceeb"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-02/vitest.config.mjs",
+      "archive": "vitest.config.mjs.txt",
+      "sha256": "44fe2accae19b377dab54a09d3143d991440e522c871ca02f894ee485d56f597"
+    }
+  ]
+}

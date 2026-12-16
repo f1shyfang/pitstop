@@ -1,0 +1,68 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/instagram-public-evidence.ts:80:3 lint/correctness/noUnreachable ━━━━━━━━━━
+
+  × This code will never be reached ...
+  
+    78 │     return true;
+    79 │   }
+  > 80 │   return false;
+       │   ^^^^^^^^^^^^^
+    81 │ }
+    82 │ /** Keeps the legacy shape usable but refuses to manufacture publicness from a
+  
+  i ... because either this statement, ...
+  
+    62 │ function rateExhausted(response: Response) {
+    63 │   const raw = response.headers.get("x-app-usage");
+  > 64 │   if (!raw) return false;
+       │             ^^^^^^^^^^^^^
+    65 │   try {
+    66 │     const value: unknown = JSON.parse(raw);
+  
+  i ... this statement, ...
+  
+    65 │   try {
+    66 │     const value: unknown = JSON.parse(raw);
+  > 67 │     if (!value || typeof value !== "object") return true;
+       │                                              ^^^^^^^^^^^^
+    68 │     const usage = value as Record<string, unknown>;
+    69 │     const fields = ["call_count", "total_cputime", "total_time"].filter(
+  
+  i ... this statement, ...
+  
+    70 │       (key) => key in usage,
+    71 │     );
+  > 72 │     if (!fields.length) return true;
+       │                         ^^^^^^^^^^^^
+    73 │     return fields.some((key) => {
+    74 │       const n = usage[key];
+  
+  i ... this statement, ...
+  
+    71 │     );
+    72 │     if (!fields.length) return true;
+  > 73 │     return fields.some((key) => {
+       │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  > 74 │       const n = usage[key];
+  > 75 │       return typeof n !== "number" || !Number.isFinite(n) || n < 0 || n >= 100;
+  > 76 │     });
+       │     ^^^
+    77 │   } catch {
+    78 │     return true;
+  
+  i ... or this statement will return from the function beforehand
+  
+    76 │     });
+    77 │   } catch {
+  > 78 │     return true;
+       │     ^^^^^^^^^^^^
+    79 │   }
+    80 │   return false;
+  
+
+Checked 5 files in 11ms. Fixed 2 files.
+Found 1 error.
+check ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Some errors were emitted while applying fixes.
+  
+

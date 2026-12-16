@@ -1,0 +1,133 @@
+{
+  "unit": "Original TikTok public-ID union cardinality latch and canonical25 workflow bootstrap",
+  "status": "BOUNDED_FIX_VERIFIED; REGISTERED25_WORKFLOW16_PASS",
+  "at": "2026-11-16T04:31:12.930115+00:00",
+  "changedSource": {
+    "apps/web/src/modules/publishing/infrastructure/publication-cardinality.ts": "a3bb7770d751b76c2606bce246654586b0619194141bef8a553ff12661689a80",
+    "apps/web/src/modules/publishing/infrastructure/staging/0032_provider_aware_publication_v2.sql": "560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d",
+    "apps/web/src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts": "94396aa62004bbe37ec06f47f327786315eed7a18e53e0b5f6e0956532a83009"
+  },
+  "sourceScope": "Only application cardinality helper, operation predicate inside previously unregistered stage0032, and workflow fixture/bootstrap plus3 durable cases. Root independently owns compiled model/canonical SQL/journal/snapshot.",
+  "finding": {
+    "original": "Real original status request held in-flight; controlled native fence loss; actual mounted recheck/new worker returns publicA and captures once; released original response returns publicB and actual late_v2 writer preserves it. No forged inbox/outcome rows.",
+    "red": {
+      "knownIds": ["9007199254740993", "9007199254740995"],
+      "nativeOperationAnomaly": false,
+      "nativeWorkspaceAnomaly": false,
+      "applicationAnomaly": false,
+      "newConfirmationStatus": 200,
+      "contentInitializations": 2,
+      "originalPublicOutcomeCount": 1,
+      "originalReservationState": "captured",
+      "usage": {
+        "used": "1",
+        "held": "1"
+      }
+    },
+    "setupAttempts": "Attempt1 stopped at legitimate duplicate-risk review guard. Attempt2 exposed anomaly=false but confirmation correctly failed past-time400. Their logs/probes remain separate; final RED3 prepares the future review before initialization and proves actual extra confirmation/content."
+  },
+  "fix": {
+    "mechanism": "Count distinct public IDs per original operation across validated persisted outcomes and original late_v2 receipts; retain explicit cardinality markers.",
+    "binding": "Tenant+operation+job+actual phase+fence+V2 protocol, with status protocol, exact original publish locator and complete status; never combine different operations.",
+    "capacity": "No capture/hold/receipt mutation. Original capture remains exactly once; known anomaly blocks subsequent confirm/content guards.",
+    "legacy": "Row JSON field access avoids referencing additive32 columns directly in application helper on earlier V1 schemas.",
+    "stageScope": "Byte equality of all staged SQL before/after the one operation-predicate function is asserted; workspace predicate and all producer guards remain unchanged."
+  },
+  "exactFrozenRace": {
+    "probeSha256": "8a621f24931517537bd7dc1162f6ecddb4352700884c0ca557b092d42ce92f21",
+    "red": "original-race-red.log",
+    "green": "original-race-green.log",
+    "independentGreen": "independent-race-green.log",
+    "source532UnchangedInEachRun": true,
+    "qualification": "Exact probe file unchanged. Green Vite overlay changes ONLY beforeAll expected candidate hash7db8\u2192560da; original callback is untouched and full fixed candidate SQL is applied. No assertion transformation."
+  },
+  "authorFocused3": {
+    "scope": "AUTHOR durable workflow focused3; actual existing main test file, explicit prefix22 plus fixed candidate32. No registered25 acceptance.",
+    "exitCode": 0,
+    "passed": 3,
+    "failed": 0,
+    "intentionallyFilteredOriginalCases": 13,
+    "workflowCasesTotal": 16,
+    "workflowPath": "apps/web/src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts",
+    "workflowSha256": "94396aa62004bbe37ec06f47f327786315eed7a18e53e0b5f6e0956532a83009",
+    "sourceCount": 532,
+    "sourceUnchanged": true,
+    "sourceBeforeSha256": "b481cf7ec87783e994216c124acd3afa57470398edc50891c9817cb216e8de0b",
+    "sourceAfterSha256": "b481cf7ec87783e994216c124acd3afa57470398edc50891c9817cb216e8de0b",
+    "stageSha256": "560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d",
+    "namespacesVerifiedAbsent": [
+      "research_foundation_ad3abf01829344329650bb2ba973fbcb",
+      "research_foundation_74d7a58813274366afa7c69501d3fb76",
+      "research_foundation_d8358a4c224547a18728fb1d282e8fe3"
+    ],
+    "durationSeconds": 36.61,
+    "rawLogSha256": "4ce8b15f67dc52d1f4e6c4ab2fd2dec71fd45c311a03c9c561fec6a43fbaa6e4",
+    "rawRunnerReceipt": "author-focused3-raw-run.json.txt",
+    "rawRunnerMetadataQualification": "Copied run-focused.py retains generic independent scope/probeSha256 labels from another runner. Those external-probe fields do not identify the executed focused tests. Actual execution is current main workflow via tiktok25-bootstrap/vitest.config.mts with -t cardinality:, established by raw log and source pin map; this qualified receipt states the real path/hash/count.",
+    "caseResults": [
+      {
+        "name": "same original, two distinct IDs across winner+late",
+        "operationAnomaly": true,
+        "workspaceAnomaly": true,
+        "applicationAnomaly": true,
+        "confirmationStatus": 409,
+        "contentInitializations": 1,
+        "originalUsed": "1",
+        "held": "0"
+      },
+      {
+        "name": "same public ID repeated across winner+late",
+        "operationAnomaly": false,
+        "workspaceAnomaly": false,
+        "applicationAnomaly": false,
+        "confirmationStatus": 200,
+        "contentInitializations": 2,
+        "used": "1",
+        "held": "1"
+      },
+      {
+        "name": "different single IDs on separate originals",
+        "operationAnomalies": [false, false],
+        "workspaceAnomaly": false,
+        "applicationAnomaly": false,
+        "thirdConfirmationStatus": 200,
+        "contentInitializations": 2,
+        "used": "2",
+        "held": "1"
+      }
+    ]
+  },
+  "registered25Workflow": {
+    "passed": 16,
+    "failed": 0,
+    "skipped": 0,
+    "durationSeconds": 107.66,
+    "original13CallbacksByteIdentical": true,
+    "newFocusedCallbacks": 3,
+    "workflowSha256": "94396aa62004bbe37ec06f47f327786315eed7a18e53e0b5f6e0956532a83009",
+    "sourceCount": 557,
+    "sourceUnchanged": true,
+    "draftEnvironmentPresent": false,
+    "actualFullJournalBootstraps": 16,
+    "manualDraftApplications": 0,
+    "ownedNamespacesVerifiedAbsent": 16,
+    "database": "test_backend_publishing25_20261116",
+    "oid": 561039,
+    "manifest": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/publishing25-allocation.json",
+    "logSha256": "46f9b159334498f0a1ecf8be7ed895ab9e32eb7237f880677b57d6f2635ffb6b",
+    "candidateOnlySyntaxCase": "Separate syntax file is excluded; it is not falsely counted as registered workflow17.",
+    "metadataPins": "canonical25-metadata-pins.json: direct before/after actual SQL25+journal; snapshot pre-run identity attributed to root adoption receipt, with midrun and direct after hashes matching. Snapshot was not in initial557 map; no fabricated before sample."
+  },
+  "fixtureLifecycle": {
+    "perCase": "Fresh allocation-verified owned namespace for every callback, actual registered full journal replay+rerun and cleanup. Default global discovery unchanged; no job timing deferrals.",
+    "environment": "Research fixture sets its service purpose and unstubs env onclose. Existing controlled origin/keyring/scopes/subject are configured after each fixture opens; HTTP/storage boundary controls are installed once. Failed pre-correction3 setup log retained.",
+    "canonicalGuard": "No draft env required; reviewed stage560da hash pinned; canonical body equals reviewed body after leading line comments only; creator table+8 new columns verified; no manual SQL reapply."
+  },
+  "nativeScheduling": "All native commands used persistent globalflock. Final16 window released directly to independent V1 reviewer; no additional native run by author.",
+  "remainingBoundaries": [
+    "Root canonical25 current/history/no-op acceptance is separate from these workflow proofs.",
+    "No live TikTok/R2/OAuth/provider/domain/audit approval, browser acceptance, or provider spend. Controlled network/storage/auth boundaries remain explicit.",
+    "User chose TikTok Inbox gated pending accounting rule; this Direct cardinality fix does not change that gate or original unit accounting.",
+    "No whole-MVP completion or exhaustive TikTok authority/token/late-evidence matrix claim."
+  ]
+}

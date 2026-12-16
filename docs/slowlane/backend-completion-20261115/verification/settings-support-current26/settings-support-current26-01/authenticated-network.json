@@ -1,0 +1,527 @@
+[
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/workspaces",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/billing/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/pilot",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/billing/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/pilot",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/billing/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/pilot",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/workspaces",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/me/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/1230d284-05d0-4e79-bbef-a17dd1e520fc",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/billing/workspaces/1230d284-05d0-4e79-bbef-a17dd1e520fc/pilot",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/me/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/billing/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/pilot",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/me/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/1230d284-05d0-4e79-bbef-a17dd1e520fc",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/billing/workspaces/1230d284-05d0-4e79-bbef-a17dd1e520fc/pilot",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/me/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/billing/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/pilot",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/billing/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/pilot",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/billing/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/pilot",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/preferences",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/billing/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/pilot",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/me/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/1230d284-05d0-4e79-bbef-a17dd1e520fc/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/billing/workspaces/1230d284-05d0-4e79-bbef-a17dd1e520fc/pilot",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/me/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/billing/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/pilot",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/billing/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/pilot",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/preferences",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/preferences",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/billing/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/pilot",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/billing/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/pilot",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/billing/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/pilot",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chat/usage",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/billing/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/pilot",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/billing/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/pilot",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/me/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/billing/workspaces/1230d284-05d0-4e79-bbef-a17dd1e520fc/pilot",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/me/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/billing/workspaces/3d87072c-97a5-44c3-9a1c-46808becf1f7/pilot",
+    "status": 200
+  }
+]

@@ -1,0 +1,115 @@
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Renamed 0f67e90c"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification 0f67e90c slowlane-verify-0f67e90c+clerk_test@example.com Renamed 0f67e90c FREE pilot Usage is not available here yet.":
+    - text: VE
+    - strong: Verification 0f67e90c
+    - text: slowlane-verify-0f67e90c+clerk_test@example.com Renamed 0f67e90c FREE pilot Usage is not available here yet.
+- main:
+  - heading "Analytics" [level=1]
+  - paragraph: Verified performance observations, coverage and source availability.
+  - region "Conversion attribution":
+    - heading "Conversion attribution" [level=2]
+    - paragraph: When enabled, authorized first-party conversion and click events may be joined using a workspace-scoped token hash. Raw tokens are never stored. Turning this off advances the consent generation and queues erasure of retained linkage.
+    - strong: Disabled
+    - button "Enable attribution"
+    - paragraph: Consent generation 2 · changed 11/16/2026, 3:45:42 PM
+  - region "Analytics sources":
+    - heading "Analytics sources" [level=2]
+    - paragraph:
+      - text: Configure a connected account before fetching metrics. YouTube requires read-only Analytics permission; reconnect in
+      - link "Connections":
+        - /url: /settings/integrations
+      - text: to approve additional access. Meta also requires current verified account metadata and the configured provider policy.
+    - text: Provider
+    - combobox "Provider":
+      - option "YouTube" [selected]
+      - option "Meta Ads"
+    - text: Connected account
+    - combobox "Connected account":
+      - option "Choose account" [selected]
+    - button "Configure Analytics" [disabled]
+    - paragraph: No Analytics source is configured. Metrics remain unavailable until a source is verified and fetched.
+  - region "Observed performance":
+    - heading "Observed performance" [level=2]
+    - paragraph: Provider evidence only. Incomplete coverage stays unknown.
+    - text: Range
+    - combobox "Range":
+      - option "7 days"
+      - option "28 days" [selected]
+      - option "90 days"
+      - option "366 days"
+    - text: Platform
+    - combobox "Platform":
+      - option "All platforms" [selected]
+      - option "meta"
+      - option "youtube"
+      - option "instagram"
+      - option "tiktok"
+      - option "linkedin"
+    - button "Refresh"
+    - heading "views" [level=3]
+    - strong: —
+    - paragraph: no_source
+    - heading "likes" [level=3]
+    - strong: —
+    - paragraph: no_source
+    - heading "comments" [level=3]
+    - strong: —
+    - paragraph: no_source
+    - heading "impressions" [level=3]
+    - strong: —
+    - paragraph: no_source
+    - heading "spend" [level=3]
+    - strong: —
+    - paragraph: no_source
+    - paragraph: Range 10/20/2026–11/17/2026 · partial · missing
+    - paragraph: "Coverage: views: missing · likes: missing · comments: missing · impressions: missing · spend: missing"
+    - text: "tiktok: unavailable (contract_pending) instagram: unavailable (contract_pending) youtube: unavailable (source_unavailable) linkedin: unavailable (contract_pending) meta: unavailable (source_unavailable) Source"
+    - combobox "Source" [disabled]:
+      - option "No active sources" [selected]
+    - button "Queue sync" [disabled]
+    - paragraph: Sync queues background provider work. A queued run does not mean a provider is connected; missing credentials or adapters remain a failed or partial run.
+  - region "Conversions and revenue":
+    - heading "Conversions and revenue" [level=2]
+    - text: 0 records
+    - paragraph: No conversions were observed in this range.
+  - region "Heuristic learning":
+    - heading "Heuristic learning" [level=2]
+    - button "Refresh evidence" [disabled]
+    - paragraph: Choose a platform to calculate comparable learning evidence.
+    - paragraph: No ready learning evidence.
+  - region "Planning proposals":
+    - heading "Planning proposals" [level=2]
+    - paragraph: No proposals.
+- alert

@@ -1,0 +1,12 @@
+{
+  "scope": "Distinct-member Brand UI; real Clerk DEVELOPMENT; only external invitation email transport captured in memory; no email sent",
+  "sourceCommit": "165fd2380197af2e0e04d08974f4fc7eba1505cc",
+  "sourceCount": 1419,
+  "checks": {
+    "launch": 0,
+    "drive": 0,
+    "cleanup": 0
+  },
+  "runtimeInputsUnchanged": true,
+  "cleaned": true
+}

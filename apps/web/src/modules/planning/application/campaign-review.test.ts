@@ -62,6 +62,13 @@ describe("Campaign review transitions", () => {
       approveCampaign: vi.fn(),
     };
     const references = {
+      lockResearchPrefix: vi.fn(async () => {}),
+      prepareResearchReview: vi.fn(async () => ({
+        researchEpoch: 0,
+        selectedUseVersion: null,
+      })),
+      persistResearchReview: vi.fn(async () => {}),
+      verifyResearchReview: vi.fn(async () => true),
       createVerifiedSnapshot: vi.fn(async (receivedTx: typeof tx) => {
         expect(receivedTx).toBe(tx);
         return snapshot;
@@ -106,6 +113,13 @@ describe("Campaign review transitions", () => {
       approveCampaign: vi.fn(),
     };
     const references = {
+      lockResearchPrefix: vi.fn(async () => {}),
+      prepareResearchReview: vi.fn(async () => ({
+        researchEpoch: 0,
+        selectedUseVersion: null,
+      })),
+      persistResearchReview: vi.fn(async () => {}),
+      verifyResearchReview: vi.fn(async () => true),
       createVerifiedSnapshot: vi.fn(),
       verifyApproval: vi.fn(async () => "allowed" as const),
       captureBrandSnapshot: vi.fn(),
@@ -139,6 +153,13 @@ describe("Campaign review transitions", () => {
     };
     const verifyApproval = vi.fn(async () => "unavailable" as const);
     const service = createCampaignReviewService({
+      lockResearchPrefix: vi.fn(async () => {}),
+      prepareResearchReview: vi.fn(async () => ({
+        researchEpoch: 0,
+        selectedUseVersion: null,
+      })),
+      persistResearchReview: vi.fn(async () => {}),
+      verifyResearchReview: vi.fn(async () => true),
       createVerifiedSnapshot: async () => null,
       verifyApproval,
       captureBrandSnapshot: async () => brandSnapshot,
@@ -157,4 +178,92 @@ describe("Campaign review transitions", () => {
     expect(verifyApproval).toHaveBeenCalledOnce();
     expect(repository.approveCampaign).not.toHaveBeenCalled();
   });
+});
+
+for (const mode of ["review", "approval"] as const)
+  it(`denies cached ${mode} when exact research binding is no longer current`, async () => {
+    const calls: string[] = [];
+    const repository = {
+      replayCampaignReview: async () => {
+        calls.push("replay");
+        return { campaign: { id: "campaign" }, briefId: "brief" };
+      },
+      replayCampaignApproval: async () => {
+        calls.push("replay");
+        return { id: "campaign" };
+      },
+      submitCampaignReview: vi.fn(),
+      approveCampaign: vi.fn(),
+    };
+    const references = {
+      lockResearchPrefix: async () => {
+        calls.push("prefix");
+      },
+      prepareResearchReview: async () => ({}),
+      persistResearchReview: vi.fn(),
+      verifyResearchReview: async () => {
+        calls.push("verify");
+        return false;
+      },
+      createVerifiedSnapshot: async () => snapshot,
+      verifyApproval: async () => "allowed" as const,
+      captureBrandSnapshot: async () => brandSnapshot,
+    };
+    const service = createCampaignReviewService(references);
+    const input = {
+      tx: {},
+      repository,
+      scope: { workspaceId: "workspace", actorId: "owner" },
+      campaignId: "campaign",
+      expectedVersion: 1,
+      idempotencyKey: "key",
+      briefId: "brief",
+      brandRef: { kind: "current" as const, expectedKnowledgeRevision: 12 },
+      authorizedWorkspace: {} as never,
+    };
+    await expect(
+      mode === "review" ? service.submitReview(input) : service.approve(input),
+    ).rejects.toMatchObject({ code: "VERSION_CONFLICT" });
+    expect(calls).toEqual(["prefix", "replay", "verify"]);
+    expect(repository.submitCampaignReview).not.toHaveBeenCalled();
+    expect(repository.approveCampaign).not.toHaveBeenCalled();
+  });
+it("awaits exact real brief binding and propagates insert failure to caller transaction", async () => {
+  const draft = Object.freeze({ researchEpoch: 4, selectedUseVersion: 4 });
+  const tx = {};
+  const bind = vi.fn(async (_tx, _scope, _campaign, brief, binding) => {
+    expect(_tx).toBe(tx);
+    expect(brief).toBe("real-brief");
+    expect(binding).toBe(draft);
+    throw Error("binding fault");
+  });
+  const service = createCampaignReviewService({
+    lockResearchPrefix: async () => {},
+    prepareResearchReview: async () => draft,
+    persistResearchReview: bind,
+    verifyResearchReview: async () => true,
+    createVerifiedSnapshot: async () => snapshot,
+    verifyApproval: async () => "allowed" as const,
+    captureBrandSnapshot: async () => brandSnapshot,
+  });
+  await expect(
+    service.submitReview({
+      tx,
+      repository: {
+        replayCampaignReview: async () => null,
+        submitCampaignReview: async () => ({
+          campaign: { id: "campaign" },
+          briefId: "real-brief",
+        }),
+        approveCampaign: vi.fn(),
+      },
+      scope: { workspaceId: "workspace", actorId: "owner" },
+      campaignId: "campaign",
+      expectedVersion: 1,
+      idempotencyKey: "key",
+      brandRef: { kind: "current", expectedKnowledgeRevision: 12 },
+      authorizedWorkspace: {} as never,
+    }),
+  ).rejects.toThrow("binding fault");
+  expect(bind).toHaveBeenCalledOnce();
 });

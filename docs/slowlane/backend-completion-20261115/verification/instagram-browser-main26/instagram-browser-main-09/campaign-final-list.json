@@ -1,0 +1,41 @@
+{
+  "items": [
+    {
+      "id": "4c03a31b-a1ba-4b91-8ce1-70dea66665df",
+      "version": 2,
+      "state": "draft",
+      "audienceId": "cfafcbdf-2f39-45d9-9cb1-c68f911d8db6",
+      "objectiveText": "Reach first-time marketers with useful launch advice",
+      "objectiveVersion": 1,
+      "audienceSnapshot": {
+        "label": "Audience ffcc377c",
+        "version": 1
+      },
+      "channel": null,
+      "format": null,
+      "pace": null,
+      "spokenCaptions": null,
+      "currentStep": 1,
+      "reviewBriefId": null
+    },
+    {
+      "id": "95630934-5df4-416d-81b8-6a81358424ca",
+      "version": 9,
+      "state": "approved",
+      "audienceId": "cfafcbdf-2f39-45d9-9cb1-c68f911d8db6",
+      "objectiveText": "Reach first-time marketers with useful launch advice",
+      "objectiveVersion": 1,
+      "audienceSnapshot": {
+        "label": "Audience ffcc377c",
+        "version": 1
+      },
+      "channel": "organic",
+      "format": "mix",
+      "pace": "three_weekly",
+      "spokenCaptions": true,
+      "currentStep": 5,
+      "reviewBriefId": "b571262f-82f3-4806-9f01-32860923871c"
+    }
+  ],
+  "nextCursor": null
+}

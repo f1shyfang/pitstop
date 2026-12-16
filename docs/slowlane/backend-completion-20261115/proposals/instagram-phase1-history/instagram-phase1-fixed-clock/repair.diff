@@ -1,0 +1,138 @@
+--- instagram-phase1-fixed/instagram-public-evidence.ts
++++ instagram-phase1-fixed-clock/instagram-public-evidence.ts
+@@ -1,5 +1,6 @@
+ import "server-only";
+ import { createHash } from "node:crypto";
++import { performance } from "node:perf_hooks";
+ import {
+   createProviderTransport,
+   type ProviderTransport,
+@@ -27,12 +28,36 @@
+ });
+ const digest = (value: unknown) =>
+   createHash("sha256").update(JSON.stringify(value)).digest("hex");
+-function remaining(budget: InstagramReadBudget) {
+-  const n = Math.floor(budget.deadlineAtMs - Date.now());
++type CapturedBudget = Readonly<
++  InstagramReadBudget & {
++    entryWallRemainingMs: number;
++    monotonicCutoffMs: number;
++  }
++>;
++function captureBudget(budget: InstagramReadBudget): CapturedBudget {
++  const deadlineAtMs = budget.deadlineAtMs;
++  const signal = budget.signal;
++  const entryWallRemainingMs = deadlineAtMs - Date.now();
++  const monotonicCutoffMs = performance.now() + entryWallRemainingMs;
++  return Object.freeze({
++    deadlineAtMs,
++    signal,
++    entryWallRemainingMs,
++    monotonicCutoffMs,
++  });
++}
++function remaining(budget: CapturedBudget) {
++  const n = Math.floor(
++    Math.min(
++      budget.deadlineAtMs - Date.now(),
++      budget.monotonicCutoffMs - performance.now(),
++    ),
++  );
+   if (
+     !Number.isSafeInteger(budget.deadlineAtMs) ||
+     (budget.signal !== undefined && !(budget.signal instanceof AbortSignal)) ||
+-    n > INSTAGRAM_READ_MAX_RUNTIME_MS
++    !Number.isFinite(budget.monotonicCutoffMs) ||
++    budget.entryWallRemainingMs > INSTAGRAM_READ_MAX_RUNTIME_MS
+   )
+     return "invalid_budget" as const;
+   if (budget.signal?.aborted || n <= 0) return "budget_exhausted" as const;
+@@ -42,7 +67,7 @@
+   version: string,
+   token: string,
+   ids: readonly string[],
+-  budget: InstagramReadBudget,
++  budget: CapturedBudget,
+ ) {
+   if (version !== INSTAGRAM_REVIEWED_API_VERSION)
+     return "unsupported_version" as const;
+@@ -96,7 +121,7 @@
+   async function get(
+     url: URL,
+     token: string,
+-    budget: InstagramReadBudget,
++    budget: CapturedBudget,
+   ): Promise<
+     | { problem: InstagramUnknownReason }
+     | { raw: unknown; rateExhausted: boolean }
+@@ -123,7 +148,7 @@
+       ? ({ raw, rateExhausted: rateExhausted(response) } as const)
+       : ({ problem: parsedBudget } as const);
+   }
+-  const caught = (budget: InstagramReadBudget) => {
++  const caught = (budget: CapturedBudget) => {
+     const left = remaining(budget);
+     return unknown(typeof left === "number" ? "provider_unavailable" : left);
+   };
+@@ -142,10 +167,7 @@
+         version: raw.version,
+         token: raw.token,
+         containerId: raw.containerId,
+-        budget: Object.freeze({
+-          deadlineAtMs: originalBudget.deadlineAtMs,
+-          signal: originalBudget.signal,
+-        }),
++        budget: captureBudget(originalBudget),
+       });
+       const invalid = validLookup(
+         input.version,
+@@ -162,12 +184,16 @@
+         const parsed = instagramContainerSchema.safeParse(result.raw);
+         if (!parsed.success || parsed.data.id !== input.containerId)
+           return unknown("container_identity_unavailable");
+-        return Object.freeze({
++        const completed = Object.freeze({
+           kind: "container" as const,
+           public: false as const,
+           containerId: parsed.data.id,
+           status: parsed.data.status_code,
+         });
++        const finalBudget = remaining(input.budget);
++        return typeof finalBudget === "number"
++          ? completed
++          : unknown(finalBudget);
+       } catch {
+         return caught(input.budget);
+       }
+@@ -199,10 +225,7 @@
+         approvedHashtagId: raw.approvedHashtagId,
+         requiredDisclosures: Object.freeze([...labels]),
+         maxPages: raw.maxPages,
+-        budget: Object.freeze({
+-          deadlineAtMs: originalBudget.deadlineAtMs,
+-          signal: originalBudget.signal,
+-        }),
++        budget: captureBudget(originalBudget),
+       });
+       const invalid = validLookup(
+         input.version,
+@@ -272,7 +295,7 @@
+           if (seenPages.has(publicPageDigest)) return unknown("repeated_page");
+           seenPages.add(publicPageDigest);
+           if (ids.includes(input.originalMediaId)) {
+-            return Object.freeze({
++            const completed: InstagramPublicReceipt = Object.freeze({
+               kind: "public",
+               public: true,
+               receipt: Object.freeze({
+@@ -289,6 +312,10 @@
+                 pageOrdinal,
+               }),
+             });
++            const finalBudget = remaining(input.budget);
++            return typeof finalBudget === "number"
++              ? completed
++              : unknown(finalBudget);
+           }
+           if (!page.data.paging?.next) return unknown("public_match_absent");
+           if (result.rateExhausted) return unknown("rate_bound_reached");

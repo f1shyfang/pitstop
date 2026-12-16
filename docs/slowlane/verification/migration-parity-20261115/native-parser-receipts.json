@@ -1,0 +1,1332 @@
+[
+  {
+    "category": "constraints",
+    "table": "advertising_accounts",
+    "name": "advertising_accounts_state_check",
+    "canonical": "CHECK (state::text = ANY (ARRAY['connected'::character varying, 'expired'::character varying, 'error'::character varying, 'disconnected'::character varying]::text[]))",
+    "model": "CHECK (state::text = ANY (ARRAY['connected'::character varying::text, 'expired'::character varying::text, 'error'::character varying::text, 'disconnected'::character varying::text]))",
+    "reparsedCanonical": "CHECK (state::text = ANY (ARRAY['connected'::character varying::text, 'expired'::character varying::text, 'error'::character varying::text, 'disconnected'::character varying::text]))",
+    "reparsedModel": "CHECK (state::text = ANY (ARRAY['connected'::character varying::text, 'expired'::character varying::text, 'error'::character varying::text, 'disconnected'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "advertising_campaigns",
+    "name": "advertising_campaigns_activation_state_check",
+    "canonical": "CHECK (activation_state::text = ANY (ARRAY['not_requested'::character varying, 'submitting'::character varying, 'reconciliation_required'::character varying, 'accepted'::character varying, 'failed_no_effect'::character varying]::text[]))",
+    "model": "CHECK (activation_state::text = ANY (ARRAY['not_requested'::character varying::text, 'submitting'::character varying::text, 'reconciliation_required'::character varying::text, 'accepted'::character varying::text, 'failed_no_effect'::character varying::text]))",
+    "reparsedCanonical": "CHECK (activation_state::text = ANY (ARRAY['not_requested'::character varying::text, 'submitting'::character varying::text, 'reconciliation_required'::character varying::text, 'accepted'::character varying::text, 'failed_no_effect'::character varying::text]))",
+    "reparsedModel": "CHECK (activation_state::text = ANY (ARRAY['not_requested'::character varying::text, 'submitting'::character varying::text, 'reconciliation_required'::character varying::text, 'accepted'::character varying::text, 'failed_no_effect'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "advertising_campaigns",
+    "name": "advertising_campaigns_budget_mode_check",
+    "canonical": "CHECK (budget_mode::text = ANY (ARRAY['daily'::character varying, 'lifetime'::character varying]::text[]))",
+    "model": "CHECK (budget_mode::text = ANY (ARRAY['daily'::character varying::text, 'lifetime'::character varying::text]))",
+    "reparsedCanonical": "CHECK (budget_mode::text = ANY (ARRAY['daily'::character varying::text, 'lifetime'::character varying::text]))",
+    "reparsedModel": "CHECK (budget_mode::text = ANY (ARRAY['daily'::character varying::text, 'lifetime'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "advertising_campaigns",
+    "name": "advertising_campaigns_check",
+    "canonical": "CHECK ((activation_state::text = ANY (ARRAY['not_requested'::character varying, 'failed_no_effect'::character varying]::text[])) AND accepted_activation_operation_id IS NULL OR (activation_state::text = ANY (ARRAY['submitting'::character varying, 'reconciliation_required'::character varying]::text[])) OR accepted_activation_operation_id IS NOT NULL)",
+    "model": "CHECK ((activation_state::text = ANY (ARRAY['not_requested'::character varying::text, 'failed_no_effect'::character varying::text])) AND accepted_activation_operation_id IS NULL OR (activation_state::text = ANY (ARRAY['submitting'::character varying::text, 'reconciliation_required'::character varying::text])) OR accepted_activation_operation_id IS NOT NULL)",
+    "reparsedCanonical": "CHECK ((activation_state::text = ANY (ARRAY['not_requested'::character varying::text, 'failed_no_effect'::character varying::text])) AND accepted_activation_operation_id IS NULL OR (activation_state::text = ANY (ARRAY['submitting'::character varying::text, 'reconciliation_required'::character varying::text])) OR accepted_activation_operation_id IS NOT NULL)",
+    "reparsedModel": "CHECK ((activation_state::text = ANY (ARRAY['not_requested'::character varying::text, 'failed_no_effect'::character varying::text])) AND accepted_activation_operation_id IS NULL OR (activation_state::text = ANY (ARRAY['submitting'::character varying::text, 'reconciliation_required'::character varying::text])) OR accepted_activation_operation_id IS NOT NULL)",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "advertising_campaigns",
+    "name": "advertising_campaigns_check3",
+    "canonical": "CHECK ((lifecycle::text = ANY (ARRAY['draft'::character varying, 'archived'::character varying]::text[])) AND account_id IS NULL OR (lifecycle::text = ANY (ARRAY['draft'::character varying, 'archived'::character varying]::text[])) OR account_id IS NOT NULL)",
+    "model": "CHECK ((lifecycle::text = ANY (ARRAY['draft'::character varying::text, 'archived'::character varying::text])) AND account_id IS NULL OR (lifecycle::text = ANY (ARRAY['draft'::character varying::text, 'archived'::character varying::text])) OR account_id IS NOT NULL)",
+    "reparsedCanonical": "CHECK ((lifecycle::text = ANY (ARRAY['draft'::character varying::text, 'archived'::character varying::text])) AND account_id IS NULL OR (lifecycle::text = ANY (ARRAY['draft'::character varying::text, 'archived'::character varying::text])) OR account_id IS NOT NULL)",
+    "reparsedModel": "CHECK ((lifecycle::text = ANY (ARRAY['draft'::character varying::text, 'archived'::character varying::text])) AND account_id IS NULL OR (lifecycle::text = ANY (ARRAY['draft'::character varying::text, 'archived'::character varying::text])) OR account_id IS NOT NULL)",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "advertising_campaigns",
+    "name": "advertising_campaigns_lifecycle_check",
+    "canonical": "CHECK (lifecycle::text = ANY (ARRAY['draft'::character varying, 'submitting'::character varying, 'reconciliation_required'::character varying, 'accepted'::character varying, 'rejected'::character varying, 'archived'::character varying]::text[]))",
+    "model": "CHECK (lifecycle::text = ANY (ARRAY['draft'::character varying::text, 'submitting'::character varying::text, 'reconciliation_required'::character varying::text, 'accepted'::character varying::text, 'rejected'::character varying::text, 'archived'::character varying::text]))",
+    "reparsedCanonical": "CHECK (lifecycle::text = ANY (ARRAY['draft'::character varying::text, 'submitting'::character varying::text, 'reconciliation_required'::character varying::text, 'accepted'::character varying::text, 'rejected'::character varying::text, 'archived'::character varying::text]))",
+    "reparsedModel": "CHECK (lifecycle::text = ANY (ARRAY['draft'::character varying::text, 'submitting'::character varying::text, 'reconciliation_required'::character varying::text, 'accepted'::character varying::text, 'rejected'::character varying::text, 'archived'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "advertising_connections",
+    "name": "advertising_connections_state_check",
+    "canonical": "CHECK (state::text = ANY (ARRAY['connecting'::character varying, 'connected'::character varying, 'expired'::character varying, 'error'::character varying, 'disconnected'::character varying]::text[]))",
+    "model": "CHECK (state::text = ANY (ARRAY['connecting'::character varying::text, 'connected'::character varying::text, 'expired'::character varying::text, 'error'::character varying::text, 'disconnected'::character varying::text]))",
+    "reparsedCanonical": "CHECK (state::text = ANY (ARRAY['connecting'::character varying::text, 'connected'::character varying::text, 'expired'::character varying::text, 'error'::character varying::text, 'disconnected'::character varying::text]))",
+    "reparsedModel": "CHECK (state::text = ANY (ARRAY['connecting'::character varying::text, 'connected'::character varying::text, 'expired'::character varying::text, 'error'::character varying::text, 'disconnected'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "advertising_operation_steps",
+    "name": "advertising_operation_steps_state_check",
+    "canonical": "CHECK (state::text = ANY (ARRAY['prepared'::character varying, 'dispatching'::character varying, 'confirmed'::character varying, 'rejected'::character varying, 'unknown'::character varying]::text[]))",
+    "model": "CHECK (state::text = ANY (ARRAY['prepared'::character varying::text, 'dispatching'::character varying::text, 'confirmed'::character varying::text, 'rejected'::character varying::text, 'unknown'::character varying::text]))",
+    "reparsedCanonical": "CHECK (state::text = ANY (ARRAY['prepared'::character varying::text, 'dispatching'::character varying::text, 'confirmed'::character varying::text, 'rejected'::character varying::text, 'unknown'::character varying::text]))",
+    "reparsedModel": "CHECK (state::text = ANY (ARRAY['prepared'::character varying::text, 'dispatching'::character varying::text, 'confirmed'::character varying::text, 'rejected'::character varying::text, 'unknown'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "advertising_operations",
+    "name": "advertising_operations_kind_check",
+    "canonical": "CHECK (kind::text = ANY (ARRAY['create_paused'::character varying, 'activate'::character varying]::text[]))",
+    "model": "CHECK (kind::text = ANY (ARRAY['create_paused'::character varying::text, 'activate'::character varying::text]))",
+    "reparsedCanonical": "CHECK (kind::text = ANY (ARRAY['create_paused'::character varying::text, 'activate'::character varying::text]))",
+    "reparsedModel": "CHECK (kind::text = ANY (ARRAY['create_paused'::character varying::text, 'activate'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "advertising_operations",
+    "name": "advertising_operations_state_check",
+    "canonical": "CHECK (state::text = ANY (ARRAY['queued'::character varying, 'running'::character varying, 'reconciliation_required'::character varying, 'accepted'::character varying, 'rejected'::character varying, 'manual_resolution_required'::character varying]::text[]))",
+    "model": "CHECK (state::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'reconciliation_required'::character varying::text, 'accepted'::character varying::text, 'rejected'::character varying::text, 'manual_resolution_required'::character varying::text]))",
+    "reparsedCanonical": "CHECK (state::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'reconciliation_required'::character varying::text, 'accepted'::character varying::text, 'rejected'::character varying::text, 'manual_resolution_required'::character varying::text]))",
+    "reparsedModel": "CHECK (state::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'reconciliation_required'::character varying::text, 'accepted'::character varying::text, 'rejected'::character varying::text, 'manual_resolution_required'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "advertising_remote_objects",
+    "name": "advertising_remote_objects_local_kind_check",
+    "canonical": "CHECK (local_kind::text = ANY (ARRAY['campaign'::character varying, 'ad_set'::character varying, 'ad_creative'::character varying, 'ad'::character varying]::text[]))",
+    "model": "CHECK (local_kind::text = ANY (ARRAY['campaign'::character varying::text, 'ad_set'::character varying::text, 'ad_creative'::character varying::text, 'ad'::character varying::text]))",
+    "reparsedCanonical": "CHECK (local_kind::text = ANY (ARRAY['campaign'::character varying::text, 'ad_set'::character varying::text, 'ad_creative'::character varying::text, 'ad'::character varying::text]))",
+    "reparsedModel": "CHECK (local_kind::text = ANY (ARRAY['campaign'::character varying::text, 'ad_set'::character varying::text, 'ad_creative'::character varying::text, 'ad'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "advertising_reviews",
+    "name": "advertising_reviews_kind_check",
+    "canonical": "CHECK (kind::text = ANY (ARRAY['create_paused'::character varying, 'activate'::character varying]::text[]))",
+    "model": "CHECK (kind::text = ANY (ARRAY['create_paused'::character varying::text, 'activate'::character varying::text]))",
+    "reparsedCanonical": "CHECK (kind::text = ANY (ARRAY['create_paused'::character varying::text, 'activate'::character varying::text]))",
+    "reparsedModel": "CHECK (kind::text = ANY (ARRAY['create_paused'::character varying::text, 'activate'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_feedback",
+    "name": "billing_feedback_category_check",
+    "canonical": "CHECK (category::text = ANY (ARRAY['too_expensive'::character varying, 'not_ready'::character varying, 'missing_feature'::character varying, 'other'::character varying]::text[]))",
+    "model": "CHECK (category::text = ANY (ARRAY['too_expensive'::character varying::text, 'not_ready'::character varying::text, 'missing_feature'::character varying::text, 'other'::character varying::text]))",
+    "reparsedCanonical": "CHECK (category::text = ANY (ARRAY['too_expensive'::character varying::text, 'not_ready'::character varying::text, 'missing_feature'::character varying::text, 'other'::character varying::text]))",
+    "reparsedModel": "CHECK (category::text = ANY (ARRAY['too_expensive'::character varying::text, 'not_ready'::character varying::text, 'missing_feature'::character varying::text, 'other'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_media_quota_reservations",
+    "name": "billing_media_quota_reservations_state_check",
+    "canonical": "CHECK (state::text = ANY (ARRAY['held'::character varying, 'committed'::character varying, 'released'::character varying]::text[]))",
+    "model": "CHECK (state::text = ANY (ARRAY['held'::character varying::text, 'committed'::character varying::text, 'released'::character varying::text]))",
+    "reparsedCanonical": "CHECK (state::text = ANY (ARRAY['held'::character varying::text, 'committed'::character varying::text, 'released'::character varying::text]))",
+    "reparsedModel": "CHECK (state::text = ANY (ARRAY['held'::character varying::text, 'committed'::character varying::text, 'released'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_pilot_allocation_generations",
+    "name": "billing_pilot_allocation_generations_state_check",
+    "canonical": "CHECK ((state::text = ANY (ARRAY['held'::character varying, 'used'::character varying, 'released'::character varying]::text[])) AND quantity >= 1 AND quantity <= '9000000000000000'::bigint AND row_version >= 1 AND row_version <= '9000000000000000'::bigint AND generation >= 1 AND generation <= '9000000000000000'::bigint)",
+    "model": "CHECK ((state::text = ANY (ARRAY['held'::character varying::text, 'used'::character varying::text, 'released'::character varying::text])) AND quantity >= 1 AND quantity <= '9000000000000000'::bigint AND row_version >= 1 AND row_version <= '9000000000000000'::bigint AND generation >= 1 AND generation <= '9000000000000000'::bigint)",
+    "reparsedCanonical": "CHECK ((state::text = ANY (ARRAY['held'::character varying::text, 'used'::character varying::text, 'released'::character varying::text])) AND quantity >= 1 AND quantity <= '9000000000000000'::bigint AND row_version >= 1 AND row_version <= '9000000000000000'::bigint AND generation >= 1 AND generation <= '9000000000000000'::bigint)",
+    "reparsedModel": "CHECK ((state::text = ANY (ARRAY['held'::character varying::text, 'used'::character varying::text, 'released'::character varying::text])) AND quantity >= 1 AND quantity <= '9000000000000000'::bigint AND row_version >= 1 AND row_version <= '9000000000000000'::bigint AND generation >= 1 AND generation <= '9000000000000000'::bigint)",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_pilot_capacity_effects",
+    "name": "billing_pilot_capacity_effects_domain_effect_check",
+    "canonical": "CHECK (effect::text = 'create'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying, 'planning.campaign.create'::character varying, 'advertising.campaign.create'::character varying]::text[])) OR effect::text = 'archive'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.archive'::character varying, 'planning.campaign.archive'::character varying, 'advertising.campaign.archive'::character varying]::text[])) OR effect::text = 'restore'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.restore'::character varying, 'planning.campaign.restore'::character varying, 'advertising.campaign.restore'::character varying]::text[])))",
+    "model": "CHECK (effect::text = 'create'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying::text, 'planning.campaign.create'::character varying::text, 'advertising.campaign.create'::character varying::text])) OR effect::text = 'archive'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.archive'::character varying::text, 'planning.campaign.archive'::character varying::text, 'advertising.campaign.archive'::character varying::text])) OR effect::text = 'restore'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.restore'::character varying::text, 'planning.campaign.restore'::character varying::text, 'advertising.campaign.restore'::character varying::text])))",
+    "reparsedCanonical": "CHECK (effect::text = 'create'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying::text, 'planning.campaign.create'::character varying::text, 'advertising.campaign.create'::character varying::text])) OR effect::text = 'archive'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.archive'::character varying::text, 'planning.campaign.archive'::character varying::text, 'advertising.campaign.archive'::character varying::text])) OR effect::text = 'restore'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.restore'::character varying::text, 'planning.campaign.restore'::character varying::text, 'advertising.campaign.restore'::character varying::text])))",
+    "reparsedModel": "CHECK (effect::text = 'create'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying::text, 'planning.campaign.create'::character varying::text, 'advertising.campaign.create'::character varying::text])) OR effect::text = 'archive'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.archive'::character varying::text, 'planning.campaign.archive'::character varying::text, 'advertising.campaign.archive'::character varying::text])) OR effect::text = 'restore'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.restore'::character varying::text, 'planning.campaign.restore'::character varying::text, 'advertising.campaign.restore'::character varying::text])))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_pilot_capacity_effects",
+    "name": "billing_pilot_capacity_effects_kind_check",
+    "canonical": "CHECK (meter::text = 'intelligence.competitors'::text AND producer::text = 'intelligence'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying, 'intelligence.competitor.archive'::character varying, 'intelligence.competitor.restore'::character varying]::text[])) OR meter::text = 'planning.campaigns'::text AND producer::text = 'planning'::text AND (domain_operation::text = ANY (ARRAY['planning.campaign.create'::character varying, 'planning.campaign.archive'::character varying, 'planning.campaign.restore'::character varying]::text[])) OR meter::text = 'advertising.campaigns'::text AND producer::text = 'advertising'::text AND (domain_operation::text = ANY (ARRAY['advertising.campaign.create'::character varying, 'advertising.campaign.archive'::character varying, 'advertising.campaign.restore'::character varying]::text[])))",
+    "model": "CHECK (meter::text = 'intelligence.competitors'::text AND producer::text = 'intelligence'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying::text, 'intelligence.competitor.archive'::character varying::text, 'intelligence.competitor.restore'::character varying::text])) OR meter::text = 'planning.campaigns'::text AND producer::text = 'planning'::text AND (domain_operation::text = ANY (ARRAY['planning.campaign.create'::character varying::text, 'planning.campaign.archive'::character varying::text, 'planning.campaign.restore'::character varying::text])) OR meter::text = 'advertising.campaigns'::text AND producer::text = 'advertising'::text AND (domain_operation::text = ANY (ARRAY['advertising.campaign.create'::character varying::text, 'advertising.campaign.archive'::character varying::text, 'advertising.campaign.restore'::character varying::text])))",
+    "reparsedCanonical": "CHECK (meter::text = 'intelligence.competitors'::text AND producer::text = 'intelligence'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying::text, 'intelligence.competitor.archive'::character varying::text, 'intelligence.competitor.restore'::character varying::text])) OR meter::text = 'planning.campaigns'::text AND producer::text = 'planning'::text AND (domain_operation::text = ANY (ARRAY['planning.campaign.create'::character varying::text, 'planning.campaign.archive'::character varying::text, 'planning.campaign.restore'::character varying::text])) OR meter::text = 'advertising.campaigns'::text AND producer::text = 'advertising'::text AND (domain_operation::text = ANY (ARRAY['advertising.campaign.create'::character varying::text, 'advertising.campaign.archive'::character varying::text, 'advertising.campaign.restore'::character varying::text])))",
+    "reparsedModel": "CHECK (meter::text = 'intelligence.competitors'::text AND producer::text = 'intelligence'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying::text, 'intelligence.competitor.archive'::character varying::text, 'intelligence.competitor.restore'::character varying::text])) OR meter::text = 'planning.campaigns'::text AND producer::text = 'planning'::text AND (domain_operation::text = ANY (ARRAY['planning.campaign.create'::character varying::text, 'planning.campaign.archive'::character varying::text, 'planning.campaign.restore'::character varying::text])) OR meter::text = 'advertising.campaigns'::text AND producer::text = 'advertising'::text AND (domain_operation::text = ANY (ARRAY['advertising.campaign.create'::character varying::text, 'advertising.campaign.archive'::character varying::text, 'advertising.campaign.restore'::character varying::text])))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_pilot_capacity_request_bindings",
+    "name": "billing_pilot_capacity_request_bindings_domain_check",
+    "canonical": "CHECK (domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying, 'intelligence.competitor.archive'::character varying, 'intelligence.competitor.restore'::character varying, 'planning.campaign.create'::character varying, 'planning.campaign.archive'::character varying, 'planning.campaign.restore'::character varying, 'advertising.campaign.create'::character varying, 'advertising.campaign.archive'::character varying, 'advertising.campaign.restore'::character varying]::text[]))",
+    "model": "CHECK (domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying::text, 'intelligence.competitor.archive'::character varying::text, 'intelligence.competitor.restore'::character varying::text, 'planning.campaign.create'::character varying::text, 'planning.campaign.archive'::character varying::text, 'planning.campaign.restore'::character varying::text, 'advertising.campaign.create'::character varying::text, 'advertising.campaign.archive'::character varying::text, 'advertising.campaign.restore'::character varying::text]))",
+    "reparsedCanonical": "CHECK (domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying::text, 'intelligence.competitor.archive'::character varying::text, 'intelligence.competitor.restore'::character varying::text, 'planning.campaign.create'::character varying::text, 'planning.campaign.archive'::character varying::text, 'planning.campaign.restore'::character varying::text, 'advertising.campaign.create'::character varying::text, 'advertising.campaign.archive'::character varying::text, 'advertising.campaign.restore'::character varying::text]))",
+    "reparsedModel": "CHECK (domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying::text, 'intelligence.competitor.archive'::character varying::text, 'intelligence.competitor.restore'::character varying::text, 'planning.campaign.create'::character varying::text, 'planning.campaign.archive'::character varying::text, 'planning.campaign.restore'::character varying::text, 'advertising.campaign.create'::character varying::text, 'advertising.campaign.archive'::character varying::text, 'advertising.campaign.restore'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_pilot_generated_output_allocations",
+    "name": "billing_pilot_generated_output_allocations_bounds_check",
+    "canonical": "CHECK (input_hash::text ~ '^[0-9a-f]{64}$'::text AND binding_hash::text ~ '^[0-9a-f]{64}$'::text AND ((operation::text = ANY (ARRAY['image'::character varying, 'persona_base'::character varying]::text[])) AND requested_bytes = 10485760 OR operation::text = 'video'::text AND requested_bytes = 52428800) AND (actual_bytes IS NULL OR actual_bytes >= 1 AND actual_bytes <= requested_bytes) AND (state::text = ANY (ARRAY['held'::character varying, 'used'::character varying, 'released'::character varying]::text[])) AND version >= 0 AND version <= '9000000000000000'::bigint)",
+    "model": "CHECK (input_hash::text ~ '^[0-9a-f]{64}$'::text AND binding_hash::text ~ '^[0-9a-f]{64}$'::text AND ((operation::text = ANY (ARRAY['image'::character varying::text, 'persona_base'::character varying::text])) AND requested_bytes = 10485760 OR operation::text = 'video'::text AND requested_bytes = 52428800) AND (actual_bytes IS NULL OR actual_bytes >= 1 AND actual_bytes <= requested_bytes) AND (state::text = ANY (ARRAY['held'::character varying::text, 'used'::character varying::text, 'released'::character varying::text])) AND version >= 0 AND version <= '9000000000000000'::bigint)",
+    "reparsedCanonical": "CHECK (input_hash::text ~ '^[0-9a-f]{64}$'::text AND binding_hash::text ~ '^[0-9a-f]{64}$'::text AND ((operation::text = ANY (ARRAY['image'::character varying::text, 'persona_base'::character varying::text])) AND requested_bytes = 10485760 OR operation::text = 'video'::text AND requested_bytes = 52428800) AND (actual_bytes IS NULL OR actual_bytes >= 1 AND actual_bytes <= requested_bytes) AND (state::text = ANY (ARRAY['held'::character varying::text, 'used'::character varying::text, 'released'::character varying::text])) AND version >= 0 AND version <= '9000000000000000'::bigint)",
+    "reparsedModel": "CHECK (input_hash::text ~ '^[0-9a-f]{64}$'::text AND binding_hash::text ~ '^[0-9a-f]{64}$'::text AND ((operation::text = ANY (ARRAY['image'::character varying::text, 'persona_base'::character varying::text])) AND requested_bytes = 10485760 OR operation::text = 'video'::text AND requested_bytes = 52428800) AND (actual_bytes IS NULL OR actual_bytes >= 1 AND actual_bytes <= requested_bytes) AND (state::text = ANY (ARRAY['held'::character varying::text, 'used'::character varying::text, 'released'::character varying::text])) AND version >= 0 AND version <= '9000000000000000'::bigint)",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_pilot_generated_output_effects",
+    "name": "billing_pilot_generated_output_effects_binding_check",
+    "canonical": "CHECK (input_hash::text ~ '^[0-9a-f]{64}$'::text AND binding_hash::text ~ '^[0-9a-f]{64}$'::text AND result_hash::text ~ '^[0-9a-f]{64}$'::text AND ((operation::text = ANY (ARRAY['image'::character varying, 'persona_base'::character varying]::text[])) AND requested_bytes = 10485760 OR operation::text = 'video'::text AND requested_bytes = 52428800) AND (checksum_sha256 IS NULL OR checksum_sha256::text ~ '^[0-9a-f]{64}$'::text) AND (kind::text = ANY (ARRAY['hold'::character varying, 'capture'::character varying, 'release_held'::character varying, 'release_used'::character varying]::text[])))",
+    "model": "CHECK (input_hash::text ~ '^[0-9a-f]{64}$'::text AND binding_hash::text ~ '^[0-9a-f]{64}$'::text AND result_hash::text ~ '^[0-9a-f]{64}$'::text AND ((operation::text = ANY (ARRAY['image'::character varying::text, 'persona_base'::character varying::text])) AND requested_bytes = 10485760 OR operation::text = 'video'::text AND requested_bytes = 52428800) AND (checksum_sha256 IS NULL OR checksum_sha256::text ~ '^[0-9a-f]{64}$'::text) AND (kind::text = ANY (ARRAY['hold'::character varying::text, 'capture'::character varying::text, 'release_held'::character varying::text, 'release_used'::character varying::text])))",
+    "reparsedCanonical": "CHECK (input_hash::text ~ '^[0-9a-f]{64}$'::text AND binding_hash::text ~ '^[0-9a-f]{64}$'::text AND result_hash::text ~ '^[0-9a-f]{64}$'::text AND ((operation::text = ANY (ARRAY['image'::character varying::text, 'persona_base'::character varying::text])) AND requested_bytes = 10485760 OR operation::text = 'video'::text AND requested_bytes = 52428800) AND (checksum_sha256 IS NULL OR checksum_sha256::text ~ '^[0-9a-f]{64}$'::text) AND (kind::text = ANY (ARRAY['hold'::character varying::text, 'capture'::character varying::text, 'release_held'::character varying::text, 'release_used'::character varying::text])))",
+    "reparsedModel": "CHECK (input_hash::text ~ '^[0-9a-f]{64}$'::text AND binding_hash::text ~ '^[0-9a-f]{64}$'::text AND result_hash::text ~ '^[0-9a-f]{64}$'::text AND ((operation::text = ANY (ARRAY['image'::character varying::text, 'persona_base'::character varying::text])) AND requested_bytes = 10485760 OR operation::text = 'video'::text AND requested_bytes = 52428800) AND (checksum_sha256 IS NULL OR checksum_sha256::text ~ '^[0-9a-f]{64}$'::text) AND (kind::text = ANY (ARRAY['hold'::character varying::text, 'capture'::character varying::text, 'release_held'::character varying::text, 'release_used'::character varying::text])))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_pilot_grants",
+    "name": "billing_pilot_grants_source_check",
+    "canonical": "CHECK (source::text = ANY (ARRAY['workspace_create'::character varying, 'owner_enrollment'::character varying]::text[]))",
+    "model": "CHECK (source::text = ANY (ARRAY['workspace_create'::character varying::text, 'owner_enrollment'::character varying::text]))",
+    "reparsedCanonical": "CHECK (source::text = ANY (ARRAY['workspace_create'::character varying::text, 'owner_enrollment'::character varying::text]))",
+    "reparsedModel": "CHECK (source::text = ANY (ARRAY['workspace_create'::character varying::text, 'owner_enrollment'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_pilot_opening_entries",
+    "name": "billing_pilot_opening_entries_classification_check",
+    "canonical": "CHECK (classification::text = ANY (ARRAY['used'::character varying, 'held'::character varying, 'released'::character varying, 'unresolved'::character varying]::text[]))",
+    "model": "CHECK (classification::text = ANY (ARRAY['used'::character varying::text, 'held'::character varying::text, 'released'::character varying::text, 'unresolved'::character varying::text]))",
+    "reparsedCanonical": "CHECK (classification::text = ANY (ARRAY['used'::character varying::text, 'held'::character varying::text, 'released'::character varying::text, 'unresolved'::character varying::text]))",
+    "reparsedModel": "CHECK (classification::text = ANY (ARRAY['used'::character varying::text, 'held'::character varying::text, 'released'::character varying::text, 'unresolved'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_pilot_opening_entries",
+    "name": "billing_pilot_opening_entries_source_check",
+    "canonical": "CHECK (source_kind::text = 'intelligence_competitor'::text AND meter::text = 'intelligence.competitors'::text OR source_kind::text = 'planning_campaign'::text AND meter::text = 'planning.campaigns'::text OR source_kind::text = 'advertising_campaign'::text AND meter::text = 'advertising.campaigns'::text OR (source_kind::text = ANY (ARRAY['publishing_account'::character varying, 'publishing_oauth_flow'::character varying]::text[])) AND meter::text = 'publishing.connections'::text OR (source_kind::text = ANY (ARRAY['creative_media'::character varying, 'creative_media_effect'::character varying, 'creative_job'::character varying]::text[])) AND meter::text = 'storage.bytes'::text)",
+    "model": "CHECK (source_kind::text = 'intelligence_competitor'::text AND meter::text = 'intelligence.competitors'::text OR source_kind::text = 'planning_campaign'::text AND meter::text = 'planning.campaigns'::text OR source_kind::text = 'advertising_campaign'::text AND meter::text = 'advertising.campaigns'::text OR (source_kind::text = ANY (ARRAY['publishing_account'::character varying::text, 'publishing_oauth_flow'::character varying::text])) AND meter::text = 'publishing.connections'::text OR (source_kind::text = ANY (ARRAY['creative_media'::character varying::text, 'creative_media_effect'::character varying::text, 'creative_job'::character varying::text])) AND meter::text = 'storage.bytes'::text)",
+    "reparsedCanonical": "CHECK (source_kind::text = 'intelligence_competitor'::text AND meter::text = 'intelligence.competitors'::text OR source_kind::text = 'planning_campaign'::text AND meter::text = 'planning.campaigns'::text OR source_kind::text = 'advertising_campaign'::text AND meter::text = 'advertising.campaigns'::text OR (source_kind::text = ANY (ARRAY['publishing_account'::character varying::text, 'publishing_oauth_flow'::character varying::text])) AND meter::text = 'publishing.connections'::text OR (source_kind::text = ANY (ARRAY['creative_media'::character varying::text, 'creative_media_effect'::character varying::text, 'creative_job'::character varying::text])) AND meter::text = 'storage.bytes'::text)",
+    "reparsedModel": "CHECK (source_kind::text = 'intelligence_competitor'::text AND meter::text = 'intelligence.competitors'::text OR source_kind::text = 'planning_campaign'::text AND meter::text = 'planning.campaigns'::text OR source_kind::text = 'advertising_campaign'::text AND meter::text = 'advertising.campaigns'::text OR (source_kind::text = ANY (ARRAY['publishing_account'::character varying::text, 'publishing_oauth_flow'::character varying::text])) AND meter::text = 'publishing.connections'::text OR (source_kind::text = ANY (ARRAY['creative_media'::character varying::text, 'creative_media_effect'::character varying::text, 'creative_job'::character varying::text])) AND meter::text = 'storage.bytes'::text)",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_pilot_opening_meter_snapshots",
+    "name": "billing_pilot_opening_meter_snapshots_meter_check",
+    "canonical": "CHECK (meter::text = ANY (ARRAY['intelligence.competitors'::character varying, 'planning.campaigns'::character varying, 'advertising.campaigns'::character varying, 'publishing.connections'::character varying, 'storage.bytes'::character varying]::text[]))",
+    "model": "CHECK (meter::text = ANY (ARRAY['intelligence.competitors'::character varying::text, 'planning.campaigns'::character varying::text, 'advertising.campaigns'::character varying::text, 'publishing.connections'::character varying::text, 'storage.bytes'::character varying::text]))",
+    "reparsedCanonical": "CHECK (meter::text = ANY (ARRAY['intelligence.competitors'::character varying::text, 'planning.campaigns'::character varying::text, 'advertising.campaigns'::character varying::text, 'publishing.connections'::character varying::text, 'storage.bytes'::character varying::text]))",
+    "reparsedModel": "CHECK (meter::text = ANY (ARRAY['intelligence.competitors'::character varying::text, 'planning.campaigns'::character varying::text, 'advertising.campaigns'::character varying::text, 'publishing.connections'::character varying::text, 'storage.bytes'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_pilot_opening_meter_snapshots",
+    "name": "billing_pilot_opening_meter_snapshots_state_check",
+    "canonical": "CHECK (totals_state::text = 'verified'::text AND used IS NOT NULL AND held IS NOT NULL AND used >= 0 AND used <= '9000000000000000'::bigint AND held >= 0 AND held <= '9000000000000000'::bigint AND (used + held) <= '9000000000000000'::bigint AND known_used_lower_bound = used AND known_held_lower_bound = held AND reason IS NULL OR totals_state::text = 'unavailable'::text AND used IS NULL AND held IS NULL AND known_used_lower_bound >= 0 AND known_used_lower_bound <= '9000000000000000'::bigint AND known_held_lower_bound >= 0 AND known_held_lower_bound <= '9000000000000000'::bigint AND reason IS NOT NULL AND (reason::text = ANY (ARRAY['missing_source_binding'::character varying, 'ambiguous_backing'::character varying, 'missing_measurement'::character varying, 'unconfirmed_deletion'::character varying, 'legacy_quota_mismatch'::character varying, 'inventory_limit_exceeded'::character varying, 'reconciliation_required'::character varying, 'missing_baseline'::character varying]::text[])))",
+    "model": "CHECK (totals_state::text = 'verified'::text AND used IS NOT NULL AND held IS NOT NULL AND used >= 0 AND used <= '9000000000000000'::bigint AND held >= 0 AND held <= '9000000000000000'::bigint AND (used + held) <= '9000000000000000'::bigint AND known_used_lower_bound = used AND known_held_lower_bound = held AND reason IS NULL OR totals_state::text = 'unavailable'::text AND used IS NULL AND held IS NULL AND known_used_lower_bound >= 0 AND known_used_lower_bound <= '9000000000000000'::bigint AND known_held_lower_bound >= 0 AND known_held_lower_bound <= '9000000000000000'::bigint AND reason IS NOT NULL AND (reason::text = ANY (ARRAY['missing_source_binding'::character varying::text, 'ambiguous_backing'::character varying::text, 'missing_measurement'::character varying::text, 'unconfirmed_deletion'::character varying::text, 'legacy_quota_mismatch'::character varying::text, 'inventory_limit_exceeded'::character varying::text, 'reconciliation_required'::character varying::text, 'missing_baseline'::character varying::text])))",
+    "reparsedCanonical": "CHECK (totals_state::text = 'verified'::text AND used IS NOT NULL AND held IS NOT NULL AND used >= 0 AND used <= '9000000000000000'::bigint AND held >= 0 AND held <= '9000000000000000'::bigint AND (used + held) <= '9000000000000000'::bigint AND known_used_lower_bound = used AND known_held_lower_bound = held AND reason IS NULL OR totals_state::text = 'unavailable'::text AND used IS NULL AND held IS NULL AND known_used_lower_bound >= 0 AND known_used_lower_bound <= '9000000000000000'::bigint AND known_held_lower_bound >= 0 AND known_held_lower_bound <= '9000000000000000'::bigint AND reason IS NOT NULL AND (reason::text = ANY (ARRAY['missing_source_binding'::character varying::text, 'ambiguous_backing'::character varying::text, 'missing_measurement'::character varying::text, 'unconfirmed_deletion'::character varying::text, 'legacy_quota_mismatch'::character varying::text, 'inventory_limit_exceeded'::character varying::text, 'reconciliation_required'::character varying::text, 'missing_baseline'::character varying::text])))",
+    "reparsedModel": "CHECK (totals_state::text = 'verified'::text AND used IS NOT NULL AND held IS NOT NULL AND used >= 0 AND used <= '9000000000000000'::bigint AND held >= 0 AND held <= '9000000000000000'::bigint AND (used + held) <= '9000000000000000'::bigint AND known_used_lower_bound = used AND known_held_lower_bound = held AND reason IS NULL OR totals_state::text = 'unavailable'::text AND used IS NULL AND held IS NULL AND known_used_lower_bound >= 0 AND known_used_lower_bound <= '9000000000000000'::bigint AND known_held_lower_bound >= 0 AND known_held_lower_bound <= '9000000000000000'::bigint AND reason IS NOT NULL AND (reason::text = ANY (ARRAY['missing_source_binding'::character varying::text, 'ambiguous_backing'::character varying::text, 'missing_measurement'::character varying::text, 'unconfirmed_deletion'::character varying::text, 'legacy_quota_mismatch'::character varying::text, 'inventory_limit_exceeded'::character varying::text, 'reconciliation_required'::character varying::text, 'missing_baseline'::character varying::text])))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_pilot_reservation_lines",
+    "name": "billing_pilot_reservation_lines_meter_check",
+    "canonical": "CHECK (meter::text = ANY (ARRAY['creative.static'::character varying, 'creative.video'::character varying, 'intelligence.research'::character varying, 'intelligence.competitors'::character varying, 'planning.relay'::character varying, 'storage.bytes'::character varying, 'publishing.connections'::character varying, 'publishing.posts'::character varying, 'planning.campaigns'::character varying, 'advertising.campaigns'::character varying]::text[]))",
+    "model": "CHECK (meter::text = ANY (ARRAY['creative.static'::character varying::text, 'creative.video'::character varying::text, 'intelligence.research'::character varying::text, 'intelligence.competitors'::character varying::text, 'planning.relay'::character varying::text, 'storage.bytes'::character varying::text, 'publishing.connections'::character varying::text, 'publishing.posts'::character varying::text, 'planning.campaigns'::character varying::text, 'advertising.campaigns'::character varying::text]))",
+    "reparsedCanonical": "CHECK (meter::text = ANY (ARRAY['creative.static'::character varying::text, 'creative.video'::character varying::text, 'intelligence.research'::character varying::text, 'intelligence.competitors'::character varying::text, 'planning.relay'::character varying::text, 'storage.bytes'::character varying::text, 'publishing.connections'::character varying::text, 'publishing.posts'::character varying::text, 'planning.campaigns'::character varying::text, 'advertising.campaigns'::character varying::text]))",
+    "reparsedModel": "CHECK (meter::text = ANY (ARRAY['creative.static'::character varying::text, 'creative.video'::character varying::text, 'intelligence.research'::character varying::text, 'intelligence.competitors'::character varying::text, 'planning.relay'::character varying::text, 'storage.bytes'::character varying::text, 'publishing.connections'::character varying::text, 'publishing.posts'::character varying::text, 'planning.campaigns'::character varying::text, 'advertising.campaigns'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_pilot_reservations",
+    "name": "billing_pilot_reservations_producer_check",
+    "canonical": "CHECK (producer::text = ANY (ARRAY['creative'::character varying, 'intelligence'::character varying, 'planning'::character varying, 'publishing'::character varying, 'advertising'::character varying]::text[]))",
+    "model": "CHECK (producer::text = ANY (ARRAY['creative'::character varying::text, 'intelligence'::character varying::text, 'planning'::character varying::text, 'publishing'::character varying::text, 'advertising'::character varying::text]))",
+    "reparsedCanonical": "CHECK (producer::text = ANY (ARRAY['creative'::character varying::text, 'intelligence'::character varying::text, 'planning'::character varying::text, 'publishing'::character varying::text, 'advertising'::character varying::text]))",
+    "reparsedModel": "CHECK (producer::text = ANY (ARRAY['creative'::character varying::text, 'intelligence'::character varying::text, 'planning'::character varying::text, 'publishing'::character varying::text, 'advertising'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_pilot_reservations",
+    "name": "billing_pilot_reservations_state_check",
+    "canonical": "CHECK (state::text = ANY (ARRAY['held'::character varying, 'partial'::character varying, 'captured'::character varying, 'released'::character varying]::text[]))",
+    "model": "CHECK (state::text = ANY (ARRAY['held'::character varying::text, 'partial'::character varying::text, 'captured'::character varying::text, 'released'::character varying::text]))",
+    "reparsedCanonical": "CHECK (state::text = ANY (ARRAY['held'::character varying::text, 'partial'::character varying::text, 'captured'::character varying::text, 'released'::character varying::text]))",
+    "reparsedModel": "CHECK (state::text = ANY (ARRAY['held'::character varying::text, 'partial'::character varying::text, 'captured'::character varying::text, 'released'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_pilot_settlement_evidence",
+    "name": "billing_pilot_settlement_evidence_outcome_check",
+    "canonical": "CHECK (outcome::text = ANY (ARRAY['capture'::character varying, 'release'::character varying]::text[]))",
+    "model": "CHECK (outcome::text = ANY (ARRAY['capture'::character varying::text, 'release'::character varying::text]))",
+    "reparsedCanonical": "CHECK (outcome::text = ANY (ARRAY['capture'::character varying::text, 'release'::character varying::text]))",
+    "reparsedModel": "CHECK (outcome::text = ANY (ARRAY['capture'::character varying::text, 'release'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_pilot_settlement_evidence",
+    "name": "billing_pilot_settlement_evidence_producer_check",
+    "canonical": "CHECK (producer::text = ANY (ARRAY['creative'::character varying, 'intelligence'::character varying, 'planning'::character varying, 'publishing'::character varying, 'advertising'::character varying]::text[]))",
+    "model": "CHECK (producer::text = ANY (ARRAY['creative'::character varying::text, 'intelligence'::character varying::text, 'planning'::character varying::text, 'publishing'::character varying::text, 'advertising'::character varying::text]))",
+    "reparsedCanonical": "CHECK (producer::text = ANY (ARRAY['creative'::character varying::text, 'intelligence'::character varying::text, 'planning'::character varying::text, 'publishing'::character varying::text, 'advertising'::character varying::text]))",
+    "reparsedModel": "CHECK (producer::text = ANY (ARRAY['creative'::character varying::text, 'intelligence'::character varying::text, 'planning'::character varying::text, 'publishing'::character varying::text, 'advertising'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_pilot_usage",
+    "name": "billing_pilot_usage_bounds_check",
+    "canonical": "CHECK (meter_limit >= 0 AND version >= 1 AND known_used_lower_bound >= 0 AND known_used_lower_bound <= '9000000000000000'::bigint AND known_held_lower_bound >= 0 AND known_held_lower_bound <= '9000000000000000'::bigint AND (known_used_lower_bound + known_held_lower_bound) <= '9000000000000000'::bigint AND (used IS NULL AND held IS NULL OR used IS NOT NULL AND held IS NOT NULL AND used >= 0 AND used <= '9000000000000000'::bigint AND held >= 0 AND held <= '9000000000000000'::bigint AND (used + held) <= '9000000000000000'::bigint) AND (meter_kind::text = 'lifetime'::text AND totals_state::text = 'verified'::text AND used IS NOT NULL AND held IS NOT NULL AND (used + held) <= meter_limit AND known_used_lower_bound = used AND known_held_lower_bound = held AND unavailable_reason IS NULL AND opening_header_id IS NULL AND opening_meter_sequence IS NULL OR meter_kind::text = 'capacity'::text AND opening_header_id IS NOT NULL AND opening_meter_sequence IS NOT NULL AND opening_meter_sequence >= 1 AND opening_meter_sequence <= '9000000000000000'::bigint AND (totals_state::text = 'verified'::text AND used IS NOT NULL AND held IS NOT NULL AND known_used_lower_bound = used AND known_held_lower_bound = held AND unavailable_reason IS NULL OR totals_state::text = 'unavailable'::text AND used IS NULL AND held IS NULL AND unavailable_reason IS NOT NULL AND (unavailable_reason::text = ANY (ARRAY['missing_source_binding'::character varying, 'ambiguous_backing'::character varying, 'missing_measurement'::character varying, 'unconfirmed_deletion'::character varying, 'legacy_quota_mismatch'::character varying, 'inventory_limit_exceeded'::character varying, 'reconciliation_required'::character varying, 'missing_baseline'::character varying]::text[])))))",
+    "model": "CHECK (meter_limit >= 0 AND version >= 1 AND known_used_lower_bound >= 0 AND known_used_lower_bound <= '9000000000000000'::bigint AND known_held_lower_bound >= 0 AND known_held_lower_bound <= '9000000000000000'::bigint AND (known_used_lower_bound + known_held_lower_bound) <= '9000000000000000'::bigint AND (used IS NULL AND held IS NULL OR used IS NOT NULL AND held IS NOT NULL AND used >= 0 AND used <= '9000000000000000'::bigint AND held >= 0 AND held <= '9000000000000000'::bigint AND (used + held) <= '9000000000000000'::bigint) AND (meter_kind::text = 'lifetime'::text AND totals_state::text = 'verified'::text AND used IS NOT NULL AND held IS NOT NULL AND (used + held) <= meter_limit AND known_used_lower_bound = used AND known_held_lower_bound = held AND unavailable_reason IS NULL AND opening_header_id IS NULL AND opening_meter_sequence IS NULL OR meter_kind::text = 'capacity'::text AND opening_header_id IS NOT NULL AND opening_meter_sequence IS NOT NULL AND opening_meter_sequence >= 1 AND opening_meter_sequence <= '9000000000000000'::bigint AND (totals_state::text = 'verified'::text AND used IS NOT NULL AND held IS NOT NULL AND known_used_lower_bound = used AND known_held_lower_bound = held AND unavailable_reason IS NULL OR totals_state::text = 'unavailable'::text AND used IS NULL AND held IS NULL AND unavailable_reason IS NOT NULL AND (unavailable_reason::text = ANY (ARRAY['missing_source_binding'::character varying::text, 'ambiguous_backing'::character varying::text, 'missing_measurement'::character varying::text, 'unconfirmed_deletion'::character varying::text, 'legacy_quota_mismatch'::character varying::text, 'inventory_limit_exceeded'::character varying::text, 'reconciliation_required'::character varying::text, 'missing_baseline'::character varying::text])))))",
+    "reparsedCanonical": "CHECK (meter_limit >= 0 AND version >= 1 AND known_used_lower_bound >= 0 AND known_used_lower_bound <= '9000000000000000'::bigint AND known_held_lower_bound >= 0 AND known_held_lower_bound <= '9000000000000000'::bigint AND (known_used_lower_bound + known_held_lower_bound) <= '9000000000000000'::bigint AND (used IS NULL AND held IS NULL OR used IS NOT NULL AND held IS NOT NULL AND used >= 0 AND used <= '9000000000000000'::bigint AND held >= 0 AND held <= '9000000000000000'::bigint AND (used + held) <= '9000000000000000'::bigint) AND (meter_kind::text = 'lifetime'::text AND totals_state::text = 'verified'::text AND used IS NOT NULL AND held IS NOT NULL AND (used + held) <= meter_limit AND known_used_lower_bound = used AND known_held_lower_bound = held AND unavailable_reason IS NULL AND opening_header_id IS NULL AND opening_meter_sequence IS NULL OR meter_kind::text = 'capacity'::text AND opening_header_id IS NOT NULL AND opening_meter_sequence IS NOT NULL AND opening_meter_sequence >= 1 AND opening_meter_sequence <= '9000000000000000'::bigint AND (totals_state::text = 'verified'::text AND used IS NOT NULL AND held IS NOT NULL AND known_used_lower_bound = used AND known_held_lower_bound = held AND unavailable_reason IS NULL OR totals_state::text = 'unavailable'::text AND used IS NULL AND held IS NULL AND unavailable_reason IS NOT NULL AND (unavailable_reason::text = ANY (ARRAY['missing_source_binding'::character varying::text, 'ambiguous_backing'::character varying::text, 'missing_measurement'::character varying::text, 'unconfirmed_deletion'::character varying::text, 'legacy_quota_mismatch'::character varying::text, 'inventory_limit_exceeded'::character varying::text, 'reconciliation_required'::character varying::text, 'missing_baseline'::character varying::text])))))",
+    "reparsedModel": "CHECK (meter_limit >= 0 AND version >= 1 AND known_used_lower_bound >= 0 AND known_used_lower_bound <= '9000000000000000'::bigint AND known_held_lower_bound >= 0 AND known_held_lower_bound <= '9000000000000000'::bigint AND (known_used_lower_bound + known_held_lower_bound) <= '9000000000000000'::bigint AND (used IS NULL AND held IS NULL OR used IS NOT NULL AND held IS NOT NULL AND used >= 0 AND used <= '9000000000000000'::bigint AND held >= 0 AND held <= '9000000000000000'::bigint AND (used + held) <= '9000000000000000'::bigint) AND (meter_kind::text = 'lifetime'::text AND totals_state::text = 'verified'::text AND used IS NOT NULL AND held IS NOT NULL AND (used + held) <= meter_limit AND known_used_lower_bound = used AND known_held_lower_bound = held AND unavailable_reason IS NULL AND opening_header_id IS NULL AND opening_meter_sequence IS NULL OR meter_kind::text = 'capacity'::text AND opening_header_id IS NOT NULL AND opening_meter_sequence IS NOT NULL AND opening_meter_sequence >= 1 AND opening_meter_sequence <= '9000000000000000'::bigint AND (totals_state::text = 'verified'::text AND used IS NOT NULL AND held IS NOT NULL AND known_used_lower_bound = used AND known_held_lower_bound = held AND unavailable_reason IS NULL OR totals_state::text = 'unavailable'::text AND used IS NULL AND held IS NULL AND unavailable_reason IS NOT NULL AND (unavailable_reason::text = ANY (ARRAY['missing_source_binding'::character varying::text, 'ambiguous_backing'::character varying::text, 'missing_measurement'::character varying::text, 'unconfirmed_deletion'::character varying::text, 'legacy_quota_mismatch'::character varying::text, 'inventory_limit_exceeded'::character varying::text, 'reconciliation_required'::character varying::text, 'missing_baseline'::character varying::text])))))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_pilot_usage",
+    "name": "billing_pilot_usage_kind_check",
+    "canonical": "CHECK ((meter::text = ANY (ARRAY['creative.static'::character varying, 'creative.video'::character varying, 'intelligence.research'::character varying, 'planning.relay'::character varying, 'publishing.posts'::character varying]::text[])) AND meter_kind::text = 'lifetime'::text OR (meter::text = ANY (ARRAY['intelligence.competitors'::character varying, 'storage.bytes'::character varying, 'publishing.connections'::character varying, 'planning.campaigns'::character varying, 'advertising.campaigns'::character varying]::text[])) AND meter_kind::text = 'capacity'::text)",
+    "model": "CHECK ((meter::text = ANY (ARRAY['creative.static'::character varying::text, 'creative.video'::character varying::text, 'intelligence.research'::character varying::text, 'planning.relay'::character varying::text, 'publishing.posts'::character varying::text])) AND meter_kind::text = 'lifetime'::text OR (meter::text = ANY (ARRAY['intelligence.competitors'::character varying::text, 'storage.bytes'::character varying::text, 'publishing.connections'::character varying::text, 'planning.campaigns'::character varying::text, 'advertising.campaigns'::character varying::text])) AND meter_kind::text = 'capacity'::text)",
+    "reparsedCanonical": "CHECK ((meter::text = ANY (ARRAY['creative.static'::character varying::text, 'creative.video'::character varying::text, 'intelligence.research'::character varying::text, 'planning.relay'::character varying::text, 'publishing.posts'::character varying::text])) AND meter_kind::text = 'lifetime'::text OR (meter::text = ANY (ARRAY['intelligence.competitors'::character varying::text, 'storage.bytes'::character varying::text, 'publishing.connections'::character varying::text, 'planning.campaigns'::character varying::text, 'advertising.campaigns'::character varying::text])) AND meter_kind::text = 'capacity'::text)",
+    "reparsedModel": "CHECK ((meter::text = ANY (ARRAY['creative.static'::character varying::text, 'creative.video'::character varying::text, 'intelligence.research'::character varying::text, 'planning.relay'::character varying::text, 'publishing.posts'::character varying::text])) AND meter_kind::text = 'lifetime'::text OR (meter::text = ANY (ARRAY['intelligence.competitors'::character varying::text, 'storage.bytes'::character varying::text, 'publishing.connections'::character varying::text, 'planning.campaigns'::character varying::text, 'advertising.campaigns'::character varying::text])) AND meter_kind::text = 'capacity'::text)",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_pilot_usage",
+    "name": "billing_pilot_usage_meter_check",
+    "canonical": "CHECK (meter::text = ANY (ARRAY['creative.static'::character varying, 'creative.video'::character varying, 'intelligence.research'::character varying, 'intelligence.competitors'::character varying, 'planning.relay'::character varying, 'storage.bytes'::character varying, 'publishing.connections'::character varying, 'publishing.posts'::character varying, 'planning.campaigns'::character varying, 'advertising.campaigns'::character varying]::text[]))",
+    "model": "CHECK (meter::text = ANY (ARRAY['creative.static'::character varying::text, 'creative.video'::character varying::text, 'intelligence.research'::character varying::text, 'intelligence.competitors'::character varying::text, 'planning.relay'::character varying::text, 'storage.bytes'::character varying::text, 'publishing.connections'::character varying::text, 'publishing.posts'::character varying::text, 'planning.campaigns'::character varying::text, 'advertising.campaigns'::character varying::text]))",
+    "reparsedCanonical": "CHECK (meter::text = ANY (ARRAY['creative.static'::character varying::text, 'creative.video'::character varying::text, 'intelligence.research'::character varying::text, 'intelligence.competitors'::character varying::text, 'planning.relay'::character varying::text, 'storage.bytes'::character varying::text, 'publishing.connections'::character varying::text, 'publishing.posts'::character varying::text, 'planning.campaigns'::character varying::text, 'advertising.campaigns'::character varying::text]))",
+    "reparsedModel": "CHECK (meter::text = ANY (ARRAY['creative.static'::character varying::text, 'creative.video'::character varying::text, 'intelligence.research'::character varying::text, 'intelligence.competitors'::character varying::text, 'planning.relay'::character varying::text, 'storage.bytes'::character varying::text, 'publishing.connections'::character varying::text, 'publishing.posts'::character varying::text, 'planning.campaigns'::character varying::text, 'advertising.campaigns'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "billing_subscription_grant_schedules",
+    "name": "billing_subscription_grant_schedules_state_check",
+    "canonical": "CHECK (state::text = ANY (ARRAY['pending'::character varying, 'issued'::character varying]::text[]))",
+    "model": "CHECK (state::text = ANY (ARRAY['pending'::character varying::text, 'issued'::character varying::text]))",
+    "reparsedCanonical": "CHECK (state::text = ANY (ARRAY['pending'::character varying::text, 'issued'::character varying::text]))",
+    "reparsedModel": "CHECK (state::text = ANY (ARRAY['pending'::character varying::text, 'issued'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_annotation_revisions",
+    "name": "creative_annotation_revisions_feedback_check",
+    "canonical": "CHECK ((feedback::text = ANY (ARRAY['good'::character varying, 'not_for_us'::character varying]::text[])) OR feedback IS NULL)",
+    "model": "CHECK ((feedback::text = ANY (ARRAY['good'::character varying::text, 'not_for_us'::character varying::text])) OR feedback IS NULL)",
+    "reparsedCanonical": "CHECK ((feedback::text = ANY (ARRAY['good'::character varying::text, 'not_for_us'::character varying::text])) OR feedback IS NULL)",
+    "reparsedModel": "CHECK ((feedback::text = ANY (ARRAY['good'::character varying::text, 'not_for_us'::character varying::text])) OR feedback IS NULL)",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_brand_preparations",
+    "name": "creative_brand_preparations_error_check",
+    "canonical": "CHECK (error_code IS NULL OR (error_code::text = ANY (ARRAY['billing_quote_failed'::character varying, 'preparation_expired'::character varying, 'quote_expired'::character varying]::text[])))",
+    "model": "CHECK (error_code IS NULL OR (error_code::text = ANY (ARRAY['billing_quote_failed'::character varying::text, 'preparation_expired'::character varying::text, 'quote_expired'::character varying::text])))",
+    "reparsedCanonical": "CHECK (error_code IS NULL OR (error_code::text = ANY (ARRAY['billing_quote_failed'::character varying::text, 'preparation_expired'::character varying::text, 'quote_expired'::character varying::text])))",
+    "reparsedModel": "CHECK (error_code IS NULL OR (error_code::text = ANY (ARRAY['billing_quote_failed'::character varying::text, 'preparation_expired'::character varying::text, 'quote_expired'::character varying::text])))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_brand_preparations",
+    "name": "creative_brand_preparations_status_check",
+    "canonical": "CHECK (status::text = ANY (ARRAY['prepared'::character varying, 'quoted'::character varying, 'failed'::character varying, 'expired'::character varying]::text[]))",
+    "model": "CHECK (status::text = ANY (ARRAY['prepared'::character varying::text, 'quoted'::character varying::text, 'failed'::character varying::text, 'expired'::character varying::text]))",
+    "reparsedCanonical": "CHECK (status::text = ANY (ARRAY['prepared'::character varying::text, 'quoted'::character varying::text, 'failed'::character varying::text, 'expired'::character varying::text]))",
+    "reparsedModel": "CHECK (status::text = ANY (ARRAY['prepared'::character varying::text, 'quoted'::character varying::text, 'failed'::character varying::text, 'expired'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_creatives",
+    "name": "creative_creatives_mode_key_check",
+    "canonical": "CHECK (mode_key::text = ANY (ARRAY['slideshow'::character varying, 'ai:image'::character varying, 'ai:video'::character varying, 'video'::character varying, 'image'::character varying]::text[]))",
+    "model": "CHECK (mode_key::text = ANY (ARRAY['slideshow'::character varying::text, 'ai:image'::character varying::text, 'ai:video'::character varying::text, 'video'::character varying::text, 'image'::character varying::text]))",
+    "reparsedCanonical": "CHECK (mode_key::text = ANY (ARRAY['slideshow'::character varying::text, 'ai:image'::character varying::text, 'ai:video'::character varying::text, 'video'::character varying::text, 'image'::character varying::text]))",
+    "reparsedModel": "CHECK (mode_key::text = ANY (ARRAY['slideshow'::character varying::text, 'ai:image'::character varying::text, 'ai:video'::character varying::text, 'video'::character varying::text, 'image'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_generation_receipts",
+    "name": "creative_generation_receipts_attempt_check",
+    "canonical": "CHECK ((receipt_type::text <> ALL (ARRAY['output_rejected'::character varying, 'output_put_intent'::character varying, 'output_put_confirmed'::character varying, 'output_put_failed'::character varying, 'output_put_unknown'::character varying, 'output_delete_intent'::character varying, 'output_delete_confirmed'::character varying, 'provider_observation'::character varying]::text[])) OR attempt_key IS NOT NULL AND length(attempt_key::text) >= 1 AND length(attempt_key::text) <= 220)",
+    "model": "CHECK ((receipt_type::text <> ALL (ARRAY['output_rejected'::character varying::text, 'output_put_intent'::character varying::text, 'output_put_confirmed'::character varying::text, 'output_put_failed'::character varying::text, 'output_put_unknown'::character varying::text, 'output_delete_intent'::character varying::text, 'output_delete_confirmed'::character varying::text, 'provider_observation'::character varying::text])) OR attempt_key IS NOT NULL AND length(attempt_key::text) >= 1 AND length(attempt_key::text) <= 220)",
+    "reparsedCanonical": "CHECK ((receipt_type::text <> ALL (ARRAY['output_rejected'::character varying::text, 'output_put_intent'::character varying::text, 'output_put_confirmed'::character varying::text, 'output_put_failed'::character varying::text, 'output_put_unknown'::character varying::text, 'output_delete_intent'::character varying::text, 'output_delete_confirmed'::character varying::text, 'provider_observation'::character varying::text])) OR attempt_key IS NOT NULL AND length(attempt_key::text) >= 1 AND length(attempt_key::text) <= 220)",
+    "reparsedModel": "CHECK ((receipt_type::text <> ALL (ARRAY['output_rejected'::character varying::text, 'output_put_intent'::character varying::text, 'output_put_confirmed'::character varying::text, 'output_put_failed'::character varying::text, 'output_put_unknown'::character varying::text, 'output_delete_intent'::character varying::text, 'output_delete_confirmed'::character varying::text, 'provider_observation'::character varying::text])) OR attempt_key IS NOT NULL AND length(attempt_key::text) >= 1 AND length(attempt_key::text) <= 220)",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_generation_receipts",
+    "name": "creative_generation_receipts_type_check",
+    "canonical": "CHECK (receipt_type::text = ANY (ARRAY['dispatch_intent'::character varying, 'provider_observation'::character varying, 'never_dispatched'::character varying, 'output_rejected'::character varying, 'output_put_intent'::character varying, 'output_put_confirmed'::character varying, 'output_put_failed'::character varying, 'output_put_unknown'::character varying, 'output_delete_intent'::character varying, 'output_delete_confirmed'::character varying, 'terminal_proof'::character varying]::text[]))",
+    "model": "CHECK (receipt_type::text = ANY (ARRAY['dispatch_intent'::character varying::text, 'provider_observation'::character varying::text, 'never_dispatched'::character varying::text, 'output_rejected'::character varying::text, 'output_put_intent'::character varying::text, 'output_put_confirmed'::character varying::text, 'output_put_failed'::character varying::text, 'output_put_unknown'::character varying::text, 'output_delete_intent'::character varying::text, 'output_delete_confirmed'::character varying::text, 'terminal_proof'::character varying::text]))",
+    "reparsedCanonical": "CHECK (receipt_type::text = ANY (ARRAY['dispatch_intent'::character varying::text, 'provider_observation'::character varying::text, 'never_dispatched'::character varying::text, 'output_rejected'::character varying::text, 'output_put_intent'::character varying::text, 'output_put_confirmed'::character varying::text, 'output_put_failed'::character varying::text, 'output_put_unknown'::character varying::text, 'output_delete_intent'::character varying::text, 'output_delete_confirmed'::character varying::text, 'terminal_proof'::character varying::text]))",
+    "reparsedModel": "CHECK (receipt_type::text = ANY (ARRAY['dispatch_intent'::character varying::text, 'provider_observation'::character varying::text, 'never_dispatched'::character varying::text, 'output_rejected'::character varying::text, 'output_put_intent'::character varying::text, 'output_put_confirmed'::character varying::text, 'output_put_failed'::character varying::text, 'output_put_unknown'::character varying::text, 'output_delete_intent'::character varying::text, 'output_delete_confirmed'::character varying::text, 'terminal_proof'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_jobs",
+    "name": "creative_jobs_check2",
+    "canonical": "CHECK ((output_quota_state::text <> ALL (ARRAY['reserved'::character varying, 'commit_pending'::character varying, 'committed'::character varying]::text[])) OR output_quota_reservation_id IS NOT NULL)",
+    "model": "CHECK ((output_quota_state::text <> ALL (ARRAY['reserved'::character varying::text, 'commit_pending'::character varying::text, 'committed'::character varying::text])) OR output_quota_reservation_id IS NOT NULL)",
+    "reparsedCanonical": "CHECK ((output_quota_state::text <> ALL (ARRAY['reserved'::character varying::text, 'commit_pending'::character varying::text, 'committed'::character varying::text])) OR output_quota_reservation_id IS NOT NULL)",
+    "reparsedModel": "CHECK ((output_quota_state::text <> ALL (ARRAY['reserved'::character varying::text, 'commit_pending'::character varying::text, 'committed'::character varying::text])) OR output_quota_reservation_id IS NOT NULL)",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_jobs",
+    "name": "creative_jobs_execution_state_check",
+    "canonical": "CHECK (execution_state::text = ANY (ARRAY['reservation_pending'::character varying, 'queued'::character varying, 'submitting'::character varying, 'running'::character varying, 'materializing'::character varying, 'output_verified'::character varying, 'failed_definitive'::character varying, 'cancelled_confirmed'::character varying, 'reconciling'::character varying]::text[]))",
+    "model": "CHECK (execution_state::text = ANY (ARRAY['reservation_pending'::character varying::text, 'queued'::character varying::text, 'submitting'::character varying::text, 'running'::character varying::text, 'materializing'::character varying::text, 'output_verified'::character varying::text, 'failed_definitive'::character varying::text, 'cancelled_confirmed'::character varying::text, 'reconciling'::character varying::text]))",
+    "reparsedCanonical": "CHECK (execution_state::text = ANY (ARRAY['reservation_pending'::character varying::text, 'queued'::character varying::text, 'submitting'::character varying::text, 'running'::character varying::text, 'materializing'::character varying::text, 'output_verified'::character varying::text, 'failed_definitive'::character varying::text, 'cancelled_confirmed'::character varying::text, 'reconciling'::character varying::text]))",
+    "reparsedModel": "CHECK (execution_state::text = ANY (ARRAY['reservation_pending'::character varying::text, 'queued'::character varying::text, 'submitting'::character varying::text, 'running'::character varying::text, 'materializing'::character varying::text, 'output_verified'::character varying::text, 'failed_definitive'::character varying::text, 'cancelled_confirmed'::character varying::text, 'reconciling'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_jobs",
+    "name": "creative_jobs_output_quota_state_check",
+    "canonical": "CHECK (output_quota_state::text = ANY (ARRAY['none'::character varying, 'reserve_pending'::character varying, 'reserved'::character varying, 'commit_pending'::character varying, 'committed'::character varying, 'release_pending'::character varying, 'released'::character varying, 'unknown'::character varying]::text[]))",
+    "model": "CHECK (output_quota_state::text = ANY (ARRAY['none'::character varying::text, 'reserve_pending'::character varying::text, 'reserved'::character varying::text, 'commit_pending'::character varying::text, 'committed'::character varying::text, 'release_pending'::character varying::text, 'released'::character varying::text, 'unknown'::character varying::text]))",
+    "reparsedCanonical": "CHECK (output_quota_state::text = ANY (ARRAY['none'::character varying::text, 'reserve_pending'::character varying::text, 'reserved'::character varying::text, 'commit_pending'::character varying::text, 'committed'::character varying::text, 'release_pending'::character varying::text, 'released'::character varying::text, 'unknown'::character varying::text]))",
+    "reparsedModel": "CHECK (output_quota_state::text = ANY (ARRAY['none'::character varying::text, 'reserve_pending'::character varying::text, 'reserved'::character varying::text, 'commit_pending'::character varying::text, 'committed'::character varying::text, 'release_pending'::character varying::text, 'released'::character varying::text, 'unknown'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_jobs",
+    "name": "creative_jobs_settlement_state_check",
+    "canonical": "CHECK (settlement_state::text = ANY (ARRAY['none'::character varying, 'reserve_pending'::character varying, 'reserved'::character varying, 'capture_pending'::character varying, 'captured'::character varying, 'release_pending'::character varying, 'released'::character varying, 'reconciling'::character varying]::text[]))",
+    "model": "CHECK (settlement_state::text = ANY (ARRAY['none'::character varying::text, 'reserve_pending'::character varying::text, 'reserved'::character varying::text, 'capture_pending'::character varying::text, 'captured'::character varying::text, 'release_pending'::character varying::text, 'released'::character varying::text, 'reconciling'::character varying::text]))",
+    "reparsedCanonical": "CHECK (settlement_state::text = ANY (ARRAY['none'::character varying::text, 'reserve_pending'::character varying::text, 'reserved'::character varying::text, 'capture_pending'::character varying::text, 'captured'::character varying::text, 'release_pending'::character varying::text, 'released'::character varying::text, 'reconciling'::character varying::text]))",
+    "reparsedModel": "CHECK (settlement_state::text = ANY (ARRAY['none'::character varying::text, 'reserve_pending'::character varying::text, 'reserved'::character varying::text, 'capture_pending'::character varying::text, 'captured'::character varying::text, 'release_pending'::character varying::text, 'released'::character varying::text, 'reconciling'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_media",
+    "name": "creative_media_check3",
+    "canonical": "CHECK (quota_state::text <> 'deleted'::text OR (status::text = ANY (ARRAY['rejected'::character varying, 'archived'::character varying]::text[])) AND upload_state::text = 'complete'::text)",
+    "model": "CHECK (quota_state::text <> 'deleted'::text OR (status::text = ANY (ARRAY['rejected'::character varying::text, 'archived'::character varying::text])) AND upload_state::text = 'complete'::text)",
+    "reparsedCanonical": "CHECK (quota_state::text <> 'deleted'::text OR (status::text = ANY (ARRAY['rejected'::character varying::text, 'archived'::character varying::text])) AND upload_state::text = 'complete'::text)",
+    "reparsedModel": "CHECK (quota_state::text <> 'deleted'::text OR (status::text = ANY (ARRAY['rejected'::character varying::text, 'archived'::character varying::text])) AND upload_state::text = 'complete'::text)",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_media",
+    "name": "creative_media_context_check",
+    "canonical": "CHECK (context::text = ANY (ARRAY['library'::character varying, 'composer'::character varying, 'custom'::character varying, 'ai_reference'::character varying, 'persona_base'::character varying, 'product_image'::character varying, 'slideshow_member'::character varying, 'demo_video'::character varying, 'pronunciation_audio'::character varying, 'generated_output'::character varying]::text[]))",
+    "model": "CHECK (context::text = ANY (ARRAY['library'::character varying::text, 'composer'::character varying::text, 'custom'::character varying::text, 'ai_reference'::character varying::text, 'persona_base'::character varying::text, 'product_image'::character varying::text, 'slideshow_member'::character varying::text, 'demo_video'::character varying::text, 'pronunciation_audio'::character varying::text, 'generated_output'::character varying::text]))",
+    "reparsedCanonical": "CHECK (context::text = ANY (ARRAY['library'::character varying::text, 'composer'::character varying::text, 'custom'::character varying::text, 'ai_reference'::character varying::text, 'persona_base'::character varying::text, 'product_image'::character varying::text, 'slideshow_member'::character varying::text, 'demo_video'::character varying::text, 'pronunciation_audio'::character varying::text, 'generated_output'::character varying::text]))",
+    "reparsedModel": "CHECK (context::text = ANY (ARRAY['library'::character varying::text, 'composer'::character varying::text, 'custom'::character varying::text, 'ai_reference'::character varying::text, 'persona_base'::character varying::text, 'product_image'::character varying::text, 'slideshow_member'::character varying::text, 'demo_video'::character varying::text, 'pronunciation_audio'::character varying::text, 'generated_output'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_media",
+    "name": "creative_media_multipart_state_check",
+    "canonical": "CHECK (multipart_state::text = ANY (ARRAY['create_pending'::character varying, 'uploading'::character varying, 'complete_pending'::character varying, 'complete'::character varying, 'abort_pending'::character varying, 'aborted'::character varying, 'unknown'::character varying]::text[]))",
+    "model": "CHECK (multipart_state::text = ANY (ARRAY['create_pending'::character varying::text, 'uploading'::character varying::text, 'complete_pending'::character varying::text, 'complete'::character varying::text, 'abort_pending'::character varying::text, 'aborted'::character varying::text, 'unknown'::character varying::text]))",
+    "reparsedCanonical": "CHECK (multipart_state::text = ANY (ARRAY['create_pending'::character varying::text, 'uploading'::character varying::text, 'complete_pending'::character varying::text, 'complete'::character varying::text, 'abort_pending'::character varying::text, 'aborted'::character varying::text, 'unknown'::character varying::text]))",
+    "reparsedModel": "CHECK (multipart_state::text = ANY (ARRAY['create_pending'::character varying::text, 'uploading'::character varying::text, 'complete_pending'::character varying::text, 'complete'::character varying::text, 'abort_pending'::character varying::text, 'aborted'::character varying::text, 'unknown'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_media",
+    "name": "creative_media_quota_ledger_family_check",
+    "canonical": "CHECK (quota_ledger_family IS NULL OR (quota_ledger_family::text = ANY (ARRAY['legacy'::character varying, 'pilot'::character varying, 'generated'::character varying]::text[])))",
+    "model": "CHECK (quota_ledger_family IS NULL OR (quota_ledger_family::text = ANY (ARRAY['legacy'::character varying::text, 'pilot'::character varying::text, 'generated'::character varying::text])))",
+    "reparsedCanonical": "CHECK (quota_ledger_family IS NULL OR (quota_ledger_family::text = ANY (ARRAY['legacy'::character varying::text, 'pilot'::character varying::text, 'generated'::character varying::text])))",
+    "reparsedModel": "CHECK (quota_ledger_family IS NULL OR (quota_ledger_family::text = ANY (ARRAY['legacy'::character varying::text, 'pilot'::character varying::text, 'generated'::character varying::text])))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_media",
+    "name": "creative_media_quota_state_check",
+    "canonical": "CHECK (quota_state::text = ANY (ARRAY['reserve_pending'::character varying, 'reserved'::character varying, 'commit_pending'::character varying, 'committed'::character varying, 'release_pending'::character varying, 'released'::character varying, 'unknown'::character varying, 'deleted'::character varying]::text[]))",
+    "model": "CHECK (quota_state::text = ANY (ARRAY['reserve_pending'::character varying::text, 'reserved'::character varying::text, 'commit_pending'::character varying::text, 'committed'::character varying::text, 'release_pending'::character varying::text, 'released'::character varying::text, 'unknown'::character varying::text, 'deleted'::character varying::text]))",
+    "reparsedCanonical": "CHECK (quota_state::text = ANY (ARRAY['reserve_pending'::character varying::text, 'reserved'::character varying::text, 'commit_pending'::character varying::text, 'committed'::character varying::text, 'release_pending'::character varying::text, 'released'::character varying::text, 'unknown'::character varying::text, 'deleted'::character varying::text]))",
+    "reparsedModel": "CHECK (quota_state::text = ANY (ARRAY['reserve_pending'::character varying::text, 'reserved'::character varying::text, 'commit_pending'::character varying::text, 'committed'::character varying::text, 'release_pending'::character varying::text, 'released'::character varying::text, 'unknown'::character varying::text, 'deleted'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_media",
+    "name": "creative_media_status_check",
+    "canonical": "CHECK (status::text = ANY (ARRAY['staging'::character varying, 'validating'::character varying, 'ready'::character varying, 'rejected'::character varying, 'archived'::character varying]::text[]))",
+    "model": "CHECK (status::text = ANY (ARRAY['staging'::character varying::text, 'validating'::character varying::text, 'ready'::character varying::text, 'rejected'::character varying::text, 'archived'::character varying::text]))",
+    "reparsedCanonical": "CHECK (status::text = ANY (ARRAY['staging'::character varying::text, 'validating'::character varying::text, 'ready'::character varying::text, 'rejected'::character varying::text, 'archived'::character varying::text]))",
+    "reparsedModel": "CHECK (status::text = ANY (ARRAY['staging'::character varying::text, 'validating'::character varying::text, 'ready'::character varying::text, 'rejected'::character varying::text, 'archived'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_media",
+    "name": "creative_media_upload_state_check",
+    "canonical": "CHECK (upload_state::text = ANY (ARRAY['initializing'::character varying, 'staging'::character varying, 'receiving'::character varying, 'uploaded'::character varying, 'multipart_creating'::character varying, 'multipart_uploading'::character varying, 'multipart_completing'::character varying, 'validating'::character varying, 'quota_commit_pending'::character varying, 'cleanup_pending'::character varying, 'complete'::character varying]::text[]))",
+    "model": "CHECK (upload_state::text = ANY (ARRAY['initializing'::character varying::text, 'staging'::character varying::text, 'receiving'::character varying::text, 'uploaded'::character varying::text, 'multipart_creating'::character varying::text, 'multipart_uploading'::character varying::text, 'multipart_completing'::character varying::text, 'validating'::character varying::text, 'quota_commit_pending'::character varying::text, 'cleanup_pending'::character varying::text, 'complete'::character varying::text]))",
+    "reparsedCanonical": "CHECK (upload_state::text = ANY (ARRAY['initializing'::character varying::text, 'staging'::character varying::text, 'receiving'::character varying::text, 'uploaded'::character varying::text, 'multipart_creating'::character varying::text, 'multipart_uploading'::character varying::text, 'multipart_completing'::character varying::text, 'validating'::character varying::text, 'quota_commit_pending'::character varying::text, 'cleanup_pending'::character varying::text, 'complete'::character varying::text]))",
+    "reparsedModel": "CHECK (upload_state::text = ANY (ARRAY['initializing'::character varying::text, 'staging'::character varying::text, 'receiving'::character varying::text, 'uploaded'::character varying::text, 'multipart_creating'::character varying::text, 'multipart_uploading'::character varying::text, 'multipart_completing'::character varying::text, 'validating'::character varying::text, 'quota_commit_pending'::character varying::text, 'cleanup_pending'::character varying::text, 'complete'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_media_effects",
+    "name": "creative_media_effects_effect_kind_check",
+    "canonical": "CHECK (effect_kind::text = ANY (ARRAY['reserve'::character varying, 'multipart_create'::character varying, 'complete'::character varying, 'delete'::character varying, 'release'::character varying]::text[]))",
+    "model": "CHECK (effect_kind::text = ANY (ARRAY['reserve'::character varying::text, 'multipart_create'::character varying::text, 'complete'::character varying::text, 'delete'::character varying::text, 'release'::character varying::text]))",
+    "reparsedCanonical": "CHECK (effect_kind::text = ANY (ARRAY['reserve'::character varying::text, 'multipart_create'::character varying::text, 'complete'::character varying::text, 'delete'::character varying::text, 'release'::character varying::text]))",
+    "reparsedModel": "CHECK (effect_kind::text = ANY (ARRAY['reserve'::character varying::text, 'multipart_create'::character varying::text, 'complete'::character varying::text, 'delete'::character varying::text, 'release'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_media_effects",
+    "name": "creative_media_effects_outcome_check",
+    "canonical": "CHECK (outcome::text = ANY (ARRAY['intent'::character varying, 'confirmed'::character varying, 'unknown'::character varying, 'deleted'::character varying, 'released'::character varying]::text[]))",
+    "model": "CHECK (outcome::text = ANY (ARRAY['intent'::character varying::text, 'confirmed'::character varying::text, 'unknown'::character varying::text, 'deleted'::character varying::text, 'released'::character varying::text]))",
+    "reparsedCanonical": "CHECK (outcome::text = ANY (ARRAY['intent'::character varying::text, 'confirmed'::character varying::text, 'unknown'::character varying::text, 'deleted'::character varying::text, 'released'::character varying::text]))",
+    "reparsedModel": "CHECK (outcome::text = ANY (ARRAY['intent'::character varying::text, 'confirmed'::character varying::text, 'unknown'::character varying::text, 'deleted'::character varying::text, 'released'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_outbox",
+    "name": "creative_outbox_kind_check",
+    "canonical": "CHECK (kind::text = ANY (ARRAY['reserve'::character varying, 'dispatch'::character varying, 'materialize'::character varying, 'capture'::character varying, 'release'::character varying, 'reconcile'::character varying, 'cancel'::character varying, 'cleanup'::character varying]::text[]))",
+    "model": "CHECK (kind::text = ANY (ARRAY['reserve'::character varying::text, 'dispatch'::character varying::text, 'materialize'::character varying::text, 'capture'::character varying::text, 'release'::character varying::text, 'reconcile'::character varying::text, 'cancel'::character varying::text, 'cleanup'::character varying::text]))",
+    "reparsedCanonical": "CHECK (kind::text = ANY (ARRAY['reserve'::character varying::text, 'dispatch'::character varying::text, 'materialize'::character varying::text, 'capture'::character varying::text, 'release'::character varying::text, 'reconcile'::character varying::text, 'cancel'::character varying::text, 'cleanup'::character varying::text]))",
+    "reparsedModel": "CHECK (kind::text = ANY (ARRAY['reserve'::character varying::text, 'dispatch'::character varying::text, 'materialize'::character varying::text, 'capture'::character varying::text, 'release'::character varying::text, 'reconcile'::character varying::text, 'cancel'::character varying::text, 'cleanup'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_outbox",
+    "name": "creative_outbox_status_check",
+    "canonical": "CHECK (status::text = ANY (ARRAY['pending'::character varying, 'leased'::character varying, 'done'::character varying, 'dead'::character varying]::text[]))",
+    "model": "CHECK (status::text = ANY (ARRAY['pending'::character varying::text, 'leased'::character varying::text, 'done'::character varying::text, 'dead'::character varying::text]))",
+    "reparsedCanonical": "CHECK (status::text = ANY (ARRAY['pending'::character varying::text, 'leased'::character varying::text, 'done'::character varying::text, 'dead'::character varying::text]))",
+    "reparsedModel": "CHECK (status::text = ANY (ARRAY['pending'::character varying::text, 'leased'::character varying::text, 'done'::character varying::text, 'dead'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_personas",
+    "name": "creative_personas_check1",
+    "canonical": "CHECK ((training_status::text <> ALL (ARRAY['training'::character varying, 'ready'::character varying]::text[])) OR training_job_id IS NOT NULL AND base_media_id IS NOT NULL AND base_reviewed_at IS NOT NULL)",
+    "model": "CHECK ((training_status::text <> ALL (ARRAY['training'::character varying::text, 'ready'::character varying::text])) OR training_job_id IS NOT NULL AND base_media_id IS NOT NULL AND base_reviewed_at IS NOT NULL)",
+    "reparsedCanonical": "CHECK ((training_status::text <> ALL (ARRAY['training'::character varying::text, 'ready'::character varying::text])) OR training_job_id IS NOT NULL AND base_media_id IS NOT NULL AND base_reviewed_at IS NOT NULL)",
+    "reparsedModel": "CHECK ((training_status::text <> ALL (ARRAY['training'::character varying::text, 'ready'::character varying::text])) OR training_job_id IS NOT NULL AND base_media_id IS NOT NULL AND base_reviewed_at IS NOT NULL)",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_personas",
+    "name": "creative_personas_training_status_check",
+    "canonical": "CHECK (training_status::text = ANY (ARRAY['draft'::character varying, 'quoted'::character varying, 'training'::character varying, 'ready'::character varying, 'failed'::character varying]::text[]))",
+    "model": "CHECK (training_status::text = ANY (ARRAY['draft'::character varying::text, 'quoted'::character varying::text, 'training'::character varying::text, 'ready'::character varying::text, 'failed'::character varying::text]))",
+    "reparsedCanonical": "CHECK (training_status::text = ANY (ARRAY['draft'::character varying::text, 'quoted'::character varying::text, 'training'::character varying::text, 'ready'::character varying::text, 'failed'::character varying::text]))",
+    "reparsedModel": "CHECK (training_status::text = ANY (ARRAY['draft'::character varying::text, 'quoted'::character varying::text, 'training'::character varying::text, 'ready'::character varying::text, 'failed'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_sets",
+    "name": "creative_sets_media_type_check",
+    "canonical": "CHECK (media_type::text = ANY (ARRAY['image'::character varying, 'video'::character varying]::text[]))",
+    "model": "CHECK (media_type::text = ANY (ARRAY['image'::character varying::text, 'video'::character varying::text]))",
+    "reparsedCanonical": "CHECK (media_type::text = ANY (ARRAY['image'::character varying::text, 'video'::character varying::text]))",
+    "reparsedModel": "CHECK (media_type::text = ANY (ARRAY['image'::character varying::text, 'video'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "creative_variants",
+    "name": "creative_variants_lifecycle_check",
+    "canonical": "CHECK (lifecycle::text = ANY (ARRAY['draft'::character varying, 'queued'::character varying, 'running'::character varying, 'ready'::character varying, 'failed'::character varying, 'archived'::character varying]::text[]))",
+    "model": "CHECK (lifecycle::text = ANY (ARRAY['draft'::character varying::text, 'queued'::character varying::text, 'running'::character varying::text, 'ready'::character varying::text, 'failed'::character varying::text, 'archived'::character varying::text]))",
+    "reparsedCanonical": "CHECK (lifecycle::text = ANY (ARRAY['draft'::character varying::text, 'queued'::character varying::text, 'running'::character varying::text, 'ready'::character varying::text, 'failed'::character varying::text, 'archived'::character varying::text]))",
+    "reparsedModel": "CHECK (lifecycle::text = ANY (ARRAY['draft'::character varying::text, 'queued'::character varying::text, 'running'::character varying::text, 'ready'::character varying::text, 'failed'::character varying::text, 'archived'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "identity_audit_events",
+    "name": "identity_audit_actor_kind_check",
+    "canonical": "CHECK (actor_kind::text = ANY (ARRAY['user'::character varying, 'system'::character varying]::text[]))",
+    "model": "CHECK (actor_kind::text = ANY (ARRAY['user'::character varying::text, 'system'::character varying::text]))",
+    "reparsedCanonical": "CHECK (actor_kind::text = ANY (ARRAY['user'::character varying::text, 'system'::character varying::text]))",
+    "reparsedModel": "CHECK (actor_kind::text = ANY (ARRAY['user'::character varying::text, 'system'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "identity_invitation_attempts",
+    "name": "identity_invitation_attempt_status_check",
+    "canonical": "CHECK (status::text = ANY (ARRAY['queued'::character varying, 'started'::character varying, 'accepted'::character varying, 'failed'::character varying, 'unknown'::character varying, 'cancelled'::character varying]::text[]))",
+    "model": "CHECK (status::text = ANY (ARRAY['queued'::character varying::text, 'started'::character varying::text, 'accepted'::character varying::text, 'failed'::character varying::text, 'unknown'::character varying::text, 'cancelled'::character varying::text]))",
+    "reparsedCanonical": "CHECK (status::text = ANY (ARRAY['queued'::character varying::text, 'started'::character varying::text, 'accepted'::character varying::text, 'failed'::character varying::text, 'unknown'::character varying::text, 'cancelled'::character varying::text]))",
+    "reparsedModel": "CHECK (status::text = ANY (ARRAY['queued'::character varying::text, 'started'::character varying::text, 'accepted'::character varying::text, 'failed'::character varying::text, 'unknown'::character varying::text, 'cancelled'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "identity_invitations",
+    "name": "identity_invitations_delivery_status_check",
+    "canonical": "CHECK (delivery_status::text = ANY (ARRAY['queued'::character varying, 'accepted'::character varying, 'failed'::character varying, 'unknown'::character varying, 'unavailable'::character varying]::text[]))",
+    "model": "CHECK (delivery_status::text = ANY (ARRAY['queued'::character varying::text, 'accepted'::character varying::text, 'failed'::character varying::text, 'unknown'::character varying::text, 'unavailable'::character varying::text]))",
+    "reparsedCanonical": "CHECK (delivery_status::text = ANY (ARRAY['queued'::character varying::text, 'accepted'::character varying::text, 'failed'::character varying::text, 'unknown'::character varying::text, 'unavailable'::character varying::text]))",
+    "reparsedModel": "CHECK (delivery_status::text = ANY (ARRAY['queued'::character varying::text, 'accepted'::character varying::text, 'failed'::character varying::text, 'unknown'::character varying::text, 'unavailable'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "identity_invitations",
+    "name": "identity_invitations_status_check",
+    "canonical": "CHECK (status::text = ANY (ARRAY['pending'::character varying, 'accepted'::character varying, 'revoked'::character varying, 'expired'::character varying]::text[]))",
+    "model": "CHECK (status::text = ANY (ARRAY['pending'::character varying::text, 'accepted'::character varying::text, 'revoked'::character varying::text, 'expired'::character varying::text]))",
+    "reparsedCanonical": "CHECK (status::text = ANY (ARRAY['pending'::character varying::text, 'accepted'::character varying::text, 'revoked'::character varying::text, 'expired'::character varying::text]))",
+    "reparsedModel": "CHECK (status::text = ANY (ARRAY['pending'::character varying::text, 'accepted'::character varying::text, 'revoked'::character varying::text, 'expired'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "identity_operations",
+    "name": "identity_operations_purpose_check",
+    "canonical": "CHECK (purpose::text = ANY (ARRAY['workspace_create'::character varying, 'pilot_owner_enrollment'::character varying, 'pilot_competitor_recovery'::character varying]::text[]))",
+    "model": "CHECK (purpose::text = ANY (ARRAY['workspace_create'::character varying::text, 'pilot_owner_enrollment'::character varying::text, 'pilot_competitor_recovery'::character varying::text]))",
+    "reparsedCanonical": "CHECK (purpose::text = ANY (ARRAY['workspace_create'::character varying::text, 'pilot_owner_enrollment'::character varying::text, 'pilot_competitor_recovery'::character varying::text]))",
+    "reparsedModel": "CHECK (purpose::text = ANY (ARRAY['workspace_create'::character varying::text, 'pilot_owner_enrollment'::character varying::text, 'pilot_competitor_recovery'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "intelligence_evidence",
+    "name": "intelligence_evidence_kind_check",
+    "canonical": "CHECK (kind::text = ANY (ARRAY['manual_customer'::character varying, 'competitor_ad'::character varying, 'trend_source'::character varying]::text[]))",
+    "model": "CHECK (kind::text = ANY (ARRAY['manual_customer'::character varying::text, 'competitor_ad'::character varying::text, 'trend_source'::character varying::text]))",
+    "reparsedCanonical": "CHECK (kind::text = ANY (ARRAY['manual_customer'::character varying::text, 'competitor_ad'::character varying::text, 'trend_source'::character varying::text]))",
+    "reparsedModel": "CHECK (kind::text = ANY (ARRAY['manual_customer'::character varying::text, 'competitor_ad'::character varying::text, 'trend_source'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "intelligence_evidence",
+    "name": "intelligence_evidence_origin_check",
+    "canonical": "CHECK (origin::text = ANY (ARRAY['manual'::character varying, 'provider'::character varying]::text[]))",
+    "model": "CHECK (origin::text = ANY (ARRAY['manual'::character varying::text, 'provider'::character varying::text]))",
+    "reparsedCanonical": "CHECK (origin::text = ANY (ARRAY['manual'::character varying::text, 'provider'::character varying::text]))",
+    "reparsedModel": "CHECK (origin::text = ANY (ARRAY['manual'::character varying::text, 'provider'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "intelligence_evidence_revisions",
+    "name": "intelligence_revision_source_class_ck",
+    "canonical": "CHECK (source_class IS NULL OR (source_class::text = ANY (ARRAY['manual_review'::character varying, 'manual_observation'::character varying, 'discovered_source'::character varying, 'competitor_ad'::character varying]::text[])))",
+    "model": "CHECK (source_class IS NULL OR (source_class::text = ANY (ARRAY['manual_review'::character varying::text, 'manual_observation'::character varying::text, 'discovered_source'::character varying::text, 'competitor_ad'::character varying::text])))",
+    "reparsedCanonical": "CHECK (source_class IS NULL OR (source_class::text = ANY (ARRAY['manual_review'::character varying::text, 'manual_observation'::character varying::text, 'discovered_source'::character varying::text, 'competitor_ad'::character varying::text])))",
+    "reparsedModel": "CHECK (source_class IS NULL OR (source_class::text = ANY (ARRAY['manual_review'::character varying::text, 'manual_observation'::character varying::text, 'discovered_source'::character varying::text, 'competitor_ad'::character varying::text])))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "intelligence_insights",
+    "name": "intelligence_insights_derivation_check",
+    "canonical": "CHECK (derivation::text = ANY (ARRAY['manual'::character varying, 'provider'::character varying]::text[]))",
+    "model": "CHECK (derivation::text = ANY (ARRAY['manual'::character varying::text, 'provider'::character varying::text]))",
+    "reparsedCanonical": "CHECK (derivation::text = ANY (ARRAY['manual'::character varying::text, 'provider'::character varying::text]))",
+    "reparsedModel": "CHECK (derivation::text = ANY (ARRAY['manual'::character varying::text, 'provider'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "intelligence_insights",
+    "name": "intelligence_insights_kind_check",
+    "canonical": "CHECK (kind::text = ANY (ARRAY['customer'::character varying, 'trend'::character varying]::text[]))",
+    "model": "CHECK (kind::text = ANY (ARRAY['customer'::character varying::text, 'trend'::character varying::text]))",
+    "reparsedCanonical": "CHECK (kind::text = ANY (ARRAY['customer'::character varying::text, 'trend'::character varying::text]))",
+    "reparsedModel": "CHECK (kind::text = ANY (ARRAY['customer'::character varying::text, 'trend'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "intelligence_insights",
+    "name": "intelligence_insights_status_check",
+    "canonical": "CHECK (status::text = ANY (ARRAY['draft'::character varying, 'accepted'::character varying, 'stale'::character varying, 'archived'::character varying, 'redacted'::character varying]::text[]))",
+    "model": "CHECK (status::text = ANY (ARRAY['draft'::character varying::text, 'accepted'::character varying::text, 'stale'::character varying::text, 'archived'::character varying::text, 'redacted'::character varying::text]))",
+    "reparsedCanonical": "CHECK (status::text = ANY (ARRAY['draft'::character varying::text, 'accepted'::character varying::text, 'stale'::character varying::text, 'archived'::character varying::text, 'redacted'::character varying::text]))",
+    "reparsedModel": "CHECK (status::text = ANY (ARRAY['draft'::character varying::text, 'accepted'::character varying::text, 'stale'::character varying::text, 'archived'::character varying::text, 'redacted'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "intelligence_invalidation_outbox",
+    "name": "intelligence_invalidation_outbox_event_type_check",
+    "canonical": "CHECK (event_type::text = ANY (ARRAY['corrected'::character varying, 'redacted'::character varying]::text[]))",
+    "model": "CHECK (event_type::text = ANY (ARRAY['corrected'::character varying::text, 'redacted'::character varying::text]))",
+    "reparsedCanonical": "CHECK (event_type::text = ANY (ARRAY['corrected'::character varying::text, 'redacted'::character varying::text]))",
+    "reparsedModel": "CHECK (event_type::text = ANY (ARRAY['corrected'::character varying::text, 'redacted'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "intelligence_mutation_receipts",
+    "name": "intelligence_mutation_receipts_state_check",
+    "canonical": "CHECK (state::text = ANY (ARRAY['committed'::character varying, 'scrubbed'::character varying]::text[]))",
+    "model": "CHECK (state::text = ANY (ARRAY['committed'::character varying::text, 'scrubbed'::character varying::text]))",
+    "reparsedCanonical": "CHECK (state::text = ANY (ARRAY['committed'::character varying::text, 'scrubbed'::character varying::text]))",
+    "reparsedModel": "CHECK (state::text = ANY (ARRAY['committed'::character varying::text, 'scrubbed'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "intelligence_research_batches",
+    "name": "intelligence_research_batches_outcome_check",
+    "canonical": "CHECK (outcome::text = ANY (ARRAY['succeeded'::character varying, 'partial'::character varying]::text[]))",
+    "model": "CHECK (outcome::text = ANY (ARRAY['succeeded'::character varying::text, 'partial'::character varying::text]))",
+    "reparsedCanonical": "CHECK (outcome::text = ANY (ARRAY['succeeded'::character varying::text, 'partial'::character varying::text]))",
+    "reparsedModel": "CHECK (outcome::text = ANY (ARRAY['succeeded'::character varying::text, 'partial'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "intelligence_research_jobs",
+    "name": "intelligence_job_lifecycle_ck",
+    "canonical": "CHECK (state::text = 'queued'::text AND started_at IS NULL AND finished_at IS NULL OR state::text = 'running'::text AND started_at IS NOT NULL AND finished_at IS NULL OR (state::text = ANY (ARRAY['succeeded'::character varying, 'partial'::character varying, 'failed'::character varying, 'cancelled'::character varying]::text[])) AND finished_at IS NOT NULL)",
+    "model": "CHECK (state::text = 'queued'::text AND started_at IS NULL AND finished_at IS NULL OR state::text = 'running'::text AND started_at IS NOT NULL AND finished_at IS NULL OR (state::text = ANY (ARRAY['succeeded'::character varying::text, 'partial'::character varying::text, 'failed'::character varying::text, 'cancelled'::character varying::text])) AND finished_at IS NOT NULL)",
+    "reparsedCanonical": "CHECK (state::text = 'queued'::text AND started_at IS NULL AND finished_at IS NULL OR state::text = 'running'::text AND started_at IS NOT NULL AND finished_at IS NULL OR (state::text = ANY (ARRAY['succeeded'::character varying::text, 'partial'::character varying::text, 'failed'::character varying::text, 'cancelled'::character varying::text])) AND finished_at IS NOT NULL)",
+    "reparsedModel": "CHECK (state::text = 'queued'::text AND started_at IS NULL AND finished_at IS NULL OR state::text = 'running'::text AND started_at IS NOT NULL AND finished_at IS NULL OR (state::text = ANY (ARRAY['succeeded'::character varying::text, 'partial'::character varying::text, 'failed'::character varying::text, 'cancelled'::character varying::text])) AND finished_at IS NOT NULL)",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "intelligence_research_jobs",
+    "name": "intelligence_jobs_accounting_protocol_ck",
+    "canonical": "CHECK (accounting_protocol::text = ANY (ARRAY['legacy'::character varying, 'pilot_research_v1'::character varying]::text[]))",
+    "model": "CHECK (accounting_protocol::text = ANY (ARRAY['legacy'::character varying::text, 'pilot_research_v1'::character varying::text]))",
+    "reparsedCanonical": "CHECK (accounting_protocol::text = ANY (ARRAY['legacy'::character varying::text, 'pilot_research_v1'::character varying::text]))",
+    "reparsedModel": "CHECK (accounting_protocol::text = ANY (ARRAY['legacy'::character varying::text, 'pilot_research_v1'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "intelligence_research_jobs",
+    "name": "intelligence_research_jobs_state_check",
+    "canonical": "CHECK (state::text = ANY (ARRAY['queued'::character varying, 'running'::character varying, 'succeeded'::character varying, 'partial'::character varying, 'failed'::character varying, 'cancelled'::character varying]::text[]))",
+    "model": "CHECK (state::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'succeeded'::character varying::text, 'partial'::character varying::text, 'failed'::character varying::text, 'cancelled'::character varying::text]))",
+    "reparsedCanonical": "CHECK (state::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'succeeded'::character varying::text, 'partial'::character varying::text, 'failed'::character varying::text, 'cancelled'::character varying::text]))",
+    "reparsedModel": "CHECK (state::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'succeeded'::character varying::text, 'partial'::character varying::text, 'failed'::character varying::text, 'cancelled'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "intelligence_research_jobs",
+    "name": "intelligence_research_jobs_type_check",
+    "canonical": "CHECK (type::text = ANY (ARRAY['competitor_ads'::character varying, 'customer_analysis'::character varying, 'trends'::character varying, 'customer_sources'::character varying, 'trend_sources'::character varying]::text[]))",
+    "model": "CHECK (type::text = ANY (ARRAY['competitor_ads'::character varying::text, 'customer_analysis'::character varying::text, 'trends'::character varying::text, 'customer_sources'::character varying::text, 'trend_sources'::character varying::text]))",
+    "reparsedCanonical": "CHECK (type::text = ANY (ARRAY['competitor_ads'::character varying::text, 'customer_analysis'::character varying::text, 'trends'::character varying::text, 'customer_sources'::character varying::text, 'trend_sources'::character varying::text]))",
+    "reparsedModel": "CHECK (type::text = ANY (ARRAY['competitor_ads'::character varying::text, 'customer_analysis'::character varying::text, 'trends'::character varying::text, 'customer_sources'::character varying::text, 'trend_sources'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "performance_attribution_jobs",
+    "name": "performance_attribution_jobs_state_check",
+    "canonical": "CHECK (state::text = ANY (ARRAY['queued'::character varying, 'running'::character varying, 'done'::character varying, 'blocked'::character varying]::text[]))",
+    "model": "CHECK (state::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'done'::character varying::text, 'blocked'::character varying::text]))",
+    "reparsedCanonical": "CHECK (state::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'done'::character varying::text, 'blocked'::character varying::text]))",
+    "reparsedModel": "CHECK (state::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'done'::character varying::text, 'blocked'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "performance_attribution_results",
+    "name": "performance_attribution_results_state_check",
+    "canonical": "CHECK (state::text = ANY (ARRAY['attributed'::character varying, 'unattributed'::character varying, 'unknown_history'::character varying, 'disabled'::character varying]::text[]))",
+    "model": "CHECK (state::text = ANY (ARRAY['attributed'::character varying::text, 'unattributed'::character varying::text, 'unknown_history'::character varying::text, 'disabled'::character varying::text]))",
+    "reparsedCanonical": "CHECK (state::text = ANY (ARRAY['attributed'::character varying::text, 'unattributed'::character varying::text, 'unknown_history'::character varying::text, 'disabled'::character varying::text]))",
+    "reparsedModel": "CHECK (state::text = ANY (ARRAY['attributed'::character varying::text, 'unattributed'::character varying::text, 'unknown_history'::character varying::text, 'disabled'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "performance_consent_jobs",
+    "name": "performance_consent_jobs_job_kind_check",
+    "canonical": "CHECK (job_kind::text = ANY (ARRAY['erase_linkage'::character varying, 'recompute_attribution'::character varying]::text[]))",
+    "model": "CHECK (job_kind::text = ANY (ARRAY['erase_linkage'::character varying::text, 'recompute_attribution'::character varying::text]))",
+    "reparsedCanonical": "CHECK (job_kind::text = ANY (ARRAY['erase_linkage'::character varying::text, 'recompute_attribution'::character varying::text]))",
+    "reparsedModel": "CHECK (job_kind::text = ANY (ARRAY['erase_linkage'::character varying::text, 'recompute_attribution'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "performance_consent_jobs",
+    "name": "performance_consent_jobs_status_check",
+    "canonical": "CHECK (status::text = ANY (ARRAY['queued'::character varying, 'running'::character varying, 'done'::character varying, 'blocked'::character varying]::text[]))",
+    "model": "CHECK (status::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'done'::character varying::text, 'blocked'::character varying::text]))",
+    "reparsedCanonical": "CHECK (status::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'done'::character varying::text, 'blocked'::character varying::text]))",
+    "reparsedModel": "CHECK (status::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'done'::character varying::text, 'blocked'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "performance_conversion_adjustments",
+    "name": "performance_conversion_adjustments_reason_check",
+    "canonical": "CHECK (reason::text = ANY (ARRAY['refund'::character varying, 'correction'::character varying, 'chargeback'::character varying]::text[]))",
+    "model": "CHECK (reason::text = ANY (ARRAY['refund'::character varying::text, 'correction'::character varying::text, 'chargeback'::character varying::text]))",
+    "reparsedCanonical": "CHECK (reason::text = ANY (ARRAY['refund'::character varying::text, 'correction'::character varying::text, 'chargeback'::character varying::text]))",
+    "reparsedModel": "CHECK (reason::text = ANY (ARRAY['refund'::character varying::text, 'correction'::character varying::text, 'chargeback'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "performance_conversion_revisions",
+    "name": "performance_conversion_revisions_conversion_type_check",
+    "canonical": "CHECK (conversion_type::text = ANY (ARRAY['signup'::character varying, 'purchase'::character varying]::text[]))",
+    "model": "CHECK (conversion_type::text = ANY (ARRAY['signup'::character varying::text, 'purchase'::character varying::text]))",
+    "reparsedCanonical": "CHECK (conversion_type::text = ANY (ARRAY['signup'::character varying::text, 'purchase'::character varying::text]))",
+    "reparsedModel": "CHECK (conversion_type::text = ANY (ARRAY['signup'::character varying::text, 'purchase'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "performance_decisions",
+    "name": "performance_decisions_state_check",
+    "canonical": "CHECK (state::text = ANY (ARRAY['proposed'::character varying, 'accepted'::character varying, 'dismissed'::character varying, 'handed_off'::character varying, 'blocked'::character varying]::text[]))",
+    "model": "CHECK (state::text = ANY (ARRAY['proposed'::character varying::text, 'accepted'::character varying::text, 'dismissed'::character varying::text, 'handed_off'::character varying::text, 'blocked'::character varying::text]))",
+    "reparsedCanonical": "CHECK (state::text = ANY (ARRAY['proposed'::character varying::text, 'accepted'::character varying::text, 'dismissed'::character varying::text, 'handed_off'::character varying::text, 'blocked'::character varying::text]))",
+    "reparsedModel": "CHECK (state::text = ANY (ARRAY['proposed'::character varying::text, 'accepted'::character varying::text, 'dismissed'::character varying::text, 'handed_off'::character varying::text, 'blocked'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "performance_handoff_outbox",
+    "name": "performance_handoff_outbox_status_check",
+    "canonical": "CHECK (status::text = ANY (ARRAY['queued'::character varying, 'running'::character varying, 'acknowledged'::character varying, 'blocked'::character varying]::text[]))",
+    "model": "CHECK (status::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'acknowledged'::character varying::text, 'blocked'::character varying::text]))",
+    "reparsedCanonical": "CHECK (status::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'acknowledged'::character varying::text, 'blocked'::character varying::text]))",
+    "reparsedModel": "CHECK (status::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'acknowledged'::character varying::text, 'blocked'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "performance_learnings",
+    "name": "performance_learnings_status_check",
+    "canonical": "CHECK (status::text = ANY (ARRAY['ready'::character varying, 'insufficient'::character varying, 'stale'::character varying]::text[]))",
+    "model": "CHECK (status::text = ANY (ARRAY['ready'::character varying::text, 'insufficient'::character varying::text, 'stale'::character varying::text]))",
+    "reparsedCanonical": "CHECK (status::text = ANY (ARRAY['ready'::character varying::text, 'insufficient'::character varying::text, 'stale'::character varying::text]))",
+    "reparsedModel": "CHECK (status::text = ANY (ARRAY['ready'::character varying::text, 'insufficient'::character varying::text, 'stale'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "performance_metric_revisions",
+    "name": "performance_metric_revisions_observation_kind_check",
+    "canonical": "CHECK (observation_kind::text = ANY (ARRAY['interval'::character varying, 'cumulative'::character varying]::text[]))",
+    "model": "CHECK (observation_kind::text = ANY (ARRAY['interval'::character varying::text, 'cumulative'::character varying::text]))",
+    "reparsedCanonical": "CHECK (observation_kind::text = ANY (ARRAY['interval'::character varying::text, 'cumulative'::character varying::text]))",
+    "reparsedModel": "CHECK (observation_kind::text = ANY (ARRAY['interval'::character varying::text, 'cumulative'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "performance_request_keys",
+    "name": "performance_request_keys_status_check",
+    "canonical": "CHECK (status::text = ANY (ARRAY['pending'::character varying, 'committed'::character varying, 'failed'::character varying]::text[]))",
+    "model": "CHECK (status::text = ANY (ARRAY['pending'::character varying::text, 'committed'::character varying::text, 'failed'::character varying::text]))",
+    "reparsedCanonical": "CHECK (status::text = ANY (ARRAY['pending'::character varying::text, 'committed'::character varying::text, 'failed'::character varying::text]))",
+    "reparsedModel": "CHECK (status::text = ANY (ARRAY['pending'::character varying::text, 'committed'::character varying::text, 'failed'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "performance_retention_jobs",
+    "name": "performance_retention_jobs_status_check",
+    "canonical": "CHECK (status::text = ANY (ARRAY['queued'::character varying, 'running'::character varying, 'done'::character varying, 'blocked'::character varying]::text[]))",
+    "model": "CHECK (status::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'done'::character varying::text, 'blocked'::character varying::text]))",
+    "reparsedCanonical": "CHECK (status::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'done'::character varying::text, 'blocked'::character varying::text]))",
+    "reparsedModel": "CHECK (status::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'done'::character varying::text, 'blocked'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "performance_source_import_nonces",
+    "name": "performance_source_import_nonces_operation_check",
+    "canonical": "CHECK (operation::text = ANY (ARRAY['conversions'::character varying, 'touchpoints'::character varying, 'adjustments'::character varying]::text[]))",
+    "model": "CHECK (operation::text = ANY (ARRAY['conversions'::character varying::text, 'touchpoints'::character varying::text, 'adjustments'::character varying::text]))",
+    "reparsedCanonical": "CHECK (operation::text = ANY (ARRAY['conversions'::character varying::text, 'touchpoints'::character varying::text, 'adjustments'::character varying::text]))",
+    "reparsedModel": "CHECK (operation::text = ANY (ARRAY['conversions'::character varying::text, 'touchpoints'::character varying::text, 'adjustments'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "performance_sources",
+    "name": "performance_sources_state_check",
+    "canonical": "CHECK (state::text = ANY (ARRAY['active'::character varying, 'unavailable'::character varying, 'disabled'::character varying, 'failed'::character varying]::text[]))",
+    "model": "CHECK (state::text = ANY (ARRAY['active'::character varying::text, 'unavailable'::character varying::text, 'disabled'::character varying::text, 'failed'::character varying::text]))",
+    "reparsedCanonical": "CHECK (state::text = ANY (ARRAY['active'::character varying::text, 'unavailable'::character varying::text, 'disabled'::character varying::text, 'failed'::character varying::text]))",
+    "reparsedModel": "CHECK (state::text = ANY (ARRAY['active'::character varying::text, 'unavailable'::character varying::text, 'disabled'::character varying::text, 'failed'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "performance_sync_runs",
+    "name": "performance_sync_runs_status_check",
+    "canonical": "CHECK (status::text = ANY (ARRAY['queued'::character varying, 'running'::character varying, 'succeeded'::character varying, 'partial'::character varying, 'failed'::character varying, 'unavailable'::character varying]::text[]))",
+    "model": "CHECK (status::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'succeeded'::character varying::text, 'partial'::character varying::text, 'failed'::character varying::text, 'unavailable'::character varying::text]))",
+    "reparsedCanonical": "CHECK (status::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'succeeded'::character varying::text, 'partial'::character varying::text, 'failed'::character varying::text, 'unavailable'::character varying::text]))",
+    "reparsedModel": "CHECK (status::text = ANY (ARRAY['queued'::character varying::text, 'running'::character varying::text, 'succeeded'::character varying::text, 'partial'::character varying::text, 'failed'::character varying::text, 'unavailable'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_angles",
+    "name": "planning_angles_provenance_check",
+    "canonical": "CHECK (provenance::text = ANY (ARRAY['manual'::character varying, 'provider'::character varying]::text[]))",
+    "model": "CHECK (provenance::text = ANY (ARRAY['manual'::character varying::text, 'provider'::character varying::text]))",
+    "reparsedCanonical": "CHECK (provenance::text = ANY (ARRAY['manual'::character varying::text, 'provider'::character varying::text]))",
+    "reparsedModel": "CHECK (provenance::text = ANY (ARRAY['manual'::character varying::text, 'provider'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_billing_settlement_outbox",
+    "name": "planning_billing_settlement_action_check",
+    "canonical": "CHECK (action::text = ANY (ARRAY['capture'::character varying, 'release'::character varying, 'retain'::character varying]::text[]))",
+    "model": "CHECK (action::text = ANY (ARRAY['capture'::character varying::text, 'release'::character varying::text, 'retain'::character varying::text]))",
+    "reparsedCanonical": "CHECK (action::text = ANY (ARRAY['capture'::character varying::text, 'release'::character varying::text, 'retain'::character varying::text]))",
+    "reparsedModel": "CHECK (action::text = ANY (ARRAY['capture'::character varying::text, 'release'::character varying::text, 'retain'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_billing_settlement_outbox",
+    "name": "planning_billing_settlement_state_check",
+    "canonical": "CHECK (state::text = ANY (ARRAY['pending'::character varying, 'running'::character varying, 'succeeded'::character varying, 'unknown'::character varying]::text[]))",
+    "model": "CHECK (state::text = ANY (ARRAY['pending'::character varying::text, 'running'::character varying::text, 'succeeded'::character varying::text, 'unknown'::character varying::text]))",
+    "reparsedCanonical": "CHECK (state::text = ANY (ARRAY['pending'::character varying::text, 'running'::character varying::text, 'succeeded'::character varying::text, 'unknown'::character varying::text]))",
+    "reparsedModel": "CHECK (state::text = ANY (ARRAY['pending'::character varying::text, 'running'::character varying::text, 'succeeded'::character varying::text, 'unknown'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_brief_events",
+    "name": "planning_brief_events_kind_check",
+    "canonical": "CHECK (kind::text = ANY (ARRAY['submitted'::character varying, 'approved'::character varying, 'superseded'::character varying, 'archived'::character varying]::text[]))",
+    "model": "CHECK (kind::text = ANY (ARRAY['submitted'::character varying::text, 'approved'::character varying::text, 'superseded'::character varying::text, 'archived'::character varying::text]))",
+    "reparsedCanonical": "CHECK (kind::text = ANY (ARRAY['submitted'::character varying::text, 'approved'::character varying::text, 'superseded'::character varying::text, 'archived'::character varying::text]))",
+    "reparsedModel": "CHECK (kind::text = ANY (ARRAY['submitted'::character varying::text, 'approved'::character varying::text, 'superseded'::character varying::text, 'archived'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_campaign_accounts",
+    "name": "planning_campaign_accounts_kind_check",
+    "canonical": "CHECK (kind::text = ANY (ARRAY['organic'::character varying, 'paid'::character varying]::text[]))",
+    "model": "CHECK (kind::text = ANY (ARRAY['organic'::character varying::text, 'paid'::character varying::text]))",
+    "reparsedCanonical": "CHECK (kind::text = ANY (ARRAY['organic'::character varying::text, 'paid'::character varying::text]))",
+    "reparsedModel": "CHECK (kind::text = ANY (ARRAY['organic'::character varying::text, 'paid'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_campaigns",
+    "name": "planning_campaigns_channel_check",
+    "canonical": "CHECK (channel IS NULL OR (channel::text = ANY (ARRAY['organic'::character varying, 'paid'::character varying, 'both'::character varying]::text[])))",
+    "model": "CHECK (channel IS NULL OR (channel::text = ANY (ARRAY['organic'::character varying::text, 'paid'::character varying::text, 'both'::character varying::text])))",
+    "reparsedCanonical": "CHECK (channel IS NULL OR (channel::text = ANY (ARRAY['organic'::character varying::text, 'paid'::character varying::text, 'both'::character varying::text])))",
+    "reparsedModel": "CHECK (channel IS NULL OR (channel::text = ANY (ARRAY['organic'::character varying::text, 'paid'::character varying::text, 'both'::character varying::text])))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_campaigns",
+    "name": "planning_campaigns_format_check",
+    "canonical": "CHECK (format IS NULL OR (format::text = ANY (ARRAY['mix'::character varying, 'video'::character varying, 'slideshow'::character varying]::text[])))",
+    "model": "CHECK (format IS NULL OR (format::text = ANY (ARRAY['mix'::character varying::text, 'video'::character varying::text, 'slideshow'::character varying::text])))",
+    "reparsedCanonical": "CHECK (format IS NULL OR (format::text = ANY (ARRAY['mix'::character varying::text, 'video'::character varying::text, 'slideshow'::character varying::text])))",
+    "reparsedModel": "CHECK (format IS NULL OR (format::text = ANY (ARRAY['mix'::character varying::text, 'video'::character varying::text, 'slideshow'::character varying::text])))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_campaigns",
+    "name": "planning_campaigns_pace_check",
+    "canonical": "CHECK (pace IS NULL OR (pace::text = ANY (ARRAY['daily'::character varying, 'twice_daily'::character varying, 'three_weekly'::character varying]::text[])))",
+    "model": "CHECK (pace IS NULL OR (pace::text = ANY (ARRAY['daily'::character varying::text, 'twice_daily'::character varying::text, 'three_weekly'::character varying::text])))",
+    "reparsedCanonical": "CHECK (pace IS NULL OR (pace::text = ANY (ARRAY['daily'::character varying::text, 'twice_daily'::character varying::text, 'three_weekly'::character varying::text])))",
+    "reparsedModel": "CHECK (pace IS NULL OR (pace::text = ANY (ARRAY['daily'::character varying::text, 'twice_daily'::character varying::text, 'three_weekly'::character varying::text])))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_campaigns",
+    "name": "planning_campaigns_review_completeness",
+    "canonical": "CHECK ((state::text <> ALL (ARRAY['review'::character varying, 'approved'::character varying]::text[])) OR audience_id IS NOT NULL AND objective_text IS NOT NULL AND channel IS NOT NULL AND format IS NOT NULL AND pace IS NOT NULL AND spoken_captions IS NOT NULL)",
+    "model": "CHECK ((state::text <> ALL (ARRAY['review'::character varying::text, 'approved'::character varying::text])) OR audience_id IS NOT NULL AND objective_text IS NOT NULL AND channel IS NOT NULL AND format IS NOT NULL AND pace IS NOT NULL AND spoken_captions IS NOT NULL)",
+    "reparsedCanonical": "CHECK ((state::text <> ALL (ARRAY['review'::character varying::text, 'approved'::character varying::text])) OR audience_id IS NOT NULL AND objective_text IS NOT NULL AND channel IS NOT NULL AND format IS NOT NULL AND pace IS NOT NULL AND spoken_captions IS NOT NULL)",
+    "reparsedModel": "CHECK ((state::text <> ALL (ARRAY['review'::character varying::text, 'approved'::character varying::text])) OR audience_id IS NOT NULL AND objective_text IS NOT NULL AND channel IS NOT NULL AND format IS NOT NULL AND pace IS NOT NULL AND spoken_captions IS NOT NULL)",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_campaigns",
+    "name": "planning_campaigns_state_check",
+    "canonical": "CHECK (state::text = ANY (ARRAY['draft'::character varying, 'review'::character varying, 'approved'::character varying, 'archived'::character varying]::text[]))",
+    "model": "CHECK (state::text = ANY (ARRAY['draft'::character varying::text, 'review'::character varying::text, 'approved'::character varying::text, 'archived'::character varying::text]))",
+    "reparsedCanonical": "CHECK (state::text = ANY (ARRAY['draft'::character varying::text, 'review'::character varying::text, 'approved'::character varying::text, 'archived'::character varying::text]))",
+    "reparsedModel": "CHECK (state::text = ANY (ARRAY['draft'::character varying::text, 'review'::character varying::text, 'approved'::character varying::text, 'archived'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_messages",
+    "name": "planning_messages_intent_check",
+    "canonical": "CHECK (intent::text = ANY (ARRAY['general'::character varying, 'campaign'::character varying, 'image'::character varying, 'video'::character varying, 'script'::character varying]::text[]))",
+    "model": "CHECK (intent::text = ANY (ARRAY['general'::character varying::text, 'campaign'::character varying::text, 'image'::character varying::text, 'video'::character varying::text, 'script'::character varying::text]))",
+    "reparsedCanonical": "CHECK (intent::text = ANY (ARRAY['general'::character varying::text, 'campaign'::character varying::text, 'image'::character varying::text, 'video'::character varying::text, 'script'::character varying::text]))",
+    "reparsedModel": "CHECK (intent::text = ANY (ARRAY['general'::character varying::text, 'campaign'::character varying::text, 'image'::character varying::text, 'video'::character varying::text, 'script'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_messages",
+    "name": "planning_messages_role_check",
+    "canonical": "CHECK (role::text = ANY (ARRAY['user'::character varying, 'assistant'::character varying]::text[]))",
+    "model": "CHECK (role::text = ANY (ARRAY['user'::character varying::text, 'assistant'::character varying::text]))",
+    "reparsedCanonical": "CHECK (role::text = ANY (ARRAY['user'::character varying::text, 'assistant'::character varying::text]))",
+    "reparsedModel": "CHECK (role::text = ANY (ARRAY['user'::character varying::text, 'assistant'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_preferences",
+    "name": "planning_preferences_business_name_check",
+    "canonical": "CHECK (business_name::text = ANY (ARRAY['never'::character varying, 'sometimes'::character varying, 'always'::character varying]::text[]))",
+    "model": "CHECK (business_name::text = ANY (ARRAY['never'::character varying::text, 'sometimes'::character varying::text, 'always'::character varying::text]))",
+    "reparsedCanonical": "CHECK (business_name::text = ANY (ARRAY['never'::character varying::text, 'sometimes'::character varying::text, 'always'::character varying::text]))",
+    "reparsedModel": "CHECK (business_name::text = ANY (ARRAY['never'::character varying::text, 'sometimes'::character varying::text, 'always'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_preferences",
+    "name": "planning_preferences_caption_style_check",
+    "canonical": "CHECK (caption_style::text = ANY (ARRAY['classic'::character varying, 'outline'::character varying, 'yellow_pop'::character varying, 'headline'::character varying, 'off'::character varying]::text[]))",
+    "model": "CHECK (caption_style::text = ANY (ARRAY['classic'::character varying::text, 'outline'::character varying::text, 'yellow_pop'::character varying::text, 'headline'::character varying::text, 'off'::character varying::text]))",
+    "reparsedCanonical": "CHECK (caption_style::text = ANY (ARRAY['classic'::character varying::text, 'outline'::character varying::text, 'yellow_pop'::character varying::text, 'headline'::character varying::text, 'off'::character varying::text]))",
+    "reparsedModel": "CHECK (caption_style::text = ANY (ARRAY['classic'::character varying::text, 'outline'::character varying::text, 'yellow_pop'::character varying::text, 'headline'::character varying::text, 'off'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_preferences",
+    "name": "planning_preferences_influencers_check",
+    "canonical": "CHECK (influencers::text = ANY (ARRAY['never'::character varying, 'sometimes'::character varying, 'often'::character varying]::text[]))",
+    "model": "CHECK (influencers::text = ANY (ARRAY['never'::character varying::text, 'sometimes'::character varying::text, 'often'::character varying::text]))",
+    "reparsedCanonical": "CHECK (influencers::text = ANY (ARRAY['never'::character varying::text, 'sometimes'::character varying::text, 'often'::character varying::text]))",
+    "reparsedModel": "CHECK (influencers::text = ANY (ARRAY['never'::character varying::text, 'sometimes'::character varying::text, 'often'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_preferences",
+    "name": "planning_preferences_people_check",
+    "canonical": "CHECK (people::text = ANY (ARRAY['anyone'::character varying, 'women'::character varying, 'men'::character varying]::text[]))",
+    "model": "CHECK (people::text = ANY (ARRAY['anyone'::character varying::text, 'women'::character varying::text, 'men'::character varying::text]))",
+    "reparsedCanonical": "CHECK (people::text = ANY (ARRAY['anyone'::character varying::text, 'women'::character varying::text, 'men'::character varying::text]))",
+    "reparsedModel": "CHECK (people::text = ANY (ARRAY['anyone'::character varying::text, 'women'::character varying::text, 'men'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_proposals",
+    "name": "planning_proposals_state_check",
+    "canonical": "CHECK (state::text = ANY (ARRAY['proposed'::character varying, 'accepted'::character varying, 'rejected'::character varying, 'superseded'::character varying]::text[]))",
+    "model": "CHECK (state::text = ANY (ARRAY['proposed'::character varying::text, 'accepted'::character varying::text, 'rejected'::character varying::text, 'superseded'::character varying::text]))",
+    "reparsedCanonical": "CHECK (state::text = ANY (ARRAY['proposed'::character varying::text, 'accepted'::character varying::text, 'rejected'::character varying::text, 'superseded'::character varying::text]))",
+    "reparsedModel": "CHECK (state::text = ANY (ARRAY['proposed'::character varying::text, 'accepted'::character varying::text, 'rejected'::character varying::text, 'superseded'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_relay_policies",
+    "name": "planning_relay_policies_place_check",
+    "canonical": "CHECK (place::text = ANY (ARRAY['tiktok_direct'::character varying, 'tiktok_inbox'::character varying, 'instagram'::character varying, 'youtube'::character varying, 'warmed_tiktok'::character varying, 'warmed_instagram'::character varying, 'linkedin'::character varying]::text[]))",
+    "model": "CHECK (place::text = ANY (ARRAY['tiktok_direct'::character varying::text, 'tiktok_inbox'::character varying::text, 'instagram'::character varying::text, 'youtube'::character varying::text, 'warmed_tiktok'::character varying::text, 'warmed_instagram'::character varying::text, 'linkedin'::character varying::text]))",
+    "reparsedCanonical": "CHECK (place::text = ANY (ARRAY['tiktok_direct'::character varying::text, 'tiktok_inbox'::character varying::text, 'instagram'::character varying::text, 'youtube'::character varying::text, 'warmed_tiktok'::character varying::text, 'warmed_instagram'::character varying::text, 'linkedin'::character varying::text]))",
+    "reparsedModel": "CHECK (place::text = ANY (ARRAY['tiktok_direct'::character varying::text, 'tiktok_inbox'::character varying::text, 'instagram'::character varying::text, 'youtube'::character varying::text, 'warmed_tiktok'::character varying::text, 'warmed_instagram'::character varying::text, 'linkedin'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_request_attempts",
+    "name": "planning_request_attempts_phase_check",
+    "canonical": "CHECK (phase::text = ANY (ARRAY['prepared'::character varying, 'dispatch_possible'::character varying, 'completed'::character varying, 'confirmed_no_execution'::character varying, 'unknown'::character varying]::text[]))",
+    "model": "CHECK (phase::text = ANY (ARRAY['prepared'::character varying::text, 'dispatch_possible'::character varying::text, 'completed'::character varying::text, 'confirmed_no_execution'::character varying::text, 'unknown'::character varying::text]))",
+    "reparsedCanonical": "CHECK (phase::text = ANY (ARRAY['prepared'::character varying::text, 'dispatch_possible'::character varying::text, 'completed'::character varying::text, 'confirmed_no_execution'::character varying::text, 'unknown'::character varying::text]))",
+    "reparsedModel": "CHECK (phase::text = ANY (ARRAY['prepared'::character varying::text, 'dispatch_possible'::character varying::text, 'completed'::character varying::text, 'confirmed_no_execution'::character varying::text, 'unknown'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_request_attempts",
+    "name": "planning_request_attempts_settlement_state_check",
+    "canonical": "CHECK (settlement_state::text = ANY (ARRAY['not_reserved'::character varying, 'reserved'::character varying, 'capture_pending'::character varying, 'captured'::character varying, 'release_pending'::character varying, 'released'::character varying, 'unknown'::character varying]::text[]))",
+    "model": "CHECK (settlement_state::text = ANY (ARRAY['not_reserved'::character varying::text, 'reserved'::character varying::text, 'capture_pending'::character varying::text, 'captured'::character varying::text, 'release_pending'::character varying::text, 'released'::character varying::text, 'unknown'::character varying::text]))",
+    "reparsedCanonical": "CHECK (settlement_state::text = ANY (ARRAY['not_reserved'::character varying::text, 'reserved'::character varying::text, 'capture_pending'::character varying::text, 'captured'::character varying::text, 'release_pending'::character varying::text, 'released'::character varying::text, 'unknown'::character varying::text]))",
+    "reparsedModel": "CHECK (settlement_state::text = ANY (ARRAY['not_reserved'::character varying::text, 'reserved'::character varying::text, 'capture_pending'::character varying::text, 'captured'::character varying::text, 'release_pending'::character varying::text, 'released'::character varying::text, 'unknown'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_requests",
+    "name": "planning_requests_kind_check",
+    "canonical": "CHECK (kind::text = ANY (ARRAY['chat'::character varying, 'angle_suggestion'::character varying]::text[]))",
+    "model": "CHECK (kind::text = ANY (ARRAY['chat'::character varying::text, 'angle_suggestion'::character varying::text]))",
+    "reparsedCanonical": "CHECK (kind::text = ANY (ARRAY['chat'::character varying::text, 'angle_suggestion'::character varying::text]))",
+    "reparsedModel": "CHECK (kind::text = ANY (ARRAY['chat'::character varying::text, 'angle_suggestion'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "planning_requests",
+    "name": "planning_requests_state_check",
+    "canonical": "CHECK (state::text = ANY (ARRAY['pending'::character varying, 'running'::character varying, 'succeeded'::character varying, 'failed'::character varying, 'unavailable'::character varying, 'denied'::character varying, 'cancelled'::character varying]::text[]))",
+    "model": "CHECK (state::text = ANY (ARRAY['pending'::character varying::text, 'running'::character varying::text, 'succeeded'::character varying::text, 'failed'::character varying::text, 'unavailable'::character varying::text, 'denied'::character varying::text, 'cancelled'::character varying::text]))",
+    "reparsedCanonical": "CHECK (state::text = ANY (ARRAY['pending'::character varying::text, 'running'::character varying::text, 'succeeded'::character varying::text, 'failed'::character varying::text, 'unavailable'::character varying::text, 'denied'::character varying::text, 'cancelled'::character varying::text]))",
+    "reparsedModel": "CHECK (state::text = ANY (ARRAY['pending'::character varying::text, 'running'::character varying::text, 'succeeded'::character varying::text, 'failed'::character varying::text, 'unavailable'::character varying::text, 'denied'::character varying::text, 'cancelled'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "provisioning_events",
+    "name": "provisioning_events_processing_status_check",
+    "canonical": "CHECK (processing_status::text = ANY (ARRAY['pending'::character varying, 'processing'::character varying, 'processed'::character varying, 'awaiting_prerequisite'::character varying, 'quarantined'::character varying]::text[]))",
+    "model": "CHECK (processing_status::text = ANY (ARRAY['pending'::character varying::text, 'processing'::character varying::text, 'processed'::character varying::text, 'awaiting_prerequisite'::character varying::text, 'quarantined'::character varying::text]))",
+    "reparsedCanonical": "CHECK (processing_status::text = ANY (ARRAY['pending'::character varying::text, 'processing'::character varying::text, 'processed'::character varying::text, 'awaiting_prerequisite'::character varying::text, 'quarantined'::character varying::text]))",
+    "reparsedModel": "CHECK (processing_status::text = ANY (ARRAY['pending'::character varying::text, 'processing'::character varying::text, 'processed'::character varying::text, 'awaiting_prerequisite'::character varying::text, 'quarantined'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "provisioning_offers",
+    "name": "provisioning_offers_availability_mode_check",
+    "canonical": "CHECK (availability_mode::text = ANY (ARRAY['local'::character varying, 'indicative'::character varying]::text[]))",
+    "model": "CHECK (availability_mode::text = ANY (ARRAY['local'::character varying::text, 'indicative'::character varying::text]))",
+    "reparsedCanonical": "CHECK (availability_mode::text = ANY (ARRAY['local'::character varying::text, 'indicative'::character varying::text]))",
+    "reparsedModel": "CHECK (availability_mode::text = ANY (ARRAY['local'::character varying::text, 'indicative'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "provisioning_operations",
+    "name": "provisioning_operations_dispatch_status_check",
+    "canonical": "CHECK (dispatch_status::text = ANY (ARRAY['queued'::character varying, 'dispatching'::character varying, 'unknown'::character varying, 'confirmed'::character varying, 'failed'::character varying]::text[]))",
+    "model": "CHECK (dispatch_status::text = ANY (ARRAY['queued'::character varying::text, 'dispatching'::character varying::text, 'unknown'::character varying::text, 'confirmed'::character varying::text, 'failed'::character varying::text]))",
+    "reparsedCanonical": "CHECK (dispatch_status::text = ANY (ARRAY['queued'::character varying::text, 'dispatching'::character varying::text, 'unknown'::character varying::text, 'confirmed'::character varying::text, 'failed'::character varying::text]))",
+    "reparsedModel": "CHECK (dispatch_status::text = ANY (ARRAY['queued'::character varying::text, 'dispatching'::character varying::text, 'unknown'::character varying::text, 'confirmed'::character varying::text, 'failed'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "provisioning_operations",
+    "name": "provisioning_operations_kind_check",
+    "canonical": "CHECK (kind::text = ANY (ARRAY['checkout'::character varying, 'submit'::character varying, 'cancel'::character varying, 'refund'::character varying, 'lookup'::character varying, 'handoff'::character varying]::text[]))",
+    "model": "CHECK (kind::text = ANY (ARRAY['checkout'::character varying::text, 'submit'::character varying::text, 'cancel'::character varying::text, 'refund'::character varying::text, 'lookup'::character varying::text, 'handoff'::character varying::text]))",
+    "reparsedCanonical": "CHECK (kind::text = ANY (ARRAY['checkout'::character varying::text, 'submit'::character varying::text, 'cancel'::character varying::text, 'refund'::character varying::text, 'lookup'::character varying::text, 'handoff'::character varying::text]))",
+    "reparsedModel": "CHECK (kind::text = ANY (ARRAY['checkout'::character varying::text, 'submit'::character varying::text, 'cancel'::character varying::text, 'refund'::character varying::text, 'lookup'::character varying::text, 'handoff'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "provisioning_outbox",
+    "name": "provisioning_outbox_status_check",
+    "canonical": "CHECK (status::text = ANY (ARRAY['pending'::character varying, 'leased'::character varying, 'delivered'::character varying, 'dead_letter'::character varying]::text[]))",
+    "model": "CHECK (status::text = ANY (ARRAY['pending'::character varying::text, 'leased'::character varying::text, 'delivered'::character varying::text, 'dead_letter'::character varying::text]))",
+    "reparsedCanonical": "CHECK (status::text = ANY (ARRAY['pending'::character varying::text, 'leased'::character varying::text, 'delivered'::character varying::text, 'dead_letter'::character varying::text]))",
+    "reparsedModel": "CHECK (status::text = ANY (ARRAY['pending'::character varying::text, 'leased'::character varying::text, 'delivered'::character varying::text, 'dead_letter'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "provisioning_requests",
+    "name": "provisioning_requests_status_check",
+    "canonical": "CHECK (status::text = ANY (ARRAY['started'::character varying, 'completed'::character varying, 'failed'::character varying]::text[]))",
+    "model": "CHECK (status::text = ANY (ARRAY['started'::character varying::text, 'completed'::character varying::text, 'failed'::character varying::text]))",
+    "reparsedCanonical": "CHECK (status::text = ANY (ARRAY['started'::character varying::text, 'completed'::character varying::text, 'failed'::character varying::text]))",
+    "reparsedModel": "CHECK (status::text = ANY (ARRAY['started'::character varying::text, 'completed'::character varying::text, 'failed'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "constraints",
+    "table": "provisioning_units",
+    "name": "provisioning_units_state_check",
+    "canonical": "CHECK (state::text = ANY (ARRAY['available'::character varying, 'reserved'::character varying, 'delivered'::character varying, 'quarantined'::character varying, 'retired'::character varying]::text[]))",
+    "model": "CHECK (state::text = ANY (ARRAY['available'::character varying::text, 'reserved'::character varying::text, 'delivered'::character varying::text, 'quarantined'::character varying::text, 'retired'::character varying::text]))",
+    "reparsedCanonical": "CHECK (state::text = ANY (ARRAY['available'::character varying::text, 'reserved'::character varying::text, 'delivered'::character varying::text, 'quarantined'::character varying::text, 'retired'::character varying::text]))",
+    "reparsedModel": "CHECK (state::text = ANY (ARRAY['available'::character varying::text, 'reserved'::character varying::text, 'delivered'::character varying::text, 'quarantined'::character varying::text, 'retired'::character varying::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "indexes",
+    "table": "advertising_operations",
+    "name": "advertising_operations_one_activation_per_campaign_uq",
+    "canonical": "CREATE UNIQUE INDEX advertising_operations_one_activation_per_campaign_uq ON public.advertising_operations USING btree (workspace_id, campaign_id) WHERE (((kind)::text = 'activate'::text) AND ((state)::text = ANY ((ARRAY['queued'::character varying, 'running'::character varying, 'reconciliation_required'::character varying, 'manual_resolution_required'::character varying, 'accepted'::character varying])::text[])))",
+    "model": "CREATE UNIQUE INDEX advertising_operations_one_activation_per_campaign_uq ON public.advertising_operations USING btree (workspace_id, campaign_id) WHERE (((kind)::text = 'activate'::text) AND ((state)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text, ('reconciliation_required'::character varying)::text, ('manual_resolution_required'::character varying)::text, ('accepted'::character varying)::text])))",
+    "reparsedCanonical": "CREATE UNIQUE INDEX advertising_operations_one_activation_per_campaign_uq ON public.advertising_operations USING btree (workspace_id, campaign_id) WHERE (((kind)::text = 'activate'::text) AND ((state)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text, ('reconciliation_required'::character varying)::text, ('manual_resolution_required'::character varying)::text, ('accepted'::character varying)::text])))",
+    "reparsedModel": "CREATE UNIQUE INDEX advertising_operations_one_activation_per_campaign_uq ON public.advertising_operations USING btree (workspace_id, campaign_id) WHERE (((kind)::text = 'activate'::text) AND ((state)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text, ('reconciliation_required'::character varying)::text, ('manual_resolution_required'::character varying)::text, ('accepted'::character varying)::text])))",
+    "equivalent": true
+  },
+  {
+    "category": "indexes",
+    "table": "billing_checkout_intents",
+    "name": "billing_checkout_unresolved_account_unique",
+    "canonical": "CREATE UNIQUE INDEX billing_checkout_unresolved_account_unique ON public.billing_checkout_intents USING btree (account_id) WHERE ((state)::text = ANY ((ARRAY['pending'::character varying, 'creating'::character varying, 'open'::character varying, 'unknown'::character varying])::text[]))",
+    "model": "CREATE UNIQUE INDEX billing_checkout_unresolved_account_unique ON public.billing_checkout_intents USING btree (account_id) WHERE ((state)::text = ANY (ARRAY[('pending'::character varying)::text, ('creating'::character varying)::text, ('open'::character varying)::text, ('unknown'::character varying)::text]))",
+    "reparsedCanonical": "CREATE UNIQUE INDEX billing_checkout_unresolved_account_unique ON public.billing_checkout_intents USING btree (account_id) WHERE ((state)::text = ANY (ARRAY[('pending'::character varying)::text, ('creating'::character varying)::text, ('open'::character varying)::text, ('unknown'::character varying)::text]))",
+    "reparsedModel": "CREATE UNIQUE INDEX billing_checkout_unresolved_account_unique ON public.billing_checkout_intents USING btree (account_id) WHERE ((state)::text = ANY (ARRAY[('pending'::character varying)::text, ('creating'::character varying)::text, ('open'::character varying)::text, ('unknown'::character varying)::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "indexes",
+    "table": "billing_provider_outbox",
+    "name": "billing_outbox_claim_idx",
+    "canonical": "CREATE INDEX billing_outbox_claim_idx ON public.billing_provider_outbox USING btree (available_at, created_at) WHERE ((state)::text = ANY ((ARRAY['pending'::character varying, 'retry'::character varying])::text[]))",
+    "model": "CREATE INDEX billing_outbox_claim_idx ON public.billing_provider_outbox USING btree (available_at, created_at) WHERE ((state)::text = ANY (ARRAY[('pending'::character varying)::text, ('retry'::character varying)::text]))",
+    "reparsedCanonical": "CREATE INDEX billing_outbox_claim_idx ON public.billing_provider_outbox USING btree (available_at, created_at) WHERE ((state)::text = ANY (ARRAY[('pending'::character varying)::text, ('retry'::character varying)::text]))",
+    "reparsedModel": "CREATE INDEX billing_outbox_claim_idx ON public.billing_provider_outbox USING btree (available_at, created_at) WHERE ((state)::text = ANY (ARRAY[('pending'::character varying)::text, ('retry'::character varying)::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "indexes",
+    "table": "billing_subscriptions",
+    "name": "billing_subscription_one_live_account",
+    "canonical": "CREATE UNIQUE INDEX billing_subscription_one_live_account ON public.billing_subscriptions USING btree (account_id) WHERE ((status)::text = ANY ((ARRAY['pending'::character varying, 'active'::character varying, 'past_due'::character varying, 'cancel_at_end'::character varying, 'unknown'::character varying])::text[]))",
+    "model": "CREATE UNIQUE INDEX billing_subscription_one_live_account ON public.billing_subscriptions USING btree (account_id) WHERE ((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('active'::character varying)::text, ('past_due'::character varying)::text, ('cancel_at_end'::character varying)::text, ('unknown'::character varying)::text]))",
+    "reparsedCanonical": "CREATE UNIQUE INDEX billing_subscription_one_live_account ON public.billing_subscriptions USING btree (account_id) WHERE ((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('active'::character varying)::text, ('past_due'::character varying)::text, ('cancel_at_end'::character varying)::text, ('unknown'::character varying)::text]))",
+    "reparsedModel": "CREATE UNIQUE INDEX billing_subscription_one_live_account ON public.billing_subscriptions USING btree (account_id) WHERE ((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('active'::character varying)::text, ('past_due'::character varying)::text, ('cancel_at_end'::character varying)::text, ('unknown'::character varying)::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "indexes",
+    "table": "creative_generation_receipts",
+    "name": "creative_generation_receipts_dispatch_exclusion_uq",
+    "canonical": "CREATE UNIQUE INDEX creative_generation_receipts_dispatch_exclusion_uq ON public.creative_generation_receipts USING btree (workspace_id, job_id, receipt_type) WHERE ((receipt_type)::text = ANY ((ARRAY['dispatch_intent'::character varying, 'never_dispatched'::character varying])::text[]))",
+    "model": "CREATE UNIQUE INDEX creative_generation_receipts_dispatch_exclusion_uq ON public.creative_generation_receipts USING btree (workspace_id, job_id, receipt_type) WHERE ((receipt_type)::text = ANY (ARRAY[('dispatch_intent'::character varying)::text, ('never_dispatched'::character varying)::text]))",
+    "reparsedCanonical": "CREATE UNIQUE INDEX creative_generation_receipts_dispatch_exclusion_uq ON public.creative_generation_receipts USING btree (workspace_id, job_id, receipt_type) WHERE ((receipt_type)::text = ANY (ARRAY[('dispatch_intent'::character varying)::text, ('never_dispatched'::character varying)::text]))",
+    "reparsedModel": "CREATE UNIQUE INDEX creative_generation_receipts_dispatch_exclusion_uq ON public.creative_generation_receipts USING btree (workspace_id, job_id, receipt_type) WHERE ((receipt_type)::text = ANY (ARRAY[('dispatch_intent'::character varying)::text, ('never_dispatched'::character varying)::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "indexes",
+    "table": "creative_jobs",
+    "name": "creative_jobs_due_idx",
+    "canonical": "CREATE INDEX creative_jobs_due_idx ON public.creative_jobs USING btree (execution_state, next_attempt_at) WHERE ((execution_state)::text <> ALL ((ARRAY['output_verified'::character varying, 'failed_definitive'::character varying, 'cancelled_confirmed'::character varying])::text[]))",
+    "model": "CREATE INDEX creative_jobs_due_idx ON public.creative_jobs USING btree (execution_state, next_attempt_at) WHERE ((execution_state)::text <> ALL (ARRAY[('output_verified'::character varying)::text, ('failed_definitive'::character varying)::text, ('cancelled_confirmed'::character varying)::text]))",
+    "reparsedCanonical": "CREATE INDEX creative_jobs_due_idx ON public.creative_jobs USING btree (execution_state, next_attempt_at) WHERE ((execution_state)::text <> ALL (ARRAY[('output_verified'::character varying)::text, ('failed_definitive'::character varying)::text, ('cancelled_confirmed'::character varying)::text]))",
+    "reparsedModel": "CREATE INDEX creative_jobs_due_idx ON public.creative_jobs USING btree (execution_state, next_attempt_at) WHERE ((execution_state)::text <> ALL (ARRAY[('output_verified'::character varying)::text, ('failed_definitive'::character varying)::text, ('cancelled_confirmed'::character varying)::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "indexes",
+    "table": "creative_media_effects",
+    "name": "creative_media_effects_recovery_idx",
+    "canonical": "CREATE INDEX creative_media_effects_recovery_idx ON public.creative_media_effects USING btree (outcome, updated_at) WHERE ((outcome)::text = ANY ((ARRAY['intent'::character varying, 'unknown'::character varying])::text[]))",
+    "model": "CREATE INDEX creative_media_effects_recovery_idx ON public.creative_media_effects USING btree (outcome, updated_at) WHERE ((outcome)::text = ANY (ARRAY[('intent'::character varying)::text, ('unknown'::character varying)::text]))",
+    "reparsedCanonical": "CREATE INDEX creative_media_effects_recovery_idx ON public.creative_media_effects USING btree (outcome, updated_at) WHERE ((outcome)::text = ANY (ARRAY[('intent'::character varying)::text, ('unknown'::character varying)::text]))",
+    "reparsedModel": "CREATE INDEX creative_media_effects_recovery_idx ON public.creative_media_effects USING btree (outcome, updated_at) WHERE ((outcome)::text = ANY (ARRAY[('intent'::character varying)::text, ('unknown'::character varying)::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "indexes",
+    "table": "creative_outbox",
+    "name": "creative_outbox_due_idx",
+    "canonical": "CREATE INDEX creative_outbox_due_idx ON public.creative_outbox USING btree (status, next_attempt_at) WHERE ((status)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying])::text[]))",
+    "model": "CREATE INDEX creative_outbox_due_idx ON public.creative_outbox USING btree (status, next_attempt_at) WHERE ((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('leased'::character varying)::text]))",
+    "reparsedCanonical": "CREATE INDEX creative_outbox_due_idx ON public.creative_outbox USING btree (status, next_attempt_at) WHERE ((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('leased'::character varying)::text]))",
+    "reparsedModel": "CREATE INDEX creative_outbox_due_idx ON public.creative_outbox USING btree (status, next_attempt_at) WHERE ((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('leased'::character varying)::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "indexes",
+    "table": "identity_invitation_attempts",
+    "name": "identity_invitation_attempts_active_unique",
+    "canonical": "CREATE UNIQUE INDEX identity_invitation_attempts_active_unique ON public.identity_invitation_attempts USING btree (invitation_id) WHERE ((status)::text = ANY ((ARRAY['queued'::character varying, 'started'::character varying])::text[]))",
+    "model": "CREATE UNIQUE INDEX identity_invitation_attempts_active_unique ON public.identity_invitation_attempts USING btree (invitation_id) WHERE ((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('started'::character varying)::text]))",
+    "reparsedCanonical": "CREATE UNIQUE INDEX identity_invitation_attempts_active_unique ON public.identity_invitation_attempts USING btree (invitation_id) WHERE ((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('started'::character varying)::text]))",
+    "reparsedModel": "CREATE UNIQUE INDEX identity_invitation_attempts_active_unique ON public.identity_invitation_attempts USING btree (invitation_id) WHERE ((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('started'::character varying)::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "indexes",
+    "table": "intelligence_research_jobs",
+    "name": "intelligence_jobs_active_scope_uq",
+    "canonical": "CREATE UNIQUE INDEX intelligence_jobs_active_scope_uq ON public.intelligence_research_jobs USING btree (workspace_id, type, scope_hash) WHERE ((state)::text = ANY ((ARRAY['queued'::character varying, 'running'::character varying])::text[]))",
+    "model": "CREATE UNIQUE INDEX intelligence_jobs_active_scope_uq ON public.intelligence_research_jobs USING btree (workspace_id, type, scope_hash) WHERE ((state)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text]))",
+    "reparsedCanonical": "CREATE UNIQUE INDEX intelligence_jobs_active_scope_uq ON public.intelligence_research_jobs USING btree (workspace_id, type, scope_hash) WHERE ((state)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text]))",
+    "reparsedModel": "CREATE UNIQUE INDEX intelligence_jobs_active_scope_uq ON public.intelligence_research_jobs USING btree (workspace_id, type, scope_hash) WHERE ((state)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "indexes",
+    "table": "intelligence_research_jobs",
+    "name": "intelligence_jobs_queue_idx",
+    "canonical": "CREATE INDEX intelligence_jobs_queue_idx ON public.intelligence_research_jobs USING btree (queued_at) WHERE ((state)::text = ANY ((ARRAY['queued'::character varying, 'running'::character varying])::text[]))",
+    "model": "CREATE INDEX intelligence_jobs_queue_idx ON public.intelligence_research_jobs USING btree (queued_at) WHERE ((state)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text]))",
+    "reparsedCanonical": "CREATE INDEX intelligence_jobs_queue_idx ON public.intelligence_research_jobs USING btree (queued_at) WHERE ((state)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text]))",
+    "reparsedModel": "CREATE INDEX intelligence_jobs_queue_idx ON public.intelligence_research_jobs USING btree (queued_at) WHERE ((state)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text]))",
+    "equivalent": true
+  },
+  {
+    "category": "indexes",
+    "table": "performance_sync_runs",
+    "name": "performance_sync_active_range_unique",
+    "canonical": "CREATE UNIQUE INDEX performance_sync_active_range_unique ON public.performance_sync_runs USING btree (workspace_id, source_id, range_start, range_end) WHERE ((status)::text = ANY ((ARRAY['queued'::character varying, 'running'::character varying])::text[]))",
+    "model": "CREATE UNIQUE INDEX performance_sync_active_range_unique ON public.performance_sync_runs USING btree (workspace_id, source_id, range_start, range_end) WHERE ((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text]))",
+    "reparsedCanonical": "CREATE UNIQUE INDEX performance_sync_active_range_unique ON public.performance_sync_runs USING btree (workspace_id, source_id, range_start, range_end) WHERE ((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text]))",
+    "reparsedModel": "CREATE UNIQUE INDEX performance_sync_active_range_unique ON public.performance_sync_runs USING btree (workspace_id, source_id, range_start, range_end) WHERE ((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text]))",
+    "equivalent": true
+  }
+]

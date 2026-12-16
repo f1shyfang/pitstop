@@ -1,0 +1,5 @@
+import {defineConfig} from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/dist/config.js';
+import {existsSync} from 'node:fs';
+const root='/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3';
+const main='/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web';
+export default defineConfig({root,plugins:[{name:'external-creative-source',enforce:'pre',resolveId(source){if(source==='server-only')return main+'/src/test/server-only.ts';if(source==='@clerk/nextjs/server')return main+'/node_modules/@clerk/nextjs/dist/esm/server/index.js';if(source.startsWith('@/')){for(const base of[root+'/overlay/apps/web',main]){for(const ext of['.ts','.tsx','/index.ts','']){const target=base+'/src/'+source.slice(2)+ext;if(existsSync(target))return target;}}}}}],test:{include:['copy-native.test.ts'],environment:'node',testTimeout:60000,hookTimeout:120000,maxWorkers:1}});

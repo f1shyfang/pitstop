@@ -1,0 +1,68 @@
+- alert: 26769439 6fc3 4da4 b1ec 2fa407d1c2a3 · Pitstop
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Renamed cc055265"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification cc055265 slowlane-verify-cc055265+clerk_test@example.com Renamed cc055265 Free Pilot · active":
+    - text: VE
+    - strong: Verification cc055265
+    - text: slowlane-verify-cc055265+clerk_test@example.com Renamed cc055265 Free Pilot · active
+- main:
+  - heading "Plan a campaign" [level=1]
+  - paragraph:
+    - link "Strategy":
+      - /url: /strategy
+    - text: › Audience cc055265
+  - alert: signal is aborted without reason
+  - heading "Angles · 1 of 5" [level=2]
+  - heading "Choose an audience and five distinct angles" [level=2]
+  - text: Audience
+  - combobox "Audience":
+    - option "Choose an audience"
+    - option "Audience cc055265" [selected]
+  - paragraph: Selected 0 of at least 5. Angle descriptions are saved with this audience.
+  - text: Angle name
+  - textbox "Angle name"
+  - text: What it says
+  - textbox "What it says"
+  - button "Add angle"
+  - paragraph: Save this incomplete draft at Angles after removing any selected angles you no longer want to keep.
+  - button "Save incomplete draft at Angles"
+  - button "Suggest 5 angles"
+  - button "Back" [disabled]
+  - button "Save and continue" [disabled]
+  - complementary:
+    - button "1 Angles"
+    - button "2 Where it runs"
+    - button "3 Accounts"
+    - button "4 Format and pace"
+    - button "5 Review"

@@ -1,0 +1,19 @@
+{
+  "syntax": {
+    "exitCode": 0,
+    "command": [
+      "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+      "--check",
+      ".cursor/skills/verify-slowlane/scripts/brand.mjs"
+    ]
+  },
+  "biome": {
+    "exitCode": 0,
+    "command": [
+      "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+      "node_modules/@biomejs/biome/bin/biome",
+      "check",
+      ".cursor/skills/verify-slowlane/scripts/brand.mjs"
+    ]
+  }
+}

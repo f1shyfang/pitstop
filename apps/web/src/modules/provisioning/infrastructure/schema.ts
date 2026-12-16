@@ -1,16 +1,18 @@
-import { sql } from "drizzle-orm";
+import { sql as paritySql } from "drizzle-orm";
 import {
   boolean,
-  check,
-  foreignKey,
-  index,
   integer,
   jsonb,
+  type PgTableExtraConfigValue as ParityExtraConfig,
+  check as parityCheck,
+  foreignKey as parityForeignKey,
+  index as parityIndex,
+  primaryKey as parityPrimaryKey,
+  unique as parityUnique,
+  uniqueIndex as parityUniqueIndex,
   pgEnum,
   pgTable,
   timestamp,
-  unique,
-  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -44,7 +46,7 @@ export const platform = pgEnum("provisioning_platform", [
 export const provisioningOffers = pgTable(
   "provisioning_offers",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     supplierId: varchar("supplier_id", { length: 64 }).notNull(),
     externalOfferId: varchar("external_offer_id", { length: 160 }).notNull(),
     platform: platform("platform").notNull(),
@@ -70,26 +72,43 @@ export const provisioningOffers = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [
-    unique("provisioning_offers_supplier_external_uq").on(
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "provisioning_offers_availability_mode_check",
+      paritySql.raw(
+        "availability_mode::text = ANY (ARRAY['local'::character varying, 'indicative'::character varying]::text[])",
+      ),
+    ),
+    parityCheck(
+      "provisioning_offers_available_count_check",
+      paritySql.raw("available_count >= 0"),
+    ),
+    parityCheck(
+      "provisioning_offers_check",
+      paritySql.raw("valid_until > verified_at"),
+    ),
+    parityCheck(
+      "provisioning_offers_currency_check",
+      paritySql.raw("currency::text ~ '^[A-Z]{3}$'::text"),
+    ),
+    parityPrimaryKey({ name: "provisioning_offers_pkey", columns: [t.id] }),
+    parityCheck(
+      "provisioning_offers_price_minor_check",
+      paritySql.raw("price_minor >= 0"),
+    ),
+    parityUnique("provisioning_offers_supplier_external_uq").on(
       t.supplierId,
       t.externalOfferId,
     ),
-    check("provisioning_offers_price_nonnegative", sql`${t.priceMinor} >= 0`),
-    check("provisioning_offers_available_count", sql`${t.availableCount} >= 0`),
-    check("provisioning_offers_currency", sql`${t.currency} ~ '^[A-Z]{3}$'`),
-    check(
-      "provisioning_offers_validity",
-      sql`${t.validUntil} > ${t.verifiedAt}`,
+    parityCheck(
+      "provisioning_offers_version_check",
+      paritySql.raw("version > 0"),
     ),
-    check(
-      "provisioning_offers_availability_mode",
-      sql`${t.availabilityMode} in ('local', 'indicative')`,
-    ),
-    index("provisioning_offers_catalog_idx").on(
-      t.platform,
-      t.active,
-      t.validUntil,
+    parityIndex("provisioning_offers_catalog_idx").using(
+      "btree",
+      paritySql.raw("platform"),
+      paritySql.raw("active"),
+      paritySql.raw("valid_until"),
     ),
   ],
 );
@@ -97,12 +116,10 @@ export const provisioningOffers = pgTable(
 export const provisioningOrders = pgTable(
   "provisioning_orders",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     creatorActorId: varchar("creator_actor_id", { length: 128 }).notNull(),
-    offerId: uuid("offer_id")
-      .notNull()
-      .references(() => provisioningOffers.id, { onDelete: "restrict" }),
+    offerId: uuid("offer_id").notNull(),
     offerVersion: integer("offer_version").notNull(),
     quotePriceMinor: integer("quote_price_minor").notNull(),
     currency: varchar("currency", { length: 3 }).notNull(),
@@ -132,14 +149,36 @@ export const provisioningOrders = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [
-    unique("provisioning_orders_workspace_id_uq").on(t.workspaceId, t.id),
-    check("provisioning_orders_quote_price", sql`${t.quotePriceMinor} >= 0`),
-    check("provisioning_orders_quote_version", sql`${t.offerVersion} > 0`),
-    check("provisioning_orders_version", sql`${t.version} > 0`),
-    index("provisioning_orders_workspace_created_idx").on(
-      t.workspaceId,
-      t.createdAt.desc(),
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "provisioning_orders_currency_check",
+      paritySql.raw("currency::text ~ '^[A-Z]{3}$'::text"),
+    ),
+    parityForeignKey({
+      name: "provisioning_orders_offer_id_fkey",
+      columns: [t.offerId],
+      foreignColumns: [provisioningOffers.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "provisioning_orders_offer_version_check",
+      paritySql.raw("offer_version > 0"),
+    ),
+    parityPrimaryKey({ name: "provisioning_orders_pkey", columns: [t.id] }),
+    parityCheck(
+      "provisioning_orders_quote_price_minor_check",
+      paritySql.raw("quote_price_minor >= 0"),
+    ),
+    parityCheck(
+      "provisioning_orders_version_check",
+      paritySql.raw("version > 0"),
+    ),
+    parityUnique("provisioning_orders_workspace_id_uq").on(t.workspaceId, t.id),
+    parityIndex("provisioning_orders_workspace_created_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("created_at DESC"),
     ),
   ],
 );
@@ -147,12 +186,10 @@ export const provisioningOrders = pgTable(
 export const provisioningUnits = pgTable(
   "provisioning_units",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     supplierId: varchar("supplier_id", { length: 64 }).notNull(),
     externalUnitId: varchar("external_unit_id", { length: 160 }).notNull(),
-    offerId: uuid("offer_id")
-      .notNull()
-      .references(() => provisioningOffers.id, { onDelete: "restrict" }),
+    offerId: uuid("offer_id").notNull(),
     platform: platform("platform").notNull(),
     state: varchar("state", { length: 16 }).notNull().default("available"),
     sourceEvidenceRef: varchar("source_evidence_ref", {
@@ -168,37 +205,52 @@ export const provisioningUnits = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [
-    unique("provisioning_units_supplier_external_uq").on(
-      t.supplierId,
-      t.externalUnitId,
-    ),
-    unique("provisioning_units_origin_identity_uq").on(
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "provisioning_units_offer_id_fkey",
+      columns: [t.offerId],
+      foreignColumns: [provisioningOffers.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("provisioning_units_origin_identity_uq").on(
       t.id,
       t.originWorkspaceId,
       t.originOrderId,
     ),
-    check(
-      "provisioning_units_state",
-      sql`${t.state} in ('available', 'reserved', 'delivered', 'quarantined', 'retired')`,
-    ),
-    foreignKey({
+    parityForeignKey({
+      name: "provisioning_units_origin_order_fk",
       columns: [t.originOrderId, t.originWorkspaceId],
       foreignColumns: [provisioningOrders.id, provisioningOrders.workspaceId],
-    }),
-    index("provisioning_units_available_idx").on(t.platform, t.state),
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityPrimaryKey({ name: "provisioning_units_pkey", columns: [t.id] }),
+    parityCheck(
+      "provisioning_units_state_check",
+      paritySql.raw(
+        "state::text = ANY (ARRAY['available'::character varying, 'reserved'::character varying, 'delivered'::character varying, 'quarantined'::character varying, 'retired'::character varying]::text[])",
+      ),
+    ),
+    parityUnique("provisioning_units_supplier_external_uq").on(
+      t.supplierId,
+      t.externalUnitId,
+    ),
+    parityIndex("provisioning_units_available_idx").using(
+      "btree",
+      paritySql.raw("platform"),
+      paritySql.raw("state"),
+    ),
   ],
 );
 
 export const provisioningReservations = pgTable(
   "provisioning_reservations",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     orderId: uuid("order_id").notNull(),
-    unitId: uuid("unit_id")
-      .notNull()
-      .references(() => provisioningUnits.id, { onDelete: "restrict" }),
+    unitId: uuid("unit_id").notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     releasedAt: timestamp("released_at", { withTimezone: true }),
     releaseEvidenceRef: varchar("release_evidence_ref", { length: 256 }),
@@ -206,27 +258,41 @@ export const provisioningReservations = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [
-    foreignKey({
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "provisioning_reservations_order_workspace_fk",
       columns: [t.orderId, t.workspaceId],
       foreignColumns: [provisioningOrders.id, provisioningOrders.workspaceId],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityPrimaryKey({
+      name: "provisioning_reservations_pkey",
+      columns: [t.id],
     }),
-    uniqueIndex("provisioning_reservations_active_unit_uq")
-      .on(t.unitId)
-      .where(sql`${t.releasedAt} is null`),
-    uniqueIndex("provisioning_reservations_active_order_uq")
-      .on(t.orderId)
-      .where(sql`${t.releasedAt} is null`),
-    index("provisioning_reservations_expiry_idx")
-      .on(t.expiresAt)
-      .where(sql`${t.releasedAt} is null`),
+    parityForeignKey({
+      name: "provisioning_reservations_unit_id_fkey",
+      columns: [t.unitId],
+      foreignColumns: [provisioningUnits.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUniqueIndex("provisioning_reservations_active_order_uq")
+      .using("btree", paritySql.raw("order_id"))
+      .where(paritySql.raw("released_at IS NULL")),
+    parityUniqueIndex("provisioning_reservations_active_unit_uq")
+      .using("btree", paritySql.raw("unit_id"))
+      .where(paritySql.raw("released_at IS NULL")),
+    parityIndex("provisioning_reservations_expiry_idx")
+      .using("btree", paritySql.raw("expires_at"))
+      .where(paritySql.raw("released_at IS NULL")),
   ],
 );
 
 export const provisioningOperations = pgTable(
   "provisioning_operations",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     orderId: uuid("order_id").notNull(),
     kind: varchar("kind", { length: 16 }).notNull(),
@@ -251,29 +317,49 @@ export const provisioningOperations = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [
-    foreignKey({
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "provisioning_operations_attempts_check",
+      paritySql.raw("attempts >= 0"),
+    ),
+    parityCheck(
+      "provisioning_operations_dispatch_status_check",
+      paritySql.raw(
+        "dispatch_status::text = ANY (ARRAY['queued'::character varying, 'dispatching'::character varying, 'unknown'::character varying, 'confirmed'::character varying, 'failed'::character varying]::text[])",
+      ),
+    ),
+    parityCheck(
+      "provisioning_operations_fence_version_check",
+      paritySql.raw("fence_version > 0"),
+    ),
+    parityCheck(
+      "provisioning_operations_generation_check",
+      paritySql.raw("generation > 0"),
+    ),
+    parityCheck(
+      "provisioning_operations_kind_check",
+      paritySql.raw(
+        "kind::text = ANY (ARRAY['checkout'::character varying, 'submit'::character varying, 'cancel'::character varying, 'refund'::character varying, 'lookup'::character varying, 'handoff'::character varying]::text[])",
+      ),
+    ),
+    parityUnique("provisioning_operations_operation_id_uq").on(t.operationId),
+    parityForeignKey({
+      name: "provisioning_operations_order_workspace_fk",
       columns: [t.orderId, t.workspaceId],
       foreignColumns: [provisioningOrders.id, provisioningOrders.workspaceId],
-    }),
-    unique("provisioning_operations_semantic_uq").on(
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityPrimaryKey({ name: "provisioning_operations_pkey", columns: [t.id] }),
+    parityUnique("provisioning_operations_semantic_uq").on(
       t.orderId,
       t.kind,
       t.generation,
     ),
-    unique("provisioning_operations_operation_id_uq").on(t.operationId),
-    check(
-      "provisioning_operations_kind",
-      sql`${t.kind} in ('checkout', 'submit', 'cancel', 'refund', 'lookup', 'handoff')`,
-    ),
-    check(
-      "provisioning_operations_status",
-      sql`${t.dispatchStatus} in ('queued', 'dispatching', 'unknown', 'confirmed', 'failed')`,
-    ),
-    check("provisioning_operations_attempts", sql`${t.attempts} >= 0`),
-    index("provisioning_operations_recovery_idx").on(
-      t.dispatchStatus,
-      t.nextAttemptAt,
+    parityIndex("provisioning_operations_recovery_idx").using(
+      "btree",
+      paritySql.raw("dispatch_status"),
+      paritySql.raw("next_attempt_at"),
     ),
   ],
 );
@@ -281,7 +367,7 @@ export const provisioningOperations = pgTable(
 export const provisioningEvents = pgTable(
   "provisioning_events",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     providerNamespace: varchar("provider_namespace", { length: 64 }).notNull(),
     eventId: varchar("event_id", { length: 256 }).notNull(),
     payloadDigest: varchar("payload_digest", { length: 128 }).notNull(),
@@ -303,18 +389,22 @@ export const provisioningEvents = pgTable(
       .default("pending"),
     processingReason: varchar("processing_reason", { length: 256 }),
   },
-  (t) => [
-    unique("provisioning_events_provider_event_uq").on(
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({ name: "provisioning_events_pkey", columns: [t.id] }),
+    parityCheck(
+      "provisioning_events_processing_status_check",
+      paritySql.raw(
+        "processing_status::text = ANY (ARRAY['pending'::character varying, 'processing'::character varying, 'processed'::character varying, 'awaiting_prerequisite'::character varying, 'quarantined'::character varying]::text[])",
+      ),
+    ),
+    parityUnique("provisioning_events_provider_event_uq").on(
       t.providerNamespace,
       t.eventId,
     ),
-    check(
-      "provisioning_events_status",
-      sql`${t.processingStatus} in ('pending', 'processing', 'processed', 'awaiting_prerequisite', 'quarantined')`,
-    ),
-    index("provisioning_events_replay_idx").on(
-      t.processingStatus,
-      t.receivedAt,
+    parityIndex("provisioning_events_replay_idx").using(
+      "btree",
+      paritySql.raw("processing_status"),
+      paritySql.raw("received_at"),
     ),
   ],
 );
@@ -322,7 +412,7 @@ export const provisioningEvents = pgTable(
 export const provisioningAssignments = pgTable(
   "provisioning_assignments",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     orderId: uuid("order_id").notNull(),
     unitId: uuid("unit_id").notNull(),
@@ -337,33 +427,46 @@ export const provisioningAssignments = pgTable(
     releaseReason: varchar("release_reason", { length: 256 }),
     version: integer("version").notNull().default(1),
   },
-  (t) => [
-    foreignKey({
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "provisioning_assignments_order_workspace_fk",
       columns: [t.orderId, t.workspaceId],
       foreignColumns: [provisioningOrders.id, provisioningOrders.workspaceId],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityPrimaryKey({
+      name: "provisioning_assignments_pkey",
+      columns: [t.id],
     }),
-    foreignKey({
+    parityForeignKey({
+      name: "provisioning_assignments_unit_origin_fk",
       columns: [t.unitId, t.workspaceId, t.orderId],
       foreignColumns: [
         provisioningUnits.id,
         provisioningUnits.originWorkspaceId,
         provisioningUnits.originOrderId,
       ],
-    }),
-    uniqueIndex("provisioning_assignments_active_unit_uq")
-      .on(t.unitId)
-      .where(sql`${t.releasedAt} is null`),
-    uniqueIndex("provisioning_assignments_active_order_uq")
-      .on(t.orderId)
-      .where(sql`${t.releasedAt} is null`),
-    check("provisioning_assignments_version", sql`${t.version} > 0`),
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "provisioning_assignments_version_check",
+      paritySql.raw("version > 0"),
+    ),
+    parityUniqueIndex("provisioning_assignments_active_order_uq")
+      .using("btree", paritySql.raw("order_id"))
+      .where(paritySql.raw("released_at IS NULL")),
+    parityUniqueIndex("provisioning_assignments_active_unit_uq")
+      .using("btree", paritySql.raw("unit_id"))
+      .where(paritySql.raw("released_at IS NULL")),
   ],
 );
 
 export const provisioningRequests = pgTable(
   "provisioning_requests",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     actorId: varchar("actor_id", { length: 128 }).notNull(),
     action: varchar("action", { length: 32 }).notNull(),
@@ -379,25 +482,32 @@ export const provisioningRequests = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [
-    unique("provisioning_requests_dedupe_uq").on(
+  (t): ParityExtraConfig[] => [
+    parityUnique("provisioning_requests_dedupe_uq").on(
       t.workspaceId,
       t.actorId,
       t.action,
       t.clientKey,
     ),
-    check(
-      "provisioning_requests_status",
-      sql`${t.status} in ('started', 'completed', 'failed')`,
+    parityPrimaryKey({ name: "provisioning_requests_pkey", columns: [t.id] }),
+    parityCheck(
+      "provisioning_requests_status_check",
+      paritySql.raw(
+        "status::text = ANY (ARRAY['started'::character varying, 'completed'::character varying, 'failed'::character varying]::text[])",
+      ),
     ),
-    index("provisioning_requests_resource_idx").on(t.workspaceId, t.resourceId),
+    parityIndex("provisioning_requests_resource_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("resource_id"),
+    ),
   ],
 );
 
 export const provisioningOutbox = pgTable(
   "provisioning_outbox",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     eventId: uuid("event_id").notNull().defaultRandom(),
     workspaceId: uuid("workspace_id").notNull(),
     orderId: uuid("order_id"),
@@ -414,17 +524,25 @@ export const provisioningOutbox = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [
-    unique("provisioning_outbox_event_id_uq").on(t.eventId),
-    unique("provisioning_outbox_idempotency_uq").on(t.idempotencyKey),
-    check(
-      "provisioning_outbox_status",
-      sql`${t.status} in ('pending', 'leased', 'delivered', 'dead_letter')`,
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "provisioning_outbox_attempts_check",
+      paritySql.raw("attempts >= 0"),
     ),
-    index("provisioning_outbox_pending_idx").on(
-      t.status,
-      t.nextAttemptAt,
-      t.createdAt,
+    parityUnique("provisioning_outbox_event_id_uq").on(t.eventId),
+    parityUnique("provisioning_outbox_idempotency_uq").on(t.idempotencyKey),
+    parityPrimaryKey({ name: "provisioning_outbox_pkey", columns: [t.id] }),
+    parityCheck(
+      "provisioning_outbox_status_check",
+      paritySql.raw(
+        "status::text = ANY (ARRAY['pending'::character varying, 'leased'::character varying, 'delivered'::character varying, 'dead_letter'::character varying]::text[])",
+      ),
+    ),
+    parityIndex("provisioning_outbox_pending_idx").using(
+      "btree",
+      paritySql.raw("status"),
+      paritySql.raw("next_attempt_at"),
+      paritySql.raw("created_at"),
     ),
   ],
 );

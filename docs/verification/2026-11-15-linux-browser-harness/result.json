@@ -1,0 +1,91 @@
+{
+  "application_base": "5d5a981b923693b57f48b3e073cac2fea23429a1",
+  "node": "24.22.1",
+  "pnpm": "12.14.0",
+  "postgres": "17.12",
+  "migration_count": 18,
+  "real_clerk_development_auth": true,
+  "mocked_auth": false,
+  "provider_calls": "none",
+  "results": [
+    {
+      "id": "auth-bootstrap",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-create-rename",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-selection-both-entries",
+      "status": "passed"
+    },
+    {
+      "id": "studio-discovery",
+      "status": "passed"
+    },
+    {
+      "id": "studio-draft-library",
+      "status": "passed"
+    },
+    {
+      "id": "planning-create-audience-campaign",
+      "status": "passed"
+    },
+    {
+      "id": "planning-five-angles-persist",
+      "status": "passed"
+    },
+    {
+      "id": "planning-brand-reference",
+      "status": "passed"
+    },
+    {
+      "id": "planning-review-completion",
+      "status": "failed",
+      "error": "Brief review failed: HTTP 422 {\"code\":\"VALIDATION_ERROR\",\"message\":\"Choose a connected organic account.\",\"requestId\":\"4f5ec697-c9e9-4892-8bf4-daa796c01fa4\"}"
+    },
+    {
+      "id": "planning-approval-availability",
+      "status": "blocked",
+      "error": "Approval cannot be driven because this run did not create an immutable brief. Inspect the preceding review failure; do not inject a review state or brief ID."
+    },
+    {
+      "id": "planning-audience-entry-incomplete-calendar",
+      "status": "failed",
+      "error": "expect(locator).toBeVisible() failed\n\nLocator: getByRole('heading', { name: 'Brief approved', exact: true })\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" getByRole('heading', { name: 'Brief approved', exact: true }) with timeout 5000ms\n  - waiting for getByRole('heading', { name: 'Brief approved', exact: true })\n"
+    },
+    {
+      "id": "publishing-review-confirm-calendar",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning"
+    },
+    {
+      "id": "relay-home-send-reopen",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning"
+    },
+    {
+      "id": "relay-new-chat-stop",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning"
+    }
+  ],
+  "external_boundaries": {
+    "clerk": "real development instance; disposable fixture user; organization only when enabled",
+    "openai": "omitted",
+    "producers": "omitted",
+    "storage": "omitted",
+    "publishing": "durable future job only; no worker or live social dispatch"
+  },
+  "auth_cleanup": {
+    "status": "passed",
+    "ownedTestUserDeleted": true,
+    "ownedTestOrganizationDeleted": true
+  },
+  "local_cleanup": true,
+  "screenshots": {
+    "workspace-create-rename.png": "32d73d940fc37781ad8906b9561bb76e1cd360edeef7fcee3ded6bd60c7f332f",
+    "studio-draft-library.png": "22e9969b71db72e08be929dd48ebc77f83e120966c27e445fc80664639758bdc"
+  }
+}

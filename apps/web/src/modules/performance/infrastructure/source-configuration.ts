@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import type { Actor } from "@/lib/auth/actor";
 import type { AppTx } from "@/lib/db";
 import type { ServiceWorkspaceContext } from "@/lib/jobs/service";
 
@@ -59,6 +60,15 @@ export type MetaMetricsSourceBinding = z.infer<
   typeof metaMetricsSourceBindingSchema
 >;
 export type MetricsSourceBinding = z.infer<typeof metricsSourceBindingSchema>;
+export type OwnerMetricsSetup =
+  | Omit<
+      YouTubeMetricsSourceBinding,
+      "workspaceId" | "sourceId" | "configurationRevision"
+    >
+  | Omit<
+      MetaMetricsSourceBinding,
+      "workspaceId" | "sourceId" | "configurationRevision"
+    >;
 export type MetricsSourceConfiguration = MetricsSourceBinding & {
   state: "active" | "disabled";
 };
@@ -82,6 +92,40 @@ export interface OwnerMetricsCredentialPort {
     context: ServiceWorkspaceContext,
     binding: MetricsSourceBinding,
   ): Promise<boolean>;
+}
+
+export type OwnerMetricsSetupOption = Readonly<{
+  accountId: string;
+  provider: "youtube" | "meta";
+  label: string;
+  state: "connected" | "unavailable";
+}>;
+export type OwnerMetricsSetupOptions = Readonly<{
+  items: OwnerMetricsSetupOption[];
+  nextCursor: string | null;
+}>;
+export interface OwnerMetricsSetupPort extends OwnerMetricsCredentialPort {
+  verifyBindingForMember(input: {
+    tx: AppTx;
+    actor: Actor;
+    workspaceId: string;
+    binding: MetricsSourceBinding;
+    configuredBy: string;
+  }): Promise<boolean>;
+
+  listSetupOptionsForOwner(input: {
+    tx: AppTx;
+    actor: Actor;
+    workspaceId: string;
+    cursor?: string | null;
+    limit?: number;
+  }): Promise<OwnerMetricsSetupOptions>;
+  inspectSetupForOwner(input: {
+    tx: AppTx;
+    actor: Actor;
+    workspaceId: string;
+    accountId: string;
+  }): Promise<OwnerMetricsSetup | null>;
 }
 
 export interface PerformanceSourceConfigurationPort {
@@ -128,6 +172,12 @@ export function parseMetricsSourceBinding(
   if (parsed.data.provider === "meta") {
     if (!metaVersionPolicy.supports(parsed.data.apiVersion))
       throw new SourceConfigurationError("provider_version_unsupported");
+    if (
+      !/^[A-Za-z][A-Za-z0-9._+-]*(?:\/[A-Za-z0-9._+-]+)*$/.test(
+        parsed.data.reportingTimeZone,
+      )
+    )
+      throw new SourceConfigurationError("provider_timezone_invalid");
     try {
       new Intl.DateTimeFormat("en", {
         timeZone: parsed.data.reportingTimeZone,

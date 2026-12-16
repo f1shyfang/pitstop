@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import type { WorkspaceContext } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
+import { applyPublishingConnectionComponentColumns } from "@/modules/publishing/infrastructure/component-connection-columns.test-fixture";
 import { ensurePublishingAuditActionsRegistered } from "../infrastructure/audit";
 import * as schema from "../infrastructure/schema";
 import { createOAuthConnectionService } from "./oauth-connections";
@@ -40,6 +41,7 @@ describe("durable OAuth connection workflow", () => {
       INSERT INTO identity_workspaces VALUES ('${workspaceId}','${actorId}');
     `);
     await engine.exec(await readFile(migrationPath, "utf8"));
+    await applyPublishingConnectionComponentColumns(engine);
     const db = drizzle(engine, { schema });
     const actor = { userId: actorId } as Actor;
     const context = { actor, workspaceId, role: "owner" } as WorkspaceContext;
@@ -221,6 +223,7 @@ describe("durable OAuth connection workflow", () => {
       INSERT INTO identity_workspaces VALUES ('${workspaceId}','${actorId}');
     `);
     await engine.exec(await readFile(migrationPath, "utf8"));
+    await applyPublishingConnectionComponentColumns(engine);
     const db = drizzle(engine, { schema });
     const actor = { userId: actorId } as Actor;
     const context = { actor, workspaceId, role: "owner" } as WorkspaceContext;

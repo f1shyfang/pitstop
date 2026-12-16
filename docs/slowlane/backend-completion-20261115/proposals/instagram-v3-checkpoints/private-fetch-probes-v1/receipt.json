@@ -1,0 +1,52 @@
+{
+  "status": "GENUINE_ORIGINAL_FETCH_COMPONENT_PASS_NOT_FINAL_V3_SOURCE_ACCEPTANCE",
+  "at": "2026-11-16T12:08:55.598627+00:00",
+  "actualCanonicalPrefix": 25,
+  "candidateTables": {
+    "Creative": 4,
+    "Publishing": 8
+  },
+  "native": {
+    "passed": 1,
+    "filtered": 0,
+    "seconds": 24.25,
+    "testSeconds": 21.39,
+    "log": "native-second.log",
+    "case": "NEW target-only diagnostic component case retains genuine OAuth/producedparent/newcopy/approval/Planning/review/confirm/defaultworker prefix, then replaces separate61s cadence/finality tail. Originalpeerfile unmodified.",
+    "qualification": "Controlled Clerk/getDb/provider/R2 transport prerequisites; production requireActor/current kernels/private factories/actualAppTx/guardedledger used. Not real externalClerk/provider acceptance."
+  },
+  "positive": [
+    "Actualinitialize URL disclosed by real internallyowned COMMITACK registry onlyinsidecontrolledGraph, no testmap/mintshim.",
+    "Aftergenuineprobe, originalinitializejobfence<currentjobfence andcurrentphaseadvanced; currentjobnotleased. SAME URL fullGET/actualSHA,HEAD/no-body,206range/exactcopiedbytes pass.",
+    "SameETag/metadata/length corruptbody streamrejects beforedelivery; restoredpositivecontrolpasses.",
+    "Operatorpolicyremoved afterSDKbody: streamrejects; restoredpositivecontrolpasses.",
+    "InvalidMAC andforeignorigin deny401 beforeadditionalSDKcalls.",
+    "Actualpersistedgrantrevocation deny401 with0newSDK, originalposting0used/1held andderivedretentionactive.",
+    "Readprobescreate0additionalPOST/PUT/DELETE and0providerpublish; initializeremainsone."
+  ],
+  "limits": [
+    "Does not certify cadence/public terminal settlement; originalold60s source knownRED separately.",
+    "Currentwhole-object-perchunk reader is baseline; Root-requestedperrequest-ownedbuffer correction anddeterministic2chunkrevocation stillpending.",
+    "Credential/approvalloss isolated native negatives stillpending; sourcefences remain.",
+    "RawproviderURL/token intentionallyneverpersisted."
+  ],
+  "failedSetup": {
+    "log": "native-first.log",
+    "actual": "ExistingmainOAuthprepareStart usageprojection40001 beforeV3 review/init/assertions, ownernamespacecleaned; not a Creativefetchfinding.",
+    "followup": "Oneboundedunchangedrerunpassed; no guard/retry/Actor changes. No attribution toPGlite-only clock."
+  },
+  "source": {
+    "loadedFiles": 265,
+    "sqlFiles": 11,
+    "ownProductionFiles": 23,
+    "checks": "second-source-after.json",
+    "duringResultChanges": 0,
+    "afterReleaseChanges": [
+      "Peer instagram-publication-candidate.ts",
+      "Peer08-v3-protocol-guards.sql"
+    ],
+    "qualification": "Explicitproduction/SQLpinwindowheldthroughresult. AuthorizedcadencefixesstartedAFTERrelease. ExacttestedSQLcopied; originalcandidatecopiedfromimmutableREDsnapshot. CurrentSQL03DIAGNOSTICDETAILpredatedtest anddiffersREDsnapshot; acceptancepredicateunchanged."
+  },
+  "mainOrCanonicalEditsByProbe": false,
+  "authorship": "Creativeauthorcomponentverification againstindependentlyauthoredPublishingproducer; no self-certificationofwholeV3Source."
+}

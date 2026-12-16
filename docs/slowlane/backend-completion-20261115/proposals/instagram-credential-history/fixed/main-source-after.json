@@ -1,0 +1,15 @@
+{
+  "apps/web/src/modules/publishing/application/ports.ts": "5b3490d8e594811a35bc7632ae621aae1f6a5a6c1afc1be9bbea2400196c1f73",
+  "apps/web/src/modules/publishing/infrastructure/secrets.ts": "f53c8d9cfb40100f7b270c872a8f81c3cc3c2c9d21b0e2672151e99cf28af811",
+  "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts": "ef30150f63d37ae32de424182dd8e2044fb912715d566973a2d042224648e4ba",
+  "apps/web/src/modules/publishing/infrastructure/pilot-oauth-routes.postgres.integration.test.ts": "2895b60a2fd14541c87bb337bd72fc2dc1ac26333a16c0ef67a3eb289b1e9410",
+  "apps/web/src/modules/publishing/infrastructure/pilot-oauth-runtime.ts": "0649d64778f455fde0101dfacbe01846e044a45c76d310c33cd930f6ecb538b4",
+  "apps/web/src/modules/publishing/application/pilot-oauth-connections.ts": "6fb43f577eba765a5aa81f2d74862ad819a634a32e13c608e498a3e0681132d1",
+  "apps/web/src/modules/publishing/infrastructure/metrics-owner.ts": "1a1fd387c52c010d316d5e307748433ddd97ee7ed6a70716745923f68c83c5f7",
+  "apps/web/src/modules/performance/infrastructure/provider-adapter.ts": "a3a71032587a69f9b07cdc938fa53ee591e9f2aca3447f0738ea41053b4a86ea",
+  "apps/web/drizzle/meta/_journal.json": "c392abd9eafa61b1147a9cf7167630af14506b975b4de8566fa2a0f0c68b4848",
+  "apps/web/src/modules/publishing/infrastructure/credential-vault.ts": "51bba754553cb976b3d5bc771d839a841c582ffe12066de08c25003ef711e46b",
+  "apps/web/src/modules/publishing/infrastructure/pilot-publication.postgres.integration.test.ts": "41e4a8cb08fd16e4aa03efaa6b380d65bbcbfd66ffed3430601b7e122b975989",
+  "apps/web/src/modules/publishing/infrastructure/metrics-owner-meta-oauth.postgres.integration.test.ts": "a19e73de882f484b2a614cca37925b14462aa6b561aed94c193f012928a7b88b",
+  "apps/web/src/test/metrics-oauth-native-flow.ts": "32c8739b14c244e7cce70f478fcc29f6038bb87be2d570832f5cfc15693f84b4"
+}

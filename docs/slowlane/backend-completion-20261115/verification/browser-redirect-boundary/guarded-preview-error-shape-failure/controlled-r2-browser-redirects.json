@@ -1,0 +1,12 @@
+[
+  {
+    "fromPath": "/api/workspaces/e229f554-8519-494b-886d-b7b8ed66ba79/creative/media/1927a801-91c4-56bd-aa46-c1c24003e7f3/preview",
+    "status": 302,
+    "cacheControl": "no-store",
+    "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Cookie",
+    "locationHostname": "00000000000000000000000000000000.r2.cloudflarestorage.com",
+    "locationPath": "/slowlane-verify-fixture/creative/private/e229f554-8519-494b-886d-b7b8ed66ba79/generated-output/eb21341c01584cf3fdbbfd56ca42b07727de0bfbe16e750b69c7d2610ebdd72c",
+    "targetHostname": "00000000000000000000000000000000.r2.cloudflarestorage.com",
+    "targetPath": "/slowlane-verify-fixture/creative/private/e229f554-8519-494b-886d-b7b8ed66ba79/generated-output/eb21341c01584cf3fdbbfd56ca42b07727de0bfbe16e750b69c7d2610ebdd72c"
+  }
+]

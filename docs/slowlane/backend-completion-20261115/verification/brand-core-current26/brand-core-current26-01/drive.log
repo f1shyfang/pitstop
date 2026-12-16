@@ -1,0 +1,11 @@
+[dotenv@17.2.2] injecting env (0) from .env.local,.env -- tip: ⚙️  write to custom object with { processEnv: myObject }
+FAIL brand-core: expect(locator).toBeVisible() failed
+
+Locator: locator('section').filter({ has: getByRole('heading', { name: 'How Relay says your names', exact: true }) })
+Expected: visible
+Timeout: 5000ms
+Error: element(s) not found
+
+Call log:
+  - Expect 
+FAIL brand-second-session: A fresh authorized session did not read the saved unconfirmed Brand pronunciation state

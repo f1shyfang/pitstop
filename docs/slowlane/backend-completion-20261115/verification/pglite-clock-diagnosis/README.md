@@ -1,0 +1,9 @@
+# Embedded clock regression and bounded SQL-only fixture setup
+
+The whole290cd3a1 run fails40001 during preload hold100, before concurrent work. An independent unmodified PGlite0.5.11 sample observes one1.562-second backward clock step across20,000sequential driver queries;1,000,000within-statement samples observe none. OS/JS versus backend origin was not measured. The actual canonical guard rejects backward updated_at; no production or SQL guard was relaxed.
+
+The test-only repair retries at mostthree attempts only during the101sequential setup holds and only for the exact40001 guard failure. It first verifies the rejected actual transaction left the exact prior used/held projection, no new allocation/effect/reservation/audit and no job quota binding, and that the actual backend clock is still behind the last committed update. It waits for actual clock catch-up under a three-second monotonic bound, then retries the same SQL-only hold. Other failures rethrow. Both real concurrent calls and every result/cap assertion remain byte-identical after formatting.
+
+Five external repeated cases pass; a second six-case run repeats thosefive plus one actual guard/rollback negative. That negative creates a real hold in a transaction, attempts a one-microsecond backward timestamp mutation, and verifies rejection rolls all artifacts back. It is not a second physical-clock reversal or a positive retry-branch proof. No later clock reversal happened during these diagnostics. Original pre0020 portable fixture qualifications remain in the receipt; no actual Clerk/native/accounting authority is inferred.
+
+After adoption and Biome, actual main23targeted cases pass (storage14,Pilot UI7,signout2), zero skips. Full broader checks are being repeated on this test-only correction. The failed whole run remains retained separately. Native capacity concurrency and full free Pilot action binding remain separate acceptance work.

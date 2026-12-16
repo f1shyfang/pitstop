@@ -7,6 +7,7 @@ export class PublishingError extends Error {
       | "PROVIDER_UNAVAILABLE"
       | "FORBIDDEN",
     message: string,
+    readonly fields?: Record<string, string>,
   ) {
     super(message);
     this.name = "PublishingError";

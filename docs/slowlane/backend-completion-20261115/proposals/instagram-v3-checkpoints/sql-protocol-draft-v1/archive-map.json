@@ -1,0 +1,180 @@
+{
+  "status": "UNREGISTERED_WIP_NOT_ACCEPTANCE; no canonical SQL or runtime activation",
+  "files": [
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/README.md",
+      "archive": "README.md",
+      "sha256": "184d106f11ec175a8f84c738d2418830ab4afb4a49859cf31f9dc1fcf668c33a"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/manifest.json",
+      "archive": "manifest.json",
+      "sha256": "c3a153111bc4ad99224a159aed50145a2de3c10080a89835d9ddea65eda7b447"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts",
+      "archive": "overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts.txt",
+      "sha256": "763f302979fa0fb6678decd80f9a2454ff161a1abb6a96cfd7aa19fcda35f91f"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.ts",
+      "archive": "overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.ts.txt",
+      "sha256": "16aff95a48c5c01675685d6b2385675f360f5413bf47ebe0bb86d011aa6d088b"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts",
+      "archive": "overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts.txt",
+      "sha256": "27e62d7e4ebcb353186a6309d6d47c90ae6e9b09d755ea50fb2d15f040a56074"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts",
+      "archive": "overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts.txt",
+      "sha256": "e22f1766915f3a234b68a9c1eea6a5ff70506099e14c3a03def9558f5cc75eff"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql/01-publishing-declarations.sql",
+      "archive": "sql/01-publishing-declarations.sql.txt",
+      "sha256": "681d741cac4e865b01d8ba241f54cfee492ac64f691a81db011fb31332d481ba"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql/02-existing-columns.sql",
+      "archive": "sql/02-existing-columns.sql.txt",
+      "sha256": "8f3f15ef614b63565c0fa8a85cbdd627fee2706cd3c674a4b0744bb1d6845528"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql/03-review-and-budget-guards.sql",
+      "archive": "sql/03-review-and-budget-guards.sql.txt",
+      "sha256": "41e576f6d3b1e38097635fe10dc84a4808a8203cdb451ad1ef135d61a208c8b2"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql/04-review-receipt-and-snapshot-guards.sql",
+      "archive": "sql/04-review-receipt-and-snapshot-guards.sql.txt",
+      "sha256": "557a69eb9bfaa74557c419e84cf3a7317dc9b6615b9e8212354eda58487485ff"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql/05-legacy-outcome-hash.sql",
+      "archive": "sql/05-legacy-outcome-hash.sql.txt",
+      "sha256": "41ee6893ff6a2925c6437d05e674af97b878f6c936aa29b829ff649fa03c8b33"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql/06-v3-shapes-and-digests.sql",
+      "archive": "sql/06-v3-shapes-and-digests.sql.txt",
+      "sha256": "b71e2beb7335ab2a90056017b00408be62d893706e6fe107cd5d34eb0ffb3106"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql/07-public-original-receipt.sql",
+      "archive": "sql/07-public-original-receipt.sql.txt",
+      "sha256": "c7e2c71684644fdeb88d971ced5c83f071b38077795a2a312ead2d53b1c17a18"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql/08-v3-protocol-guards.sql",
+      "archive": "sql/08-v3-protocol-guards.sql.txt",
+      "sha256": "f6e6bbbb0366546d48f746d5ea45ea5218ef9d3dbf4a420201436fa3254b68af"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql/09-registered25-dispatch.sql",
+      "archive": "sql/09-registered25-dispatch.sql.txt",
+      "sha256": "b5f0d541dbfcd8138daabfdde1617d29885f83c73a4857af20ab0856c518a566"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql/declaration-ledger.json",
+      "archive": "sql/declaration-ledger.json",
+      "sha256": "6075edf0818b3490e78e67669195e4d4cb8db0ba970a6354e26e5a25e041a532"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql/legacy-proof-audit.json",
+      "archive": "sql/legacy-proof-audit.json",
+      "sha256": "28a9050ccc40b2dbd7bd51630e195e28e50ed2f02a53a1028db3260a5de5c5d7"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql/registered25-dispatch-ledger.json",
+      "archive": "sql/registered25-dispatch-ledger.json",
+      "sha256": "04641a5a0168abbb7b6ec73c0528d0da4af7f765ada66f5b18635ed362d96552"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql/render-legacy-dispatch.py",
+      "archive": "sql/render-legacy-dispatch.py.txt",
+      "sha256": "42b338a032fb6b0458e0b49c9ac4cba1e4b548fd367dab396e0bf9e8c9d9f4bc"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql/render-publishing-ddl.py",
+      "archive": "sql/render-publishing-ddl.py.txt",
+      "sha256": "4cd75586fcad1aeac77b3c40e257f280042fe4913ac68728576ded6a96102c19"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql/render-v25-dispatch.py",
+      "archive": "sql/render-v25-dispatch.py.txt",
+      "sha256": "c0239bb3fc66d794f45189b4510c3d5d1eca89dd4a0fabd8a52f340d9f4c3234"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql-tests/outcome-integration-checkpoint.json",
+      "archive": "sql-tests/outcome-integration-checkpoint.json",
+      "sha256": "e0539ff9607ef84a4e7867de43efabe5fb1bbfbdfe42bd52d657a1cb39a3303c"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql-tests/outcome-private-forgery-formatted.log",
+      "archive": "sql-tests/outcome-private-forgery-formatted.log",
+      "sha256": "a6f7047e61e644989a60df39faef81a255a89ea522c5ff7c3bf90323520724bb"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql-tests/outcome-private-forgery-third.log",
+      "archive": "sql-tests/outcome-private-forgery-third.log",
+      "sha256": "430662b07f7734db06bdc5455c8995177d2e055d60bb8f3444e8c40c669fccd0"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql-tests/outcome-second-typecheck.log",
+      "archive": "sql-tests/outcome-second-typecheck.log",
+      "sha256": "1213bca7e9f98ad1b96513495d3db5bb71fdc7be6b560320f5680b19f7a0f506"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql-tests/protocol-draft-after.json",
+      "archive": "sql-tests/protocol-draft-after.json",
+      "sha256": "43c6d5eec5b31aee0b5b10b57d9c07e8cfce6d178cf0ebcbc4070f9b5288d61d"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql-tests/protocol-draft-before.json",
+      "archive": "sql-tests/protocol-draft-before.json",
+      "sha256": "43c6d5eec5b31aee0b5b10b57d9c07e8cfce6d178cf0ebcbc4070f9b5288d61d"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql-tests/protocol-draft-first.log",
+      "archive": "sql-tests/protocol-draft-first.log",
+      "sha256": "b5aa18ec5c6e2f6c07e777f52ab2369eb274edb86660641a6d4f1cc69ee933b1"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql-tests/protocol-draft-pinned.log",
+      "archive": "sql-tests/protocol-draft-pinned.log",
+      "sha256": "0f4483e81559622530cf6e78d7db842ea8b975c34bcce0d5c04bb4f1213d0b6d"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql-tests/protocol-draft-result.json",
+      "archive": "sql-tests/protocol-draft-result.json",
+      "sha256": "b52f54f4c83bab54b945905bdc90bdfa495604517650e8be4e67a45d068cd439"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql-tests/protocol-draft-second.log",
+      "archive": "sql-tests/protocol-draft-second.log",
+      "sha256": "feac117de720a1e48d7fd5a4d9c61871b0900ea73fca5f843477b5bc7caf00b3"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql-tests/protocol-draft-third.log",
+      "archive": "sql-tests/protocol-draft-third.log",
+      "sha256": "80ecfecd45749f668b2b72fe1f745c2627d238cffdbaa93f5df22f456701c30c"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql-tests/protocol-draft.config.mjs",
+      "archive": "sql-tests/protocol-draft.config.mjs.txt",
+      "sha256": "2e3dc3c616ede610de9c0c563b2c92a080fbc96c68e7bbbdb1dc8565ef4d3217"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql-tests/protocol-draft.postgres.integration.test.ts",
+      "archive": "sql-tests/protocol-draft.postgres.integration.test.ts.txt",
+      "sha256": "56ecc0a20ed2ea3e9cb24c99cb5c1b666a3926207290f8b56e429f6f2fd7eae7"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/sql-protocol-draft-v1/sql-tests/run-protocol-draft.py",
+      "archive": "sql-tests/run-protocol-draft.py.txt",
+      "sha256": "f758e83d283921b1c64e5d3c3a253c0a36ed78fbdcd5b58f55536b282b3a41c6"
+    }
+  ]
+}

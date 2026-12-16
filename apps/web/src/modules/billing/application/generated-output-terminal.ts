@@ -39,31 +39,59 @@ type TerminalBase = Readonly<{
 }>;
 
 /** Returned only after Creative reloads and verifies its durable receipts. */
-export type GeneratedOutputTerminalProof = TerminalBase &
-  (
-    | Readonly<{
-        kind: "captured_output";
-        provider: GeneratedOutputProviderProof;
-        object: GeneratedOutputObjectProof;
-      }>
-    | Readonly<{
-        kind: "terminal_no_output";
-        provider: GeneratedOutputProviderProof;
-        deletionReceiptIds: readonly string[];
-      }>
-    | Readonly<{
-        kind: "never_dispatched";
-        dispatchExclusionReceiptId: string;
-      }>
-    | Readonly<{
-        kind: "deleted_output";
-        provider: GeneratedOutputProviderProof;
-        object: GeneratedOutputObjectProof;
-        deletionReceiptIds: readonly string[];
-      }>
-  );
+type GeneratedOutputTerminalKind =
+  | Readonly<{
+      kind: "captured_output";
+      provider: GeneratedOutputProviderProof;
+      object: GeneratedOutputObjectProof;
+    }>
+  | Readonly<{
+      kind: "terminal_no_output";
+      provider: GeneratedOutputProviderProof;
+      deletionReceiptIds: readonly string[];
+    }>
+  | Readonly<{
+      kind: "never_dispatched";
+      dispatchExclusionReceiptId: string;
+    }>
+  | Readonly<{
+      kind: "deleted_output";
+      provider: GeneratedOutputProviderProof;
+      object: GeneratedOutputObjectProof;
+      deletionReceiptIds: readonly string[];
+    }>;
 
-export interface GeneratedOutputTerminalEvidenceBinding {
+export type GeneratedOutputTerminalProof = TerminalBase &
+  GeneratedOutputTerminalKind;
+export type PilotCreativeTerminalFunding = Readonly<{
+  protocol: "pilot_creative_v1";
+  operationId: string;
+  reservationId: string;
+  quoteId: string;
+  grantId: string;
+  action: "creative.static" | "creative.video";
+  policyVersion: "mvp-free-pilot-v1";
+  policyHash: string;
+}>;
+export type PilotGeneratedOutputTerminalProof = Omit<
+  TerminalBase,
+  "billingOperationId" | "authority"
+> &
+  Readonly<{
+    authority: "creative_generated_output_receipt_v2";
+    pilotFunding: PilotCreativeTerminalFunding;
+  }> &
+  GeneratedOutputTerminalKind;
+export type GeneratedOutputAccountingProof =
+  | GeneratedOutputTerminalProof
+  | PilotGeneratedOutputTerminalProof;
+export type GeneratedOutputTerminalFunding =
+  | Pick<GeneratedOutputTerminalProof, "authority" | "billingOperationId">
+  | Pick<PilotGeneratedOutputTerminalProof, "authority" | "pilotFunding">;
+
+export interface GeneratedOutputTerminalEvidenceBinding<
+  Proof extends GeneratedOutputAccountingProof = GeneratedOutputTerminalProof,
+> {
   /**
    * Lock and verify current claim plus original job/credit/byte bindings. Capture
    * and release both require all PUT attempts quiescent. A successful capture
@@ -76,11 +104,11 @@ export interface GeneratedOutputTerminalEvidenceBinding {
     capability: ServiceCapability,
     claim: GeneratedOutputClaim,
     outcome: "capture" | "release",
-  ): Promise<GeneratedOutputTerminalProof>;
+  ): Promise<Proof>;
   /** Project only the job byte-quota state; delivery and credits are finalized later on the same AppTx. */
   projectTerminal(
     tx: AppTx,
-    proof: GeneratedOutputTerminalProof,
+    proof: Proof,
     state: "committed" | "released",
   ): Promise<void>;
 }

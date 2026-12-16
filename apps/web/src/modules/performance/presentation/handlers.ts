@@ -169,7 +169,11 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
     permission: "performance:read" | "performance:write" | "performance:ingest",
     needsPlan = true,
   ) => {
-    const context = await identity.resolve(request, permission);
+    const context = await identity.resolve(
+      request,
+      permission,
+      needsPlan ? "analytics" : "consent-recovery",
+    );
     if (!context.permissions.has(permission))
       throw new PerformanceError("FORBIDDEN", "Permission denied", 403);
     if (needsPlan && !context.analyticsEntitled)
@@ -188,7 +192,20 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
         const query = dateQuery(request);
         const result = await readAnalytics(context, query);
         return Response.json(
-          { ...result, capabilities: providerCatalog },
+          {
+            ...result,
+            capabilities: providerCatalog.map((capability) =>
+              (capability.provider === "youtube" ||
+                capability.provider === "meta") &&
+              result.sources.some(
+                (source) =>
+                  source.provider === capability.provider &&
+                  source.state === "active",
+              )
+                ? { ...capability, configured: true, reason: undefined }
+                : capability,
+            ),
+          },
           { headers: { "cache-control": "private, no-store" } },
         );
       } catch (error) {
@@ -448,7 +465,7 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
     async consent(request: Request): Promise<Response> {
       try {
         return Response.json(
-          await getConsent(await resolve(request, "performance:read")),
+          await getConsent(await resolve(request, "performance:read", false)),
           { headers: { "cache-control": "private, no-store" } },
         );
       } catch (error) {
@@ -457,10 +474,14 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
     },
     async updateConsent(request: Request): Promise<Response> {
       try {
-        const context = await resolve(request, "performance:write");
         const body = validate(
           z.object({ enabled: z.boolean() }).strict(),
           await readBody(request),
+        );
+        const context = await resolve(
+          request,
+          "performance:write",
+          body.enabled,
         );
         return Response.json(await updateConsent(context, body.enabled), {
           headers: { "cache-control": "no-store" },

@@ -1,0 +1,78 @@
+    it("INDEPENDENT genuine V1 session survives actual registered24 to25 upgrade and captures original once", async () => {
+      const crypto = await import("node:crypto");
+      const artifact: Record<string, unknown> = { stage:"prefix24", version:1, source:"actual current app and unchanged original YouTube fixture helpers", prefix:24 };
+      const checkpoint = () => writeFileSync("/home/micha/.cache/slowlane-review-20261116/v1-upgrade25/result.json", JSON.stringify(artifact,null,2)+"\n", { mode:0o600 });
+      try {
+        const [initial] = await h.client`SELECT to_regclass(${h.namespace + '.publishing_tiktok_creator_reviews'})::text AS creator_table`;
+        expect(initial.creator_table).toBeNull();
+        const f=await owner(), reviewed=await review(f,3000), scheduled=await confirm(f,reviewed);
+        artifact.workspaceId=f.workspaceId; artifact.placementId=scheduled.value.placementId; artifact.jobId=scheduled.value.jobId;
+        const run=createPilotPublicationRuntime(h.db), cap=serviceCapabilityForCli("publishing.jobs.run");
+        await due(scheduled.value.placementId);
+        await run(cap,{maxJobs:1});
+        const [op] = await h.client`SELECT id,protocol,state,sealed_session IS NOT NULL AS has_session,session_key_id,reservation_id FROM publishing_pilot_post_operations WHERE workspace_id=${f.workspaceId}`;
+        const [phase] = await h.client`SELECT id,kind,created_at::text AS created_at FROM publishing_pilot_post_phases WHERE workspace_id=${f.workspaceId}`;
+        const [outcome] = await h.client`SELECT id,kind,sealed_session IS NOT NULL AS has_session FROM publishing_pilot_post_outcomes WHERE workspace_id=${f.workspaceId}`;
+        expect(op).toMatchObject({ protocol:"pilot_publishing_post_v1",state:"ready",has_session:true });
+        expect(phase.kind).toBe("initialize");expect(outcome).toMatchObject({kind:"session",has_session:true});
+        expect(await usage(f.workspaceId)).toEqual({used:"0",held:"1"});
+        const additions: Record<string,string[]>={
+          publishing_pilot_post_operations:["provider","provider_operation_id","creator_receipt_id"],
+          publishing_pilot_post_phases:["protocol","fetch_token_hash","fetch_expires_at"],
+          publishing_pilot_post_outcomes:["protocol","provider_receipt"],
+        };
+        const before: Record<string,unknown>={};
+        for(const table of Object.keys(additions)) {
+          const rows=await h.client.unsafe(`SELECT to_jsonb(t)::text AS row FROM ${table} t WHERE workspace_id=$1 ORDER BY id`,[f.workspaceId]);
+          before[table]=rows.map(r=>r.row);expect(rows).toHaveLength(1);
+        }
+        const oldSupport: Record<string,unknown>={};
+        for(const table of ["publishing_jobs","publishing_placements","publishing_placement_snapshots","billing_pilot_reservations","billing_pilot_reservation_lines","billing_pilot_usage","identity_audit_events"]) {
+          const rows=await h.client.unsafe(`SELECT to_jsonb(t)::text AS row FROM ${table} t WHERE workspace_id=$1 ORDER BY to_jsonb(t)::text`,[f.workspaceId]);
+          oldSupport[table]=rows.map(r=>r.row);
+        }
+        artifact.before=before;artifact.oldSupportBefore=oldSupport;artifact.original={operationId:op.id,phaseId:phase.id,outcomeId:outcome.id,reservationId:op.reservation_id,phaseCreatedAt:phase.created_at};
+        artifact.preciseTimestamps=Object.values(before).flat().filter(x=>typeof x==='string').flatMap(x=>String(x).match(/\d{4}-\d\d-\d\dT[^" ]*\.\d{4,6}[^" ]*/g)??[]);
+        expect((artifact.preciseTimestamps as string[]).length).toBeGreaterThan(0);
+        artifact.beforeSha256=crypto.createHash('sha256').update(JSON.stringify(before)).digest('hex');
+        artifact.stage="genuine_prefix24_session_produced";checkpoint();
+        if(process.env.V1_UPGRADE25_SEED_ONLY==="true")return;
+        const journal=JSON.parse(readFileSync("drizzle/meta/_journal.json","utf8"));
+        expect(journal.entries).toHaveLength(25);
+        expect(journal.entries[24].tag).toMatch(/^0032_/);
+        artifact.targetTag=journal.entries[24].tag;
+        artifact.targetSqlSha256=crypto.createHash('sha256').update(readFileSync(`drizzle/${journal.entries[24].tag}.sql`)).digest('hex');
+        await h.upgrade(25);
+        const after: Record<string,unknown>={};
+        for(const [table,fields] of Object.entries(additions)) {
+          const remove="ARRAY["+fields.map(field=>"'"+field+"'").join(",")+"]::text[]";
+          const rows=await h.client.unsafe(`SELECT (to_jsonb(t)-${remove})::text AS row FROM ${table} t WHERE workspace_id=$1 ORDER BY id`,[f.workspaceId]);
+          after[table]=rows.map(r=>r.row);
+        }
+        expect(after).toEqual(before);
+        const supportAfter: Record<string,unknown>={};
+        for(const table of Object.keys(oldSupport)) {
+          const rows=await h.client.unsafe(`SELECT to_jsonb(t)::text AS row FROM ${table} t WHERE workspace_id=$1 ORDER BY to_jsonb(t)::text`,[f.workspaceId]);
+          supportAfter[table]=rows.map(r=>r.row);
+        }
+        expect(supportAfter).toEqual(oldSupport);
+        const [defaults] = await h.client`SELECT o.protocol AS operation_protocol,o.provider,o.provider_operation_id,o.creator_receipt_id,p.protocol AS phase_protocol,p.fetch_token_hash,p.fetch_expires_at,r.protocol AS outcome_protocol,r.provider_receipt FROM publishing_pilot_post_operations o JOIN publishing_pilot_post_phases p ON p.operation_id=o.id JOIN publishing_pilot_post_outcomes r ON r.operation_id=o.id WHERE o.workspace_id=${f.workspaceId}`;
+        expect(defaults).toEqual({ operation_protocol:"pilot_publishing_post_v1",provider:"youtube",provider_operation_id:null,creator_receipt_id:null,phase_protocol:"pilot_publishing_post_v1",fetch_token_hash:null,fetch_expires_at:null,outcome_protocol:"pilot_publishing_post_v1",provider_receipt:null });
+        artifact.afterProjection=after;artifact.supportAfter=supportAfter;artifact.defaults=defaults;artifact.stage="actual25_preserved_old_fields_and_microseconds";checkpoint();
+        await drain(f,scheduled.value.placementId,2);
+        expect(await usage(f.workspaceId)).toEqual({used:"1",held:"0"});
+        const [final] = await h.client`SELECT id,protocol,provider,state,remote_id,reservation_id,final_outcome_id FROM publishing_pilot_post_operations WHERE workspace_id=${f.workspaceId}`;
+        expect(final).toMatchObject({id:op.id,protocol:"pilot_publishing_post_v1",provider:"youtube",state:"published",remote_id:"original-video",reservation_id:op.reservation_id});
+        const evidence=await h.client`SELECT reservation_id FROM billing_pilot_settlement_evidence WHERE workspace_id=${f.workspaceId}`;
+        expect(evidence).toEqual([{reservation_id:op.reservation_id}]);
+        expect(calls.filter(c=>new URL(c.url).pathname==="/upload/youtube/v3/videos"&&c.method==="POST")).toHaveLength(1);
+        const callCount=calls.length;
+        await run(cap,{maxJobs:1});
+        expect(calls).toHaveLength(callCount);
+        expect(await usage(f.workspaceId)).toEqual({used:"1",held:"0"});
+        expect(await h.client`SELECT reservation_id FROM billing_pilot_settlement_evidence WHERE workspace_id=${f.workspaceId}`).toHaveLength(1);
+        artifact.final=final;artifact.settlementEvidence=evidence;artifact.controlledProviderCallCount=calls.length;artifact.stage="same_original_public_capture_once";checkpoint();
+      } catch(error) {
+        artifact.failedAtStage=artifact.stage;artifact.error=String(error);checkpoint();throw error;
+      }
+    },30000);

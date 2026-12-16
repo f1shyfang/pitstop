@@ -1,0 +1,14 @@
+{
+  "identity": {
+    "directory": "/Users/mf/.codex/verification/backend-planning-20261211/data17",
+    "version": "170012",
+    "database": "test_creative_upgrade_20261211",
+    "role": "backend_test",
+    "address": "127.0.0.1",
+    "port": 55486,
+    "oid": "1027333"
+  },
+  "namespaces": [],
+  "sessions": [],
+  "ownConnectionClosedAfterAttestation": true
+}

@@ -1,0 +1,128 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { AppDb } from "@/lib/db";
+import { sql } from "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/drizzle-orm";
+
+const bound = vi.hoisted(() => ({ db: null as AppDb | null, clerkId: "" }));
+vi.mock("@/lib/db", async (original) => ({
+  ...(await original<object>()),
+  getDb() {
+    if (!bound.db) throw new Error("owned_database_required");
+    return bound.db;
+  },
+}));
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: async () => ({
+    userId: bound.clerkId,
+    sessionId: "creative-budget-real-session",
+  }),
+}));
+
+import { requireActor } from "@/lib/auth/actor";
+import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
+import {
+  createInstagramCopyBudget,
+  withInstagramCopyTransaction,
+} from "@/modules/creative/infrastructure/instagram-copy-budget";
+import { createInstagramCopyIdentity } from "@/modules/creative/infrastructure/instagram-copy-identity";
+import {
+  openResearchFixture,
+  type ResearchFixture,
+} from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+
+const url = process.env.PILOT_CREATIVE_TEST_DATABASE_URL;
+if (!url) throw new Error("owned_native_url_required");
+describe("Creative original request database budget with genuine Identity authority", () => {
+  let h: ResearchFixture;
+  beforeAll(async () => {
+    h = await openResearchFixture(url!);
+    bound.db = h.db;
+  }, 120000);
+  afterAll(async () => {
+    bound.db = null;
+    if (h) await h.close();
+  });
+  it("returns while a real workspace lock is still held and commits no callback effects", async () => {
+    const owner = await h.ownerFixture();
+    bound.clerkId = owner.actor.clerkUserId;
+    let locked!: () => void, unlock!: () => void;
+    const lockedPromise = new Promise<void>((yes) => (locked = yes)),
+      unlockPromise = new Promise<void>((yes) => (unlock = yes));
+    const holding = h.client.begin(async (tx) => {
+      await tx`SELECT id FROM identity_workspaces WHERE id=${owner.workspaceId} FOR UPDATE`;
+      locked();
+      await unlockPromise;
+    });
+    await lockedPromise;
+    let entered = false,
+      released = false;
+    const started = performance.now();
+    try {
+      await expect(
+        withInstagramCopyTransaction(
+          h.db,
+          createInstagramCopyBudget(undefined, 80),
+          async (tx) => {
+            const actor = await requireActor({ tx });
+            await requireWorkspaceInTransaction(
+              tx,
+              actor,
+              owner.workspaceId,
+              "member",
+            );
+            entered = true;
+          },
+        ),
+      ).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE" });
+      expect(performance.now() - started).toBeLessThan(300);
+      expect(released).toBe(false);
+      expect(entered).toBe(false);
+    } finally {
+      released = true;
+      unlock();
+      await holding;
+    }
+    const identity = createInstagramCopyIdentity(
+      h.db,
+      owner.workspaceId,
+      createInstagramCopyBudget(),
+    );
+    const result = await identity.withWorkspaceRead(
+      new Request(
+        `https://copy-budget.test.invalid/api/workspaces/${owner.workspaceId}/creative/media/${randomUUID()}/instagram-copy`,
+      ),
+      async (principal) => principal.workspaceId,
+    );
+    expect(result).toBe(owner.workspaceId);
+  });
+  it("rolls back callback writes after its original abort even if the callback completes later", async () => {
+    const owner = await h.ownerFixture();
+    bound.clerkId = owner.actor.clerkUserId;
+    const [original] =
+      await h.client`SELECT name FROM identity_workspaces WHERE id=${owner.workspaceId}`;
+    await expect(
+      withInstagramCopyTransaction(
+        h.db,
+        createInstagramCopyBudget(undefined, 60),
+        async (tx) => {
+          const actor = await requireActor({ tx });
+          await requireWorkspaceInTransaction(
+            tx,
+            actor,
+            owner.workspaceId,
+            "member",
+          );
+          await tx.execute(
+            sql`UPDATE identity_workspaces SET name='must rollback' WHERE id=${owner.workspaceId}::uuid`,
+          );
+          await new Promise<void>((yes) => setTimeout(yes, 100));
+        },
+      ),
+    ).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE" });
+    expect(
+      (
+        await h.client`SELECT name FROM identity_workspaces WHERE id=${owner.workspaceId}`
+      )[0],
+    ).toEqual(original);
+  });
+});

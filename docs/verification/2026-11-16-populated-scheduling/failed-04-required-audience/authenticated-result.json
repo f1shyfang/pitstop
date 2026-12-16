@@ -1,0 +1,255 @@
+{
+  "results": [
+    {
+      "id": "auth-bootstrap",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-create-rename",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-selection-both-entries",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-producer-baseline",
+      "status": "passed"
+    },
+    {
+      "id": "connections-service-http-auth",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,publishing"
+    },
+    {
+      "id": "connections-pilot-empty",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,publishing"
+    },
+    {
+      "id": "performance-pilot-consent",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,publishing"
+    },
+    {
+      "id": "studio-discovery",
+      "status": "passed"
+    },
+    {
+      "id": "studio-draft-library",
+      "status": "passed"
+    },
+    {
+      "id": "planning-create-audience-campaign",
+      "status": "passed"
+    },
+    {
+      "id": "planning-five-angles-persist",
+      "status": "passed"
+    },
+    {
+      "id": "planning-brand-reference",
+      "status": "passed"
+    },
+    {
+      "id": "planning-review-completion",
+      "status": "passed"
+    },
+    {
+      "id": "planning-approval-availability",
+      "status": "passed"
+    },
+    {
+      "id": "planning-audience-entry-incomplete-calendar",
+      "status": "passed"
+    },
+    {
+      "id": "publishing-review-confirm-calendar",
+      "status": "failed",
+      "error": "expect(locator).toBeVisible() failed\n\nLocator: getByRole('dialog', { name: 'Schedule post', exact: true }).getByRole('button', { name: 'Approve and schedule', exact: true })\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" getByRole('dialog', { name: 'Schedule post', exact: true }).getByRole('button', { name: 'Approve and schedule', exact: true }) with timeout 5000ms\n  - waiting for getByRole('dialog', { name: 'Schedule post', exact: true }).getByRole('button', { name: 'Approve and schedule', exact: true })\n"
+    },
+    {
+      "id": "relay-home-send-reopen",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,publishing"
+    },
+    {
+      "id": "relay-new-chat-stop",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,publishing"
+    }
+  ],
+  "actions": [
+    {
+      "label": "empty Home Create a workspace",
+      "phase": "before",
+      "path": "/home"
+    },
+    {
+      "label": "empty Home Create a workspace",
+      "phase": "after",
+      "path": "/home"
+    },
+    {
+      "label": "Create workspace",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Create workspace",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save name",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save name",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save draft",
+      "phase": "before",
+      "path": "/studio/create/ai"
+    },
+    {
+      "label": "Save draft",
+      "phase": "after",
+      "path": "/studio/create/ai"
+    },
+    {
+      "label": "Add audience",
+      "phase": "before",
+      "path": "/strategy/new"
+    },
+    {
+      "label": "Add audience",
+      "phase": "after",
+      "path": "/strategy/new"
+    },
+    {
+      "label": "Add angle 1",
+      "phase": "before",
+      "path": "/strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446"
+    },
+    {
+      "label": "Add angle 1",
+      "phase": "after",
+      "path": "/strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446"
+    },
+    {
+      "label": "Add angle 2",
+      "phase": "before",
+      "path": "/strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446"
+    },
+    {
+      "label": "Add angle 2",
+      "phase": "after",
+      "path": "/strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446"
+    },
+    {
+      "label": "Add angle 3",
+      "phase": "before",
+      "path": "/strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446"
+    },
+    {
+      "label": "Add angle 3",
+      "phase": "after",
+      "path": "/strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446"
+    },
+    {
+      "label": "Add angle 4",
+      "phase": "before",
+      "path": "/strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446"
+    },
+    {
+      "label": "Add angle 4",
+      "phase": "after",
+      "path": "/strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446"
+    },
+    {
+      "label": "Add angle 5",
+      "phase": "before",
+      "path": "/strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446"
+    },
+    {
+      "label": "Add angle 5",
+      "phase": "after",
+      "path": "/strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446"
+    },
+    {
+      "label": "Save and continue",
+      "phase": "before",
+      "path": "/strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446"
+    },
+    {
+      "label": "Save and continue",
+      "phase": "after",
+      "path": "/strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446"
+    },
+    {
+      "label": "Submit brief for review",
+      "phase": "before",
+      "path": "/strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446"
+    },
+    {
+      "label": "Submit brief for review",
+      "phase": "after",
+      "path": "/strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446"
+    },
+    {
+      "label": "Approve brief",
+      "phase": "before",
+      "path": "/strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446"
+    },
+    {
+      "label": "Approve brief",
+      "phase": "after",
+      "path": "/strategy/campaign/bfd58bfe-31df-45a7-95d9-9b72f8671446"
+    },
+    {
+      "label": "Open planner",
+      "phase": "before",
+      "path": "/strategy/e3026d53-f683-4e87-b4b5-75d4124810f3/plan"
+    },
+    {
+      "label": "Open planner",
+      "phase": "after",
+      "path": "/strategy/e3026d53-f683-4e87-b4b5-75d4124810f3/plan"
+    },
+    {
+      "label": "Open Schedule post",
+      "phase": "before",
+      "path": "/studio/library"
+    },
+    {
+      "label": "Open Schedule post",
+      "phase": "after",
+      "path": "/studio/library"
+    },
+    {
+      "label": "Review schedule",
+      "phase": "before",
+      "path": "/studio/library"
+    },
+    {
+      "label": "Review schedule",
+      "phase": "after",
+      "path": "/studio/library"
+    }
+  ],
+  "externalBoundaries": {
+    "clerk": "real development instance; disposable fixture user; organization only when enabled",
+    "openai": "omitted",
+    "producers": "synthetic external account/Billing/ready-video baseline; see producer-fixtures.json",
+    "storage": "production S3 adapter with simulated PutObject response; browser fulfills only slowlane-fixture.invalid",
+    "publishing": "durable future job only; no worker or live social dispatch"
+  },
+  "focus": "studio,planning,publishing",
+  "notRun": [
+    "external media generation/publication"
+  ]
+}

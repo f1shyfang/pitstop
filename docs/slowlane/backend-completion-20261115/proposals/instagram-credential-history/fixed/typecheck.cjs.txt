@@ -1,0 +1,11 @@
+const fs=require('node:fs'),path=require('node:path'),{createRequire}=require('node:module');
+const root='/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web';
+const overlay='/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/overlay/apps/web';
+const ts=createRequire(root+'/package.json')('typescript');
+const map=new Map();function visit(p){for(const f of fs.readdirSync(p,{withFileTypes:true})){const v=path.join(p,f.name);if(f.isDirectory())visit(v);else if(v.endsWith('.ts'))map.set(root+v.slice(overlay.length),v)}}visit(overlay);
+const raw=ts.readConfigFile(root+'/tsconfig.json',ts.sys.readFile);if(raw.error)throw raw.error;
+const parsed=ts.parseJsonConfigFileContent(raw.config,ts.sys,root);const host=ts.createCompilerHost(parsed.options);
+const read=host.readFile.bind(host),exists=host.fileExists.bind(host);host.readFile=p=>read(map.get(p)||p);host.fileExists=p=>map.has(p)||exists(p);
+const program=ts.createProgram([...new Set([...parsed.fileNames,...map.keys()])],{...parsed.options,noEmit:true,incremental:false},host);
+const diagnostics=ts.getPreEmitDiagnostics(program);if(diagnostics.length)console.log(ts.formatDiagnosticsWithColorAndContext(diagnostics,{getCurrentDirectory:()=>root,getCanonicalFileName:p=>p,getNewLine:()=> '\n'}));
+console.log(`External overlay TypeScript: ${diagnostics.length} diagnostics; ${map.size} proposed TypeScript files.`);process.exitCode=diagnostics.length?1:0;

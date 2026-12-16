@@ -6,6 +6,7 @@ import {
   responseJson,
 } from "../transport";
 import type { ProviderEvidence } from "./contracts";
+import { legacyInstagramPublicEvidence } from "./instagram-public-evidence";
 
 function graphBase(version: string): string {
   if (!/^v\d+\.\d+$/.test(version))
@@ -106,39 +107,7 @@ export async function instagramPublishReel(
 
 export async function instagramPublicEvidence(
   transport: ProviderTransport,
-  input: {
-    version: string;
-    token: string;
-    mediaId: string;
-  },
+  input: { version: string; token: string; mediaId: string },
 ): Promise<ProviderEvidence> {
-  const url = new URL(
-    `${graphBase(input.version)}/${encodeURIComponent(input.mediaId)}`,
-  );
-  url.searchParams.set("fields", "id,permalink,timestamp");
-  const response = await transport.request("instagram", {
-    url: url.toString(),
-    token: input.token,
-  });
-  await assertSuccess(response);
-  const parsed = z
-    .object({ id: z.string().min(1), permalink: z.string().url() })
-    .safeParse(await responseJson(response));
-  if (
-    !parsed.success ||
-    parsed.data.id !== input.mediaId ||
-    !parsed.data.permalink.startsWith("https://www.instagram.com/")
-  )
-    return {
-      kind: "unknown",
-      externalId: parsed.success ? parsed.data.id : null,
-      public: false,
-      reason: "public_media_evidence_missing",
-    };
-  return {
-    kind: "public",
-    externalId: parsed.data.id,
-    public: true,
-    reason: null,
-  };
+  return legacyInstagramPublicEvidence(transport, input);
 }

@@ -1,0 +1,87 @@
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Renamed d1bfb6b1"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification d1bfb6b1 slowlane-verify-d1bfb6b1+clerk_test@example.com Renamed d1bfb6b1 FREE pilot Usage is not available here yet.":
+    - text: VE
+    - strong: Verification d1bfb6b1
+    - text: slowlane-verify-d1bfb6b1+clerk_test@example.com Renamed d1bfb6b1 FREE pilot Usage is not available here yet.
+- main:
+  - heading "Campaign · review" [level=1]
+  - paragraph:
+    - link "Strategy":
+      - /url: /strategy
+    - text: › Audience d1bfb6b1
+  - heading "Brief submitted for review" [level=2]
+  - paragraph: Immutable brief revision 1 from campaign version 7 (snapshot schema1). Approval preserves this content; it does not schedule or publish anything.
+  - term: Goal
+  - definition: Reach first-time marketers with useful launch advice Goal version 1
+  - term: Audience
+  - definition: Audience d1bfb6b1 Audience e3026d53-f683-4e87-b4b5-75d4124810f3, version 1
+  - term: Angles
+  - definition:
+    - list:
+      - listitem:
+        - strong: Angle d1bfb6b1 1
+        - paragraph: Distinct verified proposition 1
+        - text: "Source: manual; ID: f438be13-abc6-427c-b5bc-e7f465d7b2c6"
+      - listitem:
+        - strong: Angle d1bfb6b1 2
+        - paragraph: Distinct verified proposition 2
+        - text: "Source: manual; ID: 4e457438-aa7a-4e6e-bc65-63c57918e112"
+      - listitem:
+        - strong: Angle d1bfb6b1 3
+        - paragraph: Distinct verified proposition 3
+        - text: "Source: manual; ID: fbe4f669-c3d2-4fe0-9f33-c6ab3a8edbbe"
+      - listitem:
+        - strong: Angle d1bfb6b1 4
+        - paragraph: Distinct verified proposition 4
+        - text: "Source: manual; ID: fe43a361-e538-4dcf-910e-a8b3b853a3da"
+      - listitem:
+        - strong: Angle d1bfb6b1 5
+        - paragraph: Distinct verified proposition 5
+        - text: "Source: manual; ID: 6a02eb4c-ca83-4e69-b9e1-7bc66a775a04"
+  - term: Where
+  - definition: organic
+  - term: Accounts
+  - definition: "organic: eda70e1f-ad33-40f8-8502-b0a989ac60ce (version 789dd40d2188c276e574520b63771dfe5e58632f9acf5ee735028d8f82a31d3a)"
+  - term: Format
+  - definition: mix
+  - term: Pace
+  - definition: three_weekly
+  - term: Spoken captions
+  - definition: "On"
+  - button "Approve brief"
+  - button "Revise"
+  - button "Archive"
+- status: Brief submitted for review.
+- alert

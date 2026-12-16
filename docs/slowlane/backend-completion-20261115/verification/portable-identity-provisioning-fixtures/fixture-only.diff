@@ -1,0 +1,371 @@
+diff --git a/apps/web/src/modules/identity/infrastructure/pglite-migrations.test.ts b/apps/web/src/modules/identity/infrastructure/pglite-migrations.test.ts
+index 343c9e69..8cd349b1 100644
+--- a/apps/web/src/modules/identity/infrastructure/pglite-migrations.test.ts
++++ b/apps/web/src/modules/identity/infrastructure/pglite-migrations.test.ts
+@@ -2,13 +2,13 @@ import { readFile } from "node:fs/promises";
+ import { PGlite } from "@electric-sql/pglite";
+ import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+ import { vector } from "@electric-sql/pglite-pgvector";
+-import { eq } from "drizzle-orm";
++import { eq, sql } from "drizzle-orm";
+ import { drizzle } from "drizzle-orm/pglite";
+ import { afterAll, beforeAll, describe, expect, it } from "vitest";
+ import { appendAudit } from "@/lib/audit";
+ import type { Actor } from "@/lib/auth/actor";
+ import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
+-import type { AppDb } from "@/lib/db";
++import type { AppDb, AppTx } from "@/lib/db";
+ import * as schema from "@/lib/db/schema";
+ import { identityWorkspaces } from "@/lib/db/schema";
+ import { serviceCapabilityForCli } from "@/lib/jobs/service";
+@@ -90,17 +90,57 @@ async function seedUsers() {
+   );
+ }
+ 
++function applicationPort(database: object): AppDb {
++  return new Proxy(database, {
++    get(target, key) {
++      const value = Reflect.get(target, key, target);
++      if (typeof value !== "function") return value;
++      if (key === "execute")
++        return async (...args: unknown[]) => {
++          const result = await Reflect.apply(value, target, args);
++          if (
++            !result ||
++            typeof result !== "object" ||
++            !("rows" in result) ||
++            !Array.isArray(result.rows)
++          )
++            throw new Error("PGlite execute must return a rows envelope.");
++          return result.rows;
++        };
++      if (key === "transaction")
++        return (
++          callback: (tx: AppTx) => Promise<unknown>,
++          ...args: unknown[]
++        ) =>
++          Reflect.apply(value, target, [
++            (tx: object) => callback(applicationPort(tx) as unknown as AppTx),
++            ...args,
++          ]);
++      return value.bind(target);
++    },
++  }) as AppDb;
++}
++
+ describe("identity migrations on PGlite", () => {
+   beforeAll(async () => {
+     await migrateCanonicalPrefix();
+     await seedUsers();
+-    applicationDb = drizzle(database, { schema }) as unknown as AppDb;
++    applicationDb = applicationPort(drizzle(database, { schema }));
+     await applicationDb.transaction((tx) =>
+       installPilotPolicyInTransaction(tx),
+     );
+   });
+   afterAll(async () => database.close());
+ 
++  it("exposes real raw execute rows through both application and transaction ports", async () => {
++    expect(await applicationDb.execute(sql`SELECT 1 AS value`)).toEqual([
++      { value: 1 },
++    ]);
++    await applicationDb.transaction(async (tx) => {
++      expect(await tx.execute(sql`SELECT 2 AS value`)).toEqual([{ value: 2 }]);
++    });
++  });
++
+   it("preserves duplicate legacy emails without linking Clerk identities", async () => {
+     const rows = await database.query<{
+       id: string;
+diff --git a/apps/web/src/modules/provisioning/client/existing-account-setup.test.tsx b/apps/web/src/modules/provisioning/client/existing-account-setup.test.tsx
+index c3cd1b29..d162de33 100644
+--- a/apps/web/src/modules/provisioning/client/existing-account-setup.test.tsx
++++ b/apps/web/src/modules/provisioning/client/existing-account-setup.test.tsx
+@@ -10,12 +10,13 @@ import {
+ } from "@testing-library/react";
+ import * as React from "react";
+ import { afterEach, describe, expect, it, vi } from "vitest";
++import type { PilotConnectionOpeningSummary } from "@/modules/billing/application/pilot-publishing-connection-contract";
+ import { ExistingAccountSetup } from "./existing-account-setup";
+ 
+ type WorkspaceFixture = {
+   status: string;
+   actor: { id: string } | null;
+-  selectedWorkspace: { id: string } | null;
++  selectedWorkspace: { id: string; role: "owner" | "member" } | null;
+   generation: number;
+   refresh: () => void;
+   current: () => WorkspaceFixture;
+@@ -26,7 +27,7 @@ const fixture = vi.hoisted(() => {
+   const ready: WorkspaceFixture = {
+     status: "ready",
+     actor: { id: "actor-1" },
+-    selectedWorkspace: { id: "workspace-1" },
++    selectedWorkspace: { id: "workspace-1", role: "owner" },
+     generation: 1,
+     refresh: vi.fn(),
+     current: () => authoritative,
+@@ -44,6 +45,18 @@ const fixture = vi.hoisted(() => {
+     ),
+     boundaryRequest: vi.fn(async (path: string, options?: RequestInit) => {
+       fixture.requests.push({ path, options });
++      if (path.endsWith("/connection-capacity"))
++        return {
++          state: "verified",
++          snapshotSequence: "1",
++          used: "0",
++          held: "0",
++          knownUsedLowerBound: "0",
++          knownHeldLowerBound: "0",
++          reason: null,
++        } satisfies PilotConnectionOpeningSummary;
++      if (path.endsWith("/connection-flows"))
++        return { items: [], nextCursor: null };
+       return fixture.request(path, options);
+     }),
+   };
+@@ -72,7 +85,7 @@ function state(
+   return {
+     status: "ready",
+     actor: { id: actorId },
+-    selectedWorkspace: { id: workspaceId },
++    selectedWorkspace: { id: workspaceId, role: "owner" },
+     generation,
+     refresh: vi.fn(),
+     current: () => fixture.authoritative(),
+@@ -164,6 +177,25 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
+     ).toBe(false);
+   });
+ 
++  it("keeps member account reads available without owner-only recovery or connection commands", async () => {
++    fixture.renderState = {
++      ...state(),
++      selectedWorkspace: { id: "workspace-1", role: "member" },
++    };
++    fixture.setAuthoritative(fixture.renderState);
++    render(<ExistingAccountSetup notify={vi.fn()} />);
++    await screen.findByText(
++      "No social accounts connected to this workspace yet.",
++    );
++    for (const button of screen.getAllByRole("button", { name: "Connect" })) {
++      expect((button as HTMLButtonElement).disabled).toBe(true);
++      fireEvent.click(button);
++    }
++    expect(fixture.requests.map(({ path }) => path)).toEqual([
++      "/api/publishing/workspaces/:workspaceId/accounts",
++    ]);
++  });
++
+   it("deduplicates account and OAuth candidate reads when notify changes in the same flow scope", async () => {
+     window.history.replaceState(
+       {},
+@@ -174,8 +206,9 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
+       if (path.includes("/oauth/"))
+         return {
+           flowId: "flow-1",
++          revision: "2",
+           provider: "tiktok",
+-          expiresAt: "2026-11-01T00:00:00.000Z",
++          expiresAt: new Date(Date.now() + 300000).toISOString(),
+           candidates: [
+             {
+               providerSubject: "subject-1",
+@@ -206,6 +239,7 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
+     );
+     const oldCandidates = deferred<{
+       flowId: string;
++      revision: string;
+       provider: string;
+       expiresAt: string;
+       candidates: Array<{
+@@ -221,6 +255,11 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
+     const notify = vi.fn();
+     render(<ExistingAccountSetup notify={notify} />);
+     await screen.findByText("Loading account choices…");
++    await waitFor(() =>
++      expect(
++        fixture.requests.some(({ path }) => path.endsWith("/flow-old")),
++      ).toBe(true),
++    );
+ 
+     fixture.setAuthoritative(state("actor-2", "workspace-2", 2));
+     await act(async () => {
+@@ -242,8 +281,9 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
+       if (path.includes("/oauth/"))
+         return {
+           flowId: "flow-old",
++          revision: "2",
+           provider: "tiktok",
+-          expiresAt: "2026-11-01T00:00:00.000Z",
++          expiresAt: new Date(Date.now() + 300000).toISOString(),
+           candidates: [
+             {
+               providerSubject: "old-subject",
+@@ -285,6 +325,7 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
+     const newAccounts = deferred<unknown[]>();
+     const oldCandidates = deferred<{
+       flowId: string;
++      revision: string;
+       provider: string;
+       expiresAt: string;
+       candidates: Array<{
+@@ -296,6 +337,7 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
+     }>();
+     const newCandidates = deferred<{
+       flowId: string;
++      revision: string;
+       provider: string;
+       expiresAt: string;
+       candidates: Array<{
+@@ -331,6 +373,7 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
+       oldAccounts.resolve([
+         {
+           id: "old-account",
++          revision: "7",
+           provider: "tiktok",
+           displayName: "Old scope account",
+           handle: null,
+@@ -341,8 +384,9 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
+       ]);
+       oldCandidates.resolve({
+         flowId: "flow-1",
++        revision: "2",
+         provider: "tiktok",
+-        expiresAt: "2026-11-01T00:00:00.000Z",
++        expiresAt: new Date(Date.now() + 300000).toISOString(),
+         candidates: [
+           {
+             providerSubject: "old-subject",
+@@ -363,8 +407,9 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
+       newAccounts.resolve([]);
+       newCandidates.resolve({
+         flowId: "flow-1",
++        revision: "2",
+         provider: "tiktok",
+-        expiresAt: "2026-11-01T00:00:00.000Z",
++        expiresAt: new Date(Date.now() + 300000).toISOString(),
+         candidates: [
+           {
+             providerSubject: "new-subject",
+@@ -448,6 +493,7 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
+         return [
+           {
+             id: "account-1",
++            revision: "7",
+             provider: "tiktok",
+             displayName: "Studio TikTok",
+             handle: "@studio",
+@@ -455,7 +501,7 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
+             grantedScopes: [],
+             capabilities: [
+               {
+-                mode: "direct",
++                mode: "tiktok_direct",
+                 available: false,
+                 reason: "reconnect_required",
+               },
+@@ -483,12 +529,21 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
+       ).toBe(true),
+     );
+ 
++    const start = fixture.requests.find(({ path }) =>
++      path.endsWith("/connections/tiktok"),
++    );
++    expect(JSON.parse(String(start?.options?.body))).toEqual({
++      mode: "connect",
++      requestKey: expect.stringMatching(/^[a-f0-9-]{36}$/u),
++    });
++
+     view.unmount();
+     fixture.request.mockImplementation(async (path: string) => {
+       if (path.endsWith("/accounts"))
+         return [
+           {
+             id: "account-1",
++            revision: "7",
+             provider: "tiktok",
+             displayName: "Studio TikTok",
+             handle: "@studio",
+@@ -511,9 +566,18 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
+         ),
+       ).toBe(true),
+     );
++    const disconnected = fixture.requests.find(
++      ({ path, options }) =>
++        path.endsWith("/accounts/account-1/connection") &&
++        options?.method === "DELETE",
++    );
++    expect(JSON.parse(String(disconnected?.options?.body))).toEqual({
++      expectedAccountRevision: "7",
++      requestKey: expect.stringMatching(/^[a-f0-9-]{36}$/u),
++    });
+   });
+ 
+-  it("loads OAuth choices and posts only the selected provider subject", async () => {
++  it("loads OAuth choices and posts the selected subject with its current flow revision", async () => {
+     window.history.replaceState(
+       {},
+       "",
+@@ -523,8 +587,9 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
+       if (path.includes("/oauth/"))
+         return {
+           flowId: "flow-1",
++          revision: "2",
+           provider: "tiktok",
+-          expiresAt: "2026-11-01T00:00:00.000Z",
++          expiresAt: new Date(Date.now() + 300000).toISOString(),
+           candidates: [
+             {
+               providerSubject: "subject-1",
+@@ -561,6 +626,7 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
+     );
+     expect(JSON.parse(String(selection?.options?.body))).toEqual({
+       providerSubject: "subject-2",
++      expectedFlowRevision: "2",
+     });
+     expect(
+       fixture.requests.some(({ path }) =>
+@@ -582,6 +648,7 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
+               ? [
+                   {
+                     id: "old-account",
++                    revision: "7",
+                     provider: "tiktok",
+                     displayName: "Old account data",
+                     handle: null,
+@@ -599,7 +666,23 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
+     const oldNotify = vi.fn();
+     const view = render(<ExistingAccountSetup notify={oldNotify} />);
+     await screen.findByText(/Old account data/);
++    await waitFor(() =>
++      expect(
++        (
++          screen.getByRole("button", {
++            name: "Add account",
++          }) as HTMLButtonElement
++        ).disabled,
++      ).toBe(false),
++    );
+     fireEvent.click(screen.getByRole("button", { name: "Add account" }));
++    await waitFor(() =>
++      expect(
++        fixture.requests.some(({ path }) =>
++          path.endsWith("/connections/tiktok"),
++        ),
++      ).toBe(true),
++    );
+ 
+     const next = state("actor-2", "workspace-2", 2);
+     fixture.renderState = next;
+@@ -611,7 +694,10 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
+       ).toHaveLength(2),
+     );
+ 
+-    oldConnect.reject(new Error("old workspace denied"));
++    await act(async () => {
++      oldConnect.reject(new Error("old workspace denied"));
++      await oldConnect.promise.catch(() => undefined);
++    });
+     await waitFor(() =>
+       expect(screen.queryByText(/Old account data/)).toBeNull(),
+     );

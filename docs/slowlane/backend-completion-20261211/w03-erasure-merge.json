@@ -1,0 +1,16 @@
+{
+  "repository": "f1shyfang/pitstop",
+  "pr": 128,
+  "url": "https://github.com/f1shyfang/pitstop/pull/128",
+  "head": "6f9e0fc698a6d359e1bce2b2ea233a21df15a6fa",
+  "base_branch": "main",
+  "state": "merged after exact6f9head independentreview andall3CI SUCCESS; actualremote/main+PRhead/base+0threads rechecked",
+  "worktree": "/Users/mf/.codex/worktrees/research-erasure-suppression-20261211/fastlane-proj",
+  "base_head": "5fcfd558a0ffb6f2fb60dc2927695f6a516fdc61",
+  "ci_runs": [
+    48767066093,
+    48767065984,
+    48767065931
+  ],
+  "merge_commit": "547c5932373d206103337f816db2b46bbc10cf55"
+}

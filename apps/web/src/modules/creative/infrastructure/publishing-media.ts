@@ -1,12 +1,10 @@
 import "server-only";
+
+import { distributionDisclosurePolicy } from "./distribution-disclosure-policy";
 import { createDistributionMediaPort } from "./distribution-media";
 import { createR2PrivateMediaStorageFromEnv } from "./media/r2-private-storage";
 
-/** Versioned Creative policy: all verified generation outputs disclose synthetic media. */
-export const distributionDisclosurePolicy = {
-  revision: 1,
-  mandatory: ["synthetic_media"],
-} as const;
+export { distributionDisclosurePolicy } from "./distribution-disclosure-policy";
 
 export function createPublishingMediaPort() {
   const storage = createR2PrivateMediaStorageFromEnv();

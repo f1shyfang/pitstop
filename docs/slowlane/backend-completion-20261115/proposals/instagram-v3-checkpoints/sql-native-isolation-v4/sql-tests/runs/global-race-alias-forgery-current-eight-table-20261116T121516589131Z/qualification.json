@@ -1,0 +1,10 @@
+{
+  "scope": "AUTHOR one native case with multiple distinct assertions, no independent SOURCE verdict",
+  "positive": "Two actual query strings plus repeat map to same parsed canonical provider ID and SAME first-window end; own accounting SQL helper at firstend+1microsecond=0; no clock mutation/backdating",
+  "negative": "Actual existing other workspace with no matching original attempt and NULL attempt rejected; UPDATE/DELETE of seven populated proof/metadata tables rejected",
+  "truncate": "FK0A000 blocks seven referenced tables; deployment-pin table direct immutability trigger55000. No claim every target TRUNCATE handler independently executed",
+  "publicReceipt": "Empty table TRUNCATE blocked by FK; no actual public producer or row UPDATE/DELETE proof in this case",
+  "meter": "publishing.posts used0/held0",
+  "cleanup": "separate allocation-verified readonly actualcatalog absence",
+  "resultSha256": "50eeeda19d1d20abe4d0126e35308e0769c7abe19134800434c2900ef802d5ee"
+}

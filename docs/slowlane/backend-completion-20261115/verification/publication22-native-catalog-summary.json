@@ -1,0 +1,154 @@
+{
+  "status": "representable-catalog-parity",
+  "scope": "Native PostgreSQL deparser comparison; SQL-only semantics inventoried separately, not accepted by generation.",
+  "allocations": {
+    "canonical": {
+      "directory": "/tmp/slowlane-runtime-20261115/native-data",
+      "version": "170012",
+      "database": "test_backend_publication_registered22b_20261115",
+      "role": "micha",
+      "address": "127.0.0.1",
+      "port": 55491,
+      "oid": "1727497"
+    },
+    "model": {
+      "directory": "/tmp/slowlane-runtime-20261115/native-data",
+      "version": "170012",
+      "database": "test_backend_connections_model_20261115",
+      "role": "micha",
+      "address": "127.0.0.1",
+      "port": 55491,
+      "oid": "804075"
+    }
+  },
+  "canonicalReadOnly": true,
+  "applied": [
+    {
+      "hash": "f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f",
+      "created_at": "1792724930550"
+    },
+    {
+      "hash": "7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070",
+      "created_at": "1792728197937"
+    },
+    {
+      "hash": "69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926",
+      "created_at": "1793024658686"
+    },
+    {
+      "hash": "d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13",
+      "created_at": "1793276720492"
+    },
+    {
+      "hash": "60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1",
+      "created_at": "1793276938989"
+    },
+    {
+      "hash": "91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f",
+      "created_at": "1793284010713"
+    },
+    {
+      "hash": "94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815",
+      "created_at": "1793284010729"
+    },
+    {
+      "hash": "5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825",
+      "created_at": "1793284010730"
+    },
+    {
+      "hash": "e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04",
+      "created_at": "1793358000000"
+    },
+    {
+      "hash": "8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441",
+      "created_at": "1793361980254"
+    },
+    {
+      "hash": "be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d",
+      "created_at": "1793783418229"
+    },
+    {
+      "hash": "bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00",
+      "created_at": "1793793843998"
+    },
+    {
+      "hash": "c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6",
+      "created_at": "1793796103679"
+    },
+    {
+      "hash": "2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb",
+      "created_at": "1793796442845"
+    },
+    {
+      "hash": "c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f",
+      "created_at": "1793803766017"
+    },
+    {
+      "hash": "026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991",
+      "created_at": "1793813400000"
+    },
+    {
+      "hash": "2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009",
+      "created_at": "1793816605054"
+    },
+    {
+      "hash": "9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf",
+      "created_at": "1793842799694"
+    },
+    {
+      "hash": "e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62",
+      "created_at": "1794737682723"
+    },
+    {
+      "hash": "abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666",
+      "created_at": "1794740593636"
+    },
+    {
+      "hash": "8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a",
+      "created_at": "1794741998412"
+    },
+    {
+      "hash": "83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a",
+      "created_at": "1794747925658"
+    }
+  ],
+  "semanticDifferences": [],
+  "negativeControls": [
+    {
+      "kind": "check-bound",
+      "table": "identity_workspaces",
+      "object": "identity_workspaces_version_positive",
+      "detected": true
+    },
+    {
+      "kind": "index-predicate",
+      "table": "brand_refresh_jobs",
+      "object": "brand_refresh_jobs_workspace_created_idx",
+      "detected": true
+    }
+  ],
+  "failedStatements": [],
+  "comparisonPolicy": "Physical column ordinal is reported separately. Columns/types/defaults/collations/enums must match before SQL expression comparison. Differing same-name CHECK/index expressions are reparsed by the same native PostgreSQL parser against the same verified empty model tables and exact prerequisite routine. Raw definitions and every parser receipt are retained. Names/kinds/FK actions and missing/extra objects are never normalized away.",
+  "catalogCounts": {
+    "canonical": {
+      "relations": 210,
+      "columns": 2404,
+      "constraints": 1274,
+      "indexes": 559,
+      "enums": 4,
+      "sequences": 1,
+      "policies": 0
+    },
+    "model": {
+      "relations": 210,
+      "columns": 2404,
+      "constraints": 1274,
+      "indexes": 559,
+      "enums": 4,
+      "sequences": 1,
+      "policies": 0
+    }
+  },
+  "rawReportSha256": "331d231b30b3b1017bca8d877d1a562501dc63552af5bc11cc655cd4606e2aa8",
+  "qualification": "Representable typed/native catalog parity and strict negative controls only; raw physical-order differences retained in hashedreport. Does not certify all routine/trigger behavior or whole Publishing acceptance."
+}

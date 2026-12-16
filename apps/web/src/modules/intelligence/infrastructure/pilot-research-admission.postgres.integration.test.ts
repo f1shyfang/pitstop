@@ -323,6 +323,7 @@ native("actual source research admission on canonical PostgreSQL", () => {
         before = await state(f.workspaceId);
       const repository = {
         lockWorkspace: h.repo.lockWorkspace.bind(h.repo),
+        requireContentAvailable: h.repo.requireContentAvailable.bind(h.repo),
         currentGeneration: h.repo.currentGeneration.bind(h.repo),
         saveReceipt: async (...args: Parameters<typeof h.repo.saveReceipt>) => {
           await h.repo.saveReceipt(...args);

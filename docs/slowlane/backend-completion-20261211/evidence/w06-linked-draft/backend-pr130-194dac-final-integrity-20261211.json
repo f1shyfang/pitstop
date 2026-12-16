@@ -1,0 +1,50 @@
+{
+  "head": "194dac1cbf1e274465f8cd9928f99dbd2b3afa3c",
+  "parents": [
+    "95027cd0629752d8506e944ffb00d60f3558eb71",
+    "708dbcff3f67e20c3352a8dff489c1231c0d1976"
+  ],
+  "tree": "7f4ffbceb21a246a2319e763f4644f3b2e91982d",
+  "treeEqualsReviewed950": true,
+  "sourceFiles": {
+    "apps/web/src/modules/publishing/application/account-list.ts": "7fb8db182ccf039b57327fcbb8ba9d90dc386830d07e8a4e85abfedc76ed5d70",
+    "apps/web/src/modules/publishing/application/account-list.test.ts": "0d8312da3f2350b9f75e703b5d5277bd313701e1e8450be22d867ec057ac6ef9",
+    "apps/web/src/modules/publishing/contracts.ts": "fadc06bb8a777c215cd73a0d530ea48bc7c0a97b240a40385bca2e726c4ec036",
+    "apps/web/src/modules/publishing/infrastructure/repository.ts": "6944775d75185943c953e01c929c3f45ee92a5f9c3618010263850fa27e227f2",
+    "apps/web/src/modules/publishing/composition.ts": "bd61d3d380b3a4f59106816e843d0e5f70ec25b34db5ee374898423707717fa4",
+    "apps/web/src/modules/publishing/presentation/handlers.ts": "fd713f869918fb07f68d20a6018bad436ee3c21363e1ca2cb7976f1a289398f7",
+    "apps/web/src/modules/publishing/client/connections-client.tsx": "637cec04869d76bf002b30be6421ab7818d7aec94735fe58b9607ea5255cd297",
+    "apps/web/src/modules/publishing/client/connections-client.test.tsx": "1f4fa225185a81cb3e9bbeb7e9a95e066941162d023b494086f3b19f88d55768",
+    "apps/web/src/modules/publishing/infrastructure/account-summary-routes.integration.test.ts": "c35b278dee8a96b4ad69952a659ceb4a305032d1a512f7d8a3c972f24e39c2ab",
+    "apps/web/src/modules/publishing/infrastructure/bound-routes.integration.test.ts": "f4c46122dff1190a96007e29841415ef4029ced8b586818ed260a763b5b74195",
+    "apps/web/src/modules/provisioning/client/existing-account-setup.test.tsx": "f092946b129aba378903c1d31ad0e6a7071fcb6d2f8dd27ff4f1711b389371f0",
+    "apps/web/src/modules/publishing/infrastructure/account-list-pagination.postgres.integration.test.ts": "ddfe9bc97924ac5e116632d720a7fdddf732903c053d7d36f5626f93d90a15fc",
+    "apps/web/src/modules/publishing/infrastructure/account-list-pagination.test-fixture.ts": "1d8c8eceb15836a12a837d8f88f5e418c0937ca852e3b168f8331e23a656fb18",
+    "apps/web/src/modules/publishing/infrastructure/inbox-policy-gate.postgres.integration.test.ts": "36675c8a46f6728f152d2ae3b44c5cf445082f965b814de3bc97d2e4ad2bb9b6",
+    ".github/workflows/brand-kit-native.yml": "b5de019adae92c9381b785fc1171d3c2b61c96d2c9dd5a2bb5978d8749218117"
+  },
+  "rawArtifactsVerified": 18,
+  "gzipSHA256": {
+    "w04-pagination-native-red.log.gz": "aa4cce99ab4ec7ef602a484c1adc57450b20db8293dda7d4e71c175157aab11a",
+    "w04-pagination-native-first-green-attempt.log.gz": "d00de44cd55246264148217ff516f8352a3395b40dc7afafd8e88e2518c27ac3",
+    "w04-pagination-native-frozen-green.log.gz": "0fa6e9f5f42464bf873cd57a152deb5e6c2203118b7da113bd689f6f97be60bf",
+    "w04-pagination-native-final-cleanup.json.gz": "38dc1adf903df3ba0611911ab84ce667226e126a5563e60fe63fbbcd537c2d92",
+    "w04-pagination-native-final-source-hashes.json.gz": "45e078e805c4940d21da35b3aedc6d685c73984b5011aadeccbba732a6090f7b",
+    "w04-pagination-inbox-consumer-adaptation.json.gz": "dc37f5b2adbc1c154472fad2db8a2b6d3d38e122007ea9b35ed7b39fe1b68b35",
+    "backend-w04-pagination-portable-red-20261211.log.gz": "8d28559b50fd125c648950b5e3ae3b5ed62a8923bb4daea27f2992a2b3989d9e",
+    "backend-w04-pagination-client-red-20261211.log.gz": "5f7e9a5eb8309c564a203e7f42a15ff8a9bc4bcdfecddb8a17d4c0d41f0ec425",
+    "backend-w04-pagination-focused-20261211.log.gz": "b3ef0703fbb606d80cdb2d47cb69a284722f68c94f094b85173e17d09d5b94a2",
+    "backend-w04-pagination-stale-action-red-20261211.log.gz": "2eb3608dc9fffc3f3037752042e29a8e73ad37eb805416c9eb68a20012a44f57",
+    "w04-pagination-typegen-20261211.log.gz": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef",
+    "w04-pagination-next-build-20261211.log.gz": "8432e50d2b0f8c8d9a958a4229eb562ad70334285efa1ab152ab541bad08587f",
+    "backend-w04-pagination-portable-final-20261211.log.gz": "cb6057f0e7e05f0e0addef43bf5fbae43845e8d77b8a680e67878927be73f5b2",
+    "backend-w04-pagination-types-final-20261211.log.gz": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83",
+    "backend-w04-pagination-biome-final-20261211.log.gz": "da1e667948a3c3b61f3e527c00b5806ca53b3b44962a1088375674ccc7389617",
+    "w04-pagination-next-build-final-20261211.log.gz": "5df57641faa56e771ed170eb04c630dc8cc9e85020bd712ffcdf3888e4ebe59c",
+    "w04-pagination-native-preflight.json.gz": "38dc1adf903df3ba0611911ab84ce667226e126a5563e60fe63fbbcd537c2d92",
+    "w04-pagination-native-types-first.log.gz": "74e7335655ae9b589f31e29fa836ae386f97c5a63cb4bde64cb1d499f94fdf03"
+  },
+  "priorSQLSnapshotCount": 81,
+  "journalAndBaselinePreservedAgainstActualMain708": true,
+  "clean": true
+}

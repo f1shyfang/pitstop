@@ -1,0 +1,113 @@
+{
+  "verdict": "SOURCE PASS for bounded YouTube MP4 pilot publication vertical; not full P06/all-provider/live/browser acceptance",
+  "sourceManifest": "/tmp/slowlane-evidence-20261115/publication-review-source-manifest.json",
+  "sourceManifestSha256": "eabc58cee191910f9a2a94da0ea0de498900b5709975d24f9a37cf3fece2232e",
+  "sqlCandidateSha256": "f002f32e6b77d62d06487084b4783f3e74a86a6f884fe84e6b9bb6a916461b6d",
+  "sourceFiles": {
+    "apps/web/package.json": "4c4693bbce66c80801f7f65c32df502d78170e99b69a9efd907c25038a9f38dd",
+    "apps/web/src/app/api/internal/jobs/publishing/run/route.ts": "9d43611579344976aa40cc6cce7c77eca2f25ff821202486e44716b832414d81",
+    "apps/web/src/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/delivery/route.ts": "35fdd8da9854dca78adf45521d70f74f7be9e9fff4ff7fa1f0716088828a9909",
+    "apps/web/src/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/recheck/route.ts": "9865d548e05b75aafb15965cff8fa3a744158f9dd7412d57f198cdf0e7330230",
+    "apps/web/src/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/resume/route.ts": "3ed1e4ba1e7e8ee13219d2b7b9dd07e89c81a5afb6b53587fed4fd58dde2fef7",
+    "apps/web/src/modules/billing/application/pilot-publishing-post-contract.ts": "58009cecabdc2db49d5b4479355076a5d275775327e6caa0e59d73f1f4630c3b",
+    "apps/web/src/modules/billing/infrastructure/pilot-publishing-post-repository.ts": "d94f5579bbc25d80da5a1792eeffe38f376cd8759629d70f294482f7c17de67c",
+    "apps/web/src/modules/billing/infrastructure/pilot-publishing-post-runtime.ts": "f1f9bf96a20e6a71fedd4aebda829f2b838a938ded44116720f558610b88b591",
+    "apps/web/src/modules/creative/application/media-service.ts": "b835bdd842370a8ce52e2c15f63f86b1beb4a013d11656a6589228329feba5bb",
+    "apps/web/src/modules/creative/infrastructure/distribution-media.ts": "56582db7b6cd67750d6529a984035a1f10f5d247d59af9895e6645fbaef8e21d",
+    "apps/web/src/modules/creative/infrastructure/media/distribution-read-budget.test.ts": "3049b0228900fd58f379c4bf332ded1ebf33ae07637c6029a8470d123c5bc921",
+    "apps/web/src/modules/creative/infrastructure/media/read-budget.ts": "641f32db26549f09b9670763211314dee7b805175c39445785bc5062011717ed",
+    "apps/web/src/modules/creative/infrastructure/media/s3-private-storage.ts": "6897d3c58579a118a639a5b952a85996e8b142e1cdd60cfddb6fda6369879c2d",
+    "apps/web/src/modules/publishing/application/pilot-oauth-connections.ts": "6fb43f577eba765a5aa81f2d74862ad819a634a32e13c608e498a3e0681132d1",
+    "apps/web/src/modules/publishing/application/pilot-publication-contract.test.ts": "e0ea430a92fc558150df4125bfa85da87a9ca995b2833545951b294185d9b3aa",
+    "apps/web/src/modules/publishing/application/pilot-publication-contract.ts": "e5858ef460346e05eaf59f11bf3296b6dfc434ba0005d09f5847e63eb72b8a50",
+    "apps/web/src/modules/publishing/application/pilot-publication-worker.test.ts": "1a5d8a95cd1d694d4797714642fa82b1ef80f10d7c675cffa7b43e58199d9adf",
+    "apps/web/src/modules/publishing/application/pilot-publication-worker.ts": "770d91211003231397eb01ed98b225e43f20618279cbde351aa70eabc7c90bb4",
+    "apps/web/src/modules/publishing/application/ports.ts": "5b3490d8e594811a35bc7632ae621aae1f6a5a6c1afc1be9bbea2400196c1f73",
+    "apps/web/src/modules/publishing/application/scheduling.test.ts": "a2af7b545fcf426f7f3319148a86fd5134c9ff218e1c9db981f7a6c90c388031",
+    "apps/web/src/modules/publishing/application/scheduling.ts": "5c7e9bec94a987410855ff6f90761c54498aa7d4c8cbb0636385cf9b2c8e3052",
+    "apps/web/src/modules/publishing/client/calendar-client.tsx": "45bfa657c17caa29eb5c7ffe40ef082e284cdae0404fafee6c61a225f6d19314",
+    "apps/web/src/modules/publishing/client/publication-delivery.tsx": "bc8bba5aa327e71dc5b813e080d79639074ffe01aed7d7d98aa027b057dde592",
+    "apps/web/src/modules/publishing/client/schedule-placement.test.tsx": "332daa5111f0dcf0859f082ff5608ad6eebe42f4a1eb3e245c5574096e893ac1",
+    "apps/web/src/modules/publishing/client/schedule-placement.tsx": "03ddfe99e9694e823234f5bea5e019fc6054035787775a9d71e92d96fc8c6ad1",
+    "apps/web/src/modules/publishing/composition.ts": "48cbc55b6b2c81a1561603576d7b9faf390a97cfa7da5472ff6b6984e3aa6315",
+    "apps/web/src/modules/publishing/domain/youtube-scopes.ts": "7ec39127308bc8e859bab9df806872450f086c6426087244486867a2eaa3b73e",
+    "apps/web/src/modules/publishing/infrastructure/component-publication-tables.test-fixture.ts": "97944150873865c181492cde5f42a2fee4ed94a5d733fb4149a5f1e1f80c9047",
+    "apps/web/src/modules/publishing/infrastructure/oauth-protocols.test.ts": "5a02c2c57e67c715de430d938dee2b0428734b41698ba538b5bf7aa8093bb65e",
+    "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts": "252e4f545a21947a228f4fc9091c9bdfd8b2c5e01ba8dffe4a237f0ea68a4007",
+    "apps/web/src/modules/publishing/infrastructure/pilot-oauth-recovery.postgres.integration.test.ts": "2c82120466a3d6657e68c81fb583c6563bc6ea84eb4ad1d853a1b05f78316670",
+    "apps/web/src/modules/publishing/infrastructure/pilot-oauth-routes.postgres.integration.test.ts": "33a7455445d3e28aea16be2b920f34741fc7e8923f8b286ed4d1499d77f154b1",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-admission.ts": "99a7ee477c6815a9dad45146f6468665c37f824407ed3d506b545d3ce5dc208b",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-cancellation.ts": "25a1f6ee7c55e219104a491f6134f8e0e28d46d2c3abc82bb9f76d99103bafa0",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-cryptography.ts": "c6584a94784899e1cf31050ba966c597c759c343a4d875e1ef99fb99f4a10a04",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-native.test-fixture.ts": "1816441c87b9a986afd74b2287822c97ff9e928ccc13573e2fa8848aa596f3eb",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts": "a7d86867d5965c2e8c67cbb1262016796a427014ea1b2bf593f134565ec17cba",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-recovery.ts": "f68fb96369852884830079db2ead855c4f43b6a9ab979c297aafcf05ad47b36c",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts": "5b707998810123e2317f41807f963959582afedab67d51fc278b0e8ab5b16df2",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-runtime.ts": "dc37a2083528d4d666a9598770c03d45e5f8865837969faaa6c2db649b17f387",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication.postgres.integration.test.ts": "e827a67d319e980b08bb1bb3869f56c9df37db562385a74c7b8bd554d7e3f789",
+    "apps/web/src/modules/publishing/infrastructure/providers/youtube-publication.test.ts": "b68c2c6329541ea460cd67cdbd61afe66047020eb798968c8763167b96b96454",
+    "apps/web/src/modules/publishing/infrastructure/providers/youtube-publication.ts": "c9ce075fb0055f7d7eba4c6855d7cf24567cd71477289aaa1a1994e5a26ae8cf",
+    "apps/web/src/modules/publishing/infrastructure/providers/youtube.ts": "a02a8a84711eb7c4359e6947892337ee2aac64ef2d55399f1595a8aacb5bab47",
+    "apps/web/src/modules/publishing/infrastructure/route-inventory.test.ts": "a6712650a02e77889f18fd5fbe3b405ae248097949e3dd9db4b8e7d0ebdec61d",
+    "apps/web/src/modules/publishing/infrastructure/schema.ts": "d9b11a7f350b5139afd05d98d1cf2913ac15f0edbe0f6c29b3eb1f533a024011",
+    "apps/web/src/modules/publishing/infrastructure/staging/0029_pilot_publishing_posts.sql": "f002f32e6b77d62d06487084b4783f3e74a86a6f884fe84e6b9bb6a916461b6d",
+    "apps/web/src/modules/publishing/publication-cli.ts": "f1493a69d4731fa6c009baa285ffef5e04add3462d029c26eb3557c97daf3a8b",
+    "apps/web/src/modules/publishing/scheduling-composition.ts": "35334fc6e86a8c61ecb735afdab9b4aab2e459144e6232abc7714a796273200b"
+  },
+  "sourceDriftDuringIndependentProbes": [],
+  "canonicalPrefixTested": 21,
+  "candidateSql": "0029_pilot_publishing_posts.sql",
+  "independentOriginalFinding": {
+    "finding": "Actual lookup_only recheck of a known ready upload session dispatched31content bytes",
+    "redLog": "/tmp/slowlane-evidence-20261115/publishing-lookup-only-review-red.log",
+    "redReceipt": "/tmp/slowlane-evidence-20261115/publishing-lookup-only-review-red.json",
+    "greenLog": "/tmp/slowlane-evidence-20261115/publishing-lookup-only-review-green.log",
+    "greenReceipt": "/tmp/slowlane-evidence-20261115/publishing-lookup-only-review-green.json",
+    "closure": "Same frozen probe now sends only emptyPUT0bytes, does not bind remoteId or change original held1; six relevant source hashes unchanged before/after.",
+    "status": "closed"
+  },
+  "independentAdversarial": {
+    "frozenInjection": "/tmp/slowlane-evidence-20261115/publishing-publication-adversarial-review.inject.txt",
+    "config": "/tmp/slowlane-evidence-20261115/publishing-publication-adversarial-review.config.mjs",
+    "sevenDistinctControls": [
+      "adopted current owner remains lookup-only over later ticks while original member remains",
+      "actual claimed COMMIT acknowledgement delayed7seconds beyond6.5second original budget:0HTTP, init nonsubmission releases once",
+      "genuine blocked workspace row lock honors100ms original deadline before blocker release:0claim/0HTTP",
+      "in-flight provider abort stays unknown/held and cannot initialize again",
+      "real native private prepared handle rejects copy/principal/otherAppTx and escaped scope; caught errors taint scope",
+      "returning current owner performs exact empty session lookup under actual authority while permanent prior adoption fence remains",
+      "revoked continuation cannot send content or starve healthy second tenant in same batch; held original remains"
+    ],
+    "results": "Each of seven control goals independently passed against unchanged frozen source across focused runs; not a claim of one all7green suite run.",
+    "logs": [
+      "/tmp/slowlane-evidence-20261115/publishing-publication-adversarial-review-first.log",
+      "/tmp/slowlane-evidence-20261115/publishing-publication-adversarial-review-second.log",
+      "/tmp/slowlane-evidence-20261115/publishing-publication-adversarial-review-fairness-green.log"
+    ],
+    "testCorrections": [
+      "Initial returning-owner assertion wrongly demanded observer_id rewrite. Actual lookup succeeded and preserving prior adoption marker is correct; corrected test-only expectation passed.",
+      "Initial fairness assertion demanded DBstatusattention. Valid waiting/preflight_unavailable returned attention1 and advanced healthy job; corrected goal assertion passed."
+    ],
+    "negativeClaims": "Both overconstrained failures are preserved and explicitly disproved; no product finding was asserted from them.",
+    "isolation": "Canonical21 actual migrator fresh+rerun, then candidate29 under random owned namespaces; intact triggers and actual Identity/AppTx/Billing/Creative ports. All namespaces cleaned.",
+    "mocks": "Clerk prerequisite, controlled preexisting verified Creative source facts, R2SDK and OAuth/YouTube HTTP only; no live effects."
+  },
+  "portable": {
+    "result": "274/274PASS across42files, no skips",
+    "log": "/tmp/slowlane-evidence-20261115/publication-independent-portable.txt",
+    "command": "pnpm --filter web exec vitest run src/modules/publishing --exclude '**/*.postgres.integration.test.ts' src/modules/creative/infrastructure/media/distribution-read-budget.test.ts"
+  },
+  "authorNativeCorroboration": {
+    "result": "Author reported15/15PASS zero skips54.72s",
+    "log": "/tmp/slowlane-evidence-20261115/publication-native-full-final.txt",
+    "boundary": "Author suite receipt, not falsely claimed as an independent rerun."
+  },
+  "officialProviderScopeProof": "/tmp/slowlane-evidence-20261115/publishing-youtube-read-scope-contract-review.json",
+  "futureNativeRule": "After root registers canonical22, fixtures must use actual22 instead of manually applying candidate29 again. No further native DB activity by reviewer until assigned window.",
+  "boundaries": [
+    "Only configured YouTube MP4 vertical approved; other provider modes remain unavailable in scheduling.",
+    "No live provider/product authorization verification, decoded-media generation journey, deployment, spend or whole-MVP acceptance claimed.",
+    "Root owns canonical registration/catalog/history/no-op and integrated typecheck/build/browser validation.",
+    "No production/schema/journal/test edits by this independent review; only a separately authorized Performance setup type export was added after Metrics delegation."
+  ]
+}

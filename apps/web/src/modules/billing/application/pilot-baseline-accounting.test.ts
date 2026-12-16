@@ -6,11 +6,11 @@ import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
+import { migratePGliteCanonical } from "@/test/pglite-canonical-migrations";
 import {
   encodePilotIntelligenceReceiptReference,
   findPilotSummaryGrantInTransaction,
@@ -224,7 +224,7 @@ describe("pilot capacity backing SQL", () => {
     const client = new PGlite({ extensions: { vector, pgcrypto } });
     try {
       await client.exec("CREATE EXTENSION pgcrypto;");
-      await migrate(drizzle(client), { migrationsFolder });
+      await migratePGliteCanonical(client, { migrationsFolder });
       const canonicalTables = await client.query<{ tablename: string }>(`
         SELECT tablename FROM pg_tables WHERE schemaname='public'
       `);
@@ -538,6 +538,23 @@ describe("pilot capacity backing SQL", () => {
           (meter) => meter.kind === "capacity",
         ),
       ).not.toHaveLength(0);
+      expect(readMeters).toMatchObject({
+        "creative.static": {
+          mutationBindingReady: true,
+          remaining: "50",
+          totals: { state: "verified", used: "0", held: "0" },
+        },
+        "creative.video": {
+          mutationBindingReady: true,
+          remaining: "10",
+        },
+        "planning.relay": {
+          mutationBindingReady: false,
+          remaining: "100",
+        },
+        "intelligence.research": { mutationBindingReady: true },
+        "publishing.posts": { mutationBindingReady: true },
+      });
       expect(await pilotPersistenceSnapshot(client)).toEqual(afterInitialGrant);
 
       await orm.transaction(async (tx) => {

@@ -1,0 +1,9 @@
+# Instagram credential proposal and review history
+
+These are byte-exact historical packets and evidence, preserved alongside the adopted source. Executable source is archived as text. The original proposal failed independent generic-write and OAuth getter-substitution cases and was never adopted. The fixed proposal captures owned data descriptors and privately issued exchange facts. Its nine reviewed source files match the twelve-file main adoption; three extra main test files modernize the old provider fixture and retain actual native regressions.
+
+`independent/red-review.json` retains the original failures. `independent/fixed-review.json` covers the repaired external overlay; `independent/actual-main-review.json` covers the source adopted in the integration checkout. Portable logger v2 changes only the diagnostic's undefined serialization fallback; callback assertions remain equivalent, rather than claiming the entire callback is byte-identical. Original diagnostic crash and probe are retained.
+
+Historical external direct API tests used shared fixture actor-shaped setup values and establish controlled SQL-owner/vault behavior, not production Actor minting. The final main native helper obtains its Actor through actual `requireActor` with controlled Clerk and native DB binding. Separate real Clerk/browser evidence is not inferred from either suite. Author main proof is under `../../verification/instagram-credential-main-adoption/`; all counts overlap and must not be added together as unique coverage.
+
+Generic read-only consumers receive the existing Page-token projection. User-token publication access remains unavailable until genuine review/job authority exists. No schema, default Instagram Metrics/publication binding, new requested scopes, provider approval, live provider or MVP acceptance is asserted here.

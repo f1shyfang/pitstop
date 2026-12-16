@@ -1,0 +1,32 @@
+--- before/pilot-publication-runtime.ts
++++ after/pilot-publication-runtime.ts
+@@ -80,15 +80,20 @@
+   return createPilotPublicationWorker({
+     discover: (cap, limit, budget) =>
+       budgeted(db, cap, budget, async (tx) => {
+-        const rows =
+-          await tx.execute(sql`SELECT o.id,o.workspace_id FROM publishing_pilot_post_operations o JOIN publishing_jobs j ON j.workspace_id=o.workspace_id AND j.id=o.job_id
+-    WHERE j.not_before<=clock_timestamp() AND ((o.final_outcome_id IS NULL AND (j.status IN ('ready','waiting') OR (j.status='leased' AND j.lease_until<=clock_timestamp()) OR (o.protocol IN ('pilot_publishing_post_v2','pilot_publishing_post_v3') AND j.status='attention' AND NOT EXISTS(SELECT 1 FROM publishing_pilot_post_phases p WHERE p.operation_id=o.id AND p.kind<>(CASE o.protocol WHEN 'pilot_publishing_post_v3' THEN 'preflight' ELSE 'creator_check' END)) AND (j.execution_deadline<=clock_timestamp() OR NOT EXISTS(SELECT 1 FROM identity_memberships m WHERE m.workspace_id=o.workspace_id AND m.user_id=o.initiator_user_id) OR EXISTS(SELECT 1 FROM billing_pilot_grants g WHERE g.id=o.grant_id AND g.state='revoked'))))) OR (o.final_outcome_id IS NOT NULL AND EXISTS(SELECT 1 FROM billing_pilot_reservations r WHERE r.id=o.reservation_id AND r.state='held'))) ORDER BY j.not_before,j.id LIMIT ${limit}`);
+-        let retained:Record<string,unknown>[]=[];
+-        if(rows.length<limit){
+-          const [schema]=await tx.execute(sql`SELECT to_regclass('creative_instagram_copy_retentions') IS NOT NULL AS installed`);
+-          if(schema?.installed===true)retained=Array.from(await tx.execute(sql`SELECT o.id,o.workspace_id FROM publishing_pilot_post_operations o JOIN publishing_jobs j ON j.workspace_id=o.workspace_id AND j.id=o.job_id JOIN billing_pilot_reservations r ON r.workspace_id=o.workspace_id AND r.id=o.reservation_id JOIN creative_instagram_copy_retentions t ON t.workspace_id=o.workspace_id AND t.placement_id=o.placement_id AND t.placement_revision=o.placement_revision WHERE o.protocol='pilot_publishing_post_v3' AND o.final_outcome_id IS NOT NULL AND r.state IN ('captured','released') AND t.released_at IS NULL AND j.not_before<=clock_timestamp() ORDER BY j.not_before,j.id LIMIT ${limit-rows.length}`));
+-        }
+-        return [...rows,...retained].map((r) => ({
++        const [schema] = await tx.execute(
++          sql`SELECT to_regclass('creative_instagram_copy_retentions') IS NOT NULL AS installed`,
++        );
++        const regular = sql`(o.final_outcome_id IS NULL AND (j.status IN ('ready','waiting') OR (j.status='leased' AND j.lease_until<=clock_timestamp()) OR (o.protocol IN ('pilot_publishing_post_v2','pilot_publishing_post_v3') AND j.status='attention' AND NOT EXISTS(SELECT 1 FROM publishing_pilot_post_phases p WHERE p.operation_id=o.id AND p.kind<>(CASE o.protocol WHEN 'pilot_publishing_post_v3' THEN 'preflight' ELSE 'creator_check' END)) AND (j.execution_deadline<=clock_timestamp() OR NOT EXISTS(SELECT 1 FROM identity_memberships m WHERE m.workspace_id=o.workspace_id AND m.user_id=o.initiator_user_id) OR EXISTS(SELECT 1 FROM billing_pilot_grants g WHERE g.id=o.grant_id AND g.state='revoked'))))) OR (o.final_outcome_id IS NOT NULL AND EXISTS(SELECT 1 FROM billing_pilot_reservations r WHERE r.id=o.reservation_id AND r.state='held'))`;
++        const retained =
++          schema?.installed === true
++            ? sql` OR (o.protocol='pilot_publishing_post_v3' AND o.final_outcome_id IS NOT NULL AND EXISTS(SELECT 1 FROM billing_pilot_reservations r WHERE r.workspace_id=o.workspace_id AND r.id=o.reservation_id AND r.state IN ('captured','released')) AND EXISTS(SELECT 1 FROM creative_instagram_copy_retentions t WHERE t.workspace_id=o.workspace_id AND t.placement_id=o.placement_id AND t.placement_revision=o.placement_revision AND t.released_at IS NULL))`
++            : sql``;
++        // One due-order merge gives terminal cleanup the same bounded scheduling
++        // opportunity as regular work. Locators never confer settlement rights.
++        const rows = await tx.execute(
++          sql`SELECT o.id,o.workspace_id FROM publishing_pilot_post_operations o JOIN publishing_jobs j ON j.workspace_id=o.workspace_id AND j.id=o.job_id WHERE j.not_before<=clock_timestamp() AND (${regular}${retained}) ORDER BY j.not_before,j.id LIMIT ${limit}`,
++        );
++        return rows.map((r) => ({
+           workspaceId: String(r.workspace_id),
+           operationId: String(r.id),
+         }));

@@ -1,0 +1,46 @@
+
+  it("INDEPENDENT expiry invalidates a pending reschedule review before its delayed reply", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolve!: (value: unknown) => void;
+      const saved = context();
+      state.api.request.mockImplementation((path: string) => {
+        if (path.endsWith("/editor")) return Promise.resolve(saved);
+        if (path.endsWith("/tiktok-creator-review")) return Promise.resolve({...creator(), expiresAt:new Date(Date.now()+1000).toISOString().replace("Z","000Z")});
+        if (path.endsWith("/reschedule/review")) return new Promise(done=>{resolve=done;});
+        throw new Error("forbidden_independent_call");
+      });
+      render(<PlacementEditor placementId={placementId} />);
+      await act(async()=>fireEvent.click(screen.getByRole("button",{name:"Manage schedule"})));
+      await act(async()=>fireEvent.click(screen.getByRole("button",{name:"Read latest TikTok creator details"})));
+      fireEvent.change(screen.getByLabelText("TikTok privacy"),{target:{value:"PUBLIC_TO_EVERYONE"}});
+      fireEvent.click(screen.getByLabelText(/By posting, I agree/));
+      fireEvent.click(screen.getByRole("button",{name:"Review new publishing time"}));
+      expect(resolve).toBeTypeOf("function");
+      await act(async()=>{await vi.advanceTimersByTimeAsync(1001);});
+      await act(async()=>resolve({placementId,revision:2,digest:"c".repeat(64),expiresAt:new Date(Date.now()+900000).toISOString(),accountLabel:"Original creator",snapshot:saved}));
+      expect(screen.queryByRole("button",{name:"Confirm new publishing time"})).toBeNull();
+      expect((screen.getByRole("button",{name:"Review new publishing time"}) as HTMLButtonElement).disabled).toBe(true);
+      expect(state.api.request.mock.calls.some(([path])=>String(path).endsWith("/confirm"))).toBe(false);
+    } finally {vi.useRealTimers();}
+  });
+  it("INDEPENDENT cursor conflict discards the partial public ID set and refreshes actual delivery", async () => {
+    const op="70fd24eb-6ccc-4810-acec-b5aa6bcc34c3";
+    const facts={operationId:op,version:"1",state:"attention",externalId:null,reason:"public_cardinality_unavailable",canRecheck:false,canResume:false,accountingPending:false,publicEvidence:{page:{protocol:"tiktok_public_evidence_view_v1",operationId:op,version:"1",publicIds:["90071992547409931"],cardinalityAttention:true,reservationState:"held",hasMore:true},nextCursor:"opaque"}};
+    let reads=0;
+    state.api.request.mockImplementation(async(path:string)=>{
+      if(path.includes("/delivery/evidence?")) throw new Error("CONFLICT: late receipt changed complete ID set");
+      if(path.endsWith("/delivery")){reads++;return reads===1?facts:{...facts,publicEvidence:{page:{...facts.publicEvidence.page,publicIds:["90071992547409930","90071992547409931"],hasMore:false},nextCursor:null}};}
+      throw new Error("forbidden_independent_call");
+    });
+    render(<PublicationDelivery placementId={placementId}/>);
+    await screen.findByText("90071992547409931");
+    fireEvent.click(screen.getByRole("button",{name:/more.*public|more.*ID|load more/i}));
+    await screen.findByText(/Public evidence changed or could not load/);
+    expect(screen.queryByText("90071992547409931")).toBeNull();
+    fireEvent.click(screen.getByRole("button",{name:/Refresh delivery/}));
+    await screen.findByText("90071992547409930");
+    expect(screen.getByText("90071992547409931")).toBeTruthy();
+    expect(reads).toBe(2);
+    expect(state.api.request.mock.calls.every(([,init])=>!init?.method||init.method==="GET")).toBe(true);
+  });

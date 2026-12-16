@@ -1,0 +1,503 @@
+Scope: 4 of 5 workspace projects
+packages/env test$ pnpm --filter @repo/web exec vitest run --root ../../packages/env --config ../../apps/web/vitest.config.ts --maxWorkers=2
+packages/datasets test$ vitest run --passWithNoTests --maxWorkers=2
+packages/datasets test: 
+packages/datasets test:  RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/packages/datasets
+packages/datasets test: 
+packages/env test: 
+packages/env test:  RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/packages/env
+packages/env test: 
+packages/datasets test: 
+packages/datasets test:  Test Files  2 passed (2)
+packages/datasets test:       Tests  8 passed (8)
+packages/datasets test:    Start at  21:21:58
+packages/datasets test:    Duration  247ms (transform 76ms, setup 0ms, import 156ms, tests 22ms, environment 0ms)
+packages/datasets test: 
+packages/datasets test: Done
+packages/env test: 
+packages/env test:  Test Files  2 passed (2)
+packages/env test:       Tests  10 passed (10)
+packages/env test:    Start at  21:21:58
+packages/env test:    Duration  243ms (transform 80ms, setup 0ms, import 205ms, tests 23ms, environment 0ms)
+packages/env test: 
+packages/env test: Done
+packages/datasets-infrastructure test$ vitest run --passWithNoTests --maxWorkers=2
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test:  RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/packages/datasets-infrastructure
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test:  Test Files  9 passed | 1 skipped (10)
+packages/datasets-infrastructure test:       Tests  70 passed | 6 skipped (76)
+packages/datasets-infrastructure test:    Start at  21:21:58
+packages/datasets-infrastructure test:    Duration  9.85s (transform 380ms, setup 0ms, import 1.94s, tests 15.65s, environment 1ms)
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test: Done
+apps/web test$ vitest run --maxWorkers=2
+apps/web test: 
+apps/web test:  RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+apps/web test: 
+apps/web test:  ❯ src/components/fastlane/signout-recovery.integration.test.tsx (2 tests | 2 failed) 1490ms
+apps/web test:      × clears immediately, preserves a safe failure, and retries only on user action 409ms
+apps/web test:      × discards a tenant bootstrap response that completes after signout failure 1077ms
+apps/web test: (node:99000) TimeoutNaNWarning: NaN is not a number.
+apps/web test: Timeout duration was set to 1.
+apps/web test: (Use `node --trace-warnings ...` to show where the warning was created)
+apps/web test: 
+apps/web test: ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+apps/web test: 
+apps/web test:  FAIL  src/components/fastlane/signout-recovery.integration.test.tsx > mounted identity shell signout recovery > clears immediately, preserves a safe failure, and retries only on user action
+apps/web test: AssertionError: expected 2 to be 1 // Object.is equality
+apps/web test: 
+apps/web test: - Expected
+apps/web test: + Received
+apps/web test: 
+apps/web test: - 1
+apps/web test: + 2
+apps/web test: 
+apps/web test:  ❯ src/components/fastlane/signout-recovery.integration.test.tsx:173:24
+apps/web test:     171|     ).toBe("/sign-in");
+apps/web test:     172|     await act(async () => window.dispatchEvent(new Event("focus")));
+apps/web test:     173|     expect(fetchCount).toBe(1);
+apps/web test:        |                        ^
+apps/web test:     174|     expect(screen.queryByText("Ari Account")).toBeNull();
+apps/web test:     175|     expect(screen.queryByText("Old tenant")).toBeNull();
+apps/web test: 
+apps/web test: ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+apps/web test: 
+apps/web test:  FAIL  src/components/fastlane/signout-recovery.integration.test.tsx > mounted identity shell signout recovery > discards a tenant bootstrap response that completes after signout failure
+apps/web test: AssertionError: expected 3 to be 2 // Object.is equality
+apps/web test: 
+apps/web test: Ignored nodes: comments, script, style
+apps/web test: <html>
+apps/web test:   <head>
+apps/web test:     <title>
+apps/web test:       account · Pitstop
+apps/web test:     </title>
+apps/web test:   </head>
+apps/web test:   <body>
+apps/web test:     <div>
+apps/web test:       <div
+apps/web test:         class="app-shell "
+apps/web test:       >
+apps/web test:         <a
+apps/web test:           class="skip-link"
+apps/web test:           href="#v2-main"
+apps/web test:         >
+apps/web test:           Skip to content
+apps/web test:         </a>
+apps/web test:         <button
+apps/web test:           aria-label="Open menu"
+apps/web test:           class="mobile-menu button"
+apps/web test:           type="button"
+apps/web test:         >
+apps/web test:           <svg
+apps/web test:             aria-hidden="true"
+apps/web test:             fill="none"
+apps/web test:             height="20"
+apps/web test:             stroke="currentColor"
+apps/web test:             stroke-linecap="round"
+apps/web test:             stroke-linejoin="round"
+apps/web test:             stroke-width="1.7"
+apps/web test:             viewBox="0 0 24 24"
+apps/web test:             width="20"
+apps/web test:           >
+apps/web test:             <path
+apps/web test:               d="M4 6h16M4 12h16M4 18h16"
+apps/web test:             />
+apps/web test:           </svg>
+apps/web test:         </button>
+apps/web test:         <aside
+apps/web test:           aria-label="Sidebar"
+apps/web test:           class="sidebar "
+apps/web test:         >
+apps/web test:           <div
+apps/web test:             class="workspace-top"
+apps/web test:           >
+apps/web test:             <a
+apps/web test:               href="/home"
+apps/web test:             >
+apps/web test:               <svg
+apps/web test:                 aria-label="Pitstop"
+apps/web test:                 fill="currentColor"
+apps/web test:                 height="27"
+apps/web test:                 role="img"
+apps/web test:                 viewBox="0 0 88 44"
+apps/web test:                 width="44"
+apps/web test:               >
+apps/web test:                 <path
+apps/web test:                   d="M20 5h54l10 10-14 15H30l-6 11H8ZM37 14l-4 7h31l7-7Z"
+apps/web test:                   fill-rule="evenodd"
+apps/web test:                 />
+apps/web test:               </svg>
+apps/web test:             </a>
+apps/web test:             <button
+apps/web test:               class="button workspace-select"
+apps/web test:               disabled=""
+apps/web test:               type="button"
+apps/web test:             >
+apps/web test:               Loading workspaces…
+apps/web test:               <svg
+apps/web test:                 aria-hidden="true"
+apps/web test:                 fill="none"
+apps/web test:                 height="16"
+apps/web test:                 stroke="currentColor"
+apps/web test:                 stroke-linecap="round"
+apps/web test:                 stroke-linejoin="round"
+apps/web test:                 stroke-width="1.7"
+apps/web test:                 viewBox="0 0 24 24"
+apps/web test:                 width="16"
+apps/web test:               >
+apps/web test:                 <path
+apps/web test:                   d="m5 9 7 7 7-7"
+apps/web test:                 />
+apps/web test:               </svg>
+apps/web test:             </button>
+apps/web test:           </div>
+apps/web test:           <nav
+apps/web test:             aria-label="Sections"
+apps/web test:             class="main-nav"
+apps/web test:           >
+apps/web test:             <a
+apps/web test:               class="nav-link "
+apps/web test:               href="/home"
+apps/web test:             >
+apps/web test:               <svg
+apps/web test:                 aria-hidden="true"
+apps/web test:                 fill="none"
+apps/web test:                 height="20"
+apps/web test:                 stroke="currentColor"
+apps/web test:                 stroke-linecap="round"
+apps/web test:                 stroke-linejoin="round"
+apps/web test:                 stroke-width="1.7"
+apps/web test:                 viewBox="0 0 24 24"
+apps/web test:                 width="20"
+apps/web test:               >
+apps/web test:                 <path
+apps/web test:                   d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-8H9v8H4a1 1 0 0 1-1-1Z"
+apps/web test:                 />
+apps/web test:               </svg>
+apps/web test:               <span>
+apps/web test:                 Home
+apps/web test:               </span>
+apps/web test:               <span
+apps/web test:                 class="notification-dot"
+apps/web test:               >
+apps/web test:                 • 
+apps/web test:                 <span
+apps/web test:                   class="matrix"
+apps/web test:                 >
+apps/web test:                   1
+apps/web test:                 </span>
+apps/web test:               </span>
+apps/web test:             </a>
+apps/web test:             <a
+apps/web test:               class="nav-link "
+apps/web test:               href="/strategy"
+apps/web test:             >
+apps/web test:               <svg
+apps/web test:                 aria-hidden="true"
+apps/web test:                 fill="none"
+apps/web test:                 height="20"
+apps/web test:                 stroke="currentColor"
+apps/web test:                 stroke-linecap="round"
+apps/web test:                 stroke-linejoin="round"
+apps/web test:                 stroke-width="1.7"
+apps/web test:                 viewBox="0 0 24 24"
+apps/web test:                 width="20"
+apps/web test:               >
+apps/web test:                 <circle
+apps/web test:                   cx="12"
+apps/web test:                   cy="12"
+apps/web test:                   r="9"
+apps/web test:                 />
+apps/web test:                 <circle
+apps/web test:                   cx="12"
+apps/web test:                   cy="12"
+apps/web test:                   r="5.5"
+apps/web test:                 />
+apps/web test:                 <circle
+apps/web test:                   cx="12"
+apps/web test:                   cy="12"
+apps/web test:                   r="2"
+apps/web test:                 />
+apps/web test:               </svg>
+apps/web test:               <span>
+apps/web test:                 Strategy
+apps/web test:               </span>
+apps/web test:             </a>
+apps/web test:             <a
+apps/web test:               class="nav-link "
+apps/web test:               href="/studio"
+apps/web test:             >
+apps/web test:               <svg
+apps/web test:                 aria-hidden="true"
+apps/web test:                 fill="none"
+apps/web test:                 height="20"
+apps/web test:                 stroke="currentColor"
+apps/web test:                 stroke-linecap="round"
+apps/web test:                 stroke-linejoin="round"
+apps/web test:                 stroke-width="1.7"
+apps/web test:                 viewBox="0 0 24 24"
+apps/web test:                 width="20"
+apps/web test:               >
+apps/web test:                 <path
+apps/web test:                   d="m10 3 1.8 6.2L18 11l-6.2 1.8L10 19l-1.8-6.2L2 11l6.2-1.8L10 3ZM19 2v6M16 5h6M20 16v5M17.5 18.5h5"
+apps/web test:                 />
+apps/web test:               </svg>
+apps/web test:               <span>
+apps/web test:                 Studio
+apps/web test:               </span>
+apps/web test:             </a>
+apps/web test:             <a
+apps/web test:               class="nav-link "
+apps/web test:               href="/radar"
+apps/web test:             >
+apps/web test:               <svg
+apps/web test:                 aria-hidden="true"
+apps/web test:                 fill="none"
+apps/web test:                 height="20"
+apps/web test:                 stroke="currentColor"
+apps/web test:                 stroke-linecap="round"
+apps/web test:                 stroke-linejoin="round"
+apps/web test:                 stroke-width="1.7"
+apps/web test:                 viewBox="0 0 24 24"
+apps/web test:                 width="20"
+apps/web test:               >
+apps/web test:                 <circle
+apps/web test:                   cx="12"
+apps/web test:                   cy="12"
+apps/web test:                   r="9"
+apps/web test:                   stroke-dasharray="20 4 5 4"
+apps/web test:                 />
+apps/web test:                 <circle
+apps/web test:                   cx="12"
+apps/web test:                   cy="12"
+apps/web test:                   r="5.5"
+apps/web test:                 />
+apps/web test:                 <circle
+apps/web test:                   cx="12"
+apps/web test:                   cy="12"
+apps/web test:                   r="1.5"
+apps/web test:                 />
+apps/web test:                 <path
+apps/web test:                   d="m12 12 8-9"
+apps/web test:                 />
+apps/web test:               </svg>
+apps/web test:               <span>
+apps/web test:                 Radar
+apps/web test:               </span>
+apps/web test:             </a>
+apps/web test:             <a
+apps/web test:               class="nav-link "
+apps/web test:               href="/analytics"
+apps/web test:             >
+apps/web test:               <svg
+apps/web test:                 aria-hidden="true"
+apps/web test:                 fill="none"
+apps/web test:                 height="20"
+apps/web test:                 stroke="currentColor"
+apps/web test:                 stroke-linecap="round"
+apps/web test:                 stroke-linejoin="round"
+apps/web test:                 stroke-width="1.7"
+apps/web test:                 viewBox="0 0 24 24"
+apps/web test:                 width="20"
+apps/web test:               >
+apps/web test:                 <path
+apps/web test:                   d="M5 21v-7M12 21V3M19 21V8"
+apps/web test:                 />
+apps/web test:               </svg>
+apps/web test:               <span>
+apps/web test:                 Analytics
+apps/web test:               </span>
+apps/web test:             </a>
+apps/web test:             <a
+apps/web test:               class="nav-link "
+apps/web test:               href="/datasets"
+apps/web test:             >
+apps/web test:               <svg
+apps/web test:                 aria-hidden="true"
+apps/web test:                 fill="none"
+apps/web test:                 height="20"
+apps/web test:                 stroke="currentColor"
+apps/web test:                 stroke-linecap="round"
+apps/web test:                 stroke-linejoin="round"
+apps/web test:                 stroke-width="1.7"
+apps/web test:                 viewBox="0 0 24 24"
+apps/web test:                 width="20"
+apps/web test:               >
+apps/web test:                 <circle
+apps/web test:                   cx="12"
+apps/web test:                   cy="12"
+apps/web test:                   r="9"
+apps/web test:                 />
+apps/web test:                 <path
+apps/web test:                   d="M12 11v6M12 7h.01"
+apps/web test:                 />
+apps/web test:               </svg>
+apps/web test:               <span>
+apps/web test:                 Datasets
+apps/web test:               </span>
+apps/web test:             </a>
+apps/web test:           </nav>
+apps/web test:           <a
+apps/web test:             class="new-chat"
+apps/web test:             href="/home/new"
+apps/web test:           >
+apps/web test:             <span
+apps/web test:               class="plus-key"
+apps/web test:             >
+apps/web test:               <img
+apps/web test:                 alt=""
+apps/web test:                 data-nimg="1"
+apps/web test:                 decoding="async"
+apps/web test:                 height="30"
+apps/web test:                 loading="lazy"
+apps/web test:                 src="/_next/image?url=%2Fguido-avatar.webp&w=64&q=75"
+apps/web test:                 srcset="/_next/image?url=%2Fguido-avatar.webp&w=32&q=75 1x, /_next/image?url=%2Fguido-avatar.webp&w=64&q=75 2x"
+apps/web test:                 style="color: transparent; border-radius: 50%; object-fit: cover; flex-shrink: 0;"
+apps/web test:                 width="30"
+apps/web test:               />
+apps/web test:             </span>
+apps/web test:             <span>
+apps/web test:               Start a chat with
+apps/web test:               <br />
+apps/web test:               Guido
+apps/web test:             </span>
+apps/web test:           </a>
+apps/web test:           <div
+apps/web test:             class="recent"
+apps/web test:           >
+apps/web test:             <span
+apps/web test:               class="label"
+apps/web test:             >
+apps/web test:               Recent chats
+apps/web test:             </span>
+apps/web test:             <a
+apps/web test:               href="/home/welcome"
+apps/web test:             >
+apps/web test:               <span>
+apps/web test:                 Welcome to the n...
+apps/web test:                  
+apps/web test:                 <time
+apps/web test:                   class="matrix"
+apps/web test:                 >
+apps/web test:                   10:11p
+apps/web test:                 </time>
+apps/web test:               </span>
+apps/web test:               <p>
+apps/web test:                 Hi Michael, I'm Guido. Wel...
+apps/web test:               </p>
+apps/web test:             </a>
+apps/web test:             <button
+apps/web test:               aria-label="More for Welcome to the new Pitstop"
+apps/web test: 
+apps/web test:               class="recent-more"
+apps/web test:               type="button"
+apps/web test:             >
+apps/web test:               ···
+apps/web test:             </button>
+apps/web test:           </div>
+apps/web test:           <div
+apps/web test:             class="sidebar-bottom"
+apps/web test:           >
+apps/web test:             <a
+apps/web test:               class="button brand-link "
+apps/web test:               href="/brand"
+apps/web test:             >
+apps/web test:               Brand
+apps/web test:             </a>
+apps/web test:             <div
+apps/web test:               class="sidebar-shortcuts"
+apps/web test:             >
+apps/web test:               <a
+apps/web test:                 class="button "
+apps/web test:                 href="/support"
+apps/web test:               >
+apps/web test:                 Support
+apps/web test:               </a>
+apps/web test:             </div>
+apps/web test:             <button
+apps/web test:               class="button account-menu"
+apps/web test:               type="button"
+apps/web test:             >
+apps/web test:               <span
+apps/web test:                 class="avatar"
+apps/web test:               >
+apps/web test:                 ?
+apps/web test:               </span>
+apps/web test:               <span>
+apps/web test:                 <strong>
+apps/web test:                   Account
+apps/web test:                 </strong>
+apps/web test:                 <small />
+apps/web test:                 <small>
+apps/web test:                   No workspace
+apps/web test:                 </small>
+apps/web test:                 <small>
+apps/web test:                   Select a workspace for Pilot status
+apps/web test:                 </small>
+apps/web test:               </span>
+apps/web test:               <svg
+apps/web test:                 aria-hidden="true"
+apps/web test:                 fill="none"
+apps/web test:                 height="15"
+apps/web test:                 stroke="currentColor"
+apps/web test:                 stroke-linecap="round"
+apps/web test:                 stroke-linejoin="round"
+apps/web test:                 stroke-width="1.7"
+apps/web test:                 viewBox="0 0 24 24"
+apps/web test:                 width="15"
+apps/web test:               >
+apps/web test:                 <path
+apps/web test:                   d="m5 15 7-7 7 7"
+apps/web test:                 />
+apps/web test:               </svg>
+apps/web test:             </button>
+apps/web test:           </div>
+apps/web test:         </aside>
+apps/web test:         <main
+apps/web test:           class="main-panel   "
+apps/web test:           id="v2-main"
+apps/web test:         >
+apps/web test:           <p
+apps/web test:             role="status"
+apps/web test:           >
+apps/web test:             Loading your workspace…
+apps/web test:           </p>
+apps/web test:         </main>
+apps/web test:       </div>
+apps/web test:     </div>
+apps/web test:   </body>
+apps/web test: </html>
+apps/web test: 
+apps/web test: - Expected
+apps/web test: + Received
+apps/web test: 
+apps/web test: - 2
+apps/web test: + 3
+apps/web test: 
+apps/web test:  ❯ src/components/fastlane/signout-recovery.integration.test.tsx:199:44
+apps/web test:     197|     // Hold an identity response in flight so the signout path must fe…
+apps/web test:     198|     await act(async () => window.dispatchEvent(new Event("focus")));
+apps/web test:     199|     await waitFor(() => expect(fetchCount).toBe(2));
+apps/web test:        |                                            ^
+apps/web test:     200|     fireEvent.click(screen.getByRole("button", { name: /No workspace/ …
+apps/web test:     201|     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+apps/web test:  ❯ runWithExpensiveErrorDiagnosticsDisabled ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/config.js:47:12
+apps/web test:  ❯ checkCallback ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/wait-for.js:124:77
+apps/web test:  ❯ Timeout.checkRealTimersCallback ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/wait-for.js:118:16
+apps/web test: 
+apps/web test: ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+apps/web test: 
+apps/web test:  Test Files  1 failed | 336 passed | 77 skipped (414)
+apps/web test:       Tests  2 failed | 2597 passed | 681 skipped | 7 todo (3287)
+apps/web test:    Start at  21:22:08
+apps/web test:    Duration  387.95s (transform 24.24s, setup 0ms, import 185.03s, tests 489.57s, environment 33.67s)
+apps/web test: 
+apps/web test: Failed
+[ELIFECYCLE] Test failed. See above for more details.
+Error: ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL
+
+  × "pnpm recursive run" failed in /home/micha/dev/fastlane-backend-
+  │ acceptance-20261115/apps/web
+

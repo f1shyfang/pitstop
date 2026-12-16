@@ -1,0 +1,75 @@
+{
+  "verdict": "SOURCE PASS within the assigned 18-path mounted UI/read unit; no actionable assigned-scope finding",
+  "gitHeadAtReview": "4443f120e485830dc7af9785b0ae620acd7d1554",
+  "sourcePins": {
+    "apps/web/src/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/editor/route.ts": "55fc14a7e390ad87c8d32fc2f1cbe433e8933ec9ac3aadb2b6de4ddcdb8a4da5",
+    "apps/web/src/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/delivery/evidence/route.ts": "0b5bce6abdaf48660137d3b4deacea97a0dd410d64332295f4d73c41a022c3bf",
+    "apps/web/src/modules/publishing/application/placement-editor-contract.ts": "cc44845d6ce6f9f791456854fb2db118d2f07cd0fa4bba81f195717adb92ee86",
+    "apps/web/src/modules/publishing/application/publication-evidence-view.ts": "f544f3bc87d1da1f2f1540307dca9162f22418dbb884fa1edc151fa65e6daa84",
+    "apps/web/src/modules/publishing/application/scheduling.ts": "3a3ba3e1c3fb63c0b2603f1acbd73983e607810c2113de58aa0d7732011ccdf3",
+    "apps/web/src/modules/publishing/client/calendar-client.tsx": "02180a6939207647e8dd40867605718fbfbd12a116cd15554ddbb3c28809e2af",
+    "apps/web/src/modules/publishing/client/calendar-client.test.tsx": "3ed1fab26e31c3b50f8493b1cde8b468e6035a40b3e274180662d5d8ebea8ab7",
+    "apps/web/src/modules/publishing/client/placement-editor.tsx": "a9261a94a6321c770a467dd6423991d7658b1268a7dfd814975defb0d9970ab4",
+    "apps/web/src/modules/publishing/client/placement-editor.test.tsx": "5dccac9217ea89b912174a29c0ff4ffcfc179dadc6ea8b4e906247d745d5daf7",
+    "apps/web/src/modules/publishing/client/publication-delivery.tsx": "f817483f6b589c65e79f7c0fdac19f687d4aea1d43e07b981b068ee7fd9f81e0",
+    "apps/web/src/modules/publishing/client/schedule-placement.tsx": "ba76847e5c3d7064800dc90411f93693df705a197653b858f66da7ef2122f42e",
+    "apps/web/src/modules/publishing/client/schedule-placement.test.tsx": "572521df39c80f833637c52bd2c3bbf61a48079d7e31fb1da90e1d919fc03a5b",
+    "apps/web/src/modules/publishing/client/tiktok-public-evidence.tsx": "b49a72e6673f236a920c45f1db3ee6b4bc60ba030d1a8e5f75eba1de68f27385",
+    "apps/web/src/modules/publishing/infrastructure/placement-editor-read.ts": "715d9007ac5ac745e185bd5a7fc21ecd1a01afc2abab09f61c3282f5b99cb283",
+    "apps/web/src/modules/publishing/infrastructure/publication-evidence-read.ts": "413429a8759f72745d0f2d2241bbb67947c38a8e2430a75011fa4daca2f62d70",
+    "apps/web/src/modules/publishing/presentation/placement-read-handlers.ts": "3c025f69a32ced5837aaf006675422180396924949434b0088014edd55f03374",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-recovery.ts": "445db3ce545d52967ecaa478aec94c4a41b54e3b3996129a49830fb1571621d9",
+    "apps/web/src/modules/publishing/scheduling-composition.ts": "04b80fc6165dbd69edbe0703bd768ec0ba1877977a1fd1a807adce82bcc5d75c"
+  },
+  "sourcePinsBeforeAndAfterExact": true,
+  "portable": {
+    "command": "pnpm exec vitest run src/modules/publishing/client/calendar-client.test.tsx src/modules/publishing/client/placement-editor.test.tsx src/modules/publishing/client/schedule-placement.test.tsx src/modules/publishing/client/tiktok-public-evidence.test.tsx src/modules/publishing/client/tiktok-direct-review.test.tsx src/modules/publishing/application/tiktok-publication-contract.test.ts src/modules/publishing/application/tiktok-publication-outcome.test.ts src/modules/publishing/infrastructure/providers/tiktok-publication.test.ts --reporter=verbose",
+    "files": 8,
+    "passed": 63,
+    "skipped": 0,
+    "durationSeconds": 6.01,
+    "log": "portable63.log",
+    "qualification": "Filename preserves investigation location only; actual run is 63 tests, not author claimed96."
+  },
+  "independentProbes": {
+    "command": "pnpm exec vitest run --config /home/micha/.cache/slowlane-review-20261116/publishing32-mounted-ui/independent.config.mjs --reporter=verbose",
+    "newCases": [
+      "Creator receipt expiry while reschedule review awaits discards the delayed review and prevents confirmation",
+      "Stale cursor error discards accumulated public IDs, then refresh reads the complete replacement ID set without POST"
+    ],
+    "sourceMutation": "Vite transform injects external cases into existing portable test; no production/shared-test edit",
+    "initialConstructionError": "independent-first.log used millisecond creator expiresAt while contract requires microsecond format; fixture corrected only; not a product failure",
+    "passed": 7,
+    "skipped": 0,
+    "newCasesCount": 2,
+    "retainedExistingCases": 5,
+    "durationSeconds": 1.5,
+    "log": "independent-full7.log",
+    "filteredPriorRun": "independent-final.log:2newpass,5existingfiltered; finalfull7 haszero skips",
+    "priorConstructionAndFilteredLogs": "Retained in persistent external cache; final durable full7 contains zero skips."
+  },
+  "reviewedControls": [
+    "Real requireActor plus actual member workspace kernel on both read entrypoints",
+    "Strict editor DTO exposes no credential/session/object-key/private URL/job fence/proof internals",
+    "Complete lossless durable ID union and C-collation keyset cursor bound to scope, operation, version and complete-set digest",
+    "No read inserts/grants/holds/provider calls; dependency validation uses real existing kernel and read-only quota checks",
+    "Cancel derives actual unused-job eligibility before optional media/provider dependencies",
+    "Actor/workspace/generation and placement revisions hide stale data; consent/time edits invalidate pending acknowledgements"
+  ],
+  "limitations": [
+    "No native DB or provider/browser calls were made in this review",
+    "Registered25 mounted-native acceptance still pending separate root ACK/run",
+    "Central cardinality union race is separately owned/reviewed by root; this verdict does not certify that evolving kernel",
+    "Author compact96 log lacks exact file invocation, confirmed by author; independent explicit63 count is used",
+    "Initial external fixture-format construction failure is retained and is not classified as product defect",
+    "No whole Publishing/MVP acceptance claim"
+  ],
+  "artifacts": {
+    "independent-full7.log": "e504863e5fc8cfb593468e72daf8d561f5e93c26ccf16057163f92560b22f563",
+    "independent.config.mjs": "23165a9643330154c5bb56475408e95504cec71bd89945905b2734faf9c6110d",
+    "independent.inject.txt": "91ed0f1ea2005f3d315558006c408879fb6e90969fefa1761c2c25d373fb5d02",
+    "portable63.log": "fb9b6b3ecf329605660463249226f0a05f2a8c9782b44964d000b23187544ed9",
+    "source-after.json": "3930187d170f3212b37ed7e5def66a4d25c5240acb729a2f126dc19a4644aa48",
+    "source-before.json": "3930187d170f3212b37ed7e5def66a4d25c5240acb729a2f126dc19a4644aa48"
+  }
+}

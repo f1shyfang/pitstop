@@ -1,0 +1,12 @@
+[
+  {
+    "filepath": "/tmp/slowlane-verify-abb6vghh/producer-fixtures/1fe8c857-c5c0-4405-8235-46a9f4132c57/66da175b-4a9c-41ee-8568-73b04443b180.mp4",
+    "bucket": "slowlane-verify-fixture",
+    "objectKey": "creative/private/1fe8c857-c5c0-4405-8235-46a9f4132c57/generated-output/9c4ac2bcc1ba168ebcf5224c8b76e69f221b6dc3933d25b8040a583dbbc2fbca",
+    "workspaceId": "1fe8c857-c5c0-4405-8235-46a9f4132c57",
+    "jobId": "18350c2e-df73-4245-a418-f363d10a9328",
+    "writeAttemptKey": "95d19fcb-6363-4687-9806-915c4fed5ac6",
+    "sha256": "6c6bb05d71bf7b0948af9715a1428f49c1f69c16aaff5b1f228352e14bb54825",
+    "byteSize": 2546
+  }
+]

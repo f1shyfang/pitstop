@@ -1,0 +1,82 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ✓ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > checks the live lease and exact durable upload binding before allowing a member reconciliation 4ms
+ ✓ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > permits cleanup of a revoked creator's pending bytes but blocks multipart completion 2ms
+ ✓ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > rejects stale claim tokens and fences 1ms
+ ✓ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > rejects a caller object key that differs from the durable canonical key 0ms
+ ✓ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > reasserts service purpose after the media lock wait 1ms
+ ✓ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > preserves cleanup and retained-copy denial for array driver results 1ms
+ × src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > preserves cleanup and retained-copy denial for rows driver results 3ms
+   → promise rejected "TypeError: (intermediate value) is not it…" instead of resolving
+ × src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > rejects unsupported optional-retention driver results without authorizing cleanup (undefined) 3ms
+   → expected [Function] to throw error including 'unsupported database result shape' but got '(intermediate value) is not iterable'
+ × src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > rejects unsupported optional-retention driver results without authorizing cleanup (null) 1ms
+   → expected [Function] to throw error including 'unsupported database result shape' but got '(intermediate value) is not iterable'
+ × src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > rejects unsupported optional-retention driver results without authorizing cleanup ({}) 1ms
+   → expected [Function] to throw error including 'unsupported database result shape' but got '(intermediate value) is not iterable'
+ × src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > rejects unsupported optional-retention driver results without authorizing cleanup ({"rows":null}) 1ms
+   → expected [Function] to throw error including 'unsupported database result shape' but got '(intermediate value) is not iterable'
+ × src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > rejects a malformed retained-row result without authorizing cleanup 1ms
+   → expected [Function] to throw error including 'unsupported database result shape' but got '(intermediate value) is not iterable'
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > preserves cleanup and retained-copy denial for rows driver results
+AssertionError: promise rejected "TypeError: (intermediate value) is not it…" instead of resolving
+ ❯ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts:218:10
+    216|         await expect(
+    217|           recovery.authorizeEffect({ ...scope, action: "cleanup_storag…
+    218|         ).resolves.toBe(false);
+       |          ^
+    219|       }
+    220|       const retained = createAppMediaRecoverySql({
+
+Caused by: TypeError: (intermediate value) is not iterable
+ ❯ check src/modules/creative/infrastructure/media/app-media-recovery-sql.ts:296:23
+ ❯ src/modules/creative/infrastructure/media/app-media-recovery-sql.ts:456:33
+ ❯ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts:216:9
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > rejects unsupported optional-retention driver results without authorizing cleanup (undefined)
+ FAIL  src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > rejects unsupported optional-retention driver results without authorizing cleanup (null)
+ FAIL  src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > rejects unsupported optional-retention driver results without authorizing cleanup ({})
+ FAIL  src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > rejects unsupported optional-retention driver results without authorizing cleanup ({"rows":null})
+AssertionError: expected [Function] to throw error including 'unsupported database result shape' but got '(intermediate value) is not iterable'
+
+Expected: "unsupported database result shape"
+Received: "(intermediate value) is not iterable"
+
+ ❯ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts:245:8
+    243|       await expect(
+    244|         recovery.withEffect({ ...scope, action: "cleanup_storage" }, e…
+    245|       ).rejects.toThrow("unsupported database result shape");
+       |        ^
+    246|       expect(effect).not.toHaveBeenCalled();
+    247|     },
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts > narrow media recovery capability > rejects a malformed retained-row result without authorizing cleanup
+AssertionError: expected [Function] to throw error including 'unsupported database result shape' but got '(intermediate value) is not iterable'
+
+Expected: "unsupported database result shape"
+Received: "(intermediate value) is not iterable"
+
+ ❯ src/modules/creative/infrastructure/media/app-media-recovery-sql.test.ts:259:6
+    257|     await expect(
+    258|       recovery.withEffect({ ...scope, action: "cleanup_storage" }, eff…
+    259|     ).rejects.toThrow("unsupported database result shape");
+       |      ^
+    260|     expect(effect).not.toHaveBeenCalled();
+    261|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  6 failed | 6 passed (12)
+   Start at  14:36:16
+   Duration  1.05s (transform 476ms, setup 0ms, import 924ms, tests 18ms, environment 0ms)
+

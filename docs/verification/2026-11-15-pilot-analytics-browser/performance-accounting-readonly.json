@@ -1,0 +1,24 @@
+{
+  "commercialAccounts": 0,
+  "commercialLinks": 0,
+  "subscriptions": 0,
+  "grants": [
+    {
+      "workspaceId": "002a319a-2526-4ec9-8bb4-524ac6a43cbc",
+      "state": "active",
+      "policyVersion": "mvp-free-pilot-v1"
+    },
+    {
+      "workspaceId": "332a6500-d181-4201-8538-3b0c29b60a8f",
+      "state": "active",
+      "policyVersion": "mvp-free-pilot-v1"
+    }
+  ],
+  "consent": [
+    {
+      "workspaceId": "332a6500-d181-4201-8538-3b0c29b60a8f",
+      "enabled": false,
+      "generation": "2"
+    }
+  ]
+}

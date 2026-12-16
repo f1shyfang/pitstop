@@ -1,0 +1,58 @@
+- alert: workspaces · Pitstop
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Verification cf27a80f"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification cf27a80f slowlane-verify-cf27a80f+clerk_test@example.com Verification cf27a80f FREE pilot Usage is not available here yet.":
+    - text: VE
+    - strong: Verification cf27a80f
+    - text: slowlane-verify-cf27a80f+clerk_test@example.com Verification cf27a80f FREE pilot Usage is not available here yet.
+- main:
+  - link "‹ Settings":
+    - /url: /settings
+  - heading "Workspaces" [level=1]
+  - heading "Your workspaces" [level=2]
+  - strong: Verification cf27a80f
+  - paragraph: Owner · Joined 11/16/2026
+  - button "Current workspace" [disabled]
+  - heading "Workspace details" [level=2]
+  - strong: Renamed cf27a80f
+  - paragraph: Only the owner can rename this workspace.
+  - button "Rename"
+  - text: Workspace name
+  - textbox "Workspace name": Renamed cf27a80f
+  - button "Save name"
+  - button "Cancel"
+  - heading "Create a workspace" [level=2]
+  - paragraph: A new workspace starts with you as its owner.
+  - button "New workspace"
+- status: Workspace created.

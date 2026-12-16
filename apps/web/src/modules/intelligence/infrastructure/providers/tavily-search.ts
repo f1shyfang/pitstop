@@ -23,7 +23,15 @@ export type TavilyConfig = {
   apiKey?: string;
   fetch?: typeof fetch;
   timeoutMs?: number;
+  signal?: AbortSignal;
+  deadline?: number;
 };
+/** Only thrown before fetch is invoked; it does not assert anything about a send. */
+export class TavilyNotDispatchedError extends IntelligenceError {
+  constructor() {
+    super("unavailable", "tavily_dispatch_budget_exhausted");
+  }
+}
 export async function searchSources(
   query: string,
   config: TavilyConfig,
@@ -32,11 +40,21 @@ export async function searchSources(
     throw new IntelligenceError("unavailable", "tavily_not_configured");
   const validatedQuery = validatedSourceQuery(query);
   const controller = new AbortController();
+  const abortFromCaller = () => controller.abort(config.signal?.reason);
+  config.signal?.addEventListener("abort", abortFromCaller, { once: true });
+  const remaining =
+    config.deadline === undefined ? Infinity : config.deadline - Date.now();
   const timer = setTimeout(
     () => controller.abort(),
-    config.timeoutMs ?? 15_000,
+    Math.max(1, Math.min(config.timeoutMs ?? 15_000, remaining)),
   );
   try {
+    if (
+      config.signal?.aborted ||
+      (config.deadline !== undefined &&
+        (!Number.isFinite(config.deadline) || Date.now() >= config.deadline))
+    )
+      throw new TavilyNotDispatchedError();
     const response = await (config.fetch ?? fetch)(
       "https://api.tavily.com/search",
       {
@@ -80,5 +98,6 @@ export async function searchSources(
     throw new IntelligenceError("unavailable", "tavily_transport_error");
   } finally {
     clearTimeout(timer);
+    config.signal?.removeEventListener("abort", abortFromCaller);
   }
 }

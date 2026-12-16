@@ -1,0 +1,12 @@
+{
+  "pilot-publication-runtime.ts": {
+    "beforeSha256": "fde02eb852c8826287ad672b5dfbb690b5b38c12e91544375532b357f9009bf7",
+    "afterSha256": "3bc56b30425c0567817e180c8af129db43af150b2518300904cc753b7b72a299",
+    "beforeByteProvenance": "byte-exact retained full-original checkpoint source"
+  },
+  "instagram-publication-authority.ts": {
+    "beforeSha256": "53f2ec712508d74e7165e5e85a30909cf3c87acde4587442939facd5333e4491",
+    "afterSha256": "bb06e58ba2ec1724aa2f569a60002949cb7980b3b90d44d456f4cab646d1bbd9",
+    "beforeByteProvenance": "exact reverse of added operational metadata block; reconstructed bytes verified against frozen native RED before hash"
+  }
+}

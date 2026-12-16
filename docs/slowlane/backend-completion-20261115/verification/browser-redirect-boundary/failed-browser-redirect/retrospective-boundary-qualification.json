@@ -1,0 +1,12 @@
+{
+  "status": "FAILED browser preview, retrospective external-boundary qualification",
+  "observed": "Actual Next private preview returned302/no-store and controlled server SDK HEAD/GET completed; browser video remainedreadyState0. Chromium standalone diagnostic can decode exactfixturecodec.",
+  "source": "a70571a699e1ecbc0342e464ce5e94b22f336e5b",
+  "gap": "Playwright page/context routing handles original redirect chain only; R2 redirect target may bypass route callback. Browser had no resolver deny before thisrun. Node R2 networkguard coversserveronly.",
+  "externalExposure": "An unmeasured number of browser R2 GET attempts to all-zero dummyaccount may have escaped intended interception. No R2 write was attempted. No response/status/data-success record exists, so no successful read or no-live-R2 guarantee is claimed for thisfailedpreview. Realstoragecredentials were notprovided; fixturecredentials only.",
+  "primarySources": [
+    "https://playwright.dev/docs/network#redirects",
+    "https://playwright.dev/docs/api/class-page#page-route"
+  ],
+  "actions": "Retain rawfailure; add Chromium hostresolver denial +raw CDP Fetch redirect interception with actual local redirect control before any nextapp preview. No repeat originalroute-basedpreview."
+}

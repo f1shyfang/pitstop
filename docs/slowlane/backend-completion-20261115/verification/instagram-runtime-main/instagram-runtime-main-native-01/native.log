@@ -1,0 +1,873 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv4.1.12 [39m[90m/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web[39m
+
+[90mstdout[2m | test-harness/publishing-v3/terminal-original.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2msettles one genuine original public proof and releases retention after current authority and provider configuration loss without network
+[22m[39m{"namespace":"research_foundation_96f3ba1c1f644b4bba09f3b4d3bfd4a8","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_schema26_20261117","role":"micha","address":"127.0.0.1","port":55493,"oid":1746139}}
+
+[90mstdout[2m | test-harness/publishing-v3/terminal-original.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2msettles one genuine original public proof and releases retention after current authority and provider configuration loss without network
+[22m[39m0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+0033_instagram_publication_v3 2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c
+
+[90mstdout[2m | test-harness/publishing-v3/terminal-original.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2msettles one genuine original public proof and releases retention after current authority and provider configuration loss without network
+[22m[39mPASS [33m1[39m actual 26-entry migrator fresh and rerun
+
+[90mstdout[2m | test-harness/publishing-v3/terminal-original.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2msettles one genuine original public proof and releases retention after current authority and provider configuration loss without network
+[22m[39mCONTROLLED_REAL_CADENCE {"physicalMs":61029,"wallMs":61029,"actualDue":true}
+
+[90mstdout[2m | test-harness/publishing-v3/terminal-original.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2msettles one genuine original public proof and releases retention after current authority and provider configuration loss without network
+[22m[39mCLEANUP research_foundation_96f3ba1c1f644b4bba09f3b4d3bfd4a8 absent
+
+ [32m✓[39m test-harness/publishing-v3/terminal-original.native.ts [2m([22m[2m1 test[22m[2m)[22m[33m 140289[2mms[22m[39m
+     [33m[2m✓[22m[39m settles one genuine original public proof and releases retention after current authority and provider configuration loss without network [33m 140288[2mms[22m[39m
+[90mstdout[2m | test-harness/publishing-v3/full-read.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mproduces a real current Instagram review without a post hold and permanently replays its original result
+[22m[39m{"namespace":"research_foundation_57a6dad3a9264d3da4eaf5855ad2f216","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_schema26_20261117","role":"micha","address":"127.0.0.1","port":55493,"oid":1746139}}
+
+[90mstdout[2m | test-harness/publishing-v3/full-read.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mproduces a real current Instagram review without a post hold and permanently replays its original result
+[22m[39m0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+0033_instagram_publication_v3 2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c
+
+[90mstdout[2m | test-harness/publishing-v3/full-read.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mproduces a real current Instagram review without a post hold and permanently replays its original result
+[22m[39mPASS [33m1[39m actual 26-entry migrator fresh and rerun
+
+[90mstdout[2m | test-harness/publishing-v3/full-read.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mproduces a real current Instagram review without a post hold and permanently replays its original result
+[22m[39mCONTROLLED_REAL_CADENCE {"physicalMs":61027,"wallMs":61027,"actualDue":true}
+
+[90mstderr[2m | test-harness/publishing-v3/full-read.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mproduces a real current Instagram review without a post hold and permanently replays its original result
+[22m[39mCONTROLLED_ROUTE_DIAGNOSTIC IdentityError: Resource not found
+    at notFound (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/api/errors.ts:27:3)
+    at check (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/auth/workspace.ts:45:26)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/auth/workspace.ts:82:13
+    at async scope (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:260:18)
+    at async sql.begin (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:243:14)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/full-read.native.ts:77:18
+    at async /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/api/route.ts:64:11
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/full-read.native.ts:842:22
+    at async file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+CONTROLLED_NATIVE_CAUSE { code: [32m'NOT_FOUND'[39m, message: [32m'Resource not found'[39m, constraint: [1mnull[22m }
+
+[90mstderr[2m | test-harness/publishing-v3/full-read.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mproduces a real current Instagram review without a post hold and permanently replays its original result
+[22m[39mCONTROLLED_ROUTE_DIAGNOSTIC IdentityError: Resource not found
+    at notFound (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/api/errors.ts:27:3)
+    at check (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/auth/workspace.ts:45:26)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/auth/workspace.ts:82:13
+    at async scope (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:260:18)
+    at async sql.begin (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:243:14)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/full-read.native.ts:77:18
+    at async /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/api/route.ts:64:11
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/full-read.native.ts:842:22
+    at async file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+CONTROLLED_NATIVE_CAUSE { code: [32m'NOT_FOUND'[39m, message: [32m'Resource not found'[39m, constraint: [1mnull[22m }
+
+[90mstderr[2m | test-harness/publishing-v3/full-read.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mproduces a real current Instagram review without a post hold and permanently replays its original result
+[22m[39mCONTROLLED_ROUTE_DIAGNOSTIC IdentityError: Resource not found
+    at notFound (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/api/errors.ts:27:3)
+    at check (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/auth/workspace.ts:45:26)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/auth/workspace.ts:82:13
+    at async scope (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:260:18)
+    at async sql.begin (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:243:14)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/full-read.native.ts:77:18
+    at async /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/api/route.ts:64:11
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/full-read.native.ts:842:22
+    at async file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+CONTROLLED_NATIVE_CAUSE { code: [32m'NOT_FOUND'[39m, message: [32m'Resource not found'[39m, constraint: [1mnull[22m }
+
+[90mstdout[2m | test-harness/publishing-v3/full-read.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mproduces a real current Instagram review without a post hold and permanently replays its original result
+[22m[39mCLEANUP research_foundation_57a6dad3a9264d3da4eaf5855ad2f216 absent
+
+ [32m✓[39m test-harness/publishing-v3/full-read.native.ts [2m([22m[2m1 test[22m[2m)[22m[33m 80336[2mms[22m[39m
+     [33m[2m✓[22m[39m produces a real current Instagram review without a post hold and permanently replays its original result [33m 80335[2mms[22m[39m
+[90mstdout[2m | test-harness/publishing-v3/late-original.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN3 genuine late initialize survives real lease expiry and exact readonly recovery
+[22m[39m{"namespace":"research_foundation_ea00878766514782866cc39b4f500cbd","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_schema26_20261117","role":"micha","address":"127.0.0.1","port":55493,"oid":1746139}}
+
+[90mstdout[2m | test-harness/publishing-v3/late-original.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN3 genuine late initialize survives real lease expiry and exact readonly recovery
+[22m[39m0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+0033_instagram_publication_v3 2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c
+
+[90mstdout[2m | test-harness/publishing-v3/late-original.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN3 genuine late initialize survives real lease expiry and exact readonly recovery
+[22m[39mPASS [33m1[39m actual 26-entry migrator fresh and rerun
+
+[90mstdout[2m | test-harness/publishing-v3/late-original.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN3 genuine late initialize survives real lease expiry and exact readonly recovery
+[22m[39mCLEANUP research_foundation_ea00878766514782866cc39b4f500cbd absent
+
+[90mstdout[2m | test-harness/publishing-v3/late-original.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN3 genuine late publish survives real lease expiry and exact readonly recovery
+[22m[39m{"namespace":"research_foundation_cd550762327546e6a1cfb2a442483a2c","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_schema26_20261117","role":"micha","address":"127.0.0.1","port":55493,"oid":1746139}}
+
+[90mstdout[2m | test-harness/publishing-v3/late-original.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN3 genuine late publish survives real lease expiry and exact readonly recovery
+[22m[39m0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+0033_instagram_publication_v3 2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c
+
+[90mstdout[2m | test-harness/publishing-v3/late-original.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN3 genuine late publish survives real lease expiry and exact readonly recovery
+[22m[39mPASS [33m1[39m actual 26-entry migrator fresh and rerun
+
+[90mstderr[2m | test-harness/publishing-v3/late-original.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN3 genuine late publish survives real lease expiry and exact readonly recovery
+[22m[39mCONTROLLED_ROUTE_DIAGNOSTIC IdentityError: The additional observation budget is exhausted.
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/pilot-publication-recovery.ts:152:15
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async scope (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:260:18)
+    at async sql.begin (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:243:14)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/late-original.native.ts:77:18
+    at async Module.<anonymous> (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/api/route.ts:64:11)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/late-original.native.ts:510:26
+    at async file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+CONTROLLED_NATIVE_CAUSE {
+  code: [32m'CONFLICT'[39m,
+  message: [32m'The additional observation budget is exhausted.'[39m,
+  constraint: [1mnull[22m
+}
+
+[90mstdout[2m | test-harness/publishing-v3/late-original.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN3 genuine late publish survives real lease expiry and exact readonly recovery
+[22m[39mCLEANUP research_foundation_cd550762327546e6a1cfb2a442483a2c absent
+
+ [32m✓[39m test-harness/publishing-v3/late-original.native.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 204330[2mms[22m[39m
+     [33m[2m✓[22m[39m N3 genuine late initialize survives real lease expiry and exact readonly recovery [33m 69840[2mms[22m[39m
+     [33m[2m✓[22m[39m N3 genuine late publish survives real lease expiry and exact readonly recovery [33m 134489[2mms[22m[39m
+[90mstdout[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 keeps concurrent original review identity and replays without provider configuration or new effects
+[22m[39m{"namespace":"research_foundation_4e1b0dc99bfd458096aa03433f88d21a","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_schema26_20261117","role":"micha","address":"127.0.0.1","port":55493,"oid":1746139}}
+
+[90mstdout[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 keeps concurrent original review identity and replays without provider configuration or new effects
+[22m[39m0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+0033_instagram_publication_v3 2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c
+
+[90mstdout[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 keeps concurrent original review identity and replays without provider configuration or new effects
+[22m[39mPASS [33m1[39m actual 26-entry migrator fresh and rerun
+
+[90mstderr[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 keeps concurrent original review identity and replays without provider configuration or new effects
+[22m[39mCONTROLLED_ROUTE_DIAGNOSTIC IdentityError: The original Instagram prerequisite review is still in progress.
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/presentation/errors.ts:74:13
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/review-negatives.native.ts:68:18
+    at async Module.<anonymous> (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/api/route.ts:64:11)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/review-negatives.native.ts:271:23
+    at async file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+CONTROLLED_NATIVE_CAUSE {
+  code: [32m'CONFLICT'[39m,
+  message: [32m'The original Instagram prerequisite review is still in progress.'[39m,
+  constraint: [1mnull[22m
+}
+
+[90mstderr[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 keeps concurrent original review identity and replays without provider configuration or new effects
+[22m[39mCONTROLLED_ROUTE_DIAGNOSTIC IdentityError: A genuine current original Instagram review is required.
+    at invalid (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:69:3)
+    at authenticateOriginal (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:193:11)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:426:11
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts:106:21
+    at async scope (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:260:18)
+    at async sql.begin (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:243:14)
+    at withInstagramReviewTransaction (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts:57:20)
+    at prepareWithDefiniteSerializationRetry (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:371:14)
+    at requestInstagramPlacementReview (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:405:22)
+CONTROLLED_NATIVE_CAUSE {
+  code: [32m'FORBIDDEN'[39m,
+  message: [32m'A genuine current original Instagram review is required.'[39m,
+  constraint: [1mnull[22m
+}
+
+[90mstderr[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 keeps concurrent original review identity and replays without provider configuration or new effects
+[22m[39mCONTROLLED_ROUTE_DIAGNOSTIC IdentityError: A genuine current original Instagram review is required.
+    at invalid (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:69:3)
+    at authenticateOriginal (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:193:11)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:426:11
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts:106:21
+    at async scope (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:260:18)
+    at async sql.begin (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:243:14)
+    at withInstagramReviewTransaction (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts:57:20)
+    at prepareWithDefiniteSerializationRetry (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:371:14)
+    at requestInstagramPlacementReview (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:405:22)
+CONTROLLED_NATIVE_CAUSE {
+  code: [32m'FORBIDDEN'[39m,
+  message: [32m'A genuine current original Instagram review is required.'[39m,
+  constraint: [1mnull[22m
+}
+
+[90mstderr[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 keeps concurrent original review identity and replays without provider configuration or new effects
+[22m[39mCONTROLLED_ROUTE_DIAGNOSTIC IdentityError: The original Instagram review session key is unavailable.
+    at deriveInstagramReviewSession (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-session.ts:16:11)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at authenticateOriginal (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:184:19)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:426:11
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts:106:21
+    at async scope (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:260:18)
+    at async sql.begin (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:243:14)
+    at withInstagramReviewTransaction (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts:57:20)
+    at prepareWithDefiniteSerializationRetry (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:371:14)
+    at requestInstagramPlacementReview (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:405:22)
+CONTROLLED_NATIVE_CAUSE {
+  code: [32m'PROVIDER_UNAVAILABLE'[39m,
+  message: [32m'The original Instagram review session key is unavailable.'[39m,
+  constraint: [1mnull[22m
+}
+
+[90mstdout[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 keeps concurrent original review identity and replays without provider configuration or new effects
+[22m[39mCLEANUP research_foundation_4e1b0dc99bfd458096aa03433f88d21a absent
+
+[90mstdout[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 retains committed attempted tag with no receipt or post hold: provider-rate-limit
+[22m[39m{"namespace":"research_foundation_05e5d26be6224e1d96646c56010c3457","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_schema26_20261117","role":"micha","address":"127.0.0.1","port":55493,"oid":1746139}}
+
+[90mstdout[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 retains committed attempted tag with no receipt or post hold: provider-rate-limit
+[22m[39m0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+0033_instagram_publication_v3 2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c
+
+[90mstdout[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 retains committed attempted tag with no receipt or post hold: provider-rate-limit
+[22m[39mPASS [33m1[39m actual 26-entry migrator fresh and rerun
+
+[90mstderr[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 retains committed attempted tag with no receipt or post hold: provider-rate-limit
+[22m[39mCONTROLLED_ROUTE_DIAGNOSTIC IdentityError: The original Instagram prerequisites could not be verified. Start a fresh review.
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/presentation/errors.ts:74:13
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/review-negatives.native.ts:68:18
+    at async Module.<anonymous> (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/api/route.ts:64:11)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/review-negatives.native.ts:410:24
+    at async file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+CONTROLLED_NATIVE_CAUSE {
+  code: [32m'PROVIDER_UNAVAILABLE'[39m,
+  message: [32m'The original Instagram prerequisites could not be verified. Start a fresh review.'[39m,
+  constraint: [1mnull[22m
+}
+
+[90mstderr[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 retains committed attempted tag with no receipt or post hold: provider-rate-limit
+[22m[39mCONTROLLED_ROUTE_DIAGNOSTIC IdentityError: This original Instagram review ended. Start a fresh review to check the current prerequisites.
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/presentation/errors.ts:74:13
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/review-negatives.native.ts:68:18
+    at async Module.<anonymous> (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/api/route.ts:64:11)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/review-negatives.native.ts:430:18
+    at async file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+CONTROLLED_NATIVE_CAUSE {
+  code: [32m'CONFLICT'[39m,
+  message: [32m'This original Instagram review ended. Start a fresh review to check the current prerequisites.'[39m,
+  constraint: [1mnull[22m
+}
+
+[90mstdout[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 retains committed attempted tag with no receipt or post hold: provider-rate-limit
+[22m[39mCLEANUP research_foundation_05e5d26be6224e1d96646c56010c3457 absent
+
+[90mstdout[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 retains committed attempted tag with no receipt or post hold: annotation-changed
+[22m[39m{"namespace":"research_foundation_d49df345033647dc8dbf9d21ed943c1d","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_schema26_20261117","role":"micha","address":"127.0.0.1","port":55493,"oid":1746139}}
+
+[90mstdout[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 retains committed attempted tag with no receipt or post hold: annotation-changed
+[22m[39m0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+0033_instagram_publication_v3 2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c
+
+[90mstdout[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 retains committed attempted tag with no receipt or post hold: annotation-changed
+[22m[39mPASS [33m1[39m actual 26-entry migrator fresh and rerun
+
+[90mstderr[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 retains committed attempted tag with no receipt or post hold: annotation-changed
+[22m[39mCONTROLLED_ROUTE_DIAGNOSTIC IdentityError: The selected media does not have verified, approved distribution provenance.
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/presentation/errors.ts:44:15
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/review-negatives.native.ts:68:18
+    at async Module.<anonymous> (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/api/route.ts:64:11)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/review-negatives.native.ts:410:24
+    at async file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+CONTROLLED_NATIVE_CAUSE {
+  code: [32m'CONFLICT'[39m,
+  message: [32m'The selected media does not have verified, approved distribution provenance.'[39m,
+  constraint: [1mnull[22m
+}
+
+[90mstderr[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 retains committed attempted tag with no receipt or post hold: annotation-changed
+[22m[39mCONTROLLED_ROUTE_DIAGNOSTIC IdentityError: The original Instagram prerequisite review is still in progress.
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/presentation/errors.ts:74:13
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/review-negatives.native.ts:68:18
+    at async Module.<anonymous> (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/api/route.ts:64:11)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/review-negatives.native.ts:430:18
+    at async file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+CONTROLLED_NATIVE_CAUSE {
+  code: [32m'CONFLICT'[39m,
+  message: [32m'The original Instagram prerequisite review is still in progress.'[39m,
+  constraint: [1mnull[22m
+}
+
+[90mstdout[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 retains committed attempted tag with no receipt or post hold: annotation-changed
+[22m[39mCLEANUP research_foundation_d49df345033647dc8dbf9d21ed943c1d absent
+
+[90mstdout[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 original ten-second TxA COMMIT acknowledgement cannot start provider GET
+[22m[39m{"namespace":"research_foundation_fc98ff3355784a5f877b25e67a50a370","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_schema26_20261117","role":"micha","address":"127.0.0.1","port":55493,"oid":1746139}}
+
+[90mstdout[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 original ten-second TxA COMMIT acknowledgement cannot start provider GET
+[22m[39m0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+0033_instagram_publication_v3 2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c
+
+[90mstdout[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 original ten-second TxA COMMIT acknowledgement cannot start provider GET
+[22m[39mPASS [33m1[39m actual 26-entry migrator fresh and rerun
+
+[90mstderr[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 original ten-second TxA COMMIT acknowledgement cannot start provider GET
+[22m[39mCONTROLLED_ROUTE_DIAGNOSTIC IdentityError: This original Instagram review window ended. Start a fresh review; no publication was sent.
+    at expired (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts:9:3)
+    at remaining (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts:29:13)
+    at Object.assert (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts:36:24)
+    at withInstagramReviewTransaction (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts:123:12)
+    at prepareWithDefiniteSerializationRetry (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:371:14)
+    at requestInstagramPlacementReview (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:405:22)
+    at placementReviewHandler (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/presentation/scheduling-handlers.ts:76:18)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/presentation/errors.ts:18:14
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/review-negatives.native.ts:68:18
+    at async Module.<anonymous> (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/api/route.ts:64:11)
+CONTROLLED_NATIVE_CAUSE {
+  code: [32m'PROVIDER_UNAVAILABLE'[39m,
+  message: [32m'This original Instagram review window ended. Start a fresh review; no publication was sent.'[39m,
+  constraint: [1mnull[22m
+}
+
+[90mstdout[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 original ten-second TxA COMMIT acknowledgement cannot start provider GET
+[22m[39mCLEANUP research_foundation_fc98ff3355784a5f877b25e67a50a370 absent
+
+[90mstdout[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 post-provider workspace lock retains original ten-second deadline and rolls back receipt
+[22m[39m{"namespace":"research_foundation_ac50c5669b484bbf8447191385eaae4d","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_schema26_20261117","role":"micha","address":"127.0.0.1","port":55493,"oid":1746139}}
+
+[90mstdout[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 post-provider workspace lock retains original ten-second deadline and rolls back receipt
+[22m[39m0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+0033_instagram_publication_v3 2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c
+
+[90mstdout[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 post-provider workspace lock retains original ten-second deadline and rolls back receipt
+[22m[39mPASS [33m1[39m actual 26-entry migrator fresh and rerun
+
+[90mstderr[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 post-provider workspace lock retains original ten-second deadline and rolls back receipt
+[22m[39mCONTROLLED_ROUTE_DIAGNOSTIC IdentityError: This original Instagram review window ended. Start a fresh review; no publication was sent.
+    at expired (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts:9:3)
+    at withInstagramReviewTransaction (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts:120:15)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at requestInstagramPlacementReview (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:639:12)
+    at placementReviewHandler (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/presentation/scheduling-handlers.ts:76:18)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/presentation/errors.ts:18:14
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/review-negatives.native.ts:68:18
+    at async Module.<anonymous> (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/api/route.ts:64:11)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/review-negatives.native.ts:539:24
+    at async file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+CONTROLLED_NATIVE_CAUSE {
+  code: [32m'PROVIDER_UNAVAILABLE'[39m,
+  message: [32m'This original Instagram review window ended. Start a fresh review; no publication was sent.'[39m,
+  constraint: [1mnull[22m
+}
+
+[90mstdout[2m | test-harness/publishing-v3/review-negatives.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN1 post-provider workspace lock retains original ten-second deadline and rolls back receipt
+[22m[39mCLEANUP research_foundation_ac50c5669b484bbf8447191385eaae4d absent
+
+ [32m✓[39m test-harness/publishing-v3/review-negatives.native.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 40157[2mms[22m[39m
+     [33m[2m✓[22m[39m N1 keeps concurrent original review identity and replays without provider configuration or new effects [33m 4305[2mms[22m[39m
+     [33m[2m✓[22m[39m N1 retains committed attempted tag with no receipt or post hold: provider-rate-limit [33m 3885[2mms[22m[39m
+     [33m[2m✓[22m[39m N1 retains committed attempted tag with no receipt or post hold: annotation-changed [33m 4022[2mms[22m[39m
+     [33m[2m✓[22m[39m N1 original ten-second TxA COMMIT acknowledgement cannot start provider GET [33m 14155[2mms[22m[39m
+     [33m[2m✓[22m[39m N1 post-provider workspace lock retains original ten-second deadline and rolls back receipt [33m 13788[2mms[22m[39m
+[90mstdout[2m | test-harness/publishing-v3/unknown-and-cancel.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN2 actually invoked unknown initialize cannot retry content or release original hold
+[22m[39m{"namespace":"research_foundation_dfb1ffcc0907495c95d227bca06c993d","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_schema26_20261117","role":"micha","address":"127.0.0.1","port":55493,"oid":1746139}}
+
+[90mstdout[2m | test-harness/publishing-v3/unknown-and-cancel.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN2 actually invoked unknown initialize cannot retry content or release original hold
+[22m[39m0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+0033_instagram_publication_v3 2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c
+
+[90mstdout[2m | test-harness/publishing-v3/unknown-and-cancel.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN2 actually invoked unknown initialize cannot retry content or release original hold
+[22m[39mPASS [33m1[39m actual 26-entry migrator fresh and rerun
+
+[90mstderr[2m | test-harness/publishing-v3/unknown-and-cancel.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN2 actually invoked unknown initialize cannot retry content or release original hold
+[22m[39mCONTROLLED_ROUTE_DIAGNOSTIC IdentityError: Placement is no longer safely cancellable.
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/presentation/errors.ts:74:13
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/unknown-and-cancel.native.ts:72:18
+    at async Module.<anonymous> (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/api/route.ts:64:11)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/unknown-and-cancel.native.ts:361:22
+    at async file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+CONTROLLED_NATIVE_CAUSE {
+  code: [32m'CONFLICT'[39m,
+  message: [32m'Placement is no longer safely cancellable.'[39m,
+  constraint: [1mnull[22m
+}
+
+[90mstderr[2m | test-harness/publishing-v3/unknown-and-cancel.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN2 actually invoked unknown initialize cannot retry content or release original hold
+[22m[39mCONTROLLED_ROUTE_DIAGNOSTIC IdentityError: This unknown create has no safe provider lookup. It will not be submitted again.
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/pilot-publication-recovery.ts:144:15
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async scope (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:260:18)
+    at async sql.begin (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:243:14)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/unknown-and-cancel.native.ts:72:18
+    at async Module.<anonymous> (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/api/route.ts:64:11)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/unknown-and-cancel.native.ts:369:23
+    at async file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+CONTROLLED_NATIVE_CAUSE {
+  code: [32m'CONFLICT'[39m,
+  message: [32m'This unknown create has no safe provider lookup. It will not be submitted again.'[39m,
+  constraint: [1mnull[22m
+}
+
+[90mstdout[2m | test-harness/publishing-v3/unknown-and-cancel.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN2 actually invoked unknown initialize cannot retry content or release original hold
+[22m[39mCLEANUP research_foundation_dfb1ffcc0907495c95d227bca06c993d absent
+
+[90mstdout[2m | test-harness/publishing-v3/unknown-and-cancel.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN2 actually invoked unknown publish cannot retry content or release original hold
+[22m[39m{"namespace":"research_foundation_57e2b12538c14da1bcb4367bcb61d8bf","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_schema26_20261117","role":"micha","address":"127.0.0.1","port":55493,"oid":1746139}}
+
+[90mstdout[2m | test-harness/publishing-v3/unknown-and-cancel.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN2 actually invoked unknown publish cannot retry content or release original hold
+[22m[39m0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+0033_instagram_publication_v3 2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c
+
+[90mstdout[2m | test-harness/publishing-v3/unknown-and-cancel.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN2 actually invoked unknown publish cannot retry content or release original hold
+[22m[39mPASS [33m1[39m actual 26-entry migrator fresh and rerun
+
+[90mstderr[2m | test-harness/publishing-v3/unknown-and-cancel.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN2 actually invoked unknown publish cannot retry content or release original hold
+[22m[39mCONTROLLED_ROUTE_DIAGNOSTIC IdentityError: Placement is no longer safely cancellable.
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/presentation/errors.ts:74:13
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/unknown-and-cancel.native.ts:72:18
+    at async Module.<anonymous> (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/api/route.ts:64:11)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/unknown-and-cancel.native.ts:361:22
+    at async file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+CONTROLLED_NATIVE_CAUSE {
+  code: [32m'CONFLICT'[39m,
+  message: [32m'Placement is no longer safely cancellable.'[39m,
+  constraint: [1mnull[22m
+}
+
+[90mstdout[2m | test-harness/publishing-v3/unknown-and-cancel.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN2 actually invoked unknown publish cannot retry content or release original hold
+[22m[39mCLEANUP research_foundation_57e2b12538c14da1bcb4367bcb61d8bf absent
+
+[90mstdout[2m | test-harness/publishing-v3/unknown-and-cancel.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN2 genuine unused cancellation releases only its original reservation and derived retention
+[22m[39m{"namespace":"research_foundation_aeced61ac42947858d68cb5aa528b080","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_schema26_20261117","role":"micha","address":"127.0.0.1","port":55493,"oid":1746139}}
+
+[90mstdout[2m | test-harness/publishing-v3/unknown-and-cancel.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN2 genuine unused cancellation releases only its original reservation and derived retention
+[22m[39m0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+0033_instagram_publication_v3 2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c
+
+[90mstdout[2m | test-harness/publishing-v3/unknown-and-cancel.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN2 genuine unused cancellation releases only its original reservation and derived retention
+[22m[39mPASS [33m1[39m actual 26-entry migrator fresh and rerun
+
+[90mstdout[2m | test-harness/publishing-v3/unknown-and-cancel.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mN2 genuine unused cancellation releases only its original reservation and derived retention
+[22m[39mCLEANUP research_foundation_aeced61ac42947858d68cb5aa528b080 absent
+
+ [32m✓[39m test-harness/publishing-v3/unknown-and-cancel.native.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 146372[2mms[22m[39m
+     [33m[2m✓[22m[39m N2 actually invoked unknown initialize cannot retry content or release original hold [33m 69391[2mms[22m[39m
+     [33m[2m✓[22m[39m N2 actually invoked unknown publish cannot retry content or release original hold [33m 72291[2mms[22m[39m
+     [33m[2m✓[22m[39m N2 genuine unused cancellation releases only its original reservation and derived retention [33m 4689[2mms[22m[39m
+[90mstdout[2m | test-harness/publishing-v3/worker-ack.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mdenies new worker HTTP after actual authorization COMMIT-ACK configuration loss and permits the restored original configuration
+[22m[39m{"namespace":"research_foundation_507b557e32154db0a5aaa00b6b72a23c","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_schema26_20261117","role":"micha","address":"127.0.0.1","port":55493,"oid":1746139}}
+
+[90mstdout[2m | test-harness/publishing-v3/worker-ack.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mdenies new worker HTTP after actual authorization COMMIT-ACK configuration loss and permits the restored original configuration
+[22m[39m0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+0033_instagram_publication_v3 2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c
+
+[90mstdout[2m | test-harness/publishing-v3/worker-ack.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mdenies new worker HTTP after actual authorization COMMIT-ACK configuration loss and permits the restored original configuration
+[22m[39mPASS [33m1[39m actual 26-entry migrator fresh and rerun
+
+[90mstdout[2m | test-harness/publishing-v3/worker-ack.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mdenies new worker HTTP after actual authorization COMMIT-ACK configuration loss and permits the restored original configuration
+[22m[39mCLEANUP research_foundation_507b557e32154db0a5aaa00b6b72a23c absent
+
+ [32m✓[39m test-harness/publishing-v3/worker-ack.native.ts [2m([22m[2m1 test[22m[2m)[22m[33m 16058[2mms[22m[39m
+     [33m[2m✓[22m[39m denies new worker HTTP after actual authorization COMMIT-ACK configuration loss and permits the restored original configuration [33m 16057[2mms[22m[39m
+[90mstdout[2m | test-harness/publishing-v3/terminal-fairness.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mfairly merges real queued terminal cleanup with regular work and advances past a failed older cleanup
+[22m[39m{"namespace":"research_foundation_b142b603a5344109a06c684a1ebe1167","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_schema26_20261117","role":"micha","address":"127.0.0.1","port":55493,"oid":1746139}}
+
+[90mstdout[2m | test-harness/publishing-v3/terminal-fairness.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mfairly merges real queued terminal cleanup with regular work and advances past a failed older cleanup
+[22m[39m0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+0033_instagram_publication_v3 2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c
+
+[90mstdout[2m | test-harness/publishing-v3/terminal-fairness.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mfairly merges real queued terminal cleanup with regular work and advances past a failed older cleanup
+[22m[39mPASS [33m1[39m actual 26-entry migrator fresh and rerun
+
+[90mstdout[2m | test-harness/publishing-v3/terminal-fairness.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mfairly merges real queued terminal cleanup with regular work and advances past a failed older cleanup
+[22m[39mCLEANUP research_foundation_b142b603a5344109a06c684a1ebe1167 absent
+
+ [32m✓[39m test-harness/publishing-v3/terminal-fairness.native.ts [2m([22m[2m1 test[22m[2m)[22m[33m 73169[2mms[22m[39m
+     [33m[2m✓[22m[39m fairly merges real queued terminal cleanup with regular work and advances past a failed older cleanup [33m 73168[2mms[22m[39m
+[90mstdout[2m | test-harness/publishing-v3/fifty-boundary.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mAUTHOR V3 serializes genuine fiftieth/fifty-first confirmations on the original shared lifetime50
+[22m[39m{"namespace":"research_foundation_9bca2d99ce67403c92fc5c307db06547","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_schema26_20261117","role":"micha","address":"127.0.0.1","port":55493,"oid":1746139}}
+
+[90mstdout[2m | test-harness/publishing-v3/fifty-boundary.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mAUTHOR V3 serializes genuine fiftieth/fifty-first confirmations on the original shared lifetime50
+[22m[39m0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+0033_instagram_publication_v3 2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c
+
+[90mstdout[2m | test-harness/publishing-v3/fifty-boundary.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mAUTHOR V3 serializes genuine fiftieth/fifty-first confirmations on the original shared lifetime50
+[22m[39mPASS [33m1[39m actual 26-entry migrator fresh and rerun
+
+[90mstderr[2m | test-harness/publishing-v3/fifty-boundary.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mAUTHOR V3 serializes genuine fiftieth/fifty-first confirmations on the original shared lifetime50
+[22m[39mCONTROLLED_ROUTE_DIAGNOSTIC IdentityError: The 50 lifetime pilot posts are already used or held.
+    at lockPilotPostAvailability (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/billing/infrastructure/pilot-publishing-post-repository.ts:64:11)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at Object.requireAvailableInTransaction (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/billing/infrastructure/pilot-publishing-post-runtime.ts:78:7)
+    at validateCurrentDependencies (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/application/scheduling.ts:502:3)
+    at Object.confirm (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/application/scheduling.ts:1185:25)
+    at async scope (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:260:18)
+    at async sql.begin (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:243:14)
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/presentation/errors.ts:18:14
+    at /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/test-harness/publishing-v3/fifty-boundary.native.ts:69:18
+    at async Module.<anonymous> (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/api/route.ts:64:11)
+CONTROLLED_NATIVE_CAUSE {
+  code: [32m'RATE_LIMITED'[39m,
+  message: [32m'The 50 lifetime pilot posts are already used or held.'[39m,
+  constraint: [1mnull[22m
+}
+
+[90mstdout[2m | test-harness/publishing-v3/fifty-boundary.native.ts[2m > [22m[2mactual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning[2m > [22m[2mAUTHOR V3 serializes genuine fiftieth/fifty-first confirmations on the original shared lifetime50
+[22m[39mCLEANUP research_foundation_9bca2d99ce67403c92fc5c307db06547 absent
+
+ [32m✓[39m test-harness/publishing-v3/fifty-boundary.native.ts [2m([22m[2m1 test[22m[2m)[22m[33m 62010[2mms[22m[39m
+     [33m[2m✓[22m[39m AUTHOR V3 serializes genuine fiftieth/fifty-first confirmations on the original shared lifetime50 [33m 62010[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m8 passed[39m[22m[90m (8)[39m
+[2m      Tests [22m [1m[32m15 passed[39m[22m[90m (15)[39m
+[2m   Start at [22m 13:37:29
+[2m   Duration [22m 770.48s[2m (transform 2.13s, setup 0ms, import 7.03s, tests 762.72s, environment 1ms)[22m
+

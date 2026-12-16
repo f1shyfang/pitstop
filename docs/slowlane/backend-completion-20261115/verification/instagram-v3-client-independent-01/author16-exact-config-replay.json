@@ -1,0 +1,24 @@
+{
+  "exitCode": 0,
+  "fourAuthorInputsAndConfigUnchanged": true,
+  "scope": "Independent root replay of all16author callbacks using exact original candidate config and explicit file paths; tests overlap author16. No native/browser/server authority claim.",
+  "sourcePins": {
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-copy-review.tsx": "8a73092902edf9b76d48b2fa5df14d5df61cf6ca434ca7888b9fc06f82800f47",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-copy-review.test.tsx": "3461645f02bd0679eb64fa89065acc947c47cd0219d0065173b1d3a28c894f3d",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/schedule-placement.tsx": "cbb9b9c2b442e999efb4aa94d85a1120631bfc90b093d665c611c6e9542bceeb",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-schedule.test.tsx": "76d23a717ef8101769ae073498ae7c932d80580f27e53dd82d2735d8c35442bd",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/vitest.config.mjs": "4317da7e97e58e8cb595bfa38b9fac8a28dd20eb09f01c676ff97f08052ec370"
+  },
+  "command": [
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/.bin/pnpm",
+    "--dir",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web",
+    "exec",
+    "vitest",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/vitest.config.mjs",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-copy-review.test.tsx",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-schedule.test.tsx"
+  ]
+}

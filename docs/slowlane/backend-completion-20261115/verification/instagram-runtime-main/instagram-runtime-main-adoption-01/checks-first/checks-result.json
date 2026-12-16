@@ -1,0 +1,9 @@
+{
+  "checks": {
+    "focused-portable": 0,
+    "typecheck": 0,
+    "biome": 1
+  },
+  "seventyTwoAdoptedInputsUnchanged": true,
+  "scope": "Actualadoptedruntime portable/type/format checks; native/browser/whole quality remain separate."
+}

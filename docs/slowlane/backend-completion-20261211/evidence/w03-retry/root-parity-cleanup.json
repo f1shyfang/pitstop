@@ -1,0 +1,15 @@
+{
+  "identityManifest": "allocation17.json",
+  "canonicalDatabase": "test_research_retry_canonical_20261211",
+  "canonicalOid": "2042214",
+  "modelDatabase": "test_research_retry_model_20261211",
+  "modelOid": "2042580",
+  "observedBeforeShutdown": {
+    "modelParityNamespaces": 0,
+    "canonicalParityNamespaces": 0,
+    "otherClientBackends": 0,
+    "canonicalLedgerEntries": 33
+  },
+  "shutdown": "owneddata17 pg_ctl fast stop returned0 after all leases returned",
+  "verificationLimit": "Root observation record; raw native suite cleanup and prefix finally cleanup remain separate evidence."
+}

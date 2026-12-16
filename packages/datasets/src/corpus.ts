@@ -34,18 +34,17 @@ export function parseCorpus(text: string): CorpusRecord[] {
     try {
       const record = recordSchema.parse(JSON.parse(value));
       if (
-        record.observed.platform !== "x" ||
         record.observed.completeness !== "complete" ||
         identities.has(record.postId)
       )
-        throw new Error("Not a distinct complete X observation");
+        throw new Error("Not a distinct complete social observation");
       identities.add(record.postId);
       records.push(record);
     } catch {
       throw new DatasetError(
         "INVALID_CORPUS",
         422,
-        `Invalid complete X corpus record at line ${line + 1}.`,
+        `Invalid complete social corpus record at line ${line + 1}.`,
       );
     }
   }

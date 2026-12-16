@@ -44,6 +44,7 @@ function setup(result: ProviderStepResult, verify = true, finishResult = true) {
     workspaceId: "ws",
     campaignId: "c1",
     actorId: "actor",
+    intentGeneration: 1,
     kind: "create_paused",
     state: "queued",
     fence: 1,
@@ -106,6 +107,31 @@ function setup(result: ProviderStepResult, verify = true, finishResult = true) {
 }
 
 describe("durable advertising runner", () => {
+  it("refuses provider dispatch after reserve returns beyond the invocation deadline", async () => {
+    const ctx = setup({
+      state: "confirmed",
+      providerId: "clock-id",
+      providerStatus: "PAUSED",
+    });
+    const start = Date.now();
+    let offset = 0;
+    ctx.repository.reserve = vi.fn(async () => {
+      offset = 30001;
+      return true;
+    });
+    await runAdvertisingOperations({
+      ...ctx,
+      workerId: "worker",
+      now: () => new Date(start + offset),
+      maxDurationMs: 30000,
+      authorize: async () => ({
+        allowed: true,
+        token: "owned-controlled-token",
+      }),
+      verifyPaused: async () => ({ confirmedPaused: true }),
+    });
+    expect(ctx.provider.dispatchStep).not.toHaveBeenCalled();
+  });
   it("records the reservation before provider I/O and requires authoritative paused readback before acceptance", async () => {
     const ctx = setup({
       state: "confirmed",

@@ -1,0 +1,13 @@
+# External Creative Instagram copy / approval / fetch proposal
+
+This working overlay has not been adopted into main or canonical migrations. COPY-v1 and COPY-v2 under `revisions/` are immutable backups; their receipts qualify their own source and test boundaries. COPY-v2 was backed up in root commit 3e486841.
+
+The first Publishing subset starts with an actually produced, approved generated parent. The preparation creates new encoded bytes, uses the existing upload/storage.bytes admission and captures their actual immutable identity, then requires a separate real-member/session/CAS approval for the NEW copy. The source job and old quote are retained as parent provenance, never fabricated for the uploaded copy. Uploaded-only normalization remains a physical copy feature with no Publishing-ready claim.
+
+Four candidate Creative tables retain the preparation, technical receipt, derived approval, and original Publishing retention. SQL is unregistered. The closed technical receipt records the actual trusted isolated encoder command and postencode validation; legacy bytes/MIME/client flags are not technical proof. Separate V3-only media selection and retention leave the existing generated-output distribution path and legacy FKs unchanged.
+
+The fetch capability is distinct from TikTok. It requires the Publishing author's private actual prepared-initialize and post-COMMIT receipt registries, an exact original persisted initialize tuple, and current genuine service/Identity/grant/media/retention authority. The local maximum is 24 hours from original initialize DB issue time, capped by the original operation and physical constraints. It is not a Meta minimum fetch window or delivery guarantee. Unknown initialization never mints a fresh URL. Positive original initialize/fetch authority has not yet been exercised by this component; forged handle denial and transport crypto tests are narrower evidence.
+
+The inherited original wall/monotonic/abort budget caps all new storage SDK and body operations even when a call supplies a fresh budget. Bounded IG full-object reads require a real HEAD validator and conditional GET, recompute actual full SHA/length before slicing, and recheck current authority after reading. Historical/default storage behavior remains separate.
+
+Current additional tests under preparation cover actual session/outsider/annotation changes, retained-key permanent replay, genuine Identity lock timeout and rollback, and actual SDK immutable-validator/full-object-size controls. They are not accepted native proof until their exact logs are recorded. No live Meta, R2, or paid sandbox call is authorized or used; all controlled HTTP is deny by default.

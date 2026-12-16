@@ -1,15 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { WorkspaceContext } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
 import { BillingError } from "@/modules/billing/domain/contracts";
+import { PilotPersistenceError } from "@/modules/billing/infrastructure/pilot-repository";
 import { performanceBillingEntitlement } from "./billing-entitlement";
 
 const billing = vi.hoisted(() => ({
+  resolvePilot: vi.fn(),
   resolveAuthorizedContext: vi.fn(),
   resolveServiceContext: vi.fn(),
   resolveEntitlement: vi.fn(),
   authorization: {},
 }));
 
+vi.mock("@/modules/billing/application/pilot-analytics-access", () => ({
+  resolvePilotAnalyticsAccessInTransaction: billing.resolvePilot,
+}));
 vi.mock("@/modules/billing/infrastructure/identity-runtime", () => ({
   createBillingIdentityRuntime: () => ({ consumer: billing }),
 }));
@@ -19,12 +25,19 @@ vi.mock("@/modules/billing/application/consumer-contracts", () => ({
 
 const input = {
   transaction: {} as AppTx,
-  workspaceId: "workspace-without-billing",
-  userId: "signed-in-owner",
+  principal: {
+    kind: "user" as const,
+    context: {
+      workspaceId: "workspace-without-billing",
+      actor: { userId: "signed-in-owner" },
+      role: "owner",
+    } as WorkspaceContext,
+  },
 };
 
 beforeEach(() => {
   vi.resetAllMocks();
+  billing.resolvePilot.mockResolvedValue({ kind: "not-enrolled" });
   billing.resolveAuthorizedContext.mockResolvedValue({});
 });
 
@@ -62,7 +75,10 @@ describe("Performance billing configuration failures", () => {
   });
 
   it("preserves the actual entitlement decision and caller transaction", async () => {
-    const context = { actorId: input.userId, workspaceId: input.workspaceId };
+    const context = {
+      actorId: input.principal.context.actor.userId,
+      workspaceId: input.principal.context.workspaceId,
+    };
     const decision = {
       decision: "denied",
       reason: "not_in_approved_plan",
@@ -78,5 +94,39 @@ describe("Performance billing configuration failures", () => {
       billing.authorization,
       context,
     );
+  });
+  it.each(["allowed", "denied"] as const)(
+    "keeps the authoritative pilot %s decision without commercial fallback",
+    async (decision) => {
+      const pilot = {
+        kind: "pilot",
+        decision,
+        reason: decision === "allowed" ? "pilot_active" : "pilot_revoked",
+        policyVersion: "mvp-free-pilot-v1@actual-hash",
+        effectiveAt: null,
+      };
+      billing.resolvePilot.mockResolvedValue(pilot);
+      await expect(performanceBillingEntitlement(input)).resolves.toBe(pilot);
+      expect(billing.resolvePilot).toHaveBeenCalledWith(
+        input.transaction,
+        input.principal,
+      );
+      expect(billing.resolveAuthorizedContext).not.toHaveBeenCalled();
+      expect(billing.resolveEntitlement).not.toHaveBeenCalled();
+    },
+  );
+
+  it("refuses mismatched pilot policy and operational failures without paid fallback", async () => {
+    billing.resolvePilot.mockRejectedValue(
+      new PilotPersistenceError("PILOT_POLICY_MISMATCH", "Policy differs."),
+    );
+    await expect(performanceBillingEntitlement(input)).rejects.toMatchObject({
+      status: 503,
+      code: "PROVIDER_UNAVAILABLE",
+    });
+    const unexpected = new Error("unexpected grant lookup failure");
+    billing.resolvePilot.mockRejectedValue(unexpected);
+    await expect(performanceBillingEntitlement(input)).rejects.toBe(unexpected);
+    expect(billing.resolveAuthorizedContext).not.toHaveBeenCalled();
   });
 });

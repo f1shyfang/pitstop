@@ -1,0 +1,8 @@
+{
+  "status": "THREE_ROOT_CASES_PASS_TWO_AUTHOR_SUITES_FAILED_COLLECTION",
+  "actual": "Root three identity-transition callbacks passed. Both author suites collected zero tests because external /@fs entry paths were not resolved by this independent configuration.",
+  "sourceChanged": false,
+  "guardOrAssertionWeakened": false,
+  "followup": "Normalize Vite /@fs entry IDs to their same absolute filesystem paths; rerun same three files and all assertions.",
+  "notClaimed": "No nineteen-case or native/browser acceptance from first run."
+}

@@ -1,0 +1,179 @@
+// @vitest-environment jsdom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { InstagramCopyReview } from "./instagram-copy-review";
+const { api, workspace } = vi.hoisted(() => ({
+  api: {
+    request: vi.fn<(path: string, init?: RequestInit) => Promise<unknown>>(),
+    isCurrent: vi.fn(() => true),
+  },
+  workspace: {
+    status: "ready",
+    id: "workspace-one",
+    actorId: "actor-one",
+    generation: 1,
+  },
+}));
+vi.mock("@/modules/creative/client/workspace-client", () => ({
+  useWorkspace: () => workspace,
+  useWorkspaceApi: () => api,
+}));
+const source = {
+    id: "10000000-0000-4000-8000-000000000001",
+    assetVersion: "2",
+  },
+  creativeVersionId = "20000000-0000-4000-8000-000000000001",
+  media = {
+    id: "30000000-0000-4000-8000-000000000001",
+    version: 1,
+    mimeType: "video/mp4",
+    bytes: 4321,
+    durationMs: 4000,
+  },
+  approvalId = "40000000-0000-4000-8000-000000000001",
+  annotationId = "50000000-0000-4000-8000-000000000001";
+const preview = {
+  variantVersion: 3,
+  annotationRevisionId: annotationId,
+  annotationHeadVersion: 4,
+  sourceVersion: "a".repeat(64),
+  caption: "The actual new copy #existing",
+};
+beforeEach(() => {
+  api.request.mockReset();
+  api.isCurrent.mockReturnValue(true);
+  workspace.id = "workspace-one";
+  workspace.actorId = "actor-one";
+  workspace.generation = 1;
+});
+afterEach(cleanup);
+it("requires viewing and explicit distinct approval, sends genuine copy/CAS command shapes and selects only returned NEW identity", async () => {
+  const approved = vi.fn();
+  api.request
+    .mockResolvedValueOnce({ state: "ready", media })
+    .mockResolvedValueOnce(preview)
+    .mockResolvedValueOnce({ approvalId });
+  render(
+    <InstagramCopyReview
+      creativeVersionId={creativeVersionId}
+      source={source}
+      onApproved={approved}
+    />,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Prepare new Instagram copy" }),
+  );
+  await screen.findByText(preview.caption);
+  expect(approved).not.toHaveBeenCalled();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Approve and select new copy" }),
+  );
+  expect(api.request).toHaveBeenCalledTimes(2);
+  expect(
+    (screen.getByLabelText("New Instagram copy") as HTMLVideoElement).src,
+  ).toContain(`/creative/media/${media.id}/preview?version=1`);
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Approve and select new copy" }),
+  );
+  await waitFor(() => expect(approved).toHaveBeenCalledOnce());
+  const [preparePath, prepareInit] = api.request.mock.calls[0]!,
+    [approvalPath, approvalInit] = api.request.mock.calls[2]!;
+  expect(preparePath).toContain(`/media/${source.id}/instagram-copy`);
+  expect(JSON.parse(String(prepareInit?.body))).toEqual({
+    expectedVersion: 2,
+    sourceCreativeVersionId: creativeVersionId,
+    consent: "prepare_new_instagram_compatible_copy_v1",
+  });
+  expect(approvalPath).toContain(`/media/${media.id}/instagram-copy/approval`);
+  expect(JSON.parse(String(approvalInit?.body))).toEqual({
+    creativeVersionId,
+    expectedVariantVersion: 3,
+    expectedAnnotationRevisionId: annotationId,
+    expectedAnnotationHeadVersion: 4,
+    expectedSourceVersion: "a".repeat(64),
+    consent: "approve_instagram_derived_copy_v1",
+  });
+  expect(approved).toHaveBeenCalledWith({
+    id: media.id,
+    assetVersion: "1",
+    mime: "video/mp4",
+    byteSize: 4321,
+    durationMs: 4000,
+    derivedApprovalId: approvalId,
+  });
+  expect(media.id).not.toBe(source.id);
+});
+it("discards an old workspace preparation and never carries its approval consent across generation change", async () => {
+  let resolve!: (value: unknown) => void;
+  api.request.mockReturnValueOnce(
+    new Promise((done) => {
+      resolve = done;
+    }),
+  );
+  const approved = vi.fn(),
+    view = render(
+      <InstagramCopyReview
+        creativeVersionId={creativeVersionId}
+        source={source}
+        onApproved={approved}
+      />,
+    );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Prepare new Instagram copy" }),
+  );
+  workspace.id = "workspace-two";
+  workspace.actorId = "actor-two";
+  workspace.generation = 2;
+  view.rerender(
+    <InstagramCopyReview
+      creativeVersionId={creativeVersionId}
+      source={source}
+      onApproved={approved}
+    />,
+  );
+  await act(async () => resolve({ state: "ready", media }));
+  expect(api.request).toHaveBeenCalledTimes(1);
+  expect(approved).not.toHaveBeenCalled();
+  expect(screen.queryByLabelText("New Instagram copy")).toBeNull();
+  expect(
+    (
+      screen.getByRole("button", {
+        name: "Prepare new Instagram copy",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(false);
+});
+it("retries transport loss with its permanent original preparation key rather than minting a second copy identity", async () => {
+  api.request
+    .mockRejectedValueOnce(new Error("Transport unavailable"))
+    .mockResolvedValueOnce({ state: "ready", media })
+    .mockResolvedValueOnce(preview);
+  render(
+    <InstagramCopyReview
+      creativeVersionId={creativeVersionId}
+      source={source}
+      onApproved={vi.fn()}
+    />,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Prepare new Instagram copy" }),
+  );
+  await screen.findByRole("alert");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Prepare new Instagram copy" }),
+  );
+  await screen.findByText(preview.caption);
+  expect(
+    new Headers(api.request.mock.calls[0]?.[1]?.headers).get("Idempotency-Key"),
+  ).toBe(
+    new Headers(api.request.mock.calls[1]?.[1]?.headers).get("Idempotency-Key"),
+  );
+});

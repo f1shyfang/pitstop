@@ -1,0 +1,137 @@
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Renamed e95ae453"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification e95ae453 slowlane-verify-e95ae453+clerk_test@example.com Renamed e95ae453 FREE pilot Usage is not available here yet.":
+    - text: VE
+    - strong: Verification e95ae453
+    - text: slowlane-verify-e95ae453+clerk_test@example.com Renamed e95ae453 FREE pilot Usage is not available here yet.
+- main:
+  - heading "Studio" [level=1]
+  - navigation "Page tabs":
+    - link "Overview":
+      - /url: /studio
+    - link "Create":
+      - /url: /studio/create
+    - link "Library":
+      - /url: /studio/library
+    - link "Influencers":
+      - /url: /studio/influencers
+  - button "All formats" [pressed]
+  - button "Video"
+  - button "Slideshow"
+  - button "Image"
+  - searchbox "Search the Library"
+  - button "No generation job yet ai · Draft e95ae453 Saved · updated 11/16/2026, 6:38:12 PM"
+  - button "Verified output available ai · Synthetic producer output 1076725d Saved · updated 11/16/2026, 6:38:01 PM"
+  - heading "Media" [level=2]
+  - paragraph: Only verified workspace files can be selected for a draft.
+  - button "Refresh"
+  - group "Upload files":
+    - heading "Drop photos and videos here" [level=3]
+    - paragraph: "Photos: JPG, PNG or WebP up to 10 MB. Videos: MP4 or MOV up to 50 MB."
+    - text: Upload
+  - text: Verified video Media 2163b3c9-291c-5c80-888c-aa6553134381 video/mp4 · 2,546 bytes
+  - button "Preview"
+  - heading "Sets" [level=2]
+  - paragraph: Ordered groups of verified media for supported formats.
+  - button "New set"
+  - heading "No media sets" [level=2]
+  - paragraph: Create a set from verified files to select it in a supported builder.
+  - heading "Inspiration" [level=2]
+  - heading "Inspiration is unavailable" [level=2]
+  - paragraph: No authorized Intelligence sources are connected to this workspace.
+  - button "Close dialog"
+  - dialog "ai · Synthetic producer output 1076725d":
+    - heading "ai · Synthetic producer output 1076725d" [level=2]
+    - button "Close"
+    - text: No verified output · output_verified
+    - button "Refresh result access"
+    - paragraph: Version 1 · ready
+    - text: Saved variant
+    - combobox "Saved variant":
+      - option "Variant 1 · 11/16/2026, 6:38:01 PM" [selected]
+    - button "Schedule post"
+    - button "Close dialog"
+    - dialog "Schedule post":
+      - heading "Schedule post" [level=2]
+      - button "Close"
+      - group:
+        - text: Ready video
+        - combobox "Ready video":
+          - option "video/mp4 · 1" [selected]
+        - text: Publishing account
+        - combobox "Publishing account":
+          - option "Choose an account"
+          - option "Synthetic YouTube channel (@slowlane-fixture)" [selected]
+        - text: Publishing mode
+        - combobox "Publishing mode":
+          - option "Choose a mode"
+          - option "YouTube Shorts" [selected]
+        - text: Approved campaign (optional)
+        - combobox "Approved campaign (optional)":
+          - option "No campaign"
+          - option "Reach first-time marketers with useful launch advice" [selected]
+        - text: Caption
+        - textbox "Caption": A carefully reviewed launch announcement
+        - paragraph: The first caption line is the YouTube title (1–100 characters); the full caption is the description. YouTube determines Shorts eligibility.
+        - text: Is this video made for kids?
+        - combobox "Made for kids":
+          - option "Choose an audience" [selected]
+          - option "Yes, made for kids"
+          - option "No, not made for kids"
+        - checkbox "Notify subscribers" [checked]
+        - text: Notify subscribers
+        - checkbox "I understand this post will be public." [checked]
+        - text: I understand this post will be public.
+        - checkbox "AI-generated media" [checked]
+        - text: AI-generated media Local date and time
+        - textbox "Local date and time": 2026-11-16T08:38
+        - text: IANA time zone
+        - textbox "IANA time zone":
+          - /placeholder: Australia/Sydney
+          - text: UTC
+        - text: UTC offset for repeated local time (optional)
+        - textbox "UTC offset for repeated local time (optional)":
+          - /placeholder: +11:00
+      - button "Review schedule"
+    - button "New script revision"
+    - button "Archive"
+    - text: Caption
+    - textbox "Caption": Synthetic producer fixture for scheduling verification.
+    - text: Feedback
+    - combobox "Feedback":
+      - option "No feedback" [selected]
+      - option "Good"
+      - option "Not for us"
+    - button "Save caption and feedback · revision 1"
+- alert

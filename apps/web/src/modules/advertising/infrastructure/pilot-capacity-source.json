@@ -1,0 +1,6 @@
+{
+  "protocol": "advertising-capacity-source-v1",
+  "path": "src/modules/advertising/infrastructure/pilot-capacity-evidence.ts",
+  "sha256": "019b2f55945514a1928d2a1aac6b5833ab09d14c0a6f72fa731f13a26e55ccc4",
+  "qualification": "Actual source pin for genuine B1 permit; not a grant/readiness/effect proof."
+}

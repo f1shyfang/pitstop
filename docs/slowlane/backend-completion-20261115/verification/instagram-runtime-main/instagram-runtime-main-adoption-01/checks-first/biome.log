@@ -1,0 +1,485 @@
+src/modules/creative/infrastructure/instagram-distribution-media.ts:35:7 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    33 │     sql`SELECT r.id,r.technical_digest,r.technical_facts FROM creative_instagram_technical_receipts·...
+    34 │   );
+  > 35 │   if (!row || !row.technical_facts || typeof row.technical_facts !== "object")
+       │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    36 │     throw new DistributionMediaUnavailableError();
+    37 │   const facts = row.technical_facts as Record<string, unknown>;
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    33 33 │   ...e_checksum_sha256,r.checksum_sha256,r.byte_size)`,
+    34 34 │     );
+    35    │ - ··if·(!row·||·!row.technical_facts·||·typeof·row.technical_facts·!==·"object")
+       35 │ + ··if·(!row?.technical_facts·||·typeof·row.technical_facts·!==·"object")
+    36 36 │       throw new DistributionMediaUnavailableError();
+    37 37 │     const facts = row.technical_facts as Record<string, unknown>;
+  
+
+src/modules/creative/infrastructure/media/app-media-recovery-sql.ts:16:13 lint/correctness/noUnusedImports  FIXABLE  ━━━━━━━━━━
+
+  ! This import is unused.
+  
+    14 │ } from "@/modules/billing/application/media-quota";
+    15 │ import type { MediaRecoveryAction } from "@/modules/creative/application/media-recovery";
+  > 16 │ import type { RecoverableMediaUpload } from "@/modules/creative/application/media-service";
+       │             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    17 │ import type { CreativeTransaction } from "@/modules/creative/domain/contracts";
+    18 │ import { appendCreativeAudit } from "@/modules/creative/infrastructure/audit";
+  
+  i Unused imports might be the result of an incomplete refactoring.
+  
+  i Unsafe fix: Remove the unused imports.
+  
+     14  14 │   } from "@/modules/billing/application/media-quota";
+     15  15 │   import type { MediaRecoveryAction } from "@/modules/creative/application/media-recovery";
+     16     │ - import·type·{·RecoverableMediaUpload·}·from·"@/modules/creative/application/media-service";
+     17  16 │   import type { CreativeTransaction } from "@/modules/creative/domain/contracts";
+     18  17 │   import { appendCreativeAudit } from "@/modules/creative/infrastructure/audit";
+  
+
+src/modules/creative/infrastructure/media/app-media-recovery-sql.ts:577:11 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    575 │         });
+    576 │         if (
+  > 577 │           !liveEffect ||
+        │           ^^^^^^^^^^^^^^
+  > 578 │           liveEffect.outcome !== "deleted" ||
+        │           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    579 │           liveEffect.provider_request_id !== providerRequestId ||
+    580 │           liveEffect.actor_id !== input.actorId ||
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    575 575 │           });
+    576 576 │           if (
+    577     │ - ··········!liveEffect·||
+    578     │ - ··········liveEffect.outcome·!==·"deleted"·||
+        577 │ + ··········liveEffect?.outcome·!==·"deleted"·||
+    579 578 │             liveEffect.provider_request_id !== providerRequestId ||
+    580 579 │             liveEffect.actor_id !== input.actorId ||
+  
+
+src/modules/creative/infrastructure/postgres-creative-repository.ts:335:25 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    333 │               id: row.script_id,
+    334 │               revision: Number(row.script_revision),
+  > 335 │               language: row.script_language!,
+        │                         ^^^^^^^^^^^^^^^^^^^^
+    336 │               body: row.script_body!,
+    337 │             }
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/modules/creative/infrastructure/postgres-creative-repository.ts:336:21 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    334 │               revision: Number(row.script_revision),
+    335 │               language: row.script_language!,
+  > 336 │               body: row.script_body!,
+        │                     ^^^^^^^^^^^^^^^^
+    337 │             }
+    338 │           : null,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/modules/creative/infrastructure/postgres-creative-repository.ts:343:24 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    341 │               revisionId: row.annotation_id,
+    342 │               revision: Number(row.annotation_revision),
+  > 343 │               caption: row.annotation_caption!,
+        │                        ^^^^^^^^^^^^^^^^^^^^^^^
+    344 │               feedback: row.annotation_feedback,
+    345 │               headVersion: Number(row.head_version),
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/modules/creative/infrastructure/postgres-creative-repository.ts:346:35 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    344 │               feedback: row.annotation_feedback,
+    345 │               headVersion: Number(row.head_version),
+  > 346 │               createdAt: new Date(row.annotation_created_at!).toISOString(),
+        │                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    347 │             }
+    348 │           : null,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/modules/creative/infrastructure/postgres-creative-repository.ts:352:31 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    350 │           ? {
+    351 │               id: row.job_id,
+  > 352 │               executionState: row.job_execution_state!,
+        │                               ^^^^^^^^^^^^^^^^^^^^^^^^
+    353 │               settlementState: row.job_settlement_state!,
+    354 │             }
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/modules/creative/infrastructure/postgres-creative-repository.ts:353:32 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    351 │               id: row.job_id,
+    352 │               executionState: row.job_execution_state!,
+  > 353 │               settlementState: row.job_settlement_state!,
+        │                                ^^^^^^^^^^^^^^^^^^^^^^^^^
+    354 │             }
+    355 │           : null,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/modules/creative/infrastructure/postgres-creative-repository.ts:3:3 lint/correctness/noUnusedImports  FIXABLE  ━━━━━━━━━━
+
+  ! Several of these imports are unused.
+  
+    1 │ import { createHash } from "node:crypto";
+    2 │ import type {
+  > 3 │   CreateCreative,
+      │   ^^^^^^^^^^^^^^^
+  > 4 │   CreateVariant,
+  > 5 │   CreativePrincipal,
+      │   ^^^^^^^^^^^^^^^^^
+    6 │   CreativeRecord,
+    7 │   CreativeRepository,
+  
+  i Unused imports might be the result of an incomplete refactoring.
+  
+  i Unsafe fix: Remove the unused imports.
+  
+      1   1 │   import { createHash } from "node:crypto";
+      2   2 │   import type {
+      3     │ - ··CreateCreative,
+      4     │ - ··CreateVariant,
+      5     │ - ··CreativePrincipal,
+      6   3 │     CreativeRecord,
+      7   4 │     CreativeRepository,
+  
+
+src/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/instagram-evidence/route.ts:1:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × Sort these imports.
+  
+  > 1 │ import { z } from "zod";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^
+  > 2 │ import { identityRoute } from "@/lib/api/route";
+  > 3 │ import { IdentityError } from "@/lib/api/errors";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    4 │ import { instagramOriginalEvidence } from "@/modules/publishing/infrastructure/instagram-evidence-read";
+    5 │ export const GET = identityRoute(async (request) => {
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+     1  1 │   import { z } from "zod";
+     2    │ - import·{·identityRoute·}·from·"@/lib/api/route";
+     3    │ - import·{·IdentityError·}·from·"@/lib/api/errors";
+        2 │ + import·{·IdentityError·}·from·"@/lib/api/errors";
+        3 │ + import·{·identityRoute·}·from·"@/lib/api/route";
+     4  4 │   import { instagramOriginalEvidence } from "@/modules/publishing/infrastructure/instagram-evidence-read";
+     5  5 │   export const GET = identityRoute(async (request) => {
+  
+
+src/modules/publishing/application/instagram-publication-contract.test.ts:2:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × Some imports or exports are not organized.
+  
+     1 │ import { describe, expect, it } from "vitest";
+   > 2 │ import {
+       │ ^^^^^^^^
+   > 3 │   assertInstagramPhaseOutcome,
+   > 4 │   instagramLateReceiptSchema,
+        ...
+   > 8 │ const uuid = "10000000-0000-4000-8000-000000000001",
+   > 9 │   sha = "a".repeat(64);
+       │   ^^^^^^^^^^^^^^^^^^^^^
+    10 │ const container = {
+    11 │   kind: "container",
+  
+  i Sort the imported names.
+  
+    1 │ import { describe, expect, it } from "vitest";
+  > 2 │ import {
+      │ ^^^^^^^^
+  > 3 │   assertInstagramPhaseOutcome,
+  > 4 │   instagramLateReceiptSchema,
+  > 5 │   instagramPublicationOutcomeSchema,
+  > 6 │   type InstagramPublicationPhase,
+  > 7 │ } from "./instagram-publication-contract";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    8 │ const uuid = "10000000-0000-4000-8000-000000000001",
+    9 │   sha = "a".repeat(64);
+  
+  i This statement must be preceded by a blank line. Add a newline before this statement.
+  
+     6 │   type InstagramPublicationPhase,
+     7 │ } from "./instagram-publication-contract";
+   > 8 │ const uuid = "10000000-0000-4000-8000-000000000001",
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   > 9 │   sha = "a".repeat(64);
+       │   ^^^^^^^^^^^^^^^^^^^^^
+    10 │ const container = {
+    11 │   kind: "container",
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+      2   2 │   import {
+      3   3 │     assertInstagramPhaseOutcome,
+      4     │ - ··instagramLateReceiptSchema,
+      5     │ - ··instagramPublicationOutcomeSchema,
+      6     │ - ··type·InstagramPublicationPhase,
+          4 │ + ··type·InstagramPublicationPhase,
+          5 │ + ··instagramLateReceiptSchema,
+          6 │ + ··instagramPublicationOutcomeSchema,
+      7   7 │   } from "./instagram-publication-contract";
+          8 │ + 
+      8   9 │   const uuid = "10000000-0000-4000-8000-000000000001",
+      9  10 │     sha = "a".repeat(64);
+  
+
+src/modules/publishing/application/instagram-publication-contract.ts:3:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × This statement must be preceded by a blank line. Add a newline before this statement.
+  
+    1 │ import { z } from "zod";
+    2 │ import { instagramQuotaSchema } from "./instagram-review-contract";
+  > 3 │ const id = z.string().regex(/^[1-9][0-9]{0,63}$/u);
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    4 │ const sha = z.string().regex(/^[a-f0-9]{64}$/u);
+    5 │ const stage = z.enum(["before_initialize", "before_publish"]);
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+      1   1 │   import { z } from "zod";
+      2   2 │   import { instagramQuotaSchema } from "./instagram-review-contract";
+          3 │ + 
+      3   4 │   const id = z.string().regex(/^[1-9][0-9]{0,63}$/u);
+      4   5 │   const sha = z.string().regex(/^[a-f0-9]{64}$/u);
+  
+
+src/modules/publishing/application/instagram-worker-budget.test.ts:8:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × This statement must be preceded by a blank line. Add a newline before this statement.
+  
+     6 │ } from "./pilot-publication-contract";
+     7 │ import { createPilotPublicationWorker } from "./pilot-publication-worker";
+   > 8 │ afterEach(() => {
+       │ ^^^^^^^^^^^^^^^^^
+   > 9 │   vi.restoreAllMocks();
+  > 10 │   vi.unstubAllEnvs();
+  > 11 │ });
+       │ ^^^
+    12 │ it("does not renew original physical publication budget when the wall clock moves backwards", async () => {
+    13 │   const wall = Date.now(),
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+     6  6 │   } from "./pilot-publication-contract";
+     7  7 │   import { createPilotPublicationWorker } from "./pilot-publication-worker";
+        8 │ + 
+     8  9 │   afterEach(() => {
+     9 10 │     vi.restoreAllMocks();
+  
+
+src/modules/publishing/infrastructure/publication-cardinality.ts format ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+  
+    38 38 │     GROUP BY operation_id HAVING count(DISTINCT value#>>'{}')>1
+    39 39 │    ) AS present`);
+    40    │ - ··if(row?.present===true)return·true;
+       40 │ + ··if·(row?.present·===·true)·return·true;
+    41 41 │     // Catalog detection keeps actual registered V1/V2-only databases usable.
+    42 42 │     // Absence never enables V3: its admission/phase protocol is unavailable.
+    43    │ - ··const·[schema]=await·tx.execute(sql`SELECT·to_regprocedure('publishing_post_v3_has_workspace_locator_anomaly(uuid)')·IS·NOT·NULL·AS·installed`);
+    44    │ - ··if(schema?.installed!==true)return·false;
+    45    │ - ··const·[instagram]=operationId?await·tx.execute(sql`SELECT·publishing_post_v3_has_operation_locator_anomaly(${workspaceId}::uuid,${operationId}::uuid)·AS·present`):await·tx.execute(sql`SELECT·publishing_post_v3_has_workspace_locator_anomaly(${workspaceId}::uuid)·AS·present`);
+    46    │ - ··return·instagram?.present===true;
+       43 │ + ··const·[schema]·=·await·tx.execute(
+       44 │ + ····sql`SELECT·to_regprocedure('publishing_post_v3_has_workspace_locator_anomaly(uuid)')·IS·NOT·NULL·AS·installed`,
+       45 │ + ··);
+       46 │ + ··if·(schema?.installed·!==·true)·return·false;
+       47 │ + ··const·[instagram]·=·operationId
+       48 │ + ····?·await·tx.execute(
+       49 │ + ········sql`SELECT·publishing_post_v3_has_operation_locator_anomaly(${workspaceId}::uuid,${operationId}::uuid)·AS·present`,
+       50 │ + ······)
+       51 │ + ····:·await·tx.execute(
+       52 │ + ········sql`SELECT·publishing_post_v3_has_workspace_locator_anomaly(${workspaceId}::uuid)·AS·present`,
+       53 │ + ······);
+       54 │ + ··return·instagram?.present·===·true;
+    47 55 │   }
+    48 56 │   export async function assertPublicationCardinalityAvailable(
+  
+
+src/modules/publishing/presentation/instagram-review-response.test.ts:3:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × This statement must be preceded by a blank line. Add a newline before this statement.
+  
+     1 │ import { expect, it } from "vitest";
+     2 │ import { publicInstagramReviewResponse } from "./instagram-review-response";
+   > 3 │ it("projects only actual safe review fields and strips secret/proof/object references recursively", () => {
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   > 4 │   const id = "10000000-0000-4000-8000-000000000001";
+        ...
+  > 49 │   ]);
+  > 50 │   expect(response.snapshot).not.toHaveProperty("executionApprovalId");
+  > 51 │ });
+       │ ^^^
+    52 │ 
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+     1  1 │   import { expect, it } from "vitest";
+     2  2 │   import { publicInstagramReviewResponse } from "./instagram-review-response";
+        3 │ + 
+     3  4 │   it("projects only actual safe review fields and strips secret/proof/object references recursively", () => {
+     4  5 │     const id = "10000000-0000-4000-8000-000000000001";
+  
+
+src/modules/publishing/presentation/instagram-review-response.ts:3:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × This statement must be preceded by a blank line. Add a newline before this statement.
+  
+    1 │ import "server-only";
+    2 │ import { z } from "zod";
+  > 3 │ const uuid = z.uuid(),
+      │ ^^^^^^^^^^^^^^^^^^^^^^
+  > 4 │   sha = z.string().regex(/^[a-f0-9]{64}$/u);
+      │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    5 │ /** Explicit response whitelist: never serialize the immutable object locator,
+    6 │  * vault/session metadata or server-only proof contexts stored with a review. */
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+     1  1 │   import "server-only";
+     2  2 │   import { z } from "zod";
+        3 │ + 
+     3  4 │   const uuid = z.uuid(),
+     4  5 │     sha = z.string().regex(/^[a-f0-9]{64}$/u);
+  
+
+src/modules/publishing/presentation/scheduling-handlers.ts:1:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × Sort these imports.
+  
+  > 1 │ import { publicInstagramReviewResponse } from "./instagram-review-response";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  > 2 │ import { instagramReviewSelectionSchema } from "../application/instagram-review-contract";
+  > 3 │ import { duplicateRiskAcknowledgementSchema } from "../application/pilot-publication-risk-contract";
+  > 4 │ import { tiktokDirectConsentSchema } from "../application/tiktok-publication-contract";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    5 │ import "server-only";
+    6 │ import { z } from "zod";
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+      1     │ - import·{·publicInstagramReviewResponse·}·from·"./instagram-review-response";
+      2     │ - import·{·instagramReviewSelectionSchema·}·from·"../application/instagram-review-contract";
+      3     │ - import·{·duplicateRiskAcknowledgementSchema·}·from·"../application/pilot-publication-risk-contract";
+      4     │ - import·{·tiktokDirectConsentSchema·}·from·"../application/tiktok-publication-contract";
+          1 │ + import·{·instagramReviewSelectionSchema·}·from·"../application/instagram-review-contract";
+          2 │ + import·{·duplicateRiskAcknowledgementSchema·}·from·"../application/pilot-publication-risk-contract";
+          3 │ + import·{·tiktokDirectConsentSchema·}·from·"../application/tiktok-publication-contract";
+          4 │ + import·{·publicInstagramReviewResponse·}·from·"./instagram-review-response";
+      5   5 │   import "server-only";
+      6   6 │   import { z } from "zod";
+  
+
+src/modules/publishing/scheduling-composition.ts:1:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × Sort these imports.
+  
+   > 1 │ import { instagramReviewedUseConfiguration } from "./infrastructure/instagram-publication-configuration";
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   > 2 │ import { prepareInstagramMaterialInTransaction } from "./infrastructure/instagram-review-material";
+   > 3 │ import {
+   > 4 │   attachInstagramReviewToSnapshot,
+        ...
+  > 11 │   InstagramReviewSelection,
+  > 12 │ } from "./application/instagram-review-contract";
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    13 │ import {
+    14 │   assertDuplicateRiskStillApproved,
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+      1     │ - import·{·instagramReviewedUseConfiguration·}·from·"./infrastructure/instagram-publication-configuration";
+      2     │ - import·{·prepareInstagramMaterialInTransaction·}·from·"./infrastructure/instagram-review-material";
+          1 │ + import·type·{
+          2 │ + ··InstagramReviewReceiptHandle,
+          3 │ + ··InstagramReviewSelection,
+          4 │ + }·from·"./application/instagram-review-contract";
+          5 │ + import·{·instagramReviewedUseConfiguration·}·from·"./infrastructure/instagram-publication-configuration";
+      3   6 │   import {
+      4   7 │     attachInstagramReviewToSnapshot,
+    ······· │ 
+      7  10 │     instagramReviewReceiptIdForSnapshot,
+      8  11 │   } from "./infrastructure/instagram-review-factory";
+      9     │ - import·type·{
+     10     │ - ··InstagramReviewReceiptHandle,
+     11     │ - ··InstagramReviewSelection,
+     12     │ - }·from·"./application/instagram-review-contract";
+         12 │ + import·{·prepareInstagramMaterialInTransaction·}·from·"./infrastructure/instagram-review-material";
+     13  13 │   import {
+     14  14 │     assertDuplicateRiskStillApproved,
+  
+
+src/modules/publishing/scheduling-composition.ts:545:7 lint/suspicious/noImplicitAnyLet ━━━━━━━━━━━━
+
+  × This variable implicitly has the any type.
+  
+    543 │     );
+    544 │   const commands = service().commands;
+  > 545 │   let snapshot;
+        │       ^^^^^^^^
+    546 │   if (kind === "create" && "mode" in input)
+    547 │     snapshot = await commands.inspectReviewMaterial(tx, current, input);
+  
+  i Variable declarations without type annotation and initialization implicitly have the any type. Declare a type or initialize the variable with some value.
+  
+
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 82.
+Checked 72 files in 75ms. No fixes applied.
+Found 31 errors.
+Found 71 warnings.
+check ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Some errors were emitted while running checks.
+  
+

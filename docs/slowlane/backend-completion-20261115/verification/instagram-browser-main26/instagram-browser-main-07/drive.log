@@ -1,0 +1,34 @@
+[dotenv@17.2.2] injecting env (0) from .env.local,.env -- tip: 🛠️  run anywhere with `dotenvx run -- yourcommand`
+PASS auth-bootstrap
+PASS workspace-create-rename
+PASS workspace-selection-both-entries
+PASS workspace-producer-baseline
+FAIL instagram-owner-connection: page.unroute: Target page, context or browser has been closed
+FAIL studio-discovery: page.goto: Target page, context or browser has been closed
+FAIL studio-draft-library: page.goto: Target page, context or browser has been closed
+FAIL studio-private-video-preview: page.goto: Target page, context or browser has been closed
+FAIL planning-create-audience-campaign: page.goto: Target page, context or browser has been closed
+FAIL planning-five-angles-persist: campaign creation failed
+FAIL planning-review-completion: campaign missing
+FAIL planning-approval-availability: campaign missing
+FAIL planning-audience-entry-incomplete-calendar: audience missing
+FAIL instagram-compatible-copy-schedule: The expression evaluated to a falsy value:
+
+  assert(producer?.accountId && producer.mediaId && producer.generationJobId)
+
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+browserContext.close: Target page, context or browser has been closed
+Browser logs:
+
+<launching> /home/micha/.cache/ms-playwright/chromium-1254/chrome-linux64/chrome --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,BlockOriginHeaderModificationOnRedirect,AvoidCorsURLLoaderRestartOnRedirect,Translate,AutoDeElevate,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --disable-infobars --disable-search-engine-choice-screen --disable-sync --enable-unsafe-swiftshader --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --no-proxy-server --host-resolver-rules=MAP *.r2.cloudflarestorage.com ~NOTFOUND, MAP facebook.com ~NOTFOUND, MAP *.facebook.com ~NOTFOUND, MAP instagram.com ~NOTFOUND, MAP *.instagram.com ~NOTFOUND --user-data-dir=/tmp/playwright_chromiumdev_profile-3vVfyi --remote-debugging-pipe --no-startup-window
+<launched> pid=75213
+[pid=75213][err] [75213:75213:1117/151734.695037:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.GetAll: object_path= /org/freedesktop/UPower/devices/DisplayDevice: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.UPower was not provided by any .service files
+[pid=75213] <gracefully close start>
+    at async file:///home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/authenticated.mjs:1245:16 {
+  log: []
+}
+
+Node.js v24.22.1

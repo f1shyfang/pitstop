@@ -1,0 +1,9 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/packages/datasets-infrastructure
+
+
+ Test Files  9 passed | 1 skipped (10)
+      Tests  70 passed | 6 skipped (76)
+   Start at  21:21:05
+   Duration  17.09s (transform 598ms, setup 0ms, import 3.59s, tests 26.70s, environment 2ms)
+

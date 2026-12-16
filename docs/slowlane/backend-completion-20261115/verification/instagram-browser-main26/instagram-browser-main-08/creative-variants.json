@@ -1,0 +1,33 @@
+{
+  "variants": [
+    {
+      "id": "42f6c9a0-d94e-4038-bec0-c4adff25b3bb",
+      "creativeId": "a3213f3a-6884-4562-9b0a-539308b73912",
+      "parentVariantId": null,
+      "lifecycle": "draft",
+      "input": {
+        "sets": [],
+        "media": [],
+        "prompt": "A blue ceramic cup on a wooden desk",
+        "modeKey": "ai:image",
+        "options": {},
+        "formatKey": "ai"
+      },
+      "inputHash": "48cae80b1b56a7b4220205bf97bee3926816ad5afda143fd58b868c3e3f84c06",
+      "scriptId": null,
+      "createdAt": "2026-11-17T04:21:32.353Z",
+      "version": 1,
+      "submittedInput": null,
+      "script": null,
+      "annotation": {
+        "revisionId": "c84c9879-0176-4ca3-adbb-0fa005e92c95",
+        "revision": 1,
+        "caption": "",
+        "feedback": null,
+        "headVersion": 1,
+        "createdAt": "2026-11-17T04:21:32.353Z"
+      },
+      "job": null
+    }
+  ]
+}

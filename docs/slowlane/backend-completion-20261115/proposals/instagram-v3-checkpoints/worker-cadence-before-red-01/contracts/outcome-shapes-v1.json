@@ -1,0 +1,19 @@
+{
+ "version":"instagram-v3-outcome-shapes-v1",
+ "executableSchema":"overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.ts",
+ "protocol":"pilot_publishing_post_v3",
+ "providerReceiptShapes":{
+  "prerequisites":{"protocol":"instagram_preflight_v1","stage":"before_initialize|before_publish","credentialFingerprint":"SHA256 actual phase observed credential","checkedPrerequisitesDigest":"SHA256 safe actual parsed prerequisite facts","quota":{"usage":"actual nonnegative safeint","total":"actual positive safeint","duration":86400},"observedAt":"UTC offset ISO original result time"},
+  "container":{"protocol":"instagram_container_v1","containerId":"actual original decimal ID"},
+  "container_status":{"protocol":"instagram_container_status_v1","containerId":"exact bound original ID","status":"IN_PROGRESS|FINISHED|PUBLISHED|ERROR|EXPIRED"},
+  "media":{"protocol":"instagram_media_v1","containerId":"exact original creation_id","mediaId":"actual returned ID; equals outcome.remote_id"},
+  "public":{"protocol":"instagram_public_v1","receiptId":"actual immutable public receipt UUID; equals outcome.instagram_public_receipt_id; outcome.evidence_hash equals that row.result_hash; remote_id equals that row.original_media_id"},
+  "unknownConflict":{"protocol":"instagram_locator_conflict_v1","containerIds":"unique actual known IDs <=100","mediaIds":"unique actual known IDs <=100; at least one array has>1 distinct"},
+  "ordinaryUnknownNonsubmittedCancelledUnsent":"provider_receipt NULL, no locator/session/offset/public-receipt columns"
+ },
+ "late":{"protocol":"pilot_publication_late_v3","operationId":"original UUID","phaseId":"original source UUID","sourceKind":"initialize|publish|verify","sourceRequestDigest":"exact original source request_digest","outcome":"closed executable schema; init=>container, publish=>media, verify=>public|unknown/original_locator_conflict; existing inbox.fence equals original phase.job_fence"},
+ "phaseDigestFunction":{"name":"publishing_post_v3_phase_request_digest","signature":"(publishing_pilot_post_phases)->text","binding":"PG-jsonb explicit protocol/operation/snapshot/phase/ordinal/operation_version/job_fence/kind/actor/recovery source/fetch hash-expiry/instagram_intent_stage/observed account revision+opaque sourceVersion+credential revision+fingerprint. Immutable no JS equivalence assumed."},
+ "hashFunction":"Existing publishing_post_outcome_hash gains additive V3 branch hashing explicit V3 columns incl immutable provider_receipt and public_receipt_id, without changing originalV1/V2 hashes.",
+ "cancelReason":"V3 cancelled_before_content follows actual current V2 unused-content semantics (safe preflight may exist); not fictional no-phase claim after readonly preflight. Original replay/result checks and no possibleinitialize rule required.",
+ "nullCoupling":"V3 all sealed_session/session_key_id/next_offset NULL on outcomes; operation next_offset0. Only media/public use remote_id; only public has evidence_hash/public_receipt_id; other absent columns strict NULL. IS TRUE on closed SQL matrix."
+}

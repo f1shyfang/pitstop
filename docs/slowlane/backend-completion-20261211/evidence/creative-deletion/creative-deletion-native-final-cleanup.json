@@ -1,0 +1,16 @@
+{
+  "identity": {
+    "directory": "/Users/mf/.codex/verification/backend-planning-20261211/data17",
+    "version": "170012",
+    "database": "test_planning_workflow_20261211",
+    "role": "backend_test",
+    "address": "127.0.0.1",
+    "port": 55486,
+    "oid": "16384"
+  },
+  "manifestSha256": "c01fbcb3bf0af9253fd9fef0c5686b85cdff03fd865483565df22b6dba4cec03",
+  "namespaces": [],
+  "sessions": [],
+  "scope": "Owned workflow database only. Canonical/model databases and server configuration untouched. Native lease returned after this attestation.",
+  "ownConnectionClosed": true
+}

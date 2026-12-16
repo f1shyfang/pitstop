@@ -1,0 +1,67 @@
+{
+  "status": "FROZEN focused external repair awaiting unchanged independent7 verdict",
+  "atUtc": "2026-11-16T05:07:58.571452+00:00",
+  "originalManifestSha256": "b570863338f4b07fceddf1cdb619f67cf8d056986802c82625ca910720cadfa4",
+  "allOriginalFilesUnchanged": true,
+  "originalFilesChecked": 32,
+  "original48TestFilesByteExact": true,
+  "sourceFiles": [
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/README.md",
+      "sha256": "0c35804f05ff79a95130b4d7161d3335aa09bc6cdb36c08943cd97e75515c18f"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/immutable-original.test.ts",
+      "sha256": "c67a258435ab5a3f0647c00b661e96232c3bc09223401f4bc214812213401e92"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/instagram-public-contract.ts",
+      "sha256": "1d8506ee94f8613cbd325f2ea98236644a099dea37723957a95146d45c756c77"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/instagram-public-evidence.test.ts",
+      "sha256": "d81ec003ca6e65d6a500791479b2145be9049ecd18a55da83eb46a1f792094de"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/instagram-public-evidence.ts",
+      "sha256": "b15f6b54c2be1ec2738afbfd9d83a6da1613ccf8ee066b8574d5593649f77342"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/legacy-public-evidence.test.ts",
+      "sha256": "3cd932e8f735fd905ade7f6b9fa7acb1f16efe4bcd92406feda86077d26ce518"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/repair.diff",
+      "sha256": "54b57f46a9e9a01c7866e26f8af007baef849bfa823ef4e9a3c102ec6f763b6b"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/run-final.py",
+      "sha256": "6e34dfab4d2e1425aa661f5b33f65cabfe03737be0e72dc7fd0fdcdea1d2168b"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/tsconfig.json",
+      "sha256": "7a7713d2db62a420db35cce8dd656358785c7923f0c42d33787b924158710758"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/vitest.config.mts",
+      "sha256": "026a26a221c083368b0a81e9a290df2c9bcef44c6002085c448bbd65cc51d7e2"
+    }
+  ],
+  "tests": {
+    "passed": 62,
+    "skipped": 0,
+    "files": 3,
+    "originalAuthorCases": 48,
+    "newFocusedCases": 14,
+    "typecheckExit": 0,
+    "biomeExit": 0
+  },
+  "finalRun": {
+    "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/evidence/final-run.json",
+    "sha256": "1ff91adb5c711313ebe49e68f745a5fb4d34aeaae48ad8487460472561302e28"
+  },
+  "mainProductionChanged": false,
+  "oauthOrSqlChanged": false,
+  "nativeOrLiveCalls": false,
+  "defaultBinding": false
+}

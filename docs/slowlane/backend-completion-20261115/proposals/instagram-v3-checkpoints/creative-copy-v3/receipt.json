@@ -1,0 +1,53 @@
+{
+  "status": "PARTIAL_EXTERNAL_CREATIVE_COMPONENT_CHECKPOINT_NOT_ADOPTION_OR_WHOLE_V3_APPROVAL",
+  "createdAt": "2026-11-16T10:52:25.785864+00:00",
+  "sourceFiles": 48,
+  "productionFiles": 23,
+  "candidateTables": 4,
+  "sourceManifestSha256": "c98bbdd298d7d74d8c3555d0afa908c05db28fd1622776ceb7739988ffeb750e",
+  "mainEditsByAuthor": false,
+  "v2ProductionAndSqlUnchanged": true,
+  "addedProduction": "Unregistered four-table declarative mirror of actual native catalog; no main export.",
+  "results": {
+    "portable": {
+      "passed": 10,
+      "skipped": 0,
+      "seconds": 5.23,
+      "log": "evidence/portable-ten-current.log",
+      "qualification": "Actual isolated encoder2, crypto/forged-handle2, originalSDK/bodybudget3, actualSDKfull-objectidentity3. No fabricated positive V3 capability."
+    },
+    "genuineGeneratedParent": {
+      "passed": 1,
+      "seconds": 13.1,
+      "log": "evidence/generated-parent-capacity-corrected.log",
+      "scope": "Actual GenerationService/Runner+original settlement \u2192 NEWcopy actual bwrap/upload \u2192 explicit derivedapproval; wrongsession/outsider/oldquote/currentannotation/keyrotation/timezone/immutablebirth; actual committed preparation ACKdelay expires originalbudget with0subsequentHTTP/quota/output;21real max50MiB uploadadmissions exhaust actual1GiBcapacity, furthercopy starts0multipart/adds0quota/output."
+    },
+    "remainingNativeComponents": {
+      "passed": 3,
+      "log": "evidence/component-native-four-first.log",
+      "scope": "Current genuine Identity lock80ms and latecallbackrollback2; prior physical uploaded-copy1. The generated case in this same first batch failed an intentionally unaccepted100MB declaration fixture; corrected only to actual MAX_VIDEO_BYTES, then standalone generated case passed. Not a product defect/red-green repair."
+    },
+    "compositeTypecheck": {
+      "diagnostics": 0,
+      "externalFiles": 61,
+      "log": "evidence/composite-types-model-first.log",
+      "qualification": "Own model/production closure; peers later continue independently."
+    },
+    "biome": {
+      "files": 23,
+      "errors": 0,
+      "warnings": 35,
+      "write": false,
+      "log": "evidence/biome-current-overlay-readonly.log"
+    }
+  },
+  "limits": [
+    "No genuine fullV3 initialize/COMMIT receipt GET/HEAD/retention release positive yet; source/transport-only claims stay separate.",
+    "Known capacity denial currently leaves normalized preparation uploading/lookup-only and no output; no completed after-capacity-recovery UX claim. See contracts/RECOVERY-BOUNDARIES.md.",
+    "Generated parent uses controlled existing legacy generation-credit prerequisites; not default free-Pilot-generation activation or real external Clerk/provider acceptance.",
+    "Original upload completion uncertainty, revocation cleanup, full object same-validator corruption and postbody authority loss need full genuine V3 integration tests.",
+    "No canonical SQL/model registration/main adoption/live external calls."
+  ],
+  "protectedMainCredentialFiles": 12,
+  "canonicalAppliedSqlFiles": 25
+}

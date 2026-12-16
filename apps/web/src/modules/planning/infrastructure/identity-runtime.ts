@@ -10,17 +10,34 @@ import {
   withWorkspaceMutation,
 } from "@/lib/auth/workspace";
 import { type AppTx, getDb } from "@/lib/db";
+import { readActorTimeZonePreference } from "@/modules/identity/application/actor-timezone";
 import type { UserId, WorkspaceId } from "@/modules/identity/domain/ids";
 import { IntelligenceError } from "@/modules/intelligence/domain/errors";
 import {
   type AppTxExecutor,
   IntelligenceRepository,
 } from "@/modules/intelligence/infrastructure/drizzle-repository";
+import {
+  normalizePublishingCalendarTimeZone,
+  type PublishingCalendarQuery,
+  parsePublishingCalendarCursor,
+  parsePublishingCalendarQuery,
+} from "@/modules/publishing/application/calendar";
+import { calendarRange } from "@/modules/publishing/domain/time";
+import { readPlanningCalendarProjection } from "@/modules/publishing/infrastructure/planning-calendar-projection";
 import { parseCurrentBrandKitReference } from "../application/brand-snapshot";
 import { createCampaignReviewService } from "../application/campaign-review";
 import type { PlanningCapability } from "../domain/contracts";
-import { ensurePlanningAuditActionsRegistered } from "./audit-actions";
+import {
+  createPlanningCampaignAuditRecorder,
+  ensurePlanningAuditActionsRegistered,
+} from "./audit-actions";
 import { capturePlanningCampaignBrandSnapshot } from "./brand-snapshot-runtime";
+import {
+  createCampaignResearchService,
+  lockPlanningResearchPrefix,
+  type PlanningResearchResolver,
+} from "./campaign-research";
 import { createPlanningReviewReferences } from "./campaign-review-references";
 
 ensurePlanningAuditActionsRegistered();
@@ -47,6 +64,8 @@ import { createPlanningSqlConnection } from "./planning-sql-connection";
 import {
   PlanningPostgresRepository,
   type PlanningSqlConnection,
+  type ReviewQueueKey,
+  type ReviewQueueView,
 } from "./postgres-repository";
 import {
   PlanningSettingsRepository,
@@ -61,7 +80,9 @@ export function toSqlConnection(tx: AppTx): PlanningSqlConnection {
   return connection;
 }
 
-export function createPlanningIdentityPorts(): PlanningHttpPorts {
+export function createPlanningIdentityPorts(
+  researchResolver?: PlanningResearchResolver,
+): PlanningHttpPorts {
   return {
     guardMutation,
     async resolveScope(request, capability: PlanningCapability) {
@@ -90,23 +111,90 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
       const actor = await requireActor();
       const workspaceId = command.scope.workspaceId;
       const campaignReviewService = createCampaignReviewService(
-        createPlanningReviewReferences(actor),
+        createPlanningReviewReferences(actor, "review", researchResolver),
       );
       const path = command.segments.join("/");
       const body = command.body ?? {};
       const mutationRole =
         path.endsWith("/approve") ||
+        (path.endsWith("/research") && command.method !== "GET") ||
         path === "audiences" ||
         path.startsWith("audiences/") ||
-        (path.startsWith("relay-policies/") && body.enabled === true)
+        (path.startsWith("relay-policies/") && command.method === "PATCH")
           ? "owner"
           : "member";
       const runMutation = async (
         tx: AppTx,
         context: Awaited<ReturnType<typeof requireWorkspaceInTransaction>>,
       ) => {
+        if (
+          path === "campaigns" ||
+          path.startsWith("campaigns/") ||
+          (command.method !== "GET" &&
+            (path === "audiences" || path.startsWith("audiences/")))
+        )
+          await lockPlanningResearchPrefix(tx, workspaceId);
+        const research = createCampaignResearchService(researchResolver);
+        if (
+          command.segments.length === 3 &&
+          command.segments[0] === "campaigns" &&
+          command.segments[2] === "research"
+        ) {
+          const campaignId = requireUuid(command.segments[1], "campaignId");
+          if (command.method === "GET")
+            return { data: await research.read(tx, context, campaignId) };
+          if (command.method !== "POST")
+            throw new PlanningError(
+              "NOT_FOUND",
+              "Planning route not found.",
+              404,
+            );
+          const detach = body.action === "detach";
+          if (!detach && body.action !== "link")
+            throw new PlanningError(
+              "INVALID_INPUT",
+              "Research action must be link or detach.",
+              422,
+            );
+          assertFields(
+            body,
+            detach
+              ? ["action", "expectedCampaignVersion"]
+              : [
+                  "action",
+                  "expectedCampaignVersion",
+                  "opportunityId",
+                  "expectedOpportunityVersion",
+                ],
+          );
+          return {
+            data: await research.change(tx, context, {
+              campaignId,
+              expectedCampaignVersion: positiveInteger(
+                body.expectedCampaignVersion,
+                "expectedCampaignVersion",
+              ),
+              idempotencyKey: requireKey(command.idempotencyKey),
+              ...(!detach
+                ? {
+                    opportunityId: requireUuid(
+                      body.opportunityId,
+                      "opportunityId",
+                    ),
+                    expectedOpportunityVersion: positiveInteger(
+                      body.expectedOpportunityVersion,
+                      "expectedOpportunityVersion",
+                    ),
+                  }
+                : {}),
+            }),
+          };
+        }
         const connection = toSqlConnection(tx);
-        const repo = new PlanningPostgresRepository(connection);
+        const repo = new PlanningPostgresRepository(
+          connection,
+          createPlanningCampaignAuditRecorder(tx, context),
+        );
         const settings = new PlanningSettingsRepository(connection);
         const intelligence = new IntelligenceRepository(async () => {
           throw new Error("The caller owns the shared transaction.");
@@ -502,9 +590,133 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               : null;
           return { data: { items: page.map(campaignDto), nextCursor } };
         }
+        if (path === "calendar" && command.method === "GET") {
+          const parameters = command.query;
+          const allowed = new Set([
+            "workspaceId",
+            "month",
+            "pageSize",
+            "cursor",
+          ]);
+          const seen = new Set<string>();
+          for (const [name] of parameters) {
+            if (!allowed.has(name) || seen.has(name))
+              throw new PlanningError(
+                "INVALID_INPUT",
+                "Calendar query is invalid.",
+                422,
+              );
+            seen.add(name);
+          }
+          const month = parameters.get("month");
+          if (!month || !/^(?:20[0-9]{2}|2100)-(?:0[1-9]|1[0-2])$/u.test(month))
+            throw new PlanningError(
+              "INVALID_INPUT",
+              "Calendar month must be between 2000-01 and 2100-12.",
+              422,
+            );
+          const limit = boundedPageSize(parameters.get("pageSize"));
+          const preference = await readActorTimeZonePreference(
+            tx,
+            actor.userId,
+          );
+          let timeZone: string;
+          try {
+            timeZone = normalizePublishingCalendarTimeZone(preference.timezone);
+            if (
+              !Number.isSafeInteger(preference.preferenceVersion) ||
+              preference.preferenceVersion < 1
+            )
+              throw new Error("PREFERENCE");
+          } catch {
+            throw new PlanningError(
+              "DEPENDENCY_UNAVAILABLE",
+              "Calendar timezone is unavailable.",
+              503,
+            );
+          }
+          const [year, monthNumber] = month.split("-").map(Number);
+          const bounds = calendarRange(year, monthNumber, timeZone);
+          const owner = parsePublishingCalendarQuery(
+            new URLSearchParams({
+              from: bounds.start,
+              to: bounds.end,
+              timezone: timeZone,
+              preferenceVersion: String(preference.preferenceVersion),
+              limit: String(limit),
+            }),
+            workspaceId,
+          );
+          const scope: PlanningCalendarCursorScope = {
+            actorId: actor.userId,
+            workspaceId,
+            month,
+            timeZone,
+            preferenceVersion: preference.preferenceVersion,
+            from: owner.from,
+            to: owner.to,
+          };
+          const innerCursor = decodePlanningCalendarCursor(
+            parameters.get("cursor"),
+            scope,
+          );
+          const page = await readPlanningCalendarProjection(tx, {
+            ...owner,
+            month,
+            cursor:
+              innerCursor === null
+                ? null
+                : parsePlanningOwnerCursor(innerCursor, owner),
+          });
+          return {
+            data: {
+              items: page.items,
+              nextCursor:
+                page.nextCursor === null
+                  ? null
+                  : encodePlanningCalendarCursor(scope, page.nextCursor),
+              timezone: timeZone,
+              preferenceVersion: preference.preferenceVersion,
+              month,
+              coverage: { publishing: "available" },
+            },
+          };
+        }
         if (path === "review-queue" && command.method === "GET") {
-          const items = await repo.listReviewQueue(workspaceId);
-          return { data: { items } };
+          const requestedView = command.query.get("view");
+          if (requestedView !== null && requestedView !== "calendar")
+            throw new PlanningError(
+              "INVALID_INPUT",
+              "Review queue view is invalid.",
+              422,
+            );
+          const view: ReviewQueueView = requestedView ?? "default";
+          const pageSize = boundedPageSize(command.query.get("pageSize"));
+          const cursor = decodeReviewQueueCursor(
+            command.query.get("cursor"),
+            workspaceId,
+            actor.userId,
+            view,
+          );
+          const page = await repo.listReviewQueuePage(
+            workspaceId,
+            view,
+            pageSize,
+            cursor,
+          );
+          return {
+            data: {
+              items: page.items,
+              nextCursor: page.nextKey
+                ? encodeReviewQueueCursor(
+                    workspaceId,
+                    actor.userId,
+                    view,
+                    page.nextKey,
+                  )
+                : null,
+            },
+          };
         }
         if (path.startsWith("briefs/") && command.method === "GET") {
           const briefId = requireUuid(command.segments[1], "briefId");
@@ -801,20 +1013,12 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
                 version: selectedAudience.version,
               },
               angleIds: [],
+              capacityCommand: { source: "http", key, digest: inputHash },
             });
             const result = await repo.getCampaign(workspaceId, started.id);
             if (!result)
               throw new Error("RECOMMENDATION_CAMPAIGN_READBACK_FAILED");
             const dto = campaignDto(result);
-            await recordAudit(
-              tx,
-              context.workspaceId,
-              actor.userId,
-              "campaign.created",
-              "campaign",
-              started.id,
-              {},
-            );
             await storePlanningMutationResult(
               connection,
               workspaceId,
@@ -831,15 +1035,6 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             actorId: actor.userId,
             idempotencyKey: requireKey(command.idempotencyKey),
           });
-          await recordAudit(
-            tx,
-            context.workspaceId,
-            actor.userId,
-            "campaign.created",
-            "campaign",
-            result.id,
-            {},
-          );
           return { data: campaignDto(result) };
         }
         if (
@@ -1162,15 +1357,6 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             idempotencyKey: requireKey(command.idempotencyKey),
             action,
           });
-          await recordAudit(
-            tx,
-            context.workspaceId,
-            actor.userId,
-            action === "archive" ? "campaign.archived" : "campaign.revised",
-            "campaign",
-            result.id,
-            {},
-          );
           return { data: { campaign: campaignDto(result) } };
         }
         if (path === "threads" && command.method === "GET") {
@@ -1493,16 +1679,17 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             idempotencyKey: requireKey(command.idempotencyKey),
             ...policy,
           });
-          await recordAudit(
-            tx,
-            context.workspaceId,
-            actor.userId,
-            "relay_policy.updated",
-            "relay_policy",
-            `${workspaceId}:${place}`,
-            { fields: ["enabled", "daily_limit"] },
-          );
-          return { data: policyDto(updated) };
+          if (!updated.replayed)
+            await recordAudit(
+              tx,
+              context.workspaceId,
+              actor.userId,
+              "relay_policy.updated",
+              "relay_policy",
+              `${workspaceId}:${place}`,
+              { fields: ["enabled", "daily_limit"] },
+            );
+          return { data: policyDto(updated.policy) };
         }
         if (
           [
@@ -1842,6 +2029,165 @@ function boundedPageSize(value: string | null): number {
       422,
     );
   return size;
+}
+type PlanningCalendarCursorScope = Readonly<{
+  actorId: string;
+  workspaceId: string;
+  month: string;
+  timeZone: string;
+  preferenceVersion: number;
+  from: string;
+  to: string;
+}>;
+function encodePlanningCalendarCursor(
+  scope: PlanningCalendarCursorScope,
+  ownerCursor: string,
+): string {
+  const payload = Buffer.from(
+    JSON.stringify({
+      ...scope,
+      kind: "planning-calendar-v1",
+      ownerCursor,
+      expiresAt: Date.now() + 3_600_000,
+    }),
+    "utf8",
+  ).toString("base64url");
+  return `${payload}.${signCursor(payload)}`;
+}
+function decodePlanningCalendarCursor(
+  value: string | null,
+  scope: PlanningCalendarCursorScope,
+): string | null {
+  if (value === null) return null;
+  try {
+    if (value.length > 8192) throw new Error("CURSOR");
+    const [payload, signature, extra] = value.split(".");
+    if (!payload || !signature || extra !== undefined)
+      throw new Error("CURSOR");
+    const expected = Buffer.from(signCursor(payload), "base64url");
+    const actual = Buffer.from(signature, "base64url");
+    if (actual.length !== expected.length || !timingSafeEqual(actual, expected))
+      throw new Error("CURSOR");
+    const parsed = JSON.parse(
+      Buffer.from(payload, "base64url").toString("utf8"),
+    );
+    if (
+      !parsed ||
+      Object.keys(parsed).sort().join(",") !==
+        "actorId,expiresAt,from,kind,month,ownerCursor,preferenceVersion,timeZone,to,workspaceId" ||
+      parsed.kind !== "planning-calendar-v1" ||
+      typeof parsed.ownerCursor !== "string" ||
+      parsed.ownerCursor.length < 1 ||
+      parsed.ownerCursor.length > 2048 ||
+      typeof parsed.expiresAt !== "number" ||
+      !Number.isFinite(parsed.expiresAt) ||
+      parsed.expiresAt <= Date.now() ||
+      Object.entries(scope).some(([key, value]) => parsed[key] !== value)
+    )
+      throw new Error("CURSOR");
+    return parsed.ownerCursor;
+  } catch (error) {
+    if (
+      error instanceof PlanningError &&
+      error.code === "FOUNDATION_UNAVAILABLE"
+    )
+      throw error;
+    throw new PlanningError(
+      "INVALID_INPUT",
+      "Cursor is invalid for this calendar month.",
+      422,
+    );
+  }
+}
+function parsePlanningOwnerCursor(
+  value: string,
+  query: PublishingCalendarQuery,
+) {
+  try {
+    return parsePublishingCalendarCursor(value, query);
+  } catch {
+    throw new PlanningError(
+      "INVALID_INPUT",
+      "Calendar source cursor is invalid.",
+      422,
+    );
+  }
+}
+// Undated queue scope deliberately has no month or timezone dependency.
+// Preserve both PostgreSQL timestamp strings; JS Date would erase microseconds.
+function encodeReviewQueueCursor(
+  workspaceId: string,
+  actorId: string,
+  view: ReviewQueueView,
+  key: ReviewQueueKey,
+): string {
+  const payload = Buffer.from(
+    JSON.stringify({
+      workspaceId,
+      actorId,
+      kind: "review-queue",
+      view,
+      ...key,
+      expiresAt: Date.now() + 3_600_000,
+    }),
+    "utf8",
+  ).toString("base64url");
+  return `${payload}.${signCursor(payload)}`;
+}
+function decodeReviewQueueCursor(
+  value: string | null,
+  workspaceId: string,
+  actorId: string,
+  view: ReviewQueueView,
+): ReviewQueueKey | null {
+  if (value === null) return null;
+  try {
+    if (value.length > 2048) throw new Error("CURSOR");
+    const [payload, signature, extra] = value.split(".");
+    if (!payload || !signature || extra !== undefined)
+      throw new Error("CURSOR");
+    const expected = Buffer.from(signCursor(payload), "base64url");
+    const actual = Buffer.from(signature, "base64url");
+    if (actual.length !== expected.length || !timingSafeEqual(actual, expected))
+      throw new Error("CURSOR");
+    const parsed = JSON.parse(
+      Buffer.from(payload, "base64url").toString("utf8"),
+    );
+    if (
+      !parsed ||
+      Object.keys(parsed).sort().join(",") !==
+        "actorId,createdAt,expiresAt,id,kind,updatedAt,view,workspaceId" ||
+      parsed.workspaceId !== workspaceId ||
+      parsed.actorId !== actorId ||
+      parsed.kind !== "review-queue" ||
+      parsed.view !== view ||
+      typeof parsed.expiresAt !== "number" ||
+      !Number.isFinite(parsed.expiresAt) ||
+      parsed.expiresAt <= Date.now()
+    )
+      throw new Error("CURSOR");
+    for (const timestamp of [parsed.createdAt, parsed.updatedAt]) {
+      if (
+        typeof timestamp !== "string" ||
+        !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}(?::?\d{2})?)$/u.test(
+          timestamp,
+        ) ||
+        !Number.isFinite(Date.parse(timestamp))
+      )
+        throw new Error("CURSOR");
+    }
+    return {
+      id: requireUuid(parsed.id, "cursor"),
+      createdAt: parsed.createdAt,
+      updatedAt: parsed.updatedAt,
+    };
+  } catch {
+    throw new PlanningError(
+      "INVALID_INPUT",
+      "Cursor is invalid for this review queue.",
+      422,
+    );
+  }
 }
 function decodeCursor(
   value: string | null,

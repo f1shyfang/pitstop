@@ -1,0 +1,26 @@
+{
+  "id": "c936eae1-b33b-4437-b145-dd5ba5fd932c",
+  "version": 2,
+  "state": "draft",
+  "audienceId": "29a0a8e6-f3f9-42af-9e2b-58d89432c796",
+  "objectiveText": "Reach first-time marketers with useful launch advice",
+  "objectiveVersion": 1,
+  "audienceSnapshot": {
+    "label": "Audience ec5d07fd",
+    "version": 1
+  },
+  "channel": null,
+  "format": null,
+  "pace": null,
+  "spokenCaptions": null,
+  "currentStep": 2,
+  "reviewBriefId": null,
+  "angleIds": [
+    "5e760635-d5dc-4f28-a741-f3fac636dd61",
+    "4369b80c-6a22-47c7-952b-b6c93db0d23a",
+    "6d19e812-1195-49c1-8e82-240d8a52d514",
+    "c81c62c4-2035-4ee3-af75-c1ddfc2c58dc",
+    "3b9a7d13-6455-472c-8108-c36e946b4906"
+  ],
+  "accountRefs": []
+}

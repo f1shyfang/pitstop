@@ -1,0 +1,5 @@
+{
+  "protocol": "planning-campaign-opening-v1",
+  "path": "src/modules/planning/infrastructure/pilot-campaign-opening.ts",
+  "sha256": "66dea2062974afed84a5bedc3a1e84f28fb3fc39299d354377a208b6ad5154f2"
+}

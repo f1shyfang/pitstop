@@ -1,0 +1,22 @@
+from pathlib import Path
+import subprocess,os,json,hashlib,time
+root=Path('/home/micha/dev/fastlane-backend-acceptance-20261115')
+base=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116')
+out=base/'evidence'/'pilot-status-whole-quality-closed'
+out.mkdir(exist_ok=True)
+def pins():
+    names=subprocess.check_output(['git','ls-files','-z','--cached','--others','--exclude-standard','apps','packages','package.json','pnpm-lock.yaml','pnpm-workspace.yaml'],cwd=root).decode().split('\0')
+    return {name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in sorted(set(names)) if name and (root/name).is_file() and name!='apps/web/next-env.d.ts'}
+before=pins(); (out/'source-before.json').write_text(json.dumps(before,indent=2)+'\n')
+env=dict(os.environ);env['PATH']=str(base/'node_modules/node/bin')+':'+str(base/'node_modules/.bin')+':'+env['PATH'];env['DATABASE_URL']='postgresql://micha@127.0.0.1:55493/test_backend_publishing25_20261116'
+summary={'sourceHead':subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip(),'checks':{},'sourceCount':len(before)}
+for check in ['lint','typecheck','test','build']:
+    started=time.time()
+    with (out/(check+'.log')).open('w') as log:
+        command=['pnpm','--recursive','--if-present','test','--maxWorkers=2'] if check=='test' else ['pnpm',check]
+        result=subprocess.run(command,cwd=root,env=env,stdout=log,stderr=subprocess.STDOUT)
+    summary['checks'][check]={'command':command,'exitCode':result.returncode,'seconds':round(time.time()-started,2)}
+    (out/'run.json').write_text(json.dumps(summary,indent=2)+'\n')
+    print(json.dumps({check:summary['checks'][check]}),flush=True)
+    if result.returncode: break
+after=pins(); (out/'source-after.json').write_text(json.dumps(after,indent=2)+'\n');summary['changedSources']=[n for n in sorted(set(before)|set(after)) if before.get(n)!=after.get(n)];summary['allChecksPassed']=len(summary['checks'])==4 and all(v['exitCode']==0 for v in summary['checks'].values());(out/'run.json').write_text(json.dumps(summary,indent=2)+'\n');print(json.dumps(summary),flush=True)

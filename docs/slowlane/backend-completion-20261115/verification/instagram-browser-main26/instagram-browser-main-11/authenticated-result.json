@@ -1,0 +1,303 @@
+{
+  "results": [
+    {
+      "id": "auth-bootstrap",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-create-rename",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-selection-both-entries",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-producer-baseline",
+      "status": "passed"
+    },
+    {
+      "id": "instagram-owner-connection",
+      "status": "passed"
+    },
+    {
+      "id": "pilot-usage",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "connections-service-http-auth",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "connections-pilot-empty",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "performance-pilot-consent",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "studio-discovery",
+      "status": "passed"
+    },
+    {
+      "id": "studio-draft-library",
+      "status": "passed"
+    },
+    {
+      "id": "studio-private-video-preview",
+      "status": "passed"
+    },
+    {
+      "id": "planning-create-audience-campaign",
+      "status": "passed"
+    },
+    {
+      "id": "planning-five-angles-persist",
+      "status": "passed"
+    },
+    {
+      "id": "planning-brand-reference",
+      "status": "passed"
+    },
+    {
+      "id": "planning-review-completion",
+      "status": "passed"
+    },
+    {
+      "id": "planning-approval-availability",
+      "status": "passed"
+    },
+    {
+      "id": "planning-audience-entry-incomplete-calendar",
+      "status": "passed"
+    },
+    {
+      "id": "instagram-compatible-copy-schedule",
+      "status": "failed",
+      "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: 200\nReceived: 503"
+    },
+    {
+      "id": "publishing-review-confirm-calendar",
+      "status": "not-run",
+      "reason": "Controlled Instagram profile drives the distinct actual Instagram UI journey; no synthetic YouTube account is supplied."
+    },
+    {
+      "id": "relay-home-send-reopen",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "relay-new-chat-stop",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    }
+  ],
+  "actions": [
+    {
+      "label": "empty Home Create a workspace",
+      "phase": "before",
+      "path": "/home"
+    },
+    {
+      "label": "empty Home Create a workspace",
+      "phase": "after",
+      "path": "/home"
+    },
+    {
+      "label": "Create workspace",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Create workspace",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save name",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save name",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Start Instagram connection through the owner UI",
+      "phase": "before",
+      "path": "/settings/integrations"
+    },
+    {
+      "label": "Start Instagram connection through the owner UI",
+      "phase": "after",
+      "path": "/settings/integrations"
+    },
+    {
+      "label": "Select the actual controlled Instagram professional account",
+      "phase": "before",
+      "path": "/settings/integrations"
+    },
+    {
+      "label": "Select the actual controlled Instagram professional account",
+      "phase": "after",
+      "path": "/settings/integrations"
+    },
+    {
+      "label": "Save draft",
+      "phase": "before",
+      "path": "/studio/create/ai"
+    },
+    {
+      "label": "Save draft",
+      "phase": "after",
+      "path": "/studio/create/ai"
+    },
+    {
+      "label": "Preview exact private video",
+      "phase": "before",
+      "path": "/studio/library"
+    },
+    {
+      "label": "Preview exact private video",
+      "phase": "after",
+      "path": "/studio/library"
+    },
+    {
+      "label": "Add audience",
+      "phase": "before",
+      "path": "/strategy/new"
+    },
+    {
+      "label": "Add audience",
+      "phase": "after",
+      "path": "/strategy/new"
+    },
+    {
+      "label": "Add angle 1",
+      "phase": "before",
+      "path": "/strategy/campaign/a75b8a83-6aa3-47b4-a27a-f5be4ae9dea9"
+    },
+    {
+      "label": "Add angle 1",
+      "phase": "after",
+      "path": "/strategy/campaign/a75b8a83-6aa3-47b4-a27a-f5be4ae9dea9"
+    },
+    {
+      "label": "Add angle 2",
+      "phase": "before",
+      "path": "/strategy/campaign/a75b8a83-6aa3-47b4-a27a-f5be4ae9dea9"
+    },
+    {
+      "label": "Add angle 2",
+      "phase": "after",
+      "path": "/strategy/campaign/a75b8a83-6aa3-47b4-a27a-f5be4ae9dea9"
+    },
+    {
+      "label": "Add angle 3",
+      "phase": "before",
+      "path": "/strategy/campaign/a75b8a83-6aa3-47b4-a27a-f5be4ae9dea9"
+    },
+    {
+      "label": "Add angle 3",
+      "phase": "after",
+      "path": "/strategy/campaign/a75b8a83-6aa3-47b4-a27a-f5be4ae9dea9"
+    },
+    {
+      "label": "Add angle 4",
+      "phase": "before",
+      "path": "/strategy/campaign/a75b8a83-6aa3-47b4-a27a-f5be4ae9dea9"
+    },
+    {
+      "label": "Add angle 4",
+      "phase": "after",
+      "path": "/strategy/campaign/a75b8a83-6aa3-47b4-a27a-f5be4ae9dea9"
+    },
+    {
+      "label": "Add angle 5",
+      "phase": "before",
+      "path": "/strategy/campaign/a75b8a83-6aa3-47b4-a27a-f5be4ae9dea9"
+    },
+    {
+      "label": "Add angle 5",
+      "phase": "after",
+      "path": "/strategy/campaign/a75b8a83-6aa3-47b4-a27a-f5be4ae9dea9"
+    },
+    {
+      "label": "Save and continue",
+      "phase": "before",
+      "path": "/strategy/campaign/a75b8a83-6aa3-47b4-a27a-f5be4ae9dea9"
+    },
+    {
+      "label": "Save and continue",
+      "phase": "after",
+      "path": "/strategy/campaign/a75b8a83-6aa3-47b4-a27a-f5be4ae9dea9"
+    },
+    {
+      "label": "Submit brief for review",
+      "phase": "before",
+      "path": "/strategy/campaign/a75b8a83-6aa3-47b4-a27a-f5be4ae9dea9"
+    },
+    {
+      "label": "Submit brief for review",
+      "phase": "after",
+      "path": "/strategy/campaign/a75b8a83-6aa3-47b4-a27a-f5be4ae9dea9"
+    },
+    {
+      "label": "Approve brief",
+      "phase": "before",
+      "path": "/strategy/campaign/a75b8a83-6aa3-47b4-a27a-f5be4ae9dea9"
+    },
+    {
+      "label": "Approve brief",
+      "phase": "after",
+      "path": "/strategy/campaign/a75b8a83-6aa3-47b4-a27a-f5be4ae9dea9"
+    },
+    {
+      "label": "Open planner",
+      "phase": "before",
+      "path": "/strategy/18ca382f-eb46-43f8-a70a-4a0ac1927b97/plan"
+    },
+    {
+      "label": "Open planner",
+      "phase": "after",
+      "path": "/strategy/18ca382f-eb46-43f8-a70a-4a0ac1927b97/plan"
+    },
+    {
+      "label": "Open Instagram schedule",
+      "phase": "before",
+      "path": "/studio/library"
+    },
+    {
+      "label": "Open Instagram schedule",
+      "phase": "after",
+      "path": "/studio/library"
+    },
+    {
+      "label": "Prepare a NEW Instagram compatible copy",
+      "phase": "before",
+      "path": "/studio/library"
+    },
+    {
+      "label": "Prepare a NEW Instagram compatible copy",
+      "phase": "after",
+      "path": "/studio/library"
+    }
+  ],
+  "externalBoundaries": {
+    "clerk": "real development instance; disposable fixture user; organization only when enabled",
+    "openai": "omitted",
+    "producers": "actual owner UI Instagram connection with controlled Meta consent/HTTP; synthetic paid Billing and genuine controlled generated parent, no free-Pilot generation claim",
+    "storage": "production R2 SDK serialization and private object claims with controlled PUT/HEAD/GET; isolated server and browser serve only owned fixture bytes; direct R2 network blocked",
+    "publishing": "durable future job only; no worker or live social dispatch"
+  },
+  "focus": "studio,planning,instagram",
+  "notRun": [
+    "external media generation/publication"
+  ]
+}

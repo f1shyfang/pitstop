@@ -1,0 +1,61 @@
+
+ RUN  v4.1.12 /home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3
+
+ ✓ storage-budget.test.ts > new factory inherited absolute budget through actual SDK/body > bounds multipart begin and does not silently replace an expired original with a fresh SDKcap 83ms
+ × storage-budget.test.ts > new factory inherited absolute budget through actual SDK/body > originalabort wins over future per-call readbudget including a streamingbody 89ms
+   → expected false to be true // Object.is equality
+ × storage-budget.test.ts > new factory inherited absolute budget through actual SDK/body > keeps the original monotonic cancellation ceiling across a physical clock rollback 81ms
+   → expected false to be true // Object.is equality
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  fetch-crypto.test.ts [ fetch-crypto.test.ts ]
+Error: Cannot find package 'drizzle-orm' imported from /home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/schema.ts
+ ❯ ../instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/schema.ts:1:1
+      1| import { sql as paritySql, sql } from "drizzle-orm";
+       | ^
+      2| import {
+      3|   bigint,
+ ❯ ../../../../dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema.ts:22:1
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { code: 'ERR_MODULE_NOT_FOUND' }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  storage-budget.test.ts > new factory inherited absolute budget through actual SDK/body > originalabort wins over future per-call readbudget including a streamingbody
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ storage-budget.test.ts:29:89
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  storage-budget.test.ts > new factory inherited absolute budget through actual SDK/body > keeps the original monotonic cancellation ceiling across a physical clock rollback
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ storage-budget.test.ts:34:129
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed | 1 passed (3)
+   Start at  21:03:36
+   Duration  1.52s (transform 324ms, setup 0ms, import 325ms, tests 255ms, environment 0ms)
+

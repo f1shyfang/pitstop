@@ -1,0 +1,60 @@
+{
+  "status": "V3_DESIGN_REUSES_ACTUAL_CANONICAL25_RECOVERY_POLICY_NO_IMPLEMENTATION",
+  "sourceFacts": [
+    {
+      "file": "apps/web/src/modules/publishing/infrastructure/pilot-publication-recovery.ts",
+      "functions": [
+        "recheckPublication"
+      ],
+      "fact": "Actual member-authenticated command; operation CAS/final-state/live-job/known-original-locator OR correlatedlate; original actor OR current owner. Different current owner emits actual adopted audit and observer update. Rechecked audit maximum3/1h; job reason read_only_recheck. No credential substitution is performed by command.",
+      "sha256": "445db3ce545d52967ecaa478aec94c4a41b54e3b3996129a49830fb1571621d9"
+    },
+    {
+      "file": "apps/web/src/modules/publishing/infrastructure/pilot-publication-runtime.ts",
+      "functions": [
+        "createPilotPublicationRuntime.runOne"
+      ],
+      "fact": "V1 observeOnly actor uses observer only if still current owner, otherwise genuine original member fallback. Readonly marker persists via observer/recheck reason, upload maps probe. All fresh phases including recover pass genuine service workspace. Network reads load op.credential_id, not a caller/current-account different locator. Active grant/account exactrevision checks gate content; optional Creative required only content; actual key/vault load required network. Already-final outcome returns settlement before current auth/config.",
+      "sha256": "f3931df6e5f3b2e63ef85781e74fba52d1864c0040e350bd3c72802ccf3df80b"
+    },
+    {
+      "file": "apps/web/src/modules/publishing/infrastructure/tiktok-publication-runtime.ts",
+      "functions": [
+        "runTikTokPublicationOperation"
+      ],
+      "fact": "V2 verify/recover choose current owner observer or original member; require genuine service context before fresh recover. Exact same original op.credential_id load for network. Creator/init active grant/account/media checks; observeOnly does not require content Creative/config. Actual revoked vault fails load. Genuine already-terminal settlement precedes these checks.",
+      "sha256": "043ed5a4602722356ec505ad7710f0a690ca57e5c5d3a78053dfef4ad3dc724d"
+    },
+    {
+      "file": "apps/web/drizzle/0032_provider_aware_publication_v2.sql",
+      "functions": [
+        "publishing_post_v2_check_phase",
+        "publishing_post_v2_check_late",
+        "publishing_post_v2_assert_terminal"
+      ],
+      "fact": "Current original member or actual current-owner observer required fresh V2 phase; content branches stronger. Late known append grounded in exact source/fence. Terminal proof validates immutable originals and existing receipt/cardinality, not renewed current memberships.",
+      "sha256": "aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4"
+    },
+    {
+      "file": "apps/web/src/modules/billing/infrastructure/pilot-publishing-post-runtime.ts",
+      "functions": [
+        "settleOriginalInTransaction"
+      ],
+      "fact": "Genuine purpose capability, original reservation locator and registered immutable producer verifier; no manufactured current Actor. Does not mint a fresh original provider observation.",
+      "sha256": "6113ab29e7f217f2d838f2e61824f383860c2db0f8920b5a2ee5588d426f2275"
+    }
+  ],
+  "v3Rules": {
+    "originalContent": "Only actual original initiator membership/current role, no adoption/recheck latch, active grant/current account original numeric revision AND opaque snapshot sourceVersion, exact original credential pointer+revision/fingerprint, current reviewed use/version/retention/media/campaign. No refreshed credential can restore create/publish on old original.",
+    "manualRecheck": "Reuse exact mounted current member command, actor original or current owner; expected operationVersion/requestKey; original locator or correlated knownlate required; command itself never content. Additional observation budget unchanged; no reset.",
+    "workerActor": "For readonly probe/verify/recover, actual current owner observer if still current owner; otherwise actual original initiator if still required member. If both unavailable, attention with original hold/latefacts preserved. WorkerContext.initiatorUserId is the actual selected phase actor, never rewrites op.initiator_user_id.",
+    "currentSameSubjectCredential": "YES only legitimate in-place refresh of exact op.credential_id under same actual original account ID/provider subject/Page/app/product/version. Captures actual current numeric account/vault revisions, opaque sourceVersion and ciphertext fingerprint in separate phase observed fields. Does not mutate original op accountRevision/sourceVersion/credential/receipt/reservation. Real current User grant/task/subject/expiry/use prerequisites still required. Different new vault ID/account cannot be substituted even if subject text matches; current V1/V2 never select such a locator.",
+    "grantLoss": "Active original grant required content/preflight toward content. As actual V1/V2, grant revocation alone is not permission to refund and does not by itself prohibit fixed original readonly reconciliation with still-valid actual current authority/credential. No new hold/reservation for reads.",
+    "configOrCredentialLoss": "No actual supported User credential/key/app/version/use authorization -> no fresh Graph GET; attention/held. Original known evidence and already-valid terminal settlement do not require those optional network prerequisites. Account disconnect normally revokes original vault, thus no reads; nominal same subject is insufficient.",
+    "inflightAfterLoss": "Exact already-in-flight known response can persist as late proof after membership/grant/config loss. No automatic new call. Fresh local recover still original-member/current-owner-authorized; a system-only fallback is NOT introduced.",
+    "alreadyTerminal": "Only already-valid public/cancelled/unsent/init-nonsubmitted terminal result can finish original accounting through actual existing purpose factory after current membership/grant/config/media loss. Terminal-only handle never accepted for network or late-to-public promotion.",
+    "privacyAndAuthority": "No ownership transfer, secret field or locator replacement in DTO. No client-asserted caption approval/tag budget/Page/task/use facts. Current observation credential hash binds safe fact, not broad content rights."
+  },
+  "closedExceptions": [],
+  "newPolicyRequests": []
+}

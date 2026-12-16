@@ -1,0 +1,33 @@
+{
+  "status": "pass",
+  "allocation": {
+    "directory": "/tmp/slowlane-runtime-20261115/native-data",
+    "version": "170012",
+    "database": "test_backend_publication_upgrade22_20261115",
+    "role": "micha",
+    "address": "127.0.0.1",
+    "port": 55491,
+    "oid": "1744542"
+  },
+  "registeredPrefixBefore": 21,
+  "registeredPrefixAfter": 22,
+  "existingLedgerRowsPreserved": 21,
+  "oldTableContentsPreserved": 207,
+  "populatedOldTableRows": {
+    "advertising_campaigns": 1,
+    "advertising_operations": 1,
+    "advertising_reviews": 1,
+    "billing_pilot_policies": 1,
+    "identity_memberships": 1,
+    "identity_workspaces": 1,
+    "publishing_accounts": 1,
+    "publishing_connections_oauth": 1,
+    "publishing_credential_vault": 1,
+    "users": 1
+  },
+  "publicTables": 210,
+  "publicationRowsFabricated": 0,
+  "rerunIdempotent": true,
+  "providerCalls": 0,
+  "qualification": "Existing illustrative legacy migration-preservation records only, not genuine publication/provider/quota acceptance. All207 preexisting public table contents remained exact."
+}

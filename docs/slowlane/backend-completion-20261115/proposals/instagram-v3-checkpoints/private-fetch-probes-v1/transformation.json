@@ -1,0 +1,11 @@
+{
+  "originalSha256": "5870fc2000953bacd13516cc040f047f5111d279825819460d6228e5d304a6bd",
+  "genuinePrefixThroughFirstWorkerSha256": "e9a3529c64563fa6a7cf48af8267860567f1abcb6b2c5a36e0386509eff5619c",
+  "prefixReplacement": "Only test name changes; entire actual producer/OAuth/Planning/review/confirm/defaultworker prefix retained.",
+  "newCaseSha256": "a62ecaa1e4ee7d80a4f58511580229e0cd85a25e05c0c0c36769912058631ee8",
+  "tailSha256": "c72b8e9befaf1da461f077c51ae66e6c5a297a0f141aefe1968d066b5124f4cf",
+  "removedScope": "Separate61s cadence/public settlement tail; no finality claim in new component case",
+  "sourceTarget": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts",
+  "productionEdits": false,
+  "fakeScopesOrActors": false
+}

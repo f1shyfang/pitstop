@@ -1,0 +1,5 @@
+{
+  "scope": "Reuse existing strict organization fixture helper from real Brand/authenticated runners: only explicit organization_not_enabled_in_instance403 permits absent organization; all other errors rethrow. Real Clerk sign-in still required and organization choice remains required when actually created. No app role/membership/task forged. Pre-run source compatibility adjustment, not a demonstrated failure in a current multi-member run.",
+  "beforeSha256": "9da22d0c8241455c917361578e6d137ee614dc7d10182312e52edc08442daf12",
+  "afterBeforeFormatSha256": "da8eec100d79affc8b9ff766ce7b575597c2d02c7f14fbb20e9866f18dd7de24"
+}

@@ -1,0 +1,9 @@
+{
+  "scope": "Reviewer-owned v2 diagnostic-only null-coalesce after successful rejection; no all-callback-body identity claim",
+  "assertionCount": 2,
+  "assertionsByteExact": true,
+  "sourceHashes": {
+    "exchange-provenance.test.ts": "0748477935b556dd2e7a9a5e1e9ba8b325c39a4954cb71cdb56d0d5b2cb638fc",
+    "exchange-provenance-v2.test.ts": "2422f19e380c08588bdd940a1eae60171c00beefd1d863557ea811c86454b406"
+  }
+}

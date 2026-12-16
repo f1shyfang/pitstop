@@ -1,0 +1,111 @@
+CREATE FUNCTION publishing_instagram_review_receipt_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE original_request publishing_instagram_review_requests;attempt publishing_instagram_hashtag_attempts;resolution publishing_instagram_hashtag_resolutions;actual_now timestamptz:=clock_timestamp();
+BEGIN
+ IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'Immutable original Instagram review receipt' USING ERRCODE='55000'; END IF;
+ SELECT * INTO original_request FROM publishing_instagram_review_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.request_id FOR SHARE;
+ IF NOT FOUND OR original_request.execution_state<>'prepared' OR original_request.created_transaction_id=txid_current() OR original_request.request_hash IS DISTINCT FROM publishing_instagram_review_request_hash(original_request) OR original_request.deadline_at<=actual_now OR NEW.created_transaction_id IS DISTINCT FROM txid_current() THEN RAISE EXCEPTION 'Instagram review receipt requires live committed original request' USING ERRCODE='23514'; END IF;
+ IF ROW(NEW.actor_user_id,NEW.actor_session_hash,NEW.session_key_id,NEW.account_id,NEW.account_revision,NEW.account_source_version,NEW.credential_id,NEW.credential_revision,NEW.credential_fingerprint,NEW.app_id,NEW.graph_version,NEW.facebook_user_id,NEW.page_id,NEW.professional_subject,NEW.campaign_id,NEW.campaign_version,NEW.campaign_brief_id,NEW.material_digest,NEW.approved_hashtag,NEW.required_disclosures,NEW.use_manifest_hash,NEW.contract_revision,NEW.technical_receipt_id,NEW.technical_digest,NEW.derived_approval_id) IS DISTINCT FROM ROW(original_request.actor_user_id,original_request.actor_session_hash,original_request.session_key_id,original_request.account_id,original_request.account_revision,original_request.account_source_version,original_request.credential_id,original_request.credential_revision,original_request.credential_fingerprint,original_request.app_id,original_request.graph_version,original_request.facebook_user_id,original_request.page_id,original_request.professional_subject,original_request.campaign_id,original_request.campaign_version,original_request.campaign_brief_id,original_request.material_digest,original_request.approved_hashtag,original_request.required_disclosures,original_request.use_manifest_hash,original_request.contract_revision,original_request.technical_receipt_id,original_request.technical_digest,original_request.derived_approval_id) THEN RAISE EXCEPTION 'Instagram review receipt original identity differs' USING ERRCODE='23514'; END IF;
+ IF (NEW.observed_at>=original_request.started_at AND NEW.observed_at<=actual_now AND NEW.observed_at<=original_request.deadline_at AND NEW.expires_at=NEW.observed_at+interval '5 minutes' AND NEW.quota_observed_at>=original_request.started_at AND NEW.quota_observed_at<=NEW.observed_at AND NEW.quota_usage>=0 AND NEW.quota_usage<NEW.quota_total AND NEW.quota_duration=86400) IS NOT TRUE THEN RAISE EXCEPTION 'Instagram review receipt actual observation/budget differs' USING ERRCODE='23514'; END IF;
+ SELECT * INTO attempt FROM publishing_instagram_hashtag_attempts WHERE workspace_id=NEW.workspace_id AND id=NEW.tag_attempt_id;
+ SELECT * INTO resolution FROM publishing_instagram_hashtag_resolutions WHERE workspace_id=NEW.workspace_id AND id=NEW.resolution_id;
+ IF attempt.id IS NULL OR resolution.id IS NULL OR attempt.origin_kind<>'review' OR attempt.review_request_id IS DISTINCT FROM original_request.id OR attempt.request_digest IS DISTINCT FROM original_request.request_hash OR attempt.created_transaction_id IS DISTINCT FROM original_request.created_transaction_id OR attempt.intent_hash IS DISTINCT FROM publishing_instagram_hashtag_attempt_hash(attempt) OR resolution.attempt_id IS DISTINCT FROM attempt.id OR resolution.approved_hashtag IS DISTINCT FROM NEW.approved_hashtag OR resolution.hashtag_id IS DISTINCT FROM NEW.hashtag_id OR resolution.app_id IS DISTINCT FROM NEW.app_id OR resolution.professional_subject IS DISTINCT FROM NEW.professional_subject OR resolution.graph_version IS DISTINCT FROM NEW.graph_version OR resolution.result_hash IS DISTINCT FROM publishing_instagram_hashtag_resolution_hash(resolution) THEN RAISE EXCEPTION 'Instagram review receipt parsed tag proof differs' USING ERRCODE='23514'; END IF;
+ PERFORM 1 FROM identity_memberships m JOIN publishing_accounts a ON a.workspace_id=m.workspace_id AND a.id=NEW.account_id JOIN publishing_credential_vault v ON v.workspace_id=a.workspace_id AND v.id=NEW.credential_id JOIN planning_campaigns c ON c.workspace_id=a.workspace_id AND c.id=NEW.campaign_id JOIN planning_briefs b ON b.workspace_id=c.workspace_id AND b.id=c.review_brief_id AND b.campaign_id=c.id JOIN planning_campaign_accounts ca ON ca.workspace_id=c.workspace_id AND ca.campaign_id=c.id AND ca.account_id=a.id AND ca.kind='organic' JOIN creative_instagram_technical_receipts t ON t.workspace_id=a.workspace_id AND t.id=NEW.technical_receipt_id JOIN creative_instagram_copy_approvals d ON d.workspace_id=a.workspace_id AND d.id=NEW.derived_approval_id JOIN identity_memberships dm ON dm.workspace_id=d.workspace_id AND dm.user_id=d.actor_user_id JOIN identity_audit_events x ON x.workspace_id=a.workspace_id AND x.id=NEW.audit_id
+ WHERE m.workspace_id=NEW.workspace_id AND m.user_id=NEW.actor_user_id AND a.provider='instagram' AND a.status='connected' AND a.revision=NEW.account_revision AND a.provider_subject=NEW.professional_subject AND a.credential_id=NEW.credential_id AND a.mode_capabilities->>'instagram_reels'='true'
+ AND NEW.granted_scopes @> a.granted_scopes AND a.granted_scopes @> NEW.granted_scopes AND cardinality(NEW.granted_scopes)=cardinality(a.granted_scopes)
+ AND v.provider='instagram' AND v.purpose='publishing' AND v.subject_ref=a.id::text AND v.revoked_at IS NULL AND v.expires_at=NEW.user_expires_at AND v.expires_at>original_request.deadline_at AND v.revision=NEW.credential_revision AND encode(digest(v.sealed_payload,'sha256'),'hex')=NEW.credential_fingerprint
+ AND c.state='approved' AND c.archived_at IS NULL AND c.version=NEW.campaign_version AND b.id=NEW.campaign_brief_id AND ca.source_version=NEW.account_source_version
+ AND t.media_id=original_request.media_id AND t.media_version=original_request.media_version AND t.object_version_digest=original_request.media_object_version_digest AND t.checksum_sha256=original_request.media_checksum_sha256 AND t.byte_size=original_request.media_bytes AND t.encoder_policy='creative-instagram-h264-copy-v1' AND t.technical_digest=NEW.technical_digest AND t.technical_digest=encode(digest(convert_to(t.technical_facts::text,'UTF8'),'sha256'),'hex')
+ AND d.protocol='creative_instagram_derived_approval_v1' AND d.creative_version_id=original_request.creative_version_id AND d.annotation_revision=original_request.source_revision AND d.media_id=original_request.media_id AND d.media_version=original_request.media_version AND d.preparation_id=t.preparation_id AND d.technical_receipt_id=t.id AND d.technical_digest=t.technical_digest AND d.approval_digest=creative_instagram_derived_approval_digest(d) AND d.source_version=encode(digest(creative_instagram_copy_material(d.workspace_id,d.media_id,d.creative_version_id)::text,'sha256'),'hex') AND d.mandatory_disclosures=to_jsonb(NEW.required_disclosures)
+ AND x.actor_user_id=NEW.actor_user_id AND x.actor_kind='user' AND x.action='publishing.instagram.reviewed' AND x.target_type='instagram_review_receipt' AND x.target_id=NEW.id::text AND x.metadata='{}'::jsonb
+ FOR SHARE OF m,a,v,c,b,ca,t,d,dm;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Current Instagram review receipt parents unavailable' USING ERRCODE='23514'; END IF;
+ NEW.result_hash:=publishing_instagram_review_receipt_hash(NEW);RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER publishing_instagram_review_receipt_guard BEFORE INSERT OR UPDATE OR DELETE ON publishing_instagram_review_receipts FOR EACH ROW EXECUTE FUNCTION publishing_instagram_review_receipt_guard();
+--> statement-breakpoint
+CREATE TRIGGER publishing_instagram_review_receipt_no_truncate BEFORE TRUNCATE ON publishing_instagram_review_receipts FOR EACH STATEMENT EXECUTE FUNCTION publishing_instagram_reject_mutation();
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_snapshot_context(v jsonb) RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS $$
+DECLARE c jsonb;
+BEGIN
+ IF jsonb_typeof(v->'_slowlane_instagram_reels_v1') IS DISTINCT FROM 'string' THEN RETURN NULL; END IF;
+ c:=(v->>'_slowlane_instagram_reels_v1')::jsonb;
+ IF (jsonb_typeof(c)='object' AND (SELECT count(*)=9 FROM jsonb_object_keys(c)) AND c->>'protocol'='instagram_reels_snapshot_v1' AND jsonb_typeof(c->'reviewReceiptId')='string' AND c->>'reviewReceiptId' ~ '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$' AND jsonb_typeof(c->'reviewReceiptDigest')='string' AND c->>'reviewReceiptDigest' ~ '^[a-f0-9]{64}$' AND jsonb_typeof(c->'materialDigest')='string' AND c->>'materialDigest' ~ '^[a-f0-9]{64}$' AND c->>'selectedHashtag' ~ '^#[A-Za-z0-9_]{1,100}$' AND jsonb_typeof(c->'hashtagId')='string' AND c->>'hashtagId' ~ '^[1-9][0-9]{0,63}$' AND jsonb_typeof(c->'useManifestHash')='string' AND c->>'useManifestHash' ~ '^[a-f0-9]{64}$' AND jsonb_typeof(c->'contractRevision')='string' AND c->>'contractRevision' ~ '^[a-f0-9]{64}$' AND jsonb_typeof(c->'expiresAt')='string') IS NOT TRUE THEN RETURN NULL; END IF;
+ RETURN c;
+EXCEPTION WHEN OTHERS THEN RETURN NULL;
+END $$;
+--> statement-breakpoint
+-- The producer supplies exact existing canonicalSnapshot() UTF8 bytes. The
+-- hash is over those bytes; this projection checks JSON values, not equivalence
+-- between PostgreSQL jsonb serialization and JavaScript JSON.stringify.
+CREATE FUNCTION publishing_instagram_snapshot_material(r publishing_placement_snapshots) RETURNS jsonb LANGUAGE sql IMMUTABLE STRICT SET TimeZone='UTC' AS $$
+ SELECT jsonb_build_object(
+ 'creativeVersionId',r.creative_version_id,'mediaId',r.media_id,'mediaSha256',lower(r.media_sha256),'mediaBytes',r.media_bytes,'mediaContentType',r.media_content_type,
+ 'accountId',r.account_id,'mode',r.mode,'caption',normalize(r.caption,NFC),'audience',r.audience,'disclosures',r.disclosures,'disclosurePolicyRevision',r.disclosure_policy_revision,'sourceRevision',r.source_revision,
+ 'providerOptions',r.provider_options-'_slowlane_instagram_reels_v1','scheduledAt',to_char(r.scheduled_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'timeZone',r.time_zone,'chosenOffset',r.chosen_offset,
+ 'assetVersion',r.asset_version,'immutableObjectVersion',r.immutable_object_version,'executionApprovalId',r.execution_approval_id,'provenanceSourceId',r.provenance_source_id,'provenanceApprovalDigest',r.provenance_approval_digest,
+ 'accountSourceVersion',r.account_source_version,'campaignId',r.campaign_id,'campaignVersion',r.campaign_version,'campaignBriefId',r.campaign_brief_id)
+$$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_snapshot_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE receipt publishing_instagram_review_receipts;request publishing_instagram_review_requests;c jsonb;technical jsonb;actual_now timestamptz:=clock_timestamp();
+BEGIN
+ IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'Immutable original Instagram snapshot proof' USING ERRCODE='55000'; END IF;
+ IF NEW.mode<>'instagram_reels' THEN
+  IF NEW.instagram_review_id IS NOT NULL THEN RAISE EXCEPTION 'Non-Instagram snapshot cannot consume Instagram receipt' USING ERRCODE='23514'; END IF;
+  RETURN NEW;
+ END IF;
+ -- INSERT-only authority is intentional: historical canonical25 IG rows remain
+ -- NULL/ineligible; migration does not fabricate or invalidate their old facts.
+ c:=publishing_instagram_snapshot_context(NEW.provider_options);
+ IF NEW.instagram_review_id IS NULL OR c IS NULL THEN RAISE EXCEPTION 'New Instagram snapshot requires genuine original review receipt' USING ERRCODE='23514'; END IF;
+ SELECT * INTO receipt FROM publishing_instagram_review_receipts WHERE workspace_id=NEW.workspace_id AND id=NEW.instagram_review_id FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Instagram snapshot receipt is unavailable' USING ERRCODE='23514'; END IF;
+ SELECT * INTO request FROM publishing_instagram_review_requests WHERE workspace_id=NEW.workspace_id AND id=receipt.request_id FOR SHARE;
+ IF NOT FOUND OR request.execution_state<>'prepared' OR receipt.created_transaction_id<>txid_current() OR receipt.result_hash IS DISTINCT FROM publishing_instagram_review_receipt_hash(receipt) OR request.request_hash IS DISTINCT FROM publishing_instagram_review_request_hash(request) OR receipt.expires_at<=actual_now OR request.deadline_at<=actual_now THEN RAISE EXCEPTION 'Instagram snapshot original review is stale or unbound' USING ERRCODE='23514'; END IF;
+ IF ROW(NEW.account_id,NEW.account_source_version,NEW.review_author_user_id,NEW.campaign_id,NEW.campaign_version,NEW.campaign_brief_id,NEW.media_id,NEW.asset_version,NEW.media_sha256,NEW.media_bytes) IS DISTINCT FROM ROW(request.account_id,request.account_source_version,request.actor_user_id,request.campaign_id,request.campaign_version,request.campaign_brief_id,request.media_id,request.media_version::text,request.media_checksum_sha256,request.media_bytes) OR NEW.audience<>'public' OR NEW.media_content_type<>'video/mp4' OR NEW.immutable_object_version IS NULL OR encode(digest(convert_to(NEW.immutable_object_version,'UTF8'),'sha256'),'hex') IS DISTINCT FROM request.media_object_version_digest OR NEW.disclosures<>to_jsonb(request.required_disclosures) OR (NEW.review_expires_at>actual_now AND NEW.review_expires_at<=receipt.expires_at) IS NOT TRUE OR NOT (request.approved_hashtag=ANY(regexp_split_to_array(NEW.caption,'[[:space:]]+'))) THEN RAISE EXCEPTION 'Instagram snapshot actual original material differs' USING ERRCODE='23514'; END IF;
+ IF NEW.scheduled_at IS DISTINCT FROM date_trunc('milliseconds',NEW.scheduled_at) OR request.material_canonical::jsonb IS DISTINCT FROM publishing_instagram_snapshot_material(NEW) THEN RAISE EXCEPTION 'Instagram complete original material differs' USING ERRCODE='23514'; END IF;
+ IF c->>'reviewReceiptId'<>receipt.id::text OR c->>'reviewReceiptDigest'<>receipt.result_hash OR c->>'materialDigest'<>request.material_digest OR c->>'selectedHashtag'<>request.approved_hashtag OR c->>'hashtagId'<>receipt.hashtag_id OR c->>'useManifestHash'<>request.use_manifest_hash OR c->>'contractRevision'<>request.contract_revision OR (c->>'expiresAt')::timestamptz IS DISTINCT FROM receipt.expires_at THEN RAISE EXCEPTION 'Instagram snapshot private review context differs' USING ERRCODE='23514'; END IF;
+ IF jsonb_typeof(NEW.provider_options->'_slowlane_instagram_technical_v1') IS DISTINCT FROM 'string' THEN RAISE EXCEPTION 'Instagram snapshot technical context missing' USING ERRCODE='23514'; END IF;
+ BEGIN technical:=(NEW.provider_options->>'_slowlane_instagram_technical_v1')::jsonb;EXCEPTION WHEN OTHERS THEN RAISE EXCEPTION 'Instagram snapshot technical context malformed' USING ERRCODE='23514'; END;
+ IF (jsonb_typeof(technical)='object' AND (SELECT count(*)=5 FROM jsonb_object_keys(technical)) AND technical->>'receiptId'=request.technical_receipt_id::text AND technical->>'technicalDigest'=request.technical_digest AND technical->>'policy'='creative-instagram-h264-copy-v1' AND technical->>'distributionProtocol'='creative_instagram_derived_v1' AND technical->>'approvalId'=request.derived_approval_id::text) IS NOT TRUE THEN RAISE EXCEPTION 'Instagram snapshot actual technical proof differs' USING ERRCODE='23514'; END IF;
+ IF ROW(NEW.creative_version_id,NEW.source_revision,NEW.execution_approval_id) IS DISTINCT FROM ROW(request.creative_version_id,request.source_revision,request.derived_approval_id) OR NOT EXISTS(SELECT 1 FROM creative_instagram_copy_approvals d WHERE d.workspace_id=NEW.workspace_id AND d.id=request.derived_approval_id AND d.preparation_id=NEW.provenance_source_id AND d.approval_digest=NEW.provenance_approval_digest AND d.approval_digest=creative_instagram_derived_approval_digest(d)) THEN RAISE EXCEPTION 'Instagram snapshot derived approval differs' USING ERRCODE='23514'; END IF;
+ IF (request.kind='create' AND NEW.revision<>1) OR (request.kind='reschedule' AND (NEW.placement_id IS DISTINCT FROM request.placement_id OR NEW.revision IS DISTINCT FROM request.expected_placement_revision+1)) THEN RAISE EXCEPTION 'Instagram snapshot original reschedule CAS differs' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER publishing_instagram_snapshot_insert_guard BEFORE INSERT ON publishing_placement_snapshots FOR EACH ROW EXECUTE FUNCTION publishing_instagram_snapshot_guard();
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_request_commit_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE current_request publishing_instagram_review_requests;
+BEGIN
+ SELECT * INTO current_request FROM publishing_instagram_review_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.id;
+ IF NOT FOUND OR current_request.request_hash IS DISTINCT FROM publishing_instagram_review_request_hash(current_request) OR NOT EXISTS(SELECT 1 FROM publishing_instagram_hashtag_attempts a WHERE a.workspace_id=current_request.workspace_id AND a.review_request_id=current_request.id AND a.origin_kind='review' AND a.created_transaction_id=current_request.created_transaction_id AND a.request_digest=current_request.request_hash AND a.intent_hash=publishing_instagram_hashtag_attempt_hash(a)) THEN RAISE EXCEPTION 'Original Instagram request cannot commit without tag intent' USING ERRCODE='23514'; END IF;
+ RETURN NULL;
+END $$;
+--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER publishing_instagram_request_commit_guard AFTER INSERT ON publishing_instagram_review_requests DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION publishing_instagram_request_commit_guard();
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_receipt_commit_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM publishing_instagram_review_requests q JOIN publishing_commands c ON c.workspace_id=q.workspace_id AND c.command_key=q.request_key JOIN publishing_placement_snapshots s ON s.workspace_id=q.workspace_id AND s.instagram_review_id=NEW.id WHERE q.workspace_id=NEW.workspace_id AND q.id=NEW.request_id AND q.execution_state='complete' AND c.command_digest=q.scheduling_intent_digest AND c.response->>'placementId'=s.placement_id::text AND c.response->'revision'=to_jsonb(s.revision) AND c.response->>'digest'=s.snapshot_digest) THEN RAISE EXCEPTION 'Instagram receipt cannot commit without actual Scheduling completion' USING ERRCODE='23514'; END IF;
+ RETURN NULL;
+END $$;
+--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER publishing_instagram_receipt_commit_guard AFTER INSERT ON publishing_instagram_review_receipts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION publishing_instagram_receipt_commit_guard();
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_snapshot_mutation_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP='TRUNCATE' THEN
+  IF EXISTS(SELECT 1 FROM publishing_placement_snapshots WHERE instagram_review_id IS NOT NULL) THEN RAISE EXCEPTION 'Immutable original Instagram snapshots' USING ERRCODE='55000'; END IF;
+  RETURN NULL;
+ END IF;
+ IF OLD.instagram_review_id IS NOT NULL OR (TG_OP='UPDATE' AND NEW.instagram_review_id IS NOT NULL) THEN RAISE EXCEPTION 'Immutable original Instagram snapshot' USING ERRCODE='55000'; END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER publishing_instagram_snapshot_mutation_guard BEFORE UPDATE OR DELETE ON publishing_placement_snapshots FOR EACH ROW EXECUTE FUNCTION publishing_instagram_snapshot_mutation_guard();
+--> statement-breakpoint
+CREATE TRIGGER publishing_instagram_snapshot_no_truncate BEFORE TRUNCATE ON publishing_placement_snapshots FOR EACH STATEMENT EXECUTE FUNCTION publishing_instagram_snapshot_mutation_guard();

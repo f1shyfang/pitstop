@@ -92,6 +92,25 @@ describe("safe Brand website extraction", () => {
     );
   });
 
+  it("stops after three redirects even when every destination stays public", async () => {
+    const request = vi.fn(async (url: URL) => ({
+      status: 302,
+      headers: { location: `https://${url.hostname}/next` },
+      body: Buffer.alloc(0),
+    }));
+    const resolver = vi.fn(publicDns);
+    const extractor = createSafeWebsiteExtractor({
+      resolve: resolver,
+      request,
+    });
+
+    await expect(extractor.extract("https://example.com")).rejects.toThrow(
+      "too many times",
+    );
+    expect(request).toHaveBeenCalledTimes(4);
+    expect(resolver).toHaveBeenCalledTimes(4);
+  });
+
   it("rejects credentials, unsafe ports, compressed encodings, and oversized bodies", async () => {
     const request = vi.fn(async () => response("<title>Safe</title>"));
     const extractor = createSafeWebsiteExtractor({

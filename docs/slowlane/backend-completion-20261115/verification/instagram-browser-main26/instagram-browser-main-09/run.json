@@ -1,0 +1,92 @@
+{
+  "scratch": "/tmp/slowlane-verify-_apbt4_3",
+  "pgbin": "/home/micha/.cache/slowlane-backend-acceptance-20261116/pg-root/usr/lib/postgresql/17/bin",
+  "revision": "4326176074363d344099855265bc8ea972e90929",
+  "node_version": "v24.22.1",
+  "brand_refresh": {
+    "enabled": false,
+    "schedule_mode": null
+  },
+  "database": "postgres://micha@127.0.0.1:51093/slowlane_verify",
+  "port": 50337,
+  "url": "http://localhost:50337",
+  "live_relay": false,
+  "producer_fixtures": true,
+  "multi_member_verification": false,
+  "publishing_factory_scope": {
+    "purpose": "publishing.jobs.run",
+    "worker_started": false,
+    "secret_persisted_in_evidence": false
+  },
+  "synthetic_producer_environment": {
+    "PUBLISHING_KEYRING_ACTIVE_ID": "slowlane-verify-fixture-v1",
+    "PUBLISHING_KEYRING_KEYS": "{\"slowlane-verify-fixture-v1\":\"WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=\"}",
+    "CREATIVE_MEDIA_STORAGE_PROVIDER": "r2",
+    "CREATIVE_MEDIA_R2_ACCOUNT_ID": "00000000000000000000000000000000",
+    "CREATIVE_MEDIA_R2_BUCKET": "slowlane-verify-fixture",
+    "CREATIVE_MEDIA_R2_ACCESS_KEY_ID": "slowlane-fixture-access",
+    "CREATIVE_MEDIA_R2_SECRET_ACCESS_KEY": "slowlane-fixture-secret",
+    "CREATIVE_MEDIA_SESSION_SECRET": "slowlane-fixture-session-secret-0123456789",
+    "META_APP_ID": "123456",
+    "META_APP_SECRET": "slowlane-browser-controlled-meta-secret",
+    "META_GRAPH_VERSION": "v27.0",
+    "PUBLISHING_INSTAGRAM_REVIEWED_USE_JSON": "{\"protocol\":\"instagram_reviewed_use_v1\",\"product\":\"instagram_facebook_login_page_linked\",\"appId\":\"123456\",\"graphVersion\":\"v27.0\",\"reviewedAt\":\"2026-11-16T00:00:00.000Z\",\"appReviewEvidenceSha256\":\"2c072f869a75d24b629f3f479047b5c12fbb52e22b0a26ab490d9337e91efe21\",\"businessVerificationEvidenceSha256\":\"d744be1a5a0b3e79bc62fe291267dbe19d2313f3505ec2c3c325671ce394aedd\",\"allowedDiscoveryUseEvidenceSha256\":\"e2f95b00cabbe0cd55d21ed783e295fbbdf53c0935876ea1c8856aab910806e0\",\"minimalAccountingRetentionEvidenceSha256\":\"bc005212378311d148d03662d5610182681cef4f24de5b8c6c485af9eacde582\",\"applicableAgreementsEvidenceSha256\":\"304234360c34a220c29f00ccf088e94000840d2e3fa10cca9541ce6e5eb252da\",\"licensingRetentionBackupPolicySha256\":\"8812910e63b504cba8a99e011c8c9527c4835dca81edbd9bc41906557e9db7c6\",\"graphContractSha256\":\"0975eef637ec4d395dd6d2ea1eaae6ba05db86e58e5f3d9e922e2ce966962f0d\"}"
+  },
+  "controlled_r2_transport": {
+    "enabled": true,
+    "wrapper": "/tmp/slowlane-verify-_apbt4_3/fixture-client-s3.mjs",
+    "object_manifest": "/tmp/slowlane-verify-_apbt4_3/producer-r2-objects.json",
+    "live_network_guard": true,
+    "actual_sdk_entry": "/home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@aws-sdk+client-s3@3.1156.0/node_modules/@aws-sdk/client-s3/dist-cjs/index.js",
+    "actual_sdk_entry_sha256": "fd68ade03941fac57736b94f03e7b24abb439f8b14636b4e69e5312e48b84a2f",
+    "wrapper_sha256": "7b678d162312886b633e8e37521c47cbb872e7af60c3f285d2a5820c6855437c",
+    "actual_presigner_entry": "/home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@aws-sdk+s3-request-presigner@3.1156.0/node_modules/@aws-sdk/s3-request-presigner/dist-cjs/index.js",
+    "actual_presigner_entry_sha256": "f6ab90cfc9e6c1d49a9d8604ceda75b77ae1d497a08bdf5ca7ef8fc249ccadea",
+    "presigner_wrapper": "/tmp/slowlane-verify-_apbt4_3/fixture-s3-presigner.mjs",
+    "presigner_wrapper_sha256": "13312326a7fc4acc075ad71b22ab66ebde78bc554c880a398fce7cf3767854e7",
+    "browser_module": "/tmp/slowlane-verify-_apbt4_3/repo/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-browser.mjs",
+    "dynamic_committed_object_manifest": true
+  },
+  "controlled_meta_transport": {
+    "enabled": true,
+    "forbids_publication": true,
+    "ready_after_migration": true,
+    "qualification": "CONTROLLED_FIXTURE_ONLY_NOT_REAL_META_LOGIN_APP_REVIEW_BUSINESS_VERIFICATION_OR_OPERATOR_APPROVAL",
+    "worker_started": false,
+    "content_fetch_endpoint_approved": false,
+    "owned_web_root": "/tmp/slowlane-verify-_apbt4_3/repo/apps/web",
+    "run_manifest": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-browser-main-09/run.json",
+    "helper_directory": "/tmp/slowlane-verify-_apbt4_3/repo/.cursor/skills/verify-slowlane/scripts/instagram",
+    "helper_sha256": {
+      "controlled-meta.mjs": "d505d56505ffa2bdd4930453e60a1223c40b6a28159329e39db402406014d11d",
+      "fixture-r2-state.mjs": "e32b2429496a5cf54438f33580c61c5474ed8ef77104a92a349c9783294984d2",
+      "fixture-r2-transport.mjs": "7ec995fd4ba73a70a1038ee52948290c007ce616c080532545c27e78fd36daf8",
+      "fixture-r2-presigner.mjs": "10cfc82e94a3a19e3a28e2513d2d04d25ba4147fac4cc985bfee754fb863f051",
+      "fixture-r2-network-guard.mjs": "8e84aa752437d71835eafb4e5d516012d1f8f0bfb44d27fe254af4bef3115d27",
+      "fixture-r2-browser.mjs": "9ff51f6dca5eddec971c2f6182a330da988aa784a1cba767e5b70812e5dbb989",
+      "controlled-instagram-attestation.mjs": "e3642b43e84cc2b37086abb5ce33aeed7dd07df194afe816ad48c8416f70c5a0",
+      "controlled-instagram-network.mjs": "b78fa47dac9551b1cc678b69087fe18217e52ed5c27eeaa1da1c1f5217e84459",
+      "controlled-instagram-preload.mjs": "e5fb565aeebca1a155c72258b19f5b6a74e27cb658fc8891259516ac310e93e7",
+      "controlled-instagram-browser-args.mjs": "b6ed5e2e939e9462769bcdffc00df21dd52ebe01b4579df8df622263b7ec248f"
+    },
+    "browser_args_module": "/tmp/slowlane-verify-_apbt4_3/repo/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-browser-args.mjs",
+    "postgres_identity": {
+      "name": "slowlane_verify",
+      "oid": "16384",
+      "role": "micha",
+      "address": "127.0.0.1",
+      "port": 51093,
+      "version": "170012",
+      "directory": "/tmp/slowlane-verify-_apbt4_3/pg"
+    },
+    "migrations": 26,
+    "actual_psql": "/home/micha/.cache/slowlane-backend-acceptance-20261116/pg-root/usr/lib/postgresql/17/bin/psql",
+    "query_sha256": "20781a2e1b6fd03b1216f4c13ec08fbc1aefeee91efae6dcc2eb6d75d2d91dfa"
+  },
+  "webpack_scaffold": "nextConfig.transpilePackages = [...new Set([...(nextConfig.transpilePackages ?? []), '@aws-sdk/s3-request-presigner'])];\nnextConfig.transpilePackages = [...new Set([...(nextConfig.transpilePackages ?? []), '@aws-sdk/client-s3'])];\nconst verificationWebpack = nextConfig.webpack;\nnextConfig.webpack = (config, context) => { const result = verificationWebpack ? verificationWebpack(config, context) : config; result.cache = false; if (context.isServer) result.resolve.alias[\"@aws-sdk/client-s3$\"] = \"/tmp/slowlane-verify-_apbt4_3/fixture-client-s3.mjs\"; if (context.isServer) result.resolve.alias[\"@aws-sdk/s3-request-presigner$\"] = \"/tmp/slowlane-verify-_apbt4_3/fixture-s3-presigner.mjs\"; return result; };\n",
+  "webpack_disk_cache": false,
+  "migrations": 26,
+  "pid": 80901,
+  "started": "linux:c7e1cf42-136f-401f-b202-34a5fe53c297:1259434",
+  "cleaned": true
+}

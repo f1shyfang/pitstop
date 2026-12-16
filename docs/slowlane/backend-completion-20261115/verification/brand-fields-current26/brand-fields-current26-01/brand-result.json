@@ -1,0 +1,709 @@
+{
+  "results": [
+    {
+      "id": "brand-core",
+      "status": "passed"
+    },
+    {
+      "id": "brand-second-session",
+      "status": "passed"
+    },
+    {
+      "id": "brand-field-controls",
+      "status": "failed",
+      "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: 200\nReceived: 409"
+    }
+  ],
+  "events": [
+    {
+      "label": "create workspace Brand primary 22664e1a",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "create workspace Brand primary 22664e1a",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "open Name and cancel draft",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "open Name and cancel draft",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "save Name",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "save Name",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "save pronunciation text",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "save pronunciation text",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "confirm pronunciation text",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "confirm pronunciation text",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "edit confirmed pronunciation text",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "edit confirmed pronunciation text",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "reconfirm revised pronunciation",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "reconfirm revised pronunciation",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "change Brand name after pronunciation confirmation",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "change Brand name after pronunciation confirmation",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "restore Brand name",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "restore Brand name",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "save service description",
+      "phase": "before",
+      "path": "/brand/products"
+    },
+    {
+      "label": "save service description",
+      "phase": "after",
+      "path": "/brand/products"
+    },
+    {
+      "label": "add voice rule Keep wording plain 22664e1a",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "add voice rule Keep wording plain 22664e1a",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "add voice rule Use short sentences 22664e1a",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "add voice rule Use short sentences 22664e1a",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "remove voice rule Keep wording plain 22664e1a",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "remove voice rule Keep wording plain 22664e1a",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "save expired promotion",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "save expired promotion",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "clear promotion",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "clear promotion",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "switch selling mode to Products",
+      "phase": "before",
+      "path": "/brand/products"
+    },
+    {
+      "label": "switch selling mode to Products",
+      "phase": "after",
+      "path": "/brand/products"
+    },
+    {
+      "label": "save text product",
+      "phase": "before",
+      "path": "/brand/products"
+    },
+    {
+      "label": "save text product",
+      "phase": "after",
+      "path": "/brand/products"
+    },
+    {
+      "label": "archive text product Text product 22664e1a",
+      "phase": "before",
+      "path": "/brand/products"
+    },
+    {
+      "label": "archive text product Text product 22664e1a",
+      "phase": "after",
+      "path": "/brand/products"
+    },
+    {
+      "label": "create workspace Brand empty 22664e1a",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "create workspace Brand empty 22664e1a",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "switch back to workspace Brand primary 22664e1a",
+      "phase": "before",
+      "path": "/brand/products"
+    },
+    {
+      "label": "switch back to workspace Brand primary 22664e1a",
+      "phase": "after",
+      "path": "/brand/products"
+    },
+    {
+      "label": "sign in again through a second browser context",
+      "phase": "before",
+      "path": "blank"
+    },
+    {
+      "label": "sign in again through a second browser context",
+      "phase": "after",
+      "path": "/home/new"
+    },
+    {
+      "label": "Cancel Name edit",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Name edit",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Name",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Name",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Name without saving",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Name without saving",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel What you do edit",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel What you do edit",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Save What you do",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Save What you do",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized What you do without saving",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized What you do without saving",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Country edit",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Country edit",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Country",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Country",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Country without saving",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Country without saving",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel What you sell edit",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel What you sell edit",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Save What you sell",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Save What you sell",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized What you sell without saving",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized What you sell without saving",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Price point edit",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Price point edit",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Price point",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Price point",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Price point without saving",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Price point without saving",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Why they choose you edit",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Why they choose you edit",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Why they choose you",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Why they choose you",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Why they choose you without saving",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Why they choose you without saving",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Who buys edit",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Who buys edit",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Who buys",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Who buys",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Who buys without saving",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Who buys without saving",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Niche edit",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Niche edit",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Niche",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Niche",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Niche without saving",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Niche without saving",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Reviews edit",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Reviews edit",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Reviews",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Reviews",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Reviews without saving",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Reviews without saving",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Figures edit",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Figures edit",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Figures",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Figures",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Figures without saving",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Figures without saving",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Stock and dates edit",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Stock and dates edit",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Stock and dates",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Stock and dates",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Stock and dates without saving",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Stock and dates without saving",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Logo edit",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Logo edit",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Logo",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Logo",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Logo without saving",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Logo without saving",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Colours edit",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Colours edit",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Colours",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Colours",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Colours without saving",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Colours without saving",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Other links edit",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Other links edit",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Other links",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Other links",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Other links without saving",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Other links without saving",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Assets edit",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Cancel Assets edit",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Assets",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Save Assets",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Assets without saving",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Reject oversized Assets without saving",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Save concurrent country through second real tab",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Save concurrent country through second real tab",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Submit held stale Brand field",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Submit held stale Brand field",
+      "phase": "after",
+      "path": "/brand"
+    },
+    {
+      "label": "Save explicitly rebased Brand draft",
+      "phase": "before",
+      "path": "/brand"
+    },
+    {
+      "label": "Save explicitly rebased Brand draft",
+      "phase": "after",
+      "path": "/brand"
+    }
+  ]
+}

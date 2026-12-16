@@ -1,0 +1,43 @@
+{
+  "diagnosticOnly": true,
+  "notApplicationOrClerkProof": true,
+  "checks": [
+    "Actual loopback302 followed to raw CDP owned R2 byte fulfillment and decoded320x568",
+    "Actual native browser keyboardplayback advances",
+    "CDP rejects unowned storage path",
+    "Absent CDP interception fails locally at host resolver without proxy"
+  ],
+  "effectiveGuardArgs": [
+    "--no-proxy-server",
+    "--host-resolver-rules=MAP *.r2.cloudflarestorage.com ~NOTFOUND"
+  ],
+  "records": [
+    {
+      "method": "GET",
+      "hostname": "00000000000000000000000000000000.r2.cloudflarestorage.com",
+      "path": "/slowlane-verify-fixture/creative/private/owned/fixture",
+      "redirected": true,
+      "disposition": "fulfilled_owned_bytes",
+      "responseCode": 206,
+      "bytes": 2546
+    },
+    {
+      "method": "GET",
+      "hostname": "00000000000000000000000000000000.r2.cloudflarestorage.com",
+      "path": "/slowlane-verify-fixture/creative/private/owned/fixture",
+      "redirected": true,
+      "disposition": "fulfilled_owned_bytes",
+      "responseCode": 206,
+      "bytes": 2546
+    },
+    {
+      "method": "GET",
+      "hostname": "00000000000000000000000000000000.r2.cloudflarestorage.com",
+      "path": "/unowned",
+      "redirected": false,
+      "disposition": "blocked"
+    }
+  ],
+  "passed": 4,
+  "failed": 0
+}

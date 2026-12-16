@@ -1,0 +1,12 @@
+{
+  "qualification": "Read-only audit first two attempts stopped at strict expected identity comparison because inet::text included /32; no namespace query/mutation performed. Actual address is same verified127.0.0.1. Final query uses nativehost(inet_server_addr()) normalization, other exact identity fields unchanged.",
+  "actualIdentity": {
+    "name": "test_backend_publishing25_20261116",
+    "oid": "561039",
+    "role": "micha",
+    "address": "127.0.0.1/32",
+    "port": 55493,
+    "version": "170012",
+    "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data"
+  }
+}

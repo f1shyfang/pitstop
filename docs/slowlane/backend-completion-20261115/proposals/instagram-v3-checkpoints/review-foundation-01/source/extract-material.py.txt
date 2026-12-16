@@ -1,0 +1,51 @@
+from pathlib import Path
+repo=Path('/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing')
+base=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing')
+p=repo/'application/scheduling.ts';s=p.read_text()
+new_start=s.index('      let now = await databaseNow(tx);',s.index('    async review('))
+new_end=s.index('      const snapshot: PlacementSnapshot = {',new_start)
+new_body=s[new_start:new_end]
+new_helper='''  async function inspectNewReviewMaterial(
+    tx: AppTx,
+    context: WorkspaceContext,
+    input: PlacementReviewRequest,
+  ) {
+'''+new_body+'''    return { account, media, campaign, proposedSnapshot };
+  }
+'''
+s=s[:new_start]+'''      const { account, media, campaign, proposedSnapshot } =
+        await inspectNewReviewMaterial(tx, context, input);
+'''+s[new_end:]
+# now was local to extracted helper; preserve the original second DB-clock gate.
+review_start=s.index('    async review(')
+second_now=s.index('      now = await databaseNow(tx);',review_start)
+s=s[:second_now]+s[second_now:].replace('      now = await databaseNow(tx);','      const now = await databaseNow(tx);',1)
+res_start=s.index('      const [placement] = await tx',s.index('    async reviewReschedule('))
+res_end=s.index('      const nextSnapshot = {',res_start)
+res_body=s[res_start:res_end]
+res_helper='''  async function inspectRescheduleReviewMaterial(
+    tx: AppTx,
+    context: WorkspaceContext,
+    input: PlacementRescheduleReviewRequest,
+  ) {
+'''+res_body+'''    return { placement, stored, oldSnapshot, history, approvedDigest, now, nextCandidate, oldHold, account, media };
+  }
+'''
+s=s[:res_start]+'''      const { placement, stored, oldSnapshot, history, approvedDigest, now, nextCandidate, oldHold, account, media } =
+        await inspectRescheduleReviewMaterial(tx, context, input);
+'''+s[res_end:]
+needle='export function createSchedulingService(dependencies: SchedulingDependencies) {\n  return {'
+assert needle in s
+s=s.replace(needle,'''export function createSchedulingService(dependencies: SchedulingDependencies) {
+'''+new_helper+res_helper+'''  return {
+    async inspectReviewMaterial(tx: AppTx, context: WorkspaceContext, input: PlacementReviewRequest) {
+      const material = await inspectNewReviewMaterial(tx, context, input);
+      return material.proposedSnapshot;
+    },
+    async inspectRescheduleMaterial(tx: AppTx, context: WorkspaceContext, input: PlacementRescheduleReviewRequest) {
+      const material = await inspectRescheduleReviewMaterial(tx, context, input);
+      return material.nextCandidate;
+    },''')
+s=s.replace('function intentDigest(kind: string, actorId: string, input: unknown)', 'export function intentDigest(kind: string, actorId: string, input: unknown)')
+(base/'application/scheduling.ts').write_text(s)
+print('shared actual new/reschedule material extraction, not a copied alternative policy')

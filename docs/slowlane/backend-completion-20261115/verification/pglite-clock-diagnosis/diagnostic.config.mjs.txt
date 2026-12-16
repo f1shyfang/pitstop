@@ -1,0 +1,4 @@
+import standard from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/vitest.config.ts';
+import {readFileSync} from 'node:fs';
+const target='/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/billing/infrastructure/pilot-generated-output-quota.pglite.test.ts';
+export default {...standard,root:'/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web',plugins:[{name:'external-only-sequential-preload-diagnostic',enforce:'pre',transform(_source,id){if(id.split('?')[0]===target)return {code:readFileSync(new URL('./run-test.ts',import.meta.url),'utf8'),map:null};}}],test:{...standard.test,include:[target],testNamePattern:'diagnostic',maxWorkers:1}};

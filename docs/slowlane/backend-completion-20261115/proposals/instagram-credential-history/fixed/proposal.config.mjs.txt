@@ -1,0 +1,7 @@
+import {readFileSync,existsSync} from 'node:fs';
+import path from 'node:path';
+const root='/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web';
+const overlay='/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/overlay/apps/web';
+const sourceRoot=root+'/src/',overlayRoot=overlay+'/src/';
+export function candidate(source,importer){let c;if(source.startsWith(sourceRoot))c=source;else if(source.startsWith('@/'))c=root+'/src/'+source.slice(2);else if(source.startsWith('.')&&importer){const original=importer.startsWith(overlayRoot)?sourceRoot+importer.slice(overlayRoot.length):importer;c=path.resolve(path.dirname(original),source);}else return;for(const e of ['', '.ts','.tsx']){const actual=c+e,external=actual.startsWith(sourceRoot)?overlayRoot+actual.slice(sourceRoot.length):null;if(external&&existsSync(external))return external;if(existsSync(actual)&&importer?.startsWith(overlayRoot))return actual;}}
+export default {root,resolve:{alias:{'@':root+'/src','server-only':root+'/src/test/server-only.ts'}},plugins:[{name:'external-instagram-credential-only',enforce:'pre',resolveId(source,importer){return candidate(source,importer);}}],test:{environment:'node',maxWorkers:1,include:[overlay+'/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts'],testTimeout:15000}};

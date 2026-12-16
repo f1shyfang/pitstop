@@ -1,0 +1,8 @@
+{
+  "qualification": "SETUP_FAILURE_BEFORE_FAIRNESS: actual new copy returned503; no queued terminal original produced; no fairness RED claimed",
+  "pins": 1255,
+  "changed": [],
+  "logSha256": "8eee94eaf96ae0e93b051c2965f9784495c2adddb62217ee7815d475f690957a",
+  "namespaceCleanup": "research_foundation_e649e5d84f7846f58753331f2b4d05ef absent in raw",
+  "nativeProcessAlive": false
+}

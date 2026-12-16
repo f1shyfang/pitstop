@@ -1,0 +1,12 @@
+{
+  "actual-main-review.json": "e72098767b4908e5e4f1f19b8e29bb77d3f3cfd39fb6e2770edbb7c3b77bd644",
+  "adopted-run.json": "fab4b9c181920e6b3fa87dc8e91237c16f25d698a9400899eb99245a8864214d",
+  "adopted-source-before.json": "399c88ab480f8f157218ee99c08448a1dd8841c5b7a7f1c91b0b4799071f6cbc",
+  "adopted-source-after.json": "399c88ab480f8f157218ee99c08448a1dd8841c5b7a7f1c91b0b4799071f6cbc",
+  "adopted-declaration-equivalence.json": "96bc196954e1089b53e59ae351b620cc7d969422e987c4a79c825a0e3557efec",
+  "adopted-declaration-equivalence.log": "18eabe9fb158fd49c64628d4f4aad922c45305157e63f7b6b931310ab4a5a00d",
+  "adopted-independent11.log": "aec6a1ca05fb25fb4bcffea3454ec2e374016410a11331779ad1af3b83cfd418",
+  "adopted-target.config.mts": "e9bfd0c1f924217fa9a7e053e8f3e443b97edd5b417ae6d0f523bfc1ce8527aa",
+  "verify-adopted-declarations.cjs": "69bce52c806d918f0900b9411a38c6b17787f1b4e6e1dd69af58ecb0727b862f",
+  "run-adopted-review.py": "e5415f355ecc3f37b0f2b5b8de047d8b97f4fd20afb40b8fa70135c56d17b03d"
+}

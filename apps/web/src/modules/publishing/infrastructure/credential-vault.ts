@@ -1,5 +1,6 @@
 import "server-only";
 
+import { IdentityError } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import {
   requireWorkspaceInTransaction,
@@ -8,14 +9,20 @@ import {
 } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
 import {
+  assertServiceCapability,
+  requireServiceWorkspaceInTransaction,
   type ServiceCapability,
   type ServiceWorkspaceContext,
   withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
+import type { LegacyCredentialPayload } from "../application/credential-payload";
 import type { KeyringPort } from "../application/ports";
 import {
+  captureLegacyCredentialPayload,
+  legacyCredentialProjection,
+} from "./instagram-credential-codec";
+import {
   type CredentialAuditActor,
-  type CredentialPayload,
   type CredentialPurpose,
   CredentialVaultError,
   createDurableCredentialVault,
@@ -39,13 +46,13 @@ export type CredentialBinding = Readonly<{
 export type ScopedCredentialVault = Readonly<{
   store(
     binding: CredentialBinding,
-    payload: CredentialPayload,
+    payload: LegacyCredentialPayload,
   ): Promise<{ credentialRef: string; revision: number; keyId: string }>;
   load(
     binding: CredentialBinding,
     credentialRef: string,
   ): Promise<{
-    payload: CredentialPayload;
+    payload: LegacyCredentialPayload;
     revision: number;
     keyId: string;
   } | null>;
@@ -58,7 +65,7 @@ export type ScopedCredentialVault = Readonly<{
     binding: CredentialBinding,
     credentialRef: string,
     expectedRevision: number,
-    payload: CredentialPayload,
+    payload: LegacyCredentialPayload,
   ): Promise<{ revision: number; keyId: string }>;
   revoke(binding: CredentialBinding, credentialRef: string): Promise<void>;
 }>;
@@ -120,8 +127,19 @@ function scoped(
   keyring: KeyringPort,
   options: { activeKeyId?: string; now?: () => Date },
   scope: ReturnType<typeof createScopeController>,
+  allowedLoadPurposes?: ReadonlySet<CredentialPurpose>,
 ): ScopedCredentialVault {
   const vault = createDurableCredentialVault(keyring, options);
+  const genericPayload = (payload: LegacyCredentialPayload) => {
+    try {
+      return captureLegacyCredentialPayload(payload);
+    } catch {
+      throw new CredentialVaultError(
+        "CREDENTIAL_INVALID",
+        "Publication credential variant requires its private producer.",
+      );
+    }
+  };
   const bind = (binding: CredentialBinding): DurableCredentialBinding => ({
     ...binding,
     workspaceId,
@@ -156,24 +174,45 @@ function scoped(
   };
   return {
     store: (binding, payload) =>
-      withinScope(() => vault.store(tx, bind(binding), payload, actor)),
+      withinScope(async () => {
+        const snapshot = genericPayload(payload);
+        return vault.store(tx, bind(binding), snapshot, actor);
+      }),
     load: (binding, credentialRef) =>
-      withinScope(() => vault.load(tx, bind(binding), credentialRef, actor)),
+      withinScope(async () => {
+        if (allowedLoadPurposes && !allowedLoadPurposes.has(binding.purpose))
+          return Promise.reject(
+            new CredentialVaultError(
+              "CREDENTIAL_INVALID",
+              "This service cannot read that credential purpose.",
+            ),
+          );
+        const loaded = await vault.load(
+          tx,
+          bind(binding),
+          credentialRef,
+          actor,
+        );
+        return loaded
+          ? { ...loaded, payload: legacyCredentialProjection(loaded.payload) }
+          : null;
+      }),
     rotate: (binding, credentialRef, expectedRevision) =>
       withinScope(() =>
         vault.rotate(tx, bind(binding), credentialRef, expectedRevision, actor),
       ),
     replace: (binding, credentialRef, expectedRevision, payload) =>
-      withinScope(() =>
-        vault.replace(
+      withinScope(async () => {
+        const snapshot = genericPayload(payload);
+        return vault.replace(
           tx,
           bind(binding),
           credentialRef,
           expectedRevision,
-          payload,
+          snapshot,
           actor,
-        ),
-      ),
+        );
+      }),
     revoke: (binding, credentialRef) =>
       withinScope(() => vault.revoke(tx, bind(binding), credentialRef, actor)),
   };
@@ -189,6 +228,11 @@ export type ServiceCredentialContext = Readonly<{
   tx: AppTx;
   context: ServiceWorkspaceContext;
 }>;
+export type ReadOnlyServiceCredentialContext = Readonly<{
+  vault: Pick<ScopedCredentialVault, "load">;
+  tx: AppTx;
+  context: ServiceWorkspaceContext;
+}>;
 
 async function runScoped<
   T,
@@ -199,6 +243,7 @@ async function runScoped<
   actor: CredentialAuditActor;
   keyring: KeyringPort;
   options: { activeKeyId?: string; now?: () => Date };
+  allowedLoadPurposes?: ReadonlySet<CredentialPurpose>;
   context: Omit<TContext, "vault">;
   run: (context: TContext) => Promise<T>;
 }): Promise<T> {
@@ -217,6 +262,7 @@ async function runScoped<
           input.keyring,
           input.options,
           scope,
+          input.allowedLoadPurposes,
         ),
       } as TContext);
     } catch (error) {
@@ -248,6 +294,58 @@ export function createCredentialVault(
   options: { activeKeyId?: string; now?: () => Date } = {},
 ) {
   return {
+    async withReadOnlyServiceTransaction<T>(
+      tx: AppTx,
+      context: ServiceWorkspaceContext,
+      run: (scope: ReadOnlyServiceCredentialContext) => Promise<T>,
+    ): Promise<T> {
+      const purpose = context?.service?.purpose;
+      if (
+        purpose !== "publishing.jobs.run" &&
+        purpose !== "advertising.jobs.run" &&
+        purpose !== "performance.jobs.run"
+      )
+        throw new IdentityError(
+          "FORBIDDEN",
+          "Credential service is not allowed.",
+        );
+      assertServiceCapability(context.service, purpose);
+      const current = await requireServiceWorkspaceInTransaction(
+        tx,
+        context.service,
+        {
+          workspaceId: context.workspaceId,
+          initiatorUserId: context.initiatorUserId,
+        },
+        "owner",
+      );
+      if (context.role !== current.role)
+        throw new IdentityError(
+          "FORBIDDEN",
+          "Current owner access is required.",
+        );
+      const allowedLoadPurposes = new Set<CredentialPurpose>(
+        purpose === "performance.jobs.run"
+          ? ["publishing", "advertising"]
+          : purpose === "advertising.jobs.run"
+            ? ["advertising"]
+            : ["publishing"],
+      );
+      return runScoped<T, ServiceCredentialContext>({
+        tx,
+        workspaceId: current.workspaceId,
+        actor: { actorUserId: null, actorKind: "system" },
+        keyring,
+        options,
+        allowedLoadPurposes,
+        context: { tx, context },
+        run: (scope) =>
+          run({
+            ...scope,
+            vault: Object.freeze({ load: scope.vault.load }),
+          }),
+      });
+    },
     /**
      * Bind an existing caller-owned transaction to the genuine Identity actor
      * and current locked membership. The caller owns transaction lifetime;

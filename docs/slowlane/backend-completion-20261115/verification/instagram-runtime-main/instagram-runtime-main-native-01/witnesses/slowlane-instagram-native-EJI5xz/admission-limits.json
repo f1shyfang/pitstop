@@ -1,0 +1,22 @@
+{
+  "scope": "AUTHOR genuine mounted V3 review/confirm shared50 boundary; no worker/provider mutations",
+  "namespace": "research_foundation_9bca2d99ce67403c92fc5c307db06547",
+  "statuses": [
+    200,
+    429
+  ],
+  "loserCode": "RATE_LIMITED",
+  "counts": {
+    "originals": 50,
+    "jobs": 50,
+    "held_original_reservations": 50,
+    "requested": "50"
+  },
+  "usage": {
+    "used": "0",
+    "held": "50"
+  },
+  "mutationHttp": 0,
+  "graphGets": 306,
+  "winningStoredKeyReplay": 200
+}

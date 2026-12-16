@@ -15,7 +15,10 @@ import {
   type WorkspaceContext,
 } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
-import { assertServiceCapability } from "@/lib/jobs/service";
+import {
+  assertServiceCapability,
+  requireServiceWorkspaceInTransaction,
+} from "@/lib/jobs/service";
 import {
   PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
   verifyPilotOwnerEnrollmentInTransaction,
@@ -33,6 +36,10 @@ import {
   readIntelligencePilotCapacityEvidenceInTransaction,
   readIntelligencePilotOwnerReceiptInTransaction,
 } from "@/modules/intelligence/infrastructure/pilot-capacity-evidence";
+import type {
+  PilotAnalyticsAccess,
+  PilotAnalyticsPrincipal,
+} from "../application/pilot-analytics-access";
 import {
   assertPilotEnrollmentLock,
   type PilotEnrollmentLock,
@@ -3194,11 +3201,63 @@ export async function installPilotPolicyInTransaction(
   await assertInstalledPolicy(tx, true);
 }
 
+export async function readPilotAnalyticsAccessInTransaction(
+  tx: AppTx,
+  principal: PilotAnalyticsPrincipal,
+): Promise<PilotAnalyticsAccess> {
+  let workspace: string;
+  if (principal.kind === "user") {
+    const current = await requireWorkspaceInTransaction(
+      tx,
+      principal.context.actor,
+      principal.context.workspaceId,
+      "member",
+    );
+    if (current.role !== principal.context.role)
+      throw conflict("Workspace membership changed.");
+    workspace = current.workspaceId;
+  } else {
+    assertServiceCapability(principal.context.service, "performance.jobs.run");
+    const current = await requireServiceWorkspaceInTransaction(
+      tx,
+      principal.context.service,
+      {
+        workspaceId: principal.context.workspaceId,
+        initiatorUserId: principal.context.initiatorUserId,
+      },
+      "owner",
+    );
+    if (current.role !== principal.context.role)
+      throw conflict("Service workspace role changed.");
+    workspace = current.workspaceId;
+  }
+  const grant = await findGrant(tx, workspace, true);
+  if (!grant) return { kind: "not-enrolled" };
+  await assertInstalledPolicy(tx, true);
+  if (
+    grant.policy_version !== PILOT_POLICY_VERSION ||
+    grant.policy_hash !== PILOT_POLICY_HASH ||
+    (grant.state !== "active" && grant.state !== "revoked")
+  )
+    throw new PilotPersistenceError(
+      "PILOT_POLICY_MISMATCH",
+      "Pilot Analytics policy differs from this server.",
+    );
+  return {
+    kind: "pilot",
+    decision: grant.state === "active" ? "allowed" : "denied",
+    reason: grant.state === "active" ? "pilot_active" : "pilot_revoked",
+    policyVersion: `${PILOT_POLICY_VERSION}@${PILOT_POLICY_HASH}`,
+    effectiveAt: null,
+  };
+}
+
 export async function readPilotDecisionInTransaction(
   tx: AppTx,
   context: WorkspaceContext,
   _ownerCapacity: PilotOwnerCapacityRegistry = {},
   storageQuota?: BillingPilotStorageQuota,
+  boundMutations: readonly PilotMeter[] = [],
 ): Promise<PilotDecision> {
   const current = await requireWorkspaceInTransaction(
     tx,
@@ -3215,7 +3274,13 @@ export async function readPilotDecisionInTransaction(
       "PILOT_UNCONFIGURED",
       "Pilot access is not configured for this workspace.",
     );
-  return readDecisionForGrant(tx, grant, _ownerCapacity, storageQuota);
+  return readDecisionForGrant(
+    tx,
+    grant,
+    _ownerCapacity,
+    storageQuota,
+    boundMutations,
+  );
 }
 
 export async function readPilotSummaryInTransaction(
@@ -3261,6 +3326,7 @@ export async function grantPilotWorkspaceInTransaction(
   collectors: Partial<PilotOpeningCollectorRegistry> = {},
   ownerCapacity: PilotOwnerCapacityRegistry = {},
   storageQuota?: BillingPilotStorageQuota,
+  boundMutations: readonly PilotMeter[] = [],
 ): Promise<PilotDecision> {
   assertPilotEnrollmentLock(enrollmentLock, tx, owner.actor);
   if (owner.role !== "owner")
@@ -3327,7 +3393,13 @@ export async function grantPilotWorkspaceInTransaction(
       existing.policy_hash === PILOT_POLICY_HASH &&
       existing.policy_version === PILOT_POLICY_VERSION
     )
-      return readDecisionForGrant(tx, existing, ownerCapacity, storageQuota);
+      return readDecisionForGrant(
+        tx,
+        existing,
+        ownerCapacity,
+        storageQuota,
+        boundMutations,
+      );
     throw conflict("A pilot grant already exists for this workspace.");
   }
 
@@ -3703,7 +3775,7 @@ export async function grantPilotWorkspaceInTransaction(
         knownHeldLowerBound: snapshot.knownHeldLowerBound,
         unavailableReason: snapshot.reason,
         version: sql`${billingPilotUsage.version} + 1`,
-        updatedAt: cutoverAt,
+        updatedAt: sql`now()`,
       })
       .where(
         and(
@@ -3723,7 +3795,138 @@ export async function grantPilotWorkspaceInTransaction(
   });
   const grant = await findGrant(tx, current.workspaceId);
   if (!grant) throw new Error("Created pilot grant could not be reloaded");
-  return readDecisionForGrant(tx, grant, ownerCapacity, storageQuota);
+  return readDecisionForGrant(
+    tx,
+    grant,
+    ownerCapacity,
+    storageQuota,
+    boundMutations,
+  );
+}
+
+export async function recoverPilotPlanningCapacityInTransaction(
+  tx: AppTx,
+  context: WorkspaceContext,
+  operationId: string,
+) {
+  if (!isCanonicalUuid(operationId))
+    throw new IdentityError(
+      "VALIDATION_ERROR",
+      "Recovery operation id is invalid.",
+    );
+  const owner = await requireWorkspaceInTransaction(
+    tx,
+    context.actor,
+    context.workspaceId,
+    "owner",
+  );
+  const workspace = owner.workspaceId;
+  await assertInstalledPolicy(tx, false);
+  const grant = await findGrant(tx, workspace, true);
+  if (
+    !grant ||
+    grant.policy_version !== PILOT_POLICY_VERSION ||
+    grant.policy_hash !== PILOT_POLICY_HASH
+  )
+    throw new IdentityError(
+      "PROVIDER_UNAVAILABLE",
+      "Planning capacity recovery is unavailable.",
+    );
+
+  const [prior] = rows<{
+    openingHeaderId: string;
+    snapshotSequence: string;
+    operationId: string;
+    actorId: string;
+    occupied: string;
+    archived: number;
+  }>(
+    await tx.execute(sql`
+    SELECT h.id AS "openingHeaderId", h.sequence::text AS "snapshotSequence",
+      h.provenance->>'operation_id' AS "operationId", h.issuer_actor_id AS "actorId",
+      s.used::text AS occupied, (s.entry_count-s.used)::integer AS archived
+    FROM billing_pilot_opening_headers h
+    JOIN billing_pilot_opening_meter_snapshots s ON s.header_id=h.id
+      AND s.grant_id=h.grant_id AND s.workspace_id=h.workspace_id AND s.meter='planning.campaigns'
+    WHERE h.grant_id=${grant.id}::uuid AND h.workspace_id=${workspace}::uuid
+      AND h.provenance->>'protocol'='mvp-current-planning-campaigns-v1'
+  `),
+  );
+  if (prior) {
+    if (
+      prior.operationId !== operationId ||
+      prior.actorId !== owner.actor.userId
+    )
+      throw conflict("Planning capacity has already been recovered.");
+    return {
+      openingHeaderId: prior.openingHeaderId,
+      snapshotSequence: prior.snapshotSequence,
+      occupied: prior.occupied,
+      archived: prior.archived,
+      replayed: true,
+    };
+  }
+
+  const [baseline] = rows<{ nextSequence: string; eligible: boolean }>(
+    await tx.execute(sql`
+    SELECT (h.sequence+1)::text AS "nextSequence",
+      (u.opening_meter_sequence=1 AND u.totals_state='unavailable'
+        AND u.unavailable_reason='missing_source_binding'
+        AND u.known_used_lower_bound=0 AND u.known_held_lower_bound=0) AS eligible
+    FROM billing_pilot_usage u
+    CROSS JOIN LATERAL (
+      SELECT sequence FROM billing_pilot_opening_headers
+      WHERE grant_id=u.grant_id ORDER BY sequence DESC LIMIT 1
+    ) h
+    WHERE u.grant_id=${grant.id}::uuid AND u.workspace_id=${workspace}::uuid AND u.meter='planning.campaigns'
+    FOR UPDATE OF u
+  `),
+  );
+  if (grant.state !== "active" || !baseline?.eligible)
+    throw new IdentityError(
+      "PROVIDER_UNAVAILABLE",
+      "This grant has no recoverable Planning baseline.",
+    );
+  const openingHeaderId = randomUUID();
+  const snapshotSequence = baseline.nextSequence;
+  const audit = await appendAuditReturningId(tx, {
+    workspaceId: workspace,
+    actorUserId: owner.actor.userId,
+    actorKind: "user",
+    action: "billing.pilot.opening_recorded",
+    targetType: "pilot_grant",
+    targetId: grant.id,
+    metadata: {
+      opening_id: openingHeaderId,
+      sequence: Number(snapshotSequence),
+    },
+  });
+
+  try {
+    const [receipt] = rows<{ occupied: string; archived: number }>(
+      await tx.execute(sql`
+      SELECT * FROM planning_pilot_recover_baseline(
+        ${workspace}::uuid,${owner.actor.userId}::uuid,${operationId}::uuid,
+        ${openingHeaderId}::uuid,${audit}::uuid
+      )
+    `),
+    );
+    if (!receipt) throw new Error("Planning recovery did not return a receipt");
+    return { openingHeaderId, snapshotSequence, ...receipt, replayed: false };
+  } catch (error) {
+    const cause = error instanceof Error && error.cause ? error.cause : error;
+    if (
+      cause &&
+      typeof cause === "object" &&
+      "code" in cause &&
+      cause.code === "PL503"
+    )
+      throw new IdentityError(
+        "PROVIDER_UNAVAILABLE",
+        "The complete Planning inventory could not be verified.",
+      );
+    throw error;
+  }
 }
 
 /**
@@ -4575,7 +4778,7 @@ async function commitPilotReservation(
         held: sql`${billingPilotUsage.held} + ${BigInt(line.units)}`,
         knownHeldLowerBound: sql`${billingPilotUsage.knownHeldLowerBound} + ${BigInt(line.units)}`,
         version: sql`${billingPilotUsage.version} + 1`,
-        updatedAt: new Date(),
+        updatedAt: sql`GREATEST(${billingPilotUsage.updatedAt}, clock_timestamp())`,
       })
       .where(
         and(
@@ -5141,7 +5344,7 @@ async function settleWithPilotPrefix(
         knownUsedLowerBound: BigInt(usage.used),
         knownHeldLowerBound: BigInt(usage.held),
         version: sql`${billingPilotUsage.version} + 1`,
-        updatedAt: new Date(),
+        updatedAt: sql`GREATEST(${billingPilotUsage.updatedAt}, clock_timestamp())`,
       })
       .where(
         and(
@@ -5287,12 +5490,14 @@ export async function readPilotUsageInTransaction(
   context: WorkspaceContext,
   ownerCapacity: PilotOwnerCapacityRegistry = {},
   storageQuota?: BillingPilotStorageQuota,
+  boundMutations: readonly PilotMeter[] = [],
 ): Promise<PilotReadSummary> {
   const decision = await readPilotDecisionInTransaction(
     tx,
     context,
     ownerCapacity,
     storageQuota,
+    boundMutations,
   );
   return {
     policyVersion: decision.policyVersion,
@@ -5308,6 +5513,7 @@ async function readDecisionForGrant(
   grant: GrantRow,
   _ownerCapacity: PilotOwnerCapacityRegistry = {},
   storageQuota?: BillingPilotStorageQuota,
+  boundMutations: readonly PilotMeter[] = [],
 ): Promise<PilotDecision> {
   if (
     grant.policy_version !== PILOT_POLICY_VERSION ||
@@ -5384,16 +5590,20 @@ async function readDecisionForGrant(
         "PILOT_POLICY_MISMATCH",
         `Pilot totals state for ${meter} is invalid.`,
       );
+    // Verified totals can precede a producer's admission and settlement wiring.
     const mutationBindingReady =
-      !isCapacity ||
-      (meter === "storage.bytes" &&
-        storageQuota !== undefined &&
-        row.totalsState === "verified") ||
-      (meter === "intelligence.competitors" &&
-        typeof readIntelligencePilotCapacityEvidenceInTransaction ===
-          "function" &&
-        typeof readIntelligencePilotOwnerReceiptInTransaction === "function" &&
-        row.totalsState === "verified");
+      row.totalsState === "verified" &&
+      (boundMutations.includes(meter) ||
+        meter === "creative.static" ||
+        meter === "creative.video" ||
+        meter === "intelligence.research" ||
+        meter === "publishing.posts" ||
+        (meter === "storage.bytes" && storageQuota !== undefined) ||
+        (meter === "intelligence.competitors" &&
+          typeof readIntelligencePilotCapacityEvidenceInTransaction ===
+            "function" &&
+          typeof readIntelligencePilotOwnerReceiptInTransaction ===
+            "function"));
     const total =
       row.used === null || row.held === null ? null : row.used + row.held;
     const available = total === null ? null : row.limit - total;

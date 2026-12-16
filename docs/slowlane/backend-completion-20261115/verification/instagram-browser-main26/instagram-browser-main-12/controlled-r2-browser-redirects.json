@@ -1,0 +1,22 @@
+[
+  {
+    "fromPath": "/api/workspaces/d7ef04bb-afe0-4f9d-95e0-690f61e5c7b4/creative/media/259f72d1-104c-5e00-8674-5fc25e99a9c7/preview",
+    "status": 302,
+    "cacheControl": "no-store",
+    "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Cookie",
+    "locationHostname": "00000000000000000000000000000000.r2.cloudflarestorage.com",
+    "locationPath": "/slowlane-verify-fixture/creative/private/d7ef04bb-afe0-4f9d-95e0-690f61e5c7b4/generated-output/321651b3e51a0b0ceab99d6249ad0b00c17b4eda8513bb72dc31e7a0b09f229d",
+    "targetHostname": "00000000000000000000000000000000.r2.cloudflarestorage.com",
+    "targetPath": "/slowlane-verify-fixture/creative/private/d7ef04bb-afe0-4f9d-95e0-690f61e5c7b4/generated-output/321651b3e51a0b0ceab99d6249ad0b00c17b4eda8513bb72dc31e7a0b09f229d"
+  },
+  {
+    "fromPath": "/api/workspaces/d7ef04bb-afe0-4f9d-95e0-690f61e5c7b4/creative/media/623b5bb4-1633-8872-8879-9a2061bd8362/preview",
+    "status": 302,
+    "cacheControl": "no-store",
+    "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Cookie",
+    "locationHostname": "00000000000000000000000000000000.r2.cloudflarestorage.com",
+    "locationPath": "/slowlane-verify-fixture/creative/private/d7ef04bb-afe0-4f9d-95e0-690f61e5c7b4/uploads/623b5bb4-1633-8872-8879-9a2061bd8362",
+    "targetHostname": "00000000000000000000000000000000.r2.cloudflarestorage.com",
+    "targetPath": "/slowlane-verify-fixture/creative/private/d7ef04bb-afe0-4f9d-95e0-690f61e5c7b4/uploads/623b5bb4-1633-8872-8879-9a2061bd8362"
+  }
+]

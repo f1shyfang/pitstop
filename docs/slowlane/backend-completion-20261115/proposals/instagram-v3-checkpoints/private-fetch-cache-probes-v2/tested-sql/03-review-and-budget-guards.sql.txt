@@ -1,0 +1,238 @@
+-- External candidate guards. SQL binds original persisted facts; private runtime
+-- producer capabilities separately establish actual provider observation/use authority.
+CREATE FUNCTION publishing_instagram_use_manifest_shape(v jsonb) RETURNS boolean LANGUAGE plpgsql IMMUTABLE AS $$
+DECLARE k text;
+BEGIN
+ IF (jsonb_typeof(v)='object' AND (SELECT count(*)=12 FROM jsonb_object_keys(v)) AND v->>'protocol'='instagram_reviewed_use_v1' AND v->>'product'='instagram_facebook_login_page_linked' AND jsonb_typeof(v->'appId')='string' AND v->>'appId' ~ '^[1-9][0-9]{0,63}$' AND v->>'graphVersion'='v27.0' AND jsonb_typeof(v->'reviewedAt')='string' AND length(v->>'reviewedAt') BETWEEN 20 AND 64 AND v->>'reviewedAt' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})$') IS NOT TRUE THEN RETURN false; END IF;
+ FOREACH k IN ARRAY ARRAY['appReviewEvidenceSha256','businessVerificationEvidenceSha256','allowedDiscoveryUseEvidenceSha256','minimalAccountingRetentionEvidenceSha256','applicableAgreementsEvidenceSha256','licensingRetentionBackupPolicySha256','graphContractSha256'] LOOP
+  IF (jsonb_typeof(v->k)='string' AND v->>k ~ '^[a-f0-9]{64}$') IS NOT TRUE THEN RETURN false; END IF;
+ END LOOP;
+ PERFORM (v->>'reviewedAt')::timestamptz;
+ RETURN true;
+EXCEPTION WHEN OTHERS THEN RETURN false;
+END $$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_use_manifest_hash(v jsonb) RETURNS text LANGUAGE sql IMMUTABLE STRICT AS $$
+ SELECT encode(digest(convert_to(v::text,'UTF8'),'sha256'),'hex')
+$$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_reject_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ RAISE EXCEPTION 'Immutable original Instagram proof' USING ERRCODE='55000';
+END $$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_review_request_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE actual_now timestamptz:=clock_timestamp();
+BEGIN
+ IF TG_OP='DELETE' THEN RAISE EXCEPTION 'Permanent Instagram review identity' USING ERRCODE='55000'; END IF;
+ IF TG_OP='UPDATE' THEN
+  IF (to_jsonb(NEW)-'execution_state') IS DISTINCT FROM (to_jsonb(OLD)-'execution_state') OR OLD.execution_state<>'prepared' OR NEW.execution_state NOT IN ('complete','abandoned') OR OLD.request_hash IS DISTINCT FROM publishing_instagram_review_request_hash(OLD) THEN RAISE EXCEPTION 'Invalid Instagram review transition' USING ERRCODE='23514'; END IF;
+  IF NEW.execution_state='complete' AND NOT EXISTS(
+   SELECT 1 FROM publishing_instagram_review_receipts r JOIN publishing_placement_snapshots s ON s.workspace_id=r.workspace_id AND s.instagram_review_id=r.id JOIN publishing_commands c ON c.workspace_id=r.workspace_id AND c.command_key=OLD.request_key
+   WHERE r.workspace_id=OLD.workspace_id AND r.request_id=OLD.id AND r.result_hash=publishing_instagram_review_receipt_hash(r) AND c.command_digest=OLD.scheduling_intent_digest
+   AND s.review_author_user_id=OLD.actor_user_id AND s.account_id=OLD.account_id AND s.mode='instagram_reels' AND c.response->>'placementId'=s.placement_id::text AND c.response->'revision'=to_jsonb(s.revision) AND c.response->>'digest'=s.snapshot_digest
+   AND ((OLD.kind='create' AND s.revision=1) OR (OLD.kind='reschedule' AND s.placement_id=OLD.placement_id AND s.revision=OLD.expected_placement_revision+1))
+  ) THEN RAISE EXCEPTION 'Completed Instagram review lacks actual Scheduling result' USING ERRCODE='23514'; END IF;
+  IF NEW.execution_state='abandoned' AND EXISTS(SELECT 1 FROM publishing_instagram_review_receipts r WHERE r.workspace_id=OLD.workspace_id AND r.request_id=OLD.id) THEN RAISE EXCEPTION 'Verified Instagram review cannot be abandoned' USING ERRCODE='23514'; END IF;
+  RETURN NEW;
+ END IF;
+ IF NEW.created_transaction_id IS DISTINCT FROM txid_current() OR NEW.execution_state<>'prepared' OR (NEW.started_at<=actual_now AND NEW.started_at>=actual_now-interval '10 seconds' AND NEW.deadline_at>actual_now AND NEW.deadline_at<=NEW.started_at+interval '10 seconds') IS NOT TRUE THEN RAISE EXCEPTION 'Invalid original Instagram review budget' USING ERRCODE='23514'; END IF;
+ IF (publishing_instagram_use_manifest_shape(NEW.operator_use_manifest) AND NEW.operator_use_manifest->>'appId'=NEW.app_id AND NEW.operator_use_manifest->>'product'=NEW.product AND NEW.operator_use_manifest->>'graphVersion'=NEW.graph_version AND (NEW.operator_use_manifest->>'reviewedAt')::timestamptz<=NEW.started_at AND NEW.use_manifest_hash=publishing_instagram_use_manifest_hash(NEW.operator_use_manifest)) IS NOT TRUE THEN RAISE EXCEPTION 'Invalid original reviewed-use manifest binding' USING ERRCODE='23514'; END IF;
+ PERFORM 1 FROM identity_memberships m JOIN publishing_accounts a ON a.workspace_id=m.workspace_id AND a.id=NEW.account_id JOIN publishing_credential_vault v ON v.workspace_id=a.workspace_id AND v.id=a.credential_id JOIN identity_audit_events x ON x.workspace_id=a.workspace_id AND x.id=NEW.audit_id
+ JOIN planning_campaigns c ON c.workspace_id=a.workspace_id AND c.id=NEW.campaign_id JOIN planning_briefs b ON b.workspace_id=c.workspace_id AND b.id=c.review_brief_id AND b.campaign_id=c.id JOIN planning_campaign_accounts ca ON ca.workspace_id=c.workspace_id AND ca.campaign_id=c.id AND ca.account_id=a.id AND ca.kind='organic'
+ JOIN creative_instagram_technical_receipts t ON t.workspace_id=a.workspace_id AND t.id=NEW.technical_receipt_id
+ JOIN creative_instagram_copy_approvals d ON d.workspace_id=a.workspace_id AND d.id=NEW.derived_approval_id JOIN identity_memberships dm ON dm.workspace_id=d.workspace_id AND dm.user_id=d.actor_user_id JOIN creative_annotation_revisions da ON da.workspace_id=d.workspace_id AND da.variant_id=d.creative_version_id AND da.id=d.annotation_revision_id
+ WHERE m.workspace_id=NEW.workspace_id AND m.user_id=NEW.actor_user_id AND a.provider='instagram' AND a.status='connected' AND a.revision=NEW.account_revision AND a.provider_subject=NEW.professional_subject AND a.credential_id=NEW.credential_id AND a.mode_capabilities->>'instagram_reels'='true'
+ AND a.granted_scopes @> ARRAY['instagram_basic','instagram_content_publish','pages_show_list','pages_read_engagement']::text[] AND a.granted_scopes && ARRAY['ads_read','ads_management']::text[]
+ AND v.provider='instagram' AND v.purpose='publishing' AND v.subject_ref=a.id::text AND v.revoked_at IS NULL AND v.expires_at>NEW.deadline_at AND v.revision=NEW.credential_revision AND encode(digest(v.sealed_payload,'sha256'),'hex')=NEW.credential_fingerprint
+ AND c.state='approved' AND c.archived_at IS NULL AND c.version=NEW.campaign_version AND b.id=NEW.campaign_brief_id AND ca.source_version=NEW.account_source_version
+ AND t.media_id=NEW.media_id AND t.media_version=NEW.media_version AND t.object_version_digest=NEW.media_object_version_digest AND t.checksum_sha256=NEW.media_checksum_sha256 AND t.byte_size=NEW.media_bytes AND t.encoder_policy='creative-instagram-h264-copy-v1' AND t.technical_digest=NEW.technical_digest AND t.technical_digest=encode(digest(convert_to(t.technical_facts::text,'UTF8'),'sha256'),'hex')
+ AND jsonb_typeof(NEW.material_canonical::jsonb->'caption')='string' AND normalize(NEW.material_canonical::jsonb->>'caption',NFC)=normalize(da.caption,NFC) AND encode(digest(convert_to(da.caption,'UTF8'),'sha256'),'hex')=creative_instagram_copy_material(d.workspace_id,d.media_id,d.creative_version_id)->>'captionSha256'
+ AND d.protocol='creative_instagram_derived_approval_v1' AND d.creative_version_id=NEW.creative_version_id AND d.annotation_revision=NEW.source_revision AND d.media_id=NEW.media_id AND d.media_version=NEW.media_version AND d.preparation_id=t.preparation_id AND d.technical_receipt_id=t.id AND d.technical_digest=t.technical_digest AND d.approval_digest=creative_instagram_derived_approval_digest(d) AND d.source_version=encode(digest(creative_instagram_copy_material(d.workspace_id,d.media_id,d.creative_version_id)::text,'sha256'),'hex') AND d.mandatory_disclosures=to_jsonb(NEW.required_disclosures)
+ AND x.actor_user_id=NEW.actor_user_id AND x.actor_kind='user' AND x.action='publishing.instagram.review_prepared' AND x.target_type='instagram_review_request' AND x.target_id=NEW.id::text AND x.metadata=jsonb_build_object('kind',NEW.kind)
+ FOR SHARE OF m,a,v,c,b,ca,t,d,dm,da;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Current original Instagram review parents unavailable' USING ERRCODE='23514'; END IF;
+ IF jsonb_typeof(NEW.material_canonical::jsonb) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Instagram original canonical material malformed' USING ERRCODE='23514'; END IF;
+ IF NEW.kind='reschedule' THEN
+  PERFORM 1 FROM publishing_placements p WHERE p.workspace_id=NEW.workspace_id AND p.id=NEW.placement_id AND p.current_revision=NEW.expected_placement_revision FOR SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Original Instagram reschedule CAS differs' USING ERRCODE='23514'; END IF;
+ END IF;
+ NEW.request_hash:=publishing_instagram_review_request_hash(NEW);
+ RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER publishing_instagram_review_request_guard BEFORE INSERT OR UPDATE OR DELETE ON publishing_instagram_review_requests FOR EACH ROW EXECUTE FUNCTION publishing_instagram_review_request_guard();
+--> statement-breakpoint
+CREATE TRIGGER publishing_instagram_review_request_no_truncate BEFORE TRUNCATE ON publishing_instagram_review_requests FOR EACH STATEMENT EXECUTE FUNCTION publishing_instagram_reject_mutation();
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_bucket_version_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP<>'UPDATE' THEN RAISE EXCEPTION 'Permanent global Instagram bucket identity' USING ERRCODE='55000'; END IF;
+ IF (to_jsonb(NEW)-ARRAY['version','last_mutation_transaction_id']) IS DISTINCT FROM (to_jsonb(OLD)-ARRAY['version','last_mutation_transaction_id']) OR NEW.version<>OLD.version+1 OR NEW.last_mutation_transaction_id IS DISTINCT FROM txid_current() THEN RAISE EXCEPTION 'Only original bucket operational version may advance' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER publishing_instagram_bucket_version_guard BEFORE UPDATE OR DELETE ON publishing_instagram_hashtag_buckets FOR EACH ROW EXECUTE FUNCTION publishing_instagram_bucket_version_guard();
+--> statement-breakpoint
+CREATE TRIGGER publishing_instagram_bucket_no_truncate BEFORE TRUNCATE ON publishing_instagram_hashtag_buckets FOR EACH STATEMENT EXECUTE FUNCTION publishing_instagram_reject_mutation();
+--> statement-breakpoint
+-- Windows are immutable facts anchored to the first genuine attempted request.
+-- A parsed resolution aliases its whole unresolved-query window to the actual
+-- provider-ID window. Repeated queries/aliases reuse that fixed generation.
+CREATE FUNCTION publishing_instagram_active_tag_count(bucket uuid,at_time timestamptz,new_query text DEFAULT NULL,new_known text DEFAULT NULL,new_tag text DEFAULT NULL) RETURNS integer LANGUAGE sql VOLATILE AS $$
+ WITH keys AS (
+  SELECT 'id:'||w.key_value AS key FROM publishing_instagram_hashtag_windows w WHERE w.bucket_id=bucket AND w.key_kind='id' AND w.count_until>at_time
+  UNION SELECT 'query:'||w.key_value FROM publishing_instagram_hashtag_windows w WHERE w.bucket_id=bucket AND w.key_kind='query' AND w.count_until>at_time AND NOT EXISTS(
+   SELECT 1 FROM publishing_instagram_hashtag_resolutions r JOIN publishing_instagram_hashtag_attempts a ON a.bucket_id=r.bucket_id AND a.id=r.attempt_id WHERE a.window_id=w.id AND r.result_hash=publishing_instagram_hashtag_resolution_hash(r))
+ ) SELECT count(*)::integer FROM (SELECT DISTINCT key FROM keys LIMIT 31) bounded
+$$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_lock_bucket(target_bucket uuid) RETURNS publishing_instagram_hashtag_buckets LANGUAGE plpgsql VOLATILE AS $$
+DECLARE current_bucket publishing_instagram_hashtag_buckets;
+BEGIN
+ -- A real row write is intentional: REPEATABLE READ/SERIALIZABLE waiters must
+ -- serialize or fail40001, never count an old snapshot after a lock-only wait.
+ UPDATE publishing_instagram_hashtag_buckets b SET version=b.version+1,last_mutation_transaction_id=txid_current() WHERE b.id=target_bucket RETURNING * INTO current_bucket;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Original Instagram bucket unavailable' USING ERRCODE='23514'; END IF;
+ RETURN current_bucket;
+END $$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_choose_tag_window(target_bucket uuid,kind text,identity_value text,first_attempt uuid,original_deadline timestamptz) RETURNS publishing_instagram_hashtag_windows LANGUAGE plpgsql VOLATILE AS $$
+DECLARE current_window publishing_instagram_hashtag_windows;current_bucket publishing_instagram_hashtag_buckets;tag_window publishing_instagram_hashtag_windows;actual_now timestamptz:=clock_timestamp();
+BEGIN
+ SELECT * INTO current_bucket FROM publishing_instagram_hashtag_buckets b WHERE b.id=target_bucket;
+ IF current_bucket.id IS NULL OR current_bucket.version<1 OR current_bucket.last_mutation_transaction_id IS DISTINCT FROM txid_current() THEN RAISE EXCEPTION 'Window requires actual serialized bucket write' USING ERRCODE='23514'; END IF;
+ SELECT * INTO current_window FROM publishing_instagram_hashtag_windows w WHERE w.bucket_id=target_bucket AND w.key_kind=kind AND w.key_value=identity_value ORDER BY w.generation DESC LIMIT 1;
+ IF current_window.id IS NOT NULL AND current_window.count_until>actual_now THEN
+  -- No timer is renewed. Near the original boundary, fail closed rather than
+  -- let a request whose original budget crosses it claim the old generation.
+  IF current_window.count_until<=original_deadline THEN RAISE EXCEPTION 'Instagram original tag window boundary unavailable' USING ERRCODE='23514',CONSTRAINT='publishing_instagram_hashtag_window_boundary'; END IF;
+  RETURN current_window;
+ END IF;
+ INSERT INTO publishing_instagram_hashtag_windows(id,bucket_id,key_kind,key_value,generation,first_attempt_id,anchor_deadline_at,count_until)
+ VALUES(gen_random_uuid(),target_bucket,kind,identity_value,coalesce(current_window.generation,0)+1,first_attempt,original_deadline,original_deadline+interval '168 hours') RETURNING * INTO current_window;
+ RETURN current_window;
+END $$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_window_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE current_bucket publishing_instagram_hashtag_buckets;prior publishing_instagram_hashtag_windows;
+BEGIN
+ IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'Immutable original Instagram tag window' USING ERRCODE='55000'; END IF;
+ SELECT * INTO current_bucket FROM publishing_instagram_hashtag_buckets b WHERE b.id=NEW.bucket_id;
+ SELECT * INTO prior FROM publishing_instagram_hashtag_windows w WHERE w.bucket_id=NEW.bucket_id AND w.key_kind=NEW.key_kind AND w.key_value=NEW.key_value ORDER BY w.generation DESC LIMIT 1;
+ IF current_bucket.id IS NULL OR current_bucket.version<1 OR current_bucket.last_mutation_transaction_id IS DISTINCT FROM txid_current() OR NEW.created_transaction_id IS DISTINCT FROM txid_current() OR NEW.generation<>coalesce(prior.generation,0)+1 OR (prior.id IS NOT NULL AND prior.count_until>clock_timestamp()) OR NEW.created_at>clock_timestamp() OR NEW.count_until<=clock_timestamp() THEN RAISE EXCEPTION 'Original fixed tag window generation differs' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER publishing_instagram_window_guard BEFORE INSERT OR UPDATE OR DELETE ON publishing_instagram_hashtag_windows FOR EACH ROW EXECUTE FUNCTION publishing_instagram_window_guard();
+--> statement-breakpoint
+CREATE TRIGGER publishing_instagram_window_no_truncate BEFORE TRUNCATE ON publishing_instagram_hashtag_windows FOR EACH STATEMENT EXECUTE FUNCTION publishing_instagram_reject_mutation();
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_window_commit_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE original_attempt publishing_instagram_hashtag_attempts;
+BEGIN
+ SELECT * INTO original_attempt FROM publishing_instagram_hashtag_attempts a WHERE a.bucket_id=NEW.bucket_id AND a.id=NEW.first_attempt_id;
+ IF original_attempt.id IS NULL OR original_attempt.intent_hash IS DISTINCT FROM publishing_instagram_hashtag_attempt_hash(original_attempt) OR NEW.anchor_deadline_at IS DISTINCT FROM original_attempt.original_deadline_at OR NEW.count_until IS DISTINCT FROM NEW.anchor_deadline_at+interval '168 hours' OR NOT (
+  (NEW.key_kind='query' AND original_attempt.window_id=NEW.id AND original_attempt.known_hashtag_id IS NULL AND original_attempt.unresolved_query_hash=NEW.key_value AND original_attempt.created_transaction_id=NEW.created_transaction_id)
+  OR (NEW.key_kind='id' AND ((original_attempt.window_id=NEW.id AND original_attempt.known_hashtag_id=NEW.key_value AND original_attempt.created_transaction_id=NEW.created_transaction_id) OR EXISTS(SELECT 1 FROM publishing_instagram_hashtag_resolutions r JOIN publishing_instagram_hashtag_attempts resolved_attempt ON resolved_attempt.bucket_id=r.bucket_id AND resolved_attempt.id=r.attempt_id JOIN publishing_instagram_hashtag_windows query_window ON query_window.bucket_id=r.bucket_id AND query_window.id=resolved_attempt.window_id WHERE r.bucket_id=NEW.bucket_id AND r.canonical_window_id=NEW.id AND r.hashtag_id=NEW.key_value AND r.created_transaction_id=NEW.created_transaction_id AND r.result_hash=publishing_instagram_hashtag_resolution_hash(r) AND resolved_attempt.intent_hash=publishing_instagram_hashtag_attempt_hash(resolved_attempt) AND query_window.key_kind='query' AND query_window.first_attempt_id=original_attempt.id AND query_window.anchor_deadline_at=NEW.anchor_deadline_at)))) THEN RAISE EXCEPTION 'Fixed tag window lacks its genuine first attempted request/proof' USING ERRCODE='23514'; END IF;
+ RETURN NULL;
+END $$;
+--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER publishing_instagram_window_commit_guard AFTER INSERT ON publishing_instagram_hashtag_windows DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION publishing_instagram_window_commit_guard();
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_bucket_commit_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM publishing_instagram_hashtag_attempts a WHERE a.bucket_id=NEW.id AND a.created_transaction_id=txid_current() AND a.intent_hash=publishing_instagram_hashtag_attempt_hash(a)) AND NOT EXISTS(SELECT 1 FROM publishing_instagram_hashtag_resolutions r WHERE r.bucket_id=NEW.id AND r.created_transaction_id=txid_current() AND r.result_hash=publishing_instagram_hashtag_resolution_hash(r)) THEN RAISE EXCEPTION 'Operational bucket write requires an actual attempt/resolution' USING ERRCODE='23514'; END IF;
+ IF publishing_instagram_active_tag_count(NEW.id,clock_timestamp())>30 THEN RAISE EXCEPTION 'Instagram global distinct-tag window unavailable' USING ERRCODE='23514',CONSTRAINT='publishing_instagram_hashtag_budget_exhausted'; END IF;
+ RETURN NULL;
+END $$;
+--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER publishing_instagram_bucket_commit_guard AFTER UPDATE ON publishing_instagram_hashtag_buckets DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION publishing_instagram_bucket_commit_guard();
+--> statement-breakpoint
+-- This metadata pins the first genuine deployment app. It grants no approval,
+-- quota or provider authority. Changing apps without an identity-mapping policy
+-- is unavailable; a new app must never manufacture another thirty-tag window.
+CREATE FUNCTION publishing_instagram_deployment_pin_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'Immutable Instagram deployment identity' USING ERRCODE='55000'; END IF;
+ IF (NEW.created_transaction_id=txid_current() AND NEW.created_at BETWEEN clock_timestamp()-interval '25 seconds' AND clock_timestamp()+interval '1 second') IS NOT TRUE THEN RAISE EXCEPTION 'Instagram deployment original birth differs' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER publishing_instagram_deployment_pin_guard BEFORE INSERT OR UPDATE OR DELETE ON publishing_instagram_deployment_pins FOR EACH ROW EXECUTE FUNCTION publishing_instagram_deployment_pin_guard();
+--> statement-breakpoint
+CREATE TRIGGER publishing_instagram_deployment_pin_no_truncate BEFORE TRUNCATE ON publishing_instagram_deployment_pins FOR EACH STATEMENT EXECUTE FUNCTION publishing_instagram_reject_mutation();
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_deployment_pin_commit_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM publishing_instagram_hashtag_attempts a JOIN publishing_instagram_hashtag_buckets b ON b.id=a.bucket_id WHERE b.product=NEW.product AND b.app_id=NEW.app_id AND a.created_transaction_id=NEW.created_transaction_id AND a.intent_hash=publishing_instagram_hashtag_attempt_hash(a)) THEN RAISE EXCEPTION 'Deployment pin requires an actual original tag attempt' USING ERRCODE='23514'; END IF;
+ RETURN NULL;
+END $$;
+--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER publishing_instagram_deployment_pin_commit_guard AFTER INSERT ON publishing_instagram_deployment_pins DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION publishing_instagram_deployment_pin_commit_guard();
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_hashtag_attempt_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE original_request publishing_instagram_review_requests; original_op publishing_pilot_post_operations; original_phase publishing_pilot_post_phases; original_review publishing_instagram_review_receipts; bucket publishing_instagram_hashtag_buckets; actual_now timestamptz; expected_app text; expected_subject text; deployment publishing_instagram_deployment_pins; tag_window publishing_instagram_hashtag_windows; resolved_id text;
+BEGIN
+ IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'Immutable original Instagram tag intent' USING ERRCODE='55000'; END IF;
+ IF NEW.created_transaction_id IS DISTINCT FROM txid_current() THEN RAISE EXCEPTION 'Original Instagram intent transaction differs' USING ERRCODE='23514'; END IF;
+ IF NEW.origin_kind='review' THEN
+  SELECT * INTO original_request FROM publishing_instagram_review_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.review_request_id FOR SHARE;
+  IF NOT FOUND OR original_request.execution_state<>'prepared' OR original_request.created_transaction_id<>txid_current() OR original_request.request_hash IS DISTINCT FROM publishing_instagram_review_request_hash(original_request) OR NEW.approved_hashtag IS DISTINCT FROM original_request.approved_hashtag OR NEW.request_digest IS DISTINCT FROM original_request.request_hash OR NEW.credential_fingerprint IS DISTINCT FROM original_request.credential_fingerprint OR NEW.use_manifest_hash IS DISTINCT FROM original_request.use_manifest_hash OR NEW.original_deadline_at IS DISTINCT FROM original_request.deadline_at THEN RAISE EXCEPTION 'Instagram intent original review differs' USING ERRCODE='23514'; END IF;
+  expected_app:=original_request.app_id;expected_subject:=original_request.professional_subject;
+ ELSE
+  SELECT * INTO original_op FROM publishing_pilot_post_operations WHERE workspace_id=NEW.workspace_id AND id=NEW.operation_id FOR SHARE;
+  SELECT * INTO original_phase FROM publishing_pilot_post_phases WHERE workspace_id=NEW.workspace_id AND operation_id=NEW.operation_id AND id=NEW.phase_id FOR SHARE;
+  IF original_op.id IS NULL OR original_phase.id IS NULL OR original_op.protocol<>'pilot_publishing_post_v3' OR original_phase.protocol<>'pilot_publishing_post_v3' OR original_phase.job_fence IS DISTINCT FROM NEW.job_fence OR original_phase.kind NOT IN ('preflight','verify') OR NEW.request_digest IS DISTINCT FROM original_phase.request_digest OR NEW.credential_fingerprint IS DISTINCT FROM original_phase.observed_credential_fingerprint THEN RAISE EXCEPTION 'Instagram intent original phase differs' USING ERRCODE='23514'; END IF;
+  SELECT * INTO original_review FROM publishing_instagram_review_receipts WHERE workspace_id=NEW.workspace_id AND id=original_op.instagram_review_id;
+  IF NOT FOUND OR NEW.approved_hashtag IS DISTINCT FROM original_review.approved_hashtag OR NEW.use_manifest_hash IS DISTINCT FROM original_review.use_manifest_hash THEN RAISE EXCEPTION 'Instagram intent original review binding differs' USING ERRCODE='23514'; END IF;
+  expected_app:=original_review.app_id;expected_subject:=original_review.professional_subject;
+ END IF;
+ PERFORM 1 FROM identity_audit_events x WHERE x.workspace_id=NEW.workspace_id AND x.id=NEW.audit_id AND x.action='publishing.instagram.tag_attempted' AND x.target_type='instagram_hashtag_attempt' AND x.target_id=NEW.id::text AND x.metadata=jsonb_build_object('origin',NEW.origin_kind) AND ((NEW.origin_kind='review' AND x.actor_kind='user' AND x.actor_user_id=original_request.actor_user_id) OR (NEW.origin_kind='phase' AND x.actor_kind='system' AND x.actor_user_id IS NULL));
+ IF NOT FOUND THEN RAISE EXCEPTION 'Instagram intent original audit differs' USING ERRCODE='23514'; END IF;
+ -- The pin is checked only after genuine original request/phase/audit checks.
+ -- A failed/uncertain request cannot delete an already committed pin or budget.
+ INSERT INTO publishing_instagram_deployment_pins(product,app_id) VALUES('instagram_facebook_login_page_linked',expected_app) ON CONFLICT(product) DO NOTHING;
+ SELECT * INTO deployment FROM publishing_instagram_deployment_pins WHERE product='instagram_facebook_login_page_linked' FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Concurrent Instagram deployment identity requires definite rollback' USING ERRCODE='40001'; END IF;
+ IF deployment.app_id IS DISTINCT FROM expected_app THEN RAISE EXCEPTION 'Instagram deployment app identity unavailable' USING ERRCODE='23514',CONSTRAINT='publishing_instagram_deployment_app_changed'; END IF;
+ -- All tenant/domain locks above precede the only global bucket lock. No HTTP or
+ -- another tenant lock may be acquired by the producer after this point.
+ SELECT * INTO bucket FROM publishing_instagram_hashtag_buckets WHERE id=NEW.bucket_id AND product='instagram_facebook_login_page_linked' AND app_id=expected_app AND professional_subject=expected_subject;
+ IF FOUND THEN bucket:=publishing_instagram_lock_bucket(bucket.id); END IF;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Instagram global bucket original subject differs' USING ERRCODE='23514'; END IF;
+ actual_now:=clock_timestamp();
+ IF (NEW.prepared_at<=actual_now AND NEW.prepared_at>=actual_now-interval '25 seconds' AND NEW.original_deadline_at>actual_now AND NEW.original_deadline_at>NEW.prepared_at AND NEW.original_deadline_at<=NEW.prepared_at+interval '25 seconds') IS NOT TRUE THEN RAISE EXCEPTION 'Instagram intent original deadline differs' USING ERRCODE='23514'; END IF;
+ IF NEW.known_hashtag_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM publishing_instagram_hashtag_resolutions r WHERE r.app_id=bucket.app_id AND r.professional_subject=bucket.professional_subject AND r.approved_hashtag=NEW.approved_hashtag AND r.hashtag_id=NEW.known_hashtag_id) THEN RAISE EXCEPTION 'Instagram known tag requires original parsed mapping' USING ERRCODE='23514'; END IF;
+ SELECT r.hashtag_id INTO resolved_id FROM publishing_instagram_hashtag_resolutions r WHERE r.bucket_id=bucket.id AND r.app_id=expected_app AND r.professional_subject=expected_subject AND r.approved_hashtag=NEW.approved_hashtag AND r.result_hash=publishing_instagram_hashtag_resolution_hash(r) ORDER BY r.observed_at,r.id LIMIT 1;
+ IF NEW.known_hashtag_id IS NULL THEN NEW.known_hashtag_id:=resolved_id; END IF;
+ tag_window:=publishing_instagram_choose_tag_window(bucket.id,CASE WHEN NEW.known_hashtag_id IS NULL THEN 'query' ELSE 'id' END,coalesce(NEW.known_hashtag_id,NEW.unresolved_query_hash),NEW.id,NEW.original_deadline_at);
+ NEW.window_id:=tag_window.id;NEW.count_until:=tag_window.count_until;
+ IF publishing_instagram_active_tag_count(bucket.id,actual_now,NEW.unresolved_query_hash,NEW.known_hashtag_id,NEW.approved_hashtag)>30 THEN RAISE EXCEPTION 'Instagram global distinct-tag window unavailable' USING ERRCODE='23514',CONSTRAINT='publishing_instagram_hashtag_budget_exhausted'; END IF;
+ NEW.intent_hash:=publishing_instagram_hashtag_attempt_hash(NEW);RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER publishing_instagram_hashtag_attempt_guard BEFORE INSERT OR UPDATE OR DELETE ON publishing_instagram_hashtag_attempts FOR EACH ROW EXECUTE FUNCTION publishing_instagram_hashtag_attempt_guard();
+--> statement-breakpoint
+CREATE TRIGGER publishing_instagram_hashtag_attempt_no_truncate BEFORE TRUNCATE ON publishing_instagram_hashtag_attempts FOR EACH STATEMENT EXECUTE FUNCTION publishing_instagram_reject_mutation();
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_hashtag_resolution_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE attempt publishing_instagram_hashtag_attempts;bucket publishing_instagram_hashtag_buckets;tag_window publishing_instagram_hashtag_windows;actual_now timestamptz:=clock_timestamp();
+BEGIN
+ IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'Immutable original Instagram tag resolution' USING ERRCODE='55000'; END IF;
+ SELECT * INTO attempt FROM publishing_instagram_hashtag_attempts WHERE workspace_id=NEW.workspace_id AND id=NEW.attempt_id FOR SHARE;
+ IF NOT FOUND OR attempt.created_transaction_id=txid_current() OR attempt.intent_hash IS DISTINCT FROM publishing_instagram_hashtag_attempt_hash(attempt) OR NEW.approved_hashtag IS DISTINCT FROM attempt.approved_hashtag OR NEW.created_transaction_id IS DISTINCT FROM txid_current() OR (NEW.observed_at>=attempt.prepared_at AND NEW.observed_at<=actual_now AND NEW.observed_at<=attempt.original_deadline_at) IS NOT TRUE THEN RAISE EXCEPTION 'Instagram resolution original committed intent differs' USING ERRCODE='23514',DETAIL=jsonb_build_object('attempt_found',attempt.id IS NOT NULL,'different_transaction',attempt.created_transaction_id IS DISTINCT FROM txid_current(),'intent_hash_matches',attempt.intent_hash IS NOT DISTINCT FROM publishing_instagram_hashtag_attempt_hash(attempt),'tag_matches',NEW.approved_hashtag IS NOT DISTINCT FROM attempt.approved_hashtag,'birth_matches',NEW.created_transaction_id IS NOT DISTINCT FROM txid_current(),'observed_after_prepare',NEW.observed_at>=attempt.prepared_at,'observed_not_future',NEW.observed_at<=actual_now,'observed_before_deadline',NEW.observed_at<=attempt.original_deadline_at)::text; END IF;
+ PERFORM 1 FROM identity_audit_events x WHERE x.workspace_id=NEW.workspace_id AND x.id=NEW.audit_id AND x.action='publishing.instagram.hashtag_resolved' AND x.target_type='instagram_hashtag_resolution' AND x.target_id=NEW.id::text AND x.metadata='{}'::jsonb AND ((attempt.origin_kind='review' AND x.actor_kind='user' AND x.actor_user_id=(SELECT actor_user_id FROM publishing_instagram_review_requests WHERE workspace_id=attempt.workspace_id AND id=attempt.review_request_id)) OR (attempt.origin_kind='phase' AND x.actor_kind='system' AND x.actor_user_id IS NULL));
+ IF NOT FOUND THEN RAISE EXCEPTION 'Instagram resolution original audit differs' USING ERRCODE='23514'; END IF;
+ SELECT * INTO bucket FROM publishing_instagram_hashtag_buckets WHERE id=attempt.bucket_id AND app_id=NEW.app_id AND professional_subject=NEW.professional_subject AND product='instagram_facebook_login_page_linked';
+ IF FOUND THEN bucket:=publishing_instagram_lock_bucket(bucket.id); END IF;
+ IF NOT FOUND OR NEW.graph_version<>'v27.0' OR (attempt.known_hashtag_id IS NOT NULL AND attempt.known_hashtag_id<>NEW.hashtag_id) OR EXISTS(SELECT 1 FROM publishing_instagram_hashtag_resolutions r WHERE r.app_id=bucket.app_id AND r.professional_subject=bucket.professional_subject AND r.approved_hashtag=NEW.approved_hashtag AND r.hashtag_id<>NEW.hashtag_id) THEN RAISE EXCEPTION 'Instagram resolution conflicts with exact original mapping' USING ERRCODE='23514'; END IF;
+ SELECT * INTO STRICT tag_window FROM publishing_instagram_hashtag_windows w WHERE w.bucket_id=bucket.id AND w.id=attempt.window_id;
+ tag_window:=publishing_instagram_choose_tag_window(bucket.id,'id',NEW.hashtag_id,tag_window.first_attempt_id,tag_window.anchor_deadline_at);
+ NEW.bucket_id:=bucket.id;NEW.canonical_window_id:=tag_window.id;
+ NEW.result_hash:=publishing_instagram_hashtag_resolution_hash(NEW);RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER publishing_instagram_hashtag_resolution_guard BEFORE INSERT OR UPDATE OR DELETE ON publishing_instagram_hashtag_resolutions FOR EACH ROW EXECUTE FUNCTION publishing_instagram_hashtag_resolution_guard();
+--> statement-breakpoint
+CREATE TRIGGER publishing_instagram_hashtag_resolution_no_truncate BEFORE TRUNCATE ON publishing_instagram_hashtag_resolutions FOR EACH STATEMENT EXECUTE FUNCTION publishing_instagram_reject_mutation();

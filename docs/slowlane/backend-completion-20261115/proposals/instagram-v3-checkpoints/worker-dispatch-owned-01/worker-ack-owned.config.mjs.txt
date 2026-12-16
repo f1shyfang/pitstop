@@ -1,0 +1,3 @@
+import config from './worker-ack-config.config.mjs';
+import {observationOwnershipProbe} from './observation-ownership-probe.mjs';
+export default {...config,plugins:[...config.plugins,observationOwnershipProbe()]};

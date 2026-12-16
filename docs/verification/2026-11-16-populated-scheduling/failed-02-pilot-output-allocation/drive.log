@@ -1,0 +1,22 @@
+[dotenv@17.2.2] injecting env (0) from .env.local,.env -- tip: ⚙️  write to custom object with { processEnv: myObject }
+PASS auth-bootstrap
+PASS workspace-create-rename
+PASS workspace-selection-both-entries
+Creative job has generated-output quota binding without Pilot allocation
+FAIL workspace-producer-baseline: Command failed: /home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node --import /home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/server-runtime.mjs -
+PASS studio-discovery
+PASS studio-draft-library
+PASS planning-create-audience-campaign
+PASS planning-five-angles-persist
+FAIL planning-review-completion: Brief review failed: HTTP 422 {"code":"VALIDATION_ERROR","message":"Choose a connected organic account.","requestId":"ccefebbf-9c26-4f8d-929a-689c05ab3aae"}
+BLOCKED planning-approval-availability: Approval cannot be driven because this run did not create an immutable brief. Inspect the preceding review failure; do not inject a review state or brief ID.
+FAIL planning-audience-entry-incomplete-calendar: expect(locator).toBeVisible() failed
+
+Locator: getByRole('heading', { name: 'Brief approved', exact: true })
+Expected: visible
+Timeout: 5000ms
+Error: element(s) not found
+
+Call log:
+  - Expect "toBeVisible" getByRole('he
+FAIL publishing-review-confirm-calendar: Relaunch with VERIFY_POPULATED_PRODUCERS=1 for the full scheduling journey

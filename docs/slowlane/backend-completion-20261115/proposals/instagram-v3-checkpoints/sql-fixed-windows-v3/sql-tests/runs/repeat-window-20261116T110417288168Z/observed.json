@@ -1,0 +1,29 @@
+{
+  "scope": "Two real mounted reviews with genuine OAuth/Generation/NEWcopy/derived approval/Planning; native helper future boundary only, no timestamp mutation or provider quota claim",
+  "namespace": "research_foundation_0ccf675d7db14070896e9a5be278a73e",
+  "attempts": [
+    {
+      "id": "f5482809-ef53-4750-a89c-237ee8bb59e7",
+      "bucket_id": "4f17fed3-d697-40a4-b8fc-260af70d116d",
+      "prepared_at": "2026-11-16 22:04:23.978744+11",
+      "original_deadline_at": "2026-11-16 22:04:33.853+11",
+      "count_until": "2026-11-23 22:04:33.853+11"
+    },
+    {
+      "id": "d96b61a7-e442-4ef5-8c83-4e79ba7bcc95",
+      "bucket_id": "4f17fed3-d697-40a4-b8fc-260af70d116d",
+      "prepared_at": "2026-11-16 22:04:24.359001+11",
+      "original_deadline_at": "2026-11-16 22:04:34.251+11",
+      "count_until": "2026-11-23 22:04:33.853+11"
+    }
+  ],
+  "boundary": {
+    "first_end": "2026-11-23 22:04:33.853+11",
+    "last_end": "2026-11-23 22:04:33.853+11",
+    "after_first_end": 0
+  },
+  "usage": {
+    "used": "0",
+    "held": "0"
+  }
+}

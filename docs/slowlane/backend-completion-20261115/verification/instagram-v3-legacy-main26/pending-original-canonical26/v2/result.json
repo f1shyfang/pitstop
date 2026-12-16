@@ -1,0 +1,20 @@
+{
+  "exitCode": 0,
+  "seconds": 8.39,
+  "sourceCount": 1241,
+  "changedInputs": [],
+  "scope": "One genuine predecessor-runtime pending original across actual registered25\u219226 and26rerun, exact old proof rows/hashes/25ledger preserved, same original continuation/capture once. Existing17/16 unrelated original callbacks filtered honestly. Not a current-runtime full journey; controlled native external prerequisites.",
+  "command": [
+    "flock",
+    "-o",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/pending-original-canonical26/predecessor/apps/web/node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/pending-original-canonical26/vitest.config.mjs",
+    "--reporter=verbose"
+  ]
+}

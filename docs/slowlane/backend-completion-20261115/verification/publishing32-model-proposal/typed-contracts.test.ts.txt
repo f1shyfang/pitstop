@@ -1,0 +1,25 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+import {getTableColumns,getTableName,is,SQL} from 'drizzle-orm';
+import {getTableConfig,PgDialect,PgTable} from 'drizzle-orm/pg-core';
+import {expect,it} from 'vitest';
+import * as proposal from './publishing32-schema.formatted';
+const out='/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/publishing32-model-proposal';
+const ledger=JSON.parse(readFileSync(`${out}/native-callback-ledger.json`,'utf8'));
+it('instantiates every proposed target in real Drizzle and matches native columns plus all callbacks',()=>{
+ const dialect=new PgDialect(),expression=(value:SQL)=>dialect.sqlToQuery(value).sql;
+ const tables=new Map(Object.values(proposal).filter(v=>is(v,PgTable)).map(t=>[getTableName(t),t]));
+ let columns=0,checks=0,constraints=0,indexes=0;
+ for(const target of ledger.tables){const table=tables.get(target.table);expect(table).toBeTruthy();const config=getTableConfig(table!),cols=getTableColumns(table!);
+ const bySql=new Map(Object.values(cols).map(c=>[c.name,c]));expect([...bySql.keys()].sort()).toEqual(target.nativeColumns.map(c=>c.name).sort());
+ for(const native of target.addedColumns){const col=bySql.get(native.name)!;expect(col.getSQLType()).toBe(native.type);expect(col.notNull).toBe(native.not_null);expect(col.default===undefined?null:expression(col.default as SQL)).toBe(native.default_expression);columns++;}
+ const action:Record<string,string>={a:'no action',r:'restrict',c:'cascade',n:'set null',d:'set default'};
+ for(const c of target.constraints){if(c.kind==='c'){const actual=config.checks.find(x=>x.name===c.name);expect(actual).toBeTruthy();expect(expression(actual!.value)).toBe(c.expression);checks++;}
+ else if(c.kind==='p'){const actual=config.primaryKeys.find(x=>x.getName()===c.name);expect(actual).toBeTruthy();expect(actual!.columns.map(c=>c.name)).toEqual(c.columns);}
+ else if(c.kind==='u'){const actual=config.uniqueConstraints.find(x=>x.getName()===c.name);expect(actual).toBeTruthy();expect(actual!.columns.map(c=>c.name)).toEqual(c.columns);expect(Boolean(actual!.nullsNotDistinct)).toBe(c.nulls_not_distinct);}
+ else {expect(c.kind).toBe('f');const actual=config.foreignKeys.find(x=>x.getName()===c.name);expect(actual).toBeTruthy();const ref=actual!.reference();expect(ref.columns.map(c=>c.name)).toEqual(c.columns);expect(ref.foreignColumns.map(c=>c.name)).toEqual(c.foreign_columns);expect(getTableName(ref.foreignTable)).toBe(c.foreign_table);expect(actual!.onDelete).toBe(action[c.delete_action]);expect(actual!.onUpdate).toBe(action[c.update_action]);}constraints++;}
+ expect(config.checks.length+config.primaryKeys.length+config.uniqueConstraints.length+config.foreignKeys.length).toBe(target.constraints.length);
+ for(const native of target.indexes){const actual=config.indexes.find(i=>i.config.name===native.name);expect(actual).toBeTruthy();expect(actual!.config.unique).toBe(native.unique);expect(actual!.config.method).toBe(native.method);expect(actual!.config.where?expression(actual!.config.where):null).toBe(native.predicate);expect(actual!.config.columns.map(c=>expression(c as SQL))).toEqual(native.key_expressions.map((v:string,i:number)=>v+((native.key_options[i]&1)?' DESC':'')+((Boolean(native.key_options[i]&2)!==Boolean(native.key_options[i]&1))?(native.key_options[i]&2?' NULLS FIRST':' NULLS LAST'):'')));indexes++;}
+ expect(config.indexes).toHaveLength(target.indexes.length);
+ }
+ const receipt={scope:'Actual Drizzle object instantiation compared with captured native metadata; no DB/materialization or CLI migration claim',verifiedNewColumns:columns,verifiedConstraints:constraints,verifiedChecks:checks,verifiedIndexes:indexes};writeFileSync(`${out}/typed-contracts-result.json`,JSON.stringify(receipt,null,2)+'\n');console.info(JSON.stringify(receipt));
+});

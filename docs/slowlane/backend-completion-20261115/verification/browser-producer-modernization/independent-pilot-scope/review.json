@@ -1,0 +1,30 @@
+{
+  "unit": "Independent narrow populated-browser genuine Pilot factory purpose and reservation proof source review",
+  "verdict": "SCOPED_SOURCE_PASS_AFTER_COMBINED_FLAGS_REPAIR",
+  "at": "2026-11-16T07:31:09.078558+00:00",
+  "sourcePins": {
+    ".cursor/skills/verify-slowlane/scripts/control.py": "e09fd9c717c493b700107811e2dcb68cea3ef379c4bf96e59e5bb727c3e6283b",
+    ".cursor/skills/verify-slowlane/scripts/authenticated.mjs": "9b1034783a539c457e27479cd5c310485adae7ff908ed1258d614207d1acc6be",
+    "apps/web/src/lib/jobs/service.ts": "48ff38676b5371da4be6b17682b0b948f93f53d3f315256808c245484250895c",
+    "apps/web/src/modules/publishing/scheduling-composition.ts": "04b80fc6165dbd69edbe0703bd768ec0ba1877977a1fd1a807adce82bcc5d75c"
+  },
+  "finding": {
+    "status": "Resolved",
+    "before": "Populated producer block overwrote configured brand token/scope while genuine brand scheduler retained earlier token.",
+    "actualAssignmentProof": "combined-flags-red.json",
+    "sameUnchangedProbeAfterFix": "combined-flags-green.json",
+    "unchangedProbeSha256": "ac40bbecd8bad1d2accdfb79806353dbb4be04cd61bd60a0d7fa91c07d3e71cb",
+    "qualification": "Executes only extracted actual launcher environment-assignment branches with owned temporary directory; no server, DB, provider or scheduler dispatch."
+  },
+  "sourceReview": [
+    "Populated-only launcher creates its own random scoped publishing.jobs.run credential for actual serviceCapabilityForCli in private confirm factory. It is confined to owned Next environment and 0600 scratch file; not copied from real credentials or serialized to run evidence/user environment.",
+    "Combined explicitly enabled brand+populated mode reuses the actual brand scheduler token and exact two configured purposes; populated-only remains publishing-only. No publishing runner/cron starts. Existing explicit brand scheduler behavior preserved.",
+    "Browser post-Calendar read-only SQL inspects exactly one original V1 operation, matching ready job and held original publishing.posts reservation/line, requested1/committed0/held1/released0, actual existing limit50/used0/held1. This observes genuine factory accounting; it neither inserts grants nor creates a second allowance.",
+    "R2 proof and earlier authentication/generation reviews remain distinct historical units. No application guard, schema or provider activation edits introduced."
+  ],
+  "bounds": [
+    "Read-only source and local actual-branch assignment probe only.",
+    "No new actual browser/native/provider acceptance claimed from added assertions before root replay.",
+    "Root directSDK6 earlier independent controls unchanged; no need duplicate count."
+  ]
+}

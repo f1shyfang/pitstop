@@ -1,0 +1,9 @@
+# PR129/130 committed prefix-repair attestation — PASS
+
+Read-only committed-object inspection2026-12-11, no effects/tests. PR129f92b03b5a1963915268ea07b5e75a4c85d10ff23 and pagination inheritance95027cd0629752d8506e944ffb00d60f3558eb71 are clean in their owned checkouts. Each differs from prior reviewed16e5/ec8 only in11files: exact approved two-line currentResearch fixture correction and10review/evidence/metadata paths. Sole sourceSHA7d397cf509a8758ea419fb40487fcb7526b863b61287c87ecf2ca6ab5c7e5738.
+
+PR129 all9routing manifest hashes match. In pagination, all inherited non-CI routing paths match; the parent manifest's workflow hash intentionally differs because the child retains its independently reviewed7suite CI extension, byte-identical to priorec8. All15pagination hashes remain unchanged. Repair artifact manifest verifies compressed and decompressed hashes for both hosted failures, targetedRED, whole10protocolGREEN andcleanup. Actual10PASS/0skip3.12s closes the source review's pending whole-protocol rerun, including the corrected current35 check; separately historical17-era cases remain historical; targeted1RED9notselected remains retained. Catalog/deferred/financial/rerun assertions remain intact. Cleanup attests0ownednamespace/0otherclients/ownclosed at exact ownedtarget; reviewer did not query DB.
+
+No prior schema SQL/snapshot/journal/baseline, W04routing production or paginationAPI/client changes. Backlog byte-identical to prior heads, preserving112scope/deferrals/acceptedfalse. Earlier unrelated gatedmodel19/historicalprefix limitations remain unchanged; no blanketcount replacement or universalnativepass claim.
+
+Final bounded source/evidence integrity PASS for both heads. Fresh complete current-head CI remains required for129;130 also awaits actual129main reconciliation/finalhead attestation. Detail:/tmp/backend-pr129-f92-pr130-950-repair-integrity-20261211.json.

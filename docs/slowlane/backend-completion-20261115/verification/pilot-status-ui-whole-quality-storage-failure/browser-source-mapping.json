@@ -1,0 +1,8 @@
+{
+  "browserSource": "ff6e450732c6ff2ebf3fba64d7bd2a6f688b1ec9",
+  "qualitySource": "290cd3a1aa5d1e371f9f91ec59caf15cf34ee2aa",
+  "appPackageChanges": [
+    "apps/web/src/components/fastlane/signout-recovery.integration.test.tsx"
+  ],
+  "qualification": "Test-only adapter change; mounted UI/runtime source unchanged. Browser source pins retain original scope."
+}

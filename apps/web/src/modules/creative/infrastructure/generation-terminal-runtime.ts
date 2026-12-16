@@ -1,3 +1,8 @@
+import { createPilotCreativeAdmissionFactory } from "@/modules/billing/infrastructure/pilot-creative-action-runtime";
+import {
+  createPilotCreativeOriginalTerminal,
+  lockOriginalPilotCreativeScope,
+} from "@/modules/billing/infrastructure/pilot-creative-action-terminal";
 import "server-only";
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
@@ -25,6 +30,7 @@ import type { CreativeTransaction } from "../domain/contracts";
 import {
   createCreativeGeneratedOutputTerminalEvidenceBinding,
   finalizeCreativeGeneratedOutputTerminalInTransaction,
+  withCreativePilotTerminalProofScope,
 } from "./generated-output-terminal-evidence";
 import { createCreativePilotGeneratedOutputEvidenceBinding } from "./pilot-generated-output-evidence";
 
@@ -66,6 +72,8 @@ export function createGenerationTerminalRuntime(options: {
   >;
 }) {
   const evidence = createCreativeGeneratedOutputTerminalEvidenceBinding();
+  const pilotActions = createPilotCreativeAdmissionFactory();
+  const originalPilotTerminal = createPilotCreativeOriginalTerminal();
   const quota = createBillingPilotGeneratedOutputQuota(
     createCreativePilotGeneratedOutputEvidenceBinding(),
     evidence,
@@ -91,6 +99,10 @@ export function createGenerationTerminalRuntime(options: {
         input.claim,
         input.outcome === "captured" ? "capture" : "release",
       );
+      if (proof.authority !== "creative_generated_output_receipt_v1")
+        throw new GenerationUnavailableError(
+          "Original paid settlement requires its credit proof.",
+        );
       return {
         ...proof,
         action: operation.action,
@@ -208,14 +220,114 @@ export function createGenerationTerminalRuntime(options: {
     return locked;
   }
 
+  async function isPilot(tx: AppTx, claim: GeneratedOutputClaim) {
+    const [row] =
+      await tx.execute(sql`SELECT to_jsonb(q)->>'generation_funding_protocol' AS protocol
+      FROM creative_jobs j JOIN creative_quotes q ON q.workspace_id=j.workspace_id AND q.id=j.quote_id
+      WHERE j.workspace_id=${claim.workspaceId}::uuid AND j.id=${claim.jobId}::uuid`);
+    if (!row)
+      throw new GenerationUnavailableError(
+        "Original generation job is unavailable.",
+      );
+    if (row.protocol !== null && row.protocol !== "pilot_creative_v1")
+      throw new GenerationUnavailableError(
+        "Generation funding protocol is unavailable.",
+      );
+    return row.protocol === "pilot_creative_v1";
+  }
+
+  async function settlePilot(
+    tx: AppTx,
+    capability: ServiceCapability,
+    input: ClaimInput,
+    claim: GeneratedOutputClaim,
+    outcome: "capture" | "release",
+  ) {
+    const original = await lockOriginalPilotCreativeScope(
+      tx,
+      capability,
+      claim,
+    );
+    await quota.lockScopeInTransaction(tx, capability, claim);
+    const proof = await evidence.lockTerminal(tx, capability, claim, outcome);
+    if (
+      proof.authority !== "creative_generated_output_receipt_v2" ||
+      proof.pilotFunding.operationId !== input.job.pilotActionOperationId ||
+      proof.intent.actorId !== input.job.actorId ||
+      proof.intent.inputHash !== input.job.inputHash ||
+      ("provider" in proof &&
+        proof.provider.modelVersion !== input.job.capabilityVersion)
+    )
+      throw new GenerationUnavailableError(
+        "Original Pilot generation proof changed.",
+      );
+    if (outcome === "capture") {
+      if (proof.kind !== "captured_output" || !quota.captureInTransaction)
+        throw new GenerationUnavailableError(
+          "Verified Pilot output capture is unavailable.",
+        );
+      await quota.captureInTransaction(tx, capability, claim);
+      await originalPilotTerminal.settleOriginalInTransaction(
+        tx,
+        capability,
+        claim,
+      );
+      await finalizeCreativeGeneratedOutputTerminalInTransaction(
+        tx,
+        proof,
+        "captured",
+      );
+      return;
+    }
+    if (!quota.releaseInTransaction)
+      throw new GenerationUnavailableError(
+        "Verified Pilot output release is unavailable.",
+      );
+    await quota.releaseInTransaction(tx, capability, claim);
+    if (proof.kind === "deleted_output") {
+      if (original.job.action_state !== "captured")
+        throw new GenerationUnavailableError(
+          "Delivered Pilot action cannot be refunded by deletion.",
+        );
+      await finalizeCreativeGeneratedOutputTerminalInTransaction(
+        tx,
+        proof,
+        "storage_deleted",
+      );
+      return;
+    }
+    if (original.job.action_state === "captured")
+      throw new GenerationUnavailableError(
+        "Captured Pilot output cannot be refunded.",
+      );
+    await originalPilotTerminal.settleOriginalInTransaction(
+      tx,
+      capability,
+      claim,
+    );
+    await finalizeCreativeGeneratedOutputTerminalInTransaction(
+      tx,
+      proof,
+      "released",
+    );
+  }
+
   async function settle(input: ClaimInput, outcome: "capture" | "release") {
     const claim = claimFor(input);
     const capability = options.capability();
     assertServiceCapability(capability, "creative.jobs.run");
     await options.database.transaction(async (tx) => {
+      if (await isPilot(tx, claim))
+        return withCreativePilotTerminalProofScope(tx, capability, claim, () =>
+          settlePilot(tx, capability, input, claim, outcome),
+        );
       await quota.lockScopeInTransaction(tx, capability, claim);
       const credit = await lockCredit(tx, input);
       const proof = await evidence.lockTerminal(tx, capability, claim, outcome);
+      if (proof.authority !== "creative_generated_output_receipt_v1")
+        throw new GenerationUnavailableError(
+          "Original paid settlement requires its credit proof.",
+        );
       if (
         "provider" in proof &&
         proof.provider.modelVersion !== input.job.capabilityVersion
@@ -301,6 +413,52 @@ export function createGenerationTerminalRuntime(options: {
       const capability = options.capability();
       assertServiceCapability(capability, "creative.jobs.run");
       await options.database.transaction(async (tx) => {
+        if (await isPilot(tx, claim)) {
+          const original = await lockOriginalPilotCreativeScope(
+            tx,
+            capability,
+            claim,
+          );
+          await quota.lockScopeInTransaction(tx, capability, claim);
+          const [held] =
+            await tx.execute(sql`SELECT j.actor_id,j.input_hash,q.capability_version,a.state AS allocation_state,j.output_quota_state,
+            billing_pilot_creative_assert_bound(j.workspace_id,j.pilot_action_operation_id) AS valid
+            FROM creative_jobs j JOIN creative_quotes q ON q.workspace_id=j.workspace_id AND q.id=j.quote_id
+            JOIN billing_pilot_generated_output_allocations a ON a.workspace_id=j.workspace_id AND a.job_id=j.id
+              AND a.reservation_id::text=j.output_quota_reservation_id AND a.actor_id=j.actor_id AND a.input_hash=j.input_hash
+            WHERE j.workspace_id=${claim.workspaceId}::uuid AND j.id=${claim.jobId}::uuid
+              AND j.lease_token=${claim.leaseToken}::uuid AND j.claim_fence=${claim.fence} AND j.lease_until>clock_timestamp() FOR UPDATE OF j,a`);
+          if (
+            !held ||
+            held.valid !== true ||
+            held.actor_id !== input.job.actorId ||
+            held.input_hash !== input.job.inputHash ||
+            held.capability_version !== input.job.capabilityVersion ||
+            held.allocation_state !== "held" ||
+            held.output_quota_state !== "reserved" ||
+            original.job.action_state !== "held" ||
+            original.job.operation_id !== input.job.pilotActionOperationId
+          )
+            throw new GenerationUnavailableError(
+              "Held Pilot generation admission is unavailable.",
+            );
+          if (original.job.execution_state === "queued") {
+            await requireServiceWorkspaceInTransaction(
+              tx,
+              capability,
+              {
+                workspaceId: claim.workspaceId,
+                initiatorUserId: String(original.job.actor_id),
+              },
+              "member",
+            );
+            if (original.grant.state !== "active")
+              throw new GenerationUnavailableError(
+                "Pilot generation admission is inactive.",
+              );
+          }
+          return;
+        }
         await quota.lockScopeInTransaction(tx, capability, claim);
         const credit = await lockCredit(tx, input);
         const [job] = rows<{
@@ -358,5 +516,5 @@ export function createGenerationTerminalRuntime(options: {
     capture: (input: ClaimInput) => settle(input, "capture"),
     release: (input: ClaimInput) => settle(input, "release"),
   };
-  return { admission, settlement, billing, quota };
+  return { admission, settlement, billing, quota, pilotActions };
 }

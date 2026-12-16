@@ -1,0 +1,21 @@
+{
+  "scope": "AUTHOR new pending V1 preservation case under actual25 plus unregistered candidate; unchanged original17 callbacks FILTERED, not rerun; actual25 rerun only, no fabricated candidate journal/ledger",
+  "exitCode": 0,
+  "seconds": 10.93,
+  "pinnedInputs": 1231,
+  "changed": [],
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "env",
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/legacy-v1-preservation.config.mjs"
+  ],
+  "log": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/runs/legacy-v1-20261116T101821404890Z/native.log",
+  "qualification": "Controlled preexisting legacyCreative/Identity enrollment facts from existing native fixture; actual route/worker/private Billing AppTx unchanged; no realClerk/provider integration claim"
+}

@@ -1,0 +1,8 @@
+{
+  "qualification": "CONTROL_NOT_REACHED: one negative mode did not reach post-COMMIT configuration mutation; exact cause/mode not yet logged. Route200; no all-four gate acceptance or owned-outcome positive claim. Next probe adds safe mode/job/phase/route stats and claim-error codes only.",
+  "pins": 1260,
+  "changed": [],
+  "durationSeconds": 15.0,
+  "rawLogSha256": "185e890bdc8accc2665a1910097fbeaecd5212e74963d37bbc392fbed5cd84fb",
+  "cleanup": "research_foundation_ab7f7e2d47f84edfa9bc02999c443d43 absent in raw"
+}

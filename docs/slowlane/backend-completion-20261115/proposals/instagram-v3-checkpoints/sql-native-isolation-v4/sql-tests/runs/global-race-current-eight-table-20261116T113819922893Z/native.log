@@ -1,0 +1,138 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+stdout | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning > INDEPENDENT global thirty-tag race across genuine workspaces under read committed
+{"namespace":"research_foundation_74d997d80e614b16b7b3375dad88968d","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_publishing25_20261116","role":"micha","address":"127.0.0.1","port":55493,"oid":561039}}
+
+stdout | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning > INDEPENDENT global thirty-tag race across genuine workspaces under read committed
+0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+
+stdout | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning > INDEPENDENT global thirty-tag race across genuine workspaces under read committed
+PASS 1 actual 25-entry migrator fresh and rerun
+
+stdout | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning > INDEPENDENT global thirty-tag race across genuine workspaces under read committed
+GENUINE_RACE_PROGRESS {"stage":"fixture-a-start","isolation":"read committed","seconds":0.041,"wallTime":"2026-11-16T11:38:27.169Z"}
+
+stdout | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning > INDEPENDENT global thirty-tag race across genuine workspaces under read committed
+GENUINE_RACE_PROGRESS {"stage":"fixture-a-ready","isolation":"read committed","seconds":9547.839,"wallTime":"2026-11-16T11:38:36.717Z"}
+GENUINE_RACE_PROGRESS {"stage":"fixture-b-start","isolation":"read committed","seconds":9548.423,"wallTime":"2026-11-16T11:38:36.717Z"}
+
+stdout | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning > INDEPENDENT global thirty-tag race across genuine workspaces under read committed
+GENUINE_RACE_PROGRESS {"stage":"fixture-b-ready","isolation":"read committed","seconds":14345.525,"wallTime":"2026-11-16T11:38:41.514Z"}
+GENUINE_RACE_PROGRESS {"stage":"seed-0-start","isolation":"read committed","seconds":14348.102,"wallTime":"2026-11-16T11:38:41.517Z"}
+
+stdout | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning > INDEPENDENT global thirty-tag race across genuine workspaces under read committed
+GENUINE_RACE_PROGRESS {"stage":"seed-0-done","isolation":"read committed","seconds":14942.045,"wallTime":"2026-11-16T11:38:42.111Z"}
+GENUINE_RACE_PROGRESS {"stage":"seed-1-start","isolation":"read committed","seconds":14942.412,"wallTime":"2026-11-16T11:38:42.111Z"}
+
+stdout | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning > INDEPENDENT global thirty-tag race across genuine workspaces under read committed
+GENUINE_RACE_PROGRESS {"stage":"seed-1-done","isolation":"read committed","seconds":15419.323,"wallTime":"2026-11-16T11:38:42.588Z"}
+GENUINE_RACE_PROGRESS {"stage":"seed-2-start","isolation":"read committed","seconds":15419.639,"wallTime":"2026-11-16T11:38:42.588Z"}
+
+stdout | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning > INDEPENDENT global thirty-tag race across genuine workspaces under read committed
+GENUINE_RACE_PROGRESS {"stage":"seed-2-done","isolation":"read committed","seconds":15912.09,"wallTime":"2026-11-16T11:38:43.081Z"}
+GENUINE_RACE_PROGRESS {"stage":"seed-3-start","isolation":"read committed","seconds":15912.384,"wallTime":"2026-11-16T11:38:43.081Z"}
+
+stdout | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning > INDEPENDENT global thirty-tag race across genuine workspaces under read committed
+GENUINE_RACE_PROGRESS {"stage":"seed-3-done","isolation":"read committed","seconds":16372.118,"wallTime":"2026-11-16T11:38:43.541Z"}
+GENUINE_RACE_PROGRESS {"stage":"seed-4-start","isolation":"read committed","seconds":16372.348,"wallTime":"2026-11-16T11:38:43.541Z"}
+
+stdout | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning > INDEPENDENT global thirty-tag race across genuine workspaces under read committed
+GENUINE_RACE_PROGRESS {"stage":"seed-4-done","isolation":"read committed","seconds":16860.124,"wallTime":"2026-11-16T11:38:44.029Z"}
+GENUINE_RACE_PROGRESS {"stage":"seed-5-start","isolation":"read committed","seconds":16860.464,"wallTime":"2026-11-16T11:38:44.029Z"}
+
+stdout | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning > INDEPENDENT global thirty-tag race across genuine workspaces under read committed
+GENUINE_RACE_PROGRESS {"stage":"seed-5-done","isolation":"read committed","seconds":17421.126,"wallTime":"2026-11-16T11:38:44.590Z"}
+GENUINE_RACE_PROGRESS {"stage":"seed-6-start","isolation":"read committed","seconds":17421.458,"wallTime":"2026-11-16T11:38:44.590Z"}
+
+stdout | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning > INDEPENDENT global thirty-tag race across genuine workspaces under read committed
+GENUINE_RACE_PROGRESS {"stage":"seed-6-done","isolation":"read committed","seconds":17953.45,"wallTime":"2026-11-16T11:38:45.122Z"}
+GENUINE_RACE_PROGRESS {"stage":"seed-7-start","isolation":"read committed","seconds":17953.698,"wallTime":"2026-11-16T11:38:45.122Z"}
+
+stderr | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning > INDEPENDENT global thirty-tag race across genuine workspaces under read committed
+CONTROLLED_ROUTE_DIAGNOSTIC Error: Failed query: INSERT INTO publishing_instagram_hashtag_resolutions(id,workspace_id,attempt_id,protocol,approved_hashtag,hashtag_id,app_id,professional_subject,graph_version,observed_at,audit_id,result_hash)
+ VALUES($1::uuid,$2::uuid,$3::uuid,'instagram_hashtag_resolution_v1',$4,$5,$6,$7,'v27.0',clock_timestamp(),$8::uuid,$9)
+params: 4c7b45ba-bc7d-4f47-bbf5-9bda4d020274,af8b2f91-ea71-4e4c-9ae8-d3ce018c7493,2690950d-d914-45ad-80d6-d983519cf7ff,#tag07,17890000000000008,123456,17840000000000001,722beede-4bb6-41c8-a2f2-f8fefd645b0a,0000000000000000000000000000000000000000000000000000000000000000
+    at PostgresJsPreparedQuery.queryWithCache (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/drizzle-orm@0.44.7_@electric-sql+pglite@0.5.11_postgres@3.4.9/node_modules/drizzle-orm/pg-core/session.js:41:15)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at execute (/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts:67:23)
+    at writeInstagramReviewReceipt (/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-repository.ts:244:3)
+    at /home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:598:23
+    at /home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts:106:21
+    at async scope (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:260:18)
+    at async sql.begin (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:243:14)
+    at withInstagramReviewTransaction (/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts:57:20)
+    at requestInstagramPlacementReview (/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:558:12)
+CONTROLLED_NATIVE_CAUSE {
+  code: '23514',
+  message: 'Instagram resolution original committed intent differs',
+  constraint: null
+}
+
+stderr | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning > INDEPENDENT global thirty-tag race across genuine workspaces under read committed
+Identity request failed {
+  requestId: '78d53bdd-829b-40c2-b57f-2658c730101c',
+  errorClass: 'Error'
+}
+
+stdout | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning > INDEPENDENT global thirty-tag race across genuine workspaces under read committed
+CLEANUP research_foundation_74d997d80e614b16b7b3375dad88968d absent
+
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts (4 tests | 1 failed | 3 skipped) 20520ms
+     × INDEPENDENT global thirty-tag race across genuine workspaces under read committed 20518ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning > INDEPENDENT global thirty-tag race across genuine workspaces under read committed
+AssertionError: genuine seed review 7: expected { status: 500, code: 'INTERNAL_ERROR' } to deeply equal { status: 200, code: null }
+
+- Expected
++ Received
+
+  {
+-   "code": null,
+-   "status": 200,
++   "code": "INTERNAL_ERROR",
++   "status": 500,
+  }
+
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts:73:165
+     72|   const [stored]=await h.client`SELECT source_job_id,reservation_id,qu…
+     73|   expect(stored.source_job_id).toBeNull();expect(stored.quota_ledger_f…
+     74|   const approvals=createInstagramCopyApprovalHandlers(h.db),previewReq…
+       |                                     ^
+     75|   const preview=await approvals.GET(previewRequest()),previewData=awai…
+     76|   expect(p.mandatoryDisclosures).toEqual(['synthetic_media']);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 skipped (4)
+   Start at  22:38:21
+   Duration  25.06s (transform 4.98s, setup 0ms, import 4.36s, tests 20.52s, environment 0ms)
+

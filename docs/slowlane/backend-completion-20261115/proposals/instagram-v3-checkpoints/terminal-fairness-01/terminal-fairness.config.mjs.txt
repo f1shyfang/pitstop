@@ -1,0 +1,2 @@
+import config from './review-native.config.mjs';
+export default {...config,test:{...config.test,include:['/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/terminal-fairness.native.test.ts']}};

@@ -1,0 +1,7 @@
+{
+  "nativeTestedSha256": "2648426054d5506f58c5e8836a06ea32edc753e909f4db6a366d5cfdd8194566",
+  "formattedSourceSha256": "bca0b0432382dc0ab281f9b3830537b29cfffb99610a5ef026b6ddb4ebd5bd72",
+  "typescriptAstKindFlagsTextAndChildrenEqual": true,
+  "rawTokenSequencesEqual": false,
+  "qualification": "Post-native Biome format includes trailing commas; syntax-tree node kinds/flags/text/children equivalent, callbacks/assertions unchanged."
+}

@@ -1,0 +1,30 @@
+
+ RUN  v4.1.12 /home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3
+
+ ❯ normalizer.test.ts (2 tests | 1 failed) 95ms
+     × produces new MP4 bytes and private command-bound facts from actual sandboxed encode and full decode 87ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  normalizer.test.ts > real isolated Instagram compatible copy encoder > produces new MP4 bytes and private command-bound facts from actual sandboxed encode and full decode
+Error: instagram_encoder_rejected
+ ❯ ChildProcess.<anonymous> overlay/apps/web/src/modules/creative/infrastructure/media/instagram-normalizer.ts:100:63
+     98|     child.stderr.on("data", (value: Buffer) => { stderrSize += value.b…
+     99|     child.on("error", () => finish(new Error("instagram_encoder_unavai…
+    100|     child.on("close", code => finish(code === 0 ? undefined : new Erro…
+       |                                                               ^
+    101|   });
+    102| }
+
+Caused by: Error: bwrap: Creating new namespace failed: Resource temporarily unavailable
+
+ ❯ ChildProcess.<anonymous> overlay/apps/web/src/modules/creative/infrastructure/media/instagram-normalizer.ts:100:111
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  17:49:06
+   Duration  233ms (transform 28ms, setup 0ms, import 42ms, tests 95ms, environment 0ms)
+

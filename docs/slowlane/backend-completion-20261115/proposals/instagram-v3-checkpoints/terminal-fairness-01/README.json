@@ -1,0 +1,31 @@
+{
+  "status": "AUTHOR_NATIVE_RED_TO_GREEN_SCOPED_NOT_INDEPENDENT_APPROVAL",
+  "scope": "canonical25 plus unregistered candidate8Publishing/4Creative; native callback exactSHA3426d466cbace15796f72baec009e33d36e7ab5dc11bb649842c54d2da4f4c3c",
+  "red": {
+    "durationSeconds": 75.45,
+    "pins": 1256,
+    "changed": 0,
+    "rawSha256": "95a0a522682ee782013c72c47f2f6a6d477570b30eef3aeab1d382c1acf02634"
+  },
+  "green": {
+    "durationSeconds": 75.31,
+    "pins": 1256,
+    "changed": 0,
+    "rawSha256": "e27fc61b2409d45df56f1fd8f79cdd22d5b51de10ebedbf4e3506c8b0727f379"
+  },
+  "meaning": "Single due-order merge prevents regular priority starvation; pre-attempt operational retry deferral allows later healthy cleanup after a failed oldest cleanup. Same original local deadline covers metadata, settlement and retention; no new quota or terminal authority.",
+  "setupQualifications": [
+    "first actual copy503 before originals; no fairness RED",
+    "second fixture invoked job1 before its DB due; per-job actual due wait corrected",
+    "third copy503 with real future row timestamps after wall-clock regression; guard not weakened",
+    "safe diagnostic bootstrap logs only precondition state on copy failure, unexercised in confirmed RED/GREEN",
+    "read-only cleanup audit first strict inet text mismatch preserved; final uses native host normalization"
+  ],
+  "cleanup": "Separate exact OID561039 allocation read-only audit verifies zero fixture namespaces; no DROP, terminate or restart in audit. Native fixture close performs original owned cleanup.",
+  "open": [
+    "independent terminal review/probe",
+    "worker post-ACK native controls and invocation physical expiry successor",
+    "50th/51st native boundary",
+    "final integrated current source proof; no canonical/live/whole-feature acceptance"
+  ]
+}

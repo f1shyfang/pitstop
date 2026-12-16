@@ -1,0 +1,35 @@
+{
+  "scope": "Bounded original-caption generated-source linked draft through default dated publication; not whole W06 acceptance",
+  "base_main": "4827ac70aafaf04f8029d83e1bfcf807a02a6c43",
+  "unmerged_dependencies": [],
+  "portable": {
+    "files": 7,
+    "passed": 78,
+    "seconds": 22.32,
+    "qualification": "Component source ports and controlled PGlite; not genuine financial proof. Earlier overlapping runs are not summed."
+  },
+  "types": "PASS final direct full tsc including final native source",
+  "build": "Direct Next production build PASS; unused localhost database URL, no live provider configuration",
+  "native": {
+    "state": "Final frozen-source6/6PASS93.88s",
+    "earlier_terminal": "Actual two captures, saved source replacement, same UUID review, author confirmation, default worker result and detail/calendar passed",
+    "qualification": "Actual application/SQL/accounting with controlled provider/storage/probe; not live provider or real decoder proof; controlled owner transfer/member removal setup is not user-facing Identity workflow proof; job not_before may be accelerated only after the approved scheduled time elapsed, not proof of full elapsed retry backoff",
+    "cleanup": "Exact allocated PG17/OID620256/vector+pgcrypto, no owned namespaces or other clients; own connection closed"
+  },
+  "schema": "No migration or schema modification",
+  "independent_reviews": [
+    "evidence/w06-linked-draft/independent-design-review.md",
+    "evidence/w06-linked-draft/independent-frozen-production-review.md",
+    "evidence/w06-linked-draft/independent-media-error-review.md",
+    "evidence/w06-linked-draft/independent-native-final-review.md"
+  ],
+  "limits": [
+    "No new frontend saved-draft mount/browser claim",
+    "New-caption DistributionContentRevision and Custom handoff remain unfinished",
+    "Undated queue, automation bridge and review cleanup remain unfinished",
+    "Existing provider gates and user MVP deferrals preserved"
+  ],
+  "merge_gate": "All actual current-head required checks, including both native workflow jobs, and independent final review; actual main reconciliation before merge",
+  "source_parent": "95027cd0629752d8506e944ffb00d60f3558eb71",
+  "integration": "Actual main4827 entire tree equals inherited950; ancestry-only merge preserves entire independently reviewed5f58 tree. Subsequent edits are completion metadata only."
+}

@@ -1,0 +1,1354 @@
+{
+  "scope": "Native declarations only, not imperative Creative SOURCE/behavior approval",
+  "creativeSqlPins": {
+    "creative-instagram-v3.sql": "5541aeb6d1dcf5216e501a8ec4c44714dac18fc01cb5d77febec1213cdcbcd9d",
+    "creative-instagram-v3-derived.sql": "4f25ecb0115d0e81518f228021fb429f11647aa77e00f57213be2f633d3b7ced"
+  },
+  "catalog": {
+    "tables": {
+      "creative_instagram_copy_approvals": {
+        "columns": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "default": "gen_random_uuid()",
+            "notNull": true,
+            "ordinal": 1
+          },
+          {
+            "name": "workspace_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 2
+          },
+          {
+            "name": "protocol",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 3
+          },
+          {
+            "name": "preparation_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 4
+          },
+          {
+            "name": "media_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 5
+          },
+          {
+            "name": "media_version",
+            "type": "integer",
+            "default": null,
+            "notNull": true,
+            "ordinal": 6
+          },
+          {
+            "name": "technical_receipt_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 7
+          },
+          {
+            "name": "technical_digest",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 8
+          },
+          {
+            "name": "parent_provenance_digest",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 9
+          },
+          {
+            "name": "creative_version_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 10
+          },
+          {
+            "name": "variant_version",
+            "type": "integer",
+            "default": null,
+            "notNull": true,
+            "ordinal": 11
+          },
+          {
+            "name": "annotation_revision_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 12
+          },
+          {
+            "name": "annotation_revision",
+            "type": "integer",
+            "default": null,
+            "notNull": true,
+            "ordinal": 13
+          },
+          {
+            "name": "annotation_head_version",
+            "type": "integer",
+            "default": null,
+            "notNull": true,
+            "ordinal": 14
+          },
+          {
+            "name": "actor_user_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 15
+          },
+          {
+            "name": "actor_session_hash",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 16
+          },
+          {
+            "name": "session_key_id",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 17
+          },
+          {
+            "name": "request_key",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 18
+          },
+          {
+            "name": "request_digest",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 19
+          },
+          {
+            "name": "source_version",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 20
+          },
+          {
+            "name": "approval_digest",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 21
+          },
+          {
+            "name": "disclosure_policy_revision",
+            "type": "integer",
+            "default": null,
+            "notNull": true,
+            "ordinal": 22
+          },
+          {
+            "name": "mandatory_disclosures",
+            "type": "jsonb",
+            "default": null,
+            "notNull": true,
+            "ordinal": 23
+          },
+          {
+            "name": "audit_event_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 24
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp with time zone",
+            "default": "clock_timestamp()",
+            "notNull": true,
+            "ordinal": 25
+          },
+          {
+            "name": "creation_transaction_id",
+            "type": "bigint",
+            "default": "txid_current()",
+            "notNull": true,
+            "ordinal": 26
+          }
+        ],
+        "indexes": [
+          {
+            "name": "creative_instagram_approval_actor_idx",
+            "definition": "CREATE INDEX creative_instagram_approval_actor_idx ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_approvals USING btree (actor_user_id)"
+          },
+          {
+            "name": "creative_instagram_approval_annotation_idx",
+            "definition": "CREATE INDEX creative_instagram_approval_annotation_idx ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_approvals USING btree (workspace_id, creative_version_id, annotation_revision_id)"
+          },
+          {
+            "name": "creative_instagram_approval_audit_idx",
+            "definition": "CREATE INDEX creative_instagram_approval_audit_idx ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_approvals USING btree (audit_event_id)"
+          },
+          {
+            "name": "creative_instagram_approval_material_idx",
+            "definition": "CREATE INDEX creative_instagram_approval_material_idx ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_approvals USING btree (workspace_id, creative_version_id, media_id, media_version)"
+          },
+          {
+            "name": "creative_instagram_approval_preparation_idx",
+            "definition": "CREATE INDEX creative_instagram_approval_preparation_idx ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_approvals USING btree (workspace_id, preparation_id)"
+          },
+          {
+            "name": "creative_instagram_approval_technical_idx",
+            "definition": "CREATE INDEX creative_instagram_approval_technical_idx ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_approvals USING btree (workspace_id, technical_receipt_id)"
+          },
+          {
+            "name": "creative_instagram_copy_appro_workspace_id_actor_user_id_re_key",
+            "definition": "CREATE UNIQUE INDEX creative_instagram_copy_appro_workspace_id_actor_user_id_re_key ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_approvals USING btree (workspace_id, actor_user_id, request_key)"
+          },
+          {
+            "name": "creative_instagram_copy_approvals_pkey",
+            "definition": "CREATE UNIQUE INDEX creative_instagram_copy_approvals_pkey ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_approvals USING btree (id)"
+          },
+          {
+            "name": "creative_instagram_copy_approvals_workspace_id_id_key",
+            "definition": "CREATE UNIQUE INDEX creative_instagram_copy_approvals_workspace_id_id_key ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_approvals USING btree (workspace_id, id)"
+          }
+        ],
+        "constraints": [
+          {
+            "kind": "f",
+            "name": "creative_instagram_copy_appr_workspace_id_creative_versio_fkey1",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (workspace_id, creative_version_id, annotation_revision_id) REFERENCES creative_annotation_revisions(workspace_id, variant_id, id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "u",
+            "name": "creative_instagram_copy_appro_workspace_id_actor_user_id_re_key",
+            "deferrable": false,
+            "definition": "UNIQUE (workspace_id, actor_user_id, request_key)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_copy_appro_workspace_id_creative_versio_fkey",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (workspace_id, creative_version_id) REFERENCES creative_variants(workspace_id, id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_copy_appro_workspace_id_technical_recei_fkey",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (workspace_id, technical_receipt_id) REFERENCES creative_instagram_technical_receipts(workspace_id, id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_approv_disclosure_policy_revision_check",
+            "deferrable": false,
+            "definition": "CHECK (disclosure_policy_revision > 0)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_copy_approv_workspace_id_preparation_id_fkey",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (workspace_id, preparation_id) REFERENCES creative_instagram_copy_preparations(workspace_id, id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_approval_parent_provenance_digest_check",
+            "deferrable": false,
+            "definition": "CHECK (parent_provenance_digest ~ '^[0-9a-f]{64}$'::text)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_approvals_actor_session_hash_check",
+            "deferrable": false,
+            "definition": "CHECK (actor_session_hash ~ '^[0-9a-f]{64}$'::text)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_copy_approvals_actor_user_id_fkey",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (actor_user_id) REFERENCES users(id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_approvals_annotation_head_version_check",
+            "deferrable": false,
+            "definition": "CHECK (annotation_head_version > 0)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_approvals_annotation_revision_check",
+            "deferrable": false,
+            "definition": "CHECK (annotation_revision > 0)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_approvals_approval_digest_check",
+            "deferrable": false,
+            "definition": "CHECK (approval_digest ~ '^[0-9a-f]{64}$'::text)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_copy_approvals_audit_event_id_fkey",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (audit_event_id) REFERENCES identity_audit_events(id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_approvals_mandatory_disclosures_check",
+            "deferrable": false,
+            "definition": "CHECK (jsonb_typeof(mandatory_disclosures) = 'array'::text)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_approvals_media_version_check",
+            "deferrable": false,
+            "definition": "CHECK (media_version > 0)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "p",
+            "name": "creative_instagram_copy_approvals_pkey",
+            "deferrable": false,
+            "definition": "PRIMARY KEY (id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_approvals_protocol_check",
+            "deferrable": false,
+            "definition": "CHECK (protocol = 'creative_instagram_derived_approval_v1'::text)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_approvals_request_digest_check",
+            "deferrable": false,
+            "definition": "CHECK (request_digest ~ '^[0-9a-f]{64}$'::text)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_approvals_session_key_id_check",
+            "deferrable": false,
+            "definition": "CHECK (session_key_id ~ '^[A-Za-z0-9._-]{1,64}$'::text)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_approvals_source_version_check",
+            "deferrable": false,
+            "definition": "CHECK (source_version ~ '^[0-9a-f]{64}$'::text)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_approvals_technical_digest_check",
+            "deferrable": false,
+            "definition": "CHECK (technical_digest ~ '^[0-9a-f]{64}$'::text)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_approvals_variant_version_check",
+            "deferrable": false,
+            "definition": "CHECK (variant_version > 0)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "u",
+            "name": "creative_instagram_copy_approvals_workspace_id_id_key",
+            "deferrable": false,
+            "definition": "UNIQUE (workspace_id, id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_copy_approvals_workspace_id_media_id_fkey",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (workspace_id, media_id) REFERENCES creative_media(workspace_id, id)",
+            "initiallyDeferred": false
+          }
+        ]
+      },
+      "creative_instagram_copy_retentions": {
+        "columns": [
+          {
+            "name": "workspace_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 1
+          },
+          {
+            "name": "placement_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 2
+          },
+          {
+            "name": "placement_revision",
+            "type": "integer",
+            "default": null,
+            "notNull": true,
+            "ordinal": 3
+          },
+          {
+            "name": "media_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 4
+          },
+          {
+            "name": "media_version",
+            "type": "integer",
+            "default": null,
+            "notNull": true,
+            "ordinal": 5
+          },
+          {
+            "name": "creative_version_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 6
+          },
+          {
+            "name": "derived_approval_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 7
+          },
+          {
+            "name": "technical_receipt_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 8
+          },
+          {
+            "name": "technical_digest",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 9
+          },
+          {
+            "name": "snapshot_digest",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 10
+          },
+          {
+            "name": "source_revision",
+            "type": "integer",
+            "default": null,
+            "notNull": true,
+            "ordinal": 11
+          },
+          {
+            "name": "disclosure_policy_revision",
+            "type": "integer",
+            "default": null,
+            "notNull": true,
+            "ordinal": 12
+          },
+          {
+            "name": "mandatory_disclosures",
+            "type": "jsonb",
+            "default": null,
+            "notNull": true,
+            "ordinal": 13
+          },
+          {
+            "name": "object_key",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 14
+          },
+          {
+            "name": "object_version",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 15
+          },
+          {
+            "name": "checksum_sha256",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 16
+          },
+          {
+            "name": "byte_size",
+            "type": "bigint",
+            "default": null,
+            "notNull": true,
+            "ordinal": 17
+          },
+          {
+            "name": "content_type",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 18
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp with time zone",
+            "default": "clock_timestamp()",
+            "notNull": true,
+            "ordinal": 19
+          },
+          {
+            "name": "released_at",
+            "type": "timestamp with time zone",
+            "default": null,
+            "notNull": false,
+            "ordinal": 20
+          }
+        ],
+        "indexes": [
+          {
+            "name": "creative_instagram_copy_retentions_pkey",
+            "definition": "CREATE UNIQUE INDEX creative_instagram_copy_retentions_pkey ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_retentions USING btree (workspace_id, placement_id, placement_revision, media_id)"
+          },
+          {
+            "name": "creative_instagram_retention_active_media_idx",
+            "definition": "CREATE INDEX creative_instagram_retention_active_media_idx ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_retentions USING btree (workspace_id, media_id) WHERE (released_at IS NULL)"
+          },
+          {
+            "name": "creative_instagram_retention_approval_idx",
+            "definition": "CREATE INDEX creative_instagram_retention_approval_idx ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_retentions USING btree (workspace_id, derived_approval_id)"
+          },
+          {
+            "name": "creative_instagram_retention_technical_idx",
+            "definition": "CREATE INDEX creative_instagram_retention_technical_idx ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_retentions USING btree (workspace_id, technical_receipt_id)"
+          },
+          {
+            "name": "creative_instagram_retention_variant_idx",
+            "definition": "CREATE INDEX creative_instagram_retention_variant_idx ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_retentions USING btree (workspace_id, creative_version_id)"
+          }
+        ],
+        "constraints": [
+          {
+            "kind": "f",
+            "name": "creative_instagram_copy_reten_workspace_id_creative_versio_fkey",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (workspace_id, creative_version_id) REFERENCES creative_variants(workspace_id, id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_copy_reten_workspace_id_derived_approva_fkey",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (workspace_id, derived_approval_id) REFERENCES creative_instagram_copy_approvals(workspace_id, id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_copy_reten_workspace_id_technical_recei_fkey",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (workspace_id, technical_receipt_id) REFERENCES creative_instagram_technical_receipts(workspace_id, id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_retent_disclosure_policy_revision_check",
+            "deferrable": false,
+            "definition": "CHECK (disclosure_policy_revision > 0)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_copy_retentio_workspace_id_placement_id_fkey",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (workspace_id, placement_id) REFERENCES publishing_placements(workspace_id, id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_retentions_byte_size_check",
+            "deferrable": false,
+            "definition": "CHECK (byte_size >= 1 AND byte_size <= 52428800)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_retentions_check",
+            "deferrable": false,
+            "definition": "CHECK (released_at IS NULL OR released_at >= created_at)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_retentions_checksum_sha256_check",
+            "deferrable": false,
+            "definition": "CHECK (checksum_sha256 ~ '^[0-9a-f]{64}$'::text)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_retentions_content_type_check",
+            "deferrable": false,
+            "definition": "CHECK (content_type = 'video/mp4'::text)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_retentions_mandatory_disclosures_check",
+            "deferrable": false,
+            "definition": "CHECK (jsonb_typeof(mandatory_disclosures) = 'array'::text)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_retentions_media_version_check",
+            "deferrable": false,
+            "definition": "CHECK (media_version > 0)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_retentions_object_key_check",
+            "deferrable": false,
+            "definition": "CHECK (length(object_key) > 0)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_retentions_object_version_check",
+            "deferrable": false,
+            "definition": "CHECK (length(object_version) > 0)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "p",
+            "name": "creative_instagram_copy_retentions_pkey",
+            "deferrable": false,
+            "definition": "PRIMARY KEY (workspace_id, placement_id, placement_revision, media_id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_retentions_placement_revision_check",
+            "deferrable": false,
+            "definition": "CHECK (placement_revision > 0)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_retentions_snapshot_digest_check",
+            "deferrable": false,
+            "definition": "CHECK (snapshot_digest ~ '^[0-9a-f]{64}$'::text)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_retentions_source_revision_check",
+            "deferrable": false,
+            "definition": "CHECK (source_revision > 0)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_retentions_technical_digest_check",
+            "deferrable": false,
+            "definition": "CHECK (technical_digest ~ '^[0-9a-f]{64}$'::text)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_copy_retentions_workspace_id_media_id_fkey",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (workspace_id, media_id) REFERENCES creative_media(workspace_id, id)",
+            "initiallyDeferred": false
+          }
+        ]
+      },
+      "creative_instagram_copy_preparations": {
+        "columns": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "default": "gen_random_uuid()",
+            "notNull": true,
+            "ordinal": 1
+          },
+          {
+            "name": "workspace_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 2
+          },
+          {
+            "name": "actor_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 3
+          },
+          {
+            "name": "request_key",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 4
+          },
+          {
+            "name": "source_media_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 5
+          },
+          {
+            "name": "source_media_version",
+            "type": "integer",
+            "default": null,
+            "notNull": true,
+            "ordinal": 6
+          },
+          {
+            "name": "source_object_version",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 7
+          },
+          {
+            "name": "source_checksum_sha256",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 8
+          },
+          {
+            "name": "source_bytes",
+            "type": "bigint",
+            "default": null,
+            "notNull": true,
+            "ordinal": 9
+          },
+          {
+            "name": "output_media_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 10
+          },
+          {
+            "name": "state",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 11
+          },
+          {
+            "name": "lease_token",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 12
+          },
+          {
+            "name": "fence",
+            "type": "bigint",
+            "default": null,
+            "notNull": true,
+            "ordinal": 13
+          },
+          {
+            "name": "lease_until",
+            "type": "timestamp with time zone",
+            "default": null,
+            "notNull": true,
+            "ordinal": 14
+          },
+          {
+            "name": "normalized_checksum_sha256",
+            "type": "text",
+            "default": null,
+            "notNull": false,
+            "ordinal": 15
+          },
+          {
+            "name": "normalized_bytes",
+            "type": "bigint",
+            "default": null,
+            "notNull": false,
+            "ordinal": 16
+          },
+          {
+            "name": "technical_facts",
+            "type": "jsonb",
+            "default": null,
+            "notNull": false,
+            "ordinal": 17
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp with time zone",
+            "default": "clock_timestamp()",
+            "notNull": true,
+            "ordinal": 18
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp with time zone",
+            "default": "clock_timestamp()",
+            "notNull": true,
+            "ordinal": 19
+          },
+          {
+            "name": "creation_transaction_id",
+            "type": "bigint",
+            "default": "txid_current()",
+            "notNull": true,
+            "ordinal": 20
+          },
+          {
+            "name": "source_kind",
+            "type": "text",
+            "default": "'uploaded'::text",
+            "notNull": true,
+            "ordinal": 21
+          },
+          {
+            "name": "parent_creative_version_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": false,
+            "ordinal": 22
+          },
+          {
+            "name": "parent_source_job_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": false,
+            "ordinal": 23
+          },
+          {
+            "name": "parent_quote_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": false,
+            "ordinal": 24
+          },
+          {
+            "name": "parent_annotation_revision_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": false,
+            "ordinal": 25
+          },
+          {
+            "name": "parent_provenance",
+            "type": "jsonb",
+            "default": null,
+            "notNull": false,
+            "ordinal": 26
+          },
+          {
+            "name": "parent_provenance_digest",
+            "type": "text",
+            "default": null,
+            "notNull": false,
+            "ordinal": 27
+          }
+        ],
+        "indexes": [
+          {
+            "name": "creative_instagram_copy_prepa_workspace_id_actor_id_request_key",
+            "definition": "CREATE UNIQUE INDEX creative_instagram_copy_prepa_workspace_id_actor_id_request_key ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_preparations USING btree (workspace_id, actor_id, request_key)"
+          },
+          {
+            "name": "creative_instagram_copy_prepar_workspace_id_output_media_id_key",
+            "definition": "CREATE UNIQUE INDEX creative_instagram_copy_prepar_workspace_id_output_media_id_key ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_preparations USING btree (workspace_id, output_media_id)"
+          },
+          {
+            "name": "creative_instagram_copy_preparations_pkey",
+            "definition": "CREATE UNIQUE INDEX creative_instagram_copy_preparations_pkey ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_preparations USING btree (id)"
+          },
+          {
+            "name": "creative_instagram_copy_preparations_workspace_id_id_key",
+            "definition": "CREATE UNIQUE INDEX creative_instagram_copy_preparations_workspace_id_id_key ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_preparations USING btree (workspace_id, id)"
+          },
+          {
+            "name": "creative_instagram_parent_annotation_idx",
+            "definition": "CREATE INDEX creative_instagram_parent_annotation_idx ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_preparations USING btree (workspace_id, parent_annotation_revision_id)"
+          },
+          {
+            "name": "creative_instagram_parent_job_idx",
+            "definition": "CREATE INDEX creative_instagram_parent_job_idx ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_preparations USING btree (workspace_id, parent_source_job_id)"
+          },
+          {
+            "name": "creative_instagram_parent_quote_idx",
+            "definition": "CREATE INDEX creative_instagram_parent_quote_idx ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_preparations USING btree (workspace_id, parent_quote_id)"
+          },
+          {
+            "name": "creative_instagram_parent_variant_idx",
+            "definition": "CREATE INDEX creative_instagram_parent_variant_idx ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_preparations USING btree (workspace_id, parent_creative_version_id)"
+          },
+          {
+            "name": "creative_instagram_preparation_actor_idx",
+            "definition": "CREATE INDEX creative_instagram_preparation_actor_idx ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_preparations USING btree (actor_id)"
+          },
+          {
+            "name": "creative_instagram_preparation_source_idx",
+            "definition": "CREATE INDEX creative_instagram_preparation_source_idx ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_copy_preparations USING btree (workspace_id, source_media_id)"
+          }
+        ],
+        "constraints": [
+          {
+            "kind": "u",
+            "name": "creative_instagram_copy_prepa_workspace_id_actor_id_request_key",
+            "deferrable": false,
+            "definition": "UNIQUE (workspace_id, actor_id, request_key)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_copy_prepa_workspace_id_source_media_id_fkey",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (workspace_id, source_media_id) REFERENCES creative_media(workspace_id, id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "u",
+            "name": "creative_instagram_copy_prepar_workspace_id_output_media_id_key",
+            "deferrable": false,
+            "definition": "UNIQUE (workspace_id, output_media_id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_preparatio_source_checksum_sha256_check",
+            "deferrable": false,
+            "definition": "CHECK (source_checksum_sha256 ~ '^[0-9a-f]{64}$'::text)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_copy_preparations_actor_id_fkey",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (actor_id) REFERENCES users(id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_preparations_check",
+            "deferrable": false,
+            "definition": "CHECK (source_media_id <> output_media_id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_preparations_check1",
+            "deferrable": false,
+            "definition": "CHECK (((state = ANY (ARRAY['encoding'::text, 'failed'::text])) AND normalized_checksum_sha256 IS NULL AND normalized_bytes IS NULL AND technical_facts IS NULL OR (state = ANY (ARRAY['uploading'::text, 'ready'::text, 'unknown'::text])) AND normalized_checksum_sha256 ~ '^[0-9a-f]{64}$'::text AND normalized_bytes >= 1 AND normalized_bytes <= 52428800 AND jsonb_typeof(technical_facts) = 'object'::text) IS TRUE)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_preparations_fence_check",
+            "deferrable": false,
+            "definition": "CHECK (fence > 0)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "p",
+            "name": "creative_instagram_copy_preparations_pkey",
+            "deferrable": false,
+            "definition": "PRIMARY KEY (id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_preparations_source_bytes_check",
+            "deferrable": false,
+            "definition": "CHECK (source_bytes >= 1 AND source_bytes <= 52428800)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_preparations_source_kind_check",
+            "deferrable": false,
+            "definition": "CHECK (source_kind = ANY (ARRAY['uploaded'::text, 'generated'::text]))",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_preparations_source_media_version_check",
+            "deferrable": false,
+            "definition": "CHECK (source_media_version > 0)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_copy_preparations_state_check",
+            "deferrable": false,
+            "definition": "CHECK (state = ANY (ARRAY['encoding'::text, 'uploading'::text, 'ready'::text, 'unknown'::text, 'failed'::text]))",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_copy_preparations_workspace_id_fkey",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (workspace_id) REFERENCES identity_workspaces(id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "u",
+            "name": "creative_instagram_copy_preparations_workspace_id_id_key",
+            "deferrable": false,
+            "definition": "UNIQUE (workspace_id, id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_parent_annotation_fk",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (workspace_id, parent_annotation_revision_id) REFERENCES creative_annotation_revisions(workspace_id, id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_parent_closed_ck",
+            "deferrable": false,
+            "definition": "CHECK ((source_kind = 'uploaded'::text AND parent_creative_version_id IS NULL AND parent_source_job_id IS NULL AND parent_quote_id IS NULL AND parent_annotation_revision_id IS NULL AND parent_provenance IS NULL AND parent_provenance_digest IS NULL OR source_kind = 'generated'::text AND parent_creative_version_id IS NOT NULL AND parent_source_job_id IS NOT NULL AND parent_quote_id IS NOT NULL AND parent_annotation_revision_id IS NOT NULL AND jsonb_typeof(parent_provenance) = 'object'::text AND parent_provenance_digest ~ '^[0-9a-f]{64}$'::text) IS TRUE)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_parent_job_fk",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (workspace_id, parent_source_job_id) REFERENCES creative_jobs(workspace_id, id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_parent_quote_fk",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (workspace_id, parent_quote_id) REFERENCES creative_quotes(workspace_id, id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_parent_variant_fk",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (workspace_id, parent_creative_version_id) REFERENCES creative_variants(workspace_id, id)",
+            "initiallyDeferred": false
+          }
+        ]
+      },
+      "creative_instagram_technical_receipts": {
+        "columns": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "default": "gen_random_uuid()",
+            "notNull": true,
+            "ordinal": 1
+          },
+          {
+            "name": "workspace_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 2
+          },
+          {
+            "name": "preparation_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 3
+          },
+          {
+            "name": "media_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 4
+          },
+          {
+            "name": "media_version",
+            "type": "integer",
+            "default": null,
+            "notNull": true,
+            "ordinal": 5
+          },
+          {
+            "name": "object_version_digest",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 6
+          },
+          {
+            "name": "checksum_sha256",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 7
+          },
+          {
+            "name": "byte_size",
+            "type": "bigint",
+            "default": null,
+            "notNull": true,
+            "ordinal": 8
+          },
+          {
+            "name": "source_media_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 9
+          },
+          {
+            "name": "source_media_version",
+            "type": "integer",
+            "default": null,
+            "notNull": true,
+            "ordinal": 10
+          },
+          {
+            "name": "source_checksum_sha256",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 11
+          },
+          {
+            "name": "encoder_policy",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 12
+          },
+          {
+            "name": "technical_facts",
+            "type": "jsonb",
+            "default": null,
+            "notNull": true,
+            "ordinal": 13
+          },
+          {
+            "name": "technical_digest",
+            "type": "text",
+            "default": null,
+            "notNull": true,
+            "ordinal": 14
+          },
+          {
+            "name": "audit_event_id",
+            "type": "uuid",
+            "default": null,
+            "notNull": true,
+            "ordinal": 15
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp with time zone",
+            "default": "clock_timestamp()",
+            "notNull": true,
+            "ordinal": 16
+          },
+          {
+            "name": "creation_transaction_id",
+            "type": "bigint",
+            "default": "txid_current()",
+            "notNull": true,
+            "ordinal": 17
+          }
+        ],
+        "indexes": [
+          {
+            "name": "creative_instagram_receipt_audit_idx",
+            "definition": "CREATE INDEX creative_instagram_receipt_audit_idx ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_technical_receipts USING btree (audit_event_id)"
+          },
+          {
+            "name": "creative_instagram_receipt_source_idx",
+            "definition": "CREATE INDEX creative_instagram_receipt_source_idx ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_technical_receipts USING btree (workspace_id, source_media_id)"
+          },
+          {
+            "name": "creative_instagram_technical__workspace_id_media_id_media_v_key",
+            "definition": "CREATE UNIQUE INDEX creative_instagram_technical__workspace_id_media_id_media_v_key ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_technical_receipts USING btree (workspace_id, media_id, media_version)"
+          },
+          {
+            "name": "creative_instagram_technical_receipts_pkey",
+            "definition": "CREATE UNIQUE INDEX creative_instagram_technical_receipts_pkey ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_technical_receipts USING btree (id)"
+          },
+          {
+            "name": "creative_instagram_technical_receipts_preparation_id_key",
+            "definition": "CREATE UNIQUE INDEX creative_instagram_technical_receipts_preparation_id_key ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_technical_receipts USING btree (preparation_id)"
+          },
+          {
+            "name": "creative_instagram_technical_receipts_workspace_id_id_key",
+            "definition": "CREATE UNIQUE INDEX creative_instagram_technical_receipts_workspace_id_id_key ON research_foundation_d085980242c54d8c940c6f878a44bd64.creative_instagram_technical_receipts USING btree (workspace_id, id)"
+          }
+        ],
+        "constraints": [
+          {
+            "kind": "u",
+            "name": "creative_instagram_technical__workspace_id_media_id_media_v_key",
+            "deferrable": false,
+            "definition": "UNIQUE (workspace_id, media_id, media_version)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_technical__workspace_id_source_media_id_fkey",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (workspace_id, source_media_id) REFERENCES creative_media(workspace_id, id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_technical_r_workspace_id_preparation_id_fkey",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (workspace_id, preparation_id) REFERENCES creative_instagram_copy_preparations(workspace_id, id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_technical_recei_source_checksum_sha256_check",
+            "deferrable": false,
+            "definition": "CHECK (source_checksum_sha256 ~ '^[0-9a-f]{64}$'::text)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_technical_receip_object_version_digest_check",
+            "deferrable": false,
+            "definition": "CHECK (object_version_digest ~ '^[0-9a-f]{64}$'::text)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_technical_receipt_source_media_version_check",
+            "deferrable": false,
+            "definition": "CHECK (source_media_version > 0)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_technical_receipt_workspace_id_media_id_fkey",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (workspace_id, media_id) REFERENCES creative_media(workspace_id, id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "f",
+            "name": "creative_instagram_technical_receipts_audit_event_id_fkey",
+            "deferrable": false,
+            "definition": "FOREIGN KEY (audit_event_id) REFERENCES identity_audit_events(id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_technical_receipts_byte_size_check",
+            "deferrable": false,
+            "definition": "CHECK (byte_size >= 1 AND byte_size <= 52428800)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_technical_receipts_check",
+            "deferrable": false,
+            "definition": "CHECK (media_id <> source_media_id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_technical_receipts_checksum_sha256_check",
+            "deferrable": false,
+            "definition": "CHECK (checksum_sha256 ~ '^[0-9a-f]{64}$'::text)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_technical_receipts_encoder_policy_check",
+            "deferrable": false,
+            "definition": "CHECK (encoder_policy = 'creative-instagram-h264-copy-v1'::text)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_technical_receipts_media_version_check",
+            "deferrable": false,
+            "definition": "CHECK (media_version > 0)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "p",
+            "name": "creative_instagram_technical_receipts_pkey",
+            "deferrable": false,
+            "definition": "PRIMARY KEY (id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "u",
+            "name": "creative_instagram_technical_receipts_preparation_id_key",
+            "deferrable": false,
+            "definition": "UNIQUE (preparation_id)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "c",
+            "name": "creative_instagram_technical_receipts_technical_digest_check",
+            "deferrable": false,
+            "definition": "CHECK (technical_digest ~ '^[0-9a-f]{64}$'::text)",
+            "initiallyDeferred": false
+          },
+          {
+            "kind": "u",
+            "name": "creative_instagram_technical_receipts_workspace_id_id_key",
+            "deferrable": false,
+            "definition": "UNIQUE (workspace_id, id)",
+            "initiallyDeferred": false
+          }
+        ]
+      }
+    },
+    "namespace": "research_foundation_d085980242c54d8c940c6f878a44bd64"
+  }
+}

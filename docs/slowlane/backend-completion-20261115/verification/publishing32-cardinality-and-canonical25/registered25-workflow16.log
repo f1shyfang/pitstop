@@ -1,0 +1,670 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > connects with actual basic grant, reviews without hold, then pulls exact media and captures only one public original
+{"namespace":"research_foundation_6733f73b6eb345eab8740ea718cc3e4a","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_publishing25_20261116","role":"micha","address":"127.0.0.1","port":55493,"oid":561039}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > connects with actual basic grant, reviews without hold, then pulls exact media and captures only one public original
+0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > connects with actual basic grant, reviews without hold, then pulls exact media and captures only one public original
+PASS 1 actual 25-entry migrator fresh and rerun
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > connects with actual basic grant, reviews without hold, then pulls exact media and captures only one public original
+TIKTOK_NATIVE_BOOTSTRAP {"mode":"registered full journal","selectedPrefixLength":25,"reviewedDraftHash":"560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d","manualDraftApplied":false}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > connects with actual basic grant, reviews without hold, then pulls exact media and captures only one public original
+CLEANUP research_foundation_6733f73b6eb345eab8740ea718cc3e4a absent
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cancels before any creator dispatch with original unit released
+{"namespace":"research_foundation_a8e4a9d9eb0f418da1c69eb6bd54eda2","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_publishing25_20261116","role":"micha","address":"127.0.0.1","port":55493,"oid":561039}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cancels before any creator dispatch with original unit released
+0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cancels before any creator dispatch with original unit released
+PASS 1 actual 25-entry migrator fresh and rerun
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cancels before any creator dispatch with original unit released
+TIKTOK_NATIVE_BOOTSTRAP {"mode":"registered full journal","selectedPrefixLength":25,"reviewedDraftHash":"560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d","manualDraftApplied":false}
+
+ ✓ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > connects with actual basic grant, reviews without hold, then pulls exact media and captures only one public original 7531ms
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cancels before any creator dispatch with original unit released
+CLEANUP research_foundation_a8e4a9d9eb0f418da1c69eb6bd54eda2 absent
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cancels after acknowledged creator-only reads without any content create
+{"namespace":"research_foundation_d5cb5d0de88d4e9d89b3552ab76d607c","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_publishing25_20261116","role":"micha","address":"127.0.0.1","port":55493,"oid":561039}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cancels after acknowledged creator-only reads without any content create
+0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cancels after acknowledged creator-only reads without any content create
+PASS 1 actual 25-entry migrator fresh and rerun
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cancels after acknowledged creator-only reads without any content create
+TIKTOK_NATIVE_BOOTSTRAP {"mode":"registered full journal","selectedPrefixLength":25,"reviewedDraftHash":"560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d","manualDraftApplied":false}
+
+ ✓ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cancels before any creator dispatch with original unit released 2398ms
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cancels after acknowledged creator-only reads without any content create
+CLEANUP research_foundation_d5cb5d0de88d4e9d89b3552ab76d607c absent
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > releases the creator-only original when rescheduling then confirms a fresh review under the same finite meter
+{"namespace":"research_foundation_d6340f7a25e14de295d81f120093a3df","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_publishing25_20261116","role":"micha","address":"127.0.0.1","port":55493,"oid":561039}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > releases the creator-only original when rescheduling then confirms a fresh review under the same finite meter
+0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > releases the creator-only original when rescheduling then confirms a fresh review under the same finite meter
+PASS 1 actual 25-entry migrator fresh and rerun
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > releases the creator-only original when rescheduling then confirms a fresh review under the same finite meter
+TIKTOK_NATIVE_BOOTSTRAP {"mode":"registered full journal","selectedPrefixLength":25,"reviewedDraftHash":"560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d","manualDraftApplied":false}
+
+ ✓ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cancels after acknowledged creator-only reads without any content create 4583ms
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > releases the creator-only original when rescheduling then confirms a fresh review under the same finite meter
+CLEANUP research_foundation_d6340f7a25e14de295d81f120093a3df absent
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > retains an unknown initialized original and refuses cancel without a second create
+{"namespace":"research_foundation_7a354326716a4405b8a00fe2770f61d5","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_publishing25_20261116","role":"micha","address":"127.0.0.1","port":55493,"oid":561039}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > retains an unknown initialized original and refuses cancel without a second create
+0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+
+ ✓ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > releases the creator-only original when rescheduling then confirms a fresh review under the same finite meter 5376ms
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > retains an unknown initialized original and refuses cancel without a second create
+PASS 1 actual 25-entry migrator fresh and rerun
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > retains an unknown initialized original and refuses cancel without a second create
+TIKTOK_NATIVE_BOOTSTRAP {"mode":"registered full journal","selectedPrefixLength":25,"reviewedDraftHash":"560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d","manualDraftApplied":false}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > retains an unknown initialized original and refuses cancel without a second create
+CLEANUP research_foundation_7a354326716a4405b8a00fe2770f61d5 absent
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: multiple original public IDs preserve all IDs and hold without automatic initialize or capture
+{"namespace":"research_foundation_f7a086f82e214c16bc6239e2109d6530","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_publishing25_20261116","role":"micha","address":"127.0.0.1","port":55493,"oid":561039}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: multiple original public IDs preserve all IDs and hold without automatic initialize or capture
+0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: multiple original public IDs preserve all IDs and hold without automatic initialize or capture
+PASS 1 actual 25-entry migrator fresh and rerun
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: multiple original public IDs preserve all IDs and hold without automatic initialize or capture
+TIKTOK_NATIVE_BOOTSTRAP {"mode":"registered full journal","selectedPrefixLength":25,"reviewedDraftHash":"560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d","manualDraftApplied":false}
+
+ ✓ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > retains an unknown initialized original and refuses cancel without a second create 4774ms
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: multiple original public IDs preserve all IDs and hold without automatic initialize or capture
+CLEANUP research_foundation_f7a086f82e214c16bc6239e2109d6530 absent
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: original private pull capability is origin-bound and current-grant-bound after initialize
+{"namespace":"research_foundation_a3592c013e5d44e0952164e7f5991970","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_publishing25_20261116","role":"micha","address":"127.0.0.1","port":55493,"oid":561039}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: original private pull capability is origin-bound and current-grant-bound after initialize
+0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: original private pull capability is origin-bound and current-grant-bound after initialize
+PASS 1 actual 25-entry migrator fresh and rerun
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: original private pull capability is origin-bound and current-grant-bound after initialize
+TIKTOK_NATIVE_BOOTSTRAP {"mode":"registered full journal","selectedPrefixLength":25,"reviewedDraftHash":"560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d","manualDraftApplied":false}
+
+ ✓ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: multiple original public IDs preserve all IDs and hold without automatic initialize or capture 5555ms
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: original private pull capability is origin-bound and current-grant-bound after initialize
+INDEPENDENT_FETCH_BOUNDARIES {"valid":200,"foreign":401,"revoked":401}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: original private pull capability is origin-bound and current-grant-bound after initialize
+CLEANUP research_foundation_a3592c013e5d44e0952164e7f5991970 absent
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: genuine late V2 initialize session is reachable through actual delivery and recheck without reinitializing
+{"namespace":"research_foundation_f49d914876d145e281cdd4e1584698a7","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_publishing25_20261116","role":"micha","address":"127.0.0.1","port":55493,"oid":561039}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: genuine late V2 initialize session is reachable through actual delivery and recheck without reinitializing
+0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+
+ ✓ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: original private pull capability is origin-bound and current-grant-bound after initialize 5394ms
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: genuine late V2 initialize session is reachable through actual delivery and recheck without reinitializing
+PASS 1 actual 25-entry migrator fresh and rerun
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: genuine late V2 initialize session is reachable through actual delivery and recheck without reinitializing
+TIKTOK_NATIVE_BOOTSTRAP {"mode":"registered full journal","selectedPrefixLength":25,"reviewedDraftHash":"560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d","manualDraftApplied":false}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: genuine late V2 initialize session is reachable through actual delivery and recheck without reinitializing
+INDEPENDENT_LATE_SESSION_REACHABILITY {"canRecheck":true,"status":200,"creates":1,"view":{"publicEvidence":{"page":{"protocol":"tiktok_public_evidence_view_v1","operationId":"584e0444-1e68-41c3-912e-85632bcfa51a","version":"4","publicIds":[],"cardinalityAttention":false,"reservationState":"held","hasMore":false},"nextCursor":null},"operationId":"584e0444-1e68-41c3-912e-85632bcfa51a","version":"4","state":"dispatching","accountingPending":false,"externalId":null,"reason":"controlled_superseded_original","canResume":false,"canRecheck":true}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: genuine late V2 initialize session is reachable through actual delivery and recheck without reinitializing
+CLEANUP research_foundation_f49d914876d145e281cdd4e1584698a7 absent
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: known multi-ID late receipt can traverse closed V2 recover matrix and remain held
+{"namespace":"research_foundation_8fbe6e11e139426eb504692646e6445f","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_publishing25_20261116","role":"micha","address":"127.0.0.1","port":55493,"oid":561039}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: known multi-ID late receipt can traverse closed V2 recover matrix and remain held
+0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: known multi-ID late receipt can traverse closed V2 recover matrix and remain held
+PASS 1 actual 25-entry migrator fresh and rerun
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: known multi-ID late receipt can traverse closed V2 recover matrix and remain held
+TIKTOK_NATIVE_BOOTSTRAP {"mode":"registered full journal","selectedPrefixLength":25,"reviewedDraftHash":"560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d","manualDraftApplied":false}
+
+ ✓ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: genuine late V2 initialize session is reachable through actual delivery and recheck without reinitializing 5501ms
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: known multi-ID late receipt can traverse closed V2 recover matrix and remain held
+INDEPENDENT_LATE_MULTI_RECOVERY {"run":{"scanned":1,"advanced":0,"unchanged":0,"attention":1,"budgetExhausted":false},"applied":1,"usage":{"used":"0","held":"1"}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: known multi-ID late receipt can traverse closed V2 recover matrix and remain held
+CLEANUP research_foundation_8fbe6e11e139426eb504692646e6445f absent
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: creator review cannot mint a fresh receipt after original10s deadline through post-HTTP lock wait
+{"namespace":"research_foundation_4f2521deed1b4dee9d28438b0ea61760","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_publishing25_20261116","role":"micha","address":"127.0.0.1","port":55493,"oid":561039}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: creator review cannot mint a fresh receipt after original10s deadline through post-HTTP lock wait
+0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: creator review cannot mint a fresh receipt after original10s deadline through post-HTTP lock wait
+PASS 1 actual 25-entry migrator fresh and rerun
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: creator review cannot mint a fresh receipt after original10s deadline through post-HTTP lock wait
+TIKTOK_NATIVE_BOOTSTRAP {"mode":"registered full journal","selectedPrefixLength":25,"reviewedDraftHash":"560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d","manualDraftApplied":false}
+
+ ✓ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: known multi-ID late receipt can traverse closed V2 recover matrix and remain held 6512ms
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: creator review cannot mint a fresh receipt after original10s deadline through post-HTTP lock wait
+INDEPENDENT_CREATOR_DEADLINE {"elapsed":10004,"status":503,"receipts":0}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: creator review cannot mint a fresh receipt after original10s deadline through post-HTTP lock wait
+CLEANUP research_foundation_4f2521deed1b4dee9d28438b0ea61760 absent
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > mounted editor reads genuine saved account/media and new consent drives reschedule-confirm-cancel with no read mutations
+{"namespace":"research_foundation_581f8e232d3d466b9b2c89e10289d673","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_publishing25_20261116","role":"micha","address":"127.0.0.1","port":55493,"oid":561039}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > mounted editor reads genuine saved account/media and new consent drives reschedule-confirm-cancel with no read mutations
+0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > mounted editor reads genuine saved account/media and new consent drives reschedule-confirm-cancel with no read mutations
+PASS 1 actual 25-entry migrator fresh and rerun
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > mounted editor reads genuine saved account/media and new consent drives reschedule-confirm-cancel with no read mutations
+TIKTOK_NATIVE_BOOTSTRAP {"mode":"registered full journal","selectedPrefixLength":25,"reviewedDraftHash":"560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d","manualDraftApplied":false}
+
+ ✓ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > regression: creator review cannot mint a fresh receipt after original10s deadline through post-HTTP lock wait 11367ms
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > mounted editor reads genuine saved account/media and new consent drives reschedule-confirm-cancel with no read mutations
+CLEANUP research_foundation_581f8e232d3d466b9b2c89e10289d673 absent
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > mounted editor denies missing/foreign identity, preserves local cancellation without provider config and blocks unknown content
+{"namespace":"research_foundation_118565cdf0014e7295ef096fe713fddc","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_publishing25_20261116","role":"micha","address":"127.0.0.1","port":55493,"oid":561039}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > mounted editor denies missing/foreign identity, preserves local cancellation without provider config and blocks unknown content
+0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > mounted editor denies missing/foreign identity, preserves local cancellation without provider config and blocks unknown content
+PASS 1 actual 25-entry migrator fresh and rerun
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > mounted editor denies missing/foreign identity, preserves local cancellation without provider config and blocks unknown content
+TIKTOK_NATIVE_BOOTSTRAP {"mode":"registered full journal","selectedPrefixLength":25,"reviewedDraftHash":"560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d","manualDraftApplied":false}
+
+ ✓ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > mounted editor reads genuine saved account/media and new consent drives reschedule-confirm-cancel with no read mutations 3252ms
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > mounted editor denies missing/foreign identity, preserves local cancellation without provider config and blocks unknown content
+CLEANUP research_foundation_118565cdf0014e7295ef096fe713fddc absent
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > mounted public evidence pages preserve every lossless original ID and reject stale ID-set cursors after real late evidence
+{"namespace":"research_foundation_9b265a3b7e834565b7761ddb25e76bb6","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_publishing25_20261116","role":"micha","address":"127.0.0.1","port":55493,"oid":561039}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > mounted public evidence pages preserve every lossless original ID and reject stale ID-set cursors after real late evidence
+0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+
+ ✓ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > mounted editor denies missing/foreign identity, preserves local cancellation without provider config and blocks unknown content 5258ms
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > mounted public evidence pages preserve every lossless original ID and reject stale ID-set cursors after real late evidence
+PASS 1 actual 25-entry migrator fresh and rerun
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > mounted public evidence pages preserve every lossless original ID and reject stale ID-set cursors after real late evidence
+TIKTOK_NATIVE_BOOTSTRAP {"mode":"registered full journal","selectedPrefixLength":25,"reviewedDraftHash":"560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d","manualDraftApplied":false}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > mounted public evidence pages preserve every lossless original ID and reject stale ID-set cursors after real late evidence
+CLEANUP research_foundation_9b265a3b7e834565b7761ddb25e76bb6 absent
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: two genuine single-ID originals block new confirmation when their IDs differ
+{"namespace":"research_foundation_67bd06b85b724d55a5afb1e003bb2069","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_publishing25_20261116","role":"micha","address":"127.0.0.1","port":55493,"oid":561039}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: two genuine single-ID originals block new confirmation when their IDs differ
+0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: two genuine single-ID originals block new confirmation when their IDs differ
+PASS 1 actual 25-entry migrator fresh and rerun
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: two genuine single-ID originals block new confirmation when their IDs differ
+TIKTOK_NATIVE_BOOTSTRAP {"mode":"registered full journal","selectedPrefixLength":25,"reviewedDraftHash":"560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d","manualDraftApplied":false}
+
+ ✓ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > mounted public evidence pages preserve every lossless original ID and reject stale ID-set cursors after real late evidence 6868ms
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: two genuine single-ID originals block new confirmation when their IDs differ
+INDEPENDENT_UNION_CARDINALITY {"statusCalls":2,"winningRun":{"scanned":1,"advanced":1,"unchanged":0,"attention":0,"budgetExhausted":false},"lateRun":{"scanned":1,"advanced":1,"unchanged":0,"attention":0,"budgetExhausted":false},"knownIds":["9007199254740993","9007199254740995"],"late":[{"protocol":"pilot_publication_late_v2","kind":"public","remote_id":"9007199254740995"}],"nativeAnomaly":{"operation":true,"workspace":true},"applicationAnomaly":true,"confirmationStatus":409,"confirmedBody":{"error":{"code":"CONFLICT","message":"TikTok reported multiple public posts for an original direct delivery. New confirmations and content dispatch are blocked while that delivery needs attention. Existing evidence and holds are preserved.","requestId":"d0c8328e-15da-4c63-9498-09ce061adc10"}},"contentCreates":1,"usage":{"used":"1","held":"0"},"originalReservation":{"state":"captured"},"originalPublicFacts":1}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: two genuine single-ID originals block new confirmation when their IDs differ
+CLEANUP research_foundation_67bd06b85b724d55a5afb1e003bb2069 absent
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: a repeated same public ID across winning and late originals preserves admission
+{"namespace":"research_foundation_2ff5955460c64b7e874ec4b916dcd969","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_publishing25_20261116","role":"micha","address":"127.0.0.1","port":55493,"oid":561039}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: a repeated same public ID across winning and late originals preserves admission
+0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: a repeated same public ID across winning and late originals preserves admission
+PASS 1 actual 25-entry migrator fresh and rerun
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: a repeated same public ID across winning and late originals preserves admission
+TIKTOK_NATIVE_BOOTSTRAP {"mode":"registered full journal","selectedPrefixLength":25,"reviewedDraftHash":"560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d","manualDraftApplied":false}
+
+ ✓ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: two genuine single-ID originals block new confirmation when their IDs differ 6354ms
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: a repeated same public ID across winning and late originals preserves admission
+REPEATED_ORIGINAL_ID_CARDINALITY {"statusCalls":2,"winningRun":{"scanned":1,"advanced":1,"unchanged":0,"attention":0,"budgetExhausted":false},"lateRun":{"scanned":1,"advanced":1,"unchanged":0,"attention":0,"budgetExhausted":false},"knownIds":["9007199254740993"],"late":[{"protocol":"pilot_publication_late_v2","kind":"public","remote_id":"9007199254740993"}],"nativeAnomaly":{"operation":false,"workspace":false},"applicationAnomaly":false,"confirmationStatus":200,"confirmedBody":{"data":{"placementId":"f65a1cb7-ceef-4181-a0ca-712739387605","revision":1,"state":"scheduled","scheduledAt":"2026-11-16T04:26:41.000Z","jobId":"febb8db5-8e81-49f6-ab9c-8de3912b234f"},"meta":{"requestId":"41289b89-082e-4fa2-9331-117d9de838af"}},"contentCreates":2,"usage":{"used":"1","held":"1"},"originalReservation":{"state":"captured"},"originalPublicFacts":1}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: a repeated same public ID across winning and late originals preserves admission
+CLEANUP research_foundation_2ff5955460c64b7e874ec4b916dcd969 absent
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: different single public IDs on separate original operations do not block another confirmation
+{"namespace":"research_foundation_50e64fa96f5a41899c056a861f641b85","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_publishing25_20261116","role":"micha","address":"127.0.0.1","port":55493,"oid":561039}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: different single public IDs on separate original operations do not block another confirmation
+0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: different single public IDs on separate original operations do not block another confirmation
+PASS 1 actual 25-entry migrator fresh and rerun
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: different single public IDs on separate original operations do not block another confirmation
+TIKTOK_NATIVE_BOOTSTRAP {"mode":"registered full journal","selectedPrefixLength":25,"reviewedDraftHash":"560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d","manualDraftApplied":false}
+
+ ✓ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: a repeated same public ID across winning and late originals preserves admission 12330ms
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: different single public IDs on separate original operations do not block another confirmation
+SEPARATE_ORIGINALS_CARDINALITY {"originals":[{"id":"1321db70-b265-46ba-b733-279304222c4f","provider_operation_id":"v_distinct~1","remote_id":"9007199254740993","anomaly":false},{"id":"9335fcc7-914a-463b-afbc-e60ebbbd2287","provider_operation_id":"v_distinct~2","remote_id":"9007199254740995","anomaly":false}],"workspace":{"anomaly":false},"application":false,"confirmationStatus":200,"initialized":2,"statusCalls":2,"usage":{"used":"2","held":"1"}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: different single public IDs on separate original operations do not block another confirmation
+CLEANUP research_foundation_50e64fa96f5a41899c056a861f641b85 absent
+
+ ✓ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; registered protocol) > cardinality: different single public IDs on separate original operations do not block another confirmation 12976ms
+
+ Test Files  1 passed (1)
+      Tests  16 passed (16)
+   Start at  15:25:07
+   Duration  107.66s (transform 1.42s, setup 0ms, import 1.51s, tests 106.03s, environment 0ms)
+

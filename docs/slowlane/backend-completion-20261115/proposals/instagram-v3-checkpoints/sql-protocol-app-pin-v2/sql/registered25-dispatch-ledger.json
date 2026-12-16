@@ -1,0 +1,58 @@
+{
+  "canonicalPath": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/drizzle/0032_provider_aware_publication_v2.sql",
+  "canonicalFileSha256": "aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4",
+  "objects": {
+    "publishing_post_operation_guard": {
+      "canonicalSha256": "41f3f1b656d2473324c210fd5efe1c4ecc39d69f13de8a3f798990601b755ef7",
+      "proposalSha256": "7282cfc3eb296e505e038ff4ebc00513549fcb3e21c304d0056c7ec8432853df",
+      "originalBodyPreservedByRemovingOnlyAdditiveDispatch": true
+    },
+    "publishing_post_phase_guard": {
+      "canonicalSha256": "9dede06e871da827b86f92f3a1cf76e48cbf6501ef791fc4b06c8e08ec593fe0",
+      "proposalSha256": "b050b9149b83853607645e500052baed28da03618fd992804c175297359b4b5b",
+      "originalBodyPreservedByRemovingOnlyAdditiveDispatch": true
+    },
+    "publishing_post_outcome_guard": {
+      "canonicalSha256": "9acb2c3383f40555a57f3e4d4473980de88b4edc25c727d712c7b14fbd0cabf3",
+      "proposalSha256": "46120a18a4406fa4383626ea2affa82a42dfedbe3b120cf3e204ffa3f1b00c52",
+      "originalBodyPreservedByRemovingOnlyAdditiveDispatch": true
+    },
+    "publishing_post_assert_terminal": {
+      "canonicalSha256": "fbefb6102ba15feba448ee6ac7559f16d2dcb2ba4977bbb343c241b860045746",
+      "proposalSha256": "b09e3c8f3b614571268683d32021e53b2b93910537b7e5b68fdc22b82da14090",
+      "originalBodyPreservedByRemovingOnlyAdditiveDispatch": true
+    },
+    "publishing_post_late_evidence_guard": {
+      "canonicalSha256": "06b3e6256b5bde79b5b0490db8fcadafb5d89c1304b9308ef92309887dd48c3a",
+      "proposalSha256": "4a9f34a2b780e29304adbdeb926799db25274bf0273cacea0321ba6262eaa732",
+      "originalBodyPreservedByRemovingOnlyAdditiveDispatch": true
+    },
+    "publishing_post_assert_admission": {
+      "canonicalSha256": "401a3651b3e5ef69e6c4278ff3b0d3c3a2b56a86dc03eb8b8cce526d0026a2a0",
+      "legacyBodySha256": "c5adcf8e4f650b8205dab67a40c27a3d58b1cd4fe8b08981d195015a89dcc1a6",
+      "originalBodyPreservedExceptFunctionName": true,
+      "dispatchSha256": "1922c826d1a1de525498ec8654d8c6158d0ca26d5f45c85ad9f06978c86863f3"
+    },
+    "publishing_post_assert_bound": {
+      "canonicalSha256": "aa6bdf029ac0f3bd5b65595486f1e0ec076e11508c14ceb7771aa0d23c9cc4eb",
+      "legacyBodySha256": "29d2af8565131c12e3d1c0892ba46e597f60b8504cdf317c93ba27e468b39334",
+      "originalBodyPreservedExceptFunctionName": true,
+      "dispatchSha256": "0382960c4c7119089e1954aa09f956c782639e0b188e7ff06b015025c257ea67"
+    },
+    "publishing_post_operation_protocol_ck": {
+      "registeredExpressionSha256": "559192adeff6b397b11413f4f23207ba33b3956fd66fb613068f16abcd5e44f4",
+      "registeredExpressionPreservedAsCompleteArm": true,
+      "newArm": "protocol='pilot_publishing_post_v3' AND provider='instagram' AND creator_receipt_id IS NULL AND next_offset=0 AND sealed_session IS NULL AND session_key_id IS NULL AND (provider_operation_id IS NULL OR provider_operation_id ~ '^[1-9][0-9]{0,63}$') AND (remote_id IS NULL OR remote_id ~ '^[1-9][0-9]{0,63}$')"
+    },
+    "publishing_post_phase_kind_ck": {
+      "registeredExpressionSha256": "97e9741597d2fdf9c9adb9c6c0279194456f1e6293cba5ac7c1700de9291f6d5",
+      "registeredExpressionPreservedAsCompleteArm": true,
+      "newArm": "protocol='pilot_publishing_post_v3' AND kind IN ('preflight','initialize','probe','publish','verify','recover') AND start_offset=0 AND request_digest ~ '^[a-f0-9]{64}$' AND ((kind='recover')=(recovery_evidence_id IS NOT NULL)) AND ((kind='initialize' AND fetch_token_hash ~ '^[a-f0-9]{64}$' AND fetch_expires_at>created_at AND fetch_expires_at<=created_at+interval '24 hours') OR (kind<>'initialize' AND fetch_token_hash IS NULL AND fetch_expires_at IS NULL))"
+    },
+    "publishing_post_outcome_matrix_ck": {
+      "registeredExpressionSha256": "f864098bc73bbbe3de5167a7dfb3379a4d71fd80b4e66ac4e5e857557f54a170",
+      "registeredExpressionPreservedAsCompleteArm": true,
+      "newArm": "protocol='pilot_publishing_post_v3' AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND (provider_receipt IS NULL OR octet_length(provider_receipt::text)<=8192) AND publishing_instagram_provider_receipt_shape(kind,reason,provider_receipt) AND ((phase_id IS NOT NULL AND actor_user_id IS NULL AND ((kind IN ('prerequisites','container','container_status','media') AND reason IS NULL AND evidence_hash IS NULL AND ((kind='media' AND remote_id=provider_receipt->>'mediaId') OR (kind<>'media' AND remote_id IS NULL))) OR (kind='public' AND reason IS NULL AND remote_id ~ '^[1-9][0-9]{0,63}$' AND evidence_hash ~ '^[a-f0-9]{64}$' AND instagram_public_receipt_id::text=provider_receipt->>'receiptId') OR (kind='unknown' AND reason IN ('request_uncertain','evidence_unavailable','provider_failed','authority_unavailable','configuration_unavailable','original_locator_conflict') AND remote_id IS NULL AND evidence_hash IS NULL) OR (kind='nonsubmitted' AND reason IN ('deadline_before_dispatch','local_precondition_before_dispatch') AND remote_id IS NULL AND evidence_hash IS NULL))) OR (phase_id IS NULL AND provider_receipt IS NULL AND remote_id IS NULL AND evidence_hash IS NULL AND ((kind='cancelled' AND reason='cancelled_before_content' AND actor_user_id IS NOT NULL) OR (kind='unsent' AND reason IN ('authority_revoked','grant_revoked','schedule_overdue') AND actor_user_id IS NULL))))"
+    }
+  }
+}

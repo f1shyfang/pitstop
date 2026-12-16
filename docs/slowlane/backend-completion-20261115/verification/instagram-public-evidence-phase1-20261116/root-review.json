@@ -1,0 +1,41 @@
+{
+  "verdict": "SCOPED_SOURCE_PASS",
+  "scope": "Root review of conditional provider reader and fail-closed legacy helper, with independently rerun actual-source11",
+  "findings": [],
+  "inputs": {
+    "apps/web/src/modules/publishing/application/instagram-public-contract.ts": "1d8506ee94f8613cbd325f2ea98236644a099dea37723957a95146d45c756c77",
+    "apps/web/src/modules/publishing/infrastructure/providers/instagram-public-evidence.ts": "3f9a56018c68cdf49dcc5aa943a9ee27ca1a3b66b58fc3f54f587a38fc59f149",
+    "apps/web/src/modules/publishing/infrastructure/providers/instagram.ts": "0a7fd5c790fce0933a44b5011cb978f541f4894edcf8e9100d4ce03dc655a9f2",
+    "apps/web/src/modules/publishing/infrastructure/providers/instagram-public-evidence.test.ts": "70fac30a183771c114abadd5d0f444ff784e5d4bf896a30376a0ac01ee0cf4f9",
+    "apps/web/src/modules/publishing/infrastructure/providers/instagram-public-evidence-immutable.test.ts": "c67a258435ab5a3f0647c00b661e96232c3bc09223401f4bc214812213401e92",
+    "apps/web/src/modules/publishing/infrastructure/providers/instagram-public-evidence-clock.test.ts": "dde120fc41ffdbfa0b0207ba178369536f6782a7e8e756d02acd9be1cb008dc2"
+  },
+  "assessment": [
+    "New wall/physical budget is captured once per read; caller IDs, labels, version, token and signal are copied before awaits. Shared transport remains unchanged.",
+    "Original tenant/credential/approval authority is not minted by this SDK leaf; actual media ID/owner/REELS/required label and exact public-only edge match are distinct from container status.",
+    "Only legacy public-evidence helper changes: id/permalink alone no longer produces public evidence. All other legacy provider declarations remain byte-exact.",
+    "Top Media requests use fixed host/path, bounded pages/body/time and explicitv27 contract, preserve lossless IDs, do not follow credential-bearing next URLs, and do not interpret absence as private.",
+    "No default provider, OAuth, capability, Billing, SQL or publication factory binding is introduced."
+  ],
+  "authorChecks": {
+    "authoredAdoptedCases": 66,
+    "existingProviderTransportCases": 22,
+    "totalPassed": 88,
+    "files": 5,
+    "skipped": 0,
+    "fullWebTscExit": 0,
+    "biomeExit": 0,
+    "sourceBeforeEqualsAfter": true,
+    "externalPredecessorsByteExact": true
+  },
+  "independentActualSource": "Eleven unchanged/correctly qualified independent cases passed; see independent/ actual-main-review.json and log",
+  "limits": [
+    "Actual App Review/business verification/allowed-use/retention approval",
+    "Installed Meta app/Graph-version readiness; leaf only supports retrievedv27.0",
+    "Genuine User credential or readonly review/worker capability",
+    "V3 factory/phase/fence/terminal proof, SQL or state-machine authority",
+    "Persisted cross-workspace30distincthashtag/7day budget",
+    "Default Instagram availability/publication/client binding",
+    "Native database, browser, live provider or fullInstagram/MVP acceptance"
+  ]
+}

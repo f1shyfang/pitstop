@@ -10,6 +10,7 @@ import {
   serviceCapabilityForCli,
   withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
+import { applyPublishingConnectionComponentColumns } from "@/modules/publishing/infrastructure/component-connection-columns.test-fixture";
 import { PublishingRepository } from "./repository";
 
 const appDatabase = vi.hoisted(() => ({ current: null as unknown }));
@@ -73,6 +74,8 @@ async function createFixture(): Promise<Fixture> {
       .filter(Boolean))
       await db.exec(statement);
   }
+
+  await applyPublishingConnectionComponentColumns(db);
 
   const ownerId = randomUUID();
   const workspaceId = randomUUID();

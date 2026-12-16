@@ -1,0 +1,23 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > exposes real raw execute rows through both application and transaction ports 3ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > preserves duplicate legacy emails without linking Clerk identities 3ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > enforces deferred owner membership and tenant preference relationships 5ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > rolls audit and business writes back together on mutation failure 5ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > enforces invitation state, pending-email, attempt-tenant and lease uniqueness 8ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > runs the application workspace operation idempotently on a real SQL adapter 90ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > records and verifies explicit owner enrollment intent in one SQL transaction 60ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > preserves a selected membership beyond the first hundred during bootstrap 15ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > paginates tied workspace timestamps and returns an authorized empty member page 8ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > paginates member tuples without truncating PostgreSQL microseconds 47ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > recovers expired leases while disabled and labels queued delivery unavailable 12ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > honors the runner batch limit while cancelling removed-requester jobs 44ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > dispatches one owner-authorized attempt and records provider evidence 10ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > records and verifies the exact permanent competitor recovery intent 9ms
+
+ Test Files  1 passed (1)
+      Tests  14 passed (14)
+   Start at  15:41:37
+   Duration  3.92s (transform 621ms, setup 0ms, import 1.24s, tests 2.58s, environment 0ms)
+

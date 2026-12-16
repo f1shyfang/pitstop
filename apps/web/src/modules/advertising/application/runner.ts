@@ -27,6 +27,7 @@ export type RunnerOperation = {
   workspaceId: string;
   campaignId: string;
   actorId: string;
+  intentGeneration: number;
   kind: "create_paused" | "activate";
   state:
     | "queued"
@@ -179,6 +180,7 @@ export type RunnerInput = {
 export async function runAdvertisingOperations(input: RunnerInput) {
   const now = input.now ?? (() => new Date());
   const startedAt = now().getTime();
+  const monotonicStartedAt = performance.now();
   const maxOps = Math.max(
     1,
     Math.min(input.maxOperations ?? MAX_RUN_OPERATIONS, MAX_RUN_OPERATIONS),
@@ -188,6 +190,11 @@ export async function runAdvertisingOperations(input: RunnerInput) {
     Math.min(input.maxDurationMs ?? MAX_RUN_MS, MAX_RUN_MS),
   );
   const deadlineSignal = AbortSignal.timeout(maxMs);
+  const remainingBudgetMs = () =>
+    Math.min(
+      maxMs - (now().getTime() - startedAt),
+      maxMs - (performance.now() - monotonicStartedAt),
+    );
   const results: Array<{
     operationId: string;
     state: string;
@@ -636,12 +643,37 @@ export async function runAdvertisingOperations(input: RunnerInput) {
       }
       let response: ProviderStepResult;
       try {
-        response = await input.provider.dispatchStep(
-          dispatchToken,
-          step.request,
-          providerIds,
-          input.dispatchContext?.(operation, deadlineSignal),
-        );
+        // Reservation can block on another transaction. Its successful commit
+        // does not extend this invocation's budget or authorize a late HTTP call.
+        const remaining = remainingBudgetMs();
+        if (remaining <= 0 || deadlineSignal.aborted) {
+          response = {
+            state: "unknown",
+            safeError:
+              "The invocation deadline ended after reservation; no provider call was started, and the reservation requires reconciliation.",
+          };
+        } else {
+          const transportSignal = AbortSignal.any([
+            deadlineSignal,
+            AbortSignal.timeout(Math.max(1, Math.ceil(remaining))),
+          ]);
+          const context = input.dispatchContext?.(operation, transportSignal);
+          if (remainingBudgetMs() <= 0 || transportSignal.aborted) {
+            response = {
+              state: "unknown",
+              safeError:
+                "The invocation deadline ended before provider transport; the existing reservation remains unresolved.",
+            };
+          } else {
+            response = await input.provider.dispatchStep(
+              dispatchToken,
+              step.request,
+              providerIds,
+              context,
+              transportSignal,
+            );
+          }
+        }
       } catch {
         response = {
           state: "unknown",

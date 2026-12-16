@@ -1,0 +1,27 @@
+{
+  "scope": "Scoped client repair v2; rendered16 tests/2 files; not native/API authority acceptance",
+  "files": {
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-copy-review.tsx": "8a73092902edf9b76d48b2fa5df14d5df61cf6ca434ca7888b9fc06f82800f47",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-copy-review.test.tsx": "3461645f02bd0679eb64fa89065acc947c47cd0219d0065173b1d3a28c894f3d",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/schedule-placement.tsx": "cbb9b9c2b442e999efb4aa94d85a1120631bfc90b093d665c611c6e9542bceeb",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-schedule.test.tsx": "76d23a717ef8101769ae073498ae7c932d80580f27e53dd82d2735d8c35442bd"
+  },
+  "rawLog": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-implementation/copy-approval-mounted-second.log",
+  "rawLogSha256": "fd52f4be683f5a4af76f325100bdc298b6008ddb638d7d58be574f93597e1071",
+  "controls": [
+    "closed capacity response explicit fresh action only",
+    "ambiguous preparation original key",
+    "unknown/mismatched approval exact original body and key",
+    "definite stale annotation explicit fresh preview/key/consent",
+    "same-scope unmount+reopen old response quarantine and original request replay",
+    "actual SchedulePlacement modal close/reopen leaves selected source unchanged until current explicit approval",
+    "Instagram campaign label required",
+    "A-B-A scope/identity transition epoch invalidates pending callbacks",
+    "busy/consent scoped to transition epoch; explicit original-key retry remains usable"
+  ],
+  "limits": [
+    "External overlay only",
+    "current server fields supplied by Creative peer; actual API native proof separate",
+    "no new default provider readiness or credential authority"
+  ]
+}

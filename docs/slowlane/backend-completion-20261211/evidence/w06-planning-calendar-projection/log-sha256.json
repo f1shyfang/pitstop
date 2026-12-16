@@ -1,0 +1,18 @@
+{
+  "w06-planning-calendar-mounted-red.log": {
+    "raw": "900bb2c2619cccab0c0c56170a46cf239682a9ec3780c0ced99719ac1fae0e54",
+    "gzip": "da8c3900c19345f0f046cdcc13888be5a145b87e2797d82d234371c026c3c0fb"
+  },
+  "w06-planning-calendar-mounted-final.log": {
+    "raw": "5346d7e5073bc1fecc7e518a64fee79d403cd9294450c51a9b48b2ef96f6a3bd",
+    "gzip": "f18ff75bfa77b10844c3a4e8d3d2e4d9ac304e617deee9d765c88b03c1713580"
+  },
+  "w06-planning-calendar-combined-final.log": {
+    "raw": "fb9f8cfb6f51ae37ca6b6ccf738c719e6f92f6dffb4b580f2b17c7ebcf9ff928",
+    "gzip": "a13f3cadbfaf25481dc68dba8fe0f5b4f61e3524039cd64190c6ced9d7853efb"
+  },
+  "w06-planning-calendar-build-retry.log": {
+    "raw": "0d353c482a06b903ffa0189ee8cd6b66bc92a4acadd3cdc45fc9909270c01477",
+    "gzip": "926d31a0c33aee7040a5d7d55cc4ef8e8a45b3b2a1586e5b1d78b0e5ff6dc828"
+  }
+}

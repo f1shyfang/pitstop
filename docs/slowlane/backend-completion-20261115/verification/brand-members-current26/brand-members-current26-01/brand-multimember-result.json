@@ -1,0 +1,21 @@
+{
+  "status": "passed",
+  "deliveryBoundary": "Production invitation lease/reconcile logic ran; only the external Clerk email provider was replaced by an in-memory isolated link capture.",
+  "events": [
+    "owner created workspace and Brand through UI",
+    "owner invited second verified disposable Clerk development user through UI",
+    "production delivery runner reconciled one queued attempt using in-memory external-email capture",
+    "second user accepted through invite page and production accept API",
+    "second user read the same Brand through browser",
+    "owner removed member through UI; fresh Brand read was denied"
+  ],
+  "failures": [],
+  "delivery": {
+    "acceptedByProductionRunner": true,
+    "attemptsClaimed": 1,
+    "providerBoundary": "in-memory capture; no Clerk invitation API or email was sent"
+  },
+  "revokedMutationStatus": 404,
+  "revokedBrandReadStatus": 404,
+  "authCleanup": "passed"
+}

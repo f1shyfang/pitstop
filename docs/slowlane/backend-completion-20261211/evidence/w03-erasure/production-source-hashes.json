@@ -1,0 +1,21 @@
+{
+  "apps/web/src/modules/intelligence/application/erasure.ts": "24ccaa8a037d1f9f4b969024dbf0b369d3253bb0edabbee10aae70a72663ba05",
+  "apps/web/src/modules/intelligence/application/erasure.test.ts": "f7d7487cbd691ca46858608c721e1a158062a538e3c7847d269fb0dc7bcac244",
+  "apps/web/src/modules/intelligence/infrastructure/erasure-repository.ts": "e34b6bae95e098e943c06db1dad9a3b477132106f67d5c8b6036c4bc4ca52919",
+  "apps/web/src/modules/intelligence/infrastructure/erasure-repository.pglite.test.ts": "97562e0ef4fb31dd454b3b8304a6c28f37c54fae52a881e71aa0b2db2c76175f",
+  "apps/web/src/modules/intelligence/infrastructure/erasure-cas.test.ts": "a8d3236fa9fd7a8f997b1dc459171a1b78926e5878f6451b4be6a6f3ae0af635",
+  "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts": "b0fc4e6e0fe7243de20c9bcb5cf04c4a9702a5ac373585b8c971e2fd90265d25",
+  "apps/web/src/modules/intelligence/infrastructure/evidence-source-class.test.ts": "ab64652f16f738a94a9d4647f5965b8c65e19e6a51dfa7b20fd8f4dbb3c426ae",
+  "apps/web/src/modules/intelligence/infrastructure/pilot-research-admission.ts": "6a7227959bd2434336d1e256bde11f7b1a6ca518ad1796b40f1adc87b2c4e11f",
+  "apps/web/src/modules/intelligence/infrastructure/pilot-research-admission.test.ts": "2f00bccf74f5ed27d8d81c2079bef6fa26023f0b0e48e23bbb5c40c634e66dca",
+  "apps/web/src/modules/intelligence/infrastructure/pilot-research-execution.ts": "1b698c2290183e107389b3e21567fdad8b307840de717b2deda305f46b6fb81d",
+  "apps/web/src/modules/intelligence/infrastructure/pilot-research-execution.test.ts": "4adc5dc627da521acf97dbb6533dd9fc182da0fe63ef014d0a39d3d2de387cca",
+  "apps/web/src/modules/intelligence/infrastructure/pilot-research-worker.ts": "b78c8859bbf44e9bef333f4a2d9ea55e54aecda57e6d7abcb70a5ff601643971",
+  "apps/web/src/modules/intelligence/infrastructure/public-source-configuration.ts": "974d481e6538cbf9408184430e6eab3335357c652ae3c1ecbc1f5fa5e4992528",
+  "apps/web/src/modules/intelligence/infrastructure/public-source-configuration.test.ts": "ecda3c64483c1e0559cd2055d25a64f6d80216b4576e473a22b49de8a4d23049",
+  "apps/web/src/modules/intelligence/infrastructure/runtime.ts": "68c39256068f405d43766a90219fc90104b5d79329349ede9c443df9ad1c936e",
+  "apps/web/src/modules/intelligence/infrastructure/worker-runtime.ts": "338779b0a4ba5b5692a25a8d3220b699a3e04336985ed39d77f2e02b7a8f371f",
+  "apps/web/src/modules/intelligence/infrastructure/worker-runtime.test.ts": "154e2e541820b8b84fdffb6777adb6d43e4020b64c9ba56d6bb682b0aeced42b",
+  "apps/web/src/modules/intelligence/presentation/handlers.ts": "1b441788f81341fad0d855ee141f40ef60bfbb2c519299c8bd1462d6ef0f7e44",
+  "apps/web/src/modules/intelligence/presentation/redaction-reporting.test.ts": "08e40addfd78efeef4fe18cbb0037357457089e5d9ec4139f29189d0a68a2c43"
+}

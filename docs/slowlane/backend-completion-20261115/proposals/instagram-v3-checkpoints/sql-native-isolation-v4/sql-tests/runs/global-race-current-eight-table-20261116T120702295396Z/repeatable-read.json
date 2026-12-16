@@ -1,0 +1,26 @@
+{
+  "scope": "Genuine two-workspace same-subject original review TxA race; controlled provider, no invented parent/proof/clock",
+  "isolation": "repeatable read",
+  "bucketId": "2d5e0de4-52f7-4c5a-8178-57263582e8d4",
+  "namespace": "research_foundation_46469af431fc4f148b775a0c2a449b61",
+  "waiting": 2,
+  "responses": [
+    {
+      "status": 200,
+      "code": null
+    },
+    {
+      "status": 503,
+      "code": "PROVIDER_UNAVAILABLE"
+    }
+  ],
+  "totals": {
+    "known_ids": 30,
+    "attempts": 30
+  },
+  "tagGetsAfterRelease": 1,
+  "graphReadsAfterRelease": [
+    6,
+    0
+  ]
+}

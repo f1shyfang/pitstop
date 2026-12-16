@@ -1,0 +1,69 @@
+{
+  "status": "FROZEN external clock repair; independent probes pending",
+  "atUtc": "2026-11-16T05:16:04.520827+00:00",
+  "sourceFiles": [
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/README.md",
+      "sha256": "4880d169d9dc2568fd45ea66dc1bcea46283ad9b7272545d5cb61d4414d176c5"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/immutable-original.test.ts",
+      "sha256": "c67a258435ab5a3f0647c00b661e96232c3bc09223401f4bc214812213401e92"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/instagram-public-contract.ts",
+      "sha256": "1d8506ee94f8613cbd325f2ea98236644a099dea37723957a95146d45c756c77"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/instagram-public-evidence.test.ts",
+      "sha256": "d81ec003ca6e65d6a500791479b2145be9049ecd18a55da83eb46a1f792094de"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/instagram-public-evidence.ts",
+      "sha256": "e347b6e10df18b8ffe2f3644519e29efd87d95ae278dc1ea6159adf473ea4015"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/legacy-public-evidence.test.ts",
+      "sha256": "3cd932e8f735fd905ade7f6b9fa7acb1f16efe4bcd92406feda86077d26ce518"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/physical-clock.test.ts",
+      "sha256": "dde120fc41ffdbfa0b0207ba178369536f6782a7e8e756d02acd9be1cb008dc2"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/repair.diff",
+      "sha256": "eb4cb3542e4bd230101adb2065e120481d42feb22730ecc1ccc01cc94a754798"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/run-final.py",
+      "sha256": "8443b75017b0201d9561b3fa4bb5b925a57f2ebed87883a5fac726629d688a0c"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/tsconfig.json",
+      "sha256": "7a7713d2db62a420db35cce8dd656358785c7923f0c42d33787b924158710758"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/vitest.config.mts",
+      "sha256": "e64b58ef45335cd9e03a7e1bf30a19aa879fd92e681290d23023deca285ee783"
+    }
+  ],
+  "tests": {
+    "passed": 66,
+    "files": 4,
+    "skipped": 0,
+    "priorCallbackCasesUnchanged": 62,
+    "newClockCases": 4,
+    "typecheckExit": 0,
+    "biomeExit": 0
+  },
+  "predecessors": {
+    "all52FilesByteExact": true,
+    "phase1Manifest": "b570863338f4b07fceddf1cdb619f67cf8d056986802c82625ca910720cadfa4",
+    "fixedManifest": "e9927db4e1bbc08fdaf0d1ade18990711c8be9df637cf6d664b77a21814b1b06"
+  },
+  "finalRun": {
+    "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/evidence/final-run.json",
+    "sha256": "5216cc62583b3d97de39df013d21a56532e311a78a042efc3f6d2bd14abe2d19"
+  },
+  "scope": "Provider-only external prototype repair. No main/transport-global/OAuth/SQL/native/live/default changes or V3 authority."
+}

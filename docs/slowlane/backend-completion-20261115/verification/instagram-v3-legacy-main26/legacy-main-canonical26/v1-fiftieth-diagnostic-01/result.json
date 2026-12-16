@@ -1,0 +1,23 @@
+{
+  "exitCode": 0,
+  "seconds": 17.03,
+  "expectedCases": 17,
+  "sourceCount": 1306,
+  "changedInputs": [],
+  "filteredPattern": "serializes the actual fiftieth",
+  "safeCauseLogging": true,
+  "scope": "FILTERED 1 original case; remaining16 skipped honestly. Actual main production runtime with actual registered26; no manual candidate SQL. All original callback bodies unchanged; owned per-case lifecycle bootstrap only. Controlled native prerequisites, no live provider/Clerk proof.",
+  "command": [
+    "flock",
+    "-o",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/legacy-main-canonical26/vitest.config.mjs",
+    "--reporter=verbose"
+  ]
+}

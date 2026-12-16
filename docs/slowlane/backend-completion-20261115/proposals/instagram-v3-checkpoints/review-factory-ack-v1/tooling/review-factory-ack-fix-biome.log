@@ -1,0 +1,179 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:159:22 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    157 │       appId: value.appId,
+    158 │       graphVersion: value.graphVersion,
+  > 159 │       userExpiresAt: value.userExpiresAt!,
+        │                      ^^^^^^^^^^^^^^^^^^^^
+    160 │     }),
+    161 │     token: value.userAccessToken,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:171:22 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    169 │         Math.min(
+    170 │           Date.parse(String(account.outer_expires_at)),
+  > 171 │           Date.parse(value.userExpiresAt!),
+        │                      ^^^^^^^^^^^^^^^^^^^^
+    172 │         ) -
+    173 │           Date.parse(String(account.now)) -
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:3:8 lint/correctness/noUnusedImports  FIXABLE  ━━━━━━━━━━
+
+  ! This import is unused.
+  
+    1 │ import { createHash } from "node:crypto";
+    2 │ import { performance } from "node:perf_hooks";
+  > 3 │ import { assertInstagramResponseAvailable } from "./providers/instagram-response";
+      │        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    4 │ import "server-only";
+    5 │ import { sql } from "drizzle-orm";
+  
+  i Unused imports might be the result of an incomplete refactoring.
+  
+  i Unsafe fix: Remove the unused imports.
+  
+      1   1 │   import { createHash } from "node:crypto";
+      2   2 │   import { performance } from "node:perf_hooks";
+      3     │ - import·{·assertInstagramResponseAvailable·}·from·"./providers/instagram-response";
+      4   3 │   import "server-only";
+      5   4 │   import { sql } from "drizzle-orm";
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:31:3 lint/correctness/noUnusedImports  FIXABLE  ━━━━━━━━━━
+
+  ! Several of these imports are unused.
+  
+    29 │   PlacementRescheduleReviewRequest,
+    30 │   PlacementReviewRequest,
+  > 31 │   PlacementReviewResult,
+       │   ^^^^^^^^^^^^^^^^^^^^^
+    32 │ } from "../scheduling-contracts";
+    33 │ import { instagramPublicationPrerequisite } from "./instagram-credential-codec";
+  
+  i Unused imports might be the result of an incomplete refactoring.
+  
+  i Unsafe fix: Remove the unused imports.
+  
+     29  29 │     PlacementRescheduleReviewRequest,
+     30  30 │     PlacementReviewRequest,
+     31     │ - ··PlacementReviewResult,
+     32  31 │   } from "../scheduling-contracts";
+     33  32 │   import { instagramPublicationPrerequisite } from "./instagram-credential-codec";
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:179:3 lint/correctness/noUnusedFunctionParameters  FIXABLE  ━━━━━━━━━━
+
+  ! This parameter tx is unused.
+  
+    177 │ }
+    178 │ async function authenticateOriginal(
+  > 179 │   tx: AppTx,
+        │   ^^
+    180 │   current: WorkspaceContext,
+    181 │   original: InstagramReviewOriginal,
+  
+  i Unused parameters might be the result of an incomplete refactoring.
+  
+  i Unsafe fix: If this is intentional, prepend tx with an underscore.
+  
+    177 177 │   }
+    178 178 │   async function authenticateOriginal(
+    179     │ - ··tx:·AppTx,
+        179 │ + ··_tx:·AppTx,
+    180 180 │     current: WorkspaceContext,
+    181 181 │     original: InstagramReviewOriginal,
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:228:5 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    226 │   const bound = handle ? receipts.get(handle) : undefined;
+    227 │   if (
+  > 228 │     !bound ||
+        │     ^^^^^^^^^
+  > 229 │     !bound.active ||
+        │     ^^^^^^^^^^^^^
+    230 │     bound.tx !== tx ||
+    231 │     bound.current !== current ||
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    226 226 │     const bound = handle ? receipts.get(handle) : undefined;
+    227 227 │     if (
+    228     │ - ····!bound·||
+    229     │ - ····!bound.active·||
+        228 │ + ····!bound?.active·||
+    230 229 │       bound.tx !== tx ||
+    231 230 │       bound.current !== current ||
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:260:7 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    258 │     sql`SELECT id,hashtag_id,result_hash,expires_at>clock_timestamp() AS live FROM publishing_instagram_review_receipts WHERE workspace_id=${current.workspaceId}::uuid AND id=${bound.receipt.id}::uuid AND request_id=${original.id}::uuid AND result_hash=publishing_instagram_review_receipt_hash(publishing_instagram_review_receipts)`,
+    259 │   );
+  > 260 │   if (!receipt || !receipt.live || receipt.result_hash !== bound.receipt.digest)
+        │       ^^^^^^^^^^^^^^^^^^^^^^^^^
+    261 │     throw invalid();
+    262 │   const context = contextSchema.parse({
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    258 258 │       sql`SELECT id,hashtag_id,result_hash,expires_at>clock_timestamp() AS live FROM publishing_instagram_review_receipts WHERE workspace_id=${current.workspaceId}::uuid AND id=${bound.receipt.id}::uuid AND request_id=${original.id}::uuid AND result_hash=publishing_instagram_review_receipt_hash(publishing_instagram_review_receipts)`,
+    259 259 │     );
+    260     │ - ··if·(!receipt·||·!receipt.live·||·receipt.result_hash·!==·bound.receipt.digest)
+        260 │ + ··if·(!receipt?.live·||·receipt.result_hash·!==·bound.receipt.digest)
+    261 261 │       throw invalid();
+    262 262 │     const context = contextSchema.parse({
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:307:5 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    305 │   );
+    306 │   if (
+  > 307 │     !receipt ||
+        │     ^^^^^^^^^^^
+  > 308 │     !receipt.live ||
+        │     ^^^^^^^^^^^^^
+    309 │     receipt.actor_user_id !== current.actor.userId ||
+    310 │     receipt.result_hash !== context.reviewReceiptDigest ||
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    305 305 │     );
+    306 306 │     if (
+    307     │ - ····!receipt·||
+    308     │ - ····!receipt.live·||
+        307 │ + ····!receipt?.live·||
+    309 308 │       receipt.actor_user_id !== current.actor.userId ||
+    310 309 │       receipt.result_hash !== context.reviewReceiptDigest ||
+  
+
+Skipped 18 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 1 file in 31ms. Fixed 1 file.
+Found 8 warnings.

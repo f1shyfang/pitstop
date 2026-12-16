@@ -1,0 +1,23 @@
+{
+  "status": "PASS",
+  "scope": "Actual canonical25+unregistered current8Publishing/4Creative; identical genuine callback to confirmed RED",
+  "testsPassed": 1,
+  "durationSeconds": 75.31,
+  "pins": 1256,
+  "changed": [],
+  "rawLogSha256": "e27fc61b2409d45df56f1fd8f79cdd22d5b51de10ebedbf4e3506c8b0727f379",
+  "nativeTestSha256": "3426d466cbace15796f72baec009e33d36e7ab5dc11bb649842c54d2da4f4c3c",
+  "observedAssertions": [
+    "3 actual confirmed held originals; actual Identity transfer/removal",
+    "2 genuine unsent/released original reservations with retention locally blocked",
+    "after66physical seconds and actualDBdue, limit1 chooses older queued terminal before later regular",
+    "failed older release deferred; next limit1 releases healthy original retention, failed original staysretained",
+    "regular original remainsunstarted/held; used0held1; no provider publication phase/HTTP"
+  ],
+  "cleanupQualification": "Successful native fixture afterAll close executes actual DROP owned namespace and asserts native absence; no per-namespace value printed by passed-test reporter. Separate readonly allocation audit follows.",
+  "limits": [
+    "external candidate only; no canonical/live claim",
+    "local operational not_before deferral and shared due merge are scheduling only; no new cleanup authority/quota fact",
+    "earlier setup failures and confirmedRED retained"
+  ]
+}

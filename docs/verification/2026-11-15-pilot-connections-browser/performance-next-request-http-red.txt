@@ -1,0 +1,12 @@
+s)
+⨯ TypeError: Cannot read private member #state from an object whose class did not declare it
+    at eval (src/modules/performance/presentation/signed-import-route.ts:321:19)
+  319 |     const headers = new Headers(request.headers);
+  320 |     headers.set("x-performance-workspace-id", workspaceId);
+> 321 |     return routed(new Request(request, { headers }));
+      |                   ^
+  322 |   };
+  323 | }
+  324 |
+ POST /api/workspaces/10000000-0000-4000-8000-000000000001/performance/touchpoints/import 500 in 1166ms (next.js: 1015ms, proxy.ts: 5ms, application-code: 146ms)
+ GET /settings/integrations 200 in 115ms (next.js: 35ms, proxy.ts: 6ms, application-cod

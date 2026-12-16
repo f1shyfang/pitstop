@@ -1,0 +1,117 @@
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Second 9effdaba"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification 9effdaba slowlane-verify-9effdaba+clerk_test@example.com Second 9effdaba Free Pilot · active":
+    - text: VE
+    - strong: Verification 9effdaba
+    - text: slowlane-verify-9effdaba+clerk_test@example.com Second 9effdaba Free Pilot · active
+- main:
+  - link "‹ Settings":
+    - /url: /settings
+  - heading "Pilot usage" [level=1]
+  - region "Pilot usage":
+    - heading "Pilot usage" [level=2]
+    - paragraph: This workspace’s free Pilot is active. Pending work holds allowance until its outcome is confirmed.
+    - table "Recorded allowance for Second 9effdaba":
+      - caption: Recorded allowance for Second 9effdaba
+      - rowgroup:
+        - row "Feature Limit Used Held Remaining":
+          - columnheader "Feature"
+          - columnheader "Limit"
+          - columnheader "Used"
+          - columnheader "Held"
+          - columnheader "Remaining"
+      - rowgroup:
+        - row "Images Lifetime allowance 50 0 0 50":
+          - rowheader "Images Lifetime allowance"
+          - cell "50"
+          - cell "0"
+          - cell "0"
+          - cell "50"
+        - row "Videos Lifetime allowance 10 0 0 10":
+          - rowheader "Videos Lifetime allowance"
+          - cell "10"
+          - cell "0"
+          - cell "0"
+          - cell "10"
+        - row "Research Lifetime allowance 20 0 0 20":
+          - rowheader "Research Lifetime allowance"
+          - cell "20"
+          - cell "0"
+          - cell "0"
+          - cell "20"
+        - row "Active competitors Concurrent capacity 10 0 0 10":
+          - rowheader "Active competitors Concurrent capacity"
+          - cell "10"
+          - cell "0"
+          - cell "0"
+          - cell "10"
+        - row "Guido requests Lifetime allowance 100 0 0 100":
+          - rowheader "Guido requests Lifetime allowance"
+          - cell "100"
+          - cell "0"
+          - cell "0"
+          - cell "100"
+        - row "Shared storage Concurrent capacity 1 GiB 0 bytes 0 bytes 1 GiB":
+          - rowheader "Shared storage Concurrent capacity"
+          - cell "1 GiB"
+          - cell "0 bytes"
+          - cell "0 bytes"
+          - cell "1 GiB"
+        - row "Social connections Concurrent capacity 5 0 0 Unavailable Action not available":
+          - rowheader "Social connections Concurrent capacity"
+          - cell "5"
+          - cell "0"
+          - cell "0"
+          - cell "Unavailable Action not available"
+        - row "Published posts Lifetime allowance 50 0 0 50":
+          - rowheader "Published posts Lifetime allowance"
+          - cell "50"
+          - cell "0"
+          - cell "0"
+          - cell "50"
+        - row "Active campaigns Concurrent capacity 10 Unknown Unknown Unavailable Usage could not be verified":
+          - rowheader "Active campaigns Concurrent capacity"
+          - cell "10"
+          - cell "Unknown"
+          - cell "Unknown"
+          - cell "Unavailable Usage could not be verified"
+        - row "Active ad campaigns Concurrent capacity 10 Unknown Unknown Unavailable Usage could not be verified":
+          - rowheader "Active ad campaigns Concurrent capacity"
+          - cell "10"
+          - cell "Unknown"
+          - cell "Unknown"
+          - cell "Unavailable Usage could not be verified"
+    - paragraph: Lifetime allowances do not refill. Concurrent capacity becomes available after the original work or resource is released. A remaining allowance does not confirm provider availability.
+    - button "Refresh Pilot usage"
+- alert

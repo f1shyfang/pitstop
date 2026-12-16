@@ -1,0 +1,7 @@
+apps/web/src/modules/publishing/client/tiktok-public-evidence.tsx
+apps/web/src/modules/publishing/client/tiktok-public-evidence.test.tsx
+docs/slowlane/backend-completion-20261115/proposals/publishing32-ui-successor.md
+docs/slowlane/backend-completion-20261115/proposals/publishing-next-modes-primary-contracts.md
+docs/slowlane/backend-completion-20261115/verification/publishing32-unmounted-evidence-ui/portable.log
+docs/slowlane/backend-completion-20261115/verification/publishing32-unmounted-evidence-ui/result.json
+docs/slowlane/backend-completion-20261115/verification/publishing32-unmounted-evidence-ui/typecheck.log

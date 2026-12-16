@@ -1,0 +1,66 @@
+{
+  "sourceBase": "2b883ab012530c3f4877599456d16cf7c87e61b8",
+  "candidateAncestry": "d7dd756c",
+  "native": {
+    "passed": 94,
+    "failed": 0,
+    "skipped": 0,
+    "suites": 7
+  },
+  "portable": {
+    "passed": 946,
+    "failed": 0,
+    "skipped": 272,
+    "passedSuites": 112,
+    "skippedSuites": 30
+  },
+  "types": "pass",
+  "webLint": {
+    "exit": 0,
+    "warnings": 998,
+    "infos": 90
+  },
+  "productionBuild": "pass with owned isolated dependency tree",
+  "nativeParity": {
+    "tables": 240,
+    "semanticDifferences": 0,
+    "failedStatements": 0,
+    "historicalPrefixes": 31
+  },
+  "migration": "fresh, idempotent rerun, populated30-to31 pass; prior30 SQL/snapshots unchanged",
+  "generation": "guarded no-op",
+  "independentReview": [
+    "schema-review.md",
+    "runtime-review.md",
+    "native-delta-review.md"
+  ],
+  "limits": [
+    "Controlled retention prerequisite; default research readiness/resolver/delivery remains unbound.",
+    "No current live provider, real Clerk browser, backup/restore, or retention operational acceptance established.",
+    "272 portable native-gated skips remain explicit;94 selected native cases separately executed.",
+    "Historical PostgreSQL18 metadata/prerequisite failures retained; verified PostgreSQL17.12 environment used.",
+    "GitHub mainCI job did not start due account payment/spending restriction; newPR current-head CI required."
+  ],
+  "artifactHashes": {
+    "types.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "planning-native-fixed.log": "8c51b263ef4146394e388f0491e71c3fa3acdb9afa0bb1cdf03960c0b3ee2c45",
+    "planning-native-first.log": "755129279e1e4bc5e0534e6f40b3031c376070b4402a771a7cfae30da4b198ef",
+    "history17.log": "d6a31c95f09168d00b7e3ed412125d306f27a957c5f5f99a039dcc576ebc6a82",
+    "current-parity-summary.json": "ce2b64a30ce91cbe24f33faa33f34b488f3e4d7ceba4043a6fa0110701ed05e2",
+    "native-cleanup.json": "01291d770f3946314a912d0129d1e887fbf1235b080b82a97659ce6f3a38e75d",
+    "portable-full-domains.log": "f202cd9398686b69f6905250df2cb3f19052ae44dca972d459e983fab1ea7b65",
+    "decoder-build.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "integrated-native-final.log": "17c1aed7386e103b6228caed9b844fb596376b79e31178c5cd28d3c1ddb1e5bf",
+    "typegen.log": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "generation-noop.log": "2cffcdbe11b43b98d3261166561ba220511ff6c11d294d59926c73caf6e6d1b9",
+    "build-isolated.log": "2d6a360c94d9efcc7dc98bf9e09c651f68a58ef617c57a159a5a6d81842e6feb",
+    "lint-full-web.log": "5b857c75045d87a4b4a77a51ab07be42051765044d2940b9296971c7587f35a0",
+    "integrated-native.log": "ccbcf0a1e4657738138d27b482b35265e72b71e3c55458a5ee04ee8c3829ac78",
+    "migrate17-rerun.log": "3d7261751000499b54f0cf5ced15218866d0d0e574859d80b8e930a2d97b704d",
+    "historical-prefixes.json": "b3b30eae0d18ce5d8ccbc7a938a4b051dfd651ac1fc8e118408d3cec27f573d4",
+    "parity17.log": "84706d6a7e1c4906c09d85a5e4998bb3139b0a837d040630cc5e53e948384411",
+    "migrate17-fresh.log": "71ca3fb7fd08c01395cfa2cac220a66a28b4a1a466909ddd8cb557c19d3336a7",
+    "biome-first.log": "01c5de4c8754d0da2b27078a7e95bdeea2f041d3b546a9494660c28216a0d189",
+    "build.log": "5468e2de559c5b57ad1559df48ac796378ca0248d9e2c78f9c4a42519d503131"
+  }
+}

@@ -20,7 +20,7 @@ const settlementLocator = {
   requestId: "40000000-0000-4000-8000-000000000004",
   attemptId: "50000000-0000-4000-8000-000000000005",
   outboxId: "60000000-0000-4000-8000-000000000006",
-} as const;
+};
 afterEach(() => {
   if (priorToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
   else process.env.INTERNAL_JOB_TOKEN = priorToken;

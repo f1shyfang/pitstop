@@ -1,0 +1,16 @@
+[
+  {
+    "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.ts",
+    "beforeSha256": "3f8642769055ad444116bfcf40e4f2eb243dea8341a915666f306343ffd85964",
+    "formattedSha256": "3f8642769055ad444116bfcf40e4f2eb243dea8341a915666f306343ffd85964",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/test-support/create-approved-instagram-campaign.ts",
+    "beforeSha256": "133c507183df25d9c611d880e3ce2372e8e673dd770d6c7d0233aec859455fc6",
+    "formattedSha256": "aadde3fd2bc02fb1ccc3a0f642c5fcda137af43e3a876358da60834e8e1eb649",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

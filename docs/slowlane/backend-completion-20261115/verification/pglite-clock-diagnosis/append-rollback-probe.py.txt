@@ -1,0 +1,39 @@
+from pathlib import Path
+p=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/pglite-clock-diagnosis/run-test.ts')
+s=p.read_text()
+probe='''  it("diagnostic exact existing guard abort rolls back a genuine hold and all original artifacts",async()=>{
+    const fixture=await workspace();const jobId=await job(fixture);let inserted=false;
+    let failure:unknown;
+    try{
+      await db.transaction(async tx=>{
+        const appTx=tx as unknown as AppTx;
+        const context=await requireWorkspaceInTransaction(appTx,fixture.owner,fixture.id,"member");
+        await quota.holdInTransaction(appTx,context,{workspaceId:fixture.id,jobId});
+        const present=await tx.execute(sql`SELECT (SELECT count(*)::int FROM billing_pilot_generated_output_allocations WHERE job_id=${jobId}) AS allocations,(SELECT held::text FROM billing_pilot_usage WHERE workspace_id=${fixture.id} AND meter='storage.bytes') AS held`);
+        expect(present.rows[0]).toEqual({allocations:1,held:"10485760"});inserted=true;
+        // An intentional invalid timestamp assignment proves the unchanged guard
+        // and driver rollback. It does not emulate or attribute the real clock event.
+        await tx.execute(sql`UPDATE billing_pilot_usage SET version=version+1,updated_at=updated_at-interval '1 microsecond' WHERE workspace_id=${fixture.id} AND meter='storage.bytes'`);
+      });
+    }catch(error){failure=error;}
+    expect(inserted).toBe(true);let cause:unknown=failure;let code:string|undefined;
+    for(let i=0;i<8&&cause&&typeof cause==='object';i++){
+      if('code' in cause && cause.code==='40001' && 'message' in cause && cause.message==='pilot usage identity or compare-and-swap version changed')code=String(cause.code);
+      cause='cause' in cause?cause.cause:null;
+    }
+    expect(code).toBe('40001');
+    const witness=(await client.query(`SELECT u.used::text,u.held::text,j.output_quota_state AS state,j.output_quota_reservation_id AS reservation_id,
+      (SELECT count(*)::int FROM billing_pilot_generated_output_allocations WHERE job_id=$2) AS allocations,
+      (SELECT count(*)::int FROM billing_pilot_generated_output_effects WHERE job_id=$2) AS effects,
+      (SELECT count(*)::int FROM billing_pilot_reservations WHERE workspace_id=$1 AND job_or_resource_id=$2::text) AS reservations,
+      (SELECT count(*)::int FROM identity_audit_events WHERE workspace_id=$1 AND target_id=$2::text AND action='billing.pilot.generated_output_transition') AS audits
+      FROM billing_pilot_usage u JOIN creative_jobs j ON j.workspace_id=u.workspace_id AND j.id=$2 WHERE u.workspace_id=$1 AND u.meter='storage.bytes'`,[fixture.id,jobId])).rows[0];
+    expect(witness).toEqual({used:"0",held:"0",state:"none",reservation_id:null,allocations:0,effects:0,reservations:0,audits:0});
+    console.info("PGLITE_ACTUAL_GUARD_ROLLBACK",JSON.stringify(witness));
+  });
+
+'''
+anchor='  it.each([1,2,3,4,5])("serializes near-cap holds diagnostic repeat %i", async () => {'
+assert anchor in s
+p.write_text(s.replace(anchor,probe+anchor))
+c=p.parent/'diagnostic.config.mjs';t=c.read_text().replace("testNamePattern:'serializes near-cap holds diagnostic repeat'","testNamePattern:'diagnostic'");c.write_text(t)

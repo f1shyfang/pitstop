@@ -1,0 +1,14 @@
+{
+  "status": "ready-public",
+  "url": "http://localhost:47565",
+  "pid": 104762,
+  "revision": "1d90b7240ba3d7cae454956fcc12b9d30a212247",
+  "node": "v24.22.1",
+  "migrations": 26,
+  "workspace_count": 2,
+  "authenticated": false,
+  "brand_refresh": {
+    "enabled": false,
+    "schedule_mode": null
+  }
+}

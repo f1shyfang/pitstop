@@ -1,0 +1,53 @@
+apps/web/src/modules/creative/infrastructure/media/app-media-recovery-sql.ts:16:13 lint/correctness/noUnusedImports  FIXABLE  ━━━━━━━━━━
+
+  ! This import is unused.
+  
+    14 │ } from "@/modules/billing/application/media-quota";
+    15 │ import type { MediaRecoveryAction } from "@/modules/creative/application/media-recovery";
+  > 16 │ import type { RecoverableMediaUpload } from "@/modules/creative/application/media-service";
+       │             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    17 │ import type { CreativeTransaction } from "@/modules/creative/domain/contracts";
+    18 │ import { appendCreativeAudit } from "@/modules/creative/infrastructure/audit";
+  
+  i Unused imports might be the result of an incomplete refactoring.
+  
+  i Unsafe fix: Remove the unused imports.
+  
+     14  14 │   } from "@/modules/billing/application/media-quota";
+     15  15 │   import type { MediaRecoveryAction } from "@/modules/creative/application/media-recovery";
+     16     │ - import·type·{·RecoverableMediaUpload·}·from·"@/modules/creative/application/media-service";
+     17  16 │   import type { CreativeTransaction } from "@/modules/creative/domain/contracts";
+     18  17 │   import { appendCreativeAudit } from "@/modules/creative/infrastructure/audit";
+  
+
+apps/web/src/modules/creative/infrastructure/media/app-media-recovery-sql.ts:581:11 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    579 │         });
+    580 │         if (
+  > 581 │           !liveEffect ||
+        │           ^^^^^^^^^^^^^^
+  > 582 │           liveEffect.outcome !== "deleted" ||
+        │           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    583 │           liveEffect.provider_request_id !== providerRequestId ||
+    584 │           liveEffect.actor_id !== input.actorId ||
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    579 579 │           });
+    580 580 │           if (
+    581     │ - ··········!liveEffect·||
+    582     │ - ··········liveEffect.outcome·!==·"deleted"·||
+        581 │ + ··········liveEffect?.outcome·!==·"deleted"·||
+    583 582 │             liveEffect.provider_request_id !== providerRequestId ||
+    584 583 │             liveEffect.actor_id !== input.actorId ||
+  
+
+Skipped 2 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 2 files in 14ms. Fixed 1 file.
+Found 2 warnings.

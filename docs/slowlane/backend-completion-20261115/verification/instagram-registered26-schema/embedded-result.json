@@ -1,0 +1,13 @@
+{
+  "exitCode": 0,
+  "command": [
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/.bin/pnpm",
+    "exec",
+    "vitest",
+    "run",
+    "--maxWorkers=2",
+    "src/test/pglite-canonical-migrations.test.ts",
+    "src/lib/db/migrations.test.ts"
+  ],
+  "scope": "Embedded actualregistered26 migration adapter regression, not native parity or provider proof."
+}

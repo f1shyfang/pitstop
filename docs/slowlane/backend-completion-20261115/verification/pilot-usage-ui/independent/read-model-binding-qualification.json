@@ -1,0 +1,7 @@
+{
+  "qualification": "Persisted Pilot read model is not acceptance of actual free-pilot producer binding.",
+  "priorScopedReviewSha256": "fc5a2cc8449363d7df258d586fb65c2cf3b1529c0f991be1ae3ac13e109396d8",
+  "findingContext": "Parent identified current backend read-model mutationBindingReady reports true for all lifetime meters (!isCapacity). UI consumes this server field; actual default Creative still requires commercial quoted paidSubscription.",
+  "scope": "Earlier UI source+10portable PASS only proves scope fencing, read-only GET, and faithful known/unknown/revoked/unbound DTO handling. It does not establish actual free-generation admission/settlement or all-product action readiness.",
+  "remaining": "Numbers are recorded ledger allowance. The component explicitly says remaining allowance does not confirm provider availability. Actual default producer and binding-readiness truth require separately reviewed backend followthrough; no UI hardcoded limit or fake available action is authorized by this receipt."
+}

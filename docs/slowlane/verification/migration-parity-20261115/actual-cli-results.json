@@ -1,0 +1,44 @@
+{
+  "cases": [
+    {
+      "case": "fresh-registered-prefix",
+      "exit": 0,
+      "successExpected": true
+    },
+    {
+      "case": "registered-rerun",
+      "exit": 0,
+      "successExpected": true
+    },
+    {
+      "case": "unknown-ledger-rejected-before-child",
+      "exit": 1,
+      "successExpected": false
+    },
+    {
+      "case": "populated-two-entry-upgrade",
+      "exit": 0,
+      "successExpected": true
+    },
+    {
+      "case": "actual-kit-all-pending-rollback",
+      "exit": 1,
+      "successExpected": false
+    },
+    {
+      "case": "unapplied-correction-and-rerun",
+      "exit": 0,
+      "successExpected": true
+    },
+    {
+      "case": "corrected-prefix-idempotent-rerun",
+      "exit": 0,
+      "successExpected": true
+    }
+  ],
+  "node": "v24.22.1",
+  "canonicalEntries": 18,
+  "canonicalSqlUnchanged": true,
+  "originalJournalUnchanged": true,
+  "copyCleanup": true
+}

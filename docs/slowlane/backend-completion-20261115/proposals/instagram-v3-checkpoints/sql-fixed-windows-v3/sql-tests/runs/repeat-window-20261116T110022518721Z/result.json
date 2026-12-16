@@ -1,0 +1,21 @@
+{
+  "scope": "INDEPENDENT genuine same-tag repeat original-window boundary; controlled provider, no realClerk/providerquota/AppReview acceptance",
+  "exitCode": 1,
+  "seconds": 7.85,
+  "pinnedInputs": 1315,
+  "changed": [],
+  "observed": null,
+  "probeSha256": "bd70e18b239acd07b2ad3f7c58a1ebfbb912a41eea5417d6692f52296029adb1",
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "env",
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/repeat-window.config.mjs"
+  ]
+}

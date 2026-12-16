@@ -1,0 +1,11 @@
+{
+  "status": "root-reviewed-generated-snapshots-adopted",
+  "snapshotIndexes": [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17],
+  "preservedByteExact": [0, 1, 2],
+  "sqlUnchanged": true,
+  "journalSha256": "f56b5e35df121384a0aea28829bf663894ee9134778397b23a1b9c9d9752ff3f",
+  "proposalLedgerSha256": "c55e83dbd36b29180387e68db9e9140edd2d943618fd590913229bbe64406329",
+  "allPrefixProofSha256": "98cd5f5cf5e5bfba3d2f591aa867814382c88dad3da3cb91145147dcdf907328",
+  "nativeReverification": "all18prefixes-pass-zero-DDL-failures-zero-semantic-differences",
+  "rootPrefixReportSha256": "cd6fe73a6c54704d518db911c55d35720f4382e1d608f9f835ffa2fcd1c22c8b"
+}

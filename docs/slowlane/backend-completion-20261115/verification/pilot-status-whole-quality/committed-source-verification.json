@@ -1,0 +1,7 @@
+{
+  "sourceCommit": "3e5c0ba1b9a8a6ca604b985127dd17a549122589",
+  "inputs": 1504,
+  "allInputsMatchCommittedBytes": true,
+  "allInputsStillMatchWorktree": true,
+  "method": "git archive streamed without extraction; SHA256 compared to before/after manifests"
+}

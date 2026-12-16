@@ -1,0 +1,19 @@
+{
+  "creatives": [
+    {
+      "id": "df97def0-4140-4409-b0fb-ab6fcd77eb62",
+      "workspaceId": "5f5fdec5-8144-46c2-8750-55a174a77f14",
+      "title": "Draft 8729287a",
+      "formatKey": "ai",
+      "modeKey": "ai:image",
+      "origin": {
+        "source": "studio"
+      },
+      "version": 1,
+      "createdAt": "2026-11-16T06:44:38.922Z",
+      "updatedAt": "2026-11-16T06:44:38.922Z",
+      "latestJob": null
+    }
+  ],
+  "nextCursor": null
+}

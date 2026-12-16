@@ -1,0 +1,1546 @@
+[
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/workspaces",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/2c4ab6f3-9afb-4349-806d-0c28b87fd53b",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/me",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PUT",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/pronunciation",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/pronunciation",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "PUT",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/pronunciation",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/pronunciation",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/rules",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/rules",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/rules/f7269127-4329-4416-aced-7b88f6cc58a1",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "PUT",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/promotion",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/promotion",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/products",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/products",
+    "status": 200
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/products/74e95e68-7027-407b-9d28-4651edee64d6",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/products",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/2c4ab6f3-9afb-4349-806d-0c28b87fd53b",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/workspaces",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/me/preferences",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/8648ffd8-4340-4490-8b7f-bd0f1ab25004",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/me",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/8648ffd8-4340-4490-8b7f-bd0f1ab25004/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/8648ffd8-4340-4490-8b7f-bd0f1ab25004/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/8648ffd8-4340-4490-8b7f-bd0f1ab25004/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/identity/me/preferences",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/products",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200,
+    "session": "second"
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200,
+    "session": "second"
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200,
+    "session": "second"
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200,
+    "session": "second"
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 400
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 400
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 400
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 400
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 400
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 400
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 400
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 400
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 400
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 400
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 400
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 400
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 400
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 400
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 400
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 409
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/context",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/2c4ab6f3-9afb-4349-806d-0c28b87fd53b/profile",
+    "status": 200
+  }
+]

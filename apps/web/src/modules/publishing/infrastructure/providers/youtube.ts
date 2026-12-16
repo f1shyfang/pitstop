@@ -36,6 +36,8 @@ export async function youtubeStartUpload(
     containsSyntheticMedia?: boolean;
     hasPaidProductPlacement?: boolean;
     requiredDisclosures?: readonly string[];
+    madeForKids?: boolean;
+    notifySubscribers?: boolean;
   },
 ) {
   const disclosureFields: Readonly<Record<string, "synthetic" | "paid">> = {
@@ -54,7 +56,7 @@ export async function youtubeStartUpload(
   )
     throw new Error("YouTube cannot represent an approved disclosure.");
   const response = await transport.request("youtube", {
-    url: "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status,paidProductPlacementDetails",
+    url: `https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status,paidProductPlacementDetails${input.notifySubscribers === undefined ? "" : `&notifySubscribers=${input.notifySubscribers}`}`,
     method: "POST",
     token: input.token,
     headers: {
@@ -66,6 +68,9 @@ export async function youtubeStartUpload(
       snippet: { title: input.title, description: input.description },
       status: {
         privacyStatus: "public",
+        ...(input.madeForKids === undefined
+          ? {}
+          : { selfDeclaredMadeForKids: input.madeForKids }),
         ...(input.containsSyntheticMedia === undefined
           ? {}
           : { containsSyntheticMedia: input.containsSyntheticMedia }),

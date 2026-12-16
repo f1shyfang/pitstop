@@ -1,0 +1,129 @@
+$ pnpm --recursive --if-present test
+Scope: 4 of 5 workspace projects
+packages/datasets test$ vitest run --passWithNoTests
+packages/env test$ pnpm --filter @repo/web exec vitest run --root ../../packages/env --config ../../apps/web/vitest.config.ts
+packages/datasets test: 
+packages/datasets test:  RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/packages/datasets
+packages/datasets test: 
+packages/env test: 
+packages/env test:  RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/packages/env
+packages/env test: 
+packages/datasets test: 
+packages/datasets test:  Test Files  2 passed (2)
+packages/datasets test:       Tests  8 passed (8)
+packages/datasets test:    Start at  21:18:58
+packages/datasets test:    Duration  455ms (transform 178ms, setup 0ms, import 358ms, tests 37ms, environment 0ms)
+packages/datasets test: 
+packages/env test: 
+packages/env test:  Test Files  2 passed (2)
+packages/env test:       Tests  10 passed (10)
+packages/env test:    Start at  21:18:58
+packages/env test:    Duration  431ms (transform 79ms, setup 0ms, import 368ms, tests 33ms, environment 0ms)
+packages/env test: 
+packages/datasets test: Done
+packages/env test: Done
+packages/datasets-infrastructure test$ vitest run --passWithNoTests
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test:  RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/packages/datasets-infrastructure
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test:  ❯ src/generation.test.ts (5 tests | 5 skipped) 79662ms
+packages/datasets-infrastructure test:  ❯ src/spending.test.ts (10 tests | 10 skipped) 79470ms
+packages/datasets-infrastructure test:  ❯ src/pricing.test.ts (7 tests | 7 skipped) 79623ms
+packages/datasets-infrastructure test:  ❯ src/pipeline.test.ts (11 tests | 10 skipped) 78917ms
+packages/datasets-infrastructure test:  ❯ src/answers.test.ts (13 tests | 13 skipped) 79067ms
+packages/datasets-infrastructure test:  ❯ src/corpus.test.ts (15 tests | 15 skipped) 79295ms
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test: ⎯⎯⎯⎯⎯⎯ Failed Suites 6 ⎯⎯⎯⎯⎯⎯⎯
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test:  FAIL  src/answers.test.ts > permission-scoped Guido answers (embedded PostgreSQL)
+packages/datasets-infrastructure test: Error: Hook timed out in 30000ms.
+packages/datasets-infrastructure test: If this is a long-running hook, pass a timeout value as the last argument or configure it globally with "hookTimeout".
+packages/datasets-infrastructure test:  ❯ src/answers.test.ts:20:3
+packages/datasets-infrastructure test:      18|   const records: Record<string, string> = {};
+packages/datasets-infrastructure test:      19|   const answer = vi.fn<Intelligence["answer"] & object>();
+packages/datasets-infrastructure test:      20|   beforeAll(async () => {
+packages/datasets-infrastructure test:        |   ^
+packages/datasets-infrastructure test:      21|     pg = new PGlite({ extensions: { vector } });
+packages/datasets-infrastructure test:      22|     await pg.waitReady;
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test: ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test:  FAIL  src/corpus.test.ts > persistent corpus admission and batched indexing
+packages/datasets-infrastructure test: Error: Hook timed out in 30000ms.
+packages/datasets-infrastructure test: If this is a long-running hook, pass a timeout value as the last argument or configure it globally with "hookTimeout".
+packages/datasets-infrastructure test:  ❯ src/corpus.test.ts:90:3
+packages/datasets-infrastructure test:      88|     admit: true as const,
+packages/datasets-infrastructure test:      89|   });
+packages/datasets-infrastructure test:      90|   beforeAll(async () => {
+packages/datasets-infrastructure test:        |   ^
+packages/datasets-infrastructure test:      91|     pg = new PGlite({ extensions: { vector } });
+packages/datasets-infrastructure test:      92|     await pg.waitReady;
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test: ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test:  FAIL  src/generation.test.ts > generation dataset export SQL (PGlite supplement, not native AppTx evidence)
+packages/datasets-infrastructure test: Error: Hook timed out in 30000ms.
+packages/datasets-infrastructure test: If this is a long-running hook, pass a timeout value as the last argument or configure it globally with "hookTimeout".
+packages/datasets-infrastructure test:  ❯ src/generation.test.ts:20:3
+packages/datasets-infrastructure test:      18|   const ids: Record<string, string> = {};
+packages/datasets-infrastructure test:      19|   const recordings: Record<string, string> = {};
+packages/datasets-infrastructure test:      20|   beforeAll(async () => {
+packages/datasets-infrastructure test:        |   ^
+packages/datasets-infrastructure test:      21|     pg = new PGlite({ extensions: { vector } });
+packages/datasets-infrastructure test:      22|     await pg.waitReady;
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test: ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test:  FAIL  src/pipeline.test.ts > persisted dataset pipeline
+packages/datasets-infrastructure test: Error: Hook timed out in 30000ms.
+packages/datasets-infrastructure test: If this is a long-running hook, pass a timeout value as the last argument or configure it globally with "hookTimeout".
+packages/datasets-infrastructure test:  ❯ src/pipeline.test.ts:67:3
+packages/datasets-infrastructure test:      65|   let recordingId: string, postId: string, revisionId: string;
+packages/datasets-infrastructure test:      66|   const mergedAliases: string[] = [];
+packages/datasets-infrastructure test:      67|   beforeAll(async () => {
+packages/datasets-infrastructure test:        |   ^
+packages/datasets-infrastructure test:      68|     pg = new PGlite({ extensions: { vector } });
+packages/datasets-infrastructure test:      69|     await pg.waitReady;
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test: ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test:  FAIL  src/pricing.test.ts > automatic pricing verification without dollar or model escalation
+packages/datasets-infrastructure test: Error: Hook timed out in 10000ms.
+packages/datasets-infrastructure test: If this is a long-running hook, pass a timeout value as the last argument or configure it globally with "hookTimeout".
+packages/datasets-infrastructure test:  ❯ src/pricing.test.ts:36:3
+packages/datasets-infrastructure test:      34|       });
+packages/datasets-infrastructure test:      35|     });
+packages/datasets-infrastructure test:      36|   beforeAll(async () => {
+packages/datasets-infrastructure test:        |   ^
+packages/datasets-infrastructure test:      37|     pg = new PGlite();
+packages/datasets-infrastructure test:      38|     await pg.exec("CREATE TABLE dataset_workspaces(id uuid PRIMARY KEY…
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test: ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test:  FAIL  src/spending.test.ts > strict USD gate at the actual OpenAI dispatch boundary
+packages/datasets-infrastructure test: Error: Hook timed out in 10000ms.
+packages/datasets-infrastructure test: If this is a long-running hook, pass a timeout value as the last argument or configure it globally with "hookTimeout".
+packages/datasets-infrastructure test:  ❯ src/spending.test.ts:25:3
+packages/datasets-infrastructure test:      23| describe("strict USD gate at the actual OpenAI dispatch boundary", () …
+packages/datasets-infrastructure test:      24|   let pg: PGlite, db: Database, workspace: string;
+packages/datasets-infrastructure test:      25|   beforeAll(async () => {
+packages/datasets-infrastructure test:        |   ^
+packages/datasets-infrastructure test:      26|     pg = new PGlite();
+packages/datasets-infrastructure test:      27|     await pg.exec("CREATE TABLE dataset_workspaces(id uuid PRIMARY KEY…
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test: ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test:  Test Files  6 failed | 3 passed | 1 skipped (10)
+packages/datasets-infrastructure test:       Tests  10 passed | 66 skipped (76)
+packages/datasets-infrastructure test:    Start at  21:18:59
+packages/datasets-infrastructure test:    Duration  80.82s (transform 2.22s, setup 0ms, import 9.38s, tests 476.38s, environment 1ms)
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test: Failed
+[ELIFECYCLE] Test failed. See above for more details.
+Error: ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL
+
+  × "pnpm recursive run" failed in /home/micha/dev/fastlane-backend-
+  │ acceptance-20261115/packages/datasets-infrastructure
+
+[ELIFECYCLE] Test failed. See above for more details.

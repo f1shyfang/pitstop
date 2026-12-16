@@ -1,0 +1,106 @@
+{
+  "unit": "Independent TikTok32 reconstructed SQL, private Creative fetch and cancellation/reschedule source review after four bounded repairs",
+  "at": "2026-11-16T02:49:43.694510+00:00",
+  "verdict": "SCOPED_SOURCE_PASS",
+  "productionEditsByReviewer": false,
+  "candidateSqlSha256": "7db8a8c07a9b632f6263e03addfe12eeccdc40e372f1bff15ed5fdf088d0e6a6",
+  "frozenAuthor11ManifestSha256": "e7139cb1d317e6c38c493392e4afeccbea30d2196bd496d080bb29ebedda085a",
+  "fixedLocalSourceClosure": {
+    "count": 510,
+    "sha256": "9bcd00d22cf7a66cf3c9ab75719921de896fb2e54694e35d8f130ae8ca9ef0da",
+    "allSixBeforeAfterManifestsByteIdentical": true,
+    "includes": "Original477 local source paths plus new helper and related local source paths; not a claim of package-byte closure."
+  },
+  "originalProbeSha256": "6ce3b99c88bb69b35ce0f1d414d94440fffc87ad643b5e87fdc3984ca93b3b9d",
+  "nativeAllocation": {
+    "database": "test_backend_recovered22_20261116",
+    "port": 55493,
+    "oid": 16389,
+    "serverVersion": 170012,
+    "manifest": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/recovered22-allocation.json",
+    "mutex": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "scope": "Every owned namespace explicitly replays registered22 then applies unregistered candidate32. Public database and unrelated registered suffix24 are not candidate32 acceptance."
+  },
+  "preFix": {
+    "selected": 5,
+    "passed": 1,
+    "failed": 4,
+    "review": "pre-fix-review.json.txt",
+    "rawLog": "pre-fix-native.log",
+    "sourceUnchanged": true
+  },
+  "fixedRuns": {
+    "unchangedFiveSequential": {
+      "passed": 4,
+      "failed": 1,
+      "failureQualification": "Missing late receipt before recovery assertion: previous now-successful recheck queued a genuine job that the next test global maxJobs1 tick could select. Preserve literal failed run; no source failure inferred.",
+      "rawLog": "green-sequential-native.log",
+      "namespace": "research_foundation_0ba98cd26d014e7ca07ffd6162ddcf7f",
+      "cleanup": "verified absent"
+    },
+    "unchangedMultiIdAlone": {
+      "passed": 1,
+      "failed": 0,
+      "intentionallyFiltered": 9,
+      "sameOriginalBody": true,
+      "recoveredKnownCardinalityOutcomes": 1,
+      "used": "0",
+      "held": "1",
+      "initializeCount": 1,
+      "rawLog": "green-isolated-multi-native.log",
+      "namespace": "research_foundation_c129479f3cb941298f4981b1678a44a9",
+      "cleanup": "verified absent"
+    },
+    "youTubeV1UnderCandidate32": {
+      "passed": 17,
+      "failed": 0,
+      "skipped": 0,
+      "durationSeconds": 64.8,
+      "bootstrapOnlyOverlay": true,
+      "allOriginalCallbackBodiesUnchanged": 17,
+      "originalModuleSha256": "41e4a8cb08fd16e4aa03efaa6b380d65bbcbfd66ffed3430601b7e122b975989",
+      "rawLog": "v1-compatibility-native.log",
+      "namespace": "research_foundation_46a3364b0c404694acf17c0c1df802e3",
+      "cleanup": "verified absent",
+      "includes": [
+        "actual original public settlement and unknown hold",
+        "late initialize recovery without another create",
+        "actual original50th/51st finite allowance race",
+        "real SQL lock and delayed committed claim acknowledgement budgets",
+        "standalone CLI with zero provider calls"
+      ]
+    }
+  },
+  "fourFindingClosure": [
+    {
+      "id": "TT32-LATE-SESSION-REACHABILITY",
+      "fixedEvidence": "Real late_v2 session yields canRecheck=true and mounted POST200; original initialize count1. Protocol/operation/phase/fence correlation retained."
+    },
+    {
+      "id": "TT32-LATE-CARDINALITY-MATRIX",
+      "fixedEvidence": "Same original failing body alone now records unknown/public_cardinality_unavailable and preserves held1/used0; closed recover matrix permits only that unknown exception."
+    },
+    {
+      "id": "TT32-CREATOR-ORIGINAL-DEADLINE",
+      "fixedEvidence": "Same delayed creatorGET plus real postHTTP workspace lock returns503 at10002ms and inserts0 receipts. One original wall/monotonic10s budget covers actual Actor/workspace/vault SQL and preCOMMIT; no budget renewal."
+    },
+    {
+      "id": "TT32-FETCH-REQUEST-ORIGIN",
+      "fixedEvidence": "Same original valid private bearer request200; actual foreign request origin401; revoked native grant401. Exact actual request origin/prefix checked before private storage."
+    }
+  ],
+  "additionalSourceReview": {
+    "canResume": "Explicit V1-only projection now prevents TikTok from advertising the YouTube continuation; no independent pre-fix native RED claimed.",
+    "identity": "Additive requireActor({tx}) retains controlled Clerk boundary and genuine persisted actor/workspace resolution on same AppTx. No forged supplied actor facts.",
+    "sql": "Reviewed provider-aware closed phase/outcome matrix, exact current account/session/creator revision/private job/fence/grant/media snapshots, one original initialize, public ID cardinality and conservative hold/release. Candidate SQL bytes remain unchanged throughout fixes.",
+    "cancelReschedule": "Source and authored native cases preserve creator-only cancellation/reschedule, reject initialized/unknown cancellation, keep original finite meter and require fresh review. Reviewer did not independently rerun every author cancellation case.",
+    "acknowledgement": "An immutable receipt already committed before a delayed acknowledgement remains original evidence; no claim that a postCOMMIT timeout can undo that commit."
+  },
+  "remainingGaps": [
+    "No canonical32 registration, typed catalog parity, migration history or populated upgrade acceptance.",
+    "No live TikTok/R2/OAuth, verified domain/audit approval, real provider publication or provider spend. Controlled transport/storage and auth boundaries are explicit.",
+    "No adversarial mounted UI/browser or full cancellation/reschedule/creator/allIDs presentation acceptance.",
+    "V1 finite50th/51st race passed under candidate32; no independent exhaustive TikTok-specific two-worker initialize or full session/key rotation/tokenTTL/private-media mutation/late-adoption matrix.",
+    "No Instagram, global inbox/cardinality-policy, P07 or whole-MVP completion claim."
+  ]
+}

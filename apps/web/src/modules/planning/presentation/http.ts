@@ -33,6 +33,16 @@ const routes: Array<{
   path: RegExp;
   capability: PlanningCapability;
 }> = [
+  {
+    method: "GET",
+    path: /^campaigns\/[^/]+\/research$/u,
+    capability: "planning.read",
+  },
+  {
+    method: "POST",
+    path: /^campaigns\/[^/]+\/research$/u,
+    capability: "planning.approve",
+  },
   { method: "GET", path: /^objective$/u, capability: "planning.read" },
   { method: "PATCH", path: /^objective$/u, capability: "planning.edit" },
   {
@@ -47,7 +57,12 @@ const routes: Array<{
   },
   {
     method: "PATCH",
-    path: /^(audiences|angles|campaigns|threads|preferences|relay-policies)(\/[^/]+)?$/u,
+    path: /^relay-policies\/[^/]+$/u,
+    capability: "planning.approve",
+  },
+  {
+    method: "PATCH",
+    path: /^(audiences|angles|campaigns|threads|preferences)(\/[^/]+)?$/u,
     capability: "planning.edit",
   },
   {
@@ -214,10 +229,13 @@ function canonicalErrorCode(
   | "FORBIDDEN"
   | "VALIDATION_ERROR"
   | "CONFLICT"
+  | "RATE_LIMITED"
   | "PROVIDER_UNAVAILABLE" {
   switch (code) {
     case "NOT_FOUND":
       return "NOT_FOUND";
+    case "RATE_LIMITED":
+      return "RATE_LIMITED";
     case "FORBIDDEN":
       return "FORBIDDEN";
     case "INVALID_INPUT":

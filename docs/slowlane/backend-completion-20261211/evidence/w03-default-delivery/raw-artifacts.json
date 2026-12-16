@@ -1,0 +1,70 @@
+[
+  {
+    "archive": "w03-changed-biome-final.log.gz",
+    "originalSha256": "40d30b7b3bb735ec8a9c51a638d90a8fc7dd234304877be45fbc7408036d06e6"
+  },
+  {
+    "archive": "w03-changed-biome.log.gz",
+    "originalSha256": "6571bca7e51373a720e725ae35aed8f600437110d67ef93490cceb1365ca1721"
+  },
+  {
+    "archive": "w03-default-native-final.log.gz",
+    "originalSha256": "c16ced9646e1751f2b2adf931fc0b3893ca10b2f5eb668bf5e8da518498f457f"
+  },
+  {
+    "archive": "w03-default-native-first-matrix.log.gz",
+    "originalSha256": "b51a87b10b2cf84c51423374e99bdbe9ba25d3ad50296b1e6f39579cc554c283"
+  },
+  {
+    "archive": "w03-default-native-frozen-green.log.gz",
+    "originalSha256": "14e651103b2e5ffbe54e812f880370b8bcb4d1c5417fefc854f29e8a6309e8ce"
+  },
+  {
+    "archive": "w03-default-native-red.log.gz",
+    "originalSha256": "6a431ca492558180690b88d1a775961df7d171f3689b3611653e0baaf735c1a1"
+  },
+  {
+    "archive": "w03-default-native-second-matrix.log.gz",
+    "originalSha256": "6b7f37b75a290bb57c5d02575ff20d2eeab7a8e8dc011affa6b27f4c23994dd5"
+  },
+  {
+    "archive": "w03-intelligence-planning-portable.log.gz",
+    "originalSha256": "3fa9ad31d15b38cf6794575b6ff55049c5b347c03ee83a669d0c72b89b8e23cc"
+  },
+  {
+    "archive": "w03-native-biome-final.log.gz",
+    "originalSha256": "e699e26c04a52e10bbb9ff1869d03b315467a61352770a57bbe8341c18c98c37"
+  },
+  {
+    "archive": "w03-native-biome.log.gz",
+    "originalSha256": "d257c399fbbc8489e5a89437d805818b7c1b97109d6b720637666a01f02531d2"
+  },
+  {
+    "archive": "w03-production-build-final.log.gz",
+    "originalSha256": "9ca57e983af3f7f95ce2979fcf3fe3aa08704d3d650fd646bf18a9631b6441de"
+  },
+  {
+    "archive": "w03-production-build.log.gz",
+    "originalSha256": "94317af2ba5e4c639a832bd201c25615239a50b7199541373c9b948511ce33b4"
+  },
+  {
+    "archive": "w03-types-final.log.gz",
+    "originalSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "archive": "w03-default-portable-expanded-20261211.log.gz",
+    "originalSha256": "85c5b5ea03464d307cc3c59e5c6127738b0b23395ea2bbd0dab84f15e22a8f7b"
+  },
+  {
+    "archive": "w03-default-portable-final-20261211.log.gz",
+    "originalSha256": "6407f8e9f57ba8ef48ebd61e8e463b29f5e023b8c510db5b05128e174954fb4c"
+  },
+  {
+    "archive": "w03-default-portable-green-20261211.log.gz",
+    "originalSha256": "1fe076a171f9d0b94b73ebf773a8367e707c15dfb52a00eb76ada3f1dbad3f95"
+  },
+  {
+    "archive": "w03-default-portable-red-20261211.log.gz",
+    "originalSha256": "64f8fb4cc4c6619ea3ef90210555fc33b5b9cc4ff41db9a82b518eae576fdd39"
+  }
+]

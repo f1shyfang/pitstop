@@ -1,0 +1,28 @@
+"""Prepare additive V3 dispatch wrappers without editing immutable canonical SQL.
+Records exact original field boundary before any extra nullable composite columns.
+"""
+from pathlib import Path
+import re,json,hashlib
+root=Path(__file__).resolve().parents[1];repo=Path('/home/micha/dev/fastlane-backend-acceptance-20261115');old29=(repo/'apps/web/drizzle/0029_pilot_publishing_posts.sql').read_text();old32=(repo/'apps/web/drizzle/0032_provider_aware_publication_v2.sql').read_text();sha=lambda s:hashlib.sha256(s.encode()).hexdigest()
+block=old29.split('CREATE TABLE publishing_pilot_post_outcomes (',1)[1].split('\n);',1)[0]
+fields=[]
+for line in block.splitlines():
+ m=re.match(r'  ([a-z_]+) (uuid|bigint|text|bytea|timestamptz)\b',line)
+ if m:fields.append(m[1])
+oldfields=[x for x in fields if x not in {'result_hash','created_at'}]+['protocol','provider_receipt'];assert len(oldfields)==len(set(oldfields));assert 'instagram_public_receipt_id' not in oldfields
+v2object='jsonb_build_object('+','.join("'"+f+"',r."+f for f in oldfields)+')'
+v3object='jsonb_build_object('+','.join("'"+f+"',r."+f for f in oldfields+['instagram_public_receipt_id'])+')'
+header='CREATE OR REPLACE FUNCTION publishing_post_outcome_hash(r publishing_pilot_post_outcomes) RETURNS text LANGUAGE sql IMMUTABLE STRICT AS $$'
+original=old32.split(header,1)[1].split('\n$$;',1)[0]
+v1=original.split(" ELSE ",1)[1].rsplit(' END',1)[0]
+new="""-- Explicit native old-protocol field boundaries preserve all prior V1/V2
+-- hashes after the new nullable V3 column changes the composite row type.
+CREATE OR REPLACE FUNCTION publishing_post_outcome_hash(r publishing_pilot_post_outcomes) RETURNS text LANGUAGE sql IMMUTABLE STRICT AS $$
+ SELECT CASE WHEN r.protocol='pilot_publishing_post_v3' THEN encode(digest(convert_to(("""+v3object+""")::text,'UTF8'),'sha256'),'hex')
+ WHEN r.protocol='pilot_publishing_post_v2' THEN encode(digest(convert_to(("""+v2object+""")::text,'UTF8'),'sha256'),'hex')
+ ELSE """+v1+""" END
+$$;
+"""
+(root/'sql/05-legacy-outcome-hash.sql').write_text(new)
+ledger={'status':'Source audit only; populated original V1/V2 upgrade and native equality proof still required','canonicalSqlPreserved':{'0029':sha(old29),'0032':sha(old32)},'oldV2NativeCompositeFields':oldfields,'newV3Fields':oldfields+['instagram_public_receipt_id'],'V1ExpressionByteExact':True,'V1ExpressionSha256':sha(v1),'V2Rationale':'Original to_jsonb(row) minus result_hash/created_at serialized exactly these prior17 fields. New explicit object uses same typed values and native JSONB serialization, excludes appended V3 column. Bytea native JSON (\\x...) preserved rather than V1 hex encoding. Native prove required.','otherProofs':{'snapshots':'Scheduling.toSnapshot explicitly lists existing immutable domain fields, excludes new DB-only instagramReviewId; keep this projection unchanged for V1/V2. Existing snapshotDigest uses that projection.','operations':'No whole-row digest found; existing reservation/intent JSON explicit original fields. New NULL columns protected by old immutable-comparison and new NULL matrix; no historical reproof.','phases':'V2 request_digest explicit protocol/operation/snapshot/phase/ordinal/version/fence/kind/actor/recovery/fetch hash-expiry list. New observed fields absent for V1/V2; V1 existing request digest stored, no body edits.','outcomes':'V1 explicit digest unchanged. V2 generic whole-row hash is confirmed structural hazard addressed by this additive explicit old-field dispatcher; no backfill of historical result_hash.','late':'Evidence inbox schema unchanged; old digest hashes exact redacted_evidence JSON only and old protocol writer unchanged.','tiktokCreator':'Creator table unchanged; its whole-row hash receives no new column.','otherTables':'Existing OAuth result/competitor hashes have typed unrelated tables; no columns added to them. Creative owner must separately audit any changed legacy composite types.'}}
+(root/'sql/legacy-proof-audit.json').write_text(json.dumps(ledger,indent=2)+'\n');print(json.dumps({'oldV2Fields':len(oldfields),'V1ExpressionSha256':sha(v1),'newFunctionSha256':sha(new)}))

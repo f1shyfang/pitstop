@@ -1,0 +1,41 @@
+{
+  "status": "SCOPED_EXTERNAL_TEST_FIXTURE_PROPOSAL_SOURCE_REVIEWED_BY_ROOT_NOT_ADOPTED_HERE",
+  "createdAt": "2026-11-16T10:46:54.939911+00:00",
+  "mainEditsByAuthor": false,
+  "scope": "Only sequential101 SQL-only fixture preload may retry. Existing two concurrent holds and result/assertion bytes unchanged. No canonical guard/production/native edits.",
+  "originalTestSha256": "aca45dae40827ef4ec8a2db37bcae46d50b395c7e76d3d0c2716ca636b380ca1",
+  "concurrentBlockSha256": "90da8e6d4a2974ea56a3729c473478273d41c3975c32e628ba6351462ebaac11",
+  "helperSha256": "51953d6da4a7db90f1c4ed81ba06b6546861759686206fbb25b84baef796eae7",
+  "clockEvidence": {
+    "withinStatementSamples": 1000000,
+    "withinStatementBackwards": 0,
+    "driverBoundarySamples": 20000,
+    "driverBoundaryBackwards": 1,
+    "observedDifferenceMicroseconds": -1562000,
+    "mockedTime": false,
+    "attribution": "Actual unmodified PGlite backend clock observed; OS/JS vs backend origin was not measured, so no PGlite-only bug claim."
+  },
+  "checks": {
+    "firstDiagnosticRun": {
+      "passed": 5,
+      "filtered": 13,
+      "seconds": 11.55,
+      "retryBranchObserved": false
+    },
+    "secondDiagnosticRun": {
+      "passed": 6,
+      "filtered": 13,
+      "seconds": 16.33,
+      "overlap": "Five repeats duplicate first diagnostic; one distinct additional rollback negative. Not11uniquecases.",
+      "retryBranchObserved": false,
+      "negative": "Real quota hold first creates allocation+10MiBheld inside transaction, then intentional OLDupdated_at-minus1microsecond SQL mutation hits unchanged40001 guard; after abort used/held0, no allocation/effect/reservation/audit, jobnone/null. No time mock; not a second clock-reversal proof."
+    }
+  },
+  "fixtureQualification": "Existing portable Billing fixture applies genuine journal through0019 and retains its documented Creative terminal producer boundary mock; not fullcanonical25/Clerk/native authority acceptance.",
+  "limits": [
+    "No runtime-positive retry branch claim; no new natural clock reversal occurred in these6checks.",
+    "Native549 stronger genuine separate-backend concurrency/lock witness was inspected, not rerun in this diagnosis.",
+    "Whole-suite green requires root subsequent adoption and rerun."
+  ],
+  "adoptOnly": "proposed-test.ts; run-test.ts contains external-only diagnostic repeats and extra negative, not main proposal"
+}

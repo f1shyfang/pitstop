@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {getTableColumns,getTableName,is} from 'drizzle-orm';
+import {PgTable} from 'drizzle-orm/pg-core';
+import ts from 'typescript';
+import {expect,it,vi} from 'vitest';
+import * as allSchema from '@/lib/db/schema';
+import * as publishingSchema from '@/modules/publishing/infrastructure/schema';
+import * as identitySchema from '@/modules/identity/infrastructure/schema';
+import * as userSchema from '@/modules/users/infrastructure/schema';
+import * as billingPilotSchema from '@/modules/billing/infrastructure/pilot-schema';
+import {openResearchFixture} from '@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture';
+import {applyParitySourceEdits,nativeParityCallback,readNativeCallbackMetadata,type CallbackTable} from '@/lib/db/schema-parity-proposal';
+vi.hoisted(()=>{vi.stubGlobal('fetch',()=>{throw new Error('proposal_network_forbidden');});});
+const root='/home/micha/dev/fastlane-backend-acceptance-20261115',web=`${root}/apps/web`;
+const output='/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/publishing32-model-proposal';
+const mainFile=`${web}/src/modules/publishing/infrastructure/schema.ts`,sqlFile=`${web}/src/modules/publishing/infrastructure/staging/0032_provider_aware_publication_v2.sql`;
+const hash=(s:string|Uint8Array)=>createHash('sha256').update(s).digest('hex');
+const mainExpected='db5849d18fa58c74ef03eeb4c4c7572dab5b3359402b1c6e7eb75b6320fe43c3',sqlExpected='7db8a8c07a9b632f6263e03addfe12eeccdc40e372f1bff15ed5fdf088d0e6a6';
+const parse=(s:string)=>ts.createSourceFile('schema.ts',s,ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);
+function tableCalls(source:ts.SourceFile){const found=new Map<string,{variable:string;call:ts.CallExpression}>();function visit(n:ts.Node){if(ts.isVariableDeclaration(n)&&ts.isIdentifier(n.name)&&n.initializer&&ts.isCallExpression(n.initializer)){const c=n.initializer;if(ts.isIdentifier(c.expression)&&c.expression.text==='pgTable'&&ts.isStringLiteral(c.arguments[0]))found.set(c.arguments[0].text,{variable:n.name.text,call:c});}ts.forEachChild(n,visit);}visit(source);return found;}
+const camel=(s:string)=>s.replace(/_([a-z])/g,(_,c)=>c.toUpperCase());
+type Column={table_name:string;name:string;type:string;not_null:boolean;default_expression:string|null;ordinal:number};
+function renderColumn(c:Column){let value:string;const name=JSON.stringify(c.name);switch(c.type){case 'uuid':value=`uuid(${name})`;break;case 'text':value=`text(${name})`;break;case 'bigint':value=`bigint(${name}, {mode: "bigint"})`;break;case 'integer':value=`integer(${name})`;break;case 'jsonb':value=`jsonb(${name})`;break;case 'boolean':value=`boolean(${name})`;break;case 'timestamp with time zone':value=`timestamp(${name}, {withTimezone: true})`;break;default:throw new Error('unhandled new native column type '+c.type);}if(c.not_null)value+='.notNull()';if(c.default_expression!==null)value+=`.default(paritySql.raw(${JSON.stringify(c.default_expression)}))`;return `${camel(c.name)}: ${value},`;}
+it('captures all declarative Publishing32 changes and mechanically renders a complete draft without main-schema edits',async()=>{
+ const url=process.env.PUBLISHING32_PROPOSAL_DATABASE_URL;assert(url,'explicit allocated URL required');
+ const main=readFileSync(mainFile,'utf8'),sqlText=readFileSync(sqlFile,'utf8');expect(hash(main)).toBe(mainExpected);expect(hash(sqlText)).toBe(sqlExpected);
+ const parsed=parse(main),oldCalls=tableCalls(parsed);const tables=new Map<string,CallbackTable>();
+ for(const [module,file]of [[allSchema,`${web}/src/lib/db/schema.ts`],[publishingSchema,mainFile],[identitySchema,`${web}/src/modules/identity/infrastructure/schema.ts`],[userSchema,`${web}/src/modules/users/infrastructure/schema.ts`],[billingPilotSchema,`${web}/src/modules/billing/infrastructure/pilot-schema.ts`]]as const)for(const[variable,value]of Object.entries(module)){if(!is(value,PgTable))continue;tables.set(getTableName(value),{tableName:getTableName(value),variable,file,columns:Object.fromEntries(Object.entries(getTableColumns(value)).map(([p,c])=>[c.name,p]))});}
+ let h:Awaited<ReturnType<typeof openResearchFixture>>|undefined;
+ try{h=await openResearchFixture(url,24);const namespace=h.namespace;
+ const columns=()=>h!.client<Column[]>`SELECT c.relname AS table_name,a.attname AS name,format_type(a.atttypid,a.atttypmod) AS type,a.attnotnull AS not_null,pg_get_expr(d.adbin,d.adrelid,true) AS default_expression,a.attnum::int AS ordinal FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid LEFT JOIN pg_attrdef d ON d.adrelid=c.oid AND d.adnum=a.attnum WHERE n.nspname=${namespace} AND c.relkind='r' AND a.attnum>0 AND NOT a.attisdropped ORDER BY c.relname,a.attnum`;
+ const routines=()=>h!.client`SELECT p.proname AS name,pg_get_function_identity_arguments(p.oid) AS arguments,pg_get_function_result(p.oid) AS result,p.provolatile AS volatility,p.proisstrict AS strict,pg_get_functiondef(p.oid) AS definition FROM pg_proc p WHERE p.pronamespace=${namespace}::regnamespace ORDER BY p.proname,arguments`;
+ const triggers=()=>h!.client`SELECT c.relname AS table_name,t.tgname AS name,pg_get_triggerdef(t.oid,true) AS definition,t.tgdeferrable AS deferred,t.tginitdeferred AS initially_deferred FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid WHERE c.relnamespace=${namespace}::regnamespace AND NOT t.tgisinternal ORDER BY c.relname,t.tgname`;
+ const before={columns:await columns(),...await readNativeCallbackMetadata(h.client,namespace),routines:await routines(),triggers:await triggers()};
+ await h.client.begin(async tx=>{for(const statement of sqlText.split('--> statement-breakpoint').map(s=>s.trim()).filter(Boolean))await tx.unsafe(statement.replaceAll('public.',`"${namespace}".`).replaceAll('"public".',`"${namespace}".`));});
+ const after={columns:await columns(),...await readNativeCallbackMetadata(h.client,namespace),routines:await routines(),triggers:await triggers()};
+ const names=new Set([...before.columns,...after.columns].map(c=>c.table_name));
+ const forTable=(catalog:typeof before,name:string)=>({columns:catalog.columns.filter(c=>c.table_name===name),constraints:catalog.constraints.filter(c=>c.table_name===name),indexes:catalog.indexes.filter(c=>c.table_name===name)});
+ const targets=[...names].filter(name=>JSON.stringify(forTable(before,name))!==JSON.stringify(forTable(after,name))).sort();
+ expect(targets).toEqual(['publishing_pilot_post_operations','publishing_pilot_post_outcomes','publishing_pilot_post_phases','publishing_tiktok_creator_reviews']);
+ const edits:Array<{start:number;end:number;replacement:string}>=[],imports=new Map<string,string>(),ledger=[];let newDeclaration='';let newColumns=0,addedColumns=0;
+ for(const name of [...targets.filter(n=>!before.columns.some(c=>c.table_name===n)),...targets.filter(n=>before.columns.some(c=>c.table_name===n))]){const native=forTable(after,name),prior=forTable(before,name);const newTable=prior.columns.length===0;
+ const added=native.columns.filter(c=>!prior.columns.some(p=>p.name===c.name));const removed=prior.columns.filter(c=>!native.columns.some(p=>p.name===c.name));expect(removed).toHaveLength(0);
+ for(const c of prior.columns)expect(native.columns.find(n=>n.name===c.name)).toEqual(c);
+ let table=tables.get(name);if(newTable){assert(!table);table={tableName:name,variable:'publishingTikTokCreatorReviews',file:mainFile,columns:Object.fromEntries(native.columns.map(c=>[c.name,camel(c.name)]))};tables.set(name,table);newColumns+=added.length;}else{assert(table);expect(Object.keys(table.columns).sort()).toEqual(prior.columns.map(c=>c.name).sort());for(const c of added){assert(!table.columns[c.name]);table.columns[c.name]=camel(c.name);}addedColumns+=added.length;}
+ expect(native.columns.map(c=>c.name).sort()).toEqual(Object.keys(table.columns).sort());
+ // Circular references are resolved by explicit callback return types; Drizzle
+ // cannot represent deferred flags, which stay in the explicit native ledger.
+ const callback=nativeParityCallback(table,native.constraints,native.indexes,tables,imports,web);
+ if(newTable)newDeclaration=`\n\n// TikTok creator-read receipts; native candidate32 metadata proposal.\nexport const ${table.variable} = pgTable(${JSON.stringify(name)}, {\n${native.columns.map(renderColumn).join('\n')}\n}, ${callback});\n`;
+ else{const old=oldCalls.get(name);assert(old);const object=old.call.arguments[1];assert(ts.isObjectLiteralExpression(object));const last=object.properties.at(-1);assert(last);const comma=main.slice(last.end,object.end-1).includes(',')?'':',';edits.push({start:object.end-1,end:object.end-1,replacement:`${comma}\n${added.map(renderColumn).join('\n')}\n`});const priorCallback=old.call.arguments[2];assert(priorCallback);edits.push({start:priorCallback.getStart(parsed),end:priorCallback.end,replacement:callback});}
+ const changedConstraints=native.constraints.filter(c=>JSON.stringify(c)!==JSON.stringify(prior.constraints.find(p=>p.name===c.name)));
+ const addedIndexes=native.indexes.filter(i=>JSON.stringify(i)!==JSON.stringify(prior.indexes.find(p=>p.name===i.name)));
+ ledger.push({table:name,newTable,columns:table.columns,nativeColumns:native.columns,addedColumns:added,constraints:native.constraints,indexes:native.indexes,changedConstraints,changedIndexes:addedIndexes,removedConstraints:prior.constraints.filter(p=>!native.constraints.some(c=>c.name===p.name)),removedIndexes:prior.indexes.filter(p=>!native.indexes.some(c=>c.name===p.name))});
+ }
+ expect(newColumns).toBe(17);expect(addedColumns).toBe(8);
+ for(const[variable,module]of imports)assert(main.includes(variable),`required explicit import missing: ${variable} from ${module}`);
+ const proposal=applyParitySourceEdits(main,edits)+newDeclaration,proposed=parse(proposal);expect(proposed.parseDiagnostics).toHaveLength(0);const newCalls=tableCalls(proposed);expect(newCalls.size).toBe(oldCalls.size+1);
+ let preservedTables=0,preservedColumns=0;
+ for(const[name,old]of oldCalls){const next=newCalls.get(name);assert(next);if(!targets.includes(name)){expect(proposal.slice(next.call.getStart(proposed),next.call.end)).toBe(main.slice(old.call.getStart(parsed),old.call.end));preservedTables++;}else{const a=old.call.arguments[1],b=next.call.arguments[1];assert(ts.isObjectLiteralExpression(a)&&ts.isObjectLiteralExpression(b));for(let i=0;i<a.properties.length;i++){expect(proposal.slice(b.properties[i].getStart(proposed),b.properties[i].end)).toBe(main.slice(a.properties[i].getStart(parsed),a.properties[i].end));preservedColumns++;}}}
+ const changedRoutines=after.routines.filter(r=>JSON.stringify(r)!==JSON.stringify(before.routines.find(p=>p.name===r.name&&p.arguments===r.arguments))).map(r=>({...r,definitionSha256:hash(String(r.definition))}));
+ const changedTriggers=after.triggers.filter(r=>JSON.stringify(r)!==JSON.stringify(before.triggers.find(p=>p.table_name===r.table_name&&p.name===r.name)));
+ expect(hash(readFileSync(mainFile))).toBe(mainExpected);expect(hash(readFileSync(sqlFile))).toBe(sqlExpected);
+ writeFileSync(`${output}/publishing32-schema.raw.ts`,proposal);
+ writeFileSync(`${output}/native-catalog-before.json`,JSON.stringify(before,null,2)+'\n');writeFileSync(`${output}/native-catalog-after.json`,JSON.stringify(after,null,2)+'\n');
+ writeFileSync(`${output}/native-callback-ledger.json`,JSON.stringify({scope:'Actual registered24 in owned namespace plus exact unregistered32. Native catalog-derived draft, not main-model adoption or CLI25 proof.',mainFile,mainBeforeSha256:mainExpected,candidateSqlSha256:sqlExpected,namespace,rawProposalSha256:hash(proposal),requiredImports:Object.fromEntries(imports),tables:ledger,counts:{nativeBeforeTables:new Set(before.columns.map(c=>c.table_name)).size,nativeAfterTables:new Set(after.columns.map(c=>c.table_name)).size,newTables:1,newColumns,addedColumns,targetTables:targets.length,constraints:ledger.reduce((n,t)=>n+t.constraints.length,0),standaloneIndexes:ledger.reduce((n,t)=>n+t.indexes.length,0),changedConstraints:ledger.reduce((n,t)=>n+t.changedConstraints.length,0),changedIndexes:ledger.reduce((n,t)=>n+t.changedIndexes.length,0),preservedTables,preservedColumns},unsupported:{changedRoutines,changedTriggers,deferredConstraints:ledger.flatMap(t=>t.constraints.filter(c=>c.deferred||c.initially_deferred)),qualification:'Functions, triggers and deferred semantics are not represented by typed callbacks; preserve canonical SQL and require separate behavior evidence.'}},null,2)+'\n');
+ console.info('DRAFT32_NATIVE_CAPTURE',JSON.stringify({namespace,mainUnchanged:true,targets,newColumns,addedColumns,preservedTables,preservedColumns,changedRoutines:changedRoutines.length,changedTriggers:changedTriggers.length}));
+ }finally{if(h)await h.close();}
+});

@@ -1,40 +1,55 @@
-import { sql } from "drizzle-orm";
+import { sql as paritySql } from "drizzle-orm";
 import {
-  check,
-  foreignKey,
-  index,
   integer,
   jsonb,
+  type PgTableExtraConfigValue as ParityExtraConfig,
+  check as parityCheck,
+  foreignKey as parityForeignKey,
+  index as parityIndex,
+  primaryKey as parityPrimaryKey,
+  unique as parityUnique,
+  uniqueIndex as parityUniqueIndex,
   pgTable,
-  primaryKey,
   timestamp,
-  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
 import { identityWorkspaces } from "@/modules/identity/infrastructure/schema";
 import { users } from "@/modules/users/infrastructure/schema";
+import { intelligenceAudienceOpportunities } from "./audience-opportunity-schema";
 
-const tenantId = () =>
-  uuid("workspace_id")
-    .notNull()
-    .references(() => identityWorkspaces.id, { onDelete: "cascade" });
-const created = () =>
-  timestamp("created_at", { withTimezone: true }).defaultNow().notNull();
+const tenantId = () => uuid("workspace_id").notNull();
+const created = (name = "created_at") =>
+  timestamp(name, { withTimezone: true }).defaultNow().notNull();
 
 export const intelligenceWorkspaceState = pgTable(
   "intelligence_workspace_state",
   {
-    workspaceId: tenantId().primaryKey(),
+    workspaceId: tenantId().notNull(),
     generation: integer("generation").default(1).notNull(),
     audienceSetVersion: integer("audience_set_version").default(1).notNull(),
-    updatedAt: created(),
+    updatedAt: created("updated_at"),
   },
-  (t) => [
-    check(
-      "intelligence_workspace_state_versions_ck",
-      sql`${t.generation}>0 AND ${t.audienceSetVersion}>0`,
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "intelligence_state_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
+    parityCheck(
+      "intelligence_workspace_state_audience_set_version_check",
+      paritySql.raw("audience_set_version > 0"),
     ),
+    parityCheck(
+      "intelligence_workspace_state_generation_check",
+      paritySql.raw("generation > 0"),
+    ),
+    parityPrimaryKey({
+      name: "intelligence_workspace_state_pkey",
+      columns: [t.workspaceId],
+    }),
   ],
 );
 
@@ -49,28 +64,60 @@ export const intelligenceCompetitors = pgTable(
     metaPageId: varchar("meta_page_id", { length: 64 }),
     version: integer("version").default(1).notNull(),
     createdAt: created(),
-    updatedAt: created(),
+    updatedAt: created("updated_at"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
   },
-  (t) => [
-    primaryKey({ columns: [t.workspaceId, t.id] }),
-    uniqueIndex("intelligence_competitors_active_site_uq")
-      .on(t.workspaceId, t.normalizedWebsite)
-      .where(
-        sql`${t.archivedAt} is null AND ${t.normalizedWebsite} is not null`,
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "intelligence_competitor_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
+    parityCheck(
+      "intelligence_competitors_meta_page_id_check",
+      paritySql.raw(
+        "meta_page_id IS NULL OR meta_page_id::text ~ '^[0-9]{1,32}$'::text",
       ),
-    index("intelligence_competitors_active_idx")
-      .on(t.workspaceId, t.createdAt, t.id)
-      .where(sql`${t.archivedAt} is null`),
-    check(
-      "intelligence_competitor_name_ck",
-      sql`length(btrim(${t.name})) between 1 and 160`,
     ),
-    check("intelligence_competitor_version_ck", sql`${t.version}>0`),
-    check(
-      "intelligence_competitor_meta_page_ck",
-      sql`${t.metaPageId} is null or ${t.metaPageId} ~ '^[0-9]{1,32}$'`,
+    parityCheck(
+      "intelligence_competitors_name_check",
+      paritySql.raw(
+        "length(btrim(name::text)) >= 1 AND length(btrim(name::text)) <= 160",
+      ),
     ),
+    parityCheck(
+      "intelligence_competitors_normalized_website_check",
+      paritySql.raw(
+        "normalized_website IS NULL OR length(normalized_website::text) <= 2048",
+      ),
+    ),
+    parityPrimaryKey({
+      name: "intelligence_competitors_pkey",
+      columns: [t.workspaceId, t.id],
+    }),
+    parityCheck(
+      "intelligence_competitors_version_check",
+      paritySql.raw("version > 0"),
+    ),
+    parityIndex("intelligence_competitors_active_idx")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("created_at"),
+        paritySql.raw("id"),
+      )
+      .where(paritySql.raw("archived_at IS NULL")),
+    parityUniqueIndex("intelligence_competitors_active_site_uq")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("normalized_website"),
+      )
+      .where(
+        paritySql.raw("archived_at IS NULL AND normalized_website IS NOT NULL"),
+      ),
   ],
 );
 
@@ -86,25 +133,63 @@ export const intelligenceAudiences = pgTable(
     position: integer("position").notNull(),
     version: integer("version").default(1).notNull(),
     createdAt: created(),
-    updatedAt: created(),
+    updatedAt: created("updated_at"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
   },
-  (t) => [
-    primaryKey({ columns: [t.workspaceId, t.id] }),
-    uniqueIndex("intelligence_audiences_active_name_uq")
-      .on(t.workspaceId, t.normalizedName)
-      .where(sql`${t.archivedAt} is null`),
-    index("intelligence_audiences_order_idx")
-      .on(t.workspaceId, t.position)
-      .where(sql`${t.archivedAt} is null`),
-    check(
-      "intelligence_audience_name_ck",
-      sql`length(btrim(${t.name})) between 1 and 160`,
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "intelligence_audience_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
+    parityCheck(
+      "intelligence_audiences_name_check",
+      paritySql.raw(
+        "length(btrim(name::text)) >= 1 AND length(btrim(name::text)) <= 160",
+      ),
     ),
-    check(
-      "intelligence_audience_position_ck",
-      sql`${t.position}>=0 AND ${t.version}>0`,
+    parityCheck(
+      "intelligence_audiences_normalized_name_check",
+      paritySql.raw(
+        "length(btrim(normalized_name::text)) >= 1 AND length(btrim(normalized_name::text)) <= 320",
+      ),
     ),
+    parityPrimaryKey({
+      name: "intelligence_audiences_pkey",
+      columns: [t.workspaceId, t.id],
+    }),
+    parityCheck(
+      "intelligence_audiences_position_check",
+      paritySql.raw('"position" >= 0'),
+    ),
+    parityCheck(
+      "intelligence_audiences_position_check1",
+      paritySql.raw('"position" >= 0'),
+    ),
+    parityCheck(
+      "intelligence_audiences_version_check",
+      paritySql.raw("version > 0"),
+    ),
+    parityCheck(
+      "intelligence_audiences_version_check1",
+      paritySql.raw("version > 0"),
+    ),
+    parityUniqueIndex("intelligence_audiences_active_name_uq")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("normalized_name"),
+      )
+      .where(paritySql.raw("archived_at IS NULL")),
+    parityIndex("intelligence_audiences_order_idx")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw('"position"'),
+      )
+      .where(paritySql.raw("archived_at IS NULL")),
   ],
 );
 
@@ -124,30 +209,64 @@ export const intelligenceEvidence = pgTable(
     redactedAt: timestamp("redacted_at", { withTimezone: true }),
     createdAt: created(),
   },
-  (t) => [
-    primaryKey({ columns: [t.workspaceId, t.id] }),
-    uniqueIndex("intelligence_evidence_provider_identity_uq")
-      .on(t.workspaceId, t.provider, t.providerVersion, t.externalId)
-      .where(
-        sql`${t.provider} is not null AND ${t.providerVersion} is not null AND ${t.externalId} is not null`,
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "intelligence_evidence_current_revision_check",
+      paritySql.raw("current_revision > 0"),
+    ),
+    parityCheck(
+      "intelligence_evidence_kind_check",
+      paritySql.raw(
+        "kind::text = ANY (ARRAY['manual_customer'::character varying, 'competitor_ad'::character varying, 'trend_source'::character varying]::text[])",
       ),
-    uniqueIndex("intelligence_evidence_digest_identity_uq")
-      .on(t.workspaceId, t.provider, t.providerVersion, t.identityDigest)
-      .where(
-        sql`${t.provider} is not null AND ${t.providerVersion} is not null AND ${t.externalId} is null AND ${t.identityDigest} is not null`,
+    ),
+    parityCheck(
+      "intelligence_evidence_origin_check",
+      paritySql.raw(
+        "origin::text = ANY (ARRAY['manual'::character varying, 'provider'::character varying]::text[])",
       ),
-    check(
-      "intelligence_evidence_kind_ck",
-      sql`${t.kind} in ('manual_customer','competitor_ad','trend_source')`,
     ),
-    check(
-      "intelligence_evidence_origin_ck",
-      sql`${t.origin} in ('manual','provider')`,
+    parityPrimaryKey({
+      name: "intelligence_evidence_pkey",
+      columns: [t.workspaceId, t.id],
+    }),
+    parityCheck(
+      "intelligence_evidence_version_check",
+      paritySql.raw("version > 0"),
     ),
-    check(
-      "intelligence_evidence_versions_ck",
-      sql`${t.currentRevision}>0 AND ${t.version}>0`,
-    ),
+    parityForeignKey({
+      name: "intelligence_evidence_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
+    parityUniqueIndex("intelligence_evidence_digest_identity_uq")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("provider"),
+        paritySql.raw("provider_version"),
+        paritySql.raw("identity_digest"),
+      )
+      .where(
+        paritySql.raw(
+          "provider IS NOT NULL AND provider_version IS NOT NULL AND external_id IS NULL AND identity_digest IS NOT NULL",
+        ),
+      ),
+    parityUniqueIndex("intelligence_evidence_provider_identity_uq")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("provider"),
+        paritySql.raw("provider_version"),
+        paritySql.raw("external_id"),
+      )
+      .where(
+        paritySql.raw(
+          "provider IS NOT NULL AND provider_version IS NOT NULL AND external_id IS NOT NULL",
+        ),
+      ),
   ],
 );
 
@@ -164,36 +283,49 @@ export const intelligenceEvidenceRevisions = pgTable(
     payload: jsonb("payload").$type<Record<string, unknown> | null>(),
     referenceUrl: varchar("reference_url", { length: 2048 }),
     observedAt: timestamp("observed_at", { withTimezone: true }),
-    capturedAt: created(),
+    capturedAt: created("captured_at"),
     origin: varchar("origin", { length: 16 }).notNull(),
     provider: varchar("provider", { length: 48 }),
     providerVersion: varchar("provider_version", { length: 64 }),
     externalId: varchar("external_id", { length: 256 }),
     dedupeDigest: varchar("dedupe_digest", { length: 128 }),
   },
-  (t) => [
-    primaryKey({ columns: [t.workspaceId, t.evidenceId, t.revision] }),
-    foreignKey({
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "intelligence_evidence_revisions_payload_check",
+      paritySql.raw("payload IS NULL OR octet_length(payload::text) <= 65536"),
+    ),
+    parityPrimaryKey({
+      name: "intelligence_evidence_revisions_pkey",
+      columns: [t.workspaceId, t.evidenceId, t.revision],
+    }),
+    parityCheck(
+      "intelligence_evidence_revisions_revision_check",
+      paritySql.raw("revision > 0"),
+    ),
+    parityForeignKey({
+      name: "intelligence_evidence_revisions_workspace_id_evidence_id_fkey",
       columns: [t.workspaceId, t.evidenceId],
       foreignColumns: [
         intelligenceEvidence.workspaceId,
         intelligenceEvidence.id,
       ],
-      name: "intelligence_revision_evidence_fk",
-    }),
-    check(
-      "intelligence_revision_payload_size_ck",
-      sql`${t.payload} is null or octet_length(${t.payload}::text)<=65536`,
-    ),
-    check("intelligence_revision_version_ck", sql`${t.revision}>0`),
-    check(
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
       "intelligence_revision_source_class_ck",
-      sql`${t.sourceClass} IS NULL OR ${t.sourceClass} IN ('manual_review','manual_observation','discovered_source','competitor_ad')`,
+      paritySql.raw(
+        "source_class IS NULL OR (source_class::text = ANY (ARRAY['manual_review'::character varying, 'manual_observation'::character varying, 'discovered_source'::character varying, 'competitor_ad'::character varying]::text[]))",
+      ),
     ),
-    check(
-      "intelligence_revision_origin_ck",
-      sql`${t.origin} in ('manual','provider')`,
-    ),
+    parityForeignKey({
+      name: "intelligence_revision_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
   ],
 );
 
@@ -213,23 +345,42 @@ export const intelligenceInsights = pgTable(
     > | null>(),
     version: integer("version").default(1).notNull(),
     createdAt: created(),
-    updatedAt: created(),
+    updatedAt: created("updated_at"),
   },
-  (t) => [
-    primaryKey({ columns: [t.workspaceId, t.id] }),
-    check(
-      "intelligence_insights_status_ck",
-      sql`${t.status} in ('draft','accepted','stale','archived','redacted')`,
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "intelligence_insight_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
+    parityCheck(
+      "intelligence_insights_derivation_check",
+      paritySql.raw(
+        "derivation::text = ANY (ARRAY['manual'::character varying, 'provider'::character varying]::text[])",
+      ),
     ),
-    check(
-      "intelligence_insights_kind_ck",
-      sql`${t.kind} in ('customer','trend')`,
+    parityCheck(
+      "intelligence_insights_kind_check",
+      paritySql.raw(
+        "kind::text = ANY (ARRAY['customer'::character varying, 'trend'::character varying]::text[])",
+      ),
     ),
-    check(
-      "intelligence_insights_derivation_ck",
-      sql`${t.derivation} in ('manual','provider')`,
+    parityPrimaryKey({
+      name: "intelligence_insights_pkey",
+      columns: [t.workspaceId, t.id],
+    }),
+    parityCheck(
+      "intelligence_insights_status_check",
+      paritySql.raw(
+        "status::text = ANY (ARRAY['draft'::character varying, 'accepted'::character varying, 'stale'::character varying, 'archived'::character varying, 'redacted'::character varying]::text[])",
+      ),
     ),
-    check("intelligence_insights_version_ck", sql`${t.version}>0`),
+    parityCheck(
+      "intelligence_insights_version_check",
+      paritySql.raw("version > 0"),
+    ),
   ],
 );
 
@@ -241,25 +392,39 @@ export const intelligenceInsightSources = pgTable(
     evidenceId: uuid("evidence_id").notNull(),
     revision: integer("revision").notNull(),
   },
-  (t) => [
-    primaryKey({ columns: [t.workspaceId, t.insightId, t.evidenceId] }),
-    foreignKey({
-      columns: [t.workspaceId, t.insightId],
-      foreignColumns: [
-        intelligenceInsights.workspaceId,
-        intelligenceInsights.id,
-      ],
-      name: "intelligence_insight_source_insight_fk",
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "intelligence_insight_source_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
+    parityPrimaryKey({
+      name: "intelligence_insight_sources_pkey",
+      columns: [t.workspaceId, t.insightId, t.evidenceId],
     }),
-    foreignKey({
+    parityForeignKey({
+      name: "intelligence_insight_sources_workspace_id_evidence_id_revi_fkey",
       columns: [t.workspaceId, t.evidenceId, t.revision],
       foreignColumns: [
         intelligenceEvidenceRevisions.workspaceId,
         intelligenceEvidenceRevisions.evidenceId,
         intelligenceEvidenceRevisions.revision,
       ],
-      name: "intelligence_insight_source_revision_fk",
-    }),
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "intelligence_insight_sources_workspace_id_insight_id_fkey",
+      columns: [t.workspaceId, t.insightId],
+      foreignColumns: [
+        intelligenceInsights.workspaceId,
+        intelligenceInsights.id,
+      ],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
   ],
 );
 
@@ -268,9 +433,7 @@ export const intelligenceResearchJobs = pgTable(
   {
     id: uuid("id").defaultRandom().notNull(),
     workspaceId: tenantId(),
-    requestedBy: uuid("requested_by")
-      .notNull()
-      .references(() => users.id),
+    requestedBy: uuid("requested_by").notNull(),
     type: varchar("type", { length: 32 }).notNull(),
     accountingProtocol: varchar("accounting_protocol", { length: 32 })
       .default("legacy")
@@ -285,7 +448,7 @@ export const intelligenceResearchJobs = pgTable(
     attempt: integer("attempt").default(0).notNull(),
     fencingToken: uuid("fencing_token"),
     leaseUntil: timestamp("lease_until", { withTimezone: true }),
-    queuedAt: created(),
+    queuedAt: created("queued_at"),
     startedAt: timestamp("started_at", { withTimezone: true }),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
     safeReason: varchar("safe_reason", { length: 64 }),
@@ -296,35 +459,78 @@ export const intelligenceResearchJobs = pgTable(
       .notNull(),
     billingReference: varchar("billing_reference", { length: 256 }),
   },
-  (t) => [
-    primaryKey({ columns: [t.workspaceId, t.id] }),
-    uniqueIndex("intelligence_jobs_active_scope_uq")
-      .on(t.workspaceId, t.type, t.scopeHash)
-      .where(sql`${t.state} in ('queued','running')`),
-    index("intelligence_jobs_queue_idx")
-      .on(t.queuedAt)
-      .where(sql`${t.state} in ('queued','running')`),
-    check(
-      "intelligence_jobs_type_ck",
-      sql`${t.type} in ('competitor_ads','customer_analysis','trends','customer_sources','trend_sources')`,
-    ),
-    check(
-      "intelligence_jobs_accounting_protocol_ck",
-      sql`${t.accountingProtocol} IN ('legacy','pilot_research_v1')`,
-    ),
-    check(
-      "intelligence_jobs_pilot_intent_ck",
-      sql`${t.accountingProtocol}<>'pilot_research_v1' OR (${t.generation}>0 AND ${t.configRevision} ~ '^[0-9a-f]{64}$')`,
-    ),
-    check(
-      "intelligence_jobs_state_ck",
-      sql`${t.state} in ('queued','running','succeeded','partial','failed','cancelled')`,
-    ),
-    check("intelligence_jobs_attempt_ck", sql`${t.attempt} between 0 and 1`),
-    check(
+  (t): ParityExtraConfig[] => [
+    parityCheck(
       "intelligence_job_lifecycle_ck",
-      sql`(${t.state}='queued' and ${t.startedAt} is null and ${t.finishedAt} is null) or (${t.state}='running' and ${t.startedAt} is not null and ${t.finishedAt} is null) or (${t.state} in ('succeeded','partial','failed','cancelled') and ${t.finishedAt} is not null)`,
+      paritySql.raw(
+        "state::text = 'queued'::text AND started_at IS NULL AND finished_at IS NULL OR state::text = 'running'::text AND started_at IS NOT NULL AND finished_at IS NULL OR (state::text = ANY (ARRAY['succeeded'::character varying, 'partial'::character varying, 'failed'::character varying, 'cancelled'::character varying]::text[])) AND finished_at IS NOT NULL",
+      ),
     ),
+    parityForeignKey({
+      name: "intelligence_job_requester_fk",
+      columns: [t.requestedBy],
+      foreignColumns: [users.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "intelligence_job_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
+    parityCheck(
+      "intelligence_jobs_accounting_protocol_ck",
+      paritySql.raw(
+        "accounting_protocol::text = ANY (ARRAY['legacy'::character varying, 'pilot_research_v1'::character varying]::text[])",
+      ),
+    ),
+    parityCheck(
+      "intelligence_jobs_pilot_intent_ck",
+      paritySql.raw(
+        "accounting_protocol::text <> 'pilot_research_v1'::text OR generation > 0 AND config_revision::text ~ '^[0-9a-f]{64}$'::text",
+      ),
+    ),
+    parityCheck(
+      "intelligence_research_jobs_attempt_check",
+      paritySql.raw("attempt >= 0 AND attempt <= 1"),
+    ),
+    parityPrimaryKey({
+      name: "intelligence_research_jobs_pkey",
+      columns: [t.workspaceId, t.id],
+    }),
+    parityCheck(
+      "intelligence_research_jobs_state_check",
+      paritySql.raw(
+        "state::text = ANY (ARRAY['queued'::character varying, 'running'::character varying, 'succeeded'::character varying, 'partial'::character varying, 'failed'::character varying, 'cancelled'::character varying]::text[])",
+      ),
+    ),
+    parityCheck(
+      "intelligence_research_jobs_type_check",
+      paritySql.raw(
+        "type::text = ANY (ARRAY['competitor_ads'::character varying, 'customer_analysis'::character varying, 'trends'::character varying, 'customer_sources'::character varying, 'trend_sources'::character varying]::text[])",
+      ),
+    ),
+    parityUniqueIndex("intelligence_jobs_active_scope_uq")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("type"),
+        paritySql.raw("scope_hash"),
+      )
+      .where(
+        paritySql.raw(
+          "state::text = ANY (ARRAY['queued'::character varying, 'running'::character varying]::text[])",
+        ),
+      ),
+    parityIndex("intelligence_jobs_queue_idx")
+      .using("btree", paritySql.raw("queued_at"))
+      .where(
+        paritySql.raw(
+          "state::text = ANY (ARRAY['queued'::character varying, 'running'::character varying]::text[])",
+        ),
+      ),
   ],
 );
 
@@ -335,29 +541,50 @@ export const intelligenceResearchBatches = pgTable(
     workspaceId: tenantId(),
     jobId: uuid("job_id").notNull(),
     outcome: varchar("outcome", { length: 16 }).notNull(),
-    receivedAt: created(),
+    receivedAt: created("received_at"),
     returnedCount: integer("returned_count").notNull(),
     insertedCount: integer("inserted_count").notNull(),
     incompleteReason: varchar("incomplete_reason", { length: 64 }),
   },
-  (t) => [
-    primaryKey({ columns: [t.workspaceId, t.id] }),
-    uniqueIndex("intelligence_batch_job_uq").on(t.workspaceId, t.jobId),
-    foreignKey({
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "intelligence_batch_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
+    parityCheck(
+      "intelligence_research_batches_inserted_count_check",
+      paritySql.raw("inserted_count >= 0 AND inserted_count <= 100"),
+    ),
+    parityCheck(
+      "intelligence_research_batches_outcome_check",
+      paritySql.raw(
+        "outcome::text = ANY (ARRAY['succeeded'::character varying, 'partial'::character varying]::text[])",
+      ),
+    ),
+    parityPrimaryKey({
+      name: "intelligence_research_batches_pkey",
+      columns: [t.workspaceId, t.id],
+    }),
+    parityCheck(
+      "intelligence_research_batches_returned_count_check",
+      paritySql.raw("returned_count >= 0 AND returned_count <= 100"),
+    ),
+    parityForeignKey({
+      name: "intelligence_research_batches_workspace_id_job_id_fkey",
       columns: [t.workspaceId, t.jobId],
       foreignColumns: [
         intelligenceResearchJobs.workspaceId,
         intelligenceResearchJobs.id,
       ],
-      name: "intelligence_batch_job_fk",
-    }),
-    check(
-      "intelligence_batch_outcome_ck",
-      sql`${t.outcome} in ('succeeded','partial')`,
-    ),
-    check(
-      "intelligence_batch_counts_ck",
-      sql`${t.returnedCount} between 0 and 100 and ${t.insertedCount} between 0 and 100`,
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityUnique("intelligence_research_batches_workspace_id_job_id_key").on(
+      t.workspaceId,
+      t.jobId,
     ),
   ],
 );
@@ -374,37 +601,59 @@ export const intelligenceResearchJobInputs = pgTable(
     sourceEvidenceId: uuid("source_evidence_id"),
     sourceRevision: integer("source_revision"),
   },
-  (t) => [
-    primaryKey({ columns: [t.workspaceId, t.jobId, t.position] }),
-    foreignKey({
-      columns: [t.workspaceId, t.jobId],
-      foreignColumns: [
-        intelligenceResearchJobs.workspaceId,
-        intelligenceResearchJobs.id,
-      ],
-      name: "intelligence_job_inputs_job_fk",
-    }),
-    foreignKey({
-      columns: [t.workspaceId, t.competitorId],
-      foreignColumns: [
-        intelligenceCompetitors.workspaceId,
-        intelligenceCompetitors.id,
-      ],
-      name: "intelligence_job_inputs_competitor_fk",
-    }),
-    foreignKey({
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "intelligence_job_input_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "intelligence_research_job_inp_workspace_id_source_evidence_fkey",
       columns: [t.workspaceId, t.sourceEvidenceId, t.sourceRevision],
       foreignColumns: [
         intelligenceEvidenceRevisions.workspaceId,
         intelligenceEvidenceRevisions.evidenceId,
         intelligenceEvidenceRevisions.revision,
       ],
-      name: "intelligence_job_inputs_source_fk",
-    }),
-    check(
-      "intelligence_job_input_target_ck",
-      sql`(${t.targetType}='competitor' and ${t.competitorId} is not null and ${t.targetVersion} is not null and ${t.sourceEvidenceId} is null and ${t.sourceRevision} is null) or (${t.targetType}='source' and ${t.competitorId} is null and ${t.targetVersion} is null and ${t.sourceEvidenceId} is not null and ${t.sourceRevision} is not null)`,
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "intelligence_research_job_input_workspace_id_competitor_id_fkey",
+      columns: [t.workspaceId, t.competitorId],
+      foreignColumns: [
+        intelligenceCompetitors.workspaceId,
+        intelligenceCompetitors.id,
+      ],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "intelligence_research_job_inputs_check",
+      paritySql.raw(
+        "target_type::text = 'competitor'::text AND competitor_id IS NOT NULL AND target_version IS NOT NULL AND source_evidence_id IS NULL AND source_revision IS NULL OR target_type::text = 'source'::text AND competitor_id IS NULL AND target_version IS NULL AND source_evidence_id IS NOT NULL AND source_revision IS NOT NULL",
+      ),
     ),
+    parityPrimaryKey({
+      name: "intelligence_research_job_inputs_pkey",
+      columns: [t.workspaceId, t.jobId, t.position],
+    }),
+    parityCheck(
+      "intelligence_research_job_inputs_position_check",
+      paritySql.raw('"position" >= 0'),
+    ),
+    parityForeignKey({
+      name: "intelligence_research_job_inputs_workspace_id_job_id_fkey",
+      columns: [t.workspaceId, t.jobId],
+      foreignColumns: [
+        intelligenceResearchJobs.workspaceId,
+        intelligenceResearchJobs.id,
+      ],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
   ],
 );
 
@@ -419,10 +668,28 @@ export const intelligenceBatchObservations = pgTable(
     targetId: uuid("target_id").notNull(),
     competitorId: uuid("competitor_id"),
     targetVersion: integer("target_version").notNull(),
-    capturedAt: created(),
+    capturedAt: created("captured_at"),
   },
-  (t) => [
-    primaryKey({
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "intelligence_batch_observatio_workspace_id_evidence_id_rev_fkey",
+      columns: [t.workspaceId, t.evidenceId, t.revision],
+      foreignColumns: [
+        intelligenceEvidenceRevisions.workspaceId,
+        intelligenceEvidenceRevisions.evidenceId,
+        intelligenceEvidenceRevisions.revision,
+      ],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "intelligence_batch_observations_check",
+      paritySql.raw(
+        "target_type::text = 'competitor'::text AND competitor_id = target_id OR target_type::text <> 'competitor'::text AND competitor_id IS NULL",
+      ),
+    ),
+    parityPrimaryKey({
+      name: "intelligence_batch_observations_pkey",
       columns: [
         t.workspaceId,
         t.batchId,
@@ -433,36 +700,37 @@ export const intelligenceBatchObservations = pgTable(
         t.targetVersion,
       ],
     }),
-    foreignKey({
+    parityCheck(
+      "intelligence_batch_observations_target_version_check",
+      paritySql.raw("target_version > 0"),
+    ),
+    parityForeignKey({
+      name: "intelligence_batch_observations_workspace_id_batch_id_fkey",
       columns: [t.workspaceId, t.batchId],
       foreignColumns: [
         intelligenceResearchBatches.workspaceId,
         intelligenceResearchBatches.id,
       ],
-      name: "intelligence_observation_batch_fk",
-    }),
-    foreignKey({
-      columns: [t.workspaceId, t.evidenceId, t.revision],
-      foreignColumns: [
-        intelligenceEvidenceRevisions.workspaceId,
-        intelligenceEvidenceRevisions.evidenceId,
-        intelligenceEvidenceRevisions.revision,
-      ],
-      name: "intelligence_observation_revision_fk",
-    }),
-    foreignKey({
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "intelligence_batch_observations_workspace_id_competitor_id_fkey",
       columns: [t.workspaceId, t.competitorId],
       foreignColumns: [
         intelligenceCompetitors.workspaceId,
         intelligenceCompetitors.id,
       ],
-      name: "intelligence_observation_competitor_fk",
-    }),
-    check(
-      "intelligence_observation_target_ck",
-      sql`(${t.targetType}='competitor' and ${t.competitorId}=${t.targetId}) or (${t.targetType}<>'competitor' and ${t.competitorId} is null)`,
-    ),
-    check("intelligence_observation_version_ck", sql`${t.targetVersion}>0`),
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "intelligence_observation_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
   ],
 );
 
@@ -470,9 +738,7 @@ export const intelligenceMutationReceipts = pgTable(
   "intelligence_mutation_receipts",
   {
     workspaceId: tenantId(),
-    actorId: uuid("actor_id")
-      .notNull()
-      .references(() => users.id),
+    actorId: uuid("actor_id").notNull(),
     operation: varchar("operation", { length: 64 }).notNull(),
     key: varchar("key", { length: 128 }).notNull(),
     inputDigest: varchar("input_digest", { length: 128 }),
@@ -481,16 +747,37 @@ export const intelligenceMutationReceipts = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     createdAt: created(),
   },
-  (t) => [
-    primaryKey({ columns: [t.workspaceId, t.actorId, t.operation, t.key] }),
-    check(
-      "intelligence_receipt_state_ck",
-      sql`${t.state} in ('committed','scrubbed')`,
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "intelligence_mutation_receipts_check",
+      paritySql.raw(
+        "state::text <> 'scrubbed'::text OR input_digest IS NULL AND result IS NULL",
+      ),
     ),
-    check(
-      "intelligence_receipt_scrubbed_ck",
-      sql`${t.state}<>'scrubbed' or (${t.inputDigest} is null and ${t.result} is null)`,
+    parityPrimaryKey({
+      name: "intelligence_mutation_receipts_pkey",
+      columns: [t.workspaceId, t.actorId, t.operation, t.key],
+    }),
+    parityCheck(
+      "intelligence_mutation_receipts_state_check",
+      paritySql.raw(
+        "state::text = ANY (ARRAY['committed'::character varying, 'scrubbed'::character varying]::text[])",
+      ),
     ),
+    parityForeignKey({
+      name: "intelligence_receipt_actor_fk",
+      columns: [t.actorId],
+      foreignColumns: [users.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "intelligence_receipt_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
   ],
 );
 
@@ -498,19 +785,26 @@ export const intelligenceReceiptSources = pgTable(
   "intelligence_receipt_sources",
   {
     workspaceId: tenantId(),
-    actorId: uuid("actor_id")
-      .notNull()
-      .references(() => users.id),
+    actorId: uuid("actor_id").notNull(),
     operation: varchar("operation", { length: 64 }).notNull(),
     key: varchar("key", { length: 128 }).notNull(),
     evidenceId: uuid("evidence_id").notNull(),
     insightId: uuid("insight_id"),
   },
-  (t) => [
-    primaryKey({
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "intelligence_receipt_source_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
+    parityPrimaryKey({
+      name: "intelligence_receipt_sources_pkey",
       columns: [t.workspaceId, t.actorId, t.operation, t.key, t.evidenceId],
     }),
-    foreignKey({
+    parityForeignKey({
+      name: "intelligence_receipt_sources_workspace_id_actor_id_operati_fkey",
       columns: [t.workspaceId, t.actorId, t.operation, t.key],
       foreignColumns: [
         intelligenceMutationReceipts.workspaceId,
@@ -518,33 +812,43 @@ export const intelligenceReceiptSources = pgTable(
         intelligenceMutationReceipts.operation,
         intelligenceMutationReceipts.key,
       ],
-      name: "intelligence_receipt_source_receipt_fk",
-    }),
-    foreignKey({
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "intelligence_receipt_sources_workspace_id_evidence_id_fkey",
       columns: [t.workspaceId, t.evidenceId],
       foreignColumns: [
         intelligenceEvidence.workspaceId,
         intelligenceEvidence.id,
       ],
-      name: "intelligence_receipt_source_evidence_fk",
-    }),
-    foreignKey({
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "intelligence_receipt_sources_workspace_id_insight_id_fkey",
       columns: [t.workspaceId, t.insightId],
       foreignColumns: [
         intelligenceInsights.workspaceId,
         intelligenceInsights.id,
       ],
-      name: "intelligence_receipt_source_insight_fk",
-    }),
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
   ],
 );
 
 export const intelligenceInvalidationOutbox = pgTable(
   "intelligence_invalidation_outbox",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: tenantId(),
     generation: integer("generation").notNull(),
+    eventProtocol: varchar("event_protocol", { length: 24 })
+      .default("research_use_v1")
+      .notNull(),
+    audienceId: uuid("audience_id"),
+    opportunityId: uuid("opportunity_id"),
     eventType: varchar("event_type", { length: 16 }).notNull(),
     evidenceId: uuid("evidence_id"),
     insightId: uuid("insight_id"),
@@ -554,53 +858,216 @@ export const intelligenceInvalidationOutbox = pgTable(
     consumerGeneration: integer("consumer_generation"),
     attempts: integer("attempts").default(0).notNull(),
     safeError: varchar("safe_error", { length: 64 }),
+    nextAttemptAt: created("next_attempt_at"),
     createdAt: created(),
   },
-  (t) => [
-    index("intelligence_outbox_pending_idx")
-      .on(t.createdAt)
-      .where(sql`${t.acknowledgedAt} is null`),
-    foreignKey({
-      columns: [t.workspaceId, t.evidenceId],
+  (t): ParityExtraConfig[] => [
+    parityUniqueIndex("intelligence_outbox_tenant_event_uq").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityIndex("intelligence_outbox_planning_retry_due_idx")
+      .on(t.nextAttemptAt, t.attempts, t.createdAt, t.id)
+      .where(
+        paritySql`${t.acknowledgedAt} IS NULL AND ${t.destination}::text = 'planning'::text`,
+      ),
+    parityCheck(
+      "intelligence_outbox_protocol_ck",
+      paritySql`${t.eventProtocol} IN ('legacy','research_use_v1')`,
+    ),
+    parityCheck(
+      "intelligence_outbox_v1_locator_ck",
+      paritySql`${t.eventProtocol}='legacy' OR (num_nonnulls(${t.evidenceId},${t.insightId},${t.audienceId},${t.opportunityId})=1 AND ((${t.eventType} IN ('corrected','redacted') AND (${t.evidenceId} IS NOT NULL OR ${t.insightId} IS NOT NULL)) OR (${t.eventType}='invalidated' AND (${t.insightId} IS NOT NULL OR ${t.audienceId} IS NOT NULL OR ${t.opportunityId} IS NOT NULL))))`,
+    ),
+    parityForeignKey({
+      name: "intelligence_outbox_audience_fk",
+      columns: [t.workspaceId, t.audienceId],
       foreignColumns: [
-        intelligenceEvidence.workspaceId,
-        intelligenceEvidence.id,
+        intelligenceAudiences.workspaceId,
+        intelligenceAudiences.id,
       ],
-      name: "intelligence_outbox_evidence_fk",
     }),
-    foreignKey({
-      columns: [t.workspaceId, t.insightId],
+    parityForeignKey({
+      name: "intelligence_outbox_opportunity_fk",
+      columns: [t.workspaceId, t.opportunityId],
       foreignColumns: [
-        intelligenceInsights.workspaceId,
-        intelligenceInsights.id,
+        intelligenceAudienceOpportunities.workspaceId,
+        intelligenceAudienceOpportunities.id,
       ],
-      name: "intelligence_outbox_insight_fk",
     }),
-    check(
+
+    parityCheck(
+      "intelligence_invalidation_outbox_check",
+      paritySql.raw(
+        "acknowledged_at IS NULL OR consumer_receipt_id IS NOT NULL AND consumer_generation >= generation",
+      ),
+    ),
+    parityCheck(
       "intelligence_outbox_event_ck",
-      sql`${t.eventType} in ('corrected','redacted')`,
+      paritySql.raw(
+        "event_type::text = ANY (ARRAY['corrected'::character varying, 'redacted'::character varying, 'invalidated'::character varying]::text[])",
+      ),
     ),
-    check(
-      "intelligence_outbox_ack_receipt_ck",
-      sql`${t.acknowledgedAt} is null or (${t.consumerReceiptId} is not null and ${t.consumerGeneration} >= ${t.generation})`,
-    ),
-    foreignKey({
+    parityPrimaryKey({
+      name: "intelligence_invalidation_outbox_pkey",
+      columns: [t.id],
+    }),
+    parityForeignKey({
+      name: "intelligence_outbox_evidence_fk",
       columns: [t.workspaceId, t.evidenceId],
       foreignColumns: [
         intelligenceEvidence.workspaceId,
         intelligenceEvidence.id,
       ],
-      name: "intelligence_outbox_evidence_fk",
-    }),
-    foreignKey({
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "intelligence_outbox_insight_fk",
       columns: [t.workspaceId, t.insightId],
       foreignColumns: [
         intelligenceInsights.workspaceId,
         intelligenceInsights.id,
       ],
-      name: "intelligence_outbox_insight_fk",
-    }),
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "intelligence_outbox_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
+    parityIndex("intelligence_outbox_pending_idx")
+      .using("btree", paritySql.raw("created_at"))
+      .where(paritySql.raw("acknowledged_at IS NULL")),
   ],
 );
 
+export const intelligenceEvidenceErasures = pgTable(
+  "intelligence_evidence_erasures",
+  {
+    workspaceId: tenantId(),
+    evidenceId: uuid("evidence_id").notNull(),
+    keyId: varchar("key_id", { length: 64 }).notNull(),
+    protocol: varchar("protocol", { length: 32 })
+      .default("intelligence-erasure-v1")
+      .notNull(),
+    reason: varchar("reason", { length: 24 }).default("redacted").notNull(),
+    createdAt: created(),
+  },
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "intelligence_evidence_erasures_pkey",
+      columns: [t.workspaceId, t.evidenceId],
+    }),
+    parityUnique("intelligence_erasure_key_binding_uq").on(
+      t.workspaceId,
+      t.evidenceId,
+      t.keyId,
+    ),
+    parityForeignKey({
+      name: "intelligence_erasure_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    }).onDelete("cascade"),
+    parityForeignKey({
+      name: "intelligence_erasure_evidence_fk",
+      columns: [t.workspaceId, t.evidenceId],
+      foreignColumns: [
+        intelligenceEvidence.workspaceId,
+        intelligenceEvidence.id,
+      ],
+    }).onDelete("cascade"),
+    parityCheck(
+      "intelligence_erasure_key_check",
+      paritySql.raw("key_id ~ '^[0-9a-f]{64}$'"),
+    ),
+    parityCheck(
+      "intelligence_erasure_protocol_check",
+      paritySql.raw("protocol = 'intelligence-erasure-v1'"),
+    ),
+    parityCheck(
+      "intelligence_erasure_reason_check",
+      paritySql.raw("reason = 'redacted'"),
+    ),
+    parityIndex("intelligence_erasure_required_keys_idx").on(
+      t.workspaceId,
+      t.keyId,
+    ),
+  ],
+);
+
+export const intelligenceErasureTombstones = pgTable(
+  "intelligence_erasure_tombstones",
+  {
+    workspaceId: tenantId(),
+    evidenceId: uuid("evidence_id").notNull(),
+    keyId: varchar("key_id", { length: 64 }).notNull(),
+    tokenKind: varchar("token_kind", { length: 24 }).notNull(),
+    provider: varchar("provider", { length: 48 }).default("").notNull(),
+    providerVersion: varchar("provider_version", { length: 64 })
+      .default("")
+      .notNull(),
+    digest: varchar("digest", { length: 64 }).notNull(),
+    createdAt: created(),
+  },
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "intelligence_erasure_tombstones_pkey",
+      columns: [
+        t.workspaceId,
+        t.evidenceId,
+        t.tokenKind,
+        t.provider,
+        t.providerVersion,
+        t.digest,
+      ],
+    }),
+    parityForeignKey({
+      name: "intelligence_tombstone_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    }).onDelete("cascade"),
+    parityForeignKey({
+      name: "intelligence_tombstone_coverage_fk",
+      columns: [t.workspaceId, t.evidenceId, t.keyId],
+      foreignColumns: [
+        intelligenceEvidenceErasures.workspaceId,
+        intelligenceEvidenceErasures.evidenceId,
+        intelligenceEvidenceErasures.keyId,
+      ],
+    }).onDelete("cascade"),
+    parityCheck(
+      "intelligence_tombstone_key_check",
+      paritySql.raw("key_id ~ '^[0-9a-f]{64}$'"),
+    ),
+    parityCheck(
+      "intelligence_tombstone_digest_check",
+      paritySql.raw("digest ~ '^[0-9a-f]{64}$'"),
+    ),
+    parityCheck(
+      "intelligence_tombstone_kind_check",
+      paritySql.raw(
+        "token_kind IN ('external_id','source_url','excerpt','content')",
+      ),
+    ),
+    parityCheck(
+      "intelligence_tombstone_scope_check",
+      paritySql.raw(
+        "(token_kind = 'external_id' AND length(provider) > 0) OR (token_kind <> 'external_id' AND provider = '' AND provider_version = '')",
+      ),
+    ),
+    parityIndex("intelligence_tombstone_lookup_idx").on(
+      t.workspaceId,
+      t.keyId,
+      t.tokenKind,
+      t.provider,
+      t.digest,
+    ),
+  ],
+);
+
+export * from "./audience-opportunity-schema";
 export * from "./pilot-research-schema";

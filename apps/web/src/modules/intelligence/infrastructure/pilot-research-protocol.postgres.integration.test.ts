@@ -38,11 +38,11 @@ native("canonical research protocol with actual registered verifier", () => {
   afterAll(async () => {
     if (h) await h.close();
   });
-  it("installs 18 migrations, reruns unchanged and models required deferred relationships", async () => {
+  it("installs 38 migrations, reruns unchanged and models required deferred relationships", async () => {
     const before = await h.client.unsafe(
       `SELECT * FROM "${h.namespace}".__drizzle_migrations ORDER BY id`,
     );
-    expect(before).toHaveLength(18);
+    expect(before).toHaveLength(38);
     const catalog = async () => ({
       relations:
         await h.client`SELECT relname,relkind FROM pg_class WHERE relnamespace=${h.namespace}::regnamespace ORDER BY relname`,
@@ -131,6 +131,7 @@ native("canonical research protocol with actual registered verifier", () => {
         tx as unknown as AppTxExecutor,
         owner.workspaceId,
         evidence.evidence_id,
+        1,
       ),
     );
     await h.client`SELECT intelligence_research_assert_family(${owner.workspaceId}::uuid,${capture.job}::uuid)`;
@@ -217,6 +218,7 @@ native("canonical research protocol with actual registered verifier", () => {
                 tx as unknown as AppTxExecutor,
                 owner.workspaceId,
                 String(e.evidence_id),
+                1,
               );
             },
           ),
@@ -439,6 +441,7 @@ native("canonical research protocol with actual registered verifier", () => {
           tx as unknown as AppTxExecutor,
           owner.workspaceId,
           evidence,
+          1,
         );
       });
       pending.push(second);
@@ -534,7 +537,7 @@ native("populated canonical 17 to 18 research foundation upgrade", () => {
         return result;
       }
       const before = await snapshot();
-      await h.upgrade();
+      await h.upgrade(18);
       expect(await snapshot()).toEqual(before);
       for (let i = 0; i < evidenceIds.length; i++) {
         const [row] =

@@ -1,0 +1,41 @@
+{
+  "observations": [
+    {
+      "pathname": "/api/internal/jobs/publishing/oauth-expiry",
+      "status": 401,
+      "error": "UNAUTHENTICATED",
+      "message": "Service authentication required."
+    },
+    {
+      "pathname": "/api/performance/jobs",
+      "status": 401,
+      "error": "UNAUTHENTICATED",
+      "message": "Service authentication required."
+    },
+    {
+      "pathname": "/api/workspaces/10000000-0000-4000-8000-000000000001/performance/touchpoints/import",
+      "status": 401,
+      "error": "UNAUTHENTICATED",
+      "message": "Service authentication required."
+    },
+    {
+      "pathname": "/api/workspaces/10000000-0000-4000-8000-000000000001/performance/conversions/import",
+      "status": 401,
+      "error": "UNAUTHENTICATED",
+      "message": "Service authentication required."
+    },
+    {
+      "pathname": "/api/workspaces/10000000-0000-4000-8000-000000000001/performance/conversions/adjustments/import",
+      "status": 401,
+      "error": "UNAUTHENTICATED",
+      "message": "Service authentication required."
+    },
+    {
+      "pathname": "/api/workspaces/10000000-0000-4000-8000-000000000001/performance/consent",
+      "status": 401,
+      "error": "UNAUTHENTICATED",
+      "message": "Sign in to continue."
+    }
+  ],
+  "boundary": "Cookie-free HTTP requests reach service bearer authentication; no service job was authorized or executed. Interactive consent remains Clerk protected."
+}

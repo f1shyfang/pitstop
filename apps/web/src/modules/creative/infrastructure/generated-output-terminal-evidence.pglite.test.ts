@@ -41,6 +41,11 @@ describe("Creative generated-output receipt foundation", () => {
         CHECK (quota_ledger_family IS NULL OR quota_ledger_family IN ('legacy','pilot'));
     `);
     await database.exec(await readFile(terminalSchema, "utf8"));
+    // This historical receipt fixture has no deletion admissions. A false-only
+    // prerequisite keeps archived captured cleanup unavailable; canonical 0045
+    // tests exercise the actual affirmative admission/lineage predicate.
+    await database.exec(`CREATE FUNCTION creative_generated_output_deletion_is_bound(uuid,uuid)
+      RETURNS boolean LANGUAGE sql IMMUTABLE AS $$ SELECT false $$`);
 
     const workspaceId = "00000000-0000-4000-8000-000000000101";
     const actorId = "00000000-0000-4000-8000-000000000102";

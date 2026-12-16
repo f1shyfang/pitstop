@@ -1,0 +1,57 @@
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Multi-member 35d6bf53"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification owner slowlane-owner-35d6bf53+clerk_test@example.com Multi-member 35d6bf53 Free Pilot · active":
+    - text: VE
+    - strong: Verification owner
+    - text: slowlane-owner-35d6bf53+clerk_test@example.com Multi-member 35d6bf53 Free Pilot · active
+- main:
+  - link "‹ Settings":
+    - /url: /settings
+  - heading "Members" [level=1]
+  - heading "People" [level=2]
+  - strong: Verification owner
+  - paragraph: slowlane-owner-35d6bf53+clerk_test@example.com · Joined 11/17/2026
+  - text: Owner You
+  - heading "Invite someone" [level=2]
+  - paragraph: Invitations expire after 14 days. Queued means the delivery worker has not confirmed delivery.
+  - textbox "Invite email":
+    - /placeholder: name@company.com
+  - button "Send invitation" [disabled]
+  - heading "Invitations" [level=3]
+  - strong: slowlane-member-35d6bf53+clerk_test@example.com
+  - paragraph: "Expires 12/1/2026 · Delivery: accepted"
+  - text: pending
+  - button "Resend"
+  - button "Revoke"
+- alert

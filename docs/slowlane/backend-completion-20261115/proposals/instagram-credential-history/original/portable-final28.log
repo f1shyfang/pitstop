@@ -1,0 +1,37 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ✓ src/modules/publishing/infrastructure/pglite.test.ts > Publishing reserved migration 0007 in PGlite > models the credential reference with the canonical tenant-composite metadata 4ms
+ ✓ src/modules/publishing/infrastructure/pglite.test.ts > Publishing reserved migration 0007 in PGlite > applies actual SQL and enforces workspace references and policy bounds 1562ms
+ ✓ src/modules/publishing/infrastructure/pglite.test.ts > Publishing reserved migration 0007 in PGlite > appends immutable observations and deduplicates without substituting operation binding 1094ms
+ ✓ src/modules/publishing/infrastructure/pglite.test.ts > Publishing reserved migration 0007 in PGlite > stores durable encrypted references, rotates keys, scopes bindings and revokes 1098ms
+ ✓ src/modules/publishing/infrastructure/pglite.test.ts > Publishing reserved migration 0007 in PGlite > keeps immutable operation bindings and appends ordered deduplicated feed observations 1084ms
+ ✓ src/modules/publishing/infrastructure/pglite.test.ts > Publishing reserved migration 0007 in PGlite > fences durable jobs and never reclaims an expired effectful lease 1082ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > retains the actual User exchange separately from the Page token and copies only actual grants/tasks/subjects 20ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > rejects supplied Page credentials instead of relabelling them as a User exchange 1ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > rejects a cloned or changed exchange object before discovery HTTP 1ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > rejects META_APP_ID changes during actual discovery 2ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > rejects META_GRAPH_VERSION changes during actual discovery 1ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > does not invent missing/malformed Page evidence {} 2ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > does not invent missing/malformed Page evidence {} 1ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > does not invent missing/malformed Page evidence {"id":"wrong-page-id"} 1ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > does not invent missing/malformed Page evidence {"tasks":["CREATE_CONTENT","CREATE_CONTENT"]} 2ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > does not expand existing requested scopes or infer a declined content grant 2ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > opens and reseals the unversioned Page payload without fabricating a User variant 2ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > encrypts the new variant with the original AAD and leaves generic read accessToken as Page 1ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > rejects unknown variants and invalid inner fields {"protocol":"instagram_facebook_login_v2"} 0ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > rejects unknown variants and invalid inner fields {"userAccessToken":"user\r\nheader"} 0ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > rejects unknown variants and invalid inner fields {"unexpected":"claim"} 0ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > rejects unknown variants and invalid inner fields {"pageTasks":["CREATE_CONTENT","CREATE_CONTENT"]} 0ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > keeps the generic legacy readonly projection free of nested User material and rejects generic enriched writes 1ms
+ ✓ ../../../../.cache/slowlane-review-20261116/instagram-credential-v1/overlay/apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts > PROPOSAL closed Facebook Login credential variant > retains BM uncertainty unless actual preexisting ads permission is present and never guesses tasks 0ms
+ ✓ src/modules/publishing/infrastructure/secrets.test.ts > credential vault > accepts PostgreSQL-valid UUID credential references independent of RFC version bits 3ms
+ ✓ src/modules/publishing/infrastructure/secrets.test.ts > credential vault > seals credentials with workspace/account/provider AAD and recovers them 3ms
+ ✓ src/modules/publishing/infrastructure/secrets.test.ts > credential vault > rejects modified ciphertext and missing key identifiers 1ms
+ ✓ src/modules/publishing/infrastructure/secrets.test.ts > credential vault > validates strict runtime shape and redacts injected keyring failures 2ms
+
+ Test Files  3 passed (3)
+      Tests  28 passed (28)
+   Start at  16:22:45
+   Duration  7.74s (transform 302ms, setup 0ms, import 1.48s, tests 5.97s, environment 0ms)
+

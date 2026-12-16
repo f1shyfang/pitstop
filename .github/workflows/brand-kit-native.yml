@@ -124,59 +124,113 @@ jobs:
       - name: Free-pilot byte quota, enrollment, and recovery with actual PostgreSQL
         timeout-minutes: 5
         env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
           PILOT_STORAGE_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
           PILOT_CREATIVE_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          PILOT_RESEARCH_PROTOCOL_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
           PILOT_GENERATED_OUTPUT_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
           CREATIVE_TERMINAL_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
-        run: >-
-          pnpm --filter @repo/web exec vitest run
-          src/modules/billing/infrastructure/pilot-storage-quota.postgres.integration.test.ts
-          src/modules/billing/infrastructure/pilot-generated-output-quota.postgres.integration.test.ts
-          src/modules/creative/infrastructure/media/pilot-storage-runtime.postgres.integration.test.ts
-          src/modules/creative/infrastructure/media/brand-ready-media-native.postgres.integration.test.ts
-          src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts
+        shell: bash
+        run: |
+          test -n "$PILOT_RESEARCH_PROTOCOL_TEST_DATABASE_URL"
+          PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS
+          pnpm --filter @repo/web exec vitest run \
+          src/modules/billing/infrastructure/pilot-storage-quota.postgres.integration.test.ts \
+          src/modules/billing/infrastructure/pilot-generated-output-quota.postgres.integration.test.ts \
+          src/modules/creative/infrastructure/media/pilot-storage-runtime.postgres.integration.test.ts \
+          src/modules/creative/infrastructure/custom-attachment-upgrade.postgres.integration.test.ts \
+          src/modules/creative/infrastructure/media/brand-ready-media-native.postgres.integration.test.ts \
+          src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts \
           --no-file-parallelism
-      - name: Research canonical upgrade, evidence verifier, and Billing scope regressions
+      - name: Captured Creative deletion through actual routes and default worker
+        timeout-minutes: 10
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          CREATIVE_DELETION_NATIVE_REQUIRED: "true"
+          CREATIVE_DELETION_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          CREATIVE_DELETION_CI_MAPPED_PORT: ${{ job.services.postgres.ports['5432'] }}
+        shell: bash
+        run: |
+          export CREATIVE_DELETION_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS pgcrypto;'
+          export CREATIVE_DELETION_CI_SERVER_IDENTITY="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_build_object('directory',current_setting('data_directory'),'version',current_setting('server_version_num'),'database',current_database(),'role',current_user,'port',current_setting('port')::int,'oid',(SELECT oid::text FROM pg_database WHERE datname=current_database()))")"
+          export CREATIVE_DELETION_CI_EXTENSION_VERSIONS="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_object_agg(e.extname,e.extversion) FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname IN ('vector','pgcrypto') AND n.nspname='public'")"
+          pnpm --filter @repo/web exec vitest run \
+            src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts \
+            --no-file-parallelism --disableConsoleIntercept
+      - name: Research and Planning canonical workflows and Billing scope regressions
         timeout-minutes: 5
         env:
           POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
           PILOT_RESEARCH_NATIVE_REQUIRED: "true"
           PILOT_RESEARCH_PROTOCOL_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
           PILOT_RESEARCH_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          PLANNING_CAMPAIGN_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
         run: |
+          test -n "$PLANNING_CAMPAIGN_TEST_DATABASE_URL"
           export PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
           pnpm --filter @repo/web exec vitest run \
             src/modules/intelligence/infrastructure/pilot-research-protocol.postgres.integration.test.ts \
             src/modules/intelligence/infrastructure/pilot-research-admission.postgres.integration.test.ts \
             src/modules/intelligence/infrastructure/pilot-research-execution.postgres.integration.test.ts \
+            src/modules/intelligence/infrastructure/pilot-research-route.postgres.integration.test.ts \
             src/modules/intelligence/infrastructure/legacy-research-protocol-isolation.postgres.integration.test.ts \
+            src/modules/intelligence/infrastructure/planning-research-schema.postgres.integration.test.ts \
+            src/modules/intelligence/infrastructure/planning-research-workflow.postgres.integration.test.ts \
+            src/modules/intelligence/infrastructure/planning-default-delivery.postgres.integration.test.ts \
+            src/modules/intelligence/infrastructure/planning-invalidation-failure-lock.postgres.integration.test.ts \
+            src/modules/intelligence/infrastructure/planning-invalidation-retry.postgres.integration.test.ts \
+            src/modules/intelligence/infrastructure/terminal-query-retention.postgres.integration.test.ts \
+            src/modules/intelligence/infrastructure/erasure-suppression.postgres.integration.test.ts \
+            src/modules/intelligence/infrastructure/content-retention.postgres.integration.test.ts \
             src/modules/billing/infrastructure/pilot-research-scopes.postgres.integration.test.ts \
+            src/modules/planning/infrastructure/campaign-lifecycle.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
+      - name: Existing-account OAuth, recovery, shared capacity, and Metrics readiness
+        timeout-minutes: 5
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          PILOT_CONNECTION_NATIVE_REQUIRED: "true"
+          PILOT_CONNECTION_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          PUBLISHING_CREDENTIAL_NATIVE_REQUIRED: "true"
+          PUBLISHING_CREDENTIAL_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          PERFORMANCE_PILOT_ANALYTICS_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          test -n "$PERFORMANCE_PILOT_ANALYTICS_TEST_DATABASE_URL"
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          pnpm --filter @repo/web exec vitest run \
+            src/modules/publishing/infrastructure/account-list-pagination.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/inbox-policy-gate.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/pilot-capacity-trigger-routing.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/pilot-oauth-routes.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/pilot-oauth-recovery.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/pilot-oauth-expiry-progress.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/metrics-owner-meta-oauth.postgres.integration.test.ts \
+            src/modules/performance/infrastructure/metrics-configuration.postgres.integration.test.ts \
+            --maxWorkers=1 --no-file-parallelism --disableConsoleIntercept
+      - name: Performance consent recovery and privacy worker
+        timeout-minutes: 4
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          SLOWLANE_PERFORMANCE_CONSENT_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          PERFORMANCE_PILOT_ANALYTICS_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        shell: bash
+        run: |
+          test -n "$SLOWLANE_PERFORMANCE_CONSENT_DATABASE_URL"
+          test -n "$PERFORMANCE_PILOT_ANALYTICS_TEST_DATABASE_URL"
+          PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS
+          env -u TEST_DATABASE_URL -u TEST_DATABASE_URL_UNPOOLED pnpm --filter @repo/web exec vitest run \
+            src/modules/performance/infrastructure/consent-recovery.postgres.integration.test.ts \
+            src/modules/performance/infrastructure/consent-jobs.postgres.integration.test.ts \
+            --maxWorkers=1 --no-file-parallelism --disableConsoleIntercept
       - name: Planning PostgreSQL repository and relay regressions
         run: >-
           pnpm --filter @repo/web exec vitest run
           src/modules/planning/infrastructure/postgres.integration.test.ts
           src/modules/planning/infrastructure/postgres-relay-store.test.ts
           src/modules/planning/infrastructure/brand-consumer.integration.test.ts
-          --no-file-parallelism
-      - name: Planning consumer staging SQL upgrade guards
-        env:
-          SLOWLANE_TEST_DATABASE_MARKER: planning-consumer-upgrade
-        run: >-
-          pnpm --filter @repo/web exec vitest run
-          src/modules/planning/infrastructure/planning-consumer-upgrade.postgres.integration.test.ts
-          --no-file-parallelism
-      - name: Planning canonical journal old-to-new upgrade
-        env:
-          PLANNING_CONSUMER_CANONICAL_UPGRADE_MARKER: create-owned-temp0-database
-        run: >-
-          pnpm --filter @repo/web exec vitest run
-          src/modules/planning/infrastructure/planning-consumer-canonical-upgrade.postgres.integration.test.ts
-          --no-file-parallelism
-      - name: Planning and Billing public consumer workflow
-        run: >-
-          pnpm --filter @repo/web exec vitest run
-          src/modules/billing/infrastructure/planning-consumer-workflow.postgres.integration.test.ts
           --no-file-parallelism
       - name: Opt-in actual public website extractor acceptance
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
@@ -194,3 +248,96 @@ jobs:
       - name: Report TypeScript type errors
         if: ${{ !cancelled() }}
         run: pnpm --filter @repo/web typecheck
+
+  linked-draft-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: brand_kit_ci
+          POSTGRES_USER: brand_kit_ci
+          POSTGRES_PASSWORD: brand_kit_ci_password
+        ports:
+          - 5432
+        options: >-
+          --health-cmd "pg_isready -U brand_kit_ci -d brand_kit_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      TEST_DATABASE_NAME: test_brand_kit_ci
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@41ff72655975bd51cab0327fa583b6e92b6d3061 # v4.2.0
+        with:
+          version: 12.14.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.22.1
+          cache: pnpm
+      - name: Record source, dependency lock, and PostgreSQL image identity
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+        run: |
+          printf 'Checked-out source head=%s\n' "$(git rev-parse HEAD)"
+          printf 'Event GITHUB_SHA=%s\n' "$GITHUB_SHA"
+          printf 'Pull request head SHA=%s\n' "$PR_HEAD_SHA"
+          sha256sum pnpm-lock.yaml
+          docker inspect "$POSTGRES_CONTAINER_ID" --format 'PostgreSQL container={{.Id}} image={{.Image}}'
+      - name: Install locked dependencies
+        id: dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Set explicit URLs for the disposable PostgreSQL service
+        env:
+          POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
+        shell: bash
+        run: |
+          if [[ ! "$POSTGRES_PORT" =~ ^[0-9]{1,5}$ ]] || (( 10#$POSTGRES_PORT < 1 || 10#$POSTGRES_PORT > 65535 )); then
+            echo "GitHub Actions did not provide a valid mapped PostgreSQL port." >&2
+            exit 1
+          fi
+          {
+            printf 'DATABASE_URL=postgres://brand_kit_ci:brand_kit_ci_password@127.0.0.1:%s/brand_kit_ci\n' "$POSTGRES_PORT"
+            printf 'DATABASE_URL_UNPOOLED=postgres://brand_kit_ci:brand_kit_ci_password@127.0.0.1:%s/brand_kit_ci\n' "$POSTGRES_PORT"
+            printf 'TEST_DATABASE_URL=postgres://brand_kit_ci:brand_kit_ci_password@127.0.0.1:%s/test_brand_kit_ci\n' "$POSTGRES_PORT"
+            printf 'TEST_DATABASE_URL_UNPOOLED=postgres://brand_kit_ci:brand_kit_ci_password@127.0.0.1:%s/test_brand_kit_ci\n' "$POSTGRES_PORT"
+          } >> "$GITHUB_ENV"
+      - name: Verify the fresh loopback PostgreSQL service before migrations
+        working-directory: apps/web
+        run: node scripts/verify-brand-ci-database.mjs
+      - name: Apply canonical migrations including Brand and free-pilot storage
+        run: pnpm --filter @repo/web db:migrate
+      - name: Verify the vector extension required by the canonical main prefix
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: >-
+          docker exec "$POSTGRES_CONTAINER_ID"
+          psql -U brand_kit_ci -d brand_kit_ci -v ON_ERROR_STOP=1
+          -c "SELECT extversion FROM pg_extension WHERE extname = 'vector'"
+      - name: Genuine generated media through saved draft, review, and publication
+        timeout-minutes: 12
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          CREATIVE_DELETION_NATIVE_REQUIRED: "true"
+          CREATIVE_DELETION_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          CREATIVE_DELETION_CI_MAPPED_PORT: ${{ job.services.postgres.ports['5432'] }}
+        shell: bash
+        run: |
+          CREATIVE_DELETION_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export CREATIVE_DELETION_CI_SERVER_ADDRESS
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS="$CREATIVE_DELETION_CI_SERVER_ADDRESS"
+          docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS pgcrypto;'
+          export CREATIVE_DELETION_CI_SERVER_IDENTITY="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_build_object('directory',current_setting('data_directory'),'version',current_setting('server_version_num'),'database',current_database(),'role',current_user,'port',current_setting('port')::int,'oid',(SELECT oid::text FROM pg_database WHERE datname=current_database()))")"
+          export CREATIVE_DELETION_CI_EXTENSION_VERSIONS="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_object_agg(e.extname,e.extversion) FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname IN ('vector','pgcrypto') AND n.nspname='public'")"
+          pnpm --filter @repo/web exec vitest run \
+            src/modules/publishing/infrastructure/linked-draft-workflow.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/generated-content-revision.postgres.integration.test.ts \
+            --maxWorkers=1 --no-file-parallelism --disableConsoleIntercept

@@ -216,6 +216,9 @@ function fixture(
     },
   } as unknown as PilotResearchPorts;
   const repository = {
+    // This unit fixture isolates the existing admission/terminal protocol. The
+    // dedicated erasure adapter and canonical native suite own suppression proof.
+    requireContentAvailable: vi.fn(async () => {}),
     lockWorkspace: vi.fn(async () => {
       expect(trace).toContain("original-billing-prefix");
     }),
@@ -233,7 +236,7 @@ function fixture(
     }),
   } satisfies Pick<
     IntelligenceRepository,
-    "lockWorkspace" | "persistResearchObservations"
+    "lockWorkspace" | "persistResearchObservations" | "requireContentAvailable"
   >;
   const readConfiguration = vi.fn(() => ({
     config: {
@@ -565,4 +568,36 @@ describe("source-only pilot execution (controlled database, real capability and 
     expect(f.finalities).toBe(1);
     expect(f.fetch).toHaveBeenCalledTimes(1);
   });
+});
+
+it("does not send new HTTP when erasure content preflight fails", async () => {
+  const f = fixture();
+  f.repository.requireContentAvailable.mockRejectedValue(
+    Error("erasure_required_key_unavailable"),
+  );
+  expect(await f.service.execute(f.locator, f.cap)).toMatchObject({
+    state: "unknown",
+  });
+  expect(f.fetch).not.toHaveBeenCalled();
+  expect(f.settlements).toBe(0);
+});
+it("retains original no-content known-result reconciliation when erasure keys become unavailable", async () => {
+  const f = fixture({ persistFailure: true });
+  const first = await f.service.execute(f.locator, f.cap);
+  if (first.state !== "unknown" || !first.retry)
+    throw Error("Missing actual private known-result handle");
+  f.repository.requireContentAvailable.mockRejectedValue(
+    Error("erasure_required_key_unavailable"),
+  );
+  f.allowPersistence();
+  await expect(f.service.retryPersistence(first.retry, f.cap)).rejects.toThrow(
+    "erasure_required_key_unavailable",
+  );
+  expect(await f.service.reconcile(first.retry, f.cap)).toMatchObject({
+    state: "settled",
+    decision: "release",
+  });
+  expect(f.deliveries).toBe(0);
+  expect(f.fetch).toHaveBeenCalledTimes(1);
+  expect(f.settlements).toBe(1);
 });

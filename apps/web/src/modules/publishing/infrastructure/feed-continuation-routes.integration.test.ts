@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { applyPublishingConnectionComponentColumns } from "@/modules/publishing/infrastructure/component-connection-columns.test-fixture";
 
 const fixture = vi.hoisted(() => ({
   db: undefined as unknown,
@@ -108,6 +109,7 @@ beforeEach(async () => {
     INSERT INTO identity_memberships(workspace_id,user_id) VALUES ('${workspaceId}','${actorId}');
   `);
   await engine.exec(await readFile(publishing, "utf8"));
+  await applyPublishingConnectionComponentColumns(engine);
 });
 
 afterEach(async () => {

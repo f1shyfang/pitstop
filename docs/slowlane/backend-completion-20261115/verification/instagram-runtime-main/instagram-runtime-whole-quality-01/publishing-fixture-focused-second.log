@@ -1,0 +1,23 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ❯ src/modules/publishing/application/scheduling.test.ts (40 tests | 1 failed) 9598ms
+     × cancels through fresh workspace authorization when Creative storage is unavailable 708ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/publishing/application/scheduling.test.ts > Scheduling review and confirmation on real PostgreSQL semantics (PGlite) > cancels through fresh workspace authorization when Creative storage is unavailable
+TypeError: (intermediate value) is not iterable
+ ❯ releaseSchedulingMedia src/modules/publishing/scheduling-composition.ts:232:22
+
+ ❯ cancelSchedulingPlacement src/modules/publishing/application/scheduling.ts:1436:7
+ ❯ ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/src/base.ts:514:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 3 passed (4)
+      Tests  1 failed | 63 passed (64)
+   Start at  14:34:05
+   Duration  10.45s (transform 1.21s, setup 0ms, import 2.84s, tests 17.64s, environment 0ms)
+

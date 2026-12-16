@@ -1,0 +1,17 @@
+{
+  "namespace": "research_foundation_ac50c5669b484bbf8447191385eaae4d",
+  "status": 503,
+  "physicalElapsedMs": 10006.931195999998,
+  "graphReads": 6,
+  "lockStillHeldAtResponse": true,
+  "counts": {
+    "requests": 1,
+    "attempts": 1,
+    "receipts": 0,
+    "placements": 0,
+    "jobs": 0,
+    "used": "0",
+    "held": "0"
+  },
+  "scope": "actual workspace FOR UPDATE on independent native transaction; no timestamp mutation or fresh deadline"
+}

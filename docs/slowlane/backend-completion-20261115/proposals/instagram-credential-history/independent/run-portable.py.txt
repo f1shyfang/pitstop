@@ -1,0 +1,10 @@
+import pathlib,hashlib,json,subprocess,os,time
+base=pathlib.Path('/home/micha/.cache/slowlane-backend-acceptance-20261116');out=base/'evidence/instagram-credential-independent';repo=pathlib.Path('/home/micha/dev/fastlane-backend-acceptance-20261115');packet=pathlib.Path('/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1')
+files=set((repo/'apps/web/src').rglob('*.ts'))|set((repo/'apps/web/src').rglob('*.tsx'))|set((repo/'apps/web/drizzle').rglob('*'))|set(packet.rglob('*.ts'))
+files|={repo/'pnpm-lock.yaml',repo/'apps/web/package.json',packet/'native.inject.txt',packet/'native.config.mjs',packet/'proposal.config.mjs',packet/'overlay-source-pins.json',packet/'proposal.patch',packet/'receipt.json',out/'generic-boundary.inject.txt',out/'portable.config.mjs',out/'exchange-provenance.test.ts',out/'portable.config.mjs',base/'evidence/publishing25-allocation.json'}
+files=sorted(p for p in files if p.is_file() and 'node_modules' not in p.parts)
+def pins():return {str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+before=pins();(out/'portable-source-before.json').write_text(json.dumps(before,indent=2)+'\n');env=dict(os.environ);env['PATH']=str(base/'node_modules/node/bin')+':'+str(base/'node_modules/.bin')+':'+env['PATH'];env['NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST']=str(base/'evidence/publishing25-allocation.json');env['PILOT_CONNECTION_TEST_DATABASE_URL']='postgresql://micha@127.0.0.1:55493/test_backend_publishing25_20261116';env['PILOT_CONNECTION_NATIVE_REQUIRED']='true'
+cmd=['node',str(repo/'apps/web/node_modules/vitest/vitest.mjs'),'run','--config',str(out/'portable.config.mjs'),'--reporter=verbose'];start=time.time()
+with (out/'portable.log').open('w') as f:r=subprocess.run(cmd,cwd=repo/'apps/web',env=env,stdout=f,stderr=subprocess.STDOUT)
+after=pins();(out/'portable-source-after.json').write_text(json.dumps(after,indent=2)+'\n');result={'exitCode':r.returncode,'seconds':time.time()-start,'inputCount':len(before),'unchanged':before==after,'changed':[k for k in before if before[k]!=after[k]],'command':cmd};(out/'portable-run.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result))

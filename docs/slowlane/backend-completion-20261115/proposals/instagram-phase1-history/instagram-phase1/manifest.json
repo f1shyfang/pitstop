@@ -1,0 +1,60 @@
+{
+  "status": "FROZEN external source proposal; main adoption requires root review",
+  "atUtc": "2026-11-16T04:54:37.558884+00:00",
+  "sourceFiles": [
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/README.md",
+      "sha256": "ab5f8e256c1dd95cbec56346a0e502bdd5943e28a2df4c03a2b5b2fbb7fb871e"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/instagram-public-contract.ts",
+      "sha256": "1d8506ee94f8613cbd325f2ea98236644a099dea37723957a95146d45c756c77"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/instagram-public-evidence.test.ts",
+      "sha256": "d81ec003ca6e65d6a500791479b2145be9049ecd18a55da83eb46a1f792094de"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/instagram-public-evidence.ts",
+      "sha256": "8652f1e703fff8fc16100bac7ca51b1212085ced4eb96303be53342a10face10"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/legacy-public-evidence.test.ts",
+      "sha256": "3cd932e8f735fd905ade7f6b9fa7acb1f16efe4bcd92406feda86077d26ce518"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/run-final.py",
+      "sha256": "dea87742361b19f1db7260350efe94c312678a2d5b2ed8b859014f6fe5f1ab0f"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/tsconfig.json",
+      "sha256": "7a7713d2db62a420db35cce8dd656358785c7923f0c42d33787b924158710758"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/vitest.config.mts",
+      "sha256": "cefaa16a8d1dae781b4b860a98bfbf2a395ad9c53c940e4a89e6061bbfdebfa2"
+    }
+  ],
+  "finalRun": {
+    "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/final-run.json",
+    "sha256": "f92c3f163e95ae8d043eb3299ae4fe782be1410229bcb4fa2b44af4bb5ce2b7e"
+  },
+  "frozenActualRed": {
+    "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/evidence/final-red-run.json",
+    "sha256": "578c7085644711caf8c28eeea91e1ccbe68dff16dad15cdc7c406176c674bb8c"
+  },
+  "tests": {
+    "passed": 48,
+    "skipped": 0,
+    "files": 2,
+    "externalTypecheckExit": 0,
+    "biomeExit": 0
+  },
+  "mainProductionChanged": false,
+  "oauthCredentialChanged": false,
+  "nativeTestsRun": false,
+  "liveProviderCalls": false,
+  "defaultBinding": false,
+  "newSql": false,
+  "claim": "Provider-level conditional exact-public observation only; no real AppReview, installed-version, actor/AppTx, Billing settlement or fullInstagram acceptance"
+}

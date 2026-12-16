@@ -1,0 +1,24 @@
+[
+  {
+    "id": "5751606f-5699-4df7-a36a-69410e3c85d9",
+    "state": "scheduled",
+    "current_revision": 1,
+    "approved_digest": "1386afe8639223324a59547e17570f04d9e9f50c9c2ce2d1e3c24c8880ddc77e",
+    "snapshot_digest": "1386afe8639223324a59547e17570f04d9e9f50c9c2ce2d1e3c24c8880ddc77e",
+    "caption": "Edited launch announcement — approved for the selected channel",
+    "campaign_id": "ab3dd8ef-f28a-4418-8a8c-5fc5b1848a0b",
+    "creative_version_id": "97a6afd7-578d-4a42-b4ca-a81f115a181f",
+    "asset_version": "1",
+    "immutable_object_version": "eyJwdXJwb3NlIjoiZ2VuZXJhdGVkLW91dHB1dCIsIndvcmtzcGFjZUlkIjoiNDM3NjFjNzEtODM3Yy00N2MzLWJhODYtMDEwZDhkN2FmYTFkIiwiam9iSWQiOiJhNWRmYmZmZi1iMDM1LTRkODMtODMyNC1mOTgwMGVhZDZiN2EiLCJ3cml0ZUF0dGVtcHRLZXkiOiJkNTliYzMzNi00NWI1LTQ5NDktOTcyZC1hMzQ4N2VjZjAzNTciLCJrZXkiOiJjcmVhdGl2ZS9wcml2YXRlLzQzNzYxYzcxLTgzN2MtNDdjMy1iYTg2LTAxMGQ4ZDdhZmExZC9nZW5lcmF0ZWQtb3V0cHV0L2Y1MTc2MTI4NzgwMjIxODQwZmQzOWQ0MDZmNzlhNGNlOGRkN2VjNzJmZDIyMTQwOTE2MDE5YmE2MDZjN2YxZjQiLCJtaW1lIjoidmlkZW8vbXA0IiwiYnl0ZVNpemUiOjI1NDYsImNoZWNrc3VtU2hhMjU2IjoiNmM2YmIwNWQ3MWJmN2IwOTQ4YWY5NzE1YTE0MjhmNDljMWY2OWMxNmFhZmY1YjFmMjI4MzUyZTE0YmI1NDgyNSIsInJlcXVlc3RJZCI6ImZpeHR1cmUtcHV0LWE1ZGZiZmZmLWIwMzUtNGQ4My04MzI0LWY5ODAwZWFkNmI3YSJ9.192CGFvrwUAuFQNVqSTpgGpI01Q2XrzIvogTgxWaajw",
+    "job_id": "fb006d91-86a4-4a61-bfcf-4c40d7b714e9",
+    "job_status": "ready",
+    "not_before": "2026-11-16T08:38:00.000Z",
+    "placement_revision": 1,
+    "job_digest": "1386afe8639223324a59547e17570f04d9e9f50c9c2ce2d1e3c24c8880ddc77e",
+    "execution_deadline": "2026-11-16T08:53:00.000Z",
+    "required_role": "member",
+    "job_count": 1,
+    "approval_count": 1,
+    "retention_count": 1
+  }
+]

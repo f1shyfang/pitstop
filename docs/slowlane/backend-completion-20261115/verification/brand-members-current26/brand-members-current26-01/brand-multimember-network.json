@@ -1,0 +1,247 @@
+[
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/workspaces",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/c092e595-217e-4560-b69d-c8bd0840a758",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/me",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/c092e595-217e-4560-b69d-c8bd0840a758/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/c092e595-217e-4560-b69d-c8bd0840a758/context",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/c092e595-217e-4560-b69d-c8bd0840a758/profile",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/c092e595-217e-4560-b69d-c8bd0840a758/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/c092e595-217e-4560-b69d-c8bd0840a758/context",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/c092e595-217e-4560-b69d-c8bd0840a758",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/c092e595-217e-4560-b69d-c8bd0840a758/members",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/c092e595-217e-4560-b69d-c8bd0840a758/invitations",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/workspaces/c092e595-217e-4560-b69d-c8bd0840a758/invitations",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/c092e595-217e-4560-b69d-c8bd0840a758/invitations",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/c092e595-217e-4560-b69d-c8bd0840a758",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/c092e595-217e-4560-b69d-c8bd0840a758/invitations",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/c092e595-217e-4560-b69d-c8bd0840a758/members",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/invitations/accept",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/c092e595-217e-4560-b69d-c8bd0840a758",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/c092e595-217e-4560-b69d-c8bd0840a758/invitations",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/c092e595-217e-4560-b69d-c8bd0840a758/members",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/c092e595-217e-4560-b69d-c8bd0840a758/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/c092e595-217e-4560-b69d-c8bd0840a758/context",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/c092e595-217e-4560-b69d-c8bd0840a758/invitations",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/c092e595-217e-4560-b69d-c8bd0840a758/members",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/c092e595-217e-4560-b69d-c8bd0840a758",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/c092e595-217e-4560-b69d-c8bd0840a758/profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/me",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/c092e595-217e-4560-b69d-c8bd0840a758/invitations",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/c092e595-217e-4560-b69d-c8bd0840a758/members",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/c092e595-217e-4560-b69d-c8bd0840a758",
+    "status": 200
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/identity/workspaces/c092e595-217e-4560-b69d-c8bd0840a758/members/81dc4995-9bc6-4f8a-987f-29e7e30db0e5",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/identity/workspaces/c092e595-217e-4560-b69d-c8bd0840a758/members",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/brand/c092e595-217e-4560-b69d-c8bd0840a758/profile",
+    "status": 404
+  },
+  {
+    "method": "POST",
+    "path": "/api/identity/bootstrap",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/c092e595-217e-4560-b69d-c8bd0840a758/profile",
+    "status": 404
+  },
+  {
+    "method": "GET",
+    "path": "/api/brand/c092e595-217e-4560-b69d-c8bd0840a758/profile",
+    "status": 200
+  }
+]

@@ -1,0 +1,13 @@
+{
+  "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/billing/client/PilotUsage.tsx": "1df9a1a688b300c03dde93b56a553da5903af9bb120f2ef24642e088229602b9",
+  "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/billing/client/PilotUsage.test.tsx": "4018241bd57dd426b8cf4a191919472f0ccab6e742c331991c2af16067b80a78",
+  "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/components/fastlane/app.tsx": "25bbe1c93d2afb4067af7b2c2de1584dd74c8f682b0503258120d77aa771952b",
+  "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/components/fastlane/settings.tsx": "1a2d195303fefe741fc2664803b423cce649e9c6c35aaa8a6a84429ab0863214",
+  "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/components/fastlane/data.ts": "de2c9f414d0c53070543cb991c5a5e53be1b408a70a5e0611fe897523c3781c8",
+  "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/client/api-fetch.ts": "0e306e6a6fc997d4cf66a57240d9b9d6957aeb99565bc67e66c9dae7c59ca487",
+  "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/components/providers/workspace-provider.tsx": "9c842fbe8f080d3b2f47693e095f3694c7747654ce26f3bc42494516e41b7a2b",
+  "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/billing/presentation/pilot-summary.ts": "1744eb41b9bcbd6c6fa5113c487790d7ff6274a12b178f70900e8a566f1f1d32",
+  "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/app/api/billing/workspaces/[workspaceId]/pilot/route.ts": "afc17b8ff6375fab5fde9b25b6cb23109d6bdafe18a818831069ebad588079ab",
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/pilot-usage-ui-independent/controls.inject.txt": "66016375df0dce6abdbc658aa706cef622967fe25b77bac1ff4716ac7660d16f",
+  "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/pilot-usage-ui-independent/controls.config.mjs": "9a0479e5f754cc7ff1dc2ce4d674c95fc8dc224c886bc1fbadcb0d38b656704a"
+}

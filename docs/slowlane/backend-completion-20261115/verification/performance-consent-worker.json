@@ -1,0 +1,101 @@
+{
+  "unit": "Performance persisted consent-job default worker",
+  "sourceFrozen": true,
+  "timeUTC": "2026-11-15T11:28:40.121613+00:00",
+  "files": {
+    "apps/web/src/modules/performance/infrastructure/consent-job-budget.ts": "60b677b4160ea59fd6094f878b4e87372a89c6bb0df6e4eec9f8ec2d763cb545",
+    "apps/web/src/modules/performance/infrastructure/consent-jobs.ts": "978de059cb3e3fa92f073a08e17077dd3828c480ab88210f6cfe5100642d4338",
+    "apps/web/src/modules/performance/infrastructure/repository.ts": "6e9670462010a473bc99740111dcceda65c68cf2f4e04c62827d5303593bced7",
+    "apps/web/src/modules/performance/infrastructure/worker.ts": "c371f9ef02b9e01a2fcc75035edf4767fa95ada395b826f498adfbcb76a33d61",
+    "apps/web/src/modules/performance/presentation/jobs.ts": "60d1238d0a189363ec690af4668433802c3dea9095faf115df3e4468f2ba4f9c",
+    "apps/web/src/modules/performance/infrastructure/consent-jobs.postgres.integration.test.ts": "e8d1014ae23d9e3d930a6afefc165a8e9496587b84edcf4bb12e4d493b4185aa"
+  },
+  "schemaChanges": false,
+  "native": {
+    "canonicalJournalEntriesTested": 20,
+    "allocationManifest": "/tmp/slowlane-evidence-20261115/connections-registered-allocation.json",
+    "database": "postgres://micha@127.0.0.1:55491/test_backend_connections_registered_20261115",
+    "result": "13 passed; zero skips; random fixture namespace cleanup asserted",
+    "log": "/tmp/slowlane-evidence-20261115/performance-consent-worker-native-final.txt",
+    "cases": [
+      "actual default route queues true\u2192false consent and completes exact jobs",
+      "same default route after genuine original owner removal/ownership transfer and pilot grant revocation",
+      "forged/wrong-purpose/disabled capability denial before mutation",
+      "501-head current-generation recompute in two bounded batches; accounting unchanged",
+      "501-residual conversion linkage erasure after real disable; foreign workspace unchanged",
+      "obsolete erase/recompute retire without new-generation erasure or old projection creation",
+      "stale/expired numeric fences; DB lease reclaim; supplied AppTx rollback",
+      "future-generation and enabled erase blocked; missing persisted tuple ignored",
+      "held workspace lock times out before blocker release; no claim or result",
+      "real claim COMMIT followed by delayed acknowledgement consumes original deadline; running fence remains recoverable",
+      "held conversion-head lock times out before blocker release; no completion or projection",
+      "two genuine workers racing claim exactly once",
+      "real SQL division-by-zero after projection causes rollback and same-fence backoff; later retry succeeds"
+    ]
+  },
+  "originalReproduction": {
+    "redLog": "/tmp/slowlane-evidence-20261115/performance-consent-worker-probe-red.txt",
+    "redReceipts": [
+      "/tmp/slowlane-evidence-20261115/performance-consent-worker-probe-queued-red.json",
+      "/tmp/slowlane-evidence-20261115/performance-consent-worker-probe-revoked-owner-removed-red.json"
+    ],
+    "frozenInjection": "/tmp/slowlane-evidence-20261115/performance-consent-worker-probe.inject.txt",
+    "greenLog": "/tmp/slowlane-evidence-20261115/performance-consent-worker-probe-bounded-final.txt",
+    "greenReceipts": [
+      "/tmp/slowlane-evidence-20261115/performance-consent-worker-probe-green-queued.json",
+      "/tmp/slowlane-evidence-20261115/performance-consent-worker-probe-green-revoked-owner-removed.json"
+    ],
+    "result": "same two original assertions passed; eleven unrelated tests intentionally filtered"
+  },
+  "deadlineReproduction": {
+    "redLog": "/tmp/slowlane-evidence-20261115/performance-consent-deadline-red.txt",
+    "redInjection": "/tmp/slowlane-evidence-20261115/consent-deadline-test.txt",
+    "expected": "reject after original40ms deadline while genuine workspace lock held",
+    "actualBeforeFix": "resolved {state:'done'} after blocker release",
+    "finalProof": "original rejection assertion retained, plus final independent requirement rejection settles before lock release"
+  },
+  "portable": {
+    "result": "77 passed; 14 environment-gated skipped; 14 files passed/1 skipped",
+    "log": "/tmp/slowlane-evidence-20261115/performance-consent-worker-portable-final.txt"
+  },
+  "typecheck": {
+    "log": "/tmp/slowlane-evidence-20261115/performance-consent-worker-tsc-freeze.txt",
+    "status": "full tsc --noEmit exited0; log empty",
+    "exitCode": 0
+  },
+  "format": {
+    "exitCode": 0,
+    "warning": "one existing Date comparison useMathMinMax warning in extracted unchanged attribution calculation; no unsafe rewrite applied",
+    "log": "/tmp/slowlane-evidence-20261115/performance-consent-worker-biome-final.txt"
+  },
+  "bounds": {
+    "workerDeadlineMs": 50000,
+    "sameAbsoluteDeadline": "discovery/claim/process/retry; remaining DB statement+lock timeouts and pre/post query gates; no per-job45s reset",
+    "privacyJobsPerWorker": 5,
+    "rowsPerTableOrHeadsPerBatch": 500,
+    "dbLeaseSeconds": 60,
+    "authority": "real performance.jobs.run capability + existing persisted exact job tuple/generation/fence under workspace/consent/job locks; no fabricated actor/current member/entitlement repair"
+  },
+  "limitations": [
+    "Native controlled actor and getDb binding only; actual routes/default composition, Identity/AppTx, pilot enrollment, consent producer and queue state are real.",
+    "No external provider requests, browser/CLI deployment proof, or schema changes performed by this unit.",
+    "Deadline failures after committed claim truthfully leave running lease for DB-clock expiry/reclaim when no time remains to queue a retry.",
+    "This unit does not certify unrelated retained MVP acceptance or all Performance provider flows."
+  ],
+  "commands": {
+    "native": "PERFORMANCE_PILOT_ANALYTICS_TEST_DATABASE_URL=postgres://micha@127.0.0.1:55491/test_backend_connections_registered_20261115 NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST=/tmp/slowlane-evidence-20261115/connections-registered-allocation.json pnpm --filter web exec vitest run src/modules/performance/infrastructure/consent-jobs.postgres.integration.test.ts",
+    "originalProbe": "same env + pnpm --filter web exec vitest run --config /tmp/slowlane-evidence-20261115/performance-consent-worker-probe-green.config.mjs -t 'default consent queue worker probe'",
+    "portable": "pnpm --filter web exec vitest run src/modules/performance --exclude '**/*.postgres.integration.test.ts'",
+    "typecheck": "pnpm --filter web exec tsc --noEmit",
+    "runtimePath": "/tmp/slowlane-runtime-20261115/node_modules/node/bin:/tmp/slowlane-runtime-20261115/node_modules/.bin:$PATH"
+  },
+  "rootIndependentReview": {
+    "source": "pass; genuine persistedjob/generation/fence, no Actor/entitlement repair; one absolute existing50s deadline; bounded500 rows per family/heads",
+    "registeredPrefix": 21,
+    "nativePassed": 13,
+    "skipped": 0,
+    "sourceBeforeAfterEqual": true,
+    "traceSha256": "4d0692ea2c19f0a3b312abdfc0bd56604019374c324b6d269828fbacb374d80b",
+    "boundary": "Native controlled actor/getDb fixture, actual default routes/kernel/pilot/consent producer; browser proof predates consent worker."
+  }
+}

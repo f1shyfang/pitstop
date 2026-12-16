@@ -25,10 +25,10 @@ import type {
 } from "../application/generated-output-quota";
 import type {
   BillingGeneratedOutputTerminalQuota,
+  GeneratedOutputAccountingProof,
   GeneratedOutputClaim,
   GeneratedOutputSettlement,
   GeneratedOutputTerminalEvidenceBinding,
-  GeneratedOutputTerminalProof,
 } from "../application/generated-output-terminal";
 import { BillingError } from "../domain/contracts";
 import {
@@ -86,7 +86,7 @@ type Allocation = {
 
 type GeneratedOutputScope = Scope & { workspaceId: string };
 
-function proofHash(proof: GeneratedOutputTerminalProof, bindingHash: string) {
+function proofHash(proof: GeneratedOutputAccountingProof, bindingHash: string) {
   const canonical = JSON.stringify({
     authority: proof.authority,
     kind: proof.kind,
@@ -95,7 +95,9 @@ function proofHash(proof: GeneratedOutputTerminalProof, bindingHash: string) {
     actorId: proof.intent.actorId,
     inputHash: proof.intent.inputHash,
     operation: proof.intent.operation,
-    billingOperationId: proof.billingOperationId,
+    ...(proof.authority === "creative_generated_output_receipt_v1"
+      ? { billingOperationId: proof.billingOperationId }
+      : { pilotFunding: proof.pilotFunding }),
     receiptId: proof.receiptId,
     receiptHash: proof.receiptHash,
     receiptFence: proof.receiptFence,
@@ -113,7 +115,7 @@ function proofHash(proof: GeneratedOutputTerminalProof, bindingHash: string) {
 }
 
 function terminalKind(
-  proof: GeneratedOutputTerminalProof,
+  proof: GeneratedOutputAccountingProof,
   state: "held" | "used" | "released",
 ): "capture" | "release_held" | "release_used" {
   if (state === "held")
@@ -133,7 +135,7 @@ function terminalKind(
 
 export function createBillingPilotGeneratedOutputQuota(
   evidence: GeneratedOutputEvidenceBinding,
-  terminalEvidence?: GeneratedOutputTerminalEvidenceBinding,
+  terminalEvidence?: GeneratedOutputTerminalEvidenceBinding<GeneratedOutputAccountingProof>,
 ): BillingGeneratedOutputQuota & BillingGeneratedOutputTerminalQuota {
   async function prefix(
     tx: AppTx,
@@ -296,11 +298,14 @@ export function createBillingPilotGeneratedOutputQuota(
   }
 
   function validateTerminalProof(
-    proof: GeneratedOutputTerminalProof,
+    proof: GeneratedOutputAccountingProof,
     claim: GeneratedOutputClaim,
   ) {
     if (
-      proof.authority !== "creative_generated_output_receipt_v1" ||
+      ![
+        "creative_generated_output_receipt_v1",
+        "creative_generated_output_receipt_v2",
+      ].includes(proof.authority) ||
       proof.claim.workspaceId !== claim.workspaceId ||
       proof.claim.jobId !== claim.jobId ||
       proof.claim.leaseToken !== claim.leaseToken ||
@@ -311,7 +316,19 @@ export function createBillingPilotGeneratedOutputQuota(
       !Number.isSafeInteger(proof.receiptFence) ||
       proof.receiptFence < 1 ||
       proof.receiptFence > claim.fence ||
-      !UUID.test(proof.billingOperationId) ||
+      (proof.authority === "creative_generated_output_receipt_v1"
+        ? !UUID.test(proof.billingOperationId)
+        : !UUID.test(proof.pilotFunding.operationId) ||
+          !UUID.test(proof.pilotFunding.reservationId) ||
+          !UUID.test(proof.pilotFunding.quoteId) ||
+          !UUID.test(proof.pilotFunding.grantId) ||
+          proof.pilotFunding.protocol !== "pilot_creative_v1" ||
+          proof.pilotFunding.policyVersion !== "mvp-free-pilot-v1" ||
+          !/^[a-f0-9]{64}$/.test(proof.pilotFunding.policyHash) ||
+          proof.pilotFunding.action !==
+            (proof.intent.operation === "video"
+              ? "creative.video"
+              : "creative.static")) ||
       !UUID.test(proof.receiptId) ||
       !/^[0-9a-f]{64}$/.test(proof.receiptHash) ||
       proof.intent.workspaceId !== claim.workspaceId ||
@@ -608,7 +625,7 @@ export function createBillingPilotGeneratedOutputQuota(
         UPDATE billing_pilot_usage
         SET used=${used.toString()},held=${held.toString()},
             known_used_lower_bound=${used.toString()},known_held_lower_bound=${held.toString()},
-            version=version+1,updated_at=clock_timestamp()
+            version=version+1,updated_at=GREATEST(updated_at,clock_timestamp())
         WHERE grant_id=${scope.grantId} AND workspace_id=${facts.workspaceId}
           AND meter='storage.bytes' AND totals_state='verified'
           AND used=${scope.used.toString()} AND held=${scope.held.toString()}
@@ -766,7 +783,7 @@ export function createBillingPilotGeneratedOutputQuota(
         );
         const updated = rows(
           await tx.execute(
-            sql`UPDATE billing_pilot_usage SET used=${scope.used.toString()},held=${(scope.held + requested).toString()},known_used_lower_bound=${scope.used.toString()},known_held_lower_bound=${(scope.held + requested).toString()},version=version+1,updated_at=clock_timestamp() WHERE grant_id=${scope.grantId} AND workspace_id=${facts.workspaceId} AND meter='storage.bytes' AND totals_state='verified' AND used=${scope.used.toString()} AND held=${scope.held.toString()} RETURNING grant_id`,
+            sql`UPDATE billing_pilot_usage SET used=${scope.used.toString()},held=${(scope.held + requested).toString()},known_used_lower_bound=${scope.used.toString()},known_held_lower_bound=${(scope.held + requested).toString()},version=version+1,updated_at=GREATEST(updated_at,clock_timestamp()) WHERE grant_id=${scope.grantId} AND workspace_id=${facts.workspaceId} AND meter='storage.bytes' AND totals_state='verified' AND used=${scope.used.toString()} AND held=${scope.held.toString()} RETURNING grant_id`,
           ),
         );
         if (updated.length !== 1)

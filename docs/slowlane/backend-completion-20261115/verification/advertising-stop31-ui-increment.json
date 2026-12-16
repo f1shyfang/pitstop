@@ -1,0 +1,142 @@
+{
+  "unit": "advertising-stop31-two-file-UI-lint-increment",
+  "at": "2026-11-15T15:13:41.107307+00:00",
+  "status": "PASS",
+  "changedFiles": [
+    "apps/web/src/modules/advertising/presentation/campaign-remote-stop-panel.tsx",
+    "apps/web/src/modules/advertising/presentation/campaign-remote-stop-panel.test.tsx"
+  ],
+  "change": "Version-bound cached observation replaces dependency-only reset effect; preserves pending exact confirmation key. Test change is formatter-only.",
+  "currentSource": {
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/drizzle/meta/_journal.json": {
+      "bytes": 3387,
+      "sha256": "62c09794c054dec96ba8146ff67aebb9fd3c2c5a9c2f7cafd3da7592424cd0d3"
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/app/api/advertising/[workspaceId]/campaigns/[campaignId]/remote-stop/confirm/route.ts": {
+      "bytes": 152,
+      "sha256": "640ee752f8a5b826fe6065095cc6d5b6dc629446ad99944e665646b3c3ef8e6c"
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/app/api/advertising/[workspaceId]/campaigns/[campaignId]/remote-stop/reconcile/route.ts": {
+      "bytes": 154,
+      "sha256": "86d0b6eb83d7477507c57fb9d0c8712b5e43bef43cdfde83d67bdc4f61d36d97"
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/app/api/advertising/[workspaceId]/campaigns/[campaignId]/remote-stop/review/route.ts": {
+      "bytes": 146,
+      "sha256": "81f7b70cbda9f54b515e20a1aaaf8eb5749c2a0ac9f6a118561dcbbd12563846"
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/app/api/advertising/[workspaceId]/campaigns/[campaignId]/remote-stop/route.ts": {
+      "bytes": 144,
+      "sha256": "11c40a9fbba524364b6198fbac567aea471f2bf48835cd4d7bb8e3f0575cf4dd"
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/app/api/internal/jobs/advertising/run/route.test.ts": {
+      "bytes": 3684,
+      "sha256": "a06b074a3a8eaf974fe4dc15e34437b8a120cae6e0aaf907a2be68ac470b7204"
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/app/api/internal/jobs/advertising/run/route.ts": {
+      "bytes": 1272,
+      "sha256": "59ae5cbca671c312329216eddc2fc886d53a9895d7132b62a512c7e625d0c484"
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/application/remote-stopping.test.ts": {
+      "bytes": 3937,
+      "sha256": "66a7f7496b79b22e275407ff8b0fd2124378928670925682c3e5d376b3368ba8"
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/application/remote-stopping.ts": {
+      "bytes": 4346,
+      "sha256": "0627b2ee572a326cb92c5f85a6de91af68f92c7fedcdc9b7b9cf9bd7aa2d4d3f"
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/application/server-composition.ts": {
+      "bytes": 40567,
+      "sha256": "1077f890e1bf539b35f91a20af1e813fd36d17e9b9e26b54123bc0f2eb1605ef"
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/infrastructure/dispatch-terminal-repository.ts": {
+      "bytes": 13216,
+      "sha256": "8a02aa8167e55900c07ace3e155c67762de574460b438f9463000601d9b74569"
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/infrastructure/meta-stop-provider.test.ts": {
+      "bytes": 6075,
+      "sha256": "223255de79804b0d2dc04e8abce4b2e85b778a649f8630af8c61c3636c73b91b"
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/infrastructure/meta-stop-provider.ts": {
+      "bytes": 8288,
+      "sha256": "1e9cd7d20eb1a881136118ae952ce7f5d70eb9e13317cb20193c3a482d8f808c"
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/infrastructure/remote-stop-observations.ts": {
+      "bytes": 21374,
+      "sha256": "99494ff96e5b74cf434d2af46e448baf4a7572184868708966017684662f39fa"
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/infrastructure/remote-stop-repository.ts": {
+      "bytes": 34468,
+      "sha256": "43bd5865a839817fbef838082cd492f8a801d382da87ac2b7d0adca4b21d8125"
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/infrastructure/remote-stop-runtime.ts": {
+      "bytes": 12366,
+      "sha256": "8dccb2e622b3318f9dd24b344ea94e93451f8647a1e832a938fe275aa18251fa"
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/infrastructure/remote-stop.postgres.integration.test.ts": {
+      "bytes": 65065,
+      "sha256": "dd6c9b708726ef4088c2b74c310a3012ad5685176e4abac86fa4e3f04922da32"
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/presentation/campaign-remote-stop-panel.test.tsx": {
+      "bytes": 5353,
+      "sha256": "80b41202474fa14e54c691b890ac2bb86d20f33d7d7336e343b050fc291e984f"
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/presentation/campaign-remote-stop-panel.tsx": {
+      "bytes": 7641,
+      "sha256": "b5d4f864238c27d91043842fd686cce262a5ed2d722cec044d2df871822666f6"
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/presentation/paid-advertising-settings.tsx": {
+      "bytes": 48289,
+      "sha256": "69560cd195ee90ba5098a2f5df626f858e883a3c2baaeb3c7e09152b38912485"
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/presentation/remote-stop-routes.ts": {
+      "bytes": 1972,
+      "sha256": "76144db51598a763f1d2e6cd26cafe642c950075e27ad181b20db7c2d299d771"
+    },
+    "/tmp/slowlane-evidence-20261115/advertising-stop31-proposal.sql": {
+      "bytes": 17022,
+      "sha256": "f1511c02eae2b95a309b0e2a17b4f9250fb66e8780b0effbbd9535ae18f889f4"
+    }
+  },
+  "nativeBackendAndCandidateUnchanged": true,
+  "historicalNativeProof": {
+    "artifact": {
+      "path": "/tmp/slowlane-evidence-20261115/advertising-stop31-prototype-native-evidence.json",
+      "sha256": "b8cc38c47d205d29dee15fa6691070075bc6545437384a56c86c9d3e2b1ed4b1"
+    },
+    "passed": 24,
+    "scope": "registered22+explicitunregistered31prototype; not registered31 acceptance",
+    "currentUIIncludedInThatOlderNativeRun": false
+  },
+  "UI": {
+    "passed": 4,
+    "skipped": 0,
+    "log": {
+      "path": "/tmp/slowlane-evidence-20261115/advertising-stop31-ui-fix-tests.log",
+      "sha256": "28bf0a62d77d906e67422704b6e58be9e6eb56f0b7b82fedad863e75f223152e"
+    }
+  },
+  "quality": {
+    "fullTypecheckExit": 0,
+    "typeLog": {
+      "path": "/tmp/slowlane-evidence-20261115/advertising-stop31-ui-resealed-type.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "biomeExit": 0,
+    "biomeErrors": 0,
+    "biomeWarnings": 9,
+    "biomeInfos": 4,
+    "scope": "20 Advertising31 source/test/route files; two changed UI files separately zero warnings",
+    "biomeLog": {
+      "path": "/tmp/slowlane-evidence-20261115/advertising-stop31-ui-resealed-biome.log",
+      "sha256": "97f64dcb9401420b4f403c8bef4f346f6477ff11a501a4ee2d0af9ed77e9d781"
+    }
+  },
+  "Performance21FilesUnchanged": true,
+  "schemaOrJournalChanges": false,
+  "nativeRerun": "Not required for this UI-only increment; all native-tested backend/candidate bytes verified identical. Prior registered22+unregistered31 scope remains explicit.",
+  "limits": [
+    "No registered31/catalog/history acceptance claim",
+    "No live Meta/provider effects/spend",
+    "Configured PAUSED observation and local original completion do not establish economic zero-spend or remote asynchronous finality"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "exitCode": 0,
+  "changed": [],
+  "pins": 11,
+  "command": [
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/pilot-usage-ui-independent/controls.config.mjs"
+  ],
+  "scope": "7 existing unchanged portable callbacks plus3 independent UI controls; no browser/native/app backend acceptance"
+}

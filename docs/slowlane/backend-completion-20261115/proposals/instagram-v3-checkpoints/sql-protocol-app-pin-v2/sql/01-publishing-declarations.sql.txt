@@ -1,0 +1,339 @@
+-- EXTERNAL UNREGISTERED candidate: Publishing Instagram V3 additive declarations.
+-- Canonical25 remains unchanged; not a registered migration or activated provider contract.
+
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_string_set(v text[],maximum_count integer,maximum_length integer) RETURNS boolean LANGUAGE sql IMMUTABLE STRICT AS $$
+ SELECT (array_ndims(v)=1 AND array_lower(v,1)=1 AND cardinality(v) BETWEEN 1 AND maximum_count AND array_position(v,NULL) IS NULL AND cardinality(v)=(SELECT count(DISTINCT item) FROM unnest(v) item) AND NOT EXISTS(SELECT 1 FROM unnest(v) item WHERE octet_length(item) NOT BETWEEN 1 AND maximum_length OR item ~ '[[:cntrl:]]')) IS TRUE
+$$;
+--> statement-breakpoint
+CREATE TABLE publishing_instagram_review_requests (
+  id uuid NOT NULL,
+  workspace_id uuid NOT NULL,
+  request_key uuid NOT NULL,
+  protocol text NOT NULL,
+  actor_user_id uuid NOT NULL,
+  actor_session_hash text NOT NULL,
+  session_key_id text NOT NULL,
+  command_digest text NOT NULL,
+  scheduling_intent_digest text NOT NULL,
+  kind text NOT NULL,
+  placement_id uuid,
+  expected_placement_revision integer,
+  account_id uuid NOT NULL,
+  account_revision bigint NOT NULL,
+  account_source_version text NOT NULL,
+  credential_id uuid NOT NULL,
+  credential_revision bigint NOT NULL,
+  credential_fingerprint text NOT NULL,
+  app_id text NOT NULL,
+  graph_version text NOT NULL,
+  product text NOT NULL,
+  facebook_user_id text NOT NULL,
+  page_id text NOT NULL,
+  professional_subject text NOT NULL,
+  campaign_id uuid NOT NULL,
+  campaign_version integer NOT NULL,
+  campaign_brief_id uuid NOT NULL,
+  material_digest text NOT NULL,
+  approved_hashtag text NOT NULL,
+  required_disclosures text[] NOT NULL,
+  use_manifest_hash text NOT NULL,
+  contract_revision text NOT NULL,
+  started_at timestamptz NOT NULL,
+  deadline_at timestamptz NOT NULL,
+  max_gets integer NOT NULL,
+  execution_state text NOT NULL DEFAULT 'prepared',
+  dispatch_generation integer NOT NULL,
+  created_transaction_id bigint NOT NULL DEFAULT txid_current(),
+  audit_id uuid NOT NULL,
+  request_hash text NOT NULL,
+  operator_use_manifest jsonb NOT NULL,
+  material_canonical text NOT NULL,
+  media_id uuid NOT NULL,
+  media_version integer NOT NULL,
+  media_object_version_digest text NOT NULL,
+  media_checksum_sha256 text NOT NULL,
+  media_bytes bigint NOT NULL,
+  technical_receipt_id uuid NOT NULL,
+  technical_digest text NOT NULL,
+  derived_approval_id uuid NOT NULL,
+  creative_version_id uuid NOT NULL,
+  source_revision integer NOT NULL,
+  CONSTRAINT publishing_instagram_review_requests_pk PRIMARY KEY(id),
+  CONSTRAINT publishing_instagram_review_requests_tenant_uq UNIQUE(workspace_id,id),
+  CONSTRAINT publishing_instagram_review_requests_identity_uq UNIQUE(workspace_id,request_key),
+  CONSTRAINT publishing_instagram_review_requests_bounds_ck CHECK (((actor_session_hash ~ '^[a-f0-9]{64}$') AND (session_key_id ~ '^[A-Za-z0-9._-]{1,64}$') AND (command_digest ~ '^[a-f0-9]{64}$') AND (scheduling_intent_digest ~ '^[a-f0-9]{64}$') AND ((expected_placement_revision IS NULL OR expected_placement_revision>0)) AND (account_revision BETWEEN 1 AND 9000000000000000) AND (account_source_version ~ '^[a-f0-9]{64}$') AND (octet_length(account_source_version) BETWEEN 1 AND 120) AND (credential_revision BETWEEN 1 AND 9000000000000000) AND (credential_fingerprint ~ '^[a-f0-9]{64}$') AND (app_id ~ '^[1-9][0-9]{0,63}$') AND (graph_version='v27.0') AND (product='instagram_facebook_login_page_linked') AND (facebook_user_id ~ '^[1-9][0-9]{0,63}$') AND (page_id ~ '^[1-9][0-9]{0,63}$') AND (professional_subject ~ '^[1-9][0-9]{0,63}$') AND (campaign_version>0) AND (material_digest ~ '^[a-f0-9]{64}$') AND (approved_hashtag ~ '^#[A-Za-z0-9_]{1,100}$') AND (required_disclosures=ARRAY['synthetic_media']::text[]) AND (use_manifest_hash ~ '^[a-f0-9]{64}$') AND (contract_revision ~ '^[a-f0-9]{64}$') AND (request_hash ~ '^[a-f0-9]{64}$') AND (media_version>0) AND (media_object_version_digest ~ '^[a-f0-9]{64}$') AND (media_checksum_sha256 ~ '^[a-f0-9]{64}$') AND (media_bytes BETWEEN 1 AND 9000000000000000) AND (technical_digest ~ '^[a-f0-9]{64}$') AND (source_revision>0) AND (protocol='instagram_review_request_v1') AND (((kind='create' AND placement_id IS NULL AND expected_placement_revision IS NULL) OR (kind='reschedule' AND placement_id IS NOT NULL AND expected_placement_revision IS NOT NULL))) AND (deadline_at>started_at AND deadline_at<=started_at+interval '10 seconds') AND (max_gets=7) AND (dispatch_generation=1) AND (execution_state IN ('prepared','complete','abandoned')) AND (octet_length(operator_use_manifest::text)<=8192) AND (octet_length(material_canonical) BETWEEN 2 AND 32768) AND (material_digest=encode(digest(convert_to(material_canonical,'UTF8'),'sha256'),'hex'))) IS TRUE)
+);
+--> statement-breakpoint
+CREATE TABLE publishing_instagram_review_receipts (
+  id uuid NOT NULL,
+  workspace_id uuid NOT NULL,
+  request_id uuid NOT NULL,
+  protocol text NOT NULL,
+  actor_user_id uuid NOT NULL,
+  actor_session_hash text NOT NULL,
+  session_key_id text NOT NULL,
+  account_id uuid NOT NULL,
+  account_revision bigint NOT NULL,
+  account_source_version text NOT NULL,
+  credential_id uuid NOT NULL,
+  credential_revision bigint NOT NULL,
+  credential_fingerprint text NOT NULL,
+  app_id text NOT NULL,
+  graph_version text NOT NULL,
+  facebook_user_id text NOT NULL,
+  page_id text NOT NULL,
+  professional_subject text NOT NULL,
+  page_tasks text[] NOT NULL,
+  granted_scopes text[] NOT NULL,
+  user_expires_at timestamptz NOT NULL,
+  campaign_id uuid NOT NULL,
+  campaign_version integer NOT NULL,
+  campaign_brief_id uuid NOT NULL,
+  material_digest text NOT NULL,
+  approved_hashtag text NOT NULL,
+  hashtag_id text NOT NULL,
+  required_disclosures text[] NOT NULL,
+  tag_attempt_id uuid NOT NULL,
+  resolution_id uuid NOT NULL,
+  access_probe_hash text NOT NULL,
+  use_manifest_hash text NOT NULL,
+  contract_revision text NOT NULL,
+  observed_at timestamptz NOT NULL,
+  expires_at timestamptz NOT NULL,
+  audit_id uuid NOT NULL,
+  created_transaction_id bigint NOT NULL DEFAULT txid_current(),
+  result_hash text NOT NULL,
+  technical_receipt_id uuid NOT NULL,
+  technical_digest text NOT NULL,
+  derived_approval_id uuid NOT NULL,
+  quota_usage bigint NOT NULL,
+  quota_total bigint NOT NULL,
+  quota_duration integer NOT NULL,
+  quota_observed_at timestamptz NOT NULL,
+  CONSTRAINT publishing_instagram_review_receipts_pk PRIMARY KEY(id),
+  CONSTRAINT publishing_instagram_review_receipts_tenant_uq UNIQUE(workspace_id,id),
+  CONSTRAINT publishing_instagram_review_receipts_identity_uq UNIQUE(workspace_id,request_id),
+  CONSTRAINT publishing_instagram_review_receipts_bounds_ck CHECK (((actor_session_hash ~ '^[a-f0-9]{64}$') AND (session_key_id ~ '^[A-Za-z0-9._-]{1,64}$') AND (account_revision BETWEEN 1 AND 9000000000000000) AND (octet_length(account_source_version) BETWEEN 1 AND 120) AND (credential_revision BETWEEN 1 AND 9000000000000000) AND (credential_fingerprint ~ '^[a-f0-9]{64}$') AND (app_id ~ '^[1-9][0-9]{0,63}$') AND (graph_version='v27.0') AND (facebook_user_id ~ '^[1-9][0-9]{0,63}$') AND (page_id ~ '^[1-9][0-9]{0,63}$') AND (professional_subject ~ '^[1-9][0-9]{0,63}$') AND (campaign_version>0) AND (material_digest ~ '^[a-f0-9]{64}$') AND (approved_hashtag ~ '^#[A-Za-z0-9_]{1,100}$') AND (hashtag_id ~ '^[1-9][0-9]{0,63}$') AND (required_disclosures=ARRAY['synthetic_media']::text[]) AND (access_probe_hash ~ '^[a-f0-9]{64}$') AND (use_manifest_hash ~ '^[a-f0-9]{64}$') AND (contract_revision ~ '^[a-f0-9]{64}$') AND (result_hash ~ '^[a-f0-9]{64}$') AND (technical_digest ~ '^[a-f0-9]{64}$') AND (quota_total BETWEEN 1 AND 9000000000000000) AND (protocol='instagram_reels_review_v1') AND (expires_at=observed_at+interval '5 minutes') AND (user_expires_at>observed_at) AND (quota_usage BETWEEN 0 AND 9000000000000000) AND (quota_usage<quota_total) AND (quota_duration=86400) AND (quota_observed_at<=observed_at) AND (publishing_instagram_string_set(page_tasks,64,64) AND page_tasks && ARRAY['MANAGE','CREATE_CONTENT']::text[]) AND (publishing_instagram_string_set(granted_scopes,64,256) AND granted_scopes @> ARRAY['instagram_basic','instagram_content_publish','pages_show_list','pages_read_engagement']::text[] AND granted_scopes && ARRAY['ads_read','ads_management']::text[])) IS TRUE)
+);
+--> statement-breakpoint
+CREATE TABLE publishing_instagram_hashtag_buckets (
+  id uuid NOT NULL,
+  product text NOT NULL,
+  app_id text NOT NULL,
+  professional_subject text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  CONSTRAINT publishing_instagram_hashtag_buckets_pk PRIMARY KEY(id),
+  CONSTRAINT publishing_instagram_hashtag_buckets_identity_uq UNIQUE(product,professional_subject),
+  CONSTRAINT publishing_instagram_hashtag_buckets_bounds_ck CHECK (((product='instagram_facebook_login_page_linked') AND (app_id ~ '^[1-9][0-9]{0,63}$') AND (professional_subject ~ '^[1-9][0-9]{0,63}$')) IS TRUE)
+);
+--> statement-breakpoint
+CREATE TABLE publishing_instagram_hashtag_attempts (
+  id uuid NOT NULL,
+  bucket_id uuid NOT NULL,
+  workspace_id uuid NOT NULL,
+  origin_kind text NOT NULL,
+  review_request_id uuid,
+  operation_id uuid,
+  phase_id uuid,
+  job_fence bigint,
+  approved_hashtag text NOT NULL,
+  unresolved_query_hash text NOT NULL,
+  known_hashtag_id text,
+  request_digest text NOT NULL,
+  credential_fingerprint text NOT NULL,
+  use_manifest_hash text NOT NULL,
+  prepared_at timestamptz NOT NULL,
+  original_deadline_at timestamptz NOT NULL,
+  count_until timestamptz NOT NULL,
+  created_transaction_id bigint NOT NULL DEFAULT txid_current(),
+  audit_id uuid NOT NULL,
+  intent_hash text NOT NULL,
+  CONSTRAINT publishing_instagram_hashtag_attempts_pk PRIMARY KEY(id),
+  CONSTRAINT publishing_instagram_hashtag_attempts_tenant_uq UNIQUE(workspace_id,id),
+  CONSTRAINT publishing_instagram_hashtag_attempts_bounds_ck CHECK ((((job_fence IS NULL OR job_fence>0)) AND (approved_hashtag ~ '^#[A-Za-z0-9_]{1,100}$') AND (unresolved_query_hash ~ '^[a-f0-9]{64}$') AND ((known_hashtag_id IS NULL OR known_hashtag_id ~ '^[1-9][0-9]{0,63}$')) AND (request_digest ~ '^[a-f0-9]{64}$') AND (credential_fingerprint ~ '^[a-f0-9]{64}$') AND (use_manifest_hash ~ '^[a-f0-9]{64}$') AND (intent_hash ~ '^[a-f0-9]{64}$') AND (((origin_kind='review' AND review_request_id IS NOT NULL AND operation_id IS NULL AND phase_id IS NULL AND job_fence IS NULL) OR (origin_kind='phase' AND review_request_id IS NULL AND operation_id IS NOT NULL AND phase_id IS NOT NULL AND job_fence IS NOT NULL))) AND (original_deadline_at>prepared_at AND original_deadline_at<=prepared_at+interval '25 seconds') AND (count_until=original_deadline_at+interval '168 hours') AND (unresolved_query_hash=encode(digest(convert_to(approved_hashtag,'UTF8'),'sha256'),'hex'))) IS TRUE)
+);
+--> statement-breakpoint
+CREATE TABLE publishing_instagram_hashtag_resolutions (
+  id uuid NOT NULL,
+  workspace_id uuid NOT NULL,
+  attempt_id uuid NOT NULL,
+  protocol text NOT NULL,
+  approved_hashtag text NOT NULL,
+  hashtag_id text NOT NULL,
+  app_id text NOT NULL,
+  professional_subject text NOT NULL,
+  graph_version text NOT NULL,
+  observed_at timestamptz NOT NULL,
+  audit_id uuid NOT NULL,
+  created_transaction_id bigint NOT NULL DEFAULT txid_current(),
+  result_hash text NOT NULL,
+  CONSTRAINT publishing_instagram_hashtag_resolutions_pk PRIMARY KEY(id),
+  CONSTRAINT publishing_instagram_hashtag_resolutions_tenant_uq UNIQUE(workspace_id,id),
+  CONSTRAINT publishing_instagram_hashtag_resolutions_identity_uq UNIQUE(workspace_id,attempt_id),
+  CONSTRAINT publishing_instagram_hashtag_resolutions_bounds_ck CHECK (((approved_hashtag ~ '^#[A-Za-z0-9_]{1,100}$') AND (hashtag_id ~ '^[1-9][0-9]{0,63}$') AND (app_id ~ '^[1-9][0-9]{0,63}$') AND (professional_subject ~ '^[1-9][0-9]{0,63}$') AND (graph_version='v27.0') AND (result_hash ~ '^[a-f0-9]{64}$') AND (protocol='instagram_hashtag_resolution_v1')) IS TRUE)
+);
+--> statement-breakpoint
+CREATE TABLE publishing_instagram_public_receipts (
+  id uuid NOT NULL,
+  workspace_id uuid NOT NULL,
+  operation_id uuid NOT NULL,
+  phase_id uuid NOT NULL,
+  job_fence bigint NOT NULL,
+  protocol text NOT NULL,
+  request_digest text NOT NULL,
+  review_receipt_id uuid NOT NULL,
+  tag_attempt_id uuid NOT NULL,
+  hashtag_resolution_id uuid NOT NULL,
+  original_container_id text NOT NULL,
+  original_media_id text NOT NULL,
+  original_owner_id text NOT NULL,
+  app_id text NOT NULL,
+  graph_version text NOT NULL,
+  hashtag_id text NOT NULL,
+  media_type text NOT NULL,
+  media_product_type text NOT NULL,
+  required_disclosures text[] NOT NULL,
+  is_ai_generated boolean NOT NULL,
+  source_edge text NOT NULL,
+  matched_media_id text NOT NULL,
+  page_ordinal integer NOT NULL,
+  identity_fact_hash text NOT NULL,
+  original_public_fact_hash text NOT NULL,
+  credential_fingerprint text NOT NULL,
+  use_manifest_hash text NOT NULL,
+  contract_revision text NOT NULL,
+  observed_at timestamptz NOT NULL,
+  audit_id uuid NOT NULL,
+  created_transaction_id bigint NOT NULL DEFAULT txid_current(),
+  result_hash text NOT NULL,
+  CONSTRAINT publishing_instagram_public_receipts_pk PRIMARY KEY(id),
+  CONSTRAINT publishing_instagram_public_receipts_tenant_uq UNIQUE(workspace_id,id),
+  CONSTRAINT publishing_instagram_public_receipts_identity_uq UNIQUE(workspace_id,phase_id),
+  CONSTRAINT publishing_instagram_public_receipts_bounds_ck CHECK (((job_fence>0) AND (request_digest ~ '^[a-f0-9]{64}$') AND (original_container_id ~ '^[1-9][0-9]{0,63}$') AND (original_media_id ~ '^[1-9][0-9]{0,63}$') AND (original_owner_id ~ '^[1-9][0-9]{0,63}$') AND (app_id ~ '^[1-9][0-9]{0,63}$') AND (graph_version='v27.0') AND (hashtag_id ~ '^[1-9][0-9]{0,63}$') AND (required_disclosures=ARRAY['synthetic_media']::text[]) AND (matched_media_id ~ '^[1-9][0-9]{0,63}$') AND (identity_fact_hash ~ '^[a-f0-9]{64}$') AND (original_public_fact_hash ~ '^[a-f0-9]{64}$') AND (credential_fingerprint ~ '^[a-f0-9]{64}$') AND (use_manifest_hash ~ '^[a-f0-9]{64}$') AND (contract_revision ~ '^[a-f0-9]{64}$') AND (result_hash ~ '^[a-f0-9]{64}$') AND (protocol='instagram_original_top_media_public_v1') AND (media_type='VIDEO') AND (media_product_type='REELS') AND (is_ai_generated IS TRUE) AND (source_edge='ig_hashtag.top_media') AND (matched_media_id=original_media_id) AND (page_ordinal BETWEEN 1 AND 3)) IS TRUE)
+);
+--> statement-breakpoint
+CREATE TABLE publishing_instagram_deployment_pins (
+  product text NOT NULL,
+  app_id text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  created_transaction_id bigint NOT NULL DEFAULT txid_current(),
+  CONSTRAINT publishing_instagram_deployment_pins_pk PRIMARY KEY(product),
+  CONSTRAINT publishing_instagram_deployment_pins_bounds_ck CHECK (((product='instagram_facebook_login_page_linked') AND (app_id ~ '^[1-9][0-9]{0,63}$')) IS TRUE)
+);
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_requests ADD CONSTRAINT publishing_instagram_review_requests_workspace_fk FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_requests ADD CONSTRAINT publishing_instagram_review_requests_actor_user_id_fk FOREIGN KEY(actor_user_id) REFERENCES users(id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_requests ADD CONSTRAINT publishing_instagram_review_requests_audit_id_fk FOREIGN KEY(audit_id) REFERENCES identity_audit_events(id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_requests ADD CONSTRAINT publishing_instagram_review_requests_account_id_fk FOREIGN KEY(workspace_id,account_id) REFERENCES publishing_accounts(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_requests ADD CONSTRAINT publishing_instagram_review_requests_credential_id_fk FOREIGN KEY(workspace_id,credential_id) REFERENCES publishing_credential_vault(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_requests ADD CONSTRAINT publishing_instagram_review_requests_technical_receipt_id_fk FOREIGN KEY(workspace_id,technical_receipt_id) REFERENCES creative_instagram_technical_receipts(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_requests ADD CONSTRAINT publishing_instagram_review_requests_derived_approval_id_fk FOREIGN KEY(workspace_id,derived_approval_id) REFERENCES creative_instagram_copy_approvals(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_requests ADD CONSTRAINT publishing_instagram_review_requests_creative_version_id_fk FOREIGN KEY(workspace_id,creative_version_id) REFERENCES creative_variants(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_requests ADD CONSTRAINT publishing_instagram_review_requests_campaign_fk FOREIGN KEY(campaign_id,workspace_id) REFERENCES planning_campaigns(id,workspace_id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_requests ADD CONSTRAINT publishing_instagram_review_requests_brief_fk FOREIGN KEY(campaign_brief_id,workspace_id,campaign_id) REFERENCES planning_briefs(id,workspace_id,campaign_id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_requests ADD CONSTRAINT publishing_instagram_review_requests_placement_fk FOREIGN KEY(workspace_id,placement_id) REFERENCES publishing_placements(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_receipts ADD CONSTRAINT publishing_instagram_review_receipts_workspace_fk FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_receipts ADD CONSTRAINT publishing_instagram_review_receipts_actor_user_id_fk FOREIGN KEY(actor_user_id) REFERENCES users(id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_receipts ADD CONSTRAINT publishing_instagram_review_receipts_audit_id_fk FOREIGN KEY(audit_id) REFERENCES identity_audit_events(id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_receipts ADD CONSTRAINT publishing_instagram_review_receipts_account_id_fk FOREIGN KEY(workspace_id,account_id) REFERENCES publishing_accounts(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_receipts ADD CONSTRAINT publishing_instagram_review_receipts_credential_id_fk FOREIGN KEY(workspace_id,credential_id) REFERENCES publishing_credential_vault(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_receipts ADD CONSTRAINT publishing_instagram_review_receipts_request_id_fk FOREIGN KEY(workspace_id,request_id) REFERENCES publishing_instagram_review_requests(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_receipts ADD CONSTRAINT publishing_instagram_review_receipts_tag_attempt_id_fk FOREIGN KEY(workspace_id,tag_attempt_id) REFERENCES publishing_instagram_hashtag_attempts(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_receipts ADD CONSTRAINT publishing_instagram_review_receipts_resolution_id_fk FOREIGN KEY(workspace_id,resolution_id) REFERENCES publishing_instagram_hashtag_resolutions(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_receipts ADD CONSTRAINT publishing_instagram_review_receipts_technical_receipt_id_fk FOREIGN KEY(workspace_id,technical_receipt_id) REFERENCES creative_instagram_technical_receipts(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_receipts ADD CONSTRAINT publishing_instagram_review_receipts_derived_approval_id_fk FOREIGN KEY(workspace_id,derived_approval_id) REFERENCES creative_instagram_copy_approvals(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_receipts ADD CONSTRAINT publishing_instagram_review_receipts_campaign_fk FOREIGN KEY(campaign_id,workspace_id) REFERENCES planning_campaigns(id,workspace_id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_review_receipts ADD CONSTRAINT publishing_instagram_review_receipts_brief_fk FOREIGN KEY(campaign_brief_id,workspace_id,campaign_id) REFERENCES planning_briefs(id,workspace_id,campaign_id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_hashtag_attempts ADD CONSTRAINT publishing_instagram_hashtag_attempts_workspace_fk FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_hashtag_attempts ADD CONSTRAINT publishing_instagram_hashtag_attempts_audit_id_fk FOREIGN KEY(audit_id) REFERENCES identity_audit_events(id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_hashtag_attempts ADD CONSTRAINT publishing_instagram_hashtag_attempts_review_request_id_fk FOREIGN KEY(workspace_id,review_request_id) REFERENCES publishing_instagram_review_requests(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_hashtag_attempts ADD CONSTRAINT publishing_instagram_hashtag_attempts_operation_id_fk FOREIGN KEY(workspace_id,operation_id) REFERENCES publishing_pilot_post_operations(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_hashtag_attempts ADD CONSTRAINT publishing_instagram_hashtag_attempts_phase_id_fk FOREIGN KEY(workspace_id,phase_id) REFERENCES publishing_pilot_post_phases(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_hashtag_attempts ADD CONSTRAINT publishing_instagram_hashtag_attempts_bucket_fk FOREIGN KEY(bucket_id) REFERENCES publishing_instagram_hashtag_buckets(id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_hashtag_resolutions ADD CONSTRAINT publishing_instagram_hashtag_resolutions_workspace_fk FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_hashtag_resolutions ADD CONSTRAINT publishing_instagram_hashtag_resolutions_audit_id_fk FOREIGN KEY(audit_id) REFERENCES identity_audit_events(id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_hashtag_resolutions ADD CONSTRAINT publishing_instagram_hashtag_resolutions_attempt_id_fk FOREIGN KEY(workspace_id,attempt_id) REFERENCES publishing_instagram_hashtag_attempts(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_public_receipts ADD CONSTRAINT publishing_instagram_public_receipts_workspace_fk FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_public_receipts ADD CONSTRAINT publishing_instagram_public_receipts_audit_id_fk FOREIGN KEY(audit_id) REFERENCES identity_audit_events(id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_public_receipts ADD CONSTRAINT publishing_instagram_public_receipts_tag_attempt_id_fk FOREIGN KEY(workspace_id,tag_attempt_id) REFERENCES publishing_instagram_hashtag_attempts(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_public_receipts ADD CONSTRAINT publishing_instagram_public_receipts_hashtag_resolution_id_fk FOREIGN KEY(workspace_id,hashtag_resolution_id) REFERENCES publishing_instagram_hashtag_resolutions(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_public_receipts ADD CONSTRAINT publishing_instagram_public_receipts_review_receipt_id_fk FOREIGN KEY(workspace_id,review_receipt_id) REFERENCES publishing_instagram_review_receipts(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_public_receipts ADD CONSTRAINT publishing_instagram_public_receipts_operation_id_fk FOREIGN KEY(workspace_id,operation_id) REFERENCES publishing_pilot_post_operations(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+ALTER TABLE publishing_instagram_public_receipts ADD CONSTRAINT publishing_instagram_public_receipts_phase_id_fk FOREIGN KEY(workspace_id,phase_id) REFERENCES publishing_pilot_post_phases(workspace_id,id) ON DELETE RESTRICT;
+--> statement-breakpoint
+CREATE INDEX publishing_instagram_review_request_account_idx ON publishing_instagram_review_requests(workspace_id,account_id,started_at,id);
+--> statement-breakpoint
+CREATE INDEX publishing_instagram_review_request_deadline_idx ON publishing_instagram_review_requests(deadline_at,id);
+--> statement-breakpoint
+CREATE INDEX publishing_instagram_review_receipt_account_idx ON publishing_instagram_review_receipts(workspace_id,account_id,observed_at,id);
+--> statement-breakpoint
+CREATE UNIQUE INDEX publishing_instagram_attempt_review_uq ON publishing_instagram_hashtag_attempts(review_request_id) WHERE origin_kind='review';
+--> statement-breakpoint
+CREATE UNIQUE INDEX publishing_instagram_attempt_phase_uq ON publishing_instagram_hashtag_attempts(workspace_id,phase_id) WHERE origin_kind='phase';
+--> statement-breakpoint
+CREATE INDEX publishing_instagram_attempt_active_idx ON publishing_instagram_hashtag_attempts(bucket_id,count_until,unresolved_query_hash);
+--> statement-breakpoint
+CREATE INDEX publishing_instagram_attempt_known_idx ON publishing_instagram_hashtag_attempts(bucket_id,known_hashtag_id,count_until) WHERE known_hashtag_id IS NOT NULL;
+--> statement-breakpoint
+CREATE INDEX publishing_instagram_resolution_subject_idx ON publishing_instagram_hashtag_resolutions(app_id,professional_subject,approved_hashtag,hashtag_id,observed_at);
+--> statement-breakpoint
+CREATE INDEX publishing_instagram_public_operation_idx ON publishing_instagram_public_receipts(workspace_id,operation_id,observed_at,id);
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_review_request_hash(r publishing_instagram_review_requests) RETURNS text LANGUAGE sql IMMUTABLE STRICT SET TimeZone='UTC' AS $$
+ SELECT encode(digest(convert_to((jsonb_build_object('id',r.id,'workspace_id',r.workspace_id,'request_key',r.request_key,'protocol',r.protocol,'actor_user_id',r.actor_user_id,'actor_session_hash',r.actor_session_hash,'session_key_id',r.session_key_id,'command_digest',r.command_digest,'scheduling_intent_digest',r.scheduling_intent_digest,'kind',r.kind,'placement_id',r.placement_id,'expected_placement_revision',r.expected_placement_revision,'account_id',r.account_id,'account_revision',r.account_revision,'account_source_version',r.account_source_version,'credential_id',r.credential_id,'credential_revision',r.credential_revision,'credential_fingerprint',r.credential_fingerprint,'app_id',r.app_id,'graph_version',r.graph_version) || jsonb_build_object('product',r.product,'facebook_user_id',r.facebook_user_id,'page_id',r.page_id,'professional_subject',r.professional_subject,'campaign_id',r.campaign_id,'campaign_version',r.campaign_version,'campaign_brief_id',r.campaign_brief_id,'material_digest',r.material_digest,'approved_hashtag',r.approved_hashtag,'required_disclosures',r.required_disclosures,'use_manifest_hash',r.use_manifest_hash,'contract_revision',r.contract_revision,'started_at',r.started_at,'deadline_at',r.deadline_at,'max_gets',r.max_gets,'dispatch_generation',r.dispatch_generation,'created_transaction_id',r.created_transaction_id,'audit_id',r.audit_id,'operator_use_manifest',r.operator_use_manifest,'material_canonical',r.material_canonical) || jsonb_build_object('media_id',r.media_id,'media_version',r.media_version,'media_object_version_digest',r.media_object_version_digest,'media_checksum_sha256',r.media_checksum_sha256,'media_bytes',r.media_bytes,'technical_receipt_id',r.technical_receipt_id,'technical_digest',r.technical_digest,'derived_approval_id',r.derived_approval_id,'creative_version_id',r.creative_version_id,'source_revision',r.source_revision))::text,'UTF8'),'sha256'),'hex')
+$$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_review_receipt_hash(r publishing_instagram_review_receipts) RETURNS text LANGUAGE sql IMMUTABLE STRICT SET TimeZone='UTC' AS $$
+ SELECT encode(digest(convert_to(((to_jsonb(r)-'result_hash'))::text,'UTF8'),'sha256'),'hex')
+$$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_hashtag_attempt_hash(r publishing_instagram_hashtag_attempts) RETURNS text LANGUAGE sql IMMUTABLE STRICT SET TimeZone='UTC' AS $$
+ SELECT encode(digest(convert_to(((to_jsonb(r)-'intent_hash'))::text,'UTF8'),'sha256'),'hex')
+$$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_hashtag_resolution_hash(r publishing_instagram_hashtag_resolutions) RETURNS text LANGUAGE sql IMMUTABLE STRICT SET TimeZone='UTC' AS $$
+ SELECT encode(digest(convert_to(((to_jsonb(r)-'result_hash'))::text,'UTF8'),'sha256'),'hex')
+$$;
+--> statement-breakpoint
+CREATE FUNCTION publishing_instagram_public_receipt_hash(r publishing_instagram_public_receipts) RETURNS text LANGUAGE sql IMMUTABLE STRICT SET TimeZone='UTC' AS $$
+ SELECT encode(digest(convert_to(((to_jsonb(r)-'result_hash'))::text,'UTF8'),'sha256'),'hex')
+$$;

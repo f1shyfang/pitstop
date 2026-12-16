@@ -1,0 +1,590 @@
+{
+  "scope": "Registered19 candidate at recorded source hashes; operational0027 not yet part of this proof",
+  "status": "representable-catalog-parity",
+  "tables": 204,
+  "semanticDifferences": 0,
+  "failedStatements": 0,
+  "nativeParserPreconditions": {
+    "identicalVerifiedServerAndRole": true,
+    "identicalColumnsTypesDefaultsCollationsEnums": true,
+    "planningRoutineDefinitionAndVolatilityVerified": true
+  },
+  "negativeControls": [
+    {
+      "kind": "check-bound",
+      "table": "identity_workspaces",
+      "object": "identity_workspaces_version_positive",
+      "detected": true
+    },
+    {
+      "kind": "index-predicate",
+      "table": "brand_refresh_jobs",
+      "object": "brand_refresh_jobs_workspace_created_idx",
+      "detected": true
+    }
+  ],
+  "source": {
+    "inputManifest": {
+      "version": 1,
+      "schemas": [
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/users/infrastructure/schema.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/chat/schema.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/identity/infrastructure/schema.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/identity/infrastructure/dataset-bindings-schema.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/packages/datasets-infrastructure/src/schema.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/brand/infrastructure/schema.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/brand/infrastructure/media-schema.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/intelligence/infrastructure/schema.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/planning/infrastructure/schema.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/creative/infrastructure/schema.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/schema.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/infrastructure/schema.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/performance/infrastructure/schema.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/billing/infrastructure/schema.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/provisioning/infrastructure/schema.ts"
+      ],
+      "tools": [
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-contracts.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-deferred-pilot.postgres.integration.test.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-deferred.postgres.integration.test.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-generation-guard.test.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-generation-guard.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-history-audit.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-history-reconstruction.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-inputs.test.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-inputs.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-migration-ledger.test.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-migration-ledger.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-probe.test.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-probe.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-proposal.test.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-proposal.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-routine-prerequisites.postgres.integration.test.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-routine-prerequisites.test.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-routine-prerequisites.ts",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity.postgres.integration.test.ts"
+      ],
+      "files": [
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/drizzle.config.ts",
+          "sha256": "365cd847f9788740bb63ad2c965d0f421841bb280316144502aa8f756df00cd8",
+          "bytes": 1101
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/package.json",
+          "sha256": "6a556995f1ebec0ac2aa4ed2022a08f7005e689e152f7a98e013e6c003aab531",
+          "bytes": 2729
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/scripts/drizzle-bigint-json.cjs",
+          "sha256": "446880c03f2f61b3d521d7c22aeef6386fca1473bed16519c689fc3aa1ed32cf",
+          "bytes": 224
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-contracts.ts",
+          "sha256": "524500b4845c7725cca8ff6418200802ed9e127223eee8835e4b849a0c211f74",
+          "bytes": 244
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-deferred-pilot.postgres.integration.test.ts",
+          "sha256": "3ab91ab7ea3eff0bbbd056159a91f2d01fb8af571a0abcc1cbe96afa7c47f08a",
+          "bytes": 38615
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-deferred.postgres.integration.test.ts",
+          "sha256": "946a54a2245fd3bb766d307fc6fce078877ad1f8f6e33420d5494f842561f501",
+          "bytes": 5075
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-generation-guard.test.ts",
+          "sha256": "e3b7ec2393f2cfe334f7538725cbc3a32a3ddbd70b384e672c0a2ea5dd2a0d3c",
+          "bytes": 8962
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-generation-guard.ts",
+          "sha256": "0169f3e57cee64f6e2bfdff741f4047260b0191e7857c61a3504858ba9f78947",
+          "bytes": 19904
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-history-audit.ts",
+          "sha256": "02519d324c050d433e5bc0b56f355722595165a47b9085f05e381efbb3ebbf6d",
+          "bytes": 12993
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-history-reconstruction.ts",
+          "sha256": "442cde2bbdf76764557418dd748312c5a197ccefa2afe65f8a6d2006e9572342",
+          "bytes": 13882
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-inputs.test.ts",
+          "sha256": "ad964069fff35f2743f743f53e364144ee5ce29360ea3add3f8544edd697eb3a",
+          "bytes": 4731
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-inputs.ts",
+          "sha256": "d1760aed82467fa0232adde2f15e4153ac7af2e9a2a79f5a2eb4e8e54653fdcf",
+          "bytes": 7222
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-migration-ledger.test.ts",
+          "sha256": "d1598f46a5a9c492db28b15b5bb9ce0edfb34e1b92d297c978b76908a82e5b0e",
+          "bytes": 24205
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-migration-ledger.ts",
+          "sha256": "b5865b664a1ba6d2c370b4ab4b17465617cfb81f7772fea12e01604d95424ace",
+          "bytes": 10829
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-probe.test.ts",
+          "sha256": "7c1e8ba011ece70efe594c2383757d2dd0b4b122bcb756675af7d68e83175c51",
+          "bytes": 3950
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-probe.ts",
+          "sha256": "31ba5a73f050ef0643e7a163269d3aadb700b1112792b06356b31e68621b5806",
+          "bytes": 12436
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-proposal.test.ts",
+          "sha256": "871a5b15494d6c7a0a750ddfc8d1872702316a3ce64d2a15409aefc6eb47413a",
+          "bytes": 2028
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-proposal.ts",
+          "sha256": "3907eb20ce4ecf2702c13ec24218481b9ab3cb349bd9e8dc76947f2c0dd91cde",
+          "bytes": 24993
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-routine-prerequisites.postgres.integration.test.ts",
+          "sha256": "d106a593fb8596353bf8fdfcd14cdc4c4fddeeb5b6eb7d0cd82cb8c59525106c",
+          "bytes": 4424
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-routine-prerequisites.test.ts",
+          "sha256": "db96a205b8bebd4064ebc6496fbe580634eb70d6ed5e2f402a36ae40522cf146",
+          "bytes": 2981
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-routine-prerequisites.ts",
+          "sha256": "ac799ad4f906ddf14924b15f54282f4d9e93b5da84948c23cae85265abee2e39",
+          "bytes": 6734
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity.postgres.integration.test.ts",
+          "sha256": "8bc5a61e22d538992abc2a41194a863725e601f940d30c598ad5b0a232355353",
+          "bytes": 17973
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema.ts",
+          "sha256": "529caeee51fcfff3b1f7f0fb7bb139a0e764e73ba511798b0a74a1cd392ec593",
+          "bytes": 1046
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/infrastructure/schema.ts",
+          "sha256": "2a3144cd55634d3079a85119589cbca43b17add5ba74bbda07a1ab22bc04fbde",
+          "bytes": 34320
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/billing/infrastructure/pilot-schema.ts",
+          "sha256": "d78ff343a0593bc6ff8bd62599df76d4fdce73c0aa179ee0264466e95a22ae71",
+          "bytes": 75015
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/billing/infrastructure/schema.ts",
+          "sha256": "8bb8c8453b4182d98134276b01451bb4d5c74c68596deadaafdc6d790a754a07",
+          "bytes": 38215
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/brand/infrastructure/media-schema.ts",
+          "sha256": "87d6ac72c39966a3e13c7170226647381595f1e4a40772e1e7d6108393c6b6e0",
+          "bytes": 3447
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/brand/infrastructure/schema.ts",
+          "sha256": "c0836efb7d65f3896f789faaacbb338608d8f6e02274a500eb66fbbe9af602ee",
+          "bytes": 8166
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/chat/schema.ts",
+          "sha256": "a05471f20695b13878cdc0f92dc3e086538e4c18d59a1715d62c90d01688377e",
+          "bytes": 960
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/creative/infrastructure/schema.ts",
+          "sha256": "b5a3a9864509f6dfbbbc5e946b57925aeed19eb35e529866c33c24dc9fd0a332",
+          "bytes": 50522
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/identity/infrastructure/dataset-bindings-schema.ts",
+          "sha256": "9769dae3980aaa401dba4410c2fe4610ed6a5fe77481433cd06cf5545bb62504",
+          "bytes": 1291
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/identity/infrastructure/schema.ts",
+          "sha256": "10a9bab70ef24b461a9725fc9d6863e20a9c02c2867d371b6c92ea0109288d72",
+          "bytes": 16154
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/intelligence/infrastructure/pilot-research-schema.ts",
+          "sha256": "1e848ab19de9df7e77e877d486c288451fbfa0bb3e684e8078e3d1467f7744c6",
+          "bytes": 17450
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/intelligence/infrastructure/schema.ts",
+          "sha256": "3825e210f9c8de44e6e84a7bc4cd26b0202b5fab8174decf28a77f630b41f797",
+          "bytes": 31225
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/performance/infrastructure/schema.ts",
+          "sha256": "d319a7e54bc18e592caade0a98d329a42e2635f60157bd7a92fae5f3e1463b34",
+          "bytes": 41215
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/planning/infrastructure/schema.ts",
+          "sha256": "6b4b18495a6545bded43e02c2eb629058b57e1d7debf8403ffee223a34304da7",
+          "bytes": 39654
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/provisioning/infrastructure/schema.ts",
+          "sha256": "5ab3d2d51340daccda4162e42e10db2e6e857b4e31deae0236ecb18b004af743",
+          "bytes": 19639
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/schema.ts",
+          "sha256": "1581aba8af1d7813891cc2ed6fedaa9c669474ee5ff8292625f6263ea7fe25de",
+          "bytes": 52681
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/users/infrastructure/schema.ts",
+          "sha256": "07f3edb779e90159a77a95157a19b155a358542eef238b49fead346765427331",
+          "bytes": 649
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/test/native-database-allocation.ts",
+          "sha256": "6c23550309ff9f434df20f45d437a5812114d042181087743d489757d86ae8d2",
+          "bytes": 2641
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/tsconfig.json",
+          "sha256": "6afbf461bfa7cc2cd8f894505561821e61d8ae7efb0edc147ed27d3f4ace9224",
+          "bytes": 654
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/drizzle-kit@0.31.11/node_modules/drizzle-kit/bin.cjs",
+          "sha256": "b4165b8d47e66b2279e9c8f835748fdc2e56e0a54d3ee191896af51ce95d77e1",
+          "bytes": 3693923
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/drizzle-kit@0.31.11/node_modules/drizzle-kit/package.json",
+          "sha256": "7e2f9e78650d4d55f2fd40e273a68e0bf8c6dc3eee7ab386e09a608628fe097a",
+          "bytes": 3648
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/drizzle-orm@0.44.7_@electric-sql+pglite@0.5.11_postgres@3.4.9/node_modules/drizzle-orm/package.json",
+          "sha256": "03d393abfc80f9489693a4a81d91122d789f20209a7ac1d591681fa8d8ba9ae0",
+          "bytes": 177277
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/package.json",
+          "sha256": "7a567da65f5df9360f81f976d604536a9f6b22534b1797aea133a459a35855d9",
+          "bytes": 840
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/packages/datasets-infrastructure/package.json",
+          "sha256": "73c531b017b1a26256392119f4f50089446defe1a0736f3d9eb5c53ff10a5cf2",
+          "bytes": 864
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/packages/datasets-infrastructure/src/schema.ts",
+          "sha256": "c44f2ee7515c59fd4a6903120fc4d3fc97f6109b753a9c78285da34a8c7fe349",
+          "bytes": 11226
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/packages/env/package.json",
+          "sha256": "45424c5d25f46768d56df82624c03d1cca1675c60cdfe9dabe428bebe21c7ed9",
+          "bytes": 687
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/packages/env/src/server-env.ts",
+          "sha256": "41531cb88036e1a5d070fd1fad4ba8ee0f18a9a20286b9f0f4266deddde6921f",
+          "bytes": 1748
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/packages/env/src/server.ts",
+          "sha256": "22d94c311cea0067cf689f58de68790ef23afb5343e686d8b79f49b3987e432b",
+          "bytes": 773
+        },
+        {
+          "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/pnpm-lock.yaml",
+          "sha256": "5f8c4232a9bde853e3e3c7b4e444187eef84bd6ab3196f2a2acce63f74c3719e",
+          "bytes": 145387
+        }
+      ],
+      "sha256": "0fa2e8e428a4feba7c3b6b2e38c582911b14712a56ff103839cf5224c99222cc"
+    },
+    "inputManifestVerifiedAfterProof": true,
+    "head": "3cb5a17a95a2895226b0ccaa4c624c9b7737d60a",
+    "trackedDiffSha256": "d00663ca1d8edab18cd4807c0c7f3560f927c93fdeca844aae8daa4c9728015d",
+    "lockSha256": "5f8c4232a9bde853e3e3c7b4e444187eef84bd6ab3196f2a2acce63f74c3719e",
+    "node": "v24.22.1",
+    "drizzleKit": "0.31.11"
+  },
+  "unsupportedCounts": {
+    "deferredConstraints": 56,
+    "routines": 89,
+    "triggers": 138
+  },
+  "fullNativeReportSha256": "6b9585c4922a4dfb4f521ec110fcb554ebe7b32f41278a30299e4be01cba7d81",
+  "historicalPrefixes": [
+    {
+      "index": 0,
+      "tag": "0000_create_users",
+      "status": "representable-prefix-parity",
+      "nativeTables": 1,
+      "storedModelTables": 1,
+      "failedStatements": 0,
+      "semanticDifferences": 0,
+      "report": "0000-catalog-report.json",
+      "sourceSha256": "f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f",
+      "snapshotSha256": "1198d4ac892c648c4ce137060ce0c8908ec12b1fc9a6a1e1c497cc8d02c9b8eb",
+      "originalSnapshotSha256": "1198d4ac892c648c4ce137060ce0c8908ec12b1fc9a6a1e1c497cc8d02c9b8eb"
+    },
+    {
+      "index": 1,
+      "tag": "0001_sudden_salo",
+      "status": "representable-prefix-parity",
+      "nativeTables": 1,
+      "storedModelTables": 1,
+      "failedStatements": 0,
+      "semanticDifferences": 0,
+      "report": "0001-catalog-report.json",
+      "sourceSha256": "7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070",
+      "snapshotSha256": "b9aab7062f6272c139da1affb126e9f0d3f24594bc762ccfc6a656877c2de602",
+      "originalSnapshotSha256": "b9aab7062f6272c139da1affb126e9f0d3f24594bc762ccfc6a656877c2de602"
+    },
+    {
+      "index": 2,
+      "tag": "0002_wakeful_mongu",
+      "status": "representable-prefix-parity",
+      "nativeTables": 14,
+      "storedModelTables": 14,
+      "failedStatements": 0,
+      "semanticDifferences": 0,
+      "report": "0002-catalog-report.json",
+      "sourceSha256": "69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926",
+      "snapshotSha256": "6a2980e8adf6003890a1e061379814aed116f0f2e80a63e34eada689c52c6124",
+      "originalSnapshotSha256": "6a2980e8adf6003890a1e061379814aed116f0f2e80a63e34eada689c52c6124"
+    },
+    {
+      "index": 3,
+      "tag": "0003_identity_foundation",
+      "status": "representable-prefix-parity",
+      "nativeTables": 23,
+      "storedModelTables": 23,
+      "failedStatements": 0,
+      "semanticDifferences": 0,
+      "report": "0003-catalog-report.json",
+      "sourceSha256": "d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13",
+      "snapshotSha256": "6c8e63b7e3fe840c2b1c80767877a7c6c7a03a7be0968256ed29edb4e4199484",
+      "originalSnapshotSha256": "6c8e63b7e3fe840c2b1c80767877a7c6c7a03a7be0968256ed29edb4e4199484"
+    },
+    {
+      "index": 4,
+      "tag": "0004_identity_dataset_bridge",
+      "status": "representable-prefix-parity",
+      "nativeTables": 24,
+      "storedModelTables": 24,
+      "failedStatements": 0,
+      "semanticDifferences": 0,
+      "report": "0004-catalog-report.json",
+      "sourceSha256": "60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1",
+      "snapshotSha256": "7b87343e98b887e55b37fba0391e60f0677d08fd4a347c3aae86fcdc68ce7d0c",
+      "originalSnapshotSha256": "7b87343e98b887e55b37fba0391e60f0677d08fd4a347c3aae86fcdc68ce7d0c"
+    },
+    {
+      "index": 5,
+      "tag": "0005_chat_history",
+      "status": "representable-prefix-parity",
+      "nativeTables": 25,
+      "storedModelTables": 25,
+      "failedStatements": 0,
+      "semanticDifferences": 0,
+      "report": "0005-catalog-report.json",
+      "sourceSha256": "91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f",
+      "snapshotSha256": "5525dc9544600beff60f04cd225927cc138297838cd9031ac9e8f6328eb801c1",
+      "originalSnapshotSha256": "5525dc9544600beff60f04cd225927cc138297838cd9031ac9e8f6328eb801c1"
+    },
+    {
+      "index": 6,
+      "tag": "0006_recovery_domains",
+      "status": "representable-prefix-parity",
+      "nativeTables": 173,
+      "storedModelTables": 173,
+      "failedStatements": 0,
+      "semanticDifferences": 0,
+      "report": "0006-catalog-report.json",
+      "sourceSha256": "94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815",
+      "snapshotSha256": "bbff7179e5064220f17ffac9bcf72f5d0e2cf9e3dc1507bff805b10ca59e2719",
+      "originalSnapshotSha256": "bbff7179e5064220f17ffac9bcf72f5d0e2cf9e3dc1507bff805b10ca59e2719"
+    },
+    {
+      "index": 7,
+      "tag": "0013_brand_demo_refresh_admission",
+      "status": "representable-prefix-parity",
+      "nativeTables": 174,
+      "storedModelTables": 174,
+      "failedStatements": 0,
+      "semanticDifferences": 0,
+      "report": "0007-catalog-report.json",
+      "sourceSha256": "5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825",
+      "snapshotSha256": "6d6306ff2d0fc9ec306a85e8b6ec2f9485f27786cd041239e0572967a10cab01",
+      "originalSnapshotSha256": "6d6306ff2d0fc9ec306a85e8b6ec2f9485f27786cd041239e0572967a10cab01"
+    },
+    {
+      "index": 8,
+      "tag": "0014_billing_pilot_storage_enrollment",
+      "status": "representable-prefix-parity",
+      "nativeTables": 189,
+      "storedModelTables": 189,
+      "failedStatements": 0,
+      "semanticDifferences": 0,
+      "report": "0008-catalog-report.json",
+      "sourceSha256": "e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04",
+      "snapshotSha256": "829a9961d4b3a177cc852eca4dc24f09ed3cb489c057599900cdbbcaeec51ee4",
+      "originalSnapshotSha256": "829a9961d4b3a177cc852eca4dc24f09ed3cb489c057599900cdbbcaeec51ee4"
+    },
+    {
+      "index": 9,
+      "tag": "0015_publishing_scheduling",
+      "status": "representable-prefix-parity",
+      "nativeTables": 190,
+      "storedModelTables": 190,
+      "failedStatements": 0,
+      "semanticDifferences": 0,
+      "report": "0009-catalog-report.json",
+      "sourceSha256": "8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441",
+      "snapshotSha256": "b0ac3514b1bba04d45876ab8d1a30b813ba88e389e33746e52a404668ce4f392",
+      "originalSnapshotSha256": "b0ac3514b1bba04d45876ab8d1a30b813ba88e389e33746e52a404668ce4f392"
+    },
+    {
+      "index": 10,
+      "tag": "0016_publishing_review_authors",
+      "status": "representable-prefix-parity",
+      "nativeTables": 190,
+      "storedModelTables": 190,
+      "failedStatements": 0,
+      "semanticDifferences": 0,
+      "report": "0010-catalog-report.json",
+      "sourceSha256": "be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d",
+      "snapshotSha256": "427f866e66adadc30b5c3d897ec16415bbceb03cbb9ed815e6734e6ed9af88e3",
+      "originalSnapshotSha256": "427f866e66adadc30b5c3d897ec16415bbceb03cbb9ed815e6734e6ed9af88e3"
+    },
+    {
+      "index": 11,
+      "tag": "0017_relay_spending",
+      "status": "representable-prefix-parity",
+      "nativeTables": 192,
+      "storedModelTables": 192,
+      "failedStatements": 0,
+      "semanticDifferences": 0,
+      "report": "0011-catalog-report.json",
+      "sourceSha256": "bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00",
+      "snapshotSha256": "ecbf579608529c4395f489508c2d3bff8fb556364a2117be0d95ed8352aec208",
+      "originalSnapshotSha256": "ecbf579608529c4395f489508c2d3bff8fb556364a2117be0d95ed8352aec208"
+    },
+    {
+      "index": 12,
+      "tag": "0018_relay_pricing_validation",
+      "status": "representable-prefix-parity",
+      "nativeTables": 193,
+      "storedModelTables": 193,
+      "failedStatements": 0,
+      "semanticDifferences": 0,
+      "report": "0012-catalog-report.json",
+      "sourceSha256": "c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6",
+      "snapshotSha256": "bbb0b34d3642e3ed53e39468833e6c68980035b14c12618d797c065c8f2ae230",
+      "originalSnapshotSha256": "bbb0b34d3642e3ed53e39468833e6c68980035b14c12618d797c065c8f2ae230"
+    },
+    {
+      "index": 13,
+      "tag": "0019_generated_output_capacity",
+      "status": "representable-prefix-parity",
+      "nativeTables": 195,
+      "storedModelTables": 195,
+      "failedStatements": 0,
+      "semanticDifferences": 0,
+      "report": "0013-catalog-report.json",
+      "sourceSha256": "2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb",
+      "snapshotSha256": "286ccdfe39a12614a1e1c4c98cdedd46e7c62e850f7f55b137f1af9181f47e8b",
+      "originalSnapshotSha256": "286ccdfe39a12614a1e1c4c98cdedd46e7c62e850f7f55b137f1af9181f47e8b"
+    },
+    {
+      "index": 14,
+      "tag": "0020_generated_output_terminal",
+      "status": "representable-prefix-parity",
+      "nativeTables": 196,
+      "storedModelTables": 196,
+      "failedStatements": 0,
+      "semanticDifferences": 0,
+      "report": "0014-catalog-report.json",
+      "sourceSha256": "c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f",
+      "snapshotSha256": "dd2a16b08a81713289f2e4c3425878005df434a45160729e540ccc0df6bb3c56",
+      "originalSnapshotSha256": "dd2a16b08a81713289f2e4c3425878005df434a45160729e540ccc0df6bb3c56"
+    },
+    {
+      "index": 15,
+      "tag": "0021_pilot_competitor_archive_lineage",
+      "status": "representable-prefix-parity",
+      "nativeTables": 196,
+      "storedModelTables": 196,
+      "failedStatements": 0,
+      "semanticDifferences": 0,
+      "report": "0015-catalog-report.json",
+      "sourceSha256": "026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991",
+      "snapshotSha256": "b8fdb59423ba111cc480b1c1e2d45393470e803cf5d345f0d0607564d5a048a0",
+      "originalSnapshotSha256": "b8fdb59423ba111cc480b1c1e2d45393470e803cf5d345f0d0607564d5a048a0"
+    },
+    {
+      "index": 16,
+      "tag": "0022_pilot_competitor_recovery",
+      "status": "representable-prefix-parity",
+      "nativeTables": 196,
+      "storedModelTables": 196,
+      "failedStatements": 0,
+      "semanticDifferences": 0,
+      "report": "0016-catalog-report.json",
+      "sourceSha256": "2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009",
+      "snapshotSha256": "ccf70487553bb4c8bb59c7947d9bf4228162cacf7c5bfb6665c7e2d21c77a590",
+      "originalSnapshotSha256": "ccf70487553bb4c8bb59c7947d9bf4228162cacf7c5bfb6665c7e2d21c77a590"
+    },
+    {
+      "index": 17,
+      "tag": "0023_pilot_research_protocol",
+      "status": "representable-prefix-parity",
+      "nativeTables": 203,
+      "storedModelTables": 203,
+      "failedStatements": 0,
+      "semanticDifferences": 0,
+      "report": "0017-catalog-report.json",
+      "sourceSha256": "9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf",
+      "snapshotSha256": "f5fc5e1ec1e4a5dfd85e8375c66db42186da03f114f3c83c9e25562f421206e1",
+      "originalSnapshotSha256": "f5fc5e1ec1e4a5dfd85e8375c66db42186da03f114f3c83c9e25562f421206e1"
+    },
+    {
+      "index": 18,
+      "tag": "0026_pilot_publishing_connections",
+      "status": "representable-prefix-parity",
+      "nativeTables": 204,
+      "storedModelTables": 204,
+      "failedStatements": 0,
+      "semanticDifferences": 0,
+      "report": "0018-catalog-report.json",
+      "sourceSha256": "e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62",
+      "snapshotSha256": "78f6a55a1c7d64f9ffc976fa258ebda66ea38c4f43a0a280f7d9f7b71cac7eb2",
+      "originalSnapshotSha256": "78f6a55a1c7d64f9ffc976fa258ebda66ea38c4f43a0a280f7d9f7b71cac7eb2"
+    }
+  ],
+  "historySummarySha256": "1742d1c5dde19122383dcdb196c373377b0d438810fee3fd05898bf8029f4c66",
+  "boundary": "Raw Kit DDL has FK-before-unique-index ordering failures. Native model materialization index-first is diagnostic; registered immutable migration SQL executes through actual CLI. All41historical constraint triggers are not certified by representable parity or this deferredFK companion."
+}

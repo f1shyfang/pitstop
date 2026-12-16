@@ -22,7 +22,11 @@ import type {
   IntelligenceRepository,
 } from "./drizzle-repository";
 import type { ProviderResult } from "./providers/shared";
-import { searchSources, type TavilyConfig } from "./providers/tavily-search";
+import {
+  searchSources,
+  type TavilyConfig,
+  TavilyNotDispatchedError,
+} from "./providers/tavily-search";
 
 registerAuditActions("intelligence", {
   "research.succeeded": {
@@ -95,7 +99,7 @@ export function createPilotResearchExecutionService(input: {
   ports: PilotResearchPorts;
   repository: Pick<
     IntelligenceRepository,
-    "lockWorkspace" | "persistResearchObservations"
+    "lockWorkspace" | "persistResearchObservations" | "requireContentAvailable"
   >;
   readConfiguration: (type: z.infer<typeof sourceType>) => {
     config: ResearchConfig;
@@ -104,12 +108,13 @@ export function createPilotResearchExecutionService(input: {
   };
   tavily: TavilyConfig;
   digestSecret: string;
+  dispatchBudget?: { deadline: number; signal: AbortSignal };
 }) {
-  if (!input.digestSecret)
-    throw new IntelligenceError(
-      "unavailable",
-      "research_execution_unavailable",
-    );
+  const mayDispatch = () =>
+    !input.dispatchBudget ||
+    (!input.dispatchBudget.signal.aborted &&
+      Number.isFinite(input.dispatchBudget.deadline) &&
+      Date.now() < input.dispatchBudget.deadline);
   const knownResults = new WeakMap<PilotResearchResultHandle, Known>();
   const assertCap = (cap: ServiceCapability) =>
     assertServiceCapability(cap, "intelligence.jobs.run");
@@ -206,20 +211,24 @@ export function createPilotResearchExecutionService(input: {
       digests?.queryDigest === row.query_digest &&
       digests?.requestDigest === row.request_digest;
 
-    return {
-      current,
-      allowed:
-        commandCurrent &&
-        row.owner_current &&
-        members.length === 1 &&
-        row.grant_active &&
-        !row.cancel_requested &&
-        row.generation === row.current_generation &&
-        row.config_revision === current.revision &&
-        current.config.tavilyReady === true &&
-        current.config.workerReady === true &&
-        current.config.privacyReady === true,
-    };
+    const allowed =
+      Boolean(input.digestSecret) &&
+      commandCurrent &&
+      row.owner_current &&
+      members.length === 1 &&
+      row.grant_active &&
+      !row.cancel_requested &&
+      row.generation === row.current_generation &&
+      row.config_revision === current.revision &&
+      current.config.tavilyReady === true &&
+      current.config.workerReady === true &&
+      current.config.privacyReady === true;
+    if (allowed)
+      await input.repository.requireContentAvailable(
+        executor(tx, cap),
+        row.workspace_id,
+      );
+    return { current, allowed };
   }
   async function seal(
     tx: AppTx,
@@ -435,7 +444,7 @@ export function createPilotResearchExecutionService(input: {
             )
               return null;
             const { current, allowed } = await currentContent(tx, cap, row);
-            if (!allowed || !input.tavily.apiKey) return null;
+            if (!allowed || !input.tavily.apiKey || !mayDispatch()) return null;
             const refs = z
               .array(z.strictObject({ query: z.string() }))
               .length(1)
@@ -480,11 +489,26 @@ export function createPilotResearchExecutionService(input: {
         return { state: "unknown", jobId: locator.jobId };
       if (!authorization)
         return { state: "not-dispatched", jobId: locator.jobId };
+      // Authorization can block through its COMMIT. An exhausted invocation
+      // cannot spend the acknowledged authorization on a new provider request.
+      // Keep its hold if the durable schema cannot prove this non-submission.
+      if (!mayDispatch())
+        return { state: "not-dispatched", jobId: locator.jobId };
       let result: ProviderResult;
       try {
         assertCap(cap);
-        result = await searchSources(authorization.query, input.tavily);
-      } catch {
+        result = await searchSources(authorization.query, {
+          ...input.tavily,
+          ...(input.dispatchBudget
+            ? {
+                signal: input.dispatchBudget.signal,
+                deadline: input.dispatchBudget.deadline,
+              }
+            : {}),
+        });
+      } catch (error) {
+        if (error instanceof TavilyNotDispatchedError)
+          return { state: "not-dispatched", jobId: locator.jobId };
         return { state: "unknown", jobId: locator.jobId };
       }
       const known = {

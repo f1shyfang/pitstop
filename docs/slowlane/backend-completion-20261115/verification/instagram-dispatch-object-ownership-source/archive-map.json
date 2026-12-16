@@ -1,0 +1,46 @@
+{
+  "status": "SCOPED_EXTERNAL_EVIDENCE_NOT_CANONICAL_OR_WHOLE_FEATURE_ACCEPTANCE",
+  "sourceManifestSha256": "a2657ffa758221fa69f0c66440b16e504edf0b3553def4a507016bcf77d53998",
+  "files": [
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-publication-independent/object-ownership-source/REVIEW.md",
+      "archive": "REVIEW.md",
+      "sha256": "3829f91d0fbcfb38f597a95a5f94dc2b078030ccfbdb15ad15008e82f6f865fd"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-publication-independent/object-ownership-source/artifact-manifest.json",
+      "archive": "artifact-manifest.json",
+      "sha256": "a2657ffa758221fa69f0c66440b16e504edf0b3553def4a507016bcf77d53998"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-publication-independent/object-ownership-source/inputs/application/instagram-publication-contract.ts",
+      "archive": "inputs/application/instagram-publication-contract.ts.txt",
+      "sha256": "17d5b1778c92b5e4414a53c9f63880f3531c3d18ba7974d3df22eb62dd34ef9c"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-publication-independent/object-ownership-source/inputs/infrastructure/instagram-publication-authority.ts",
+      "archive": "inputs/infrastructure/instagram-publication-authority.ts.txt",
+      "sha256": "b6e1eea8ca14309eb8890409e8a96aa7776963f2cd45dda740a36ec0286a4e90"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-publication-independent/object-ownership-source/inputs/infrastructure/instagram-publication-outcome.ts",
+      "archive": "inputs/infrastructure/instagram-publication-outcome.ts.txt",
+      "sha256": "3f8642769055ad444116bfcf40e4f2eb243dea8341a915666f306343ffd85964"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-publication-independent/object-ownership-source/inputs/infrastructure/instagram-publication-types.ts",
+      "archive": "inputs/infrastructure/instagram-publication-types.ts.txt",
+      "sha256": "a29ad39f3be8bd99fc9e35933a6876e5deaee006617340a1bdfde43b9ce47f25"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-publication-independent/object-ownership-source/receipt.json",
+      "archive": "receipt.json",
+      "sha256": "bfafd9c9ee1066486656e86b1d78480e9ac382cb135a882e03ad456ab989c0bb"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-publication-independent/object-ownership-source/source-manifest.json",
+      "archive": "source-manifest.json",
+      "sha256": "a10387233c7bbe94dce5b7b28fc12fa1ece82545e5a102afe75ed3ec5d3e311d"
+    }
+  ]
+}

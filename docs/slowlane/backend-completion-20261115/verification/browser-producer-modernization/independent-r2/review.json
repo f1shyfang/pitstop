@@ -1,0 +1,50 @@
+{
+  "unit": "Independent R2 external transport modernization of isolated browser producer harness",
+  "verdict": "SCOPED_SOURCE_PASS_CONTROLLED_R2_SDK_BOUNDARY",
+  "at": "2026-11-16T07:25:19.398242+00:00",
+  "sourcePins": {
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/control.py": "e9f5a52a6dfe324c6ac4cc9c4b446bf9b8e7d7c85349eacbff33be6a561ea7ba",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/produce-ready-video.mjs": "d714e41bfd4ccdb9683fe7686c3e840216b10bd59ddf3c03e5232b8f63617f28",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/seed-producer-fixtures.mjs": "0c2f97f4a7bd90c8490dd78e9d98bd5fffcd82f03d0e2ab3a9290125f9dc2656",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/fixture-r2-transport.mjs": "967ba0fa3e8bbd2e49eb64fd10b1435b5c53e21dfebfb50b3d1926456545c7ed",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/fixture-r2-network-guard.mjs": "08622eb956c679917cbd790dd04e26aa34c3f0e1fffeae2d79cc0cf7d6d8994c",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/server-runtime.mjs": "2a9eb7d19766a353426d030e87d801cf7d6b51b816c8a8d621fa0f4e40f8704d",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/producer-clerk-session.mjs": "35f0d86f5e1ae2d93950002a5793e333c4627bf4668b72935793f257a5fd663e",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/authenticated.mjs": "e3e79c9f427c1c51b65ddae71611d7a0960a33b3a0ab2d83bfb50667da5e5f4e",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser-producer-modernization/r2-probe.mjs": "fdd990eda43a6d243b6fc27bcd63132e925f41b33c027881058976e4e9da2399",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/creative/infrastructure/media/r2-generated-output-storage.ts": "0b657a389a2b1acef0d11675bfa00575c6cc01ef915c5f982652fff65817dd9f",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/creative/infrastructure/media/s3-private-storage.ts": "6897d3c58579a118a639a5b952a85996e8b142e1cdd60cfddb6fda6369879c2d",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/pnpm-lock.yaml": "5f8c4232a9bde853e3e3c7b4e444187eef84bd6ab3196f2a2acce63f74c3719e"
+  },
+  "verification": {
+    "unchangedRootProbeSha256": "fdd990eda43a6d243b6fc27bcd63132e925f41b33c027881058976e4e9da2399",
+    "passed": 6,
+    "failed": 0,
+    "sourceBeforeAfterUnchanged": true,
+    "sourceCount": 12,
+    "run": "run.json",
+    "logSha256": "9fd914511746250eec1b4cc573a943019ca50a9a69407f6ff2508eecb3501d3b"
+  },
+  "sourceReview": [
+    "Production R2GeneratedOutputStorage performs actual SDK serialized PUT, HEAD and GET with exact original bytes/workspace/job/attempt/checksum and IfMatch validator. Authenticated object-version claim is minted by production code. Legacy storage fallback deliberately throws.",
+    "Owned object manifest is written only after successful original terminal credit/storage capture and exact single result. No raw proof/output/quota rows are manufactured.",
+    "Isolated webpack server-only alias subclasses actual S3Client and injects only raw HTTP requestHandler; actual commands, serializer, deserializer, signer and private-reader factory remain. Absolute import of actualSDK prevents recursive alias.",
+    "Read transport accepts only exact owned zero-account endpoint and GET/HEAD, manifest-owned key/path, realpath within producer-fixtures, exact byteSize/SHA and IfMatch. It returns actual metadata/ETag/range/body and handles abort without a provider request.",
+    "Node preloader blocks actual configured R2 HTTPS request and fetch fallback before dispatch; explicit endpoint and syntheticcredentials stay isolated. Production app source is unchanged.",
+    "Earlier Clerk/Actor/genuineGeneration review is separate historical evidence; this receipt covers the R2 delta without broadening authentication/browser/provider acceptance."
+  ],
+  "controlledChecks": [
+    "RealR2 PUT/HEAD/GET mints authenticated immutable claim",
+    "Real privateR2 reader accepts exact generatedclaim with bytes checked",
+    "Foreignkey rejected",
+    "Changedbytes rejected",
+    "Unownedendpoint rejected",
+    "ActualHTTPSrequest andfetch R2 fallbacks blocked before dispatch"
+  ],
+  "scopeBounds": [
+    "No reviewer app/harness/source edits, nativeDB, liveClerk/Replicate/R2 calls or providereffects.",
+    "Probe uses illustrative workspace/jobIDs to test storage primitive only; not Actor/Billing/generation admission proof.",
+    "Actual isolated webpack/browser alias execution and fullStudio\u2192Planning\u2192Scheduling positive remain root browser evidence, not inferred from these six controls.",
+    "Synthetic paid catalog/credits/model/provider output and local bytes remain disclosed external setup; no freepilot pricing/generation or liveupload claim."
+  ]
+}

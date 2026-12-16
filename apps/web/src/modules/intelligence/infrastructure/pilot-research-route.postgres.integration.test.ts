@@ -1,0 +1,1013 @@
+import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { Actor } from "@/lib/auth/actor";
+import type { AppDb } from "@/lib/db";
+import {
+  openResearchFixture,
+  type ResearchFixture,
+} from "./pilot-research-protocol.test-fixture";
+
+const routeState = vi.hoisted(() => ({
+  db: null as AppDb | null,
+  actor: null as Actor | null,
+}));
+vi.mock("@/lib/db", async (original) => {
+  const actual = await original<typeof import("@/lib/db")>();
+  return {
+    ...actual,
+    getDb: () => {
+      if (!routeState.db)
+        throw new Error("native route database not installed");
+      return routeState.db;
+    },
+  };
+});
+vi.mock("@/lib/auth/actor", () => ({
+  requireActor: async () => {
+    if (!routeState.actor) {
+      const { IdentityError } = await import("@/lib/api/errors");
+      throw new IdentityError("UNAUTHENTICATED", "Sign in required.");
+    }
+    return routeState.actor;
+  },
+}));
+
+const url = process.env.PILOT_RESEARCH_PROTOCOL_TEST_DATABASE_URL;
+const native = url ? describe : describe.skip;
+native(
+  "default public-source route to native pilot settlement (controlled policy and transport)",
+  () => {
+    let h: ResearchFixture;
+    let owner: Awaited<ReturnType<ResearchFixture["ownerFixture"]>>;
+    let fetcher: ReturnType<typeof vi.fn<typeof fetch>>;
+    beforeAll(async () => {
+      if (!url) throw new Error("explicit research database required");
+      h = await openResearchFixture(url);
+      routeState.db = h.db;
+    }, 120_000);
+    afterAll(async () => {
+      routeState.db = null;
+      routeState.actor = null;
+      if (h) await h.close();
+    });
+    beforeEach(async () => {
+      owner = await h.ownerFixture();
+      routeState.actor = owner.actor as Actor;
+      vi.stubEnv("APP_ORIGIN", "https://local.test");
+      vi.stubEnv(
+        "INTELLIGENCE_RESEARCH_HMAC_KEYRING",
+        JSON.stringify({
+          active: Buffer.alloc(32, 21).toString("base64url"),
+          retained: [],
+        }),
+      );
+      vi.stubEnv(
+        "INTELLIGENCE_IDEMPOTENCY_HMAC_KEY",
+        "synthetic-native-route-content-key".padEnd(40, "x"),
+      );
+      vi.stubEnv("INTELLIGENCE_RUNNER_ENABLED", "true");
+      vi.stubEnv("TAVILY_API_KEY", "synthetic-native-tavily-key");
+      // Explicitly controlled prerequisite, not an operational licensing/backup review.
+      vi.stubEnv("INTELLIGENCE_PUBLIC_SOURCE_POLICY_SHA256", "a".repeat(64));
+      fetcher = vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              results: [
+                {
+                  title: "Synthetic routed source",
+                  url: "https://example.test/source",
+                  content:
+                    "Persisted source observation through the real route.",
+                  id: "synthetic-native-route-source",
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
+      );
+      vi.stubGlobal("fetch", fetcher);
+    });
+    afterEach(async () => {
+      routeState.actor = owner.actor as Actor;
+      const unsent =
+        await h.client`SELECT j.id FROM intelligence_research_jobs j JOIN intelligence_pilot_research_operations o ON o.workspace_id=j.workspace_id AND o.job_id=j.id WHERE j.workspace_id=${owner.workspaceId} AND j.attempt=0 AND o.final_revision_id IS NULL`;
+      for (const row of unsent) {
+        await cancel(String(row.id));
+        await run();
+      }
+      vi.unstubAllGlobals();
+    });
+
+    function request(
+      path: string,
+      method = "GET",
+      body?: unknown,
+      key = randomUUID(),
+    ) {
+      return new Request(`https://local.test${path}`, {
+        method,
+        headers: {
+          "content-type": "application/json",
+          origin: "https://local.test",
+          "sec-fetch-site": "same-origin",
+          "idempotency-key": key,
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    }
+    async function admit(
+      key = randomUUID(),
+      type = "customer_sources",
+      query = "synthetic routed source query",
+    ) {
+      const { POST } = await import(
+        "@/app/api/intelligence/workspaces/[workspaceId]/research-jobs/route"
+      );
+      return POST(
+        request(
+          `/api/intelligence/workspaces/${owner.workspaceId}/research-jobs`,
+          "POST",
+          { type, query },
+          key,
+        ),
+        { params: Promise.resolve({ workspaceId: owner.workspaceId }) },
+      );
+    }
+    async function status(id: string) {
+      const { GET } = await import(
+        "@/app/api/intelligence/workspaces/[workspaceId]/research-jobs/[jobId]/route"
+      );
+      const response = await GET(
+        request(
+          `/api/intelligence/workspaces/${owner.workspaceId}/research-jobs/${id}`,
+        ),
+        {
+          params: Promise.resolve({
+            workspaceId: owner.workspaceId,
+            jobId: id,
+          }),
+        },
+      );
+      return { response, data: (await response.json()).data };
+    }
+    async function cancel(id: string) {
+      const { POST } = await import(
+        "@/app/api/intelligence/workspaces/[workspaceId]/research-jobs/[jobId]/route"
+      );
+      return POST(
+        request(
+          `/api/intelligence/workspaces/${owner.workspaceId}/research-jobs/${id}`,
+          "POST",
+          { action: "cancel" },
+        ),
+        {
+          params: Promise.resolve({
+            workspaceId: owner.workspaceId,
+            jobId: id,
+          }),
+        },
+      );
+    }
+    async function run() {
+      const { POST } = await import(
+        "@/app/api/intelligence/internal/worker/route"
+      );
+      const input = request("/api/intelligence/internal/worker", "POST", {
+        maxJobs: 1,
+        maxOutbox: 10,
+        maxRuntimeMs: 5000,
+      });
+      input.headers.set(
+        "authorization",
+        `Bearer ${process.env.INTERNAL_JOB_TOKEN}`,
+      );
+      const response = await POST(input);
+      expect(response.status).toBe(200);
+      return (await response.json()).data;
+    }
+    async function meter() {
+      const [row] =
+        await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='intelligence.research'`;
+      return row;
+    }
+
+    async function manualEvidence(
+      method: "GET" | "POST" | "PATCH" | "DELETE",
+      id?: string,
+      body?: unknown,
+      key = randomUUID(),
+      workspaceId = owner.workspaceId,
+    ) {
+      const path = `/api/intelligence/workspaces/${workspaceId}/evidence${id ? `/${id}` : ""}`;
+      let response: Response;
+      if (id) {
+        const route = await import(
+          "@/app/api/intelligence/workspaces/[workspaceId]/evidence/[evidenceId]/route"
+        );
+        const context = {
+          params: Promise.resolve({ workspaceId, evidenceId: id }),
+        };
+        const input = request(path, method, body, key);
+        response =
+          method === "GET"
+            ? await route.GET(input, context)
+            : method === "PATCH"
+              ? await route.PATCH(input, context)
+              : await route.DELETE(input, context);
+      } else {
+        const route = await import(
+          "@/app/api/intelligence/workspaces/[workspaceId]/evidence/route"
+        );
+        const context = { params: Promise.resolve({ workspaceId }) };
+        response =
+          method === "GET"
+            ? await route.GET(request(path), context)
+            : await route.POST(request(path, method, body, key), context);
+      }
+      return { response, envelope: await response.json() };
+    }
+    async function manualInsight(
+      method: "GET" | "POST" | "PATCH",
+      id?: string,
+      body?: unknown,
+      key = randomUUID(),
+      workspaceId = owner.workspaceId,
+    ) {
+      const path = `/api/intelligence/workspaces/${workspaceId}/insights${id ? `/${id}` : ""}`;
+      let response: Response;
+      if (id) {
+        const route = await import(
+          "@/app/api/intelligence/workspaces/[workspaceId]/insights/[insightId]/route"
+        );
+        const context = {
+          params: Promise.resolve({ workspaceId, insightId: id }),
+        };
+        response =
+          method === "GET"
+            ? await route.GET(request(path), context)
+            : await route.PATCH(request(path, method, body, key), context);
+      } else {
+        const route = await import(
+          "@/app/api/intelligence/workspaces/[workspaceId]/insights/route"
+        );
+        const context = { params: Promise.resolve({ workspaceId }) };
+        response =
+          method === "GET"
+            ? await route.GET(request(path), context)
+            : await route.POST(request(path, method, body, key), context);
+      }
+      return { response, envelope: await response.json() };
+    }
+    async function manualAccountingSnapshot() {
+      return {
+        usage:
+          await h.client`SELECT to_jsonb(u) AS row FROM billing_pilot_usage u WHERE workspace_id=${owner.workspaceId} ORDER BY meter`,
+        reservations:
+          await h.client`SELECT id FROM billing_pilot_reservations WHERE workspace_id=${owner.workspaceId} ORDER BY id`,
+        jobs: await h.client`SELECT id FROM intelligence_research_jobs WHERE workspace_id=${owner.workspaceId} ORDER BY id`,
+        authorizations:
+          await h.client`SELECT job_id,child_ordinal,dispatch_id FROM intelligence_research_authorizations WHERE workspace_id=${owner.workspaceId} ORDER BY job_id,child_ordinal`,
+      };
+    }
+    async function manualReceipts() {
+      return h.client`SELECT operation,key,state,result,input_digest FROM intelligence_mutation_receipts WHERE workspace_id=${owner.workspaceId} ORDER BY operation,key`;
+    }
+
+    it("persists the mounted manual cited-insight lifecycle, exact retries, correction and privacy erasure without research usage", async () => {
+      // Real default route composition and canonical DB. Session identity and
+      // erasure key material remain controlled by this existing native fixture.
+      const accounting = await manualAccountingSnapshot();
+      const evidenceBody = {
+        excerpt: `Manual customer observation ${randomUUID()}`,
+        referenceUrl: "https://example.test/manual",
+        observedAt: "2026-01-01T00:00:00.000Z",
+      };
+      const evidenceKey = randomUUID();
+      const first = await manualEvidence(
+        "POST",
+        undefined,
+        evidenceBody,
+        evidenceKey,
+      );
+      expect(first.response.status).toBe(201);
+      const evidenceId = String(first.envelope.data.id);
+      expect(first.envelope.data).toMatchObject({
+        origin: "manual",
+        verified: false,
+        revision: 1,
+        version: 1,
+      });
+      expect(
+        (await manualEvidence("POST", undefined, evidenceBody, evidenceKey))
+          .envelope.data.id,
+      ).toBe(evidenceId);
+      expect(
+        (
+          await manualEvidence(
+            "POST",
+            undefined,
+            { ...evidenceBody, excerpt: "Different intent" },
+            evidenceKey,
+          )
+        ).response.status,
+      ).toBe(409);
+      const second = await manualEvidence("POST", undefined, {
+        excerpt: "A second independent manual observation",
+      });
+      expect(second.response.status).toBe(201);
+      const secondId = String(second.envelope.data.id);
+      expect(
+        (await manualEvidence("GET", evidenceId)).envelope.data,
+      ).toMatchObject({
+        id: evidenceId,
+        excerpt: evidenceBody.excerpt,
+        current_revision: 1,
+        verified: false,
+      });
+      expect(
+        (await manualEvidence("GET")).envelope.data.map(
+          (row: { id: string }) => row.id,
+        ),
+      ).toEqual(expect.arrayContaining([evidenceId, secondId]));
+      const sources = [
+        { evidenceId: secondId, revision: 1 },
+        { evidenceId, revision: 1 },
+      ];
+      const createBody = {
+        kind: "customer",
+        title: "Customer interpretation",
+        body: "Owner-authored synthesis of two manual observations",
+        sources,
+      };
+      const createKey = randomUUID();
+      const created = await manualInsight(
+        "POST",
+        undefined,
+        createBody,
+        createKey,
+      );
+      expect(created.response.status).toBe(201);
+      const insightId = String(created.envelope.data.id);
+      expect(created.envelope.data).toMatchObject({
+        derivation: "manual",
+        status: "draft",
+        version: 1,
+      });
+      const receiptsAfterCreate = await manualReceipts();
+      expect(
+        (await manualInsight("POST", undefined, createBody, createKey)).envelope
+          .data.id,
+      ).toBe(insightId);
+      expect(await manualReceipts()).toEqual(receiptsAfterCreate);
+      expect(
+        (
+          await manualInsight(
+            "POST",
+            undefined,
+            { ...createBody, title: "Changed intent" },
+            createKey,
+          )
+        ).response.status,
+      ).toBe(409);
+      const exactSources = sources
+        .map((source) => ({
+          evidence_id: source.evidenceId,
+          revision: source.revision,
+        }))
+        .sort((a, b) => a.evidence_id.localeCompare(b.evidence_id));
+      expect(
+        (await manualInsight("GET", insightId)).envelope.data.sources,
+      ).toEqual(exactSources);
+      const editKey = randomUUID();
+      const editBody = {
+        action: "edit",
+        expectedVersion: 1,
+        title: "Edited interpretation",
+        body: "Edited owner interpretation",
+        sources,
+      };
+      expect(
+        (await manualInsight("PATCH", insightId, editBody, editKey)).envelope
+          .data,
+      ).toMatchObject({ version: 2, status: "draft" });
+      const afterEdit = await manualReceipts();
+      expect(
+        (await manualInsight("PATCH", insightId, editBody, editKey)).envelope
+          .data.version,
+      ).toBe(2);
+      expect(await manualReceipts()).toEqual(afterEdit);
+      const acceptKey = randomUUID();
+      const acceptBody = { action: "accept", expectedVersion: 2 };
+      expect(
+        (await manualInsight("PATCH", insightId, acceptBody, acceptKey))
+          .envelope.data,
+      ).toMatchObject({ version: 3, status: "accepted" });
+      expect(
+        (await manualInsight("PATCH", insightId, acceptBody, acceptKey))
+          .envelope.data.version,
+      ).toBe(3);
+      const correctionKey = randomUUID();
+      const correction = {
+        ...evidenceBody,
+        excerpt: "Corrected manual observation",
+        expectedVersion: 1,
+      };
+      expect(
+        (await manualEvidence("PATCH", evidenceId, correction, correctionKey))
+          .envelope.data,
+      ).toMatchObject({ revision: 2, version: 2 });
+      expect(
+        (await manualEvidence("PATCH", evidenceId, correction, correctionKey))
+          .envelope.data,
+      ).toMatchObject({ current_revision: 2, version: 2 });
+      const stale = await manualInsight("GET", insightId);
+      expect(stale.envelope.data).toMatchObject({
+        status: "stale",
+        version: 4,
+        sources: exactSources,
+      });
+      const beforeRefusal = await manualReceipts();
+      expect(
+        (
+          await manualInsight("PATCH", insightId, {
+            action: "accept",
+            expectedVersion: 4,
+          })
+        ).response.status,
+      ).toBe(409);
+      expect(
+        (
+          await manualInsight("PATCH", insightId, {
+            ...editBody,
+            expectedVersion: 4,
+          })
+        ).response.status,
+      ).toBe(409);
+      expect(
+        (
+          await manualEvidence("PATCH", evidenceId, {
+            ...correction,
+            excerpt: "Stale correction",
+          })
+        ).response.status,
+      ).toBe(409);
+      expect(await manualReceipts()).toEqual(beforeRefusal);
+      const currentSources = sources.map((source) => ({
+        ...source,
+        revision: source.evidenceId === evidenceId ? 2 : 1,
+      }));
+      expect(
+        (
+          await manualInsight("PATCH", insightId, {
+            ...editBody,
+            expectedVersion: 4,
+            sources: currentSources,
+          })
+        ).envelope.data.version,
+      ).toBe(5);
+      expect(
+        (
+          await manualInsight("PATCH", insightId, {
+            action: "accept",
+            expectedVersion: 5,
+          })
+        ).envelope.data.version,
+      ).toBe(6);
+      const archiveKey = randomUUID();
+      const archiveBody = { action: "archive", expectedVersion: 6 };
+      expect(
+        (await manualInsight("PATCH", insightId, archiveBody, archiveKey))
+          .envelope.data,
+      ).toMatchObject({ version: 7, archived: true });
+      expect(
+        (await manualInsight("PATCH", insightId, archiveBody, archiveKey))
+          .response.status,
+      ).toBe(200);
+      expect((await manualInsight("GET", insightId)).envelope.data.status).toBe(
+        "archived",
+      );
+      expect((await manualInsight("GET")).envelope.data).toEqual([]);
+      const redactKey = randomUUID();
+      const redacted = await manualEvidence(
+        "DELETE",
+        evidenceId,
+        { expectedVersion: 2 },
+        redactKey,
+      );
+      expect(redacted.response.status).toBe(200);
+      expect(redacted.envelope.data).toMatchObject({
+        redacted: true,
+        localComplete: true,
+        pendingDestinations: ["planning"],
+      });
+      expect(
+        (
+          await manualEvidence(
+            "DELETE",
+            evidenceId,
+            { expectedVersion: 2 },
+            redactKey,
+          )
+        ).response.status,
+      ).toBe(200);
+      expect((await manualEvidence("GET", evidenceId)).response.status).toBe(
+        404,
+      );
+      expect((await manualInsight("GET", insightId)).response.status).toBe(404);
+      const replay = await manualInsight(
+        "POST",
+        undefined,
+        createBody,
+        createKey,
+      );
+      expect(replay.response.status).toBe(409);
+      expect(replay.envelope.error.fields).toEqual({ receipt: "redacted" });
+      expect(
+        (await manualEvidence("POST", undefined, evidenceBody, evidenceKey))
+          .response.status,
+      ).toBe(409);
+      expect(
+        (await manualInsight("PATCH", insightId, acceptBody, acceptKey))
+          .response.status,
+      ).toBe(404);
+      const [scrubbed] =
+        await h.client`SELECT state,input_digest,result FROM intelligence_mutation_receipts WHERE workspace_id=${owner.workspaceId} AND operation='insight.create' AND key=${createKey}`;
+      expect(scrubbed).toEqual({
+        state: "scrubbed",
+        input_digest: null,
+        result: null,
+      });
+      const [content] =
+        await h.client`SELECT count(*)::int AS count FROM intelligence_evidence_revisions WHERE workspace_id=${owner.workspaceId} AND evidence_id=${evidenceId} AND (excerpt IS NOT NULL OR reference_url IS NOT NULL OR payload IS NOT NULL)`;
+      expect(content.count).toBe(0);
+      expect(
+        (await manualEvidence("POST", undefined, evidenceBody)).response.status,
+      ).toBe(409);
+      const [audit] =
+        await h.client`SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id=${owner.workspaceId} AND action='intelligence.insight.created' AND target_id=${insightId}`;
+      expect(audit.count).toBe(1);
+      expect(await manualAccountingSnapshot()).toEqual(accounting);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+
+    it("enforces real current membership and owner authority on mounted manual insight and evidence routes", async () => {
+      const accounting = await manualAccountingSnapshot();
+      const evidenceBody = {
+        excerpt: `Authorization observation ${randomUUID()}`,
+      };
+      const createdEvidence = await manualEvidence(
+        "POST",
+        undefined,
+        evidenceBody,
+      );
+      expect(createdEvidence.response.status).toBe(201);
+      const evidenceId = String(createdEvidence.envelope.data.id);
+      const insightBody = {
+        kind: "customer",
+        title: "Private owner interpretation",
+        body: "Private body",
+        sources: [{ evidenceId, revision: 1 }],
+      };
+      const createKey = randomUUID();
+      const createdInsight = await manualInsight(
+        "POST",
+        undefined,
+        insightBody,
+        createKey,
+      );
+      expect(createdInsight.response.status).toBe(201);
+      const insightId = String(createdInsight.envelope.data.id);
+      const receipts = await manualReceipts();
+      const memberId = randomUUID();
+      await h.client`INSERT INTO users(id,clerk_user_id) VALUES(${memberId},${`manual-member-${memberId}`})`;
+      await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${owner.workspaceId},${memberId})`;
+      routeState.actor = { ...owner.actor, userId: memberId } as Actor;
+      expect((await manualEvidence("GET", evidenceId)).response.status).toBe(
+        200,
+      );
+      expect(
+        (await manualInsight("GET", insightId)).envelope.data.sources,
+      ).toEqual([{ evidence_id: evidenceId, revision: 1 }]);
+      expect(
+        (await manualEvidence("POST", undefined, evidenceBody)).response.status,
+      ).toBe(403);
+      expect(
+        (
+          await manualEvidence("PATCH", evidenceId, {
+            excerpt: "Member edit",
+            expectedVersion: 1,
+          })
+        ).response.status,
+      ).toBe(403);
+      expect(
+        (await manualEvidence("DELETE", evidenceId, { expectedVersion: 1 }))
+          .response.status,
+      ).toBe(403);
+      expect(
+        (await manualInsight("POST", undefined, insightBody)).response.status,
+      ).toBe(403);
+      for (const action of ["accept", "archive"])
+        expect(
+          (
+            await manualInsight("PATCH", insightId, {
+              action,
+              expectedVersion: 1,
+            })
+          ).response.status,
+        ).toBe(403);
+      expect(
+        (
+          await manualInsight("PATCH", insightId, {
+            action: "edit",
+            expectedVersion: 1,
+            title: "Member edit",
+            body: "Member body",
+            sources: insightBody.sources,
+          })
+        ).response.status,
+      ).toBe(403);
+      const foreign = await h.ownerFixture();
+      routeState.actor = foreign.actor as Actor;
+      expect((await manualInsight("GET", insightId)).response.status).toBe(404);
+      expect((await manualEvidence("GET", evidenceId)).response.status).toBe(
+        404,
+      );
+      expect(
+        (await manualInsight("POST", undefined, insightBody, createKey))
+          .response.status,
+      ).toBe(404);
+      expect(
+        (
+          await manualInsight(
+            "GET",
+            insightId,
+            undefined,
+            randomUUID(),
+            foreign.workspaceId,
+          )
+        ).response.status,
+      ).toBe(404);
+      expect(
+        (
+          await manualEvidence(
+            "GET",
+            evidenceId,
+            undefined,
+            randomUUID(),
+            foreign.workspaceId,
+          )
+        ).response.status,
+      ).toBe(404);
+      expect(
+        (
+          await manualInsight(
+            "POST",
+            undefined,
+            insightBody,
+            randomUUID(),
+            foreign.workspaceId,
+          )
+        ).response.status,
+      ).toBe(409);
+      routeState.actor = null;
+      expect((await manualInsight("GET", insightId)).response.status).toBe(401);
+      expect((await manualEvidence("GET", evidenceId)).response.status).toBe(
+        401,
+      );
+      expect(
+        (await manualInsight("POST", undefined, insightBody)).response.status,
+      ).toBe(401);
+      routeState.actor = { ...owner.actor, userId: memberId } as Actor;
+      expect(
+        (await manualInsight("POST", undefined, insightBody, createKey))
+          .response.status,
+      ).toBe(403);
+      await h.client`DELETE FROM identity_memberships WHERE workspace_id=${owner.workspaceId} AND user_id=${memberId}`;
+      expect((await manualInsight("GET", insightId)).response.status).toBe(404);
+      expect(
+        (await manualInsight("POST", undefined, insightBody, createKey))
+          .response.status,
+      ).toBe(404);
+      expect((await manualEvidence("GET", evidenceId)).response.status).toBe(
+        404,
+      );
+      expect(await manualReceipts()).toEqual(receipts);
+      expect(await manualAccountingSnapshot()).toEqual(accounting);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+
+    it("persists actual owner admission, exact replay, one dispatch/output and one settlement", async () => {
+      const key = randomUUID();
+      const response = await admit(key);
+      expect(response.status).toBe(202);
+      const { data } = await response.json();
+      expect((await admit(key)).status).toBe(202);
+      expect(
+        (await admit(key, "customer_sources", "changed intent query")).status,
+      ).toBe(409);
+      const [family] =
+        await h.client`SELECT j.accounting_protocol,(SELECT count(*)::int FROM intelligence_research_request_bindings b WHERE b.workspace_id=j.workspace_id) AS bindings FROM intelligence_research_jobs j WHERE j.workspace_id=${owner.workspaceId}`;
+      expect(family).toMatchObject({
+        accounting_protocol: "pilot_research_v1",
+        bindings: 1,
+      });
+      expect(await meter()).toMatchObject({ used: "0", held: "1" });
+      expect(await run()).toMatchObject({ jobsClaimed: 1, jobsFinished: 1 });
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(String(fetcher.mock.calls[0][0])).toBe(
+        "https://api.tavily.com/search",
+      );
+      expect(await meter()).toMatchObject({ used: "1", held: "0" });
+      expect((await status(data.id)).data).toMatchObject({
+        state: "succeeded",
+        billing_state: "settled",
+      });
+      const [facts] =
+        await h.client`SELECT (SELECT count(*)::int FROM intelligence_evidence WHERE workspace_id=${owner.workspaceId}) AS evidence,(SELECT count(*)::int FROM intelligence_research_aggregates WHERE workspace_id=${owner.workspaceId}) AS aggregates`;
+      expect(facts).toEqual({ evidence: 1, aggregates: 1 });
+      await run();
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    });
+    it("exact replay survives policy/provider/runner outage and new admission remains unavailable", async () => {
+      const key = randomUUID();
+      const response = await admit(key, "trend_sources");
+      expect(response.status).toBe(202);
+      vi.stubEnv("INTELLIGENCE_PUBLIC_SOURCE_POLICY_SHA256", undefined);
+      vi.stubEnv("TAVILY_API_KEY", undefined);
+      vi.stubEnv("INTELLIGENCE_RUNNER_ENABLED", "false");
+      expect((await admit(key, "trend_sources")).status).toBe(202);
+      expect(
+        (await admit(randomUUID(), "trend_sources", "another source query"))
+          .status,
+      ).toBe(503);
+      expect(await meter()).toMatchObject({ used: "0", held: "1" });
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+    it("owner cancellation releases unsent hold despite policy/provider/digest outage", async () => {
+      const response = await admit();
+      const { data } = await response.json();
+      vi.stubEnv("INTELLIGENCE_PUBLIC_SOURCE_POLICY_SHA256", undefined);
+      vi.stubEnv("TAVILY_API_KEY", undefined);
+      vi.stubEnv("INTELLIGENCE_IDEMPOTENCY_HMAC_KEY", undefined);
+      vi.stubEnv("INTELLIGENCE_RESEARCH_HMAC_KEYRING", undefined);
+      expect((await cancel(data.id)).status).toBe(200);
+      expect((await cancel(data.id)).status).toBe(200);
+      expect(await run()).toMatchObject({ jobsClaimed: 0, jobsFinished: 1 });
+      expect(await meter()).toMatchObject({ used: "0", held: "0" });
+      expect((await status(data.id)).data.state).toBe("cancelled");
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+    it("transport uncertainty is held and never dispatched again, including cancellation", async () => {
+      const { data } = await (await admit()).json();
+      fetcher.mockRejectedValueOnce(
+        new Error("controlled ambiguous transport"),
+      );
+      expect(await run()).toMatchObject({ jobsClaimed: 1, jobsFinished: 0 });
+      expect(await meter()).toMatchObject({ used: "0", held: "1" });
+      await run();
+      expect((await cancel(data.id)).status).toBe(200);
+      await run();
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(await meter()).toMatchObject({ used: "0", held: "1" });
+      expect((await status(data.id)).data).toMatchObject({
+        state: "cancelled",
+        billing_state: "unknown",
+      });
+    });
+    it("known response after grant revocation settles without copying content", async () => {
+      await admit();
+      fetcher.mockImplementationOnce(async () => {
+        await h.client`UPDATE billing_pilot_grants SET state='revoked',revoked_at=now() WHERE workspace_id=${owner.workspaceId}`;
+        return new Response(
+          JSON.stringify({
+            results: [
+              {
+                title: "revoked",
+                content: "must not attach",
+                url: "https://example.test/revoked",
+              },
+            ],
+          }),
+        );
+      });
+      expect(await run()).toMatchObject({ jobsClaimed: 1, jobsFinished: 1 });
+      expect(await meter()).toMatchObject({ used: "0", held: "0" });
+      const [row] =
+        await h.client`SELECT count(*)::int AS count FROM intelligence_evidence WHERE workspace_id=${owner.workspaceId}`;
+      expect(row.count).toBe(0);
+    });
+    it("missing membership and missing session cannot admit or observe foreign work", async () => {
+      const { data } = await (await admit()).json();
+      const outsider = randomUUID();
+      await h.client`INSERT INTO users(id,clerk_user_id) VALUES(${outsider},${`outside-${outsider}`})`;
+      routeState.actor = { ...owner.actor, userId: outsider } as Actor;
+      expect((await admit()).status).toBe(404);
+      expect((await status(data.id)).response.status).toBe(404);
+      routeState.actor = null;
+      expect((await admit()).status).toBe(401);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+    it("current members may read status but only the current owner can submit or cancel", async () => {
+      const { data } = await (await admit()).json();
+      const member = randomUUID();
+      await h.client`INSERT INTO users(id,clerk_user_id) VALUES(${member},${`member-${member}`})`;
+      await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${owner.workspaceId},${member})`;
+      routeState.actor = { ...owner.actor, userId: member } as Actor;
+      expect((await status(data.id)).response.status).toBe(200);
+      expect((await admit()).status).toBe(403);
+      expect((await cancel(data.id)).status).toBe(403);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+    it("enforces the enrolled finite research quota through the public command", async () => {
+      for (let index = 0; index < 20; index++)
+        expect(
+          (
+            await admit(
+              randomUUID(),
+              "customer_sources",
+              `finite research scope ${index}`,
+            )
+          ).status,
+        ).toBe(202);
+      expect(await meter()).toMatchObject({ used: "0", held: "20" });
+      expect(
+        (await admit(randomUUID(), "customer_sources", "over research quota"))
+          .status,
+      ).toBe(409);
+      const [count] =
+        await h.client`SELECT count(*)::int AS count FROM intelligence_research_jobs WHERE workspace_id=${owner.workspaceId}`;
+      expect(count.count).toBe(20);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+    it("the CLI binds the same source protocol and releases a genuine zero-result outcome", async () => {
+      const { data } = await (
+        await admit(randomUUID(), "trend_sources")
+      ).json();
+      fetcher.mockResolvedValueOnce(
+        new Response(JSON.stringify({ results: [] })),
+      );
+      const { runIntelligenceWorkerFromCli } = await import("./worker-runtime");
+      expect(
+        await runIntelligenceWorkerFromCli({
+          maxJobs: 1,
+          maxOutbox: 10,
+          maxRuntimeMs: 5000,
+        }),
+      ).toMatchObject({ jobsClaimed: 1, jobsFinished: 1 });
+      expect(await meter()).toMatchObject({ used: "0", held: "0" });
+      expect((await status(data.id)).data).toMatchObject({
+        type: "trend_sources",
+        state: "succeeded",
+        billing_state: "settled",
+      });
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    });
+    it("never starts provider HTTP after its budget expires under a real producer row lock", async () => {
+      await admit();
+      let release = () => {};
+      let acquired = () => {};
+      const ready = new Promise<void>((done) => {
+        acquired = done;
+      });
+      const unlock = new Promise<void>((done) => {
+        release = done;
+      });
+      const blocker = h.client.begin(async (transaction) => {
+        await transaction`SELECT workspace_id FROM intelligence_workspace_state WHERE workspace_id=${owner.workspaceId}::uuid FOR UPDATE`;
+        acquired();
+        await unlock;
+      });
+      await ready;
+      const { runIntelligenceWorkerFromCli } = await import("./worker-runtime");
+      const running = runIntelligenceWorkerFromCli({
+        maxJobs: 1,
+        maxOutbox: 0,
+        maxRuntimeMs: 100,
+      });
+      try {
+        await new Promise((done) => setTimeout(done, 350));
+        const [waiting] =
+          await h.client`SELECT count(*)::int AS count FROM pg_stat_activity WHERE datname=current_database() AND application_name='owned_research_canonical_foundation' AND wait_event_type='Lock'`;
+        expect(waiting.count).toBeGreaterThan(0);
+      } finally {
+        release();
+        await blocker;
+      }
+      await running;
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(await meter()).toMatchObject({ used: "0", held: "1" });
+      const [proof] =
+        await h.client`SELECT count(*)::int AS count FROM intelligence_research_authorizations WHERE workspace_id=${owner.workspaceId}`;
+      expect(proof.count).toBe(0);
+    });
+    it("rechecks the live budget after an acknowledged authorization COMMIT", async () => {
+      await admit();
+      const original = h.db.transaction;
+      let delayed = false;
+      h.db.transaction = (async (work: Parameters<AppDb["transaction"]>[0]) => {
+        let delayAcknowledgment = false;
+        const result = await original.call(h.db, async (tx) => {
+          const result = await work(tx);
+          if (!delayed) {
+            const [row] = await tx.execute(
+              sql`SELECT EXISTS(SELECT 1 FROM intelligence_research_authorizations WHERE workspace_id=${owner.workspaceId}::uuid) AS found`,
+            );
+            if (row.found) {
+              delayed = true;
+              delayAcknowledgment = true;
+            }
+          }
+          return result;
+        });
+        // Actual COMMIT succeeded; the invocation loses its remaining budget
+        // while waiting for the driver acknowledgment, before any provider call.
+        if (delayAcknowledgment)
+          await new Promise((done) => setTimeout(done, 400));
+        return result;
+      }) as AppDb["transaction"];
+      try {
+        const { runIntelligenceWorkerFromCli } = await import(
+          "./worker-runtime"
+        );
+        await runIntelligenceWorkerFromCli({
+          maxJobs: 1,
+          maxOutbox: 0,
+          maxRuntimeMs: 300,
+        });
+        expect(delayed).toBe(true);
+      } finally {
+        h.db.transaction = original;
+      }
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(await meter()).toMatchObject({ used: "0", held: "1" });
+      const [facts] =
+        await h.client`SELECT (SELECT count(*)::int FROM intelligence_research_authorizations WHERE workspace_id=${owner.workspaceId}) AS authorizations,(SELECT count(*)::int FROM intelligence_research_finalities WHERE workspace_id=${owner.workspaceId}) AS finalities`;
+      expect(facts).toEqual({ authorizations: 1, finalities: 0 });
+    });
+    it("propagates the runner abort to an in-flight source HTTP request without releasing uncertainty", async () => {
+      await admit();
+      let aborted = false;
+      fetcher.mockImplementationOnce(
+        async (_url, options) =>
+          new Promise<Response>((_resolve, reject) => {
+            const signal = options?.signal;
+            const fallback = setTimeout(
+              () => reject(new Error("runner abort was not propagated")),
+              1000,
+            );
+            const abort = () => {
+              aborted = true;
+              clearTimeout(fallback);
+              reject(new Error("controlled fetch abort"));
+            };
+            if (signal?.aborted) abort();
+            else signal?.addEventListener("abort", abort, { once: true });
+          }),
+      );
+      const { runIntelligenceWorkerFromCli } = await import("./worker-runtime");
+      expect(
+        await runIntelligenceWorkerFromCli({
+          maxJobs: 1,
+          maxOutbox: 0,
+          maxRuntimeMs: 300,
+        }),
+      ).toMatchObject({ jobsClaimed: 1, jobsFinished: 0 });
+      expect(aborted).toBe(true);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(await meter()).toMatchObject({ used: "0", held: "1" });
+    });
+    it("source capabilities never enable unsupported Meta, synthesis or private sharing", async () => {
+      const { GET } = await import(
+        "@/app/api/intelligence/workspaces/[workspaceId]/capabilities/route"
+      );
+      const response = await GET(
+        request(
+          `/api/intelligence/workspaces/${owner.workspaceId}/capabilities`,
+        ),
+        { params: Promise.resolve({ workspaceId: owner.workspaceId }) },
+      );
+      const { data } = await response.json();
+      expect(data.research.sourceDiscovery.customer_sources.available).toBe(
+        true,
+      );
+      expect(data.research).toMatchObject({
+        analysis: false,
+        billing: false,
+        privateClaimSharing: false,
+      });
+      expect((await admit(randomUUID(), "customer_analysis")).status).toBe(503);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+  },
+);

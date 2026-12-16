@@ -1,0 +1,50 @@
+{
+  "unit": "Independent raw-CDP redirected R2 browser boundary and DNS fallback verification",
+  "verdict": "SCOPED_SOURCE_PASS_LOCAL_REDIRECT_BOUNDARY",
+  "at": "2026-11-16T08:18:38.555365+00:00",
+  "sourcePins": {
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/fixture-r2-browser.mjs": "2e7c39288d0a261a07a25958e6ee1d8ae7fd1ade2bd21e4b3015ac4ef096f84b",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/authenticated.mjs": "2003c79da483959b56b7abe412d7094e9e6b54b8ce029152ed67f96ccd02c441",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser-producer-modernization/redirect-control-v2.mjs": "5ab8515011032eef9f507d34882e308ba208f9a2a0965a2638227fd16729c35e",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/browser-tools/node_modules/@playwright/test/package.json": "6b1c8bb530059f2555530e8dcc1b3803565237e17598683b3766c0fa313b3fd6",
+    "/home/micha/.cache/ms-playwright/chromium-1254/chrome-linux64/chrome": "76bcde21a2f8c9d4fbbf42afbeab011817d000552d093e5f5e89c9b8808f4231"
+  },
+  "verification": {
+    "unchangedV2ProbeSha256": "5ab8515011032eef9f507d34882e308ba208f9a2a0965a2638227fd16729c35e",
+    "passed": 4,
+    "failed": 0,
+    "sourceBeforeAfterUnchanged": true,
+    "effectiveGuardArgs": [
+      "--no-proxy-server",
+      "--host-resolver-rules=MAP *.r2.cloudflarestorage.com ~NOTFOUND"
+    ],
+    "checks": [
+      "Real loopback302 redirected target fulfilled at rawCDP request stage with verified localH264 bytes; loadeddata and browservideoWidth320 asserted. Fixtureencoded320x568; heightnotseparatelyasserted in unchangedprobe.",
+      "Native keyboardSpace advances browsercurrentTime.",
+      "Unknown ownedhost storagepath explicitly blockedByClient.",
+      "AfterFetchdisable/detach actualbrowsernavigationfailsERR_NAME_NOT_RESOLVED; effective no-proxy and hostresolver rules inspected."
+    ],
+    "priorRootOutputPreservedByteExact": true,
+    "outputHandling": "Original v2 source executed unchanged. It has a fixed finally-output filename; prior root bytes were backed up, independent result copied separately, then original bytes/mode/mtime restored. No shared prior evidence discarded.",
+    "rawLogSha256": "abe22784eadfb64c3e0f89d9bc8579e5c03b6f4f393a87e25281d5b7caaba5ba",
+    "run": "run.json"
+  },
+  "sourceReview": [
+    "Primitives host/path/size/SHA captured before first await. Only exact allzero R2 host, exactownedkey andGET/HEAD mayreceivebytes. Read file fullsize/SHA revalidated on every request; ranged206/no-store/bodylessHEAD handled.",
+    "RawCDP Fetch interception applies to redirected target directly, without replacing appAPI response. Asyncfailure callsFetch.failRequest; no continue-to-network branch for rejectedR2requests.",
+    "Chromiumprocess-wide noProxy+R2DNS NOTFOUND guard gives failclosed protection if CDP handler absent, detached, missed or wrong. New context/pages remain under same resolver guard.",
+    "Authenticatedharness installs this only for explicitproducerfixture branch andrecords redactedmethods/host/path/disposition, no querystring/token. BrowserR2 SDKstorageproof remains distinct from realClerk/NextAPIauthorization."
+  ],
+  "retrospective": {
+    "earlierServerSDK6Retained": true,
+    "priorFailedBrowserBlanketNoLiveClaimNotCarriedForward": true,
+    "rootRetrospectiveQualificationPath": "Parent explicitly disclosed unmeasured possible prior browserGET; do not claim those earlier failed browserruns had this guard.",
+    "rootRetrospectiveQualificationSha256": null
+  },
+  "limits": [
+    "Local actualChromium loopbackredirect/control only; no app, DB, Clerk or liveR2/provider calls by this probe.",
+    "Actual signed-in private-preview/UI integration still needs a new rootrun on these guarded bytes; local controls alone do not certify it.",
+    "No reviewer source/assertion edits. V2 adds enableAutomation diagnostic to inspect effectiveCLI; frozenV2 executed byteexact and all4 originalcontrol assertions retained.",
+    "No scope or assertion of productionR2availability, actual objectupload, usercredentials, paidprovider generation or general MVP completion."
+  ]
+}

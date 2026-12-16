@@ -1,0 +1,70 @@
+{
+  "primaryId": "93f6421f-175b-4341-a994-167716d74ce2",
+  "secondaryId": "3929c779-a006-4e42-9225-a95f394be109",
+  "profile": {
+    "workspaceId": "93f6421f-175b-4341-a994-167716d74ce2",
+    "revision": 18,
+    "website": null,
+    "fields": {
+      "name": {
+        "value": "Saved Brand 000893a6",
+        "provenance": {
+          "source": "user",
+          "actorId": "dfda2565-ed2a-4247-990d-b9c0cd6f842a"
+        }
+      }
+    },
+    "sellingMode": "service",
+    "serviceDescription": {
+      "value": "Service text 000893a6",
+      "provenance": {
+        "source": "user",
+        "actorId": "dfda2565-ed2a-4247-990d-b9c0cd6f842a"
+      }
+    },
+    "pronunciation": {
+      "text": {
+        "value": "zee-yah 000893a6",
+        "provenance": {
+          "source": "user",
+          "actorId": "dfda2565-ed2a-4247-990d-b9c0cd6f842a"
+        }
+      },
+      "confirmedAt": null,
+      "confirmedBy": null,
+      "confirmedFingerprint": null
+    },
+    "rules": [
+      {
+        "id": "3581a043-d419-4f99-935d-02d3db8c290f",
+        "kind": "do",
+        "text": "Use short sentences 000893a6",
+        "normalizedText": "use short sentences 000893a6",
+        "ordinal": 0
+      }
+    ],
+    "promotion": null,
+    "products": [],
+    "updatedAt": "2026-11-17T05:46:03.488Z"
+  },
+  "primaryProducts": [],
+  "secondaryProfile": {
+    "workspaceId": "3929c779-a006-4e42-9225-a95f394be109",
+    "revision": 0,
+    "website": null,
+    "fields": {},
+    "sellingMode": "products",
+    "serviceDescription": null,
+    "pronunciation": {
+      "text": null,
+      "audio": null,
+      "confirmedFingerprint": null,
+      "confirmedBy": null,
+      "confirmedAt": null
+    },
+    "rules": [],
+    "promotion": null,
+    "products": [],
+    "updatedAt": null
+  }
+}

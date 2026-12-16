@@ -1,0 +1,36 @@
+{
+  "status": 200,
+  "submitted": {
+    "expectedVersion": 7,
+    "brandRef": {
+      "kind": "current",
+      "expectedKnowledgeRevision": 0
+    }
+  },
+  "body": {
+    "data": {
+      "campaign": {
+        "id": "882c8a65-b1af-4fda-afad-26a7065ab2a3",
+        "version": 8,
+        "state": "review",
+        "audienceId": "acc91a36-6f3f-4688-b1ba-7aaec83f05a5",
+        "objectiveText": "Reach first-time marketers with useful launch advice",
+        "objectiveVersion": 1,
+        "audienceSnapshot": {
+          "label": "Audience b0d40642",
+          "version": 1
+        },
+        "channel": "organic",
+        "format": "mix",
+        "pace": "three_weekly",
+        "spokenCaptions": true,
+        "currentStep": 5,
+        "reviewBriefId": "9464684d-7ab0-4f69-8626-775e96a75fe4"
+      },
+      "briefId": "9464684d-7ab0-4f69-8626-775e96a75fe4"
+    },
+    "meta": {
+      "requestId": "cd1edc4a-58de-46df-9690-2d9df5bba219"
+    }
+  }
+}

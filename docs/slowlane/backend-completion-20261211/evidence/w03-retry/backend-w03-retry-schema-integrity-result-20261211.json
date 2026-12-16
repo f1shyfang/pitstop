@@ -1,0 +1,59 @@
+{
+  "status": "independent-read-only-schema-evidence-integrity-pass",
+  "actualMergedBase": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
+  "priorSqlSnapshotFilesVerifiedBySeparatePythonGitByteComparison": 75,
+  "priorJournalPrefixUnchanged": 32,
+  "currentEntries": 33,
+  "tables": 241,
+  "inputManifestFilesAndOwnDigestVerified": 58,
+  "allHistoricalReportHashesAndSnapshotFingerprintsVerified": 33,
+  "negativeControls": [
+    {
+      "kind": "check-bound",
+      "table": "identity_workspaces",
+      "object": "identity_workspaces_version_positive",
+      "detected": true
+    },
+    {
+      "kind": "index-predicate",
+      "table": "brand_refresh_jobs",
+      "object": "brand_refresh_jobs_workspace_created_idx",
+      "detected": true
+    }
+  ],
+  "newSqlHash": "80bdbdfbd6f24390151a6693fb4c65908a0c69a7ac1a14d1ece8d597b81e2398",
+  "newSnapshotHash": "27232d810906f69b00c06c5ce42c37a15ffda5d2987850ad44f14db8467663b5",
+  "baselineHash": "bbe6c87a2f9418eaedef100cc12d3a100b59342df70245cd663a7186ff73b753",
+  "modelFingerprint": "c363b6c02eb22df5b7ee51875bd79dade81da02270f6c46f7af48572592713cb",
+  "reportHash": "f403ffd89602d4f2ea92d51b8a19c45306c5b5cb42b9a222fb4ffb77a70de51c",
+  "inputManifestHash": "d169f5330cde0fd1c8158a05441ed282b71fa0b5c548d3ecaaa7c1e6615d9e75",
+  "historyAggregateHash": "16a2d195dbb6cd586a39902e0fc578a4066afcc55f62d792ef77abf23a335181",
+  "parserReceiptsHash": "e1d85990e590ea97decba67c72318deaeaf377fe827963614e873d765de51a4b",
+  "unsupportedLedgerHash": "13d1fd74c4feea2a5df7c620657d6d85a8b85562bcc1e39eae2023940a7d5566",
+  "unsupportedCounts": {
+    "deferredConstraints": 95,
+    "routines": 253,
+    "triggers": 280
+  },
+  "allSubstantiveAndNativeFrozenBytesAfterMainMerge": true,
+  "allocations": {
+    "canonical": {
+      "directory": "/Users/mf/.codex/verification/backend-planning-20261211/data17",
+      "version": "170012",
+      "database": "test_research_retry_canonical_20261211",
+      "role": "backend_test",
+      "address": "127.0.0.1",
+      "port": 55486,
+      "oid": "2042214"
+    },
+    "model": {
+      "directory": "/Users/mf/.codex/verification/backend-planning-20261211/data17",
+      "version": "170012",
+      "database": "test_research_retry_model_20261211",
+      "role": "backend_test",
+      "address": "127.0.0.1",
+      "port": 55486,
+      "oid": "2042580"
+    }
+  }
+}

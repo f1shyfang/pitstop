@@ -1,0 +1,96 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+stderr | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning > INDEPENDENT original tag window does not renew on a genuine same-tag repeat
+CONTROLLED_ROUTE_DIAGNOSTIC Error: Failed query: WITH actual AS (
+      SELECT coalesce(sum(g.quantity) FILTER(WHERE g.state='used'),0)::bigint AS used,coalesce(sum(g.quantity) FILTER(WHERE g.state='held'),0)::bigint AS held
+      FROM billing_pilot_resource_allocations a JOIN billing_pilot_allocation_generations g ON g.allocation_id=a.id AND g.generation=a.current_generation
+      WHERE a.workspace_id=$1::uuid AND a.grant_id=$2::uuid AND a.meter='publishing.connections'
+    ), opening AS (
+      SELECT coalesce(sum(e.quantity) FILTER(WHERE e.classification='used'),0)::bigint AS used,coalesce(sum(e.quantity) FILTER(WHERE e.classification='held'),0)::bigint AS held
+      FROM billing_pilot_opening_entries e JOIN billing_pilot_allocation_generations birth ON birth.opening_header_id=e.header_id AND birth.opening_entry_ordinal=e.entry_ordinal AND birth.meter=e.meter AND birth.workspace_id=e.workspace_id AND birth.grant_id=e.grant_id AND birth.generation=1 AND birth.backing='opening_capacity'
+      JOIN billing_pilot_usage u ON u.opening_header_id=e.header_id AND u.workspace_id=e.workspace_id AND u.grant_id=e.grant_id AND u.meter=e.meter
+      WHERE u.workspace_id=$3::uuid AND u.grant_id=$4::uuid AND u.meter='publishing.connections'
+    ) UPDATE billing_pilot_usage u SET
+      used=CASE WHEN u.totals_state='verified' THEN actual.used ELSE NULL END,
+      held=CASE WHEN u.totals_state='verified' THEN actual.held ELSE NULL END,
+      known_used_lower_bound=CASE WHEN u.totals_state='verified' THEN actual.used ELSE s.known_used_lower_bound-opening.used+actual.used END,
+      known_held_lower_bound=CASE WHEN u.totals_state='verified' THEN actual.held ELSE s.known_held_lower_bound-opening.held+actual.held END,
+      version=u.version+1,updated_at=clock_timestamp()
+      FROM actual,opening,billing_pilot_opening_meter_snapshots s
+      WHERE u.workspace_id=$5::uuid AND u.grant_id=$6::uuid AND u.meter='publishing.connections'
+        AND s.header_id=u.opening_header_id AND s.meter=u.meter
+params: dbd82604-5da9-406e-b02d-2fd5cb59bf2d,f49aa397-8ce1-466e-b02d-75b4640fbca0,dbd82604-5da9-406e-b02d-2fd5cb59bf2d,f49aa397-8ce1-466e-b02d-75b4640fbca0,dbd82604-5da9-406e-b02d-2fd5cb59bf2d,f49aa397-8ce1-466e-b02d-75b4640fbca0
+    at PostgresJsPreparedQuery.queryWithCache (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/drizzle-orm@0.44.7_@electric-sql+pglite@0.5.11_postgres@3.4.9/node_modules/drizzle-orm/pg-core/session.js:41:15)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at updateConnectionUsage (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/billing/infrastructure/pilot-publishing-connection-repository.ts:114:3)
+    at prepareStart (/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/billing/infrastructure/pilot-publishing-connection-runtime.ts:315:5)
+CONTROLLED_NATIVE_CAUSE {
+  code: '40001',
+  message: 'pilot usage identity or compare-and-swap version changed',
+  constraint: null
+}
+
+stderr | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning > INDEPENDENT original tag window does not renew on a genuine same-tag repeat
+Identity request failed {
+  requestId: 'f8b3f660-52b5-4c8e-bb33-b5fbfe257823',
+  errorClass: 'Error'
+}
+
+stdout | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning
+{"namespace":"research_foundation_d59e67ffafe9455abf13e0e53e9a09f1","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_publishing25_20261116","role":"micha","address":"127.0.0.1","port":55493,"oid":561039}}
+
+stdout | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning
+0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+0030_configured_metrics 288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5
+0031_advertising_remote_pause 9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728
+0032_provider_aware_publication_v2 aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4
+
+stdout | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning
+PASS 1 actual 25-entry migrator fresh and rerun
+
+stdout | ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning
+CLEANUP research_foundation_d59e67ffafe9455abf13e0e53e9a09f1 absent
+
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts (2 tests | 1 failed | 1 skipped) 1145ms
+     × INDEPENDENT original tag window does not renew on a genuine same-tag repeat 138ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts > actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning > INDEPENDENT original tag window does not renew on a genuine same-tag repeat
+Error: actual_oauth_500:{"error":{"code":"INTERNAL_ERROR","message":"The request could not be completed.","requestId":"f8b3f660-52b5-4c8e-bb33-b5fbfe257823"}}
+ ❯ data ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/test-support/connect-owned-instagram.ts:29:104
+
+ ❯ connectOwnedInstagram ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/test-support/connect-owned-instagram.ts:32:82
+ ❯ Module.createGenuineInstagramReviewFixture ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/test-support/create-genuine-instagram-review.ts:29:254
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts:43:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+   Start at  21:55:48
+   Duration  3.56s (transform 1.53s, setup 0ms, import 2.31s, tests 1.15s, environment 0ms)
+

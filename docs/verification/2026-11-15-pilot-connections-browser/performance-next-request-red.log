@@ -1,0 +1,31 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ❯ src/modules/performance/presentation/signed-import-route.test.ts (3 tests | 3 failed) 7ms
+     × authenticates touchpoints using the original wrapped request 5ms
+     × authenticates conversions using the original wrapped request 1ms
+     × authenticates adjustments using the original wrapped request 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/performance/presentation/signed-import-route.test.ts > signed Performance import request boundary > authenticates touchpoints using the original wrapped request
+ FAIL  src/modules/performance/presentation/signed-import-route.test.ts > signed Performance import request boundary > authenticates conversions using the original wrapped request
+ FAIL  src/modules/performance/presentation/signed-import-route.test.ts > signed Performance import request boundary > authenticates adjustments using the original wrapped request
+TypeError: Cannot read private member #state from an object whose class did not declare it
+ ❯ src/modules/performance/presentation/signed-import-route.ts:321:19
+    319|     const headers = new Headers(request.headers);
+    320|     headers.set("x-performance-workspace-id", workspaceId);
+    321|     return routed(new Request(request, { headers }));
+       |                   ^
+    322|   };
+    323| }
+ ❯ src/modules/performance/presentation/signed-import-route.test.ts:23:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  22:11:43
+   Duration  1.20s (transform 600ms, setup 0ms, import 1.10s, tests 7ms, environment 0ms)
+

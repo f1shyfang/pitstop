@@ -1,0 +1,22 @@
+{
+  "status": "pass",
+  "allocation": {
+    "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data",
+    "version": "170012",
+    "database": "test_backend_recovered22_20261116",
+    "role": "micha",
+    "address": "127.0.0.1",
+    "port": 55493,
+    "oid": "16389"
+  },
+  "actualGuardedCliPopulated24To25": true,
+  "actualGuardedCliRerun": true,
+  "oldTablesCompared": 219,
+  "nonemptyOldTables": 15,
+  "originalLedgerRowsPreserved": 24,
+  "originalValuesBigintsAndMicrosecondsPreserved": true,
+  "newCreatorRows": 0,
+  "publicTables": 220,
+  "beforeSHA256": "f9ea82062cb74d47ec91fd42d5364c953dfa4a1babc8b6f22146aa21bf9238a8",
+  "qualification": "Existing recovered public24 dataset, including illustrative legacy Performance and Advertising rows. This does not claim a pre-existing genuine V1 original; that proof is separate. No guards disabled or source rows fabricated."
+}

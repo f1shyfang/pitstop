@@ -5,6 +5,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import type { AppTx } from "@/lib/db";
+import { applyPublishingConnectionComponentColumns } from "@/modules/publishing/infrastructure/component-connection-columns.test-fixture";
 import { listPlanningOrganicAccountsInTransaction } from "../composition";
 import * as schema from "./schema";
 
@@ -55,6 +56,7 @@ async function createTestDatabase() {
     INSERT INTO identity_memberships(workspace_id,user_id) VALUES ('${outsiderWorkspaceId}','${outsiderId}');
   `);
   await engine.exec(await readFile(migrationPath, "utf8"));
+  await applyPublishingConnectionComponentColumns(engine);
   const db = drizzle(engine, { schema });
   const actor = { userId: actorId } as Actor;
   return { db, actor };

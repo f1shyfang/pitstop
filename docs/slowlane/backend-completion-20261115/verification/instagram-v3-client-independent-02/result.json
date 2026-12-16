@@ -1,0 +1,38 @@
+{
+  "status": "SCOPED_PORTABLE_UI_PASS",
+  "runs": {
+    "author20": {
+      "exitCode": 0,
+      "command": [
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/.bin/pnpm",
+        "--dir",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web",
+        "exec",
+        "vitest",
+        "run",
+        "--config",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/vitest.config.mjs",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-copy-review.test.tsx",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-schedule.test.tsx"
+      ]
+    },
+    "root3": {
+      "exitCode": 0,
+      "command": [
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+        "run",
+        "--config",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-02/vitest.config.mjs",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-client-independent-02/identity-transition.test.tsx"
+      ]
+    }
+  },
+  "uniqueCases": 23,
+  "authorOverlap": 20,
+  "rootNewRelativeToAuthor": 3,
+  "fourAuthorInputsUnchanged": true,
+  "rootLoadedInputs": 5,
+  "changedRootLoadedInputs": [],
+  "scope": "Actual external component source; no native API, provider, real Next/Clerk browser or whole V3 acceptance. Prior v2 receipt/failed combined configuration runs retained in independent-01."
+}

@@ -1,0 +1,16 @@
+{
+  "namespace": "research_foundation_fc98ff3355784a5f877b25e67a50a370",
+  "status": 503,
+  "graphReads": 0,
+  "physicalElapsedMs": 10370.136310999998,
+  "counts": {
+    "requests": 1,
+    "attempts": 1,
+    "receipts": 0,
+    "placements": 0,
+    "jobs": 0,
+    "used": "0",
+    "held": "0"
+  },
+  "actualCommittedTransaction": true
+}

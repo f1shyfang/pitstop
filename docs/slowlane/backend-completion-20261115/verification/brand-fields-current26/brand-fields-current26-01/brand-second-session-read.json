@@ -1,0 +1,50 @@
+{
+  "workspaceId": "8b9271c1-a088-4c46-b181-63f25c57315e",
+  "profile": {
+    "workspaceId": "8b9271c1-a088-4c46-b181-63f25c57315e",
+    "revision": 18,
+    "website": null,
+    "fields": {
+      "name": {
+        "value": "Saved Brand 22664e1a",
+        "provenance": {
+          "source": "user",
+          "actorId": "3d65bd5d-d3c9-44eb-9e21-c8054f685ad8"
+        }
+      }
+    },
+    "sellingMode": "service",
+    "serviceDescription": {
+      "value": "Service text 22664e1a",
+      "provenance": {
+        "source": "user",
+        "actorId": "3d65bd5d-d3c9-44eb-9e21-c8054f685ad8"
+      }
+    },
+    "pronunciation": {
+      "text": {
+        "value": "zee-yah 22664e1a",
+        "provenance": {
+          "source": "user",
+          "actorId": "3d65bd5d-d3c9-44eb-9e21-c8054f685ad8"
+        }
+      },
+      "confirmedAt": null,
+      "confirmedBy": null,
+      "confirmedFingerprint": null
+    },
+    "rules": [
+      {
+        "id": "0d858087-9760-49c1-bbcf-88657b20621f",
+        "kind": "do",
+        "text": "Use short sentences 22664e1a",
+        "normalizedText": "use short sentences 22664e1a",
+        "ordinal": 0
+      }
+    ],
+    "promotion": null,
+    "products": [],
+    "updatedAt": "2026-11-17T06:23:18.027Z"
+  },
+  "authorizedSession": "fresh Clerk sign-in for the same disposable test user"
+}

@@ -1,0 +1,10 @@
+{
+  "scope": "Supplemental snapshot pin during active workflow; original runtime source-before map already pins canonical25 SQL+journal but did not include snapshot. Pre-run identity comes from root adoption receipt, not a fabricated before-sample.",
+  "capturedAt": "2026-11-16T04:26:26.196291+00:00",
+  "path": "apps/web/drizzle/meta/0024_snapshot.json",
+  "currentSha256": "c2c00f107108ba5a150ce3786b3d22b91cf4a5ae96d21b339ee07a931e38e43b",
+  "preRunRootAdoptionReceipt": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/publishing25-canonical-adoption.json",
+  "preRunRootAdoptionReceiptSha256": "dbf40bf5c692f7d5a03e66a27f89f9cd6e5c517b896649f8b501ecb014338341",
+  "preRunRootSnapshotSha256": "c2c00f107108ba5a150ce3786b3d22b91cf4a5ae96d21b339ee07a931e38e43b",
+  "matchesPreRunRootReceipt": true
+}

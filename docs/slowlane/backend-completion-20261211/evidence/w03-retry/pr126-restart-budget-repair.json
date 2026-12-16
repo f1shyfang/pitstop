@@ -1,0 +1,25 @@
+{
+  "prior_head": "aaaf9704eb0f390a27fa2674dfa30a274b1dcbec",
+  "failed_run": 48755122651,
+  "hosted": {
+    "passed": 12,
+    "failed": 1,
+    "failure": "restart recovery test exceeded60000ms body budget",
+    "suite_seconds": 492.52,
+    "failed_case_wall_ms": 64221
+  },
+  "local_unmodified": {
+    "passed": 1,
+    "not_selected": 12,
+    "seconds": 39.7
+  },
+  "repair": "90-second test budget only for failing multiphase restart case; fixed content-free phase timestamps; assertions and production/SQL/worker/othercase limits unchanged",
+  "local_repaired": {
+    "passed": 1,
+    "not_selected": 12,
+    "seconds": 39.46
+  },
+  "test_sha256": "ccd611468c8aab9c05f8cf8efbe334c91a31432ad7a54a578b34945d5508e46b",
+  "review": "pr126-restart-budget-review.md",
+  "qualification": "Observed timing supports test budget pressure; exact hardware cause not established. No product stall or failed behavioral assertion reproduced. Full current-head hosted native remains required."
+}

@@ -1,0 +1,108 @@
+{
+  "status": "Main adoption code-frozen; author native/portable GREEN; root review/commit/global quality pending",
+  "sourceFreeze": {
+    "apps/web/src/modules/publishing/application/credential-payload.ts": "cd494e31a85545362e88d7e34ba582b498318fc005eabfb8dbac53d4d885db7b",
+    "apps/web/src/modules/publishing/application/ports.ts": "f5b1431e188e66433389e0954584badba70d1bcb411d4ad3fb63034a3b827232",
+    "apps/web/src/modules/publishing/infrastructure/credential-vault.ts": "ecdc2ea1fe1906dc4535b6ece8e66cfe16c404bbdbe178e1645077f4946aba1d",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential-codec.ts": "713549d3e0f0025d2a98c4fed410c08aecfd6a693cf49f68281be863b4724864",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential-repair.test.ts": "d319fdc4ef03565efe969037beb18315fa18b460d88c0e51ca2ba4352dcba202",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts": "93f619c60398409b36282ef5d04e532a79109fcaaf4fd89a04caf479897396a1",
+    "apps/web/src/modules/publishing/infrastructure/instagram-publication-credential.ts": "f7ea002e8394bc8b9ac6d657eda2dd7132bd47468345940113e06e2090fdcfce",
+    "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts": "7958be865813a53c634919ceb4b00f7423095299576f197c7ead7a9a2286efdd",
+    "apps/web/src/modules/publishing/infrastructure/secrets.ts": "77288a8bae4f54b6febab022c8c3a6b048d1388d41bdcc004829c553cb0058bd",
+    "apps/web/src/modules/publishing/infrastructure/oauth-protocols.test.ts": "5aecc1356df871e1a676a02d9a4e477e10801696c723b02a6adb6d51dc089243",
+    "apps/web/src/modules/publishing/infrastructure/oauth-exchange-provenance.test.ts": "abcc1350ba03b0747d944cbd6a0d179ef6c77166d53c12b64c0887febd4a1c5b",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credentials.postgres.integration.test.ts": "d96ad2db7a454b33af59e21f4330811214bc7ac1a93cca0689aadf691fdc600d"
+  },
+  "sourceFreezeSha256": "1f2d44925c7a84d80aa91b80270ecabcdc60edf76edcf298091a85f844ca5927",
+  "exactReviewedFixed9": {
+    "apps/web/src/modules/publishing/application/credential-payload.ts": "cd494e31a85545362e88d7e34ba582b498318fc005eabfb8dbac53d4d885db7b",
+    "apps/web/src/modules/publishing/application/ports.ts": "f5b1431e188e66433389e0954584badba70d1bcb411d4ad3fb63034a3b827232",
+    "apps/web/src/modules/publishing/infrastructure/credential-vault.ts": "ecdc2ea1fe1906dc4535b6ece8e66cfe16c404bbdbe178e1645077f4946aba1d",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential-codec.ts": "713549d3e0f0025d2a98c4fed410c08aecfd6a693cf49f68281be863b4724864",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential-repair.test.ts": "d319fdc4ef03565efe969037beb18315fa18b460d88c0e51ca2ba4352dcba202",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts": "93f619c60398409b36282ef5d04e532a79109fcaaf4fd89a04caf479897396a1",
+    "apps/web/src/modules/publishing/infrastructure/instagram-publication-credential.ts": "f7ea002e8394bc8b9ac6d657eda2dd7132bd47468345940113e06e2090fdcfce",
+    "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts": "7958be865813a53c634919ceb4b00f7423095299576f197c7ead7a9a2286efdd",
+    "apps/web/src/modules/publishing/infrastructure/secrets.ts": "77288a8bae4f54b6febab022c8c3a6b048d1388d41bdcc004829c553cb0058bd"
+  },
+  "fixed9ByteExact": true,
+  "extraTestPaths": [
+    "apps/web/src/modules/publishing/infrastructure/oauth-protocols.test.ts",
+    "apps/web/src/modules/publishing/infrastructure/oauth-exchange-provenance.test.ts",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credentials.postgres.integration.test.ts"
+  ],
+  "native": {
+    "files": 4,
+    "passed": 31,
+    "skipped": 0,
+    "seconds": 11.51,
+    "uniqueCases": {
+      "pilot-oauth-routes.postgres.integration.test.ts": 18,
+      "metrics-owner-meta-oauth.postgres.integration.test.ts": 1,
+      "instagram-credentials.postgres.integration.test.ts": 5,
+      "read-only-service-vault.postgres.integration.test.ts": 7
+    },
+    "overlapQualification": "Original18 OAuth plus Meta1 is the same Meta/YT-to-Metrics19 compatibility coverage. It was run once, not counted as37 cases. NewIG5 and read-only7 give31 unique callbacks.",
+    "namespacesCleaned": [
+      "research_foundation_d25b3a0f0caa4abbb2f4902a9842a4d0",
+      "research_foundation_3a5e514b455d423cbcf3a56dc21ff21c",
+      "research_foundation_c0a6382385244c17a0cb0e3034d70e3b",
+      "research_foundation_4c68786d2bc54007851ce6438be0747c"
+    ],
+    "actualCanonicalPrefix": 25,
+    "manualCandidateSql": false,
+    "log": "native31-main.log"
+  },
+  "portable": {
+    "passed": 38,
+    "skipped": 0,
+    "files": 6,
+    "seconds": 7.3,
+    "sharedOAuthOriginal7AllRun": true,
+    "log": "portable-main.log"
+  },
+  "checks": {
+    "wholeWebTscNoEmitExit": 0,
+    "wholeWebReadOnlyBiomeExit": 0,
+    "biomeWarnings": 905,
+    "biomeInfos": 50
+  },
+  "actorProvenance": {
+    "newNative5": "Existing h.ownerFixture seeds controlled Identity/enrollment prerequisites, then actual requireActor() runs after controlled Clerk and native getDb binding. Returned production-minted Actor is used for every auth-dependent direct credential/owner call. No Actor cast/mock or actorForFixture shortcut added.",
+    "historicalExternalQualification": "Original/fixed external native injected direct APIs used raw actor-shaped h.ownerFixture values; shared fixture contains historical casts. Those proved actual SQL owner/vault behavior under controlled prerequisites, not production Actor mint or real Clerk authentication. New main5 supersedes this setup for direct auth-dependent proofs. Original external packets remain unchanged.",
+    "notClaimed": "Controlled Clerk transport/native getDb proof is distinct from root real Clerk/browser evidence. Shared fixture and original18/Meta/YT callback bodies were not modified."
+  },
+  "fixtureModernization": "Only oldIG portable setup adds User /me identity, actual PageID/tasks and numeric professional ID. Actual-permission-versus-requested assertion is retained; no IG case filter.",
+  "authorityBounds": [
+    "No schema/journal/Actor/capability edits",
+    "No new requested scopes/pricing or fake approvals",
+    "Generic scoped writes capture immutable validated legacy4 snapshots before awaiting/enriched parsing",
+    "Generic read-only consumers retain Page-only4field projection",
+    "OAuth descriptor/issued-facts validation prevents getter substitution",
+    "User callback remains explicit unavailable; no positive V3 scope/content/default IG binding or IG Metrics activation",
+    "All providerHTTP controlled deny-by-default; no live provider calls"
+  ],
+  "commands": {
+    "portable": "pnpm exec vitest run src/modules/publishing/infrastructure/oauth-protocols.test.ts src/modules/publishing/infrastructure/oauth-exchange-provenance.test.ts src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts src/modules/publishing/infrastructure/instagram-credential-repair.test.ts src/modules/publishing/infrastructure/secrets.test.ts src/modules/publishing/infrastructure/pglite.test.ts --reporter=verbose",
+    "typecheck": "pnpm exec tsc --noEmit",
+    "biome": "pnpm exec biome check .",
+    "native": "flock -w 60 /home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock env NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST=/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/publishing25-allocation.json PILOT_CONNECTION_TEST_DATABASE_URL=postgresql://micha@127.0.0.1:55493/test_backend_publishing25_20261116 PILOT_CONNECTION_NATIVE_REQUIRED=true PUBLISHING_CREDENTIAL_TEST_DATABASE_URL=postgresql://micha@127.0.0.1:55493/test_backend_publishing25_20261116 PUBLISHING_CREDENTIAL_NATIVE_REQUIRED=true pnpm exec vitest run src/modules/publishing/infrastructure/pilot-oauth-routes.postgres.integration.test.ts src/modules/publishing/infrastructure/metrics-owner-meta-oauth.postgres.integration.test.ts src/modules/publishing/infrastructure/instagram-credentials.postgres.integration.test.ts src/modules/publishing/infrastructure/read-only-service-vault.postgres.integration.test.ts --maxWorkers=1 --reporter=verbose",
+    "cwd": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web"
+  },
+  "retainedDiagnostic": "tsc-main.log records initial new helper unbranded fixture actor type failure; corrected by actual requireActor, no cast or assertion change. Final typecheck/source/native supersede it.",
+  "artifacts": {
+    "README.md": "a64bed61213d07b8a7c54588fc2a0a7a45e0fb390edea4640040c1fec41254c9",
+    "adopted-fixed9.json": "0044251e86075ff9e1fa75925fd267428cfb78a1f7ae7b1eb4d2b31977e5881b",
+    "allocation.json": "58b160ad0557bc887acf5ee28b1d9473f8c633b93ac6784b53d83ffb3482596f",
+    "before.json": "b7107de335d74d90b80c6953ac0fdea6c4f82623fe8f61e711dc64a8703cc5a8",
+    "biome-web-final.log": "2bdbc55d972971972d0b7655fc14191d2eefa84121e8b6a516ffde0658680472",
+    "main-source-after.json": "1f2d44925c7a84d80aa91b80270ecabcdc60edf76edcf298091a85f844ca5927",
+    "main-source-freeze.json": "1f2d44925c7a84d80aa91b80270ecabcdc60edf76edcf298091a85f844ca5927",
+    "native31-main.log": "59630f1fe3961052db3904751d0d5c7b99ba7808fbce8eb782d1fd37a5a3d85b",
+    "portable-main.log": "9c49c1688f1664f76d7e8ac57deb0d02f3c5574441319ce9ecf9c9adbeb4ae67",
+    "protected-inputs.json": "508291bb33fb4ce6debdd4998c613bfdd03e94a6286e26e587566612517be47f",
+    "tracked-main.diff": "498e1a0f96da0788b72982cc212a76d435de41d98b2aa5ca7b6a89261c22e721",
+    "tsc-main-final.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}

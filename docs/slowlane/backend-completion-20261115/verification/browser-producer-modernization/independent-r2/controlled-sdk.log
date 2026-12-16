@@ -1,0 +1,7 @@
+PASS actual R2 PUT HEAD GET creates authenticated immutable object claim
+PASS actual private R2 reader accepts exact generated claim with full byte verification
+PASS foreign object key rejected
+PASS changed immutable bytes rejected
+PASS unowned endpoint rejected
+PASS both live R2 HTTP fallback transports blocked before dispatch
+{"passed":6,"failed":0,"liveR2HTTP":0,"claims":"controlled SDK storage protocol only; no Actor/Billing/browser/provider acceptance"}

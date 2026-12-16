@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "allocations": [
+    {
+      "directory": "/Users/mf/.codex/verification/backend-planning-20261211/data17",
+      "version": "170012",
+      "database": "test_planning_workflow_20261211",
+      "role": "backend_test",
+      "address": "127.0.0.1",
+      "port": 55486,
+      "oid": "16384"
+    },
+    {
+      "directory": "/Users/mf/.codex/verification/backend-planning-20261211/data17",
+      "version": "170012",
+      "database": "test_planning_canonical_20261211",
+      "role": "backend_test",
+      "address": "127.0.0.1",
+      "port": 55486,
+      "oid": "16750"
+    },
+    {
+      "directory": "/Users/mf/.codex/verification/backend-planning-20261211/data17",
+      "version": "170012",
+      "database": "test_planning_model_20261211",
+      "role": "backend_test",
+      "address": "127.0.0.1",
+      "port": 55486,
+      "oid": "17116"
+    },
+    {
+      "directory": "/Users/mf/.codex/verification/backend-planning-20261211/data17",
+      "version": "170012",
+      "database": "test_creative_canonical_20261211",
+      "role": "backend_test",
+      "address": "127.0.0.1",
+      "port": 55486,
+      "oid": "427182"
+    },
+    {
+      "directory": "/Users/mf/.codex/verification/backend-planning-20261211/data17",
+      "version": "170012",
+      "database": "test_creative_final_20261211",
+      "role": "backend_test",
+      "address": "127.0.0.1",
+      "port": 55486,
+      "oid": "620256"
+    },
+    {
+      "directory": "/Users/mf/.codex/verification/backend-planning-20261211/data17",
+      "version": "170012",
+      "database": "test_creative_upgrade_20261211",
+      "role": "backend_test",
+      "address": "127.0.0.1",
+      "port": 55486,
+      "oid": "1027333"
+    }
+  ]
+}

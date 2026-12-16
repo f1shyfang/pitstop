@@ -1,0 +1,7 @@
+{
+  "scope": "Actual Drizzle object instantiation compared with captured native metadata; no DB/materialization or CLI migration claim",
+  "verifiedNewColumns": 25,
+  "verifiedConstraints": 47,
+  "verifiedChecks": 11,
+  "verifiedIndexes": 2
+}

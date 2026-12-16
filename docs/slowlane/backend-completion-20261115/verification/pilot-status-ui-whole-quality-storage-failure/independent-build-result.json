@@ -1,0 +1,12 @@
+{
+  "sourceHead": "290cd3a1aa5d1e371f9f91ec59caf15cf34ee2aa",
+  "command": [
+    "pnpm",
+    "build"
+  ],
+  "exitCode": 0,
+  "sourceCount": 1504,
+  "sourceInputsMatchWholeRunBeforeAndAfter": true,
+  "logSha256": "dd062da1d0dfd9c643fc2fbcc2ff3f67c0df137867e5a33964f4353418bdf2b2",
+  "scope": "Independent required build during same frozen production source; whole runner had stopped at failed test."
+}

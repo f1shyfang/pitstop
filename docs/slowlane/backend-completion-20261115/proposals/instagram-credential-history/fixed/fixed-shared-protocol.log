@@ -1,0 +1,16 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ✓ src/modules/publishing/infrastructure/oauth-protocols.test.ts > provider OAuth protocol adapters > builds TikTok consent navigation and validates the exchanged grant envelope 18ms
+ ✓ src/modules/publishing/infrastructure/oauth-protocols.test.ts > provider OAuth protocol adapters > requests TikTok username only with an actual profile grant: false 2ms
+ ✓ src/modules/publishing/infrastructure/oauth-protocols.test.ts > provider OAuth protocol adapters > requests TikTok username only with an actual profile grant: true 2ms
+ ✓ src/modules/publishing/infrastructure/oauth-protocols.test.ts > provider OAuth protocol adapters > discovers YouTube channels and carries the actual granted scope and refresh token 2ms
+ ↓ src/modules/publishing/infrastructure/oauth-protocols.test.ts > provider OAuth protocol adapters > uses Meta permission evidence for Instagram capability instead of requested scopes
+ ✓ src/modules/publishing/infrastructure/oauth-protocols.test.ts > provider OAuth protocol adapters > marks an interrupted authorization-code exchange ambiguous without exposing errors 1ms
+ ✓ src/modules/publishing/infrastructure/oauth-protocols.test.ts > provider OAuth protocol adapters > does not report YouTube revocation success for a rejected provider response 1ms
+
+ Test Files  1 passed (1)
+      Tests  6 passed | 1 skipped (7)
+   Start at  16:43:18
+   Duration  232ms (transform 57ms, setup 0ms, import 108ms, tests 26ms, environment 0ms)
+

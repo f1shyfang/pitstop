@@ -1,0 +1,67 @@
+{
+  "scope": "Native catalog and immutable-prefix reconstruction evidence; no production ledger adoption or unsupported-behavior blanket acceptance",
+  "source": "3e28656a plus exact input manifest in current-report.json and staged metadata/schema changes",
+  "artifacts": {
+    "0003-cli-generation.log": "17a99197b0830cd1d1558995d7a5a26b2def9c4e37fe0ba0e757c603c95fc733",
+    "0004-cli-generation.log": "cd28288e60e2127598efdcf07a5838f08fda848f9a4892b38718e2540be97fe7",
+    "0005-cli-generation.log": "4cd107ea3853e4e375e1d057414ed84e7b295da4512d6ea8ce8ddea3d7482b86",
+    "0006-cli-generation.log": "60e392d4ce057cee5d168c3a795a24df81c36875d79a2acfe67cb655a56f3a94",
+    "0007-cli-generation.log": "de45f9f83a9395b889f27cfea9fdf27af2c008d5f07926e2de52f020a5d2e1d5",
+    "0008-cli-generation.log": "8ae751052160456654ba20813c28b9dc9b86d3447afe78e2a9109aef0b89fb10",
+    "0009-cli-generation.log": "da94749dec07a275e35561131be49fa5b240fa70408307789982e09bbc796251",
+    "0010-cli-generation.log": "d369da6790bdd44cba0594d397bc8b42579e38b8d4b1086f6b03e3f8fd5ec2b9",
+    "0011-cli-generation.log": "9fc56a763bc68d6c423e1a1acd93349d09193b3750f57728a18bc69532ceea91",
+    "0012-cli-generation.log": "c9c384297f3824aa7ed6646ff396aab84375e809aef733688426577ee03f4c48",
+    "0013-cli-generation.log": "e2d4d56e7834fd51a17056afb39eee2404865192d53ad8084c77c8973675dd03",
+    "0014-cli-generation.log": "65ca39e8bc377a3033f77304f8bd873cf371e3e373753a0adc581b16cf09d7cc",
+    "0015-cli-generation.log": "bcf544e3bba286802608cbea7f81743f6ae4be127bb301acad9376d1027c3424",
+    "0016-cli-generation.log": "ef1c956dcc768252ddc1fd3cbf29bc0c9d3245a4c932466c179addff03d50857",
+    "0017-cli-generation.log": "83922b3220da543393c256bcee30d19c091a0e041d2825c379b6170f25fe49c5",
+    "actual-cli-results.json": "6108cfe48ed361962490d3c812207062df3fff62958f479fb1c651b00fc4ed5d",
+    "canonical-columns.json": "7f2934a143fd14c86b271dba25952cd6141cd909ee4c390b7b34a42bfe2c56a2",
+    "canonical-constraints.json": "bb2afd9293220818c1e3ae43a34879d8df4f54a97d30df927e470f2348e333f0",
+    "canonical-enums.json": "d2b02f465a1ff2b8ff12c69afd6b1ce179cdfad6b9fccc6b3d7749f6c789fc7f",
+    "canonical-indexes.json": "1b1d3ce09631401445ca8a8071b57cdac789373e197df3b5ea4bec77022eb15e",
+    "canonical-policies.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "canonical-relations.json": "04130bea0f9f79d9c7eba4906be1d7221150fc41ea6abaa63ed9ce6553d607bb",
+    "canonical-sequences.json": "2dd9b368ffecb1bf3d600f84111d23bca0c80f784830a0d3725adf103404e744",
+    "current-report.json": "714644538f762e49304904a546142a718ac85cfec28726a3b511f4ecf3a94c7d",
+    "independent-prefix-results.json": "45a19c7c108af62921030e7f517f39df4509dd05dbe627b37e18fd0ad8945e13",
+    "metadata-format-equivalence.json": "1de7f4814a6c02e82b7cd47d085541c1f15f31860a243afb717066225537ca76",
+    "model-columns.json": "c3db371250385404b70bca4be4c00343f8e5752a448e0fcb9e2cd62bde97aacc",
+    "model-constraints.json": "8af641554ddfe85741ac9f1e26371720b6e7ac23fba3f2115430af51c8f68755",
+    "model-enums.json": "d2b02f465a1ff2b8ff12c69afd6b1ce179cdfad6b9fccc6b3d7749f6c789fc7f",
+    "model-indexes.json": "e9b92644db55791fbfc5176a86f4280d972768024c2d52b6f0b0feba459fb426",
+    "model-policies.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "model-relations.json": "04130bea0f9f79d9c7eba4906be1d7221150fc41ea6abaa63ed9ce6553d607bb",
+    "model-sequences.json": "2dd9b368ffecb1bf3d600f84111d23bca0c80f784830a0d3725adf103404e744",
+    "native-parser-receipts.json": "de2f10c8f297d8054577515d68bf0b3f858d53b13be271ca98f0463b909ed769",
+    "raw-differences.json": "253879b5ecca11bd3906ffe796ad1a73a394791e328dcff0fb39780bb88d465f",
+    "reconstruction-ledger.json": "e137a89141d029bd7f76eb68f9376c1f61807e9abe49d8d4cb71f01d7cc04166",
+    "reconstruction-results.json": "f58d5a2e087fa701c1a66d71b1c0b84f45409a5826a49f59c00c94817d72d5b8",
+    "root-adoption.json": "80c71f1707c365b4b80972ec0235d12c629234acbdc5c17b57f45aae60d54cbc",
+    "unsupported-native-semantics.json": "fc21fc2c2f812228d27eac047fe84e9c68097729159da3a0f7e871cb1bd2dad0"
+  },
+  "rootChecks": {
+    "inputPinsAndGenerationGuardAndNativeCatalog": {
+      "passed": 15,
+      "skipped": 0,
+      "log": "root-input-pinned-native-configured.log"
+    },
+    "independentFormattedHistoricalPrefixes": {
+      "passed": 18,
+      "DDLFailures": 0,
+      "semanticDifferences": 0,
+      "log": "root-formatted-history.log"
+    },
+    "guardedCurrentGenerationNoOp": true,
+    "actualMigrationCliCases": 7,
+    "canonicalSqlAndJournalUnchanged": true
+  },
+  "limits": [
+    "Raw Drizzle full DDL has two FK-before-index ordering failures; diagnostic native model is materialized index-first.",
+    "Nine deferred foreign keys,41constraint-trigger records,76routines and123noninternaltriggers are retained in the unsupported ledger; behavior mapping remains separate.",
+    "Hosted PR117 CI did not start because GitHub reports an account payment/spending-limit problem.",
+    "No production migrations, deployments or provider calls were performed."
+  ]
+}

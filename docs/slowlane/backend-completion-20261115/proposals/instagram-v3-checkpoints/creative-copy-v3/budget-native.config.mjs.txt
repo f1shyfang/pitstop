@@ -1,0 +1,2 @@
+import shared from './portable.config.mjs';
+export default {...shared,test:{...shared.test,include:['budget-native.test.ts'],testTimeout:30000,hookTimeout:120000}};

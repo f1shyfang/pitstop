@@ -3,6 +3,22 @@ import { readFile } from "node:fs/promises";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  GET as getCustomAttachment,
+  POST as postCustomAttachment,
+} from "@/app/api/creative/creatives/[creativeId]/variants/[variantId]/custom-attachment/route";
+import { POST as saveVariant } from "@/app/api/workspaces/[workspaceId]/creative/creatives/[creativeId]/variants/route";
+import { POST as createCreative } from "@/app/api/workspaces/[workspaceId]/creative/creatives/route";
+import {
+  DELETE as archiveSet,
+  PATCH as editSet,
+  GET as getSet,
+} from "@/app/api/workspaces/[workspaceId]/creative/sets/[setId]/route";
+import {
+  POST as createSet,
+  GET as listSets,
+} from "@/app/api/workspaces/[workspaceId]/creative/sets/route";
+import { appendAuditReturningId } from "@/lib/audit";
 import { requireActor } from "@/lib/auth/actor";
 import type { AppDb } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
@@ -11,9 +27,18 @@ import { getPilotStorageComposition } from "@/lib/pilot-storage-composition";
 import { installPilotPolicyInTransaction } from "@/modules/billing/application/pilot-service";
 import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
 import { enrollWorkspaceOwnerInFreePilot } from "@/modules/identity/infrastructure/pilot-enrollment";
+import { createCreativeService } from "../../application/creative-service";
 import { createMediaRecoveryRunner } from "../../application/media-recovery";
-import type { PrivateObjectStoragePort } from "../../application/media-service";
+import type {
+  MediaInspection,
+  PrivateObjectStoragePort,
+} from "../../application/media-service";
+import {
+  createCreativeCollectionHandlers,
+  createCreativeVariantHandler,
+} from "../../presentation/creative-handlers";
 import { createMediaHandlers } from "../../presentation/media-handlers";
+import { createPostgresCreativeRepository } from "../postgres-creative-repository";
 import { sharedCreativeIdentity } from "../shared-identity";
 import { createAppMediaRecoverySql } from "./app-media-recovery-sql";
 import { createCreativeMediaQuotaTerminalReconciler } from "./media-storage-quota-facade";
@@ -66,6 +91,7 @@ describe.skipIf(!nativeUrl)(
     let client: ReturnType<typeof postgres>;
     let db: AppDb;
     const oldEnv = {
+      database: process.env.DATABASE_URL,
       origin: process.env.APP_ORIGIN,
       token: process.env.INTERNAL_JOB_TOKEN,
       scopes: process.env.INTERNAL_JOB_SCOPES,
@@ -121,6 +147,7 @@ describe.skipIf(!nativeUrl)(
       }
       db = drizzle(client, { schema });
       fixture.db = db;
+      process.env.DATABASE_URL = nativeUrl;
       billing = createBillingConsumerRuntime({});
       process.env.APP_ORIGIN = "https://pilot.test.invalid";
       process.env.INTERNAL_JOB_TOKEN =
@@ -135,6 +162,7 @@ describe.skipIf(!nativeUrl)(
       }
       fixture.db = undefined;
       for (const [key, value] of Object.entries({
+        DATABASE_URL: oldEnv.database,
         APP_ORIGIN: oldEnv.origin,
         INTERNAL_JOB_TOKEN: oldEnv.token,
         INTERNAL_JOB_SCOPES: oldEnv.scopes,
@@ -291,24 +319,7 @@ describe.skipIf(!nativeUrl)(
       );
       return repository;
     }
-    it("pins the actual opening source and runs public upload/finalize without commercial rows", async () => {
-      const expected = JSON.parse(
-        await readFile(
-          new URL("./pilot-storage-opening-source.json", import.meta.url),
-          "utf8",
-        ),
-      ) as { sha256: string };
-      expect(
-        createHash("sha256")
-          .update(
-            await readFile(
-              new URL("./pilot-storage-opening.ts", import.meta.url),
-            ),
-          )
-          .digest("hex"),
-      ).toBe(expected.sha256);
-      const scope = await workspace();
-      expect(await client`SELECT id FROM billing_accounts`).toHaveLength(0);
+    async function uploadImage(scope: Awaited<ReturnType<typeof workspace>>) {
       const handlers = createMediaHandlers({
         logError(error) {
           throw error;
@@ -350,8 +361,31 @@ describe.skipIf(!nativeUrl)(
         { params: Promise.resolve({ mediaId: session.uploadId }) },
       );
       expect(finalize.status).toBe(200);
+      const { media } = (await finalize.json()).data;
+      expect(media.id).toBe(session.uploadId);
+      return { mediaId: String(media.id), mediaVersion: Number(media.version) };
+    }
+    it("pins the actual opening source and runs public upload/finalize without commercial rows", async () => {
+      const expected = JSON.parse(
+        await readFile(
+          new URL("./pilot-storage-opening-source.json", import.meta.url),
+          "utf8",
+        ),
+      ) as { sha256: string };
       expect(
-        await client`SELECT quota_ledger_family,status,quota_state FROM creative_media WHERE id=${session.uploadId}`,
+        createHash("sha256")
+          .update(
+            await readFile(
+              new URL("./pilot-storage-opening.ts", import.meta.url),
+            ),
+          )
+          .digest("hex"),
+      ).toBe(expected.sha256);
+      const scope = await workspace();
+      expect(await client`SELECT id FROM billing_accounts`).toHaveLength(0);
+      const { mediaId } = await uploadImage(scope);
+      expect(
+        await client`SELECT quota_ledger_family,status,quota_state FROM creative_media WHERE id=${mediaId}`,
       ).toEqual([
         {
           quota_ledger_family: "pilot",
@@ -363,6 +397,814 @@ describe.skipIf(!nativeUrl)(
         await client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${scope.id} AND meter='storage.bytes'`,
       ).toEqual([{ used: "10", held: "0" }]);
     });
+    it("replays an uncertain set creation only for the same scoped key and unchanged ordered selection", async () => {
+      const scope = await workspace();
+      const first = await uploadImage(scope);
+      const second = await uploadImage(scope);
+      const body = {
+        name: "Retry gallery",
+        mediaType: "image",
+        members: [
+          { ...first, position: 0 },
+          { ...second, position: 1 },
+        ],
+      };
+      const key = randomUUID();
+      const submit = (selection: unknown = body, requestKey: string = key) =>
+        createSet(
+          scope.request("sets", selection, { "Idempotency-Key": requestKey }),
+        );
+      const invalid = { ...body, mediaType: "video" };
+      expect((await submit(invalid)).status).toBe(400);
+      expect(
+        await client`SELECT id FROM creative_sets WHERE workspace_id=${scope.id}`,
+      ).toEqual([]);
+      const attempts = await Promise.all([submit(), submit()]);
+      expect(attempts.map((attempt) => attempt.status).sort()).toEqual([
+        200, 201,
+      ]);
+      const [creation, concurrent] = await Promise.all(
+        attempts.map((attempt) => attempt.json()),
+      );
+      const set = creation.data.set;
+      expect(concurrent.data).toEqual({ set });
+      expect((await submit(invalid)).status).toBe(409);
+      expect(
+        (
+          await submit({
+            ...body,
+            members: [{ ...first, mediaId: randomUUID(), position: 0 }],
+          })
+        ).status,
+      ).toBe(409);
+      const retry = await submit(body, key.toUpperCase());
+      expect(retry.status).toBe(200);
+      expect((await retry.json()).data).toEqual({ set });
+      const alternate = scope.request("sets", body, {
+        "Idempotency-Key": key,
+      });
+      const sameWorkspace = await createSet(
+        new Request(alternate.url.replace(scope.id, scope.id.toUpperCase()), {
+          method: "POST",
+          headers: alternate.headers,
+          body: JSON.stringify(body),
+        }),
+      );
+      expect(sameWorkspace.status).toBe(200);
+      expect((await sameWorkspace.json()).data).toEqual({ set });
+      expect((await submit(body, "invalid-key")).status).toBe(400);
+      expect((await submit({ ...body, name: "Different" })).status).toBe(409);
+      expect(
+        (
+          await submit({
+            ...body,
+            members: [
+              { ...second, position: 0 },
+              { ...first, position: 1 },
+            ],
+          })
+        ).status,
+      ).toBe(409);
+      expect(
+        await client`SELECT id FROM creative_sets WHERE workspace_id=${scope.id}`,
+      ).toEqual([{ id: set.id }]);
+      expect(
+        await client`SELECT target_id FROM identity_audit_events WHERE workspace_id=${scope.id} AND target_type='media_set'`,
+      ).toEqual([{ target_id: set.id }]);
+      const context = { params: Promise.resolve({ setId: set.id }) };
+      const response = await editSet(
+        new Request(
+          scope.request(`sets/${set.id}`, {
+            name: "Renamed",
+            expectedVersion: 1,
+            members: body.members,
+          }),
+          { method: "PATCH" },
+        ),
+        context,
+      );
+      expect(response.status).toBe(200);
+      expect((await submit()).status).toBe(409);
+      expect(
+        (
+          await archiveSet(
+            new Request(
+              scope.request(`sets/${set.id}`, { expectedVersion: 2 }),
+              { method: "DELETE" },
+            ),
+            context,
+          )
+        ).status,
+      ).toBe(200);
+      expect((await submit()).status).toBe(409);
+      expect(
+        await client`SELECT id FROM creative_sets WHERE workspace_id=${scope.id}`,
+      ).toEqual([{ id: set.id }]);
+      const replacement = await submit(body, randomUUID());
+      expect(replacement.status).toBe(201);
+      expect((await replacement.json()).data.set.id).not.toBe(set.id);
+      const other = await workspace();
+      expect((await submit()).status).toBe(404);
+      const otherResult = await createSet(
+        other.request(
+          "sets",
+          { ...body, members: [] },
+          { "Idempotency-Key": key },
+        ),
+      );
+      expect(otherResult.status).toBe(201);
+      expect((await otherResult.json()).data.set.id).not.toBe(set.id);
+    });
+    it("pages complete sets, edits exact ordered media and archives through mounted workspace routes", async () => {
+      const scope = await workspace();
+      const first = await uploadImage(scope);
+      const second = await uploadImage(scope);
+      const members = [
+        { ...second, position: 0 },
+        { ...first, position: 1 },
+      ];
+      async function create(name: string) {
+        const response = await createSet(
+          scope.request("sets", { name, mediaType: "image", members }),
+        );
+        expect(response.status).toBe(201);
+        return (await response.json()).data.set;
+      }
+      const older = await create("Older set");
+      const newer = await create("Newer set");
+      await client`UPDATE creative_sets SET created_at = '2026-12-01 14:00:00.123100+00'::timestamptz
+        + CASE WHEN id = ${newer.id} THEN interval '1 microsecond' ELSE interval '0' END
+        WHERE workspace_id = ${scope.id}`;
+      const firstPage = await listSets(scope.request("sets?limit=1"));
+      expect(firstPage.status).toBe(200);
+      expect(firstPage.headers.get("cache-control")).toBe("no-store");
+      const { sets, nextCursor } = (await firstPage.json()).data;
+      expect(sets).toEqual([newer]);
+      expect(nextCursor).toEqual(expect.any(String));
+      const next = await listSets(
+        scope.request(`sets?limit=1&cursor=${encodeURIComponent(nextCursor)}`),
+      );
+      expect((await next.json()).data).toEqual({
+        sets: [older],
+        nextCursor: null,
+      });
+      expect((await listSets(scope.request("sets?cursor=broken"))).status).toBe(
+        400,
+      );
+      // The UUID tie-breaker must also work if both timestamps are identical.
+      await client`UPDATE creative_sets SET created_at='2026-12-01 14:00:00.123100+00'::timestamptz WHERE workspace_id=${scope.id}`;
+      const tiedFirst = (
+        await (await listSets(scope.request("sets?limit=1"))).json()
+      ).data;
+      const tiedNext = (
+        await (
+          await listSets(
+            scope.request(
+              `sets?limit=1&cursor=${encodeURIComponent(tiedFirst.nextCursor)}`,
+            ),
+          )
+        ).json()
+      ).data;
+      expect(
+        [...tiedFirst.sets, ...tiedNext.sets].map((set) => set.id),
+      ).toEqual([newer.id, older.id].sort().reverse());
+      expect(tiedNext.nextCursor).toBeNull();
+      const path = `sets/${older.id}`;
+      const context = { params: Promise.resolve({ setId: older.id }) };
+      const patch = (body: unknown) =>
+        editSet(
+          new Request(scope.request(path, body), { method: "PATCH" }),
+          context,
+        );
+      const reordered = [
+        { ...first, position: 0 },
+        { ...second, position: 1 },
+      ];
+      const edit = await patch({
+        expectedVersion: 1,
+        name: "Reordered",
+        members: reordered,
+      });
+      expect(edit.status).toBe(200);
+      const revised = {
+        ...older,
+        name: "Reordered",
+        members: reordered,
+        version: 2,
+      };
+      expect((await edit.json()).data.set).toEqual(revised);
+      expect((await patch({ expectedVersion: 1, members })).status).toBe(409);
+      expect(
+        (
+          await patch({
+            expectedVersion: 2,
+            members: [
+              { ...first, mediaVersion: first.mediaVersion + 1, position: 0 },
+            ],
+          })
+        ).status,
+      ).toBe(409);
+      const reload = await getSet(scope.request(path), context);
+      expect((await reload.json()).data.set).toEqual(revised);
+      const remove = (expectedVersion: number) =>
+        archiveSet(
+          new Request(scope.request(path, { expectedVersion }), {
+            method: "DELETE",
+          }),
+          context,
+        );
+      expect((await remove(1)).status).toBe(409);
+      expect((await remove(2)).status).toBe(200);
+      expect((await getSet(scope.request(path), context)).status).toBe(404);
+      expect(
+        (await (await listSets(scope.request("sets"))).json()).data,
+      ).toEqual({ sets: [newer], nextCursor: null });
+      expect(
+        await client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${scope.id} AND meter='storage.bytes'`,
+      ).toEqual([{ used: "20", held: "0" }]);
+      const foreign = await workspace();
+      expect(
+        (
+          await getSet(foreign.request(`sets/${newer.id}`), {
+            params: Promise.resolve({ setId: newer.id }),
+          })
+        ).status,
+      ).toBe(404);
+      expect((await listSets(scope.request("sets"))).status).toBe(404);
+    });
+    it("saves only exact active set snapshots and preserves earlier drafts after reorder or archive", async () => {
+      const scope = await workspace();
+      const a = await uploadImage(scope);
+      const b = await uploadImage(scope);
+      const ordered = [
+        { ...b, position: 0 },
+        { ...a, position: 1 },
+      ];
+      const created = await createSet(
+        scope.request("sets", {
+          name: "Selected gallery",
+          mediaType: "image",
+          members: ordered,
+        }),
+      );
+      expect(created.status).toBe(201);
+      const set = (await created.json()).data.set;
+      const members = ordered.map(({ mediaId, mediaVersion }) => ({
+        assetId: mediaId,
+        version: mediaVersion,
+      }));
+      const snapshot = { setId: set.id, version: 1, members };
+      async function newDraft(
+        target: typeof scope,
+        formatKey = "slideshow",
+        modeKey = "slideshow",
+      ) {
+        const result = await createCreative(
+          target.request("creatives", {
+            title: "Selected gallery",
+            formatKey,
+            modeKey,
+          }),
+        );
+        expect(result.status).toBe(201);
+        const { id } = (await result.json()).data.creative;
+        return (input: Record<string, unknown>) =>
+          saveVariant(
+            target.request(`creatives/${id}/variants`, {
+              input,
+              script: "Record this revision",
+            }),
+            { params: Promise.resolve({ creativeId: id }) },
+          );
+      }
+      const save = await newDraft(scope);
+      expect((await save({ prompt: "Unfinished draft" })).status).toBe(201);
+      const original = await save({ sets: [snapshot] });
+      expect(original.status).toBe(201);
+      const originalId = (await original.json()).data.variant.id;
+      const firstState =
+        await client`SELECT id,draft_input,draft_input_hash FROM creative_variants WHERE workspace_id=${scope.id} AND id=${originalId}`;
+      expect(firstState[0].draft_input).toEqual({ sets: [snapshot] });
+      const state = async () =>
+        (
+          await client`SELECT
+        (SELECT count(*)::int FROM creative_variants WHERE workspace_id=${scope.id}) AS variants,
+        (SELECT count(*)::int FROM creative_scripts WHERE workspace_id=${scope.id}) AS scripts,
+        (SELECT count(*)::int FROM creative_annotation_revisions WHERE workspace_id=${scope.id}) AS revisions,
+        (SELECT count(*)::int FROM creative_annotation_heads WHERE workspace_id=${scope.id}) AS heads,
+        (SELECT count(*)::int FROM identity_audit_events WHERE workspace_id=${scope.id} AND target_type='variant') AS audits`
+        )[0];
+      const before = await state();
+      expect(before).toEqual({
+        variants: 2,
+        scripts: 2,
+        revisions: 2,
+        heads: 2,
+        audits: 2,
+      });
+      const context = { params: Promise.resolve({ setId: set.id }) };
+      const reversed = [...members].reverse();
+      const reordered = await editSet(
+        new Request(
+          scope.request(`sets/${set.id}`, {
+            expectedVersion: 1,
+            members: [
+              { ...a, position: 0 },
+              { ...b, position: 1 },
+            ],
+          }),
+          { method: "PATCH" },
+        ),
+        context,
+      );
+      expect(reordered.status).toBe(200);
+      expect((await save({ sets: [snapshot] })).status).toBe(409);
+      const current = { ...snapshot, version: 2, members: reversed };
+      for (const changed of [
+        { ...current, version: 1 },
+        { ...current, members },
+        { ...current, members: reversed.slice(1) },
+        {
+          ...current,
+          members: [
+            { ...reversed[0], version: reversed[0].version + 1 },
+            reversed[1],
+          ],
+        },
+        { ...current, setId: randomUUID() },
+      ])
+        expect((await save({ sets: [changed] })).status).toBe(409);
+      const videoDraft = await newDraft(scope, "speaking-hook", "video");
+      expect((await videoDraft({ sets: [current] })).status).toBe(409);
+      for (const malformed of [
+        { sets: [current, current] },
+        { sets: [current], media: [members[0]] },
+        { sets: [{ ...current, members: [] }] },
+        { sets: [{ ...current, members: ordered }] },
+        { sets: "not a list" },
+      ])
+        expect((await save(malformed)).status).toBe(400);
+      expect(await state()).toEqual(before);
+      expect((await save({ sets: [current] })).status).toBe(201);
+      const after = await state();
+      expect(after).toEqual({
+        variants: 3,
+        scripts: 3,
+        revisions: 3,
+        heads: 3,
+        audits: 3,
+      });
+      const removed = await archiveSet(
+        new Request(
+          scope.request(`sets/${set.id}`, {
+            expectedVersion: 2,
+          }),
+          { method: "DELETE" },
+        ),
+        context,
+      );
+      expect(removed.status).toBe(200);
+      expect((await save({ sets: [current] })).status).toBe(409);
+      expect((await save({ sets: [{ ...current, version: 3 }] })).status).toBe(
+        409,
+      );
+      expect(await state()).toEqual(after);
+      expect(
+        await client`SELECT id,draft_input,draft_input_hash FROM creative_variants WHERE workspace_id=${scope.id} AND id=${originalId}`,
+      ).toEqual(firstState);
+      const active = await createSet(
+        scope.request("sets", {
+          name: "Another gallery",
+          mediaType: "image",
+          members: ordered,
+        }),
+      );
+      expect(active.status).toBe(201);
+      const activeId = (await active.json()).data.set.id;
+      const activeSnapshot = { ...snapshot, setId: activeId };
+      expect(
+        (
+          await save({
+            media: [{ ...members[0], version: members[0].version + 1 }],
+          })
+        ).status,
+      ).toBe(409);
+      expect((await videoDraft({ media: members })).status).toBe(409);
+      // Model an independent media lifecycle change without changing the set.
+      await client`UPDATE creative_media SET status='archived' WHERE workspace_id=${scope.id} AND id=${a.mediaId}`;
+      expect((await save({ sets: [activeSnapshot] })).status).toBe(409);
+      expect((await save({ media: members })).status).toBe(409);
+      expect(await state()).toEqual(after);
+      expect(
+        await client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${scope.id} AND meter='storage.bytes'`,
+      ).toEqual([{ used: "20", held: "0" }]);
+      const foreign = await workspace();
+      const saveForeign = await newDraft(foreign);
+      expect(
+        (await saveForeign({ sets: [{ ...snapshot, setId: activeId }] }))
+          .status,
+      ).toBe(409);
+      expect((await saveForeign({ media: [members[0]] })).status).toBe(409);
+      expect(
+        await client`SELECT id FROM creative_variants WHERE workspace_id=${foreign.id}`,
+      ).toHaveLength(0);
+    });
+    const customAttachmentCases = [
+      {
+        bytes: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=",
+          "base64",
+        ),
+        inspection: { kind: "image", mime: "image/png", width: 1, height: 1 },
+      },
+      {
+        // ISO BMFF file-type box for MIME detection. The decoder is controlled.
+        bytes: Buffer.from([
+          0, 0, 0, 16, 102, 116, 121, 112, 105, 115, 111, 109, 0, 0, 0, 0,
+        ]),
+        inspection: {
+          kind: "video",
+          mime: "video/mp4",
+          width: 320,
+          height: 568,
+          durationMs: 1200,
+        },
+      },
+    ] satisfies { bytes: Buffer; inspection: MediaInspection }[];
+    async function assertMountedCustomAttachment({
+      bytes,
+      inspection,
+    }: (typeof customAttachmentCases)[number]) {
+      const scope = await workspace();
+      const { kind, mime, width, height } = inspection;
+      const durationMs =
+        "durationMs" in inspection ? inspection.durationMs : null;
+      const objects: PrivateObjectStoragePort = {
+        ...storage(),
+        async sealAndReadForVerification() {
+          return { bytes, objectVersion: "fixture-object-version" };
+        },
+      };
+      const beginObject = vi.spyOn(objects, "begin");
+      const sealObject = vi.spyOn(objects, "sealAndReadForVerification");
+      const removeObject = vi.spyOn(objects, "remove");
+      const handlers = createMediaHandlers({
+        identity: sharedCreativeIdentity,
+        logError(error) {
+          throw error;
+        },
+        quotaForRequest: (request) =>
+          createRequestMediaQuota({
+            request,
+            identity: sharedCreativeIdentity,
+            billing,
+          }),
+        media: {
+          storage: objects,
+          probe: {
+            async inspect(receivedBytes, hintedMime) {
+              expect(receivedBytes).toEqual(bytes);
+              expect(hintedMime).toBe(mime);
+              return inspection;
+            },
+          },
+        },
+        mediaRepository: createPostgresMediaUploadRepository,
+        setRepository: () => {
+          throw new Error("unused");
+        },
+        personaRepository: () => {
+          throw new Error("unused");
+        },
+      });
+      const upload = await handlers.uploads.POST(
+        scope.request(
+          "uploads",
+          { context: "custom", declaredBytes: bytes.length },
+          { "Idempotency-Key": randomUUID() },
+        ),
+      );
+      expect(upload.status).toBe(201);
+      const session = (await upload.json()).data;
+      const finalized = await handlers.finalize.POST(
+        scope.request(`media/${session.uploadId}/finalize`, {
+          uploadToken: session.uploadToken,
+          parts: [{ partNumber: 1, etag: "fixture-etag-0123456789" }],
+        }),
+        { params: Promise.resolve({ mediaId: session.uploadId }) },
+      );
+      expect(finalized.status).toBe(200);
+      const [source] =
+        await client`SELECT id,version,reservation_id,storage_version,checksum_sha256 FROM creative_media WHERE workspace_id=${scope.id} AND id=${session.uploadId}`;
+      expect(source).toMatchObject({
+        id: session.uploadId,
+        storage_version: "fixture-object-version",
+        checksum_sha256: createHash("sha256").update(bytes).digest("hex"),
+      });
+      const service = createCreativeService(createPostgresCreativeRepository());
+      const collections = createCreativeCollectionHandlers({
+        identity: sharedCreativeIdentity,
+        service,
+      });
+      const variants = createCreativeVariantHandler({
+        identity: sharedCreativeIdentity,
+        service,
+      });
+      const created = await collections.POST(
+        scope.request("creatives", {
+          title: `Original Custom ${kind}`,
+          formatKey: "custom",
+          modeKey: kind,
+        }),
+      );
+      expect(created.status).toBe(201);
+      const creative = (await created.json()).data.creative;
+      const saved = await variants.POST(
+        scope.request(`creatives/${creative.id}/variants`, {
+          input: {
+            formatKey: "custom",
+            modeKey: kind,
+            media: [{ assetId: source.id, version: source.version }],
+            notes: "Preserve original bytes",
+          },
+        }),
+        { params: Promise.resolve({ creativeId: creative.id }) },
+      );
+      expect(saved.status).toBe(201);
+      const variantId = (await saved.json()).data.variant.id;
+      const [draft] =
+        await client`SELECT version,lifecycle,draft_input,draft_input_hash FROM creative_variants WHERE workspace_id=${scope.id} AND id=${variantId}`;
+      expect(draft.lifecycle).toBe("draft");
+      const command = {
+        requestKey: randomUUID(),
+        expectedCreativeVersion: creative.version,
+        expectedVariantVersion: draft.version,
+        rightsAcknowledged: true,
+      };
+      const params = {
+        params: Promise.resolve({ creativeId: creative.id, variantId }),
+      };
+      const attachmentRequest = (body?: unknown, targetVariantId = variantId) =>
+        new Request(
+          `https://pilot.test.invalid/api/creative/creatives/${creative.id}/variants/${targetVariantId}/custom-attachment?workspaceId=${scope.id}`,
+          {
+            method: body === undefined ? "GET" : "POST",
+            headers: {
+              origin: "https://pilot.test.invalid",
+              "sec-fetch-site": "same-origin",
+              "content-type": "application/json",
+            },
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          },
+        );
+      const snapshot = async () => ({
+        usage:
+          await client`SELECT meter,used::text,held::text,version::text FROM billing_pilot_usage WHERE workspace_id=${scope.id} ORDER BY meter`,
+        reservations:
+          await client`SELECT id,state,version::text FROM billing_pilot_reservations WHERE workspace_id=${scope.id} ORDER BY id`,
+        effects:
+          await client`SELECT id FROM billing_pilot_storage_effects WHERE workspace_id=${scope.id} ORDER BY id`,
+        allocations:
+          await client`SELECT id,row_version::text FROM billing_pilot_resource_allocations WHERE workspace_id=${scope.id} ORDER BY id`,
+        media:
+          await client`SELECT to_jsonb(m) AS media FROM creative_media m WHERE workspace_id=${scope.id} ORDER BY id`,
+        jobs: await client`SELECT id FROM creative_jobs WHERE workspace_id=${scope.id}`,
+        quotes:
+          await client`SELECT id FROM creative_quotes WHERE workspace_id=${scope.id}`,
+        outbox:
+          await client`SELECT id FROM creative_outbox WHERE workspace_id=${scope.id}`,
+      });
+      const before = await snapshot();
+      const storageCalls = [
+        beginObject.mock.calls.length,
+        sealObject.mock.calls.length,
+        removeObject.mock.calls.length,
+      ];
+      const attached = await postCustomAttachment(
+        attachmentRequest(command),
+        params,
+      );
+      expect(attached.status).toBe(201);
+      const projection = (await attached.json()).data.customAttachment;
+      expect(projection).toMatchObject({
+        protocol: "creative_custom_attachment_v1",
+        creativeId: creative.id,
+        variantId,
+        source: {
+          assetId: source.id,
+          version: source.version,
+          kind,
+          mime,
+          bytes: bytes.length,
+          width,
+          height,
+          durationMs,
+        },
+        distributionEligible: false,
+      });
+      expect(JSON.stringify(projection)).not.toContain("creative/private/");
+      const [receipt] =
+        await client`SELECT r.*,a.action AS audit_action,a.actor_user_id AS audit_actor,a.target_id AS audit_target FROM creative_custom_source_attachments r JOIN identity_audit_events a ON a.id=r.birth_audit_id WHERE r.workspace_id=${scope.id} AND r.variant_id=${variantId}`;
+      expect(receipt).toMatchObject({
+        id: projection.id,
+        media_id: source.id,
+        media_version: source.version,
+        source_uploader_id: scope.actorId,
+        reservation_id: source.reservation_id,
+        object_version: source.storage_version,
+        checksum_sha256: source.checksum_sha256,
+        rights_policy_version: 1,
+        audit_action: "creative.custom_attachment.created",
+        audit_actor: scope.actorId,
+        audit_target: projection.id,
+      });
+      const [ready] =
+        await client`SELECT lifecycle,submitted_input,input_hash,result_manifest,version FROM creative_variants WHERE workspace_id=${scope.id} AND id=${variantId}`;
+      expect(ready).toMatchObject({
+        lifecycle: "ready",
+        submitted_input: draft.draft_input,
+        input_hash: draft.draft_input_hash,
+        result_manifest: {
+          kind: "custom_attachment",
+          attachmentId: projection.id,
+        },
+        version: Number(draft.version) + 1,
+      });
+      const listed = await variants.GET(
+        new Request(
+          `https://pilot.test.invalid/api/workspaces/${scope.id}/creative/creatives/${creative.id}/variants`,
+        ),
+        { params: Promise.resolve({ creativeId: creative.id }) },
+      );
+      expect(listed.status).toBe(200);
+      expect((await listed.json()).data.variants).toMatchObject([
+        {
+          id: variantId,
+          lifecycle: "ready",
+          customAttachmentId: projection.id,
+          input: draft.draft_input,
+          job: null,
+        },
+      ]);
+      const reloaded = await getCustomAttachment(attachmentRequest(), params);
+      expect(reloaded.status).toBe(200);
+      expect((await reloaded.json()).data.customAttachment).toEqual(projection);
+      const replay = await postCustomAttachment(
+        attachmentRequest(command),
+        params,
+      );
+      expect(replay.status).toBe(200);
+      expect((await replay.json()).data.customAttachment).toEqual(projection);
+      const changedReplay = await postCustomAttachment(
+        attachmentRequest({
+          ...command,
+          expectedVariantVersion: Number(draft.version) + 1,
+        }),
+        params,
+      );
+      expect(changedReplay.status).toBe(409);
+      const stale = await postCustomAttachment(
+        attachmentRequest({ ...command, requestKey: randomUUID() }),
+        params,
+      );
+      expect(stale.status).toBe(409);
+      expect(
+        await client`SELECT id FROM creative_custom_source_attachments WHERE workspace_id=${scope.id}`,
+      ).toHaveLength(1);
+      expect(
+        await client`SELECT id FROM identity_audit_events WHERE workspace_id=${scope.id} AND action='creative.custom_attachment.created'`,
+      ).toHaveLength(1);
+      expect(await snapshot()).toEqual(before);
+      expect([
+        beginObject.mock.calls.length,
+        sealObject.mock.calls.length,
+        removeObject.mock.calls.length,
+      ]).toEqual(storageCalls);
+      expect(await client`SELECT id FROM billing_accounts`).toHaveLength(0);
+      expect(before.jobs).toHaveLength(0);
+      expect(before.quotes).toHaveLength(0);
+      expect(before.outbox).toHaveLength(0);
+      expect(before.reservations).toHaveLength(1);
+      // Database authority remains immutable even for direct SQL callers.
+      await expect(
+        client`UPDATE creative_custom_source_attachments SET rights_policy_version=1 WHERE workspace_id=${scope.id} AND id=${projection.id}`,
+      ).rejects.toMatchObject({ code: "55000" });
+      await expect(
+        client`DELETE FROM creative_custom_source_attachments WHERE workspace_id=${scope.id} AND id=${projection.id}`,
+      ).rejects.toMatchObject({ code: "55000" });
+      const orphanTarget = randomUUID();
+      await expect(
+        sharedCreativeIdentity.withWorkspaceMutation(
+          scope.request("creatives"),
+          "member",
+          async (_principal, tx) => {
+            if (!tx.appTx || !tx.workspaceContext)
+              throw new Error("Real Identity transaction is required.");
+            await appendAuditReturningId(tx.appTx, {
+              workspaceId: tx.workspaceContext.workspaceId,
+              actorUserId: tx.workspaceContext.actor.userId,
+              actorKind: "user",
+              action: "creative.custom_attachment.created",
+              targetType: "creative_custom_attachment",
+              targetId: orphanTarget,
+              metadata: {},
+            });
+          },
+        ),
+      ).rejects.toMatchObject({ code: "23514" });
+      expect(
+        await client`SELECT id FROM identity_audit_events WHERE workspace_id=${scope.id} AND target_id=${orphanTarget}`,
+      ).toHaveLength(0);
+
+      // Save a second authentic draft while authority is active. Revocation
+      // blocks new attachment; the prior committed receipt remains readable.
+      const nextSaved = await variants.POST(
+        scope.request(`creatives/${creative.id}/variants`, {
+          input: draft.draft_input,
+        }),
+        { params: Promise.resolve({ creativeId: creative.id }) },
+      );
+      expect(nextSaved.status).toBe(201);
+      const nextVariantId = (await nextSaved.json()).data.variant.id;
+      const [freshDraft] =
+        await client`SELECT version FROM creative_variants WHERE workspace_id=${scope.id} AND id=${nextVariantId}`;
+      const [currentParent] =
+        await client`SELECT version FROM creative_creatives WHERE workspace_id=${scope.id} AND id=${creative.id}`;
+      await client`UPDATE billing_pilot_grants SET state='revoked',revoked_at=now() WHERE workspace_id=${scope.id}`;
+      const retainedRead = await getCustomAttachment(
+        attachmentRequest(),
+        params,
+      );
+      expect(retainedRead.status).toBe(200);
+      expect((await retainedRead.json()).data.customAttachment).toEqual(
+        projection,
+      );
+      const deniedFresh = await postCustomAttachment(
+        attachmentRequest(
+          {
+            ...command,
+            requestKey: randomUUID(),
+            expectedCreativeVersion: currentParent.version,
+            expectedVariantVersion: freshDraft.version,
+          },
+          nextVariantId,
+        ),
+        {
+          params: Promise.resolve({
+            creativeId: creative.id,
+            variantId: nextVariantId,
+          }),
+        },
+      );
+      expect(deniedFresh.status).toBe(503);
+      expect(
+        await client`SELECT lifecycle FROM creative_variants WHERE workspace_id=${scope.id} AND id=${nextVariantId}`,
+      ).toEqual([{ lifecycle: "draft" }]);
+
+      const originalClerkId = fixture.clerkId;
+      const foreign = await workspace(false);
+      const foreignClerkId = fixture.clerkId;
+      try {
+        expect(
+          (await getCustomAttachment(attachmentRequest(), params)).status,
+        ).toBe(404);
+      } finally {
+        fixture.clerkId = originalClerkId;
+      }
+      // Existing application ownership transfer shape makes the caller a real
+      // former member; both read and same-key replay must recheck membership.
+      await client.begin(async (tx) => {
+        await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${scope.id},${foreign.actorId})`;
+        await tx`UPDATE identity_workspaces SET owner_user_id=${foreign.actorId} WHERE id=${scope.id}`;
+        await tx`DELETE FROM identity_memberships WHERE workspace_id=${scope.id} AND user_id=${scope.actorId}`;
+      });
+      expect(
+        (await getCustomAttachment(attachmentRequest(), params)).status,
+      ).toBe(404);
+      expect(
+        (await postCustomAttachment(attachmentRequest(command), params)).status,
+      ).toBe(404);
+      fixture.clerkId = foreignClerkId;
+      const successorRead = await getCustomAttachment(
+        attachmentRequest(),
+        params,
+      );
+      expect(successorRead.status).toBe(200);
+      expect((await successorRead.json()).data.customAttachment).toEqual(
+        projection,
+      );
+      expect(await snapshot()).toEqual(before);
+      expect(
+        await client`SELECT id FROM creative_custom_source_attachments WHERE workspace_id=${scope.id}`,
+      ).toHaveLength(1);
+      expect(
+        await client`SELECT id FROM identity_audit_events WHERE workspace_id=${scope.id} AND action='creative.custom_attachment.created'`,
+      ).toHaveLength(1);
+    }
+    it.each(customAttachmentCases)(
+      "attaches a finalized Pilot $inspection.kind to a saved Custom draft through the mounted route",
+      assertMountedCustomAttachment,
+    );
     it("preflights the pilot prefix before locking existing upload evidence on same-key replay", async () => {
       const scope = await workspace();
       const idempotencyKey = randomUUID();
@@ -675,6 +1517,10 @@ describe.skipIf(!nativeUrl)(
     );
     it("recovers verified capture with fresh Identity and retains unknown-delete bytes after revocation", async () => {
       const scope = await workspace();
+      const storageUpdatedAt = "2099-01-01T00:00:00Z";
+      await client`UPDATE billing_pilot_usage
+        SET updated_at=${storageUpdatedAt}::timestamptz,version=version+1
+        WHERE workspace_id=${scope.id} AND meter='storage.bytes'`;
       const upload = await intent(scope);
       await client`UPDATE creative_media SET status='validating',quota_state='commit_pending',upload_state='quota_commit_pending',byte_size=10,mime='image/png',checksum_sha256=${"a".repeat(64)},storage_version='verified-object',multipart_state='complete' WHERE id=${upload.id}`;
       const runner = createMediaRecoveryRunner({
@@ -714,8 +1560,10 @@ describe.skipIf(!nativeUrl)(
       });
       expect(await cleanup.run()).toMatchObject({ cleaned: 2 });
       expect(
-        await client`SELECT held::text,used::text FROM billing_pilot_usage WHERE workspace_id=${scope.id} AND meter='storage.bytes'`,
-      ).toEqual([{ held: "0", used: "10" }]);
+        await client`SELECT held::text,used::text,
+          updated_at=${storageUpdatedAt}::timestamptz AS timestamp_preserved
+          FROM billing_pilot_usage WHERE workspace_id=${scope.id} AND meter='storage.bytes'`,
+      ).toEqual([{ held: "0", used: "10", timestamp_preserved: true }]);
       expect(
         await client`SELECT requested::text,committed::text,held::text,released::text FROM billing_pilot_reservation_lines WHERE reservation_id=${committed.reservationId}`,
       ).toEqual([

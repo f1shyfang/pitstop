@@ -1,0 +1,8 @@
+{
+  "qualification": "SETUP_FAILURE_BEFORE_FAIRNESS; actual native prep timestamps were future relative to later DB clock (real wall regression), source remains fail-closed; exact catch branch unproven. No original terminal queue/fairness RED acceptance.",
+  "pins": 1256,
+  "changed": [],
+  "logSha256": "66bd10691fd7bc0bd8b04e36196e1307a3d8a99ea6d3770290dc3f7478abaeb4",
+  "nativeFacts": "prep created/updated 01:13:28.770122+11, subsequent same-query clock01:13:28.595625+11; encoding/live lease/no output; storage usage.updated_at28.723883+11 likewise future",
+  "cleanup": "research_foundation_ee118ff0ef814fcf93fb28c2ec6c886c absent in raw"
+}

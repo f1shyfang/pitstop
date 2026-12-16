@@ -15,7 +15,10 @@ import type {
 } from "../contracts";
 import { CalendarClient } from "./calendar-client";
 import {
+  actorCalendarTimeZone,
+  calendarCurrentMonth,
   calendarMonthBounds,
+  calendarPlacementDeepLink,
   calendarToday,
   instantIsInRange,
   mergeCalendarItems,
@@ -25,17 +28,32 @@ import {
 const mock = vi.hoisted(() => ({
   workspace: {
     status: "ready" as string,
-    actor: { id: "actor-a" } as { id: string } | null,
+    actor: { id: "actor-a" } as { id: string; timezone?: string | null } | null,
     selectedWorkspace: { id: "workspace-a" } as { id: string } | null,
     generation: 1,
+    preferenceVersion: 1,
   },
+  search: "",
   request: vi.fn(),
+  queueRequest: vi.fn(),
+  refresh: vi.fn(),
+  current: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(mock.search),
 }));
 vi.mock("@/components/providers/workspace-provider", () => ({
-  useWorkspace: () => mock.workspace,
+  useWorkspace: () =>
+    Object.assign(mock.workspace, {
+      current: mock.current,
+      refresh: mock.refresh,
+    }),
 }));
 vi.mock("@/lib/client/api-fetch", () => ({
   useWorkspaceApi: () => ({ request: mock.request }),
+}));
+vi.mock("@/modules/planning/client/api", () => ({
+  usePlanningFetch: () => mock.queueRequest,
 }));
 
 function item(
@@ -75,8 +93,9 @@ function page(
   from = "2026-03-01T00:00:00Z",
   to = "2026-04-01T00:00:00Z",
   workspaceId = "workspace-a",
-): PublishingCalendarPage {
+): PublishingCalendarPage & { preferenceVersion?: number } {
   return {
+    preferenceVersion: mock.workspace.preferenceVersion,
     workspaceId,
     from,
     to,
@@ -115,6 +134,38 @@ function deferred<T>() {
 }
 
 describe("calendar model", () => {
+  it("accepts only one exact placement UUID and bounded month for a Calendar deep link", () => {
+    const placementId = "00000000-0000-4000-8000-000000000001";
+    expect(
+      calendarPlacementDeepLink(
+        new URLSearchParams({ month: "2026-10", placementId }),
+      ),
+    ).toEqual({ year: 2026, month: 10, placementId });
+    for (const search of [
+      "month=2026-10",
+      `month=2026-13&placementId=${placementId}`,
+      `month=1999-12&placementId=${placementId}`,
+      `month=2026-10&placementId=//other.example`,
+      `month=2026-10&month=2026-11&placementId=${placementId}`,
+      `month=2026-10&placementId=${placementId}&placementId=${placementId}`,
+    ])
+      expect(calendarPlacementDeepLink(new URLSearchParams(search))).toBeNull();
+  });
+
+  it("uses persisted actor zones, defaults only absent preferences and derives the local month", () => {
+    expect(actorCalendarTimeZone(undefined)).toBe("UTC");
+    expect(actorCalendarTimeZone(null)).toBe("UTC");
+    expect(actorCalendarTimeZone("US/Eastern")).toBe("America/New_York");
+    expect(actorCalendarTimeZone("invalid/timezone")).toBeNull();
+    expect(actorCalendarTimeZone("")).toBeNull();
+    expect(
+      calendarCurrentMonth(
+        "America/Los_Angeles",
+        new Date("2026-02-01T00:30:00Z"),
+      ),
+    ).toEqual({ year: 2026, month: 1 });
+  });
+
   it("uses half-open timezone month bounds through leap, year, and DST boundaries", () => {
     expect(calendarMonthBounds(2024, 2, "US/Eastern")).toEqual({
       start: "2024-02-01T05:00:00Z",
@@ -177,14 +228,77 @@ describe("Publishing calendar client", () => {
       actor: { id: "actor-a" },
       selectedWorkspace: { id: "workspace-a" },
       generation: 1,
+      preferenceVersion: 1,
     };
+    mock.search = "";
+    mock.current.mockImplementation(() => mock.workspace);
+    mock.refresh.mockReset();
+    mock.refresh.mockResolvedValue(undefined);
     mock.request.mockReset();
+    mock.queueRequest.mockReset();
+    mock.queueRequest.mockResolvedValue({ items: [], nextCursor: null });
     mock.request.mockResolvedValue(page([]));
     vi.setSystemTime(new Date("2026-03-08T01:30:00Z"));
   });
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+  });
+
+  it("labels dated planned drafts distinctly in month and day without implying approval", async () => {
+    mock.request.mockResolvedValue({
+      ...page([
+        utcItem({ state: "draft" }),
+        utcItem({ placementId: "10000000-0000-4000-8000-000000000002" }),
+      ]),
+      coverage: {
+        dateBasis: "current_snapshot_scheduled_at",
+        plannedDrafts: "dated_current_snapshots",
+      },
+    });
+    render(<CalendarClient />);
+    await screen.findByText("1 planned draft");
+    expect(screen.getByText("1 placement")).toBeTruthy();
+    expect(screen.queryByText(/Planned drafts are unavailable/)).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Library" }).getAttribute("href"),
+    ).toBe("/studio/library");
+    expect(mock.request).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: /2026-03-08/ }));
+    expect(
+      await screen.findByText("07:30:00 +00:00 · Planned draft"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("This planned draft is not approved for publishing."),
+    ).toBeTruthy();
+    expect(screen.getByText("07:30:00 +00:00 · scheduled")).toBeTruthy();
+    expect(
+      mock.request.mock.calls.some(([path]) => path.includes("/drafts")),
+    ).toBe(false);
+    expect(
+      mock.request.mock.calls.every(
+        ([, options]) => !options?.method || options.method === "GET",
+      ),
+    ).toBe(true);
+  });
+
+  it("replaces a planned draft count with its newer placement state on the next dated page", async () => {
+    mock.request
+      .mockResolvedValueOnce(page([utcItem({ state: "draft" })], "next"))
+      .mockResolvedValueOnce(
+        page([utcItem({ revision: 2, state: "scheduled" })]),
+      );
+    render(<CalendarClient />);
+    await screen.findByText("1 planned draft");
+    expect(screen.getByText(/Planned drafts are unavailable/)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Load more placements" }),
+    );
+    await screen.findByText("1 placement");
+    expect(screen.queryByText("1 planned draft")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /2026-03-08/ }));
+    expect(await screen.findByText("07:30:00 +00:00 · scheduled")).toBeTruthy();
+    expect(screen.queryByText(/not approved for publishing/)).toBeNull();
   });
 
   it("queries the calendar endpoint, groups by server date, and shows each server time and offset", async () => {
@@ -258,6 +372,9 @@ describe("Publishing calendar client", () => {
     fireEvent.click(screen.getByRole("button", { name: /2026-03-08/ }));
     expect(await screen.findByText("03:30:00 -04:00 · scheduled")).toBeTruthy();
     expect(screen.getByText("21:00:00 -04:00 · processing")).toBeTruthy();
+    expect(
+      screen.getAllByRole("button", { name: "Manage schedule" }),
+    ).toHaveLength(2);
     for (const [date, state] of [
       ["2026-03-10", "outcome unknown"],
       ["2026-03-11", "awaiting user action"],
@@ -315,7 +432,7 @@ describe("Publishing calendar client", () => {
       target: { value: "America/Los_Angeles" },
     });
     await waitFor(() => expect(mock.request).toHaveBeenCalledTimes(2));
-    fireEvent.click(screen.getByText("Today"));
+    fireEvent.click(screen.getByRole("button", { name: "Today" }));
     expect(screen.getByRole("heading", { name: "January 2026" })).toBeTruthy();
     const highlightedToday = screen.getByRole("button", {
       name: "2026-01-31, Today",
@@ -392,6 +509,7 @@ describe("Publishing calendar client", () => {
       actor: null,
       selectedWorkspace: null,
       generation: 2,
+      preferenceVersion: 1,
     };
     const { rerender } = render(<CalendarClient />);
     await act(async () => {});
@@ -401,6 +519,7 @@ describe("Publishing calendar client", () => {
       actor: { id: "actor-a" },
       selectedWorkspace: null,
       generation: 3,
+      preferenceVersion: 1,
     };
     rerender(<CalendarClient />);
     await act(async () => {});
@@ -546,7 +665,11 @@ describe("Publishing calendar client", () => {
     rerender(<CalendarClient />);
     expect(oldSignal.aborted).toBe(true);
     expect(screen.queryByText(/verified old row/)).toBeNull();
-    await waitFor(() => expect(mock.request).toHaveBeenCalledTimes(3));
+    await waitFor(() =>
+      expect(
+        mock.request.mock.calls.filter(([path]) => path.includes("/calendar?")),
+      ).toHaveLength(3),
+    );
     await act(async () =>
       stalePage.resolve(page([utcItem({ reason: "obsolete page" })])),
     );
@@ -589,5 +712,537 @@ describe("Publishing calendar client", () => {
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
     await act(async () => pending.resolve(page([])));
     expect(mock.request).toHaveBeenCalledTimes(1);
+  });
+  it("starts and returns Today in the saved actor zone, with a reversible display override", async () => {
+    vi.setSystemTime(new Date("2026-02-01T00:30:00Z"));
+    mock.workspace.actor = { id: "actor-a", timezone: "America/Los_Angeles" };
+    mock.workspace.preferenceVersion = 7;
+    mock.request.mockImplementation((path: string) =>
+      Promise.resolve(pageForRequest(path)),
+    );
+    render(<CalendarClient />);
+    await screen.findByText(/Nothing scheduled in January 2026/);
+    expect(
+      screen.getByRole("button", { name: "2026-01-31, Today" }),
+    ).toBeTruthy();
+    const preferred = new URL(`https://local${mock.request.mock.calls[0][0]}`)
+      .searchParams;
+    expect(preferred.get("timezone")).toBe("America/Los_Angeles");
+    expect(preferred.get("preferenceVersion")).toBe("7");
+    fireEvent.change(screen.getByLabelText("Display timezone"), {
+      target: { value: "UTC" },
+    });
+    await waitFor(() => expect(mock.request).toHaveBeenCalledTimes(2));
+    expect(
+      new URL(`https://local${mock.request.mock.calls[1][0]}`).searchParams.has(
+        "preferenceVersion",
+      ),
+    ).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Today" }));
+    expect(screen.getByRole("heading", { name: "February 2026" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Display timezone"), {
+      target: { value: "preferred" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Today" }));
+    expect(screen.getByRole("heading", { name: "January 2026" })).toBeTruthy();
+  });
+
+  it("keeps an invalid stored zone unavailable while the independent undated queue remains usable", async () => {
+    mock.workspace.actor = { id: "actor-a", timezone: "invalid/zone" };
+    mock.queueRequest.mockResolvedValue({
+      items: [
+        {
+          id: "brief-a",
+          campaignId: "campaign-a",
+          revision: 2,
+          title: "Review without a date",
+        },
+      ],
+      nextCursor: null,
+    });
+    const { container } = render(<CalendarClient />);
+    expect(
+      await screen.findByRole("link", { name: "Review without a date" }),
+    ).toHaveProperty("pathname", "/strategy/campaign/campaign-a");
+    expect(screen.getByText(/Your saved timezone is unavailable/)).toBeTruthy();
+    expect(mock.request).not.toHaveBeenCalled();
+    expect(container.querySelector(".calendar-grid")).toBeNull();
+    expect(screen.queryByText(/Nothing scheduled/)).toBeNull();
+  });
+
+  it.each(["resolve", "reject"] as const)(
+    "discards a late preference-version %s even when Identity generation is unchanged",
+    async (outcome) => {
+      const old = deferred<PublishingCalendarPage>();
+      mock.request.mockReturnValueOnce(old.promise);
+      const { rerender } = render(<CalendarClient />);
+      const signal = mock.request.mock.calls[0][1].signal as AbortSignal;
+      mock.workspace = {
+        ...mock.workspace,
+        preferenceVersion: 2,
+        actor: { id: "actor-a", timezone: "Asia/Tokyo" },
+      };
+      mock.request.mockImplementation((path: string) =>
+        Promise.resolve(pageForRequest(path)),
+      );
+      rerender(<CalendarClient />);
+      expect(signal.aborted).toBe(true);
+      await screen.findByText(/Nothing scheduled/);
+      expect(
+        new URL(
+          `https://local${mock.request.mock.calls[1][0]}`,
+        ).searchParams.get("preferenceVersion"),
+      ).toBe("2");
+      await act(async () =>
+        outcome === "resolve"
+          ? old.resolve(page([utcItem({ reason: "obsolete preference" })]))
+          : old.reject(new Error("obsolete preference")),
+      );
+      expect(screen.queryByText(/obsolete preference/)).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+    },
+  );
+
+  it("rejects a current response carrying another persisted preference version", async () => {
+    mock.request.mockResolvedValue({
+      ...page([utcItem()]),
+      preferenceVersion: 0,
+    });
+    render(<CalendarClient />);
+    await screen.findByText(/Calendar could not load/);
+    expect(screen.queryByText(/Nothing scheduled/)).toBeNull();
+    expect(screen.queryByText("1 placement")).toBeNull();
+    expect(screen.getByText("No campaigns need review.")).toBeTruthy();
+  });
+
+  it("loads undated review pages independently of dated failure, deduplicates IDs and retries the same cursor", async () => {
+    mock.request.mockRejectedValue(new Error("Publishing unavailable"));
+    const first = {
+      id: "brief-a",
+      campaignId: "campaign-a",
+      revision: 1,
+      title: "First review",
+    };
+    const second = {
+      id: "brief-b",
+      campaignId: "campaign-b",
+      revision: 2,
+      title: "Second review",
+    };
+    mock.queueRequest
+      .mockResolvedValueOnce({
+        items: [first],
+        nextCursor: "opaque review +/=",
+      })
+      .mockRejectedValueOnce(new Error("page failed"))
+      .mockResolvedValueOnce({ items: [first, second], nextCursor: null });
+    const { container } = render(<CalendarClient />);
+    await screen.findByText(/Calendar could not load/);
+    fireEvent.click(await screen.findByText("Load more review campaigns"));
+    expect(
+      await screen.findByRole("link", { name: "First review" }),
+    ).toBeTruthy();
+    fireEvent.click(await screen.findByText("Retry review queue"));
+    await screen.findByRole("link", { name: "Second review" });
+    expect(screen.getAllByRole("link", { name: "First review" })).toHaveLength(
+      1,
+    );
+    const query = new URL(`https://local${mock.queueRequest.mock.calls[0][0]}`)
+      .searchParams;
+    expect(query.get("view")).toBe("calendar");
+    expect(query.get("pageSize")).toBe("25");
+    for (const index of [1, 2])
+      expect(
+        new URL(
+          `https://local${mock.queueRequest.mock.calls[index][0]}`,
+        ).searchParams.get("cursor"),
+      ).toBe("opaque review +/=");
+    expect(container.querySelectorAll(".calendar-day small")).toHaveLength(0);
+    expect(screen.queryByText(/Nothing scheduled/)).toBeNull();
+  });
+
+  it.each(["resolve", "reject"] as const)(
+    "hides prior undated rows and ignores a late queue page %s after workspace switch",
+    async (outcome) => {
+      const pending = deferred<{
+        items: {
+          id: string;
+          campaignId: string;
+          revision: number;
+          title: string;
+        }[];
+        nextCursor: string | null;
+      }>();
+      mock.queueRequest
+        .mockResolvedValueOnce({
+          items: [
+            {
+              id: "old",
+              campaignId: "old",
+              revision: 1,
+              title: "Old workspace review",
+            },
+          ],
+          nextCursor: "next",
+        })
+        .mockReturnValueOnce(pending.promise);
+      const { rerender } = render(<CalendarClient />);
+      fireEvent.click(await screen.findByText("Load more review campaigns"));
+      const signal = mock.queueRequest.mock.calls[1][1].signal as AbortSignal;
+      mock.workspace = {
+        ...mock.workspace,
+        selectedWorkspace: { id: "workspace-b" },
+        generation: 2,
+      };
+      mock.queueRequest.mockResolvedValue({ items: [], nextCursor: null });
+      mock.request.mockImplementation((path: string) =>
+        Promise.resolve(pageForRequest(path)),
+      );
+      rerender(<CalendarClient />);
+      expect(screen.queryByText("Old workspace review")).toBeNull();
+      expect(signal.aborted).toBe(true);
+      await screen.findByText("No campaigns need review.");
+      await act(async () =>
+        outcome === "resolve"
+          ? pending.resolve({
+              items: [
+                {
+                  id: "stale",
+                  campaignId: "old",
+                  revision: 1,
+                  title: "Stale queue",
+                },
+              ],
+              nextCursor: null,
+            })
+          : pending.reject(new Error("Stale queue")),
+      );
+      expect(screen.queryByText("Stale queue")).toBeNull();
+      expect(screen.queryByText(/Review queue is unavailable/)).toBeNull();
+    },
+  );
+  it("retains dated placements when the independent review queue fails, then retries to an honest empty queue", async () => {
+    mock.request.mockResolvedValue(page([utcItem()]));
+    mock.queueRequest
+      .mockRejectedValueOnce(new Error("Planning unavailable"))
+      .mockResolvedValueOnce({ items: [], nextCursor: null });
+    render(<CalendarClient />);
+    expect(await screen.findByText("1 placement")).toBeTruthy();
+    fireEvent.click(await screen.findByText("Retry review queue"));
+    await screen.findByText("No campaigns need review.");
+    expect(screen.getByText("1 placement")).toBeTruthy();
+    expect(screen.queryByText(/Calendar could not load/)).toBeNull();
+    expect(mock.request).toHaveBeenCalledTimes(1);
+  });
+  it("clears loaded dates when a later page proves the saved preference has changed", async () => {
+    mock.request
+      .mockResolvedValueOnce(page([utcItem()], "next"))
+      .mockRejectedValueOnce({
+        code: "CONFLICT",
+        fields: { preferenceVersion: "stale" },
+      });
+    render(<CalendarClient />);
+    expect(await screen.findByText("1 placement")).toBeTruthy();
+    fireEvent.click(await screen.findByText("Load more placements"));
+    await screen.findByText(/Calendar could not load/);
+    expect(screen.queryByText("1 placement")).toBeNull();
+    expect(screen.queryByText(/Nothing scheduled/)).toBeNull();
+    expect(screen.getByText("No campaigns need review.")).toBeTruthy();
+  });
+  it("saves only an explicitly selected supported timezone with the current actor version and reloads persisted defaults", async () => {
+    mock.workspace.preferenceVersion = 4;
+    mock.request.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === "/api/identity/me/preferences"
+          ? { preferences: { version: 5, timezone: "America/New_York" } }
+          : pageForRequest(path),
+      ),
+    );
+    const { rerender } = render(<CalendarClient />);
+    expect(
+      screen.queryByRole("button", { name: "Save as default timezone" }),
+    ).toBeNull();
+    fireEvent.change(screen.getByLabelText("Display timezone"), {
+      target: { value: "America/New_York" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save as default timezone" }),
+    );
+    await waitFor(() => expect(mock.refresh).toHaveBeenCalledTimes(1));
+    const writes = mock.request.mock.calls.filter(
+      ([path]) => path === "/api/identity/me/preferences",
+    );
+    expect(writes).toHaveLength(1);
+    expect(writes[0][1].method).toBe("PATCH");
+    expect(JSON.parse(writes[0][1].body)).toEqual({
+      version: 4,
+      timezone: "America/New_York",
+    });
+    mock.workspace = {
+      ...mock.workspace,
+      preferenceVersion: 5,
+      actor: { id: "actor-a", timezone: "America/New_York" },
+      generation: 2,
+    };
+    rerender(<CalendarClient />);
+    expect(
+      (screen.getByLabelText("Display timezone") as HTMLSelectElement).value,
+    ).toBe("preferred");
+    await waitFor(() =>
+      expect(
+        mock.request.mock.calls.some(([path]) =>
+          path.includes("preferenceVersion=5"),
+        ),
+      ).toBe(true),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Save as default timezone" }),
+    ).toBeNull();
+  });
+
+  it("keeps temporary-only display zones available without offering an unsupported preference write", async () => {
+    mock.request.mockImplementation((path: string) =>
+      Promise.resolve(pageForRequest(path)),
+    );
+    render(<CalendarClient />);
+    fireEvent.change(screen.getByLabelText("Display timezone"), {
+      target: { value: "Asia/Tokyo" },
+    });
+    await waitFor(() => expect(mock.request).toHaveBeenCalledTimes(2));
+    expect(
+      screen.queryByRole("button", { name: "Save as default timezone" }),
+    ).toBeNull();
+    expect(screen.getByText(/temporary display only/)).toBeTruthy();
+    expect(
+      mock.request.mock.calls.some(
+        ([path]) => path === "/api/identity/me/preferences",
+      ),
+    ).toBe(false);
+  });
+
+  it("retains the display choice after an explicit save conflict and offers a persisted preference refresh", async () => {
+    mock.request.mockImplementation((path: string) =>
+      path === "/api/identity/me/preferences"
+        ? Promise.reject(
+            new Error("Preferences changed. Refresh and try again."),
+          )
+        : Promise.resolve(pageForRequest(path)),
+    );
+    render(<CalendarClient />);
+    fireEvent.change(screen.getByLabelText("Display timezone"), {
+      target: { value: "Australia/Sydney" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save as default timezone" }),
+    );
+    await screen.findByText(/Preferences changed/);
+    expect(
+      (screen.getByLabelText("Display timezone") as HTMLSelectElement).value,
+    ).toBe("Australia/Sydney");
+    expect(mock.refresh).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh saved timezone" }),
+    );
+    expect(mock.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["actor", "workspace", "preference", "unmount"] as const)(
+    "ignores a late preference save after %s changes",
+    async (dimension) => {
+      const save = deferred<unknown>();
+      mock.request.mockImplementation((path: string) =>
+        path === "/api/identity/me/preferences"
+          ? save.promise
+          : Promise.resolve(pageForRequest(path)),
+      );
+      const { rerender, unmount } = render(<CalendarClient />);
+      fireEvent.change(screen.getByLabelText("Display timezone"), {
+        target: { value: "Australia/Sydney" },
+      });
+      const button = screen.getByRole("button", {
+        name: "Save as default timezone",
+      });
+      fireEvent.click(button);
+      fireEvent.click(button);
+      const writes = mock.request.mock.calls.filter(
+        ([path]) => path === "/api/identity/me/preferences",
+      );
+      expect(writes).toHaveLength(1);
+      const signal = writes[0][1].signal as AbortSignal;
+      if (dimension === "actor")
+        mock.workspace = {
+          ...mock.workspace,
+          actor: { id: "actor-b" },
+          generation: 2,
+        };
+      if (dimension === "workspace")
+        mock.workspace = {
+          ...mock.workspace,
+          selectedWorkspace: { id: "workspace-b" },
+          generation: 2,
+        };
+      if (dimension === "preference")
+        mock.workspace = { ...mock.workspace, preferenceVersion: 2 };
+      if (dimension === "unmount") unmount();
+      else rerender(<CalendarClient />);
+      expect(signal.aborted).toBe(true);
+      await act(async () =>
+        save.resolve({
+          preferences: { version: 2, timezone: "Australia/Sydney" },
+        }),
+      );
+      expect(mock.refresh).not.toHaveBeenCalled();
+      expect(screen.queryByText(/could not be saved/)).toBeNull();
+    },
+  );
+
+  it("allows repairing an invalid saved timezone explicitly without guessing calendar dates beforehand", async () => {
+    mock.workspace.actor = { id: "actor-a", timezone: "invalid/zone" };
+    mock.request.mockResolvedValue({
+      preferences: { version: 2, timezone: "UTC" },
+    });
+    render(<CalendarClient />);
+    fireEvent.change(screen.getByLabelText("Display timezone"), {
+      target: { value: "UTC" },
+    });
+    expect(screen.queryByRole("button", { name: "2026-03-08" })).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save as default timezone" }),
+    );
+    await waitFor(() => expect(mock.refresh).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(mock.request.mock.calls[0][1].body)).toEqual({
+      version: 1,
+      timezone: "UTC",
+    });
+  });
+  it("refreshes a known stale saved timezone before fetching with the new actor preference version", async () => {
+    mock.request
+      .mockResolvedValueOnce(page([utcItem()], "next"))
+      .mockRejectedValueOnce({
+        code: "CONFLICT",
+        fields: { preferenceVersion: "stale" },
+      })
+      .mockImplementation((path: string) =>
+        Promise.resolve(pageForRequest(path)),
+      );
+    mock.refresh.mockImplementation(async () => {
+      mock.workspace = {
+        ...mock.workspace,
+        actor: { id: "actor-a", timezone: "America/Los_Angeles" },
+        preferenceVersion: 2,
+        generation: 2,
+      };
+    });
+    const { rerender } = render(<CalendarClient />);
+    fireEvent.click(await screen.findByText("Load more placements"));
+    await screen.findByText(/saved timezone changed/);
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.getByText("No campaigns need review.")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh saved timezone" }),
+    );
+    await waitFor(() => expect(mock.refresh).toHaveBeenCalledTimes(1));
+    rerender(<CalendarClient />);
+    await screen.findByText(/Nothing scheduled/);
+    const latest = new URL(
+      `https://local${mock.request.mock.calls.at(-1)?.[0]}`,
+    ).searchParams;
+    expect(latest.get("timezone")).toBe("America/Los_Angeles");
+    expect(latest.get("preferenceVersion")).toBe("2");
+    expect(latest.has("cursor")).toBe(false);
+    expect(screen.queryByText(/saved timezone changed/)).toBeNull();
+    expect(screen.getByText("No campaigns need review.")).toBeTruthy();
+  });
+  it("opens only the exact linked placement on its authorized server date in the requested month", async () => {
+    const placementId = "00000000-0000-4000-8000-000000000001";
+    mock.search = `month=2026-10&placementId=${placementId}`;
+    const target = utcItem({
+      placementId,
+      scheduledAt: "2026-10-04T07:30:00.000000Z",
+      displayDate: "2026-10-04",
+      reason: "linked placement",
+    });
+    const other = utcItem({
+      placementId: "00000000-0000-4000-8000-000000000002",
+      scheduledAt: "2026-10-04T08:30:00.000000Z",
+      displayDate: "2026-10-04",
+      reason: "other same day",
+    });
+    mock.request.mockImplementation((path: string) =>
+      Promise.resolve(pageForRequest(path, [target, other])),
+    );
+    render(<CalendarClient />);
+    expect(screen.getByRole("heading", { name: "October 2026" })).toBeTruthy();
+    await screen.findByText(/07:30:00.*linked placement/);
+    expect(screen.queryByText(/other same day/)).toBeNull();
+    expect(screen.getByRole("heading", { name: "2026-10-04" })).toBeTruthy();
+    const query = new URL(`https://local${mock.request.mock.calls[0][0]}`)
+      .searchParams;
+    expect(query.get("from")).toBe("2026-10-01T00:00:00Z");
+    fireEvent.click(screen.getByRole("button", { name: "2026-10-04" }));
+    await screen.findByText(/other same day/);
+  });
+
+  it("waits for the linked item's cursor page without opening another placement", async () => {
+    const placementId = "00000000-0000-4000-8000-000000000001";
+    mock.search = `month=2026-10&placementId=${placementId}`;
+    const next = deferred<PublishingCalendarPage>();
+    mock.request.mockImplementation((path: string) => {
+      const query = new URL(`https://local${path}`).searchParams;
+      if (query.has("cursor")) return next.promise;
+      return Promise.resolve(pageForRequest(path, [], "next-page"));
+    });
+    render(<CalendarClient />);
+    fireEvent.click(await screen.findByText("Load more placements"));
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    const cursorPath = mock.request.mock.calls.find(([path]) =>
+      path.includes("cursor="),
+    )?.[0];
+    await act(async () =>
+      next.resolve(
+        pageForRequest(cursorPath, [
+          utcItem({
+            placementId,
+            scheduledAt: "2026-10-04T07:30:00.000000Z",
+            displayDate: "2026-10-04",
+            reason: "later linked page",
+          }),
+        ]),
+      ),
+    );
+    await screen.findByText(/later linked page/);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByText(/later linked page/)).toBeNull();
+  });
+
+  it("keeps an explicit day selection when a delayed deep-link target page arrives", async () => {
+    const placementId = "00000000-0000-4000-8000-000000000001";
+    mock.search = `month=2026-10&placementId=${placementId}`;
+    const next = deferred<PublishingCalendarPage>();
+    mock.request.mockImplementation((path: string) =>
+      new URL(`https://local${path}`).searchParams.has("cursor")
+        ? next.promise
+        : Promise.resolve(pageForRequest(path, [], "next-page")),
+    );
+    render(<CalendarClient />);
+    fireEvent.click(await screen.findByText("Load more placements"));
+    const cursorPath = mock.request.mock.calls.find(([path]) =>
+      path.includes("cursor="),
+    )?.[0];
+    fireEvent.click(screen.getByRole("button", { name: "2026-10-05" }));
+    await act(async () =>
+      next.resolve(
+        pageForRequest(cursorPath, [
+          utcItem({
+            placementId,
+            scheduledAt: "2026-10-04T07:30:00.000000Z",
+            displayDate: "2026-10-04",
+            reason: "late linked item",
+          }),
+        ]),
+      ),
+    );
+    expect(screen.getByRole("heading", { name: "2026-10-05" })).toBeTruthy();
+    expect(screen.queryByText(/late linked item/)).toBeNull();
   });
 });

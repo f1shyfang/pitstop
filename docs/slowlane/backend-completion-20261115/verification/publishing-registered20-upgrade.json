@@ -1,0 +1,28 @@
+{
+  "status": "pass",
+  "allocation": {
+    "directory": "/tmp/slowlane-runtime-20261115/native-data",
+    "version": "170012",
+    "database": "test_backend_connections_upgrade19_20261115",
+    "role": "micha",
+    "address": "127.0.0.1",
+    "port": 55491,
+    "oid": "1106461"
+  },
+  "registeredPrefixBefore": 19,
+  "registeredPrefixAfter": 20,
+  "existingLedgerRowsPreserved": 19,
+  "existingRowsByteStableAsJson": {
+    "users": 1,
+    "identity_workspaces": 1,
+    "identity_memberships": 1,
+    "publishing_accounts": 1,
+    "publishing_credential_vault": 1,
+    "publishing_connections_oauth": 1
+  },
+  "tables": 205,
+  "progressRowsFabricated": 0,
+  "rerunIdempotent": true,
+  "providerCalls": 0,
+  "newSqlSha256": "abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666"
+}

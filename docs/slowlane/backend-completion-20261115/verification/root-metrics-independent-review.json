@@ -1,0 +1,299 @@
+{
+  "unit": "Root Metrics owner/metadata/Billing-clock independent review",
+  "createdAt": "2026-11-16T01:49:56.401621+00:00",
+  "verdict": "SOURCE_PASS",
+  "findings": [],
+  "originalFreezeManifestSha256SuppliedByParent": "037dd2ae95a22cb123d3b506af328bccd18509af482cde7ce3993c59f90a59af",
+  "newRecoveredSourceManifest": {
+    "path": "/home/micha/.cache/slowlane-review-20261116/root-metrics/source-manifest-reconstructed.json",
+    "sha256": "5e7534d002d8761219fd30798b820434ef4919ed824d928854ca262eb6a330a3",
+    "qualifier": "NEW reconstruction from supplied 21 frozen file hashes and surviving current/Git source. Original /tmp manifest/raw logs were lost."
+  },
+  "head": "8fb06b98ee9b8c813780247a4cadcb8010851106",
+  "all21MatchedPriorFreezeAndHeadBeforeReview": true,
+  "all21MatchedAfterReview": true,
+  "reviewedSource": [
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/credential-vault.ts",
+      "relativePath": "apps/web/src/modules/publishing/infrastructure/credential-vault.ts",
+      "sha256": "51bba754553cb976b3d5bc771d839a841c582ffe12066de08c25003ef711e46b",
+      "expectedPriorFreezeSha256": "51bba754553cb976b3d5bc771d839a841c582ffe12066de08c25003ef711e46b",
+      "matchesPriorFreeze": true,
+      "headSha256": "51bba754553cb976b3d5bc771d839a841c582ffe12066de08c25003ef711e46b",
+      "matchesHead": true,
+      "bytes": 11302
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/advertising-credential-reference.ts",
+      "relativePath": "apps/web/src/modules/publishing/infrastructure/advertising-credential-reference.ts",
+      "sha256": "fa3ac7c58044658a061de5bb36626a13478b43bd54a2f7324afe51c9381335a3",
+      "expectedPriorFreezeSha256": "fa3ac7c58044658a061de5bb36626a13478b43bd54a2f7324afe51c9381335a3",
+      "matchesPriorFreeze": true,
+      "headSha256": "fa3ac7c58044658a061de5bb36626a13478b43bd54a2f7324afe51c9381335a3",
+      "matchesHead": true,
+      "bytes": 8237
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/read-only-service-vault.postgres.integration.test.ts",
+      "relativePath": "apps/web/src/modules/publishing/infrastructure/read-only-service-vault.postgres.integration.test.ts",
+      "sha256": "470d315a8abbaa49df6322dbabc6fc75ba1889fcefa7a33c9fa4d19baff57048",
+      "expectedPriorFreezeSha256": "470d315a8abbaa49df6322dbabc6fc75ba1889fcefa7a33c9fa4d19baff57048",
+      "matchesPriorFreeze": true,
+      "headSha256": "470d315a8abbaa49df6322dbabc6fc75ba1889fcefa7a33c9fa4d19baff57048",
+      "matchesHead": true,
+      "bytes": 12879
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/advertising-credential-reference.postgres.integration.test.ts",
+      "relativePath": "apps/web/src/modules/publishing/infrastructure/advertising-credential-reference.postgres.integration.test.ts",
+      "sha256": "14e3a2e5d200b884461f6eb56da4d8032058fd5576d62ae68db3a085d633f1ab",
+      "expectedPriorFreezeSha256": "14e3a2e5d200b884461f6eb56da4d8032058fd5576d62ae68db3a085d633f1ab",
+      "matchesPriorFreeze": true,
+      "headSha256": "14e3a2e5d200b884461f6eb56da4d8032058fd5576d62ae68db3a085d633f1ab",
+      "matchesHead": true,
+      "bytes": 9192
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/credential-metadata-reference.ts",
+      "relativePath": "apps/web/src/modules/publishing/infrastructure/credential-metadata-reference.ts",
+      "sha256": "ebb9fcb1bab6620e5563574dd514257039e12c8085d9ff9938d4f91cdf74a542",
+      "expectedPriorFreezeSha256": "ebb9fcb1bab6620e5563574dd514257039e12c8085d9ff9938d4f91cdf74a542",
+      "matchesPriorFreeze": true,
+      "headSha256": "ebb9fcb1bab6620e5563574dd514257039e12c8085d9ff9938d4f91cdf74a542",
+      "matchesHead": true,
+      "bytes": 5223
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/credential-metadata-reference.postgres.integration.test.ts",
+      "relativePath": "apps/web/src/modules/publishing/infrastructure/credential-metadata-reference.postgres.integration.test.ts",
+      "sha256": "d6b7b0b61fd1dbf2f00f584cd3f31816e36e5ad8e696e1257775e6818ff16b27",
+      "expectedPriorFreezeSha256": "d6b7b0b61fd1dbf2f00f584cd3f31816e36e5ad8e696e1257775e6818ff16b27",
+      "matchesPriorFreeze": true,
+      "headSha256": "d6b7b0b61fd1dbf2f00f584cd3f31816e36e5ad8e696e1257775e6818ff16b27",
+      "matchesHead": true,
+      "bytes": 9220
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/metrics-owner.ts",
+      "relativePath": "apps/web/src/modules/publishing/infrastructure/metrics-owner.ts",
+      "sha256": "1a1fd387c52c010d316d5e307748433ddd97ee7ed6a70716745923f68c83c5f7",
+      "expectedPriorFreezeSha256": "1a1fd387c52c010d316d5e307748433ddd97ee7ed6a70716745923f68c83c5f7",
+      "matchesPriorFreeze": true,
+      "headSha256": "1a1fd387c52c010d316d5e307748433ddd97ee7ed6a70716745923f68c83c5f7",
+      "matchesHead": true,
+      "bytes": 12189
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/metrics-owner.postgres.integration.test.ts",
+      "relativePath": "apps/web/src/modules/publishing/infrastructure/metrics-owner.postgres.integration.test.ts",
+      "sha256": "b826054741c9123a8094d9369dff252bbbb6b3aa0c470de7a2d6ea8cd94a7638",
+      "expectedPriorFreezeSha256": "b826054741c9123a8094d9369dff252bbbb6b3aa0c470de7a2d6ea8cd94a7638",
+      "matchesPriorFreeze": true,
+      "headSha256": "b826054741c9123a8094d9369dff252bbbb6b3aa0c470de7a2d6ea8cd94a7638",
+      "matchesHead": true,
+      "bytes": 17023
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/metrics-owner-meta-oauth.postgres.integration.test.ts",
+      "relativePath": "apps/web/src/modules/publishing/infrastructure/metrics-owner-meta-oauth.postgres.integration.test.ts",
+      "sha256": "55fdb15d7d91484dfa126673cd7f74c61cfe83a1253829069b45743fc16ec628",
+      "expectedPriorFreezeSha256": "55fdb15d7d91484dfa126673cd7f74c61cfe83a1253829069b45743fc16ec628",
+      "matchesPriorFreeze": true,
+      "headSha256": "55fdb15d7d91484dfa126673cd7f74c61cfe83a1253829069b45743fc16ec628",
+      "matchesHead": true,
+      "bytes": 11923
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/infrastructure/metrics-owner.ts",
+      "relativePath": "apps/web/src/modules/advertising/infrastructure/metrics-owner.ts",
+      "sha256": "deb565012859032f4aa574918a16488b51860857d90edf186e4af1d06ef8b58d",
+      "expectedPriorFreezeSha256": "deb565012859032f4aa574918a16488b51860857d90edf186e4af1d06ef8b58d",
+      "matchesPriorFreeze": true,
+      "headSha256": "deb565012859032f4aa574918a16488b51860857d90edf186e4af1d06ef8b58d",
+      "matchesHead": true,
+      "bytes": 15226
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/infrastructure/metrics-metadata.ts",
+      "relativePath": "apps/web/src/modules/advertising/infrastructure/metrics-metadata.ts",
+      "sha256": "4ffcdd369ac49ed87200ea1a21fe967bf4047fc508b9ee02acc4c3d696de964d",
+      "expectedPriorFreezeSha256": "4ffcdd369ac49ed87200ea1a21fe967bf4047fc508b9ee02acc4c3d696de964d",
+      "matchesPriorFreeze": true,
+      "headSha256": "4ffcdd369ac49ed87200ea1a21fe967bf4047fc508b9ee02acc4c3d696de964d",
+      "matchesHead": true,
+      "bytes": 14036
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/infrastructure/metrics-metadata-budget.ts",
+      "relativePath": "apps/web/src/modules/advertising/infrastructure/metrics-metadata-budget.ts",
+      "sha256": "2d0b09b54d7c4010aab465ab4ee8d1ece0288575034363710f95301b303eb22b",
+      "expectedPriorFreezeSha256": "2d0b09b54d7c4010aab465ab4ee8d1ece0288575034363710f95301b303eb22b",
+      "matchesPriorFreeze": true,
+      "headSha256": "2d0b09b54d7c4010aab465ab4ee8d1ece0288575034363710f95301b303eb22b",
+      "matchesHead": true,
+      "bytes": 3509
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/infrastructure/metrics-metadata.postgres.integration.test.ts",
+      "relativePath": "apps/web/src/modules/advertising/infrastructure/metrics-metadata.postgres.integration.test.ts",
+      "sha256": "8d9eb5a852407246c03c4cb5623b10dcb0153b91ca2bb56d567c3a3a07e2d4f0",
+      "expectedPriorFreezeSha256": "8d9eb5a852407246c03c4cb5623b10dcb0153b91ca2bb56d567c3a3a07e2d4f0",
+      "matchesPriorFreeze": true,
+      "headSha256": "8d9eb5a852407246c03c4cb5623b10dcb0153b91ca2bb56d567c3a3a07e2d4f0",
+      "matchesHead": true,
+      "bytes": 19609
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/infrastructure/staging/0030a_metrics_metadata.sql",
+      "relativePath": "apps/web/src/modules/advertising/infrastructure/staging/0030a_metrics_metadata.sql",
+      "sha256": "e2f2b42e87764755dfc89737e02c4ad8f659d45ee7e3123da58fa3790e75124b",
+      "expectedPriorFreezeSha256": "e2f2b42e87764755dfc89737e02c4ad8f659d45ee7e3123da58fa3790e75124b",
+      "matchesPriorFreeze": true,
+      "headSha256": "e2f2b42e87764755dfc89737e02c4ad8f659d45ee7e3123da58fa3790e75124b",
+      "matchesHead": true,
+      "bytes": 6293
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/infrastructure/schema.ts",
+      "relativePath": "apps/web/src/modules/advertising/infrastructure/schema.ts",
+      "sha256": "74283354f2d30a0b0093afb68840dcb36ed6eac9793c0b7a75ad860dca5a97d0",
+      "expectedPriorFreezeSha256": "74283354f2d30a0b0093afb68840dcb36ed6eac9793c0b7a75ad860dca5a97d0",
+      "matchesPriorFreeze": true,
+      "headSha256": "74283354f2d30a0b0093afb68840dcb36ed6eac9793c0b7a75ad860dca5a97d0",
+      "matchesHead": true,
+      "bytes": 44242
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/infrastructure/meta-oauth-store.ts",
+      "relativePath": "apps/web/src/modules/advertising/infrastructure/meta-oauth-store.ts",
+      "sha256": "f94d830638e4ff792502fd9160090429c15e69f3681ab215e9ab5d22d0c987e0",
+      "expectedPriorFreezeSha256": "f94d830638e4ff792502fd9160090429c15e69f3681ab215e9ab5d22d0c987e0",
+      "matchesPriorFreeze": true,
+      "headSha256": "f94d830638e4ff792502fd9160090429c15e69f3681ab215e9ab5d22d0c987e0",
+      "matchesHead": true,
+      "bytes": 61432
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/advertising/presentation/metrics-metadata-route.ts",
+      "relativePath": "apps/web/src/modules/advertising/presentation/metrics-metadata-route.ts",
+      "sha256": "6704bd3bf8c056087380248cfd255aca7c3475473fae1b5e5f31db2c2ffc907f",
+      "expectedPriorFreezeSha256": "6704bd3bf8c056087380248cfd255aca7c3475473fae1b5e5f31db2c2ffc907f",
+      "matchesPriorFreeze": true,
+      "headSha256": "6704bd3bf8c056087380248cfd255aca7c3475473fae1b5e5f31db2c2ffc907f",
+      "matchesHead": true,
+      "bytes": 1188
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/billing/infrastructure/pilot-repository.ts",
+      "relativePath": "apps/web/src/modules/billing/infrastructure/pilot-repository.ts",
+      "sha256": "550f1fd33f0f4bb65594d2795fb6f60509e2d6bae541efb0f53c45d27f555932",
+      "expectedPriorFreezeSha256": "550f1fd33f0f4bb65594d2795fb6f60509e2d6bae541efb0f53c45d27f555932",
+      "matchesPriorFreeze": true,
+      "headSha256": "550f1fd33f0f4bb65594d2795fb6f60509e2d6bae541efb0f53c45d27f555932",
+      "matchesHead": true,
+      "bytes": 195886
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/billing/infrastructure/pilot-enrollment-clock.postgres.integration.test.ts",
+      "relativePath": "apps/web/src/modules/billing/infrastructure/pilot-enrollment-clock.postgres.integration.test.ts",
+      "sha256": "bc2d037323ec510dabbb413fd7646f7160407d99f2eb07adee5880cccd982c7c",
+      "expectedPriorFreezeSha256": "bc2d037323ec510dabbb413fd7646f7160407d99f2eb07adee5880cccd982c7c",
+      "matchesPriorFreeze": true,
+      "headSha256": "bc2d037323ec510dabbb413fd7646f7160407d99f2eb07adee5880cccd982c7c",
+      "matchesHead": true,
+      "bytes": 1856
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/app/api/advertising/[workspaceId]/accounts/[accountId]/metrics-metadata/route.ts",
+      "relativePath": "apps/web/src/app/api/advertising/[workspaceId]/accounts/[accountId]/metrics-metadata/route.ts",
+      "sha256": "048818d40aed9d3307c78e547f5970e85c8988db62365642de912322f07ed536",
+      "expectedPriorFreezeSha256": "048818d40aed9d3307c78e547f5970e85c8988db62365642de912322f07ed536",
+      "matchesPriorFreeze": true,
+      "headSha256": "048818d40aed9d3307c78e547f5970e85c8988db62365642de912322f07ed536",
+      "matchesHead": true,
+      "bytes": 193
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/test/advertising-metrics-native-candidate.ts",
+      "relativePath": "apps/web/src/test/advertising-metrics-native-candidate.ts",
+      "sha256": "506f193b98123d81d03086ed5cabc1e28ebd62ddc431a320580a2a1a8e1390d8",
+      "expectedPriorFreezeSha256": "506f193b98123d81d03086ed5cabc1e28ebd62ddc431a320580a2a1a8e1390d8",
+      "matchesPriorFreeze": true,
+      "headSha256": "506f193b98123d81d03086ed5cabc1e28ebd62ddc431a320580a2a1a8e1390d8",
+      "matchesHead": true,
+      "bytes": 1254
+    }
+  ],
+  "native": [
+    {
+      "log": "/home/micha/.cache/slowlane-review-20261116/root-metrics/independent-33.log",
+      "sha256": "c3d110e708dc1d7811aca9da45801e1345c073a37c545a40839299a976509503",
+      "passed": 33,
+      "skipped": 0,
+      "files": 5,
+      "durationSeconds": 16.32,
+      "scope": "Five exact frozen suites: credential metadata5, owner13, genuine Meta OAuth+mountedmetadata1, metadata13, genuine Billing clock1."
+    },
+    {
+      "log": "/home/micha/.cache/slowlane-review-20261116/root-metrics/independent-adversarial-2.log",
+      "sha256": "f0a6141184b0a3c79007493f25a3a702abf7724faaa744881a53e21925244cf6",
+      "passed": 2,
+      "filtered": 14,
+      "failed": 0,
+      "durationSeconds": 3.87,
+      "scope": "Added probes only; unrelated original tests intentionally filtered. Source files unchanged via Vite overlay."
+    }
+  ],
+  "probes": [
+    {
+      "path": "/home/micha/.cache/slowlane-review-20261116/root-metrics/metadata-adversarial.inject.txt",
+      "sha256": "4e119af8aaf2a990d32de11f24658b48d54f4614f62db5de4feb37df1d5ff4a9",
+      "assertions": [
+        "Actual genuine available proof and account revision2 remain after controlled unknown503; no fabricated new evidence.",
+        "Known403 creates unavailable proof/accountrevision3, keeps Advertising stateerror and invalidates formerly valid binding.",
+        "Actual member verifier never decrypts while keys unavailable.",
+        "No Billing reservation created."
+      ]
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-review-20261116/root-metrics/billing-backward.inject.txt",
+      "sha256": "b35df13ac5d7e84e26b12b12a2bea5f62760e6243e3177a346a470f4ff6d46bb",
+      "assertions": [
+        "Genuine current enrollment still rejects updated_at minus1microsecond/version+1 with40001.",
+        "Actual full usage-row snapshot remains exactly unchanged after rejected update."
+      ]
+    }
+  ],
+  "config": {
+    "path": "/home/micha/.cache/slowlane-review-20261116/root-metrics/adversarial.config.mjs",
+    "sha256": "605b695249fc96a19e1d1d852b54e2fd67d21008cfa95291e87f39994771e32a"
+  },
+  "environment": {
+    "node": "24.22.1",
+    "pnpm": "12.14.0",
+    "database": "test_backend_recovered22_20261116",
+    "host": "127.0.0.1",
+    "port": 55493,
+    "allocationCopy": "/home/micha/.cache/slowlane-review-20261116/root-metrics/tested-allocation.json",
+    "allocationSha256": "445142762e675434d8b55505d56a138e60d4d44438514c0e9a070fd0878a3457",
+    "mutex": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "method": "All native commands outer flock -w60; actual registered22 migrations in allocation-verified random owned namespaces, explicit Ads30 candidate; fixture cleanup assertions."
+  },
+  "sourceAssessment": [
+    "Genuine Actor/service purpose and current membership/owner verified on the same supplied AppTx; member projection never decrypts.",
+    "Exact persisted private vault subject/reference, nonsecret credential fingerprint, real account/connection revisions and current configuredBy bind authority; foreign or revoked/rotated facts deny.",
+    "Meta proof is exact current account revision, principal, credential fingerprint and provider subject; no lookup of mutable latest grants or promotion of Advertising write state.",
+    "Explicit reviewed v26 policy, actual IANA shape plus Intl and nonfuture <=24h DB-clock evidence; no timezone fallback.",
+    "One deadline reaches SQL builders/execute and live post-COMMIT/pre-HTTP gate; body/transport aborts are bounded.",
+    "Closed NULL-aware SQL proof matrix, actual current-owner/audit/credential admission and deferred producer-completion check; immutable UPDATE/DELETE/TRUNCATE barriers.",
+    "Billing review is the one-line cutoverAt\u2192PostgreSQLnow() projection timestamp fix only; migrations and monotonic guard remain unchanged."
+  ],
+  "limitations": [
+    "These are new post-interruption tests. No claim relies on unavailable old raw native evidence.",
+    "The owner-port tests use genuine native upstream/vault facts plus controlled provider HTTP; genuine OAuth+mounted metadata path also runs. No live provider calls/spend or browser success.",
+    "Actual canonical23/combinedDDL catalog/history/no-op/defaultPerformance route acceptance remain root-owned and unclaimed here.",
+    "This is scoped SOURCE PASS, not blanket certification of the full Billing repository or unrelated Publishing/Advertising work."
+  ],
+  "productionEdits": false,
+  "databaseIdleAfterReview": true
+}

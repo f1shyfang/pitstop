@@ -1,0 +1,29 @@
+{
+  "scope": "Canonical25 metadata identity across actual registered workflow16; direct before/after SQL+journal samples plus separately attributed pre-run snapshot adoption proof.",
+  "capturedAfterAt": "2026-11-16T04:29:43.634236+00:00",
+  "sqlAndJournal": {
+    "apps/web/drizzle/0032_provider_aware_publication_v2.sql": {
+      "before": "aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4",
+      "after": "aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4",
+      "currentAfter": "aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4"
+    },
+    "apps/web/drizzle/meta/_journal.json": {
+      "before": "c392abd9eafa61b1147a9cf7167630af14506b975b4de8566fa2a0f0c68b4848",
+      "after": "c392abd9eafa61b1147a9cf7167630af14506b975b4de8566fa2a0f0c68b4848",
+      "currentAfter": "c392abd9eafa61b1147a9cf7167630af14506b975b4de8566fa2a0f0c68b4848"
+    }
+  },
+  "snapshot": {
+    "path": "apps/web/drizzle/meta/0024_snapshot.json",
+    "beforeSha256": "c2c00f107108ba5a150ce3786b3d22b91cf4a5ae96d21b339ee07a931e38e43b",
+    "beforeProvenance": "Root pre-run publishing25-canonical-adoption.json normalCliSnapshotSha256; snapshot was not included in this workflow runner initial557 source map. No fabricated direct before-sample.",
+    "beforeArtifactPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/publishing25-canonical-adoption.json",
+    "beforeArtifactSha256": "dbf40bf5c692f7d5a03e66a27f89f9cd6e5c517b896649f8b501ecb014338341",
+    "midrunSupplementalReceiptSha256": "2da59b9642924953951004927af738f69d0a7a5d9e7be651b0c8579a51924ad7",
+    "afterDirectSha256": "c2c00f107108ba5a150ce3786b3d22b91cf4a5ae96d21b339ee07a931e38e43b",
+    "id": "2115567b-cdcd-4e86-b697-247af2581fda",
+    "prevId": "9f850d3c-4aa9-422d-971c-22c07b75c18e",
+    "tables": 220
+  },
+  "allMatch": true
+}

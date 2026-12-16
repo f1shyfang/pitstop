@@ -12,6 +12,7 @@ import {
   requireServiceCapability,
   withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
+import { applyPublishingConnectionComponentColumns } from "./component-connection-columns.test-fixture";
 import { PublishingRepository } from "./repository";
 
 const nativeDatabase = vi.hoisted(() => ({ current: null as unknown }));
@@ -587,6 +588,9 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
           .filter(Boolean))
           await seedClient.unsafe(statement);
       }
+      await applyPublishingConnectionComponentColumns({
+        exec: (query) => appClient.unsafe(query),
+      });
     }, 60_000);
 
     afterAll(async () => {

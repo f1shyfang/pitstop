@@ -1,0 +1,6 @@
+{
+  ".cursor/skills/verify-slowlane/scripts/control.py": "88bc1ecc4e59cf2b032a17714ba38f265b23f70204a55b89c66dbe3e3cdc2af3",
+  ".cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-attestation.mjs": "e3642b43e84cc2b37086abb5ce33aeed7dd07df194afe816ad48c8416f70c5a0",
+  ".cursor/skills/verify-slowlane/scripts/instagram/connect-through-ui.mjs": "5731a0b0e99b4a8cdd9aa60eb1517a8057098d2d07216fee739d32994aac8223",
+  ".cursor/skills/verify-slowlane/scripts/instagram/launcher.test.mjs": "a7a516a2a98f2e56ec7894ee5c2ffd9e7cf7b192f937af289abab628b126cd8c"
+}

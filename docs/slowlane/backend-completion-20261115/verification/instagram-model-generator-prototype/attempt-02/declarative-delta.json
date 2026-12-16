@@ -1,0 +1,209 @@
+{
+  "status": "DECLARATIVE_DELTA_REVIEW_ONLY_NOT_NATIVE_PARITY",
+  "oldTables": 220,
+  "newTables": [
+    "public.creative_instagram_copy_approvals",
+    "public.creative_instagram_copy_preparations",
+    "public.creative_instagram_copy_retentions",
+    "public.creative_instagram_technical_receipts",
+    "public.publishing_instagram_deployment_pins",
+    "public.publishing_instagram_hashtag_attempts",
+    "public.publishing_instagram_hashtag_buckets",
+    "public.publishing_instagram_hashtag_resolutions",
+    "public.publishing_instagram_hashtag_windows",
+    "public.publishing_instagram_public_receipts",
+    "public.publishing_instagram_review_receipts",
+    "public.publishing_instagram_review_requests"
+  ],
+  "existingTableChanges": [
+    {
+      "path": [
+        "public.publishing_pilot_post_operations",
+        "checkConstraints",
+        "publishing_post_instagram_columns_ck"
+      ],
+      "kind": "added"
+    },
+    {
+      "path": [
+        "public.publishing_pilot_post_operations",
+        "checkConstraints",
+        "publishing_post_operation_protocol_ck",
+        "value"
+      ],
+      "kind": "changed"
+    },
+    {
+      "path": [
+        "public.publishing_pilot_post_operations",
+        "columns",
+        "instagram_container_outcome_id"
+      ],
+      "kind": "added"
+    },
+    {
+      "path": [
+        "public.publishing_pilot_post_operations",
+        "columns",
+        "instagram_media_outcome_id"
+      ],
+      "kind": "added"
+    },
+    {
+      "path": [
+        "public.publishing_pilot_post_operations",
+        "columns",
+        "instagram_review_id"
+      ],
+      "kind": "added"
+    },
+    {
+      "path": [
+        "public.publishing_pilot_post_operations",
+        "foreignKeys",
+        "publishing_post_instagram_container_fk"
+      ],
+      "kind": "added"
+    },
+    {
+      "path": [
+        "public.publishing_pilot_post_operations",
+        "foreignKeys",
+        "publishing_post_instagram_media_fk"
+      ],
+      "kind": "added"
+    },
+    {
+      "path": [
+        "public.publishing_pilot_post_operations",
+        "foreignKeys",
+        "publishing_post_instagram_review_fk"
+      ],
+      "kind": "added"
+    },
+    {
+      "path": [
+        "public.publishing_pilot_post_outcomes",
+        "checkConstraints",
+        "publishing_post_instagram_public_kind_ck"
+      ],
+      "kind": "added"
+    },
+    {
+      "path": [
+        "public.publishing_pilot_post_outcomes",
+        "checkConstraints",
+        "publishing_post_outcome_matrix_ck",
+        "value"
+      ],
+      "kind": "changed"
+    },
+    {
+      "path": [
+        "public.publishing_pilot_post_outcomes",
+        "columns",
+        "instagram_public_receipt_id"
+      ],
+      "kind": "added"
+    },
+    {
+      "path": [
+        "public.publishing_pilot_post_outcomes",
+        "foreignKeys",
+        "publishing_post_instagram_public_fk"
+      ],
+      "kind": "added"
+    },
+    {
+      "path": [
+        "public.publishing_pilot_post_phases",
+        "checkConstraints",
+        "publishing_post_instagram_observation_ck"
+      ],
+      "kind": "added"
+    },
+    {
+      "path": [
+        "public.publishing_pilot_post_phases",
+        "checkConstraints",
+        "publishing_post_phase_kind_ck",
+        "value"
+      ],
+      "kind": "changed"
+    },
+    {
+      "path": [
+        "public.publishing_pilot_post_phases",
+        "columns",
+        "instagram_intent_stage"
+      ],
+      "kind": "added"
+    },
+    {
+      "path": [
+        "public.publishing_pilot_post_phases",
+        "columns",
+        "observed_account_revision"
+      ],
+      "kind": "added"
+    },
+    {
+      "path": [
+        "public.publishing_pilot_post_phases",
+        "columns",
+        "observed_account_source_version"
+      ],
+      "kind": "added"
+    },
+    {
+      "path": [
+        "public.publishing_pilot_post_phases",
+        "columns",
+        "observed_credential_fingerprint"
+      ],
+      "kind": "added"
+    },
+    {
+      "path": [
+        "public.publishing_pilot_post_phases",
+        "columns",
+        "observed_credential_revision"
+      ],
+      "kind": "added"
+    },
+    {
+      "path": [
+        "public.publishing_placement_snapshots",
+        "checkConstraints",
+        "publishing_snapshot_instagram_kind_ck"
+      ],
+      "kind": "added"
+    },
+    {
+      "path": [
+        "public.publishing_placement_snapshots",
+        "columns",
+        "instagram_review_id"
+      ],
+      "kind": "added"
+    },
+    {
+      "path": [
+        "public.publishing_placement_snapshots",
+        "foreignKeys",
+        "publishing_snapshot_instagram_review_fk"
+      ],
+      "kind": "added"
+    },
+    {
+      "path": [
+        "public.publishing_placement_snapshots",
+        "indexes",
+        "publishing_snapshot_instagram_review_uq"
+      ],
+      "kind": "added"
+    }
+  ],
+  "otherTopLevelChanges": [],
+  "generatedTagIsNotCanonicalReservation": true
+}

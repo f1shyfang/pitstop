@@ -6,6 +6,7 @@ import {
   type WorkspaceState,
 } from "@/components/providers/workspace-provider";
 import { PaidAdvertisingSettings } from "@/modules/advertising/presentation/paid-advertising-settings";
+import { PilotUsagePanel } from "@/modules/billing/client/PilotUsage";
 import {
   IdentityAccount,
   IdentityLanguage,
@@ -140,6 +141,8 @@ export function Settings(props: Props) {
             </InfoRow>
           </section>
         </>
+      ) : slug === "pilot" ? (
+        <PilotUsagePanel />
       ) : slug === "members" ? (
         <IdentityMembers notify={notify} />
       ) : ["billing", "api", "activity"].includes(slug) ? (
@@ -216,79 +219,205 @@ const styleNames: Record<string, string> = {
   script_playful: "Script playful",
 };
 
+function preferenceFrame(scope: string, ready: boolean) {
+  return {
+    scope,
+    ready,
+    version: 0,
+    blocked: false,
+    reading: false,
+    pending: 0,
+    edit: 0,
+    read: 0,
+    queue: Promise.resolve(),
+  };
+}
 function usePlanningPreferences() {
   const planningFetch = usePlanningFetch();
-  const { generation, isCurrent } = usePlanningWorkspace();
+  const workspace = useWorkspace();
+  const generation = workspace.generation;
+  const currentWorkspace = useRef(workspace.current);
+  currentWorkspace.current = workspace.current;
+  const request = useRef(planningFetch);
+  request.current = planningFetch;
+  const scope = JSON.stringify([
+    workspace.status,
+    workspace.actor?.id,
+    workspace.selectedWorkspace?.id,
+    generation,
+  ]);
+  const frameRef = useRef(preferenceFrame(scope, workspace.status === "ready"));
+  if (frameRef.current.scope !== scope)
+    frameRef.current = preferenceFrame(scope, workspace.status === "ready");
+  const frame = frameRef.current;
+  const [owner, setOwner] = useState<typeof frame | null>(null);
   const [preferences, setPreferences] =
     useState<PersistedPlanningPreferences | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const version = useRef(0);
-  const queue = useRef(Promise.resolve());
-  useEffect(() => {
-    setPreferences(null);
-    setError("");
-    version.current = 0;
-    queue.current = Promise.resolve();
-    const requestedGeneration = generation;
-    void planningFetch<PersistedPlanningPreferences>(
-      "/api/planning/preferences",
-    ).then(
-      (value) => {
-        if (!isCurrent(requestedGeneration)) return;
-        setPreferences(value);
-        version.current = value.version;
-      },
-      (cause: unknown) => {
-        if (isCurrent(requestedGeneration))
+  const [loading, setLoading] = useState(false);
+  const alive = useRef(true);
+  const valid = useCallback((candidate: typeof frame) => {
+    const current = currentWorkspace.current();
+    return (
+      alive.current &&
+      frameRef.current === candidate &&
+      current.status === "ready" &&
+      Boolean(current.actor && current.selectedWorkspace) &&
+      JSON.stringify([
+        current.status,
+        current.actor?.id,
+        current.selectedWorkspace?.id,
+        current.generation,
+      ]) === candidate.scope
+    );
+  }, []);
+  const load = useCallback(
+    async (candidate: typeof frame, initial = false) => {
+      if (!valid(candidate) || candidate.pending > 0 || candidate.reading)
+        return;
+      const attempt = ++candidate.read;
+      candidate.reading = true;
+      candidate.blocked = true;
+      setOwner(candidate);
+      setLoading(true);
+      if (initial) {
+        setPreferences(null);
+        setError("");
+        setSaving(false);
+      }
+      try {
+        const saved = await request.current<PersistedPlanningPreferences>(
+          "/api/planning/preferences",
+        );
+        if (!valid(candidate) || candidate.read !== attempt) return;
+        candidate.version = saved.version;
+        candidate.blocked = false;
+        setPreferences(saved);
+        setError("");
+      } catch (cause) {
+        if (valid(candidate) && candidate.read === attempt)
           setError(
             cause instanceof Error
               ? cause.message
               : "Preferences could not load.",
           );
-      },
-    );
-  }, [generation, planningFetch, isCurrent]);
+      } finally {
+        if (candidate.read === attempt) candidate.reading = false;
+        if (valid(candidate) && candidate.read === attempt) setLoading(false);
+      }
+    },
+    [valid],
+  );
+  useEffect(() => {
+    alive.current = true;
+    if (frame.ready) void load(frame, true);
+    return () => {
+      alive.current = false;
+      frame.read++;
+      frame.reading = false;
+    };
+  }, [frame, load]);
   const save = (patch: Partial<PersistedPlanningPreferences>) => {
-    const requestedGeneration = generation;
+    if (!valid(frame) || owner !== frame || !preferences || frame.reading)
+      return;
     setPreferences((current) => (current ? { ...current, ...patch } : current));
+    const edit = ++frame.edit;
+    if (frame.blocked) return;
+    frame.pending++;
     setSaving(true);
-    queue.current = queue.current
+    frame.queue = frame.queue
       .then(async () => {
-        if (!isCurrent(requestedGeneration)) return;
-        const saved = await planningFetch<PersistedPlanningPreferences>(
-          "/api/planning/preferences",
-          {
-            method: "PATCH",
-            headers: { "Idempotency-Key": idempotencyKey() },
-            body: JSON.stringify({
-              expectedVersion: version.current,
-              ...patch,
-            }),
-          },
-        );
-        if (!isCurrent(requestedGeneration)) return;
-        version.current = saved.version;
-        setPreferences(saved);
-        setError("");
-      })
-      .catch((cause: unknown) => {
-        if (isCurrent(requestedGeneration))
+        if (!valid(frame) || frame.blocked) return;
+        try {
+          const saved = await request.current<PersistedPlanningPreferences>(
+            "/api/planning/preferences",
+            {
+              method: "PATCH",
+              headers: { "Idempotency-Key": idempotencyKey() },
+              body: JSON.stringify({
+                expectedVersion: frame.version,
+                ...patch,
+              }),
+            },
+          );
+          if (!valid(frame)) return;
+          frame.version = saved.version;
+          if (frame.edit === edit) setPreferences(saved);
+          setError("");
+        } catch (cause) {
+          if (!valid(frame)) return;
+          frame.blocked = true;
           setError(
             cause instanceof Error
               ? cause.message
               : "Preference could not save.",
           );
+        }
       })
       .finally(() => {
-        if (isCurrent(requestedGeneration)) setSaving(false);
+        frame.pending--;
+        if (valid(frame)) setSaving(frame.pending > 0);
       });
   };
-  return { preferences, error, saving, save };
+  const current = owner === frame && valid(frame);
+  return {
+    preferences: current ? preferences : null,
+    saving: current && saving,
+    save,
+    recovery: {
+      error: current ? error : "",
+      loading: !current || loading,
+      saving: current && saving,
+      hasDraft: current && preferences !== null,
+      reload: () => {
+        void load(frame);
+      },
+    },
+  };
+}
+function PreferenceRecovery({
+  error,
+  loading,
+  saving,
+  hasDraft,
+  reload,
+}: {
+  error: string;
+  loading: boolean;
+  saving: boolean;
+  hasDraft: boolean;
+  reload: () => void;
+}) {
+  if (!error && !loading) return null;
+  return (
+    <>
+      {error && <p role="alert">{error}</p>}
+      {loading && <p role="status">Loading saved preferences…</p>}
+      {error && (
+        <>
+          {hasDraft && (
+            <p>
+              Your unsaved choices are still shown. Reloading discards these
+              changes.
+            </p>
+          )}
+          <Button disabled={loading || saving} onClick={reload}>
+            Reload saved preferences
+          </Button>
+        </>
+      )}
+    </>
+  );
 }
 
 function PostChoices() {
-  const { preferences: prefs, error, saving, save } = usePlanningPreferences();
+  const {
+    preferences: prefs,
+    saving,
+    save,
+    recovery,
+  } = usePlanningPreferences();
   const values = [
     {
       title: "Who appears",
@@ -316,18 +445,19 @@ function PostChoices() {
   if (!prefs)
     return (
       <section className="surface section-space">
-        <p role={error ? "alert" : "status"}>
-          {error || "Loading saved post preferences…"}
-        </p>
+        <PreferenceRecovery {...recovery} />
       </section>
     );
   return (
-    <>
+    <fieldset
+      disabled={recovery.loading}
+      style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+    >
       <p>
         Changes save to this workspace. Only new downstream content uses these
         preferences. {saving ? "Saving…" : ""}
       </p>
-      {error && <p role="alert">{error}</p>}
+      <PreferenceRecovery {...recovery} />
       <section className="surface section-space">
         <h2 className="label">Who and what your posts show</h2>
         {values.map((field) => (
@@ -403,64 +533,69 @@ function PostChoices() {
         Existing posts are unchanged. These settings do not create content or
         publish it.
       </p>
-    </>
+    </fieldset>
   );
 }
 
 function PostLabels() {
-  const { preferences: prefs, error, save } = usePlanningPreferences();
+  const { preferences: prefs, save, recovery } = usePlanningPreferences();
   if (!prefs)
     return (
       <section className="surface">
-        <p role={error ? "alert" : "status"}>
-          {error || "Loading saved post label preferences…"}
-        </p>
+        <PreferenceRecovery {...recovery} />
       </section>
     );
   return (
     <section className="surface">
-      <h2 className="label">Post labels</h2>
-      <p>
-        Saved as preferences for new work. Platform-required labels still apply.
-      </p>
-      <InfoRow
-        title="TikTok"
-        description="Preference for the made-with-AI label on eligible new content."
+      <fieldset
+        disabled={recovery.loading}
+        style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
       >
-        <span>{prefs.tiktokAiLabel ? "On" : "Off"}</span>
-        <Toggle
-          label="TikTok made with AI label"
-          value={prefs.tiktokAiLabel}
-          onChange={(value) => save({ tiktokAiLabel: value })}
-        />
-      </InfoRow>
-      <InfoRow
-        title="Instagram"
-        description="Instagram labels are not sent by Planning."
-      >
-        <span className="tag">Platform-managed</span>
-      </InfoRow>
-      <InfoRow
-        title="YouTube"
-        description="Planning does not set YouTube labels."
-      >
-        <span className="tag">Unavailable</span>
-      </InfoRow>
-      <InfoRow
-        title="Warmed accounts"
-        description="Preference for the ad disclosure label on new warmed-account work."
-      >
-        <span>{prefs.warmedAdLabel ? "On" : "Off"}</span>
-        <Toggle
-          label="Warmed accounts disclose as ads"
-          value={prefs.warmedAdLabel}
-          onChange={(value) => save({ warmedAdLabel: value })}
-        />
-      </InfoRow>
-      <p>
-        Changing a preference does not change existing content or send anything
-        to a platform.
-      </p>
+        <h2 className="label">Post labels</h2>
+        <PreferenceRecovery {...recovery} />
+        <p>
+          Saved as preferences for new work. Platform-required labels still
+          apply.
+        </p>
+        <InfoRow
+          title="TikTok"
+          description="Preference for the made-with-AI label on eligible new content."
+        >
+          <span>{prefs.tiktokAiLabel ? "On" : "Off"}</span>
+          <Toggle
+            label="TikTok made with AI label"
+            value={prefs.tiktokAiLabel}
+            onChange={(value) => save({ tiktokAiLabel: value })}
+          />
+        </InfoRow>
+        <InfoRow
+          title="Instagram"
+          description="Instagram labels are not sent by Planning."
+        >
+          <span className="tag">Platform-managed</span>
+        </InfoRow>
+        <InfoRow
+          title="YouTube"
+          description="Planning does not set YouTube labels."
+        >
+          <span className="tag">Unavailable</span>
+        </InfoRow>
+        <InfoRow
+          title="Warmed accounts"
+          description="Preference for the ad disclosure label on new warmed-account work."
+        >
+          <span>{prefs.warmedAdLabel ? "On" : "Off"}</span>
+          <Toggle
+            label="Warmed accounts disclose as ads"
+            value={prefs.warmedAdLabel}
+            onChange={(value) => save({ warmedAdLabel: value })}
+          />
+        </InfoRow>
+        <p>
+          Changing a preference does not change existing content or send
+          anything to a platform.
+        </p>
+      </fieldset>
     </section>
   );
 }
@@ -485,7 +620,20 @@ const policyLabels: Record<(typeof policyPlaces)[number], string> = {
 };
 function Agent() {
   const planningFetch = usePlanningFetch();
-  const { generation } = usePlanningWorkspace();
+  const workspace = useWorkspace();
+  const { generation, workspaceId } = usePlanningWorkspace();
+  const canManage =
+    workspace.status === "ready" &&
+    workspace.selectedWorkspace?.role === "owner";
+  const canManageCurrentScope = () => {
+    const current = workspace.current();
+    return (
+      current.status === "ready" &&
+      current.selectedWorkspace?.role === "owner" &&
+      current.selectedWorkspace.id === workspaceId &&
+      current.generation === generation
+    );
+  };
   const generationRef = useRef(generation);
   const [policies, setPolicies] = useState<PersistedRelayPolicy[]>([]);
   const [error, setError] = useState("");
@@ -514,6 +662,7 @@ function Agent() {
     if (changed) {
       setPolicies([]);
       setError("");
+      setBusy("");
     }
     void load();
   }, [generation, load]);
@@ -522,6 +671,8 @@ function Agent() {
     enabled: boolean,
     dailyLimit: number,
   ) => {
+    if (!canManageCurrentScope()) return;
+    const generationAtStart = generation;
     const existing = policies.find((policy) => policy.place === place);
     setBusy(place);
     setError("");
@@ -538,16 +689,18 @@ function Agent() {
           }),
         },
       );
+      if (!canManageCurrentScope()) return;
       setPolicies((current) => [
         ...current.filter((item) => item.place !== place),
         saved,
       ]);
     } catch (cause) {
+      if (!canManageCurrentScope()) return;
       setError(
         cause instanceof Error ? cause.message : "Guido policy could not save.",
       );
     } finally {
-      setBusy("");
+      if (workspace.current().generation === generationAtStart) setBusy("");
     }
   };
   return (
@@ -558,6 +711,11 @@ function Agent() {
         checks the current approval and account rules before any later
         execution.
       </p>
+      {!canManage && (
+        <p className="muted">
+          Workspace owners can change Guido approval policies.
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       {policyPlaces.map((place) => {
         const policy = policies.find((item) => item.place === place);
@@ -579,7 +737,7 @@ function Agent() {
                 min="1"
                 max="10"
                 value={dailyLimit}
-                disabled={!enabled || busy === place}
+                disabled={!canManage || !enabled || busy === place}
                 onChange={(event) => {
                   const next = Number(event.target.value);
                   if (Number.isInteger(next) && next >= 1 && next <= 10)
@@ -587,11 +745,13 @@ function Agent() {
                 }}
               />
             </label>
-            <Toggle
-              label={`Enable ${policyLabels[place]} policy`}
-              value={enabled}
-              onChange={(value) => void update(place, value, dailyLimit)}
-            />
+            {canManage && (
+              <Toggle
+                label={`Enable ${policyLabels[place]} policy`}
+                value={enabled}
+                onChange={(value) => void update(place, value, dailyLimit)}
+              />
+            )}
           </InfoRow>
         );
       })}

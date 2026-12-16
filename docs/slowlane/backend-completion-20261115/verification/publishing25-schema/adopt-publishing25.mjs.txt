@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFileSync,writeFileSync,copyFileSync,existsSync} from 'node:fs';
+import {join} from 'node:path';
+import {assertSchemaInputsUnchanged,captureSchemaInputManifest} from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-inputs.ts';
+const root='/home/micha/dev/fastlane-backend-acceptance-20261115',web=join(root,'apps/web'),base='/home/micha/.cache/slowlane-backend-acceptance-20261116',proposal=join(base,'publishing25-proposal');
+const sha=b=>createHash('sha256').update(b).digest('hex');
+const reviewPath=join(base,'evidence/publishing25-root-source-review.json'),review=JSON.parse(readFileSync(reviewPath,'utf8'));
+assert.equal(review.verdict,'SCOPED_SOURCE_PASS');assert.deepEqual(review.findingsOpen,[]);
+for(const input of review.inputs)assert.equal(sha(readFileSync(join(root,input.path))),input.sha256,input.path);
+assert.equal(sha(readFileSync(join(web,'src/modules/publishing/infrastructure/schema.ts'))),'81d7ff27871a2eed3fd02d9f7703fc41811ffb01f5eb5b971f8716ba3d64cd41');
+const baseline=JSON.parse(readFileSync(join(web,'drizzle-native-baseline.json'),'utf8'));assert.equal(baseline.canonicalSql.length,24);assert.equal(baseline.native.relations,219);
+const receipt=JSON.parse(readFileSync(join(proposal,'receipt.json'),'utf8'));assertSchemaInputsUnchanged(receipt.source,web);
+const before=readFileSync(join(web,'drizzle/meta/_journal.json'),'utf8');assert.equal(sha(before),receipt.previousJournalSha256);
+const journal=JSON.parse(before);assert.equal(journal.entries.length,24);assert.equal(receipt.entry.idx,24);
+for(const [i,p] of receipt.preserved24.entries()){
+ assert.equal(sha(readFileSync(join(web,`drizzle/${p.tag}.sql`))),p.sqlSha256);
+ assert.equal(sha(readFileSync(join(web,`drizzle/meta/${String(i).padStart(4,'0')}_snapshot.json`))),p.snapshotSha256);
+}
+const snapshot=readFileSync(join(proposal,'drizzle/meta/0024_snapshot.json'));assert.equal(sha(snapshot),receipt.snapshotSha256);
+const model=JSON.parse(snapshot);assert.equal(Object.keys(model.tables).length,220);assert.equal(model.id,receipt.snapshotId);assert.equal(model.prevId,receipt.snapshotPrevId);
+const staged=readFileSync(join(web,'src/modules/publishing/infrastructure/staging/0032_provider_aware_publication_v2.sql'),'utf8');assert.equal(sha(staged),'560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d');
+const tag='0032_provider_aware_publication_v2',sql='-- Registered0032: provider-aware original publication; the reviewed candidate body follows verbatim.\n'+staged;
+assert(!existsSync(join(web,`drizzle/${tag}.sql`)));assert(!existsSync(join(web,'drizzle/meta/0024_snapshot.json')));
+writeFileSync(join(web,`drizzle/${tag}.sql`),sql);copyFileSync(join(proposal,'drizzle/meta/0024_snapshot.json'),join(web,'drizzle/meta/0024_snapshot.json'));
+journal.entries.push({...receipt.entry,tag});writeFileSync(join(web,'drizzle/meta/_journal.json'),JSON.stringify(journal,null,2)+'\n');
+for(const [i,p] of receipt.preserved24.entries()){
+ assert.equal(sha(readFileSync(join(web,`drizzle/${p.tag}.sql`))),p.sqlSha256);
+ assert.equal(sha(readFileSync(join(web,`drizzle/meta/${String(i).padStart(4,'0')}_snapshot.json`))),p.snapshotSha256);
+}
+const result={scope:'Locally registered25 after combined source/native review; fresh/upgrade/current/history/generation proof pending',entry:journal.entries[24],snapshotId:model.id,snapshotPrevId:model.prevId,snapshotTables:220,normalCliSnapshotSha256:sha(snapshot),canonicalSqlSha256:sha(sql),reviewedStagedSha256:sha(staged),stagedBodyVerbatim:true,preserved24:receipt.preserved24,sourceReviewSha256:sha(readFileSync(reviewPath)),source:captureSchemaInputManifest(web)};
+writeFileSync(join(base,'evidence/publishing25-canonical-adoption.json'),JSON.stringify(result,null,2)+'\n');
+console.log(JSON.stringify({entry:result.entry,snapshotId:model.id,sqlSha256:result.canonicalSqlSha256}));

@@ -1,0 +1,779 @@
+{
+  "status": "PROPOSED_DECLARATIONS_ONLY_NO_SQL_OR_MIGRATION_NUMBER",
+  "protocol": "pilot_publishing_post_v3",
+  "tables": {
+    "publishing_instagram_review_requests": {
+      "fields": {
+        "id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "workspace_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "request_key": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "protocol": {
+          "type": "literal instagram_review_request_v1",
+          "nullable": false
+        },
+        "actor_user_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "actor_session_hash": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "session_key_id": {
+          "type": "retained actual Publishing key ID1..64",
+          "nullable": false
+        },
+        "command_digest": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "scheduling_intent_digest": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "kind": {
+          "type": "create|reschedule",
+          "nullable": false
+        },
+        "placement_id": {
+          "type": "uuid",
+          "nullable": true
+        },
+        "expected_placement_revision": {
+          "type": "integer>0",
+          "nullable": true
+        },
+        "account_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "account_revision": {
+          "type": "bigint 1..9000000000000000",
+          "nullable": false
+        },
+        "account_source_version": {
+          "type": "opaque nonempty bounded text; current real SHA256 Planning fingerprint",
+          "nullable": false
+        },
+        "credential_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "credential_revision": {
+          "type": "bigint 1..9000000000000000",
+          "nullable": false
+        },
+        "credential_fingerprint": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "app_id": {
+          "type": "actual registered Meta appID",
+          "nullable": false
+        },
+        "graph_version": {
+          "type": "literal v27.0",
+          "nullable": false
+        },
+        "product": {
+          "type": "literal instagram_facebook_login_page_linked",
+          "nullable": false
+        },
+        "facebook_user_id": {
+          "type": "decimal provider-ID text1..64",
+          "nullable": false
+        },
+        "page_id": {
+          "type": "decimal provider-ID text1..64",
+          "nullable": false
+        },
+        "professional_subject": {
+          "type": "decimal provider-ID text1..64",
+          "nullable": false
+        },
+        "campaign_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "campaign_version": {
+          "type": "integer>0",
+          "nullable": false
+        },
+        "campaign_brief_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "material_digest": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "approved_hashtag": {
+          "type": "exact already-present whitespace-delimited ASCII caption token #[A-Za-z0-9_]{1,100}; server verified",
+          "nullable": false
+        },
+        "required_disclosures": {
+          "type": "closed unique array; first supported value synthetic_media only",
+          "nullable": false
+        },
+        "use_manifest_hash": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "contract_revision": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "started_at": {
+          "type": "timestamptz preserving PostgreSQL microseconds",
+          "nullable": false
+        },
+        "deadline_at": {
+          "type": "timestamptz preserving PostgreSQL microseconds",
+          "nullable": false
+        },
+        "max_gets": {
+          "type": "literal6",
+          "nullable": false
+        },
+        "execution_state": {
+          "type": "prepared|complete|abandoned; one-way controlled updates only",
+          "nullable": false
+        },
+        "dispatch_generation": {
+          "type": "literal1",
+          "nullable": false
+        },
+        "created_transaction_id": {
+          "type": "actual txid_current() bigint",
+          "nullable": false
+        },
+        "audit_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "request_hash": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        }
+      },
+      "keys": [
+        "PRIMARY KEY(id)",
+        "UNIQUE(workspace_id,id)",
+        "UNIQUE(workspace_id,request_key)"
+      ],
+      "foreignKeys": [
+        "workspace and actual actor/account/vault/audit refer to existing canonical identities; exact workspace binding, NO CASCADE destructive proof deletion",
+        "reschedule placement pointer workspace-bound when nonnull; identity original immutable"
+      ],
+      "indexes": [
+        "(workspace_id,account_id,started_at,id)",
+        "(deadline_at,id) for bounded unfinished inventory, not automatic resubmission"
+      ],
+      "checks": [
+        "kind=create => placement_id AND expected_placement_revision both NULL; reschedule => both NOT NULL",
+        "deadline_at>started_at and <=started_at+10seconds; max_gets=6; dispatch_generation=1",
+        "request/hash/HMAC required nonnull; max bounded text/arrays; closed enums use IS TRUE"
+      ],
+      "guard": "Original identity/fields immutable. execution_state only prepared->complete with exact real receipt+Scheduling response binding, or prepared->abandoned with bounded truthful local disposition. No reopening, identity update, duplicate generation or DELETE."
+    },
+    "publishing_instagram_review_receipts": {
+      "fields": {
+        "id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "workspace_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "request_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "protocol": {
+          "type": "literal instagram_reels_review_v1",
+          "nullable": false
+        },
+        "actor_user_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "actor_session_hash": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "session_key_id": {
+          "type": "exact original request retained key ID",
+          "nullable": false
+        },
+        "account_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "account_revision": {
+          "type": "bigint 1..9000000000000000",
+          "nullable": false
+        },
+        "account_source_version": {
+          "type": "exact original opaque sourceVersion",
+          "nullable": false
+        },
+        "credential_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "credential_revision": {
+          "type": "bigint 1..9000000000000000",
+          "nullable": false
+        },
+        "credential_fingerprint": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "app_id": {
+          "type": "exact original appId",
+          "nullable": false
+        },
+        "graph_version": {
+          "type": "literal v27.0",
+          "nullable": false
+        },
+        "facebook_user_id": {
+          "type": "decimal provider-ID text1..64",
+          "nullable": false
+        },
+        "page_id": {
+          "type": "decimal provider-ID text1..64",
+          "nullable": false
+        },
+        "professional_subject": {
+          "type": "decimal provider-ID text1..64",
+          "nullable": false
+        },
+        "page_tasks": {
+          "type": "unique actual returned task strings max64; MANAGE or CREATE_CONTENT required",
+          "nullable": false
+        },
+        "granted_scopes": {
+          "type": "unique exact actual returned granted permissions max64",
+          "nullable": false
+        },
+        "user_expires_at": {
+          "type": "timestamptz preserving PostgreSQL microseconds",
+          "nullable": false
+        },
+        "campaign_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "campaign_version": {
+          "type": "integer>0",
+          "nullable": false
+        },
+        "campaign_brief_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "material_digest": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "approved_hashtag": {
+          "type": "exact original existing caption token",
+          "nullable": false
+        },
+        "hashtag_id": {
+          "type": "decimal provider-ID text1..64",
+          "nullable": false
+        },
+        "required_disclosures": {
+          "type": "same closed original labels",
+          "nullable": false
+        },
+        "tag_attempt_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "resolution_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "access_probe_hash": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "use_manifest_hash": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "contract_revision": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "observed_at": {
+          "type": "timestamptz preserving PostgreSQL microseconds",
+          "nullable": false
+        },
+        "expires_at": {
+          "type": "timestamptz preserving PostgreSQL microseconds",
+          "nullable": false
+        },
+        "audit_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "created_transaction_id": {
+          "type": "actual txid_current() bigint",
+          "nullable": false
+        },
+        "result_hash": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        }
+      },
+      "keys": [
+        "PRIMARY KEY(id)",
+        "UNIQUE(workspace_id,id)",
+        "UNIQUE(workspace_id,request_id)"
+      ],
+      "foreignKeys": [
+        "(workspace_id,request_id)->review_requests",
+        "same-workspace actual account/vault/audit; (workspace_id,tag_attempt_id) and resolution pointers exact original proof"
+      ],
+      "indexes": [
+        "(workspace_id,account_id,observed_at,id)"
+      ],
+      "checks": [
+        "expires_at=observed_at+5minutes; observed_at <= original request.deadline_at and real actual DB clock before mint",
+        "receipt original identity/material/session/app/version/tag/credential fields equal original request",
+        "actual tasks/grants/expiry/current permission and approved-use proof; no untrusted booleans"
+      ],
+      "guard": "Immutable append only. Private network executor fact handle bound to actual committed request and primitive original inputs; SQL guard verifies original rows/hash/current reviewer/snapshot. Not a naked caller-generated JSON assertion."
+    },
+    "publishing_instagram_hashtag_buckets": {
+      "fields": {
+        "id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "product": {
+          "type": "literal instagram_facebook_login_page_linked",
+          "nullable": false
+        },
+        "app_id": {
+          "type": "actual app ID",
+          "nullable": false
+        },
+        "professional_subject": {
+          "type": "decimal provider-ID text1..64",
+          "nullable": false
+        },
+        "created_at": {
+          "type": "timestamptz preserving PostgreSQL microseconds",
+          "nullable": false
+        }
+      },
+      "keys": [
+        "PRIMARY KEY(id)",
+        "UNIQUE(product,app_id,professional_subject)"
+      ],
+      "foreignKeys": [],
+      "indexes": [],
+      "checks": [
+        "closed product; bounded actual app/subject values"
+      ],
+      "guard": "Internal cross-workspace lock identity, never tenant-enumerable/resettable. No API/workspace FK cascade. App/version/token/account/session change cannot split same product/app/subject."
+    },
+    "publishing_instagram_hashtag_attempts": {
+      "fields": {
+        "id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "bucket_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "workspace_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "origin_kind": {
+          "type": "review|phase",
+          "nullable": false
+        },
+        "review_request_id": {
+          "type": "uuid",
+          "nullable": true
+        },
+        "operation_id": {
+          "type": "uuid",
+          "nullable": true
+        },
+        "phase_id": {
+          "type": "uuid",
+          "nullable": true
+        },
+        "job_fence": {
+          "type": "bigint>0",
+          "nullable": true
+        },
+        "approved_hashtag": {
+          "type": "exact original caption tag",
+          "nullable": false
+        },
+        "unresolved_query_hash": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "known_hashtag_id": {
+          "type": "decimal providerID text1..64",
+          "nullable": true
+        },
+        "request_digest": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "credential_fingerprint": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "use_manifest_hash": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "prepared_at": {
+          "type": "timestamptz preserving PostgreSQL microseconds",
+          "nullable": false
+        },
+        "original_deadline_at": {
+          "type": "timestamptz preserving PostgreSQL microseconds",
+          "nullable": false
+        },
+        "count_until": {
+          "type": "timestamptz preserving PostgreSQL microseconds",
+          "nullable": false
+        },
+        "created_transaction_id": {
+          "type": "actual txid_current() bigint",
+          "nullable": false
+        },
+        "audit_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "intent_hash": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        }
+      },
+      "keys": [
+        "PRIMARY KEY(id)",
+        "UNIQUE(workspace_id,id)",
+        "UNIQUE(review_request_id) WHERE origin_kind=review",
+        "UNIQUE(workspace_id,phase_id) WHERE origin_kind=phase"
+      ],
+      "foreignKeys": [
+        "bucket_id -> hashtag_buckets; exact bucket app/subject must match original credential and real review/operation",
+        "review origin: (workspace_id,review_request_id)->review_requests; phase original triple NULL",
+        "phase origin: (workspace_id,phase_id)->actual V3 phase and exact original operation/fence; review_request_id NULL"
+      ],
+      "indexes": [
+        "(bucket_id,count_until,unresolved_query_hash)",
+        "(bucket_id,known_hashtag_id,count_until) WHERE known_hashtag_id IS NOT NULL"
+      ],
+      "checks": [
+        "review iff review_request_id nonnull and all operation/phase/fence NULL; phase iff operation/phase/fence nonnull and review_request_id NULL",
+        "original_deadline_at>prepared_at and <=prepared_at+25seconds; review additionally <= original10s deadline",
+        "count_until=original_deadline_at+7days; query string/hash bind exact original tag",
+        "actual original parent is committed before GET; original tx/audit/hash required"
+      ],
+      "guard": "Immutable intent. Serialized bucket lock before INSERT computes <=30 distinct active knownIDs/unresolved exact query keys. No implicit expiry cleanup/reset. Conservative abandoned/uncertain attempts remain. First implementation may leave even proven never-invoked intents counted (safer); any neutralization needs separately reviewed immutable transport-not-invoked result, never an UPDATE/deletion."
+    },
+    "publishing_instagram_hashtag_resolutions": {
+      "fields": {
+        "id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "workspace_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "attempt_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "protocol": {
+          "type": "literal instagram_hashtag_resolution_v1",
+          "nullable": false
+        },
+        "approved_hashtag": {
+          "type": "exact original query",
+          "nullable": false
+        },
+        "hashtag_id": {
+          "type": "decimal provider-ID text1..64",
+          "nullable": false
+        },
+        "app_id": {
+          "type": "actual appID",
+          "nullable": false
+        },
+        "professional_subject": {
+          "type": "decimal provider-ID text1..64",
+          "nullable": false
+        },
+        "graph_version": {
+          "type": "literal v27.0",
+          "nullable": false
+        },
+        "observed_at": {
+          "type": "timestamptz preserving PostgreSQL microseconds",
+          "nullable": false
+        },
+        "audit_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "created_transaction_id": {
+          "type": "actual txid_current() bigint",
+          "nullable": false
+        },
+        "result_hash": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        }
+      },
+      "keys": [
+        "PRIMARY KEY(id)",
+        "UNIQUE(workspace_id,id)",
+        "UNIQUE(workspace_id,attempt_id)"
+      ],
+      "foreignKeys": [
+        "(workspace_id,attempt_id)->actual attempt and bucket subject/app",
+        "actual observation audit"
+      ],
+      "indexes": [
+        "(app_id,professional_subject,approved_hashtag,hashtag_id,observed_at)"
+      ],
+      "checks": [
+        "exact query/app/subject/version equals original attempt; real private resolver parser fact",
+        "provider tagID immutable and bounded; no token/response body/caller URL"
+      ],
+      "guard": "Immutable actual resolution proof; unresolved same text may conservatively alias only after actual proof. Conflicting later mapping fails closed rather than rewriting historical attempts."
+    },
+    "publishing_instagram_public_receipts": {
+      "fields": {
+        "id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "workspace_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "operation_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "phase_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "job_fence": {
+          "type": "actual original source fence bigint>0",
+          "nullable": false
+        },
+        "protocol": {
+          "type": "literal instagram_original_top_media_public_v1",
+          "nullable": false
+        },
+        "request_digest": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "review_receipt_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "tag_attempt_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "hashtag_resolution_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "original_container_id": {
+          "type": "decimal provider-ID text1..64",
+          "nullable": false
+        },
+        "original_media_id": {
+          "type": "decimal provider-ID text1..64",
+          "nullable": false
+        },
+        "original_owner_id": {
+          "type": "decimal provider-ID text1..64",
+          "nullable": false
+        },
+        "app_id": {
+          "type": "exact original appId",
+          "nullable": false
+        },
+        "graph_version": {
+          "type": "literal v27.0",
+          "nullable": false
+        },
+        "hashtag_id": {
+          "type": "decimal provider-ID text1..64",
+          "nullable": false
+        },
+        "media_type": {
+          "type": "literal VIDEO",
+          "nullable": false
+        },
+        "media_product_type": {
+          "type": "literal REELS",
+          "nullable": false
+        },
+        "required_disclosures": {
+          "type": "same exact original disclosure array",
+          "nullable": false
+        },
+        "is_ai_generated": {
+          "type": "literal true for required synthetic_media",
+          "nullable": false
+        },
+        "source_edge": {
+          "type": "literal ig_hashtag.top_media",
+          "nullable": false
+        },
+        "matched_media_id": {
+          "type": "decimal provider-ID text1..64",
+          "nullable": false
+        },
+        "page_ordinal": {
+          "type": "integer1..3",
+          "nullable": false
+        },
+        "identity_fact_hash": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "original_public_fact_hash": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "credential_fingerprint": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false,
+          "meaning": "Actual source verify-phase observed current same-original-vault fingerprint, not falsely forced to old review fingerprint after legitimate same-ID readonly refresh."
+        },
+        "use_manifest_hash": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "contract_revision": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        },
+        "observed_at": {
+          "type": "timestamptz preserving PostgreSQL microseconds",
+          "nullable": false
+        },
+        "audit_id": {
+          "type": "uuid",
+          "nullable": false
+        },
+        "created_transaction_id": {
+          "type": "actual txid_current() bigint",
+          "nullable": false
+        },
+        "result_hash": {
+          "type": "lowercase SHA256 text64",
+          "nullable": false
+        }
+      },
+      "keys": [
+        "PRIMARY KEY(id)",
+        "UNIQUE(workspace_id,id)",
+        "UNIQUE(workspace_id,phase_id)"
+      ],
+      "foreignKeys": [
+        "same workspace actual V3 operation/source phase/fence/review/attempt/resolution/audit",
+        "container/media exact original locator source outcomes; link added via future V3 guard, never inferred by date"
+      ],
+      "indexes": [
+        "(workspace_id,operation_id,observed_at,id)"
+      ],
+      "checks": [
+        "matched_media_id=original_media_id and original_owner_id=operation.provider_subject",
+        "VIDEO/REELS, mandatory synthetic_media => is_ai_generated=true; only closed supported label set",
+        "phase verify, or late source original verify; parent exact request/phase/fence/app/version/credential/use binding",
+        "page_ordinal1..3; all hashes required nonnull; minimal original-only hash fields, no other media IDs"
+      ],
+      "guard": "Immutable fact from actual closed executor private producer, not a user assertion. Sole eligible V3 public predicate; terminal verifier independently rechecks all original bindings/cardinality. No mutation/deletion or fake provider signed receipt claim. Fresh recover still needs actual original member or explicitly adopted current owner; already-terminal accounting factory alone survives membership loss."
+    }
+  },
+  "existingTableAdditions": {
+    "publishing_placement_snapshots": {
+      "instagram_review_id": "nullable uuid; SAME-workspace FK review_receipts; required iff mode instagram_reels; unique partial per receipt so one actual placement/revision consumes it",
+      "constraint": "snapshot material/final digest, actual review author/session/use/credential/campaign and original request create/reschedule target bind real receipt; V1/V2 receipt NULL"
+    },
+    "publishing_pilot_post_operations": {
+      "instagram_review_id": "nullable same-workspace receipt FK; V3 NOT NULL, V1/V2 NULL",
+      "instagram_container_outcome_id": "nullable same-workspace original V3 container outcome FK; once-only exact locator source",
+      "instagram_media_outcome_id": "nullable same-workspace original V3 media outcome FK; once-only exact locator source",
+      "existingFields": "protocol V3/provider instagram; creator_receipt_id NULL; provider_operation_id exact container; remote_id exact actual publish response; next_offset0; sealed_session/session_key_id NULL"
+    },
+    "publishing_pilot_post_outcomes": {
+      "instagram_public_receipt_id": "nullable same-workspace receipt FK; required ONLY V3 public; NULL on every other kind/protocol",
+      "guard": "Closed phase/kind/reason/receipt NULL matrix and immutable parent/hash proof, IS TRUE"
+    },
+    "publishing_pilot_post_phases": {
+      "v3Kinds": "preflight|initialize|probe|publish|verify|recover; preserve V1/V2 closed branches",
+      "observed_account_revision": "nullable bigint; V3 network phase NOT NULL, numeric current CAS; content must equal original operation.account_revision",
+      "observed_account_source_version": "nullable bounded opaque text; V3 network phase NOT NULL, real current Planning fingerprint; content must equal original snapshot.accountSourceVersion",
+      "observed_credential_revision": "nullable bigint; V3 network phase NOT NULL, actual current same-original-vault row numeric revision",
+      "observed_credential_fingerprint": "nullable SHA256; V3 network phase NOT NULL, actual current same-original-vault ciphertext fingerprint",
+      "coupling": "V1/V2 newfields NULL; V3 local recover has ALL observed network fields NULL, does not mint new credential authority. V3 actual network phases all four nonnull. Content preflight/initialize/publish exact original receipt credential fingerprint/revision; probe/verify can observe legitimate same-ID refresh per recovery-policy.json.",
+      "request_digest": "V3 SQL digest includes original immutable operation/snapshot, phase/fence/kind/actor/recovery source and these actual observed network facts; no numeric/opaque version conflation.",
+      "fetch": "Reuse fetch_token_hash/expires_at ONLY V3 initialize with separately reviewed Meta-specific TTL; no V2 token or 15min claim."
+    },
+    "publishing_pilot_post_late_evidence": "Add closed pilot_publication_late_v3 payload and source original request/fence binding; maximum existing100entries/40KB; no raw response storage."
+  },
+  "hashes": {
+    "material": "Existing snapshotDigest over actual validated snapshot after current duplicate-risk context; remove ONLY _slowlane_instagram_reels_v1. No receipt self-reference.",
+    "fullSnapshot": "Existing snapshotDigest with bounded canonical-string _slowlane_instagram_reels_v1 {protocol,reviewReceiptId,reviewReceiptDigest,materialDigest,selectedHashtag,hashtagId,useManifestHash,contractRevision}; existing accountSourceVersion remains separate.",
+    "sessionHmac": "HMAC-SHA256 actual retained Publishing key over canonicalJson({protocol:publishing-instagram-review-session-v1,workspaceId,actorId,sessionId})",
+    "commandHmac": "HMAC-SHA256 same actual retained original key over canonicalJson({protocol:publishing-instagram-review-command-v1,workspaceId,actorId,sessionId,requestKey,kind,placementId,expectedPlacementRevision,accountId,expectedAccountRevision,materialDigest,selectedHashtag,schedulingIntentDigest})",
+    "schedulingIntentDigest": "Existing intentDigest(review|reschedule-review, actual actor, validated exact original input). Pre-existing same-key Scheduling commands checked BEFORE new Graph preparation; another mode/input cannot incur a new attempt.",
+    "rowResult": "SHA256 over explicitly whitelisted PG jsonb original immutable columns excluding self result_hash. No JS/PG canonical equality assumption; exclude mutable execution_state from immutable request_hash.",
+    "postReservationIntent": "Existing exact Billing intent shape {protocol,workspaceId,actorId,operationId,jobId,placementId,revision,snapshotDigest,auditId}, protocol explicitly V3.",
+    "publicFact": "Only original ID/owner/VIDEO/REELS/required label and matched original exact edge fact; no public-page/sibling-ID digest."
+  },
+  "operatorEvidence": {
+    "requiredFields": [
+      "protocol/version",
+      "actual Meta appId/product/graphVersion",
+      "actual App Review/Public Content Access feature evidence document revision/digest",
+      "business verification and any applicable agreement evidence revision/digest",
+      "actual approved delivery-discovery use and minimal-accounting-retention authorization evidence",
+      "retention/deletion/backups obligations and review revision",
+      "actual owned Creative fetch origin/version contract"
+    ],
+    "readiness": "Missing/unconfigured defaults unavailable. Hash names reviewed evidence, not auto-approval. Historical use manifest retained with original terminal proof; current config loss forbids network but not genuine already-persisted settlement."
+  },
+  "mediaFactsGap": "Current ready MP4 MIME/hash/size alone does not prove all Meta duration/dimensions/frame-rate/codec/audio constraints. Before activation, a narrowly scoped Creative-owned persisted technical-facts facade must validate the reviewed MP4 subset against actual provider contract; absent facts block before hold. No guessed dimensions/codecs or client assertions.",
+  "campaignScope": "Require actual current approved campaign/account/brief via existing Planning reference port. Selected exact caption hashtag is explicitly approved by actual member review+confirm for that campaign. Current SchedulingCampaign exposes NO separately approved hashtag taxonomy; do not claim independent Planning hashtag approval. A stronger taxonomy requirement would need a real Planning-owned read contract before readiness."
+}

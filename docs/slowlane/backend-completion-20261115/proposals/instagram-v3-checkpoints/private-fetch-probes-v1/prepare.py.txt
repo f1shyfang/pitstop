@@ -1,0 +1,40 @@
+from pathlib import Path
+import hashlib,json
+b=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/private-fetch-probes');peer=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation');original=(peer/'review-native.test.ts').read_text();(b/'original-peer-test.ts.txt').write_text(original)
+start=original.index('  // Actual minute-cadence overhead:');end=original.index(' },120000);',start)
+tail=r'''  // Independent component probe: original prepare/commit/initialize and
+  // actual provider GET above remain genuine. This new case stops before the
+  // author's separate real-minute cadence/finality journey.
+  const originalUrl=String(sourceUrl);
+  const [advance]=await h.client`SELECT ip.job_fence::text AS original_fence,j.fence::text AS current_fence,o.current_phase_id<>ip.id AS newer_phase,j.status FROM publishing_pilot_post_operations o JOIN publishing_pilot_post_phases ip ON ip.workspace_id=o.workspace_id AND ip.operation_id=o.id AND ip.kind='initialize' JOIN publishing_jobs j ON j.workspace_id=o.workspace_id AND j.id=o.job_id WHERE o.workspace_id=${owner.workspaceId}`;
+  expect(BigInt(advance.current_fence)).toBeGreaterThan(BigInt(advance.original_fence));expect(advance.newer_phase).toBe(true);expect(advance.status).not.toBe('leased');
+  const [asset]=await h.client`SELECT object_key FROM creative_media WHERE workspace_id=${owner.workspaceId} AND id=${media.id}`;
+  const writeCount=()=>backend.calls.filter(c=>['POST','PUT','DELETE'].includes(c.method)).length;
+  const originalWrites=writeCount();
+  const full=await providerMediaRoute(new Request(originalUrl));expect(full.status).toBe(200);const originalBytes=new Uint8Array(await full.arrayBuffer());
+  expect(originalBytes.byteLength).toBe(ready.byteLength);expect(Buffer.from(await crypto.subtle.digest('SHA-256',originalBytes)).toString('hex')).toBe(ready.sha256);
+  const head=await providerMediaRoute(new Request(originalUrl,{method:'HEAD'}));expect(head.status).toBe(200);expect(head.headers.get('content-length')).toBe(String(ready.byteLength));expect(await head.text()).toBe('');expect(head.headers.get('cache-control')).toContain('private');expect(head.headers.get('cache-control')).toContain('no-store');
+  const ranged=await providerMediaRoute(new Request(originalUrl,{headers:{range:'bytes=0-31'}}));expect(ranged.status).toBe(206);expect(ranged.headers.get('content-range')).toBe(`bytes 0-31/${ready.byteLength}`);expect(new Uint8Array(await ranged.arrayBuffer())).toEqual(originalBytes.slice(0,32));
+  const restore=backend.corruptObjectKeepingMetadataAndValidator(String(asset.object_key));
+  try{const corrupted=await providerMediaRoute(new Request(originalUrl));expect(corrupted.status).toBe(200);await expect(corrupted.arrayBuffer()).rejects.toThrow();}finally{restore();}
+  const restored=await providerMediaRoute(new Request(originalUrl,{headers:{range:'bytes=0-31'}}));expect(restored.status).toBe(206);expect(new Uint8Array(await restored.arrayBuffer())).toEqual(originalBytes.slice(0,32));
+  const reviewedUseJson=process.env.PUBLISHING_INSTAGRAM_REVIEWED_USE_JSON;if(!reviewedUseJson)throw new Error('genuine_reviewed_use_fixture_missing');
+  backend.afterNextObjectBody(async()=>{vi.stubEnv('PUBLISHING_INSTAGRAM_REVIEWED_USE_JSON','');});
+  try{const removedAfterBody=await providerMediaRoute(new Request(originalUrl));expect(removedAfterBody.status).toBe(200);await expect(removedAfterBody.arrayBuffer()).rejects.toThrow();}finally{vi.stubEnv('PUBLISHING_INSTAGRAM_REVIEWED_USE_JSON',reviewedUseJson);}
+  const validAgain=await providerMediaRoute(new Request(originalUrl,{headers:{range:'bytes=0-31'}}));expect(validAgain.status).toBe(206);expect(new Uint8Array(await validAgain.arrayBuffer())).toEqual(originalBytes.slice(0,32));
+  const beforeBad=backend.calls.length,forged=new URL(originalUrl),token=forged.searchParams.get('t');if(!token)throw new Error('actual_original_token_required');forged.searchParams.set('t',token.slice(0,-1)+(token.endsWith('A')?'B':'A'));
+  const invalid=await providerMediaRoute(new Request(forged));expect(invalid.status).toBe(401);expect(backend.calls).toHaveLength(beforeBad);
+  const foreign=new URL(originalUrl);foreign.hostname='foreign-copy.test.invalid';const foreignResponse=await providerMediaRoute(new Request(foreign));expect(foreignResponse.status).toBe(401);expect(backend.calls).toHaveLength(beforeBad);
+  expect(writeCount()).toBe(originalWrites);expect(creates).toBe(1);expect(publishes).toBe(0);
+  expect(await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='publishing.posts'`).toEqual([{used:'0',held:'1'}]);
+  expect(await h.client`SELECT released_at FROM creative_instagram_copy_retentions WHERE workspace_id=${owner.workspaceId}`).toEqual([{released_at:null}]);
+  // Controlled negative prerequisite: persisted grant revocation cannot mint or
+  // broaden authority; it must stop the already-issued original URL immediately.
+  await h.client`UPDATE billing_pilot_grants SET state='revoked',revoked_at=greatest(clock_timestamp(),created_at) WHERE workspace_id=${owner.workspaceId}`;
+  const readsBeforeRevocation=backend.calls.length;
+  const revoked=await providerMediaRoute(new Request(originalUrl));expect(revoked.status).toBe(401);expect(backend.calls).toHaveLength(readsBeforeRevocation);
+  expect(await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='publishing.posts'`).toEqual([{used:'0',held:'1'}]);
+  expect(await h.client`SELECT released_at FROM creative_instagram_copy_retentions WHERE workspace_id=${owner.workspaceId}`).toEqual([{released_at:null}]);
+'''
+new=original[:start]+tail+original[end:];new=new.replace("it('produces a real current Instagram review without a post hold and permanently replays its original result'", "it('independent genuine original Instagram URL survives phase and fence advance and denies corrupt bytes or lost live authority'")
+(b/'run-test.ts.txt').write_text(new);(b/'transformation.json').write_text(json.dumps({'originalSha256':hashlib.sha256(original.encode()).hexdigest(),'genuinePrefixThroughFirstWorkerSha256':hashlib.sha256(original[:start].encode()).hexdigest(),'prefixReplacement':'Only test name changes; entire actual producer/OAuth/Planning/review/confirm/defaultworker prefix retained.','newCaseSha256':hashlib.sha256(new.encode()).hexdigest(),'tailSha256':hashlib.sha256(tail.encode()).hexdigest(),'removedScope':'Separate61s cadence/public settlement tail; no finality claim in new component case','sourceTarget':str(peer/'review-native.test.ts'),'productionEdits':False,'fakeScopesOrActors':False},indent=2)+'\n')

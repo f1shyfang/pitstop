@@ -25,6 +25,8 @@ async function fixture() {
       brand_preparation_id uuid, operation varchar(40) NOT NULL, input_snapshot jsonb NOT NULL,
       input_hash varchar(64) NOT NULL, capability_version text, billing_quote_id text, price jsonb,
       expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+      generation_funding_protocol text, pilot_grant_id uuid,
+      pilot_policy_version varchar(80), pilot_policy_hash varchar(64),
       UNIQUE(workspace_id,brand_preparation_id)
     );
   `);

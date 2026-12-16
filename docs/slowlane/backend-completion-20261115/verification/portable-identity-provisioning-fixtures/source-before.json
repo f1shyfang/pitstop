@@ -1,0 +1,12 @@
+{
+  "apps/web/src/modules/identity/infrastructure/pglite-migrations.test.ts": "39d88e733b7c741fcbd3678735d567fb978b4ef574722acd2c1ff1469e9b6123",
+  "apps/web/src/modules/provisioning/client/existing-account-setup.test.tsx": "c9d8b619cf372e5ca1b6b5df2abb0032a997c2109112ee63ecb75178f3a75a15",
+  "apps/web/src/modules/identity/application/core.ts": "21563f7ebc738e808bf3a7ef88e446bee16736e9bcb68d21cb370dc8e62d263e",
+  "apps/web/src/modules/provisioning/client/existing-account-setup.tsx": "ef5750914b574e68b34bd97b5dfb59e5261a1f2ce675b35f59b51500c4b71135",
+  "apps/web/src/modules/publishing/client/connections-client.tsx": "3918df152f60fb1a42f107b183411e0da4fec2991cbff3ba08e5708dae64f09e",
+  "apps/web/src/modules/publishing/client/connection-recovery-list.tsx": "af217b9913be8e402f018286d9adadbca345cdb6b8ef0179f1828e47eacb077b",
+  "apps/web/src/modules/publishing/infrastructure/pilot-connection-opening.ts": "e43ef6d0657e3cc2f85b17b08b690e981e5ef33ff6b1957c282fbe54eaf10aa8",
+  "apps/web/src/lib/auth/actor.ts": "23c29d382d9d44a436a8126ce0d95a8bf842f910ebf11960433d3df23a144f51",
+  "apps/web/src/lib/auth/workspace.ts": "6820bf0c6634e6f56f8c202a71a9114f2f490394f36a2c16e4a40b9d55863771",
+  "apps/web/src/modules/billing/infrastructure/pilot-repository.ts": "550f1fd33f0f4bb65594d2795fb6f60509e2d6bae541efb0f53c45d27f555932"
+}

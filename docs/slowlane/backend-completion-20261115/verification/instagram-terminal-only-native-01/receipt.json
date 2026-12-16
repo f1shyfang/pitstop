@@ -1,0 +1,38 @@
+{
+  "status": "SCOPED_TERMINAL_BUSINESS_INTEGRATION_PASS_NOT_WHOLE_V3_APPROVAL",
+  "createdAt": "2026-11-16T15:27:06.071909+00:00",
+  "results": {
+    "tests": 1,
+    "passed": 1,
+    "skipped": 0,
+    "totalSeconds": 150.38,
+    "testSeconds": 147.77,
+    "log": "native-first.log",
+    "firstAttempt": true
+  },
+  "source": {
+    "loadedInputs": 267,
+    "prePinnedExternalInputs": 87,
+    "beforeAfterUnchanged": true,
+    "newCaseSha256": "0a6e4786db8b803d7924b93ecfe07697840a0a3a1615b52cc68de613b9026302",
+    "authoritySha256": "6b42d8ac539f0e3f4091a493bb70d5acd0e962b0e2b8feadbfae9c435d769231",
+    "actualLoadedCopies": "loaded-source",
+    "candidateSqlCopies": "tested-sql"
+  },
+  "businessProof": [
+    "Real generated parent through actual GenerationService/Runner and original storage/credit producers; NEW actualencoded/uploadedcopy +explicitapproval; genuine mounted FacebookOAuth/privateUser retention; real Planning/review/confirm and shared50 originalhold",
+    "Real defaultworker obtains originalinitialize URL only through actualpostCOMMIT receipt; actualcontrolledSDK byteGET; originalcontainer/probe and real61s/actualDBdue wait; originalpublish and exactoriginalpublic observation/minimalreceipt",
+    "Existing original billingusage row locked byactualseparate transaction withno writes; real publicreceipt/outcome committed while held1 and zero settlementevidence beforeunlock",
+    "Actual requireActor-produced Actor transfersownership viaIdentitycommand; newactualActor removesoriginalmember; original existinggrant revoked undernativeguards; optional Meta/keyring/use/fetch configuration removed, internalpurpose token retained",
+    "Nextactualdue defaultworker capturesoriginal exactlyonce and releases its own derivedretention without HTTP/SDK/newphase/outcome/reservation; publicreceipt/outcomehashes unchanged; terminalbatchreplay leaves solecaptureevidenceunchanged"
+  ],
+  "cleanup": "Successful actualfixture afterAll awaited its DROP SCHEMA + to_regnamespace absence assertion and closedclient. Compact reporter omits exactnamespace stdout; no separate namespaceID receipt claimed. Native/source window immediately released topeers before sealing.",
+  "qualification": [
+    "Actual canonical25 plus11 explicitly unregistered candidateSQL inputs (Creative4+Publishing8 tables); no canonical26/main adoption claim.",
+    "240s NEWtesttimeout accommodates two real60s lifecycle waits; realdefault20s invocation and oneaggregate2s evidence/accounting localcap unchanged. No timestampbackdating.",
+    "Identitycommands use genuine production requireActor aftercontrolledClerk+actualDB binding; setup ownerFixture contains controlledidentity/enrollment prerequisites, not liveClerk/browseracceptance.",
+    "No exported grantrevocationcommand exists; lifecycle negative is administrativefixture statechange active\u2192revoked onthe genuine existinggrant undernativeguards, not ownerAPIproof/newgrant.",
+    "Generation legacycredit/catalog prerequisites and Meta/R2 HTTP are controlled/disclosed externalboundaries; no paid/liveprovider acceptance. No manufactured Actor/lease/providerobservation/accounting rows.",
+    "No provider-ID mutation or SQLpredicate tests executed. No independent selfapproval of Creative source. SQLmirror review stillseparate."
+  ]
+}

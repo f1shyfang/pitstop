@@ -49,7 +49,15 @@ import {
 } from "@/modules/intelligence/application/pilot-research-plan";
 import { IntelligenceRepository } from "@/modules/intelligence/infrastructure/drizzle-repository";
 import { createIntelligencePilotResearchEvidenceVerifier } from "@/modules/intelligence/infrastructure/pilot-research-evidence";
+import { createPlanningPilotCampaignOpeningCollector } from "@/modules/planning/infrastructure/pilot-campaign-opening";
+import planningOpeningSource from "@/modules/planning/infrastructure/pilot-campaign-opening-source.json";
+import {
+  assertNativeDatabaseIdentity,
+  nativeAllocationForUrl,
+} from "@/test/native-database-allocation";
+import type { IntelligenceErasurePort } from "../application/erasure";
 import type { AppTxExecutor } from "./drizzle-repository";
+import { createIntelligenceErasurePort } from "./erasure-repository";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 function report(...args: unknown[]) {
@@ -64,7 +72,7 @@ registerAuditActions("intelligence", {
 /** Test-only canonical fixture. Imports never connect to PostgreSQL. */
 export async function openResearchFixture(
   databaseUrl: string,
-  prefixLength = 18,
+  prefixLength?: number,
 ) {
   const target = new URL(databaseUrl);
   if (
@@ -85,7 +93,10 @@ export async function openResearchFixture(
     target.pathname === "/test_brand_kit_ci" &&
     target.username === "brand_kit_ci" &&
     target.password === "brand_kit_ci_password";
-  if (!local && !ci) throw new Error("refusing_unapproved_research_fixture");
+  const allocation =
+    !local && !ci ? nativeAllocationForUrl(databaseUrl) : undefined;
+  if (!local && !ci && !allocation)
+    throw new Error("refusing_unapproved_research_fixture");
   const namespace = `research_foundation_${randomUUID().replaceAll("-", "")}`,
     q = `"${namespace}"`;
   const client = postgres(databaseUrl, {
@@ -110,7 +121,17 @@ export async function openResearchFixture(
   try {
     const [identity] =
       await client`SELECT current_setting('data_directory') AS directory,current_setting('server_version_num') AS version,current_database() AS db,current_user AS role,host(inet_server_addr()) AS address,inet_server_port() AS port,(SELECT oid::int FROM pg_database WHERE datname=current_database()) AS oid`;
-    if (local)
+    if (allocation)
+      assertNativeDatabaseIdentity(allocation, {
+        directory: identity.directory,
+        version: identity.version,
+        database: identity.db,
+        role: identity.role,
+        address: identity.address,
+        port: identity.port,
+        oid: String(identity.oid),
+      });
+    else if (local)
       assert.deepEqual(identity, {
         directory: "/tmp/fastlane-backend-native-20261104/data",
         version: "170011",
@@ -139,10 +160,20 @@ export async function openResearchFixture(
     migrationFolders.push(folder);
     mkdirSync(`${folder}/meta`);
     const journal = readFileSync(`${root}/drizzle/meta/_journal.json`, "utf8");
-    assert.equal(JSON.parse(journal).entries.length, 18);
+    const registered = JSON.parse(journal);
+    assert(Array.isArray(registered.entries) && registered.entries.length > 0);
+    const selectedLength = prefixLength ?? registered.entries.length;
+    assert(
+      Number.isInteger(selectedLength) &&
+        selectedLength >= 1 &&
+        selectedLength <= registered.entries.length,
+    );
+    registered.entries.forEach((entry: { idx: number }, index: number) => {
+      assert.equal(entry.idx, index);
+    });
     const selected = {
-      ...JSON.parse(journal),
-      entries: JSON.parse(journal).entries.slice(0, prefixLength),
+      ...registered,
+      entries: registered.entries.slice(0, selectedLength),
     };
     writeFileSync(`${folder}/meta/_journal.json`, JSON.stringify(selected));
     for (const entry of selected.entries) {
@@ -204,14 +235,22 @@ export async function openResearchFixture(
       migrationsFolder: folder,
       migrationsSchema: namespace,
     });
-    pass(`actual ${prefixLength}-entry migrator fresh and rerun`);
+    pass(`actual ${selectedLength}-entry migrator fresh and rerun`);
     vi.stubEnv(
       "INTERNAL_JOB_TOKEN",
       "owned-native-research-token".padEnd(64, "x"),
     );
     vi.stubEnv("INTERNAL_JOB_SCOPES", "intelligence.jobs.run");
     await db.transaction((tx: AppTx) => installPilotPolicyInTransaction(tx));
-    async function ownerFixture() {
+    async function ownerFixture(options: { includePlanning?: boolean } = {}) {
+      if (options.includePlanning)
+        assert.equal(
+          createHash("sha256")
+            .update(readFileSync(`${root}/${planningOpeningSource.path}`))
+            .digest("hex"),
+          planningOpeningSource.sha256,
+          "Planning opening collector differs from its registered source pin",
+        );
       const actor = {
           userId: randomUUID(),
           clerkUserId: `native-research-${randomUUID()}`,
@@ -252,15 +291,78 @@ export async function openResearchFixture(
           owner,
           { source: "owner_enrollment", operationId },
           enrollment,
-          { "storage.bytes": createCreativePilotStorageOpeningCollector() },
+          {
+            "storage.bytes": createCreativePilotStorageOpeningCollector(),
+            ...(options.includePlanning
+              ? {
+                  "planning.campaigns":
+                    createPlanningPilotCampaignOpeningCollector(
+                      planningOpeningSource.sha256,
+                    ),
+                }
+              : {}),
+          },
         );
       });
       if (!owner) throw new Error("missing fixture owner");
       return { actor, workspaceId, owner };
     }
+    // Synthetic local key material, never an operational key/policy claim.
+    vi.stubEnv(
+      "INTELLIGENCE_ERASURE_HMAC_KEYRING",
+      JSON.stringify({
+        active: Buffer.alloc(32, 43).toString("base64url"),
+        retained: [],
+      }),
+    );
+    const actualErasure = createIntelligenceErasurePort();
+    async function pre0047Compatibility(tx: AppTxExecutor) {
+      const raw = await tx.execute<{
+        coverage: boolean;
+        tokens: boolean;
+        applied: number;
+      }>(sql`SELECT
+        to_regclass(${`${namespace}.intelligence_evidence_erasures`}) IS NOT NULL AS coverage,
+        to_regclass(${`${namespace}.intelligence_erasure_tombstones`}) IS NOT NULL AS tokens,
+        (SELECT count(*)::int FROM ${sql.raw(q)}.__drizzle_migrations) AS applied`);
+      const phase = (Array.isArray(raw) ? raw : (raw.rows ?? []))[0];
+      assert(phase, "registered native phase required");
+      if (!phase.coverage && !phase.tokens) {
+        assert(
+          selectedLength <= 33 &&
+            phase.applied <= 33 &&
+            phase.applied >= selectedLength,
+          "historical erasure compatibility requires an attested pre0047 registered prefix",
+        );
+        return true;
+      }
+      assert(
+        phase.coverage && phase.tokens && phase.applied >= 34,
+        "current erasure fixture requires both0047 tables and registered migration",
+      );
+      return false;
+    }
+    // Old producer rehearsal only: this emulates the actual prior absence of
+    // erasure tables, NOT privacy coverage, authority or financial evidence.
+    // Current34 and upgraded fixtures always delegate to the real keyed adapter.
+    const erasure: IntelligenceErasurePort<AppTxExecutor> = {
+      async requireContentAvailable(tx, workspaceId) {
+        if (await pre0047Compatibility(tx)) return;
+        return actualErasure.requireContentAvailable(tx, workspaceId);
+      },
+      async suppressedContentIndices(tx, workspaceId, content) {
+        if (await pre0047Compatibility(tx)) return new Set<number>();
+        return actualErasure.suppressedContentIndices(tx, workspaceId, content);
+      },
+      async recordEvidenceErasure(tx, workspaceId, input) {
+        if (await pre0047Compatibility(tx))
+          return { coverageId: input.evidenceId };
+        return actualErasure.recordEvidenceErasure(tx, workspaceId, input);
+      },
+    };
     const repo = new IntelligenceRepository(async () => {
       throw new Error("supplied tx only");
-    });
+    }, erasure);
     const verifier = createIntelligencePilotResearchEvidenceVerifier();
     const runtime = createPilotResearchRuntime({ intelligence: verifier });
     // Synthetic accepted provider facts exercise accounting; no provider requests
@@ -492,10 +594,20 @@ export async function openResearchFixture(
         ),
       );
     }
-    async function upgrade() {
-      const upgraded = JSON.parse(
+    async function upgrade(targetPrefixLength?: number) {
+      const current = JSON.parse(
         readFileSync(`${root}/drizzle/meta/_journal.json`, "utf8"),
       );
+      const targetLength = targetPrefixLength ?? current.entries.length;
+      assert(
+        Number.isInteger(targetLength) &&
+          targetLength >= selectedLength &&
+          targetLength <= current.entries.length,
+      );
+      const upgraded = {
+        ...current,
+        entries: current.entries.slice(0, targetLength),
+      };
       for (const entry of upgraded.entries) {
         const source = readFileSync(`${root}/drizzle/${entry.tag}.sql`, "utf8");
         writeFileSync(

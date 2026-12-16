@@ -1,0 +1,40 @@
+{
+  "scope": "Combined source review of remote-stop candidate; original independent review found SQL deadline defect; fix authored by reviewer and independently reviewed/rerun by root",
+  "verdict": "SCOPED_SOURCE_PASS",
+  "findingsOpen": [],
+  "registeredPrefix": 23,
+  "candidate31Registered": false,
+  "candidateSQLSha256": "f1511c02eae2b95a309b0e2a17b4f9250fb66e8780b0effbbd9535ae18f889f4",
+  "reviewedRepair": [
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/remote-stop-runtime.ts",
+      "sha256": "9eafcd10c78e09c569f6d9343ccf56ed864ccd6dd4119c74f45f5697d5fa644c"
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/remote-stop-budget.ts",
+      "sha256": "a2352b90e1c71a95176b509b30681c91947830c80636b8458af54fa5d43d2120"
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/remote-stop.postgres.integration.test.ts",
+      "sha256": "ba56bcfa3c17027443e401250c0a868e7783f1ec3fb763ae83b2c09423b75e6d"
+    }
+  ],
+  "unchangedOtherScopeInputs": 10,
+  "rootNative": {
+    "passed": 28,
+    "skipped": 0,
+    "scope": "26 retained/strengthened native cases plus unchanged independent deadline and owner/vault-loss original transport controls",
+    "logSha256": "fefbb55014d0c0f36ca4e548a6bb87473ae184aa90500ba62120c6b8bfd0a75b"
+  },
+  "reviewedInvariants": [
+    "Same actual AppTx through original Identity workspace/member kernel and vault/repository, replacing only the existing transaction wrapper.",
+    "Remaining original wall/monotonic budget configures each current SQL query and preCOMMIT boundary; postcallback/COMMIT checks prevent subsequent HTTP after late acknowledgment.",
+    "Unknown/exhausted original response keeps its exact reservation unproven/manual; no replacement completion window or automatic PAUSED retry.",
+    "An original response within budget still records its private system receipt after owner/vault loss without current authority, new GET or pause confirmation."
+  ],
+  "limits": [
+    "No pool-acquisition or COMMIT acknowledgment cancellation claim; current SQL statement/lock waits and postack dispatch gates are proven.",
+    "Typed model proposal and native current/history/upgrade for registered24 remain separate.",
+    "No stopped delivery/spend or live provider finality claim."
+  ]
+}

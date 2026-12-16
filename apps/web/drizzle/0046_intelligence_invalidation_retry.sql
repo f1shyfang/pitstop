@@ -1,0 +1,2 @@
+ALTER TABLE "intelligence_invalidation_outbox" ADD COLUMN "next_attempt_at" timestamp with time zone DEFAULT now() NOT NULL;--> statement-breakpoint
+CREATE INDEX "intelligence_outbox_planning_retry_due_idx" ON "intelligence_invalidation_outbox" USING btree ("next_attempt_at","attempts","created_at","id") WHERE "intelligence_invalidation_outbox"."acknowledged_at" IS NULL AND "intelligence_invalidation_outbox"."destination"::text = 'planning'::text;

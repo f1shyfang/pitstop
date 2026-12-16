@@ -2,9 +2,17 @@ import "server-only";
 import { z } from "zod";
 import { notFound } from "@/lib/api/errors";
 import { readJson } from "@/lib/api/validation";
+import { parseAccountListQuery } from "../application/account-list";
 import { parsePublishingCalendarQuery } from "../application/calendar";
 import { parseDraftListQuery } from "../application/draft-list";
 import {
+  pilotOAuthCancelSchema,
+  pilotOAuthDisconnectSchema,
+  pilotOAuthSelectSchema,
+  pilotOAuthStartSchema,
+} from "../application/pilot-oauth-connections";
+import {
+  cancelOAuthConnection,
   createDraft,
   createPlatformRequest,
   denyOAuthConnection,
@@ -18,6 +26,8 @@ import {
   listPolicies,
   listPublishingCalendar,
   listPublishingFeed,
+  readPilotConnectionOpening,
+  recoverPilotConnectionOpening,
   savePolicy,
   selectOAuthConnection,
   startOAuthConnection,
@@ -44,7 +54,11 @@ export async function oauthStartHandler(request: Request) {
     /\/workspaces\/([^/]+)\/connections\/([^/]+)$/,
   );
   if (!workspaceId || !provider) throw notFound();
-  return startOAuthConnection(workspaceId, provider);
+  return startOAuthConnection(
+    workspaceId,
+    provider,
+    await readJson(request, pilotOAuthStartSchema),
+  );
 }
 
 export async function oauthCallbackHandler(request: Request, provider: string) {
@@ -52,10 +66,14 @@ export async function oauthCallbackHandler(request: Request, provider: string) {
   const state = url.searchParams.get("state") ?? "";
   const providerError = url.searchParams.get("error");
   if (providerError) return denyOAuthConnection(provider, state);
-  return finishOAuthConnection(provider, {
-    state,
-    code: url.searchParams.get("code") ?? "",
-  });
+  return finishOAuthConnection(
+    provider,
+    {
+      state,
+      code: url.searchParams.get("code") ?? "",
+    },
+    request.signal,
+  );
 }
 
 export async function oauthSelectHandler(request: Request) {
@@ -64,11 +82,8 @@ export async function oauthSelectHandler(request: Request) {
     /\/oauth\/([^/]+)\/([^/]+)\/select$/,
   );
   if (!workspaceId || !flowId) throw notFound();
-  const input = await readJson(
-    request,
-    z.object({ providerSubject: z.string().min(1).max(256) }).strict(),
-  );
-  return selectOAuthConnection(workspaceId, flowId, input.providerSubject);
+  const input = await readJson(request, pilotOAuthSelectSchema);
+  return selectOAuthConnection(workspaceId, flowId, input);
 }
 
 export async function oauthCandidatesHandler(request: Request) {
@@ -79,6 +94,18 @@ export async function oauthCandidatesHandler(request: Request) {
   if (!workspaceId || !flowId) throw notFound();
   return listOAuthCandidates(workspaceId, flowId);
 }
+export async function oauthCancelHandler(request: Request) {
+  const [workspaceId, flowId] = pathParts(
+    request,
+    /\/oauth\/([^/]+)\/([^/]+)\/cancel$/,
+  );
+  if (!workspaceId || !flowId) throw notFound();
+  return cancelOAuthConnection(
+    workspaceId,
+    flowId,
+    await readJson(request, pilotOAuthCancelSchema),
+  );
+}
 
 export async function connectionDisconnectHandler(request: Request) {
   const [workspaceId, accountId] = pathParts(
@@ -86,11 +113,34 @@ export async function connectionDisconnectHandler(request: Request) {
     /\/workspaces\/([^/]+)\/accounts\/([^/]+)\/connection$/,
   );
   if (!workspaceId || !accountId) throw notFound();
-  return disconnectOAuthConnection(workspaceId, accountId);
+  return disconnectOAuthConnection(
+    workspaceId,
+    accountId,
+    await readJson(request, pilotOAuthDisconnectSchema),
+  );
+}
+
+export async function connectionOpeningHandler(request: Request) {
+  return readPilotConnectionOpening(workspaceFrom(request));
+}
+export async function connectionOpeningRecoveryHandler(request: Request) {
+  const input = await readJson(
+    request,
+    z.strictObject({
+      operationId: z.uuid(),
+      expectedSnapshotSequence: z.string().regex(/^[1-9][0-9]{0,15}$/u),
+      disclosureVersion: z.literal("current-publishing-connections-v1"),
+    }),
+  );
+  return recoverPilotConnectionOpening(workspaceFrom(request), input);
 }
 
 export async function accountsHandler(request: Request) {
-  return listAccounts(workspaceFrom(request));
+  const workspaceId = workspaceFrom(request);
+  return listAccounts(
+    workspaceId,
+    parseAccountListQuery(new URL(request.url).searchParams, workspaceId),
+  );
 }
 
 export async function calendarHandler(request: Request) {
@@ -131,8 +181,16 @@ export async function draftsHandler(request: Request) {
       .object({
         requestKey: z.string().uuid(),
         caption: z.string().max(5000).default(""),
+        distributionRevisionId: z
+          .uuid()
+          .transform((value) => value.toLowerCase())
+          .optional(),
         creativeVersionId: z.string().uuid().nullable().default(null),
         mediaId: z.string().uuid().nullable().default(null),
+        assetVersion: z
+          .string()
+          .regex(/^[1-9][0-9]{0,9}$/)
+          .optional(),
       })
       .strict(),
   );
@@ -165,16 +223,25 @@ export async function draftEditHandler(request: Request) {
           .transform((value) => value.toLowerCase()),
         expectedRevision: z.number().int().min(1).max(2_147_483_646),
         caption: z.string().max(5000),
-        creativeVersionId: z.null().optional().default(null),
-        mediaId: z.null().optional().default(null),
+        distributionRevisionId: z
+          .uuid()
+          .transform((value) => value.toLowerCase())
+          .optional(),
+        creativeVersionId: z
+          .string()
+          .uuid()
+          .nullable()
+          .optional()
+          .default(null),
+        mediaId: z.string().uuid().nullable().optional().default(null),
+        assetVersion: z
+          .string()
+          .regex(/^[1-9][0-9]{0,9}$/)
+          .optional(),
       })
       .strict(),
   );
-  return editDraft(workspaceId.data, draftId.data, {
-    ...input,
-    creativeVersionId: null,
-    mediaId: null,
-  });
+  return editDraft(workspaceId.data, draftId.data, input);
 }
 
 export async function draftDetailHandler(request: Request) {

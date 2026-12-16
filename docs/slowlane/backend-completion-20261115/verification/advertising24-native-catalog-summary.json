@@ -1,0 +1,63 @@
+{
+  "scope": "Actual registered24 current representable native catalog; SQL-only semantics separately scoped",
+  "status": "representable-catalog-parity",
+  "allocations": {
+    "canonical": {
+      "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data",
+      "version": "170012",
+      "database": "test_backend_advertising24_20261116",
+      "role": "micha",
+      "address": "127.0.0.1",
+      "port": 55493,
+      "oid": "357520"
+    },
+    "model": {
+      "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data",
+      "version": "170012",
+      "database": "test_backend_model_20261116",
+      "role": "micha",
+      "address": "127.0.0.1",
+      "port": 55493,
+      "oid": "102102"
+    }
+  },
+  "canonicalReadOnly": true,
+  "objects": {
+    "relations": 219,
+    "columns": 2558,
+    "constraints": 1375,
+    "indexes": 586,
+    "enums": 4,
+    "sequences": 1,
+    "policies": 0
+  },
+  "unsupportedInventoryCounts": {
+    "deferredConstraints": 58,
+    "routines": 112,
+    "triggers": 172
+  },
+  "semanticDifferences": 0,
+  "failedStatements": 0,
+  "inputManifestSHA256": "4df0b2ebcddd98244305bdb499110c311729faf2ebad5e5bec3802683baf9fb9",
+  "inputManifestVerifiedAfterProof": true,
+  "rawReportSHA256": "8a4f1350e15fc702488a6c24992f81a5209aa6df5e723aa5a82073237d09ff21",
+  "nativeParserPreconditions": {
+    "identicalVerifiedServerAndRole": true,
+    "identicalColumnsTypesDefaultsCollationsEnums": true,
+    "planningRoutineDefinitionAndVolatilityVerified": true
+  },
+  "negativeControls": [
+    {
+      "kind": "check-bound",
+      "table": "identity_workspaces",
+      "object": "identity_workspaces_version_positive",
+      "detected": true
+    },
+    {
+      "kind": "index-predicate",
+      "table": "brand_refresh_jobs",
+      "object": "brand_refresh_jobs_workspace_created_idx",
+      "detected": true
+    }
+  ]
+}

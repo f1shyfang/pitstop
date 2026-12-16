@@ -17,12 +17,41 @@ export const createCreativeSchema = z
     modeKey: creativeModeSchema,
     origin: z.record(z.string(), z.unknown()).default({}),
   })
-  .strict();
+  .strict()
+  .refine(
+    (input) => input.formatKey !== "wall-of-text" || input.modeKey === "image",
+    { message: "Wall of Text drafts use image mode.", path: ["modeKey"] },
+  );
+
+const draftAsset = z.strictObject({
+  assetId: z.uuid().toLowerCase(),
+  version: z.number().int().positive(),
+});
+const draftSet = z.strictObject({
+  setId: z.uuid().toLowerCase(),
+  version: z.number().int().positive(),
+  members: z.array(draftAsset).min(1).max(100),
+});
+
+// Incomplete drafts may omit media. Supplied references must identify one
+// exact selection, even if the rest of the format is still unfinished.
+const draftInput = z
+  .looseObject({
+    media: z.array(draftAsset).max(10).optional(),
+    sets: z.array(draftSet).max(10).optional(),
+  })
+  .refine(({ media = [], sets = [] }) => {
+    const assets = [...media, ...sets.flatMap((set) => set.members)];
+    return (
+      new Set(sets.map((set) => set.setId)).size === sets.length &&
+      new Set(assets.map((asset) => asset.assetId)).size === assets.length
+    );
+  }, "Media and set references must be unique.");
 
 export const createVariantSchema = z
   .object({
     parentVariantId: z.string().uuid().optional(),
-    input: z.record(z.string(), z.unknown()).default({}),
+    input: draftInput.default({}),
     script: z.string().trim().max(10_000).optional(),
     language: z.enum(["en", "es", "fr", "de"]).default("en"),
   })
@@ -85,6 +114,8 @@ export type CreativeVariantRecord = {
   version?: number;
   submittedInput?: Record<string, unknown> | null;
   resultManifest?: Record<string, unknown> | null;
+  /** Local attachment marker only; not generation or distribution readiness. */
+  customAttachmentId?: string;
   script?: {
     id: string;
     revision: number;

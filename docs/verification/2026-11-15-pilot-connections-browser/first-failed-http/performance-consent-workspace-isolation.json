@@ -1,0 +1,14 @@
+{
+  "primaryWorkspaceId": "5672b227-e937-46d7-9e9c-a4aa6d77eb3f",
+  "secondaryWorkspaceId": "27cb389d-6c5f-4a77-9754-cbd5fc0f7b66",
+  "primary": {
+    "enabled": false,
+    "generation": "2",
+    "changedAt": "2026-11-15T11:09:23.279Z"
+  },
+  "secondary": {
+    "enabled": false,
+    "generation": "0",
+    "changedAt": null
+  }
+}

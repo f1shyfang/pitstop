@@ -1,0 +1,27 @@
+{
+  "scope": "All original callbacks unchanged; only actual registered26 bootstrap; no manual SQL; original per-case lifecycle",
+  "mode": "v1",
+  "originalFile": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/pilot-publication.postgres.integration.test.ts",
+  "originalSourceSha256": "41e4a8cb08fd16e4aa03efaa6b380d65bbcbfd66ffed3430601b7e122b975989",
+  "transformedSourceSha256": "8e2bac6626f78a8bd10d03b92a69ba7d8823d3b0141a88d5a0f3f97b3d59cbe0",
+  "callbacks": 17,
+  "bodySha256": [
+    "ef4faffc6e8262d58ca81a9a88fcf4ddffc825a7953816050bbcb9fcdf9e2380",
+    "f1a40ca5a67101fc5909ba5e8d5583733e3c7c818ad38b83aa9d8a4ad1758f19",
+    "731fe21f9329ad2bbb550996ae9135860f849d4f2f5a1a6a77859e891028ab06",
+    "4ebdb17a9a81b885bd47464643e11e39345b1512f3bf1723d1aff50aa7ed6c42",
+    "5e764ea9dc0d9aae091ee8c7837a5635cf98cdccb289d2dcfa06ab77dba056e3",
+    "761fa48c01d431b66d4c6221b511ca4114345dce2f37bbe265521d0929cc3b8a",
+    "5b30b195f603b9ad962f4e4ea9e5d5b433842ec1b31daa9dfff4f40d92bfd4b4",
+    "02e51a25746f4e2d81fc6dda8cb04674df9166b2a6ea0f458622b828838ab5d0",
+    "0726056b65d72be84d58a447418c182bef13efad72c8417c1f4faacfc8931c4e",
+    "8b124a2e4482f63a613f0c855bd9320a55f3dcd1748660201ba0063912b5f981",
+    "ab0f3ee6c4f3508613562412f2519b6b154e7cba5436f319a7dba8ffdfda0603",
+    "3a5e0f773c8897e33f28d5b8a675ea35c795e09b9920ffe32a34ad1e4bb8772e",
+    "4f014aef3da110a4a68b8e830dfc1ac939338655662a217eafb5ed2c8ab2ab6b",
+    "2db40904cfff634ee48e4a2711850c927386d33a81e0d41623b93e99cfeee0ab",
+    "0f297526e2c744f9fc588612884e5d5b5f4924799aee102621fb2b6ab7698e67",
+    "b6e600439cb253aebed5f278a46270af6bdff8dffc49e050f0812b0abea3498c",
+    "25e6d7f28341d2418e640e24b0e67bfcc288a43bad74be3caacb715bd859e736"
+  ]
+}

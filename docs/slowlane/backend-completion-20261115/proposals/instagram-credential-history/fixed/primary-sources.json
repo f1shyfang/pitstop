@@ -1,0 +1,41 @@
+{
+  "checkedAtUtc": "2026-11-16T05:20:34.067449+00:00",
+  "scope": "Primary documentation only; no provider/account calls",
+  "facts": [
+    {
+      "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-facebook-login/get-started",
+      "access": "Readable official current guide",
+      "limitedExcerpt": "Get a User Access Token",
+      "fact": "Facebook Login returns User token; me/accounts exposes actual PageID/tasks/Page token; linked professional subject is selected from actual Page evidence."
+    },
+    {
+      "url": "https://developers.facebook.com/docs/graph-api/reference/user/accounts/",
+      "access": "Readable official reference",
+      "limitedExcerpt": "The User's tasks assigned to the Page.",
+      "fact": "Tasks are actual returned Page-node fields, not inferred from granted scope or local role."
+    },
+    {
+      "url": "https://developers.facebook.com/docs/graph-api/guides/explorer/",
+      "access": "Readable official search-document result",
+      "fact": "User-token /me fields=id,name returns app-scopedUser ID with default/public_profile; no additional requested permission is needed for the identity read. Proposal requests only id."
+    },
+    {
+      "url": "https://developers.facebook.com/docs/graph-api/overview",
+      "access": "Readable official search-document result",
+      "fact": "/me maps to the person or Page identified by the token; this read alone is not proof that an arbitrary supplied token is User. Actual codeexchange provenance is required."
+    },
+    {
+      "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "access": "Readable current official reference, examples v27.0",
+      "limitedExcerpt": "MANAGE or CREATE_CONTENT",
+      "fact": "Creating media uses User token, instagram_basic/content_publish/pages_read_engagement, actual linkedPage tasks; BM-assignedPage roles additionally require actual ads_management OR ads_read. PPA/2FA may additionally block provider action."
+    }
+  ],
+  "uncertainties": [
+    "No app-specific feature/use/retention approval established",
+    "No actual configured deployment/effectiveGraphversion validated by documentation lookup",
+    "No BM=false provenance inferred from task response",
+    "No V3 private capability exists in canonical25; positive publication-reader authority is pending genuine V3 factory",
+    "Default IG Metrics contract is still pending; Page generic seam preservation is not IG Metrics activation"
+  ]
+}

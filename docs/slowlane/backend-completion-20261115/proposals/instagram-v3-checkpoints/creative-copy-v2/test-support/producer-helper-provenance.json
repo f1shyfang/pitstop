@@ -1,0 +1,12 @@
+{
+  "originalPath": "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/produce-ready-video.mjs",
+  "originalSha256": "d714e41bfd4ccdb9683fe7686c3e840216b10bd59ddf3c03e5232b8f63617f28",
+  "adaptedPath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/test-support/produce-generated-parent.mjs",
+  "adaptedSha256": "d9b0d2e0581621b495547e263c3b5baf27aefdd5b566f39904c05e7c80907fe3",
+  "changes": [
+    "Only static Vite import loader replaces pathToFileURL dynamic TS loader",
+    "Qualification string changes browser-JWT claim to actual native controlled Clerk transport +production requireActor",
+    "No producer/factory/SQL/claim/effect assertions altered"
+  ],
+  "retainedOriginal": true
+}

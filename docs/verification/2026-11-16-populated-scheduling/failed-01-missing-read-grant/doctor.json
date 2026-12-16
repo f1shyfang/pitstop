@@ -1,0 +1,14 @@
+{
+  "status": "ready-public",
+  "url": "http://127.0.0.1:39777",
+  "pid": 128489,
+  "revision": "deebbb27d9b4c2257cc3baa6fc30aea4f44e7497",
+  "node": "v24.22.1",
+  "migrations": 25,
+  "workspace_count": 2,
+  "authenticated": false,
+  "brand_refresh": {
+    "enabled": false,
+    "schedule_mode": null
+  }
+}

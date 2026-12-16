@@ -1,0 +1,30 @@
+{
+  "status": "SCOPED_BROWSER_PASS",
+  "sourceHead": "551085df48fbd87a6489c05686bc034415b3020f",
+  "registeredMigrations": 25,
+  "runtimeInputsCompared": 790,
+  "runtimeSourceAndCopiedBytesUnchanged": true,
+  "passedJourneys": 6,
+  "httpAuthObservations": 11,
+  "realClerkDevelopmentAuth": true,
+  "syntheticProducerOptIn": false,
+  "liveRelayOptIn": false,
+  "ownedClerkFixturesDeleted": true,
+  "ownedServerAndDatabaseRemoved": true,
+  "scope": [
+    "Real Clerk sign-in and bootstrap",
+    "UI workspace creation/rename and both selection entry points",
+    "Empty genuine five-slot pilot connection inventory/reload and unavailable YouTube start without hold/flow",
+    "Owner Analytics consent enable/withdrawal/reload and workspace isolation",
+    "Cookie-free six service routes reach bearer authentication; interactive consent remains Clerk protected",
+    "Exact media GET/HEAD without token reach bodyless no-store capability rejection; POST and lookalike route remain Clerk protected"
+  ],
+  "notClaimed": [
+    "Connected provider/OAuth acceptance or publishing",
+    "Valid private media capability/content delivery over HTTP",
+    "Positive mounted TikTok editor in real browser",
+    "Studio/Planning/Relay or other excluded journeys",
+    "Whole112-obligation acceptance"
+  ],
+  "persistentRawEvidence": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser25-connections-consent"
+}

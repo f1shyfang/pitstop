@@ -1,0 +1,16 @@
+{
+  "scope": "Independent genuine original single-ID union cardinality probe; explicit22+unregistered32, compiled220 context",
+  "at": "2026-11-16T04:07:21.353464+00:00",
+  "exitCode": 1,
+  "sourceCount": 532,
+  "sourceUnchanged": true,
+  "changedDuringRun": [],
+  "probeSha256": "8a621f24931517537bd7dc1162f6ecddb4352700884c0ca557b092d42ce92f21",
+  "probeUnchanged": true,
+  "candidateSqlSha256": "7db8a8c07a9b632f6263e03addfe12eeccdc40e372f1bff15ed5fdf088d0e6a6",
+  "mainJournalEntriesAtCompletion": 24,
+  "verifiedAbsentNamespaces": [
+    "research_foundation_156a39806ff649e89b3eba7b59fb318e"
+  ],
+  "logSha256": "c3fd44015b7359465f8718cd6dfb13d2e63f5e78d905445e5ec978126f90731b"
+}

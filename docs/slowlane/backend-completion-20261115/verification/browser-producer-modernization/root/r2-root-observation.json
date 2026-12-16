@@ -1,0 +1,24 @@
+{
+  "status": "Root observed six controlled R2 protocol assertions pass; independent source and browser replay pending",
+  "passed": 6,
+  "failed": 0,
+  "sourcePins": {
+    ".cursor/skills/verify-slowlane/scripts/control.py": "e9f5a52a6dfe324c6ac4cc9c4b446bf9b8e7d7c85349eacbff33be6a561ea7ba",
+    ".cursor/skills/verify-slowlane/scripts/produce-ready-video.mjs": "d714e41bfd4ccdb9683fe7686c3e840216b10bd59ddf3c03e5232b8f63617f28",
+    ".cursor/skills/verify-slowlane/scripts/seed-producer-fixtures.mjs": "0c2f97f4a7bd90c8490dd78e9d98bd5fffcd82f03d0e2ab3a9290125f9dc2656",
+    ".cursor/skills/verify-slowlane/scripts/fixture-r2-transport.mjs": "967ba0fa3e8bbd2e49eb64fd10b1435b5c53e21dfebfb50b3d1926456545c7ed",
+    ".cursor/skills/verify-slowlane/scripts/fixture-r2-network-guard.mjs": "08622eb956c679917cbd790dd04e26aa34c3f0e1fffeae2d79cc0cf7d6d8994c"
+  },
+  "testSourceSha256": "fdd990eda43a6d243b6fc27bcd63132e925f41b33c027881058976e4e9da2399",
+  "command": "Node24 --import server-runtime.mjs --import tsx r2-probe.mjs from apps/web",
+  "evidenceQualification": "This receipt records the observed tool stdout; no separate first-run raw stdout file was captured. Test source is retained for reproducibility. No DB/browser/Actor/Billing/live-provider acceptance is inferred.",
+  "checks": [
+    "Actual R2 PUT HEAD GET mints authenticated immutable claim",
+    "Actual private R2 reader accepts exact generated claim with bytes verified",
+    "Foreign key rejected",
+    "Changed bytes rejected",
+    "Unowned endpoint rejected",
+    "Both direct R2 HTTPS and fetch blocked before dispatch"
+  ],
+  "cleanup": "Owned r2-state-* fixture directory removed by finally; no live R2 HTTP attempted"
+}

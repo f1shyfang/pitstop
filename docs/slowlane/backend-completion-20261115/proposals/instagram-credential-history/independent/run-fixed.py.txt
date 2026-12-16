@@ -1,0 +1,19 @@
+import pathlib,hashlib,json,subprocess,os,time
+base=pathlib.Path('/home/micha/.cache/slowlane-backend-acceptance-20261116');out=base/'evidence/instagram-credential-independent';repo=pathlib.Path('/home/micha/dev/fastlane-backend-acceptance-20261115');packet=pathlib.Path('/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed');old=packet.with_name('instagram-credential-v1');sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+freeze=json.loads((packet/'fixed-source-freeze.json').read_text());assert sha(packet/'fixed-source-freeze.json')=='0044251e86075ff9e1fa75925fd267428cfb78a1f7ae7b1eb4d2b31977e5881b'
+for name,want in freeze.items():assert sha(packet/'overlay'/name)==want,name
+assert (packet/'native.inject.txt').read_bytes()==(old/'native.inject.txt').read_bytes()
+assert sha(out/'generic-boundary.inject.txt')=='adee98c86746006fb69a10a5ae3601069814b91b3f94b145d9c878ce45af36de'
+assert sha(out/'exchange-provenance.test.ts')=='0748477935b556dd2e7a9a5e1e9ba8b325c39a4954cb71cdb56d0d5b2cb638fc'
+files=set((repo/'apps/web/src').rglob('*.ts'))|set((repo/'apps/web/src').rglob('*.tsx'))|set((repo/'apps/web/drizzle').rglob('*'))|set(packet.rglob('*.ts'))
+files|={repo/'pnpm-lock.yaml',repo/'apps/web/package.json',packet/'native.inject.txt',packet/'native.config.mjs',packet/'proposal.config.mjs',packet/'regression.config.mjs',packet/'fixed-source-freeze.json',old/'receipt.json',out/'generic-boundary.inject.txt',out/'fixed-native.config.mjs',out/'fixed-portable.config.mjs',out/'exchange-provenance.test.ts',out/'exchange-provenance-v2.test.ts',out/'fixed-mutation-controls.test.ts',out/'fixed-snapshot-native.inject.txt',out/'v2-diagnostic-equivalence.json',base/'evidence/publishing25-allocation.json'}
+files=sorted(p for p in files if p.is_file() and 'node_modules' not in p.parts)
+def pins():return {str(p):sha(p) for p in files}
+before=pins();(out/'fixed-source-before.json').write_text(json.dumps(before,indent=2)+'\n');env=dict(os.environ);env['PATH']=str(base/'node_modules/node/bin')+':'+str(base/'node_modules/.bin')+':'+env['PATH'];env['NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST']=str(base/'evidence/publishing25-allocation.json');env['PILOT_CONNECTION_TEST_DATABASE_URL']='postgresql://micha@127.0.0.1:55493/test_backend_publishing25_20261116';env['PILOT_CONNECTION_NATIVE_REQUIRED']='true'
+results=[];vitest=['node',str(repo/'apps/web/node_modules/vitest/vitest.mjs'),'run']
+commands=[('fixed-independent-portable.log',vitest+['--config',str(out/'fixed-portable.config.mjs'),'--reporter=verbose']),('fixed-independent-native.log',['flock','-w','60',str(base/'native.lock'),'env']+vitest+['--config',str(out/'fixed-native.config.mjs'),'-t','PROPOSAL NATIVE|INDEPENDENT generic','--reporter=verbose'])]
+for log,cmd in commands:
+ start=time.time()
+ with (out/log).open('w') as f:r=subprocess.run(cmd,cwd=repo/'apps/web',env=env,stdout=f,stderr=subprocess.STDOUT)
+ results.append({'log':log,'exitCode':r.returncode,'seconds':time.time()-start,'command':cmd,'logSha256':sha(out/log)})
+after=pins();(out/'fixed-source-after.json').write_text(json.dumps(after,indent=2)+'\n');result={'inputCount':len(before),'unchanged':before==after,'changed':[k for k in before if before[k]!=after[k]],'fixedSourceFreeze':freeze,'unchangedOriginalGeneric2Probe':sha(out/'generic-boundary.inject.txt'),'v2DiagnosticOnly':json.loads((out/'v2-diagnostic-equivalence.json').read_text()),'results':results};(out/'fixed-run.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result))

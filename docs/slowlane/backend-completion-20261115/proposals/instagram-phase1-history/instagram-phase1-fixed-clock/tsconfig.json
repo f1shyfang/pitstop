@@ -1,0 +1,1 @@
+{"compilerOptions":{"target":"ES2022","module":"ESNext","moduleResolution":"Bundler","strict":true,"noEmit":true,"skipLibCheck":true,"esModuleInterop":true,"paths":{"@/*":["/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/*"]},"types":["node"]},"include":["./*.ts","./*.mts"]}

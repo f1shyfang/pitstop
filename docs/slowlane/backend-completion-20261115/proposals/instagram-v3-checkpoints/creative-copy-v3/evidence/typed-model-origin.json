@@ -1,0 +1,11 @@
+{
+  "scope": "Unregistered four-table declarative candidate mechanically mirrors native declarations; imperative source/native review remains separate.",
+  "catalog": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/creative-candidate-native-catalog.json",
+  "sqlPins": {
+    "creative-instagram-v3.sql": "5541aeb6d1dcf5216e501a8ec4c44714dac18fc01cb5d77febec1213cdcbcd9d",
+    "creative-instagram-v3-derived.sql": "4f25ecb0115d0e81518f228021fb429f11647aa77e00f57213be2f633d3b7ced"
+  },
+  "tableCount": 4,
+  "columnCount": 90,
+  "model": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-schema.ts"
+}

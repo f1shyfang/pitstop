@@ -1,0 +1,8 @@
+{
+  "scope": "PREPARED ONLY; not run. Apply candidate32 in beforeAll after actual22; original17 remain baseline-only until this run passes.",
+  "originalSource": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/pilot-publication.postgres.integration.test.ts",
+  "originalSha256": "41e4a8cb08fd16e4aa03efaa6b380d65bbcbfd66ffed3430601b7e122b975989",
+  "virtualSha256": "567c4e9d58505218925579c0cadba44e1179901f4a92f1ae458ffae7477fb133",
+  "candidateSha256": "7db8a8c07a9b632f6263e03addfe12eeccdc40e372f1bff15ed5fdf088d0e6a6",
+  "nativeRunPendingFixedSourceFreeze": true
+}

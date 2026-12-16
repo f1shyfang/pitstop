@@ -1,0 +1,36 @@
+{
+  "results": [
+    {
+      "id": "brand-core",
+      "status": "failed",
+      "error": "expect(locator).toBeVisible() failed\n\nLocator: locator('section').filter({ has: getByRole('heading', { name: 'How Relay says your names', exact: true }) })\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" locator('section').filter({ has: getByRole('heading', { name: 'How Relay says your names', exact: true }) }) with timeout 5000ms\n  - waiting for locator('section').filter({ has: getByRole('heading', { name: 'How Relay says your names', exact: true }) })\n"
+    },
+    {
+      "id": "brand-second-session",
+      "status": "failed",
+      "error": "A fresh authorized session did not read the saved unconfirmed Brand pronunciation state"
+    }
+  ],
+  "events": [
+    {
+      "label": "create workspace Brand primary 83c2daa9",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "create workspace Brand primary 83c2daa9",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "sign in again through a second browser context",
+      "phase": "before",
+      "path": "blank"
+    },
+    {
+      "label": "sign in again through a second browser context",
+      "phase": "after",
+      "path": "/home/new"
+    }
+  ]
+}

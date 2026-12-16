@@ -6,6 +6,7 @@ import type {
   ServiceWorkspaceContext,
 } from "@/lib/jobs/service";
 import type { PublishingMode } from "../contracts";
+import type { CredentialPayload } from "./credential-payload";
 
 export type PublishingOwnerContext =
   | Readonly<{
@@ -20,7 +21,17 @@ export type PublishingOwnerContext =
       persistedJob: Readonly<{ jobId: string; fence: number }>;
     }>;
 
+export type DistributionRevisionBinding = Readonly<{
+  id: string;
+  contentDigest: string;
+  annotationRevisionId: string;
+  caption: string;
+  mandatoryFacts: Readonly<{ generated: true; syntheticMedia: true }>;
+  policyRevision: 1;
+}>;
+
 export type CreativeReadyMedia = Readonly<{
+  distributionRevision?: DistributionRevisionBinding;
   workspaceId: string;
   creativeVersionId: string;
   mediaId: string;
@@ -28,6 +39,8 @@ export type CreativeReadyMedia = Readonly<{
   byteLength: number;
   contentType: "video/mp4";
   sourceRevision: number;
+  /** Only supplied by the actual generated-source resolver, from the quoted immutable annotation. */
+  originalCaption?: string | null;
   mandatoryDisclosures: readonly string[];
   disclosurePolicyRevision: number;
   executionApprovalId: string;
@@ -47,6 +60,7 @@ export type CreativePort = Readonly<{
     context: PublishingOwnerContext,
     input: {
       creativeVersionId: string;
+      distributionRevisionId?: string;
       assetId: string;
       assetVersion: string;
       requiredUsage: "publishing_video";
@@ -79,6 +93,7 @@ export type CreativePort = Readonly<{
       assetVersion: string;
       start: number;
       endExclusive: number;
+      budget?: Readonly<{ deadlineAtMs: number; signal?: AbortSignal }>;
     },
   ): Promise<
     Readonly<{
@@ -184,12 +199,7 @@ export type ConnectionProtocolPort = Readonly<{
       displayName: string;
       handle: string | null;
       capabilities: Readonly<Record<string, boolean>>;
-      credential: Readonly<{
-        accessToken: string;
-        refreshToken: string | null;
-        scopes: readonly string[];
-        expiresAt: string | null;
-      }>;
+      credential: CredentialPayload;
     }[]
   >;
   revoke(input: { token: string }): Promise<void>;

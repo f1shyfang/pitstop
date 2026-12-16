@@ -1,0 +1,141 @@
+{
+  "scope": "Fresh durable genuine OAuth to actual default Metrics configuration/sync/jobs/member Analytics read; controlled provider HTTP",
+  "timestampUtc": "2026-11-16T02:52:37.144498+00:00",
+  "headAtEvidenceCapture": "cd109035543b5e9f408fb58634d7adca4381c4c6",
+  "productionEditedByThisUnit": false,
+  "sourceFiles": [
+    {
+      "path": "apps/web/src/test/metrics-oauth-native-flow.ts",
+      "sha256": "32c8739b14c244e7cce70f478fcc29f6038bb87be2d570832f5cfc15693f84b4"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/metrics-owner-meta-oauth.postgres.integration.test.ts",
+      "sha256": "a19e73de882f484b2a614cca37925b14462aa6b561aed94c193f012928a7b88b"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/pilot-oauth-routes.postgres.integration.test.ts",
+      "sha256": "2895b60a2fd14541c87bb337bd72fc2dc1ac26333a16c0ef67a3eb289b1e9410"
+    }
+  ],
+  "allTestSourceHashesUnchangedSincePreNativeFreeze": true,
+  "testedProductionDependencyPins": [
+    {
+      "path": "apps/web/src/lib/auth/actor.ts",
+      "sha256": "23c29d382d9d44a436a8126ce0d95a8bf842f910ebf11960433d3df23a144f51"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture.ts",
+      "sha256": "2174305c57af7ad0487fdb0432146fbdf72f3280ca9e26aa9a3610bcc4ca8649"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/pilot-oauth-runtime.ts",
+      "sha256": "0649d64778f455fde0101dfacbe01846e044a45c76d310c33cd930f6ecb538b4"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/application/pilot-oauth-connections.ts",
+      "sha256": "6fb43f577eba765a5aa81f2d74862ad819a634a32e13c608e498a3e0681132d1"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/metrics-owner.ts",
+      "sha256": "1a1fd387c52c010d316d5e307748433ddd97ee7ed6a70716745923f68c83c5f7"
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/metrics-owner.ts",
+      "sha256": "deb565012859032f4aa574918a16488b51860857d90edf186e4af1d06ef8b58d"
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/meta-oauth.ts",
+      "sha256": "b166c0cbfc3941eceb9f621d00d8cba285cc352f57b47ff077332d4c57b57b99"
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/meta-oauth-store.ts",
+      "sha256": "f94d830638e4ff792502fd9160090429c15e69f3681ab215e9ab5d22d0c987e0"
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/metrics-metadata.ts",
+      "sha256": "4ffcdd369ac49ed87200ea1a21fe967bf4047fc508b9ee02acc4c3d696de964d"
+    },
+    {
+      "path": "apps/web/src/modules/performance/infrastructure/metrics-runtime.ts",
+      "sha256": "4e3602971cb11d6ece20ff58d2990f53803e54be58c06a6e505f87adc3bc86c1"
+    },
+    {
+      "path": "apps/web/src/modules/performance/infrastructure/metrics-configuration-store.ts",
+      "sha256": "90320947cc4e55a685ae193021a68abe0a082afe52f68c9c25bf06adaa6511c4"
+    },
+    {
+      "path": "apps/web/src/modules/performance/infrastructure/worker.ts",
+      "sha256": "91fec69e3136a6f5f3d3f7566fc371efa08849d0dd753dde95e6f9fd23238e12"
+    },
+    {
+      "path": "apps/web/src/modules/performance/infrastructure/provider-adapter.ts",
+      "sha256": "a3a71032587a69f9b07cdc938fa53ee591e9f2aca3447f0738ea41053b4a86ea"
+    }
+  ],
+  "database": {
+    "manifest": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/advertising24-allocation.json",
+    "manifestSha256": "b7ae8b3f3bfdaaa63ca50834acbe0675e8451d51262373e5c22b03fa79de963b",
+    "database": "test_backend_advertising24_20261116",
+    "role": "micha",
+    "oid": "357520",
+    "serverVersion": "170012",
+    "port": 55493,
+    "fixture": "Complete registered24 migrations freshly replayed inside each random owned namespace; fixtures do not mutate public",
+    "registeredMigrationCount": 24,
+    "lastTag": "0031_advertising_remote_pause",
+    "lastSqlSha256": "9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728",
+    "journalSha256": "27a7e3d421f9e76fc174aad6cfb1d7ce278b681d6330cec3c18db94fa1b2eeef",
+    "candidateSqlUsed": false,
+    "cleanup": "Both ResearchFixture afterAll close calls completed; close verifies each random namespace absent"
+  },
+  "checks": {
+    "native": {
+      "passed": 19,
+      "skipped": 0,
+      "files": 2,
+      "durationSeconds": 8.69,
+      "testSeconds": 6.29,
+      "log": "native24.log"
+    },
+    "typecheck": {
+      "command": "pnpm --filter web exec tsc --noEmit",
+      "exitCode": 0,
+      "log": "typecheck.log"
+    },
+    "biome": {
+      "command": "pnpm --filter web exec biome check src/test/metrics-oauth-native-flow.ts src/modules/publishing/infrastructure/metrics-owner-meta-oauth.postgres.integration.test.ts src/modules/publishing/infrastructure/pilot-oauth-routes.postgres.integration.test.ts",
+      "exitCode": 0,
+      "log": "biome.log"
+    }
+  },
+  "journeys": {
+    "meta": [
+      "Actual Meta OAuth service/store performs permission check, identity, discovery and selection; declined ads_read creates neither credential nor connection",
+      "Selected account remains error at revision1 and Metrics setup unavailable",
+      "Mounted metadata POST rejects extra fields and cross-site origin before HTTP; strict body real readonly GET produces proof/revision2 while state remains error",
+      "Mounted default source POST derives configuration1 from exact current owner facts; no client asserted binding facts",
+      "Mounted default sync POST and jobs POST produce succeeded pinned run, two current heads and complete configuration1 coverage",
+      "Default member Analytics read returns AUD123 minor units from controlled spend1.23; account remains error/revision2",
+      "No new Billing reservation or publishing.posts line; posting usage preserved exactly"
+    ],
+    "youtube": [
+      "Initial genuine mounted OAuth returns actual upload+readonly scopes and Metrics unavailable despite requested Analytics scope",
+      "Explicit genuine OAuth refresh returns all three scopes, preserving account UUID and one used connection slot",
+      "Mounted default source POST/sync POST/jobs POST produce succeeded configuration1 run with exact upstream binding",
+      "Three current heads and complete coverage link exact run/configuration; default Analytics returns views5",
+      "No publishing.posts line or new Billing reservation; posting usage preserved exactly"
+    ]
+  },
+  "controls": [
+    "HTTP hoisted deny-by-default before default adapter imports; only explicit known controlled Google/Meta endpoints allowed",
+    "Only real DB locator and Clerk transport mocked; actual Identity/AppTx/vault/pilot entitlement/worker/upstream owner ports run",
+    "No manually inserted upstream account/credential/connection authority in these two journeys; actual OAuth producers create rows",
+    "All existing assertions and full18 pilot OAuth cases retained; existing Meta journey extended"
+  ],
+  "limitations": [
+    "Controlled provider HTTP is not live Google/Meta acceptance",
+    "Two extended end-to-end journeys plus17 retained cases; no whole MVP/browser/external-provider acceptance claim",
+    "Root owns public24/catalog/history proofs; namespace tests use that registered chain and do not replace those proofs",
+    "Historical /tmp overlays were lost; none are evidence for this run"
+  ]
+}

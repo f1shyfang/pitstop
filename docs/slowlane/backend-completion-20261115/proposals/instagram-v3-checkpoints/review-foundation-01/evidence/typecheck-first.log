@@ -1,0 +1,18 @@
+[96msrc/modules/publishing/infrastructure/instagram-review-factory.ts[0m:[93m172[0m:[93m79[0m - [91merror[0m[90m TS2551: [0mProperty 'value' does not exist on type 'number'. Did you mean 'valueOf'?
+
+[7m172[0m    const fields=Object.getOwnPropertyDescriptors(value),length=fields.length?.value;
+[7m   [0m [91m                                                                              ~~~~~[0m
+
+  [96m../../node_modules/.pnpm/typescript@5.9.3/node_modules/typescript/lib/lib.es5.d.ts[0m:[93m585[0m:[93m5[0m
+    [7m585[0m     valueOf(): number;
+    [7m   [0m [96m    ~~~~~~~~~~~~~~~~~~[0m
+    'valueOf' is declared here.
+[96msrc/modules/publishing/infrastructure/instagram-review-repository.ts[0m:[93m62[0m:[93m2[0m - [91merror[0m[90m TS2322: [0mType 'Readonly<{ id: `${string}-${string}-${string}-${string}-${string}`; workspace_id: WorkspaceId; request_key: string; actor_user_id: UserId; actor_session_hash: string; session_key_id: string; ... 30 more ...; deadline_at_text: string; }>' is not assignable to type 'Readonly<{ id: string; workspace_id: string; request_key: string; actor_user_id: string; actor_session_hash: string; session_key_id: string; command_digest: string; scheduling_intent_digest: string; ... 28 more ...; deadline_at_text: string; }>'.
+  Types of property 'account_source_version' are incompatible.
+    Type 'string | undefined' is not assignable to type 'string'.
+      Type 'undefined' is not assignable to type 'string'.
+
+[7m62[0m  return Object.freeze({id:requestId,workspace_id:current.workspaceId,request_key:input.requestKey,actor_user_id:current.actor.userId,actor_session_hash:input.sessionHash,session_key_id:input.sessionKeyId,command_digest:input.commandDigest,scheduling_intent_digest:input.schedulingIntentDigest,kind:input.kind,placement_id:input.placementId??null,expected_placement_revision:input.expectedPlacementRevision??null,account_id:credential.accountId,account_revision:credential.accountRevision,account_source_version:input.material.accountSourceVersion,credential_id:credential.credentialId,credential_revision:credential.credentialRevision,credential_fingerprint:credential.credentialFingerprint,app_id:credential.appId,graph_version:credential.graphVersion,facebook_user_id:credential.facebookUserId,page_id:credential.pageId,professional_subject:credential.professionalAccountId,campaign_id:input.material.campaignId!,campaign_version:input.material.campaignVersion!,campaign_brief_id:input.material.campaignBriefId!,technical_receipt_id:input.technical.receiptId,technical_digest:input.technical.technicalDigest,material_digest:input.materialDigest,approved_hashtag:input.selectedHashtag,required_disclosures:["synthetic_media"],use_manifest_hash:input.use.hash,contract_revision:input.use.manifest.graphContractSha256,request_hash:String(request.request_hash),execution_state:"prepared",deadline_live:true,attempt_id:attemptId,deadline_at_text:new Date(input.deadlineAtMs).toISOString()});
+[7m  [0m [91m ~~~~~~[0m
+
+Composite V3+Creative overlay TypeScript: 2 diagnostics; 21 external files; main unmodified.

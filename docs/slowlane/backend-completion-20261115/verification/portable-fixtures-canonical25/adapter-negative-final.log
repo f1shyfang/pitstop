@@ -1,0 +1,11 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ✓ src/test/pglite-canonical-migrations.test.ts > executes full scripts with dollar-quoted semicolons and records exact hashes once 1620ms
+ ✓ src/test/pglite-canonical-migrations.test.ts > rolls pending DDL and ledger back, retries corrected unapplied SQL and rejects applied tampering 1146ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  15:47:42
+   Duration  2.92s (transform 28ms, setup 0ms, import 58ms, tests 2.77s, environment 0ms)
+

@@ -1,0 +1,89 @@
+
+ RUN  v4.1.12 /home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1
+
+ ↓ instagram-public-evidence.test.ts > binds exact media owner/VIDEO/REELS/AI label before a genuine fixed public-only edge ID match
+ ↓ instagram-public-evidence.test.ts > keeps original container status IN_PROGRESS distinct and nonpublic
+ ↓ instagram-public-evidence.test.ts > keeps original container status FINISHED distinct and nonpublic
+ ↓ instagram-public-evidence.test.ts > keeps original container status PUBLISHED distinct and nonpublic
+ ↓ instagram-public-evidence.test.ts > keeps original container status ERROR distinct and nonpublic
+ ↓ instagram-public-evidence.test.ts > keeps original container status EXPIRED distinct and nonpublic
+ ↓ instagram-public-evidence.test.ts > rejects a status receipt identifying a different original container
+ ↓ instagram-public-evidence.test.ts > keeps wrong id unknown without making a hashtag request
+ ↓ instagram-public-evidence.test.ts > keeps wrong owner unknown without making a hashtag request
+ ↓ instagram-public-evidence.test.ts > keeps missing owner unknown without making a hashtag request
+ ↓ instagram-public-evidence.test.ts > keeps numeric rounded id unknown without making a hashtag request
+ ↓ instagram-public-evidence.test.ts > keeps image unknown without making a hashtag request
+ ↓ instagram-public-evidence.test.ts > keeps feed unknown without making a hashtag request
+ ↓ instagram-public-evidence.test.ts > keeps story unknown without making a hashtag request
+ ↓ instagram-public-evidence.test.ts > keeps missing label unknown without making a hashtag request
+ ↓ instagram-public-evidence.test.ts > keeps false label unknown without making a hashtag request
+ ↓ instagram-public-evidence.test.ts > keeps string label unknown without making a hashtag request
+ ↓ instagram-public-evidence.test.ts > does not fabricate false label when no label was required and the provider omits it
+ ↓ instagram-public-evidence.test.ts > a valid own-media permalink alone stays unknown when public-only lookup has no exact ID
+ ↓ instagram-public-evidence.test.ts > accepts later changed page content even when the provider repeats its documented after cursor
+ ↓ instagram-public-evidence.test.ts > stops a repeated page even if the provider changes cursor or reorders IDs
+ ↓ instagram-public-evidence.test.ts > stops at the page cap without promoting absence to private or a release
+ ↓ instagram-public-evidence.test.ts > rejects more than the documented50 records rather than finding a target outside the bound
+ ↓ instagram-public-evidence.test.ts > unsupported version v21.0 makes zero HTTP calls
+ ↓ instagram-public-evidence.test.ts > unsupported version v26.0 makes zero HTTP calls
+ ↓ instagram-public-evidence.test.ts > unsupported version  makes zero HTTP calls
+ ↓ instagram-public-evidence.test.ts > unsupported version v27.0/../v21.0 makes zero HTTP calls
+ ↓ instagram-public-evidence.test.ts > invalid page budget 0 makes zero HTTP calls
+ ↓ instagram-public-evidence.test.ts > invalid page budget 4 makes zero HTTP calls
+ ↓ instagram-public-evidence.test.ts > invalid page budget NaN makes zero HTTP calls
+ ↓ instagram-public-evidence.test.ts > invalid page budget Infinity makes zero HTTP calls
+ ↓ instagram-public-evidence.test.ts > invalid original deadline NaN makes zero HTTP calls
+ ↓ instagram-public-evidence.test.ts > invalid original deadline Infinity makes zero HTTP calls
+ ↓ instagram-public-evidence.test.ts > invalid original deadline 1794804898863 makes zero HTTP calls
+ ↓ instagram-public-evidence.test.ts > expired or already-aborted original budget makes zero HTTP calls
+ ↓ instagram-public-evidence.test.ts > original deadline aborts a blocked identity HTTP call and never starts public lookup
+ ↓ instagram-public-evidence.test.ts > body read is aborted under the same original deadline
+ ↓ instagram-public-evidence.test.ts > a delayed valid response cannot refresh the original deadline for a second read
+ ↓ instagram-public-evidence.test.ts > a429 public source is unknown and never blindly retried
+ ↓ instagram-public-evidence.test.ts > exhausted platform usage prevents another page request
+ ↓ instagram-public-evidence.test.ts > invalid present platform usage not-json prevents another page
+ ↓ instagram-public-evidence.test.ts > invalid present platform usage {} prevents another page
+ ↓ instagram-public-evidence.test.ts > invalid present platform usage {"call_count":"100"} prevents another page
+ ↓ instagram-public-evidence.test.ts > a caller abort during a real transport read cancels without starting the public edge
+ ↓ instagram-public-evidence.test.ts > rejects a redirected public lookup instead of following an unauthenticated source
+ ↓ instagram-public-evidence.test.ts > fixed next-edge reconstruction rejects a foreign next URL without following it
+ ↓ instagram-public-evidence.test.ts > unknown required labels block before HTTP rather than pretending representability
+stdout | legacy-public-evidence.test.ts > an authenticated exact id and permalink without owner/product/label/public-only source is unknown
+PERMALINK_ONLY_OBSERVATION {"requests":["/v27.0/17900000000000001"],"kind":"public","public":true}
+
+ × legacy-public-evidence.test.ts > an authenticated exact id and permalink without owner/product/label/public-only source is unknown 23ms
+   → expected { kind: 'public', …(3) } to match object { kind: 'unknown', public: false }
+(2 matching properties omitted from actual)
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  legacy-public-evidence.test.ts > an authenticated exact id and permalink without owner/product/label/public-only source is unknown
+AssertionError: expected { kind: 'public', …(3) } to match object { kind: 'unknown', public: false }
+(2 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "kind": "unknown",
+-   "public": false,
++   "kind": "public",
++   "public": true,
+  }
+
+ ❯ legacy-public-evidence.test.ts:28:18
+     26|     JSON.stringify({ requests, kind: result.kind, public: result.publi…
+     27|   );
+     28|   expect(result).toMatchObject({ kind: "unknown", public: false });
+       |                  ^
+     29| });
+     30|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 skipped (2)
+      Tests  1 failed | 47 skipped (48)
+   Start at  15:53:58
+   Duration  356ms (transform 60ms, setup 0ms, import 151ms, tests 24ms, environment 0ms)
+

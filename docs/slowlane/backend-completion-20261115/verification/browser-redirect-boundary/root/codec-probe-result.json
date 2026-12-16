@@ -1,0 +1,14 @@
+{
+  "diagnosticOnly": true,
+  "notUserPathProof": true,
+  "bytes": 2546,
+  "info": {
+    "canPlay": "probably",
+    "readyState": 4,
+    "networkState": 1,
+    "error": null,
+    "width": 320,
+    "height": 568,
+    "duration": 1.208333
+  }
+}

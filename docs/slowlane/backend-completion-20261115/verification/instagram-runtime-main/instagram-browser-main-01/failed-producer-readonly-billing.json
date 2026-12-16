@@ -1,0 +1,22 @@
+{
+  "name": "slowlane_verify",
+  "oid": "16384",
+  "role": "micha",
+  "address": "127.0.0.1",
+  "port": 35529,
+  "version": "170012",
+  "directory": "/tmp/slowlane-verify-66usvm3z/pg",
+  "dbNow": "2026-11-17T14:45:51.246783+11:00",
+  "billing": [
+    {
+      "state": "active",
+      "financial_hold": false,
+      "status": "active",
+      "paid_period_start": "2026-11-17T14:43:55.150524+11:00",
+      "paid_period_end": "2026-12-17T14:44:55.150524+11:00",
+      "approved_by": "synthetic-producer-fixture",
+      "approved_at": "2026-11-17T14:44:55.150524+11:00",
+      "enabled_at": "2026-11-17T14:44:55.150524+11:00"
+    }
+  ]
+}

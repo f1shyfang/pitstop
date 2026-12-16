@@ -1,0 +1,33 @@
+{
+  "projectRef": "vzqdvjlhkagxqwmqcwtm",
+  "projectName": "Slowlane",
+  "sourceRepository": "f1shyfang/lyra_hackathon",
+  "sourceCommit": "cfd8cd45039d1f5982cb8af0d7569ffc9b12a414",
+  "workspaceId": "642be554-c513-5799-8c06-50b85f425476",
+  "workspaceName": "LinkedIn post library",
+  "files": 21,
+  "sourceRows": 19120,
+  "posts": 458,
+  "distinctEnrichedComments": 9344,
+  "orphanComments": 0,
+  "observations": 9802,
+  "corpora": 18,
+  "verifiedSourceChecksums": 18,
+  "embeddingModel": "text-embedding-3-small",
+  "embeddingDimensions": 1536,
+  "embeddings": 9802,
+  "embeddingBatches": 162,
+  "settledModelRequests": 164,
+  "unsettledRequests": 0,
+  "chargedMicrousd": 54146,
+  "liveVerification": {
+    "semanticSources": 5,
+    "answerStatus": "answered",
+    "citedStatements": 2,
+    "answerModel": "gpt-6-luna",
+    "queryRequestId": "a55aec1f-3f09-4c37-a894-6c10a8e5f70c",
+    "answerRequestId": "27f97b05-c055-433a-bb34-0de8d3ec50fe"
+  },
+  "sourceStorage": "Supabase private lyra_import schema",
+  "browserRolesHaveSourceAccess": false
+}

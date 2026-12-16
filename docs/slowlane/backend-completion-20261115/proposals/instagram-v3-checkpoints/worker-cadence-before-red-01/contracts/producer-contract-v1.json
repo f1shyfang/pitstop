@@ -1,0 +1,69 @@
+{
+  "status": "Root approved V3 implementation external-only; explicit additive implementation contract, historical packet c8519baf unchanged",
+  "version": "instagram-v3-implementation-contract-v1",
+  "owner": {"application": "domain_investigation", "sql": "migration_investigation", "creative": "performance_privacy_fix"},
+  "basePacket": "../instagram-v3-contract/packet.json SHA c8519baff584844e2668f69c2868946ec434cd0c6500c88a77bb97c129f41797",
+  "primaryQuota": {
+    "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/content_publishing_limit",
+    "accessedDate": "2026-11-16",
+    "access": "Official readable markdown74 lines; current v27.0 example. No live provider call.",
+    "excerpts": ["If the since parameter is omitted", "within the last 24 hours", "quota_total", "quota_duration"],
+    "request": "GET fixed graph.facebook.com/v27.0/<actual professionalSubject>/content_publishing_limit?fields=quota_usage,config; Bearer actual retained Facebook User token; omit since",
+    "response": "Exactly one data item; quota_usage nonnegative safe integer; config.quota_total positive safe integer; config.quota_duration=86400. Require actual usage<actual total. Do not hardcode provider total50 or reserve external quota.",
+    "reviewMaxGets": 7,
+    "reviewBudgetMs": 10000,
+    "failure": "Unavailable before new post hold/content. Missing/ambiguous/malformed quota or unsupported duration never interpreted as zero usage.",
+    "limits": "Current read is observation, not reserved provider capacity or guaranteed success of later publish. Provider enforces concurrent/external use. Local posts50 is separate."
+  },
+  "tableNames": ["publishing_instagram_review_requests", "publishing_instagram_review_receipts", "publishing_instagram_hashtag_buckets", "publishing_instagram_hashtag_attempts", "publishing_instagram_hashtag_resolutions", "publishing_instagram_public_receipts"],
+  "additiveFieldDeltas": {
+    "review_requests.max_gets": "literal7, replaces proposed6 only; original10s physical+wall budget unchanged",
+    "review_requests.operator_use_manifest": "Immutable bounded8KB strict JSON of actual operator-reviewed evidence references; SQL hash binds whole whitelist. Client cannot supply. App/product/version and actual evidence digest fields required; no built-in approval/default values.",
+    "review_receipts.quota_usage": "nonnegative bigint safe integer <=9000000000000000",
+    "review_receipts.quota_total": "positive bigint safe integer <=9000000000000000",
+    "review_receipts.quota_duration": "literal86400 integer seconds",
+    "review_receipts.quota_observed_at": "actual DB observation timestamptz preserving microseconds, <=receipt.observed_at; actual private fixed GET parsed result",
+    "phases.instagram_intent_stage": "V3 preflight only before_initialize|before_publish, NULL for all other phase/protocols. SQL request digest includes it. Preflight is metadata-only and may not itself capture/release.",
+    "preflightReceipt": "strict instagram_preflight_v1 {stage,credentialFingerprint,checkedPrerequisitesDigest,quota:{usage,total,duration:86400},observedAt}; current actual quota/permissions checked within original phase budget, no raw User token or Page response",
+    "operations.instagram_review_id": "Same-workspace immutable review receipt pointer; V3 only",
+    "operations.instagram_container_outcome_id": "Same-workspace immutable original container outcome pointer; NULL before actual known container",
+    "operations.instagram_media_outcome_id": "Same-workspace immutable original publish media outcome pointer; NULL before actual known media",
+    "outcomes.instagram_public_receipt_id": "Required only V3 public; NULL every other outcome/protocol. Actual original public receipt (no public page digest)."
+  },
+  "preflightFreshness": {
+    "initialize": "Actual stage=before_initialize prerequisites outcome, quota current and observed within60seconds, original policy/credential facts unchanged; maximum3 preflight phases for this stage",
+    "publish": "Actual original FINISHED observation and stage=before_publish current quota/prerequisites within60seconds; maximum3 preflight phases for this stage; no create/publish resend after uncertainty",
+    "meaning": "Local bounded freshness/retry policy, not a provider guarantee; read-only preflight before publish adds no new post allowance or content authority. Further root/SQL review applies before adoption."
+  },
+  "operatorUseManifestShape": {
+    "protocol": "instagram_reviewed_use_v1",
+    "product": "instagram_facebook_login_page_linked",
+    "appId": "actual configured appID",
+    "graphVersion": "v27.0",
+    "reviewedAt": "operator-reviewed timestamp; actual reviewed source references must exist outside code",
+    "appReviewEvidenceSha256": "nonsecret actual evidence digest",
+    "businessVerificationEvidenceSha256": "nonsecret actual evidence digest",
+    "allowedDiscoveryUseEvidenceSha256": "nonsecret actual evidence digest",
+    "minimalAccountingRetentionEvidenceSha256": "nonsecret actual evidence digest",
+    "applicableAgreementsEvidenceSha256": "nonsecret actual reviewed applicability/evidence digest; no inferred not-required boolean",
+    "licensingRetentionBackupPolicySha256": "nonsecret actual reviewed policy digest",
+    "graphContractSha256": "nonsecret reviewed exact product/version contract digest"
+  },
+  "hashProducerSignatures": {
+    "publishing_instagram_review_request_hash": "(publishing_instagram_review_requests)->text; explicit original immutable fields only, excludes execution_state and request_hash; all timestamps in native PG jsonb representation",
+    "publishing_instagram_review_receipt_hash": "(publishing_instagram_review_receipts)->text; to_jsonb(actualrow)-result_hash, all declared safe quota/manifest references included",
+    "publishing_instagram_hashtag_attempt_hash": "(publishing_instagram_hashtag_attempts)->text; to_jsonb(actualrow)-intent_hash",
+    "publishing_instagram_hashtag_resolution_hash": "(publishing_instagram_hashtag_resolutions)->text; to_jsonb(actualrow)-result_hash",
+    "publishing_instagram_public_receipt_hash": "(publishing_instagram_public_receipts)->text; to_jsonb(actualrow)-result_hash",
+    "publishing_post_v3_assert_bound": "(workspace uuid,operation uuid)->boolean; original receipt/snapshot/job/reservation/line/audit/policy/grant linkage",
+    "publishing_post_v3_assert_terminal": "(workspace uuid,operation uuid,outcome uuid)->text; capture|release only exact original closed terminal proof, no current optional network prerequisites"
+  },
+  "producerOrder": [
+    "TxA budget before actual Clerk requireActor({tx}); exact command replay; real current material inspector; actual retained credential metadata; actual configured operator manifest; INSERT immutable review request/audit and global attempted tag under bucket lock; return actual request/attempt hashes. Commit ACK+original budget before any GET.",
+    "Private committed-review capability calls fixed GET plan only, revalidating actual current original Actor/session/account/vault/request in bounded short AppTx before each HTTP, no open DB lock during provider call. Actual User token stays private; no generic token callback.",
+    "TxB original budget+Actor/session/member/account/vault/material/placement CAS revalidation; INSERT actual resolver proof then actual receipt/audit with SQL-produced hashes; existing Scheduling.review/reschedule in same AppTx validates private receipt context and persists approved snapshot; complete original request state; rollback keeps committed TxA attempt.",
+    "Confirm existing real persisted ready job+post.confirmed audit+retention before genuine Billing scope prepare; V3 op insert bound to actual receipt; private scope commit validates original exact AppTx/principal. Same shared lifetime50 publishing.posts reservation.",
+    "Actual purpose-capability-first worker -> original phase/audit +any required global tag intent -> COMMIT ACK -> fixed original provider operation -> actual closed outcome/public receipt -> exact original private Billing terminal verifier. Late and read-only recovery preserve canonical25 actor/original-vault semantics."
+  ],
+  "replayAndUi": "A successful transport retry retains the same requestKey and original response. After permanently expired/abandoned review, server returns explicit refresh-required; user action starts a NEW requestKey and clears old receipt/context while preserving actual caption/selection. No automatic retry loop renews time or silently allocates another tag attempt. Reload recovers original permanent request identity through current actor/session scoped inventory/result; no plaintext secret state."
+}

@@ -1,0 +1,476 @@
+diff --git a/apps/web/src/modules/publishing/application/ports.ts b/apps/web/src/modules/publishing/application/ports.ts
+index b47c14f4..024ff095 100644
+--- a/apps/web/src/modules/publishing/application/ports.ts
++++ b/apps/web/src/modules/publishing/application/ports.ts
+@@ -6,6 +6,7 @@ import type {
+   ServiceWorkspaceContext,
+ } from "@/lib/jobs/service";
+ import type { PublishingMode } from "../contracts";
++import type { CredentialPayload } from "./credential-payload";
+ 
+ export type PublishingOwnerContext =
+   | Readonly<{
+@@ -185,12 +186,7 @@ export type ConnectionProtocolPort = Readonly<{
+       displayName: string;
+       handle: string | null;
+       capabilities: Readonly<Record<string, boolean>>;
+-      credential: Readonly<{
+-        accessToken: string;
+-        refreshToken: string | null;
+-        scopes: readonly string[];
+-        expiresAt: string | null;
+-      }>;
++      credential: CredentialPayload;
+     }[]
+   >;
+   revoke(input: { token: string }): Promise<void>;
+diff --git a/apps/web/src/modules/publishing/infrastructure/credential-vault.ts b/apps/web/src/modules/publishing/infrastructure/credential-vault.ts
+index 3d4714bd..c254327b 100644
+--- a/apps/web/src/modules/publishing/infrastructure/credential-vault.ts
++++ b/apps/web/src/modules/publishing/infrastructure/credential-vault.ts
+@@ -15,10 +15,14 @@ import {
+   type ServiceWorkspaceContext,
+   withServiceWorkspaceMutation,
+ } from "@/lib/jobs/service";
++import type { LegacyCredentialPayload } from "../application/credential-payload";
+ import type { KeyringPort } from "../application/ports";
++import {
++  captureLegacyCredentialPayload,
++  legacyCredentialProjection,
++} from "./instagram-credential-codec";
+ import {
+   type CredentialAuditActor,
+-  type CredentialPayload,
+   type CredentialPurpose,
+   CredentialVaultError,
+   createDurableCredentialVault,
+@@ -42,13 +46,13 @@ export type CredentialBinding = Readonly<{
+ export type ScopedCredentialVault = Readonly<{
+   store(
+     binding: CredentialBinding,
+-    payload: CredentialPayload,
++    payload: LegacyCredentialPayload,
+   ): Promise<{ credentialRef: string; revision: number; keyId: string }>;
+   load(
+     binding: CredentialBinding,
+     credentialRef: string,
+   ): Promise<{
+-    payload: CredentialPayload;
++    payload: LegacyCredentialPayload;
+     revision: number;
+     keyId: string;
+   } | null>;
+@@ -61,7 +65,7 @@ export type ScopedCredentialVault = Readonly<{
+     binding: CredentialBinding,
+     credentialRef: string,
+     expectedRevision: number,
+-    payload: CredentialPayload,
++    payload: LegacyCredentialPayload,
+   ): Promise<{ revision: number; keyId: string }>;
+   revoke(binding: CredentialBinding, credentialRef: string): Promise<void>;
+ }>;
+@@ -126,6 +130,16 @@ function scoped(
+   allowedLoadPurposes?: ReadonlySet<CredentialPurpose>,
+ ): ScopedCredentialVault {
+   const vault = createDurableCredentialVault(keyring, options);
++  const genericPayload = (payload: LegacyCredentialPayload) => {
++    try {
++      return captureLegacyCredentialPayload(payload);
++    } catch {
++      throw new CredentialVaultError(
++        "CREDENTIAL_INVALID",
++        "Publication credential variant requires its private producer.",
++      );
++    }
++  };
+   const bind = (binding: CredentialBinding): DurableCredentialBinding => ({
+     ...binding,
+     workspaceId,
+@@ -160,9 +174,12 @@ function scoped(
+   };
+   return {
+     store: (binding, payload) =>
+-      withinScope(() => vault.store(tx, bind(binding), payload, actor)),
++      withinScope(async () => {
++        const snapshot = genericPayload(payload);
++        return vault.store(tx, bind(binding), snapshot, actor);
++      }),
+     load: (binding, credentialRef) =>
+-      withinScope(() => {
++      withinScope(async () => {
+         if (allowedLoadPurposes && !allowedLoadPurposes.has(binding.purpose))
+           return Promise.reject(
+             new CredentialVaultError(
+@@ -170,23 +187,32 @@ function scoped(
+               "This service cannot read that credential purpose.",
+             ),
+           );
+-        return vault.load(tx, bind(binding), credentialRef, actor);
++        const loaded = await vault.load(
++          tx,
++          bind(binding),
++          credentialRef,
++          actor,
++        );
++        return loaded
++          ? { ...loaded, payload: legacyCredentialProjection(loaded.payload) }
++          : null;
+       }),
+     rotate: (binding, credentialRef, expectedRevision) =>
+       withinScope(() =>
+         vault.rotate(tx, bind(binding), credentialRef, expectedRevision, actor),
+       ),
+     replace: (binding, credentialRef, expectedRevision, payload) =>
+-      withinScope(() =>
+-        vault.replace(
++      withinScope(async () => {
++        const snapshot = genericPayload(payload);
++        return vault.replace(
+           tx,
+           bind(binding),
+           credentialRef,
+           expectedRevision,
+-          payload,
++          snapshot,
+           actor,
+-        ),
+-      ),
++        );
++      }),
+     revoke: (binding, credentialRef) =>
+       withinScope(() => vault.revoke(tx, bind(binding), credentialRef, actor)),
+   };
+diff --git a/apps/web/src/modules/publishing/infrastructure/oauth-protocols.test.ts b/apps/web/src/modules/publishing/infrastructure/oauth-protocols.test.ts
+index 41864593..6b2a12e1 100644
+--- a/apps/web/src/modules/publishing/infrastructure/oauth-protocols.test.ts
++++ b/apps/web/src/modules/publishing/infrastructure/oauth-protocols.test.ts
+@@ -140,6 +140,8 @@ describe("provider OAuth protocol adapters", () => {
+             access_token: "user-token",
+             expires_in: 3000,
+           });
++        if (new URL(input.url).pathname.endsWith("/me"))
++          return Response.json({ id: "987654321" });
+         if (input.url.includes("/permissions"))
+           return Response.json({
+             data: [
+@@ -150,9 +152,14 @@ describe("provider OAuth protocol adapters", () => {
+         return Response.json({
+           data: [
+             {
++              id: "123456789",
+               name: "Page",
+               access_token: "page-token",
+-              instagram_business_account: { id: "ig-1", username: "studio" },
++              tasks: ["CREATE_CONTENT"],
++              instagram_business_account: {
++                id: "17840000000000001",
++                username: "studio",
++              },
+             },
+           ],
+         });
+@@ -166,7 +173,7 @@ describe("provider OAuth protocol adapters", () => {
+     expect(credential.scopes).toEqual([]);
+     const [candidate] = await protocol.discoverAccounts(credential);
+     expect(candidate).toMatchObject({
+-      providerSubject: "ig-1",
++      providerSubject: "17840000000000001",
+       credential: { accessToken: "page-token", scopes: ["instagram_basic"] },
+       capabilities: { instagram_reels: false },
+     });
+diff --git a/apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts b/apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts
+index 1197b2a9..1e275068 100644
+--- a/apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts
++++ b/apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts
+@@ -1,3 +1,4 @@
++import type { LegacyCredentialPayload } from "../application/credential-payload";
+ import {
+   hasYouTubePublicationGrant,
+   hasYouTubeReadGrant,
+@@ -5,6 +6,10 @@ import {
+ import "server-only";
+ import { z } from "zod";
+ import type { ConnectionProtocolPort } from "../application/ports";
++import {
++  captureLegacyCredentialPayload,
++  instagramFacebookLoginCredentialSchema,
++} from "./instagram-credential-codec";
+ import type { ProviderName, ProviderTransport } from "./transport";
+ import {
+   assertSuccess,
+@@ -217,13 +222,58 @@ export function createProviderOAuthProtocol(
+   provider: ProviderName,
+   transport: ProviderTransport,
+ ): ConnectionProtocolPort {
++  const facebookExchanges = new WeakMap<
++    object,
++    Readonly<{
++      appId: string;
++      graphVersion: string;
++      credential: LegacyCredentialPayload;
++    }>
++  >();
+   return {
+     buildAuthorizationUrl: (input) => authorizeUrl(provider, input),
+     exchangeCode: async (input) => {
+-      return exchange(transport, provider, input.code, input.redirectUri);
++      const meta =
++        provider === "instagram"
++          ? {
++              appId: requiredEnv("META_APP_ID"),
++              graphVersion: requiredEnv("META_GRAPH_VERSION"),
++            }
++          : null;
++      const credential = await exchange(
++        transport,
++        provider,
++        input.code,
++        input.redirectUri,
++      );
++      if (meta)
++        facebookExchanges.set(
++          credential,
++          Object.freeze({
++            ...meta,
++            credential: captureLegacyCredentialPayload(credential),
++          }),
++        );
++      return credential;
+     },
+     discoverAccounts: async (credential): Promise<OAuthAccount[]> => {
+-      const { accessToken } = credential;
++      const issued =
++        provider === "instagram"
++          ? facebookExchanges.get(credential)
++          : undefined;
++      let accessToken: string;
++      if (provider === "instagram") {
++        if (!issued)
++          throw new Error(
++            "A current original Facebook User exchange is required.",
++          );
++        const supplied = captureLegacyCredentialPayload(credential);
++        if (JSON.stringify(supplied) !== JSON.stringify(issued.credential))
++          throw new Error(
++            "A current original Facebook User exchange is required.",
++          );
++        accessToken = issued.credential.accessToken;
++      } else accessToken = credential.accessToken;
+       if (provider === "tiktok") {
+         const url = new URL("https://open.tiktokapis.com/v2/user/info/");
+         url.searchParams.set(
+@@ -310,7 +360,31 @@ export function createProviderOAuthProtocol(
+         }));
+       }
+       if (provider === "instagram") {
+-        const version = requiredEnv("META_GRAPH_VERSION");
++        const source = issued;
++        const sameExchange = () =>
++          source &&
++          source.appId === requiredEnv("META_APP_ID") &&
++          source.graphVersion === requiredEnv("META_GRAPH_VERSION");
++        if (!sameExchange() || !source)
++          throw new Error(
++            "A current original Facebook User exchange is required.",
++          );
++        const version = source.graphVersion;
++        const identityUrl = new URL(`https://graph.facebook.com/${version}/me`);
++        identityUrl.searchParams.set("fields", "id");
++        const identityResponse = await transport.request(provider, {
++          url: identityUrl.toString(),
++          token: accessToken,
++          timeoutMs: 10_000,
++        });
++        await assertSuccess(identityResponse);
++        const identity = z
++          .object({ id: z.string().regex(/^[1-9][0-9]{0,63}$/u) })
++          .safeParse(await responseJson(identityResponse));
++        if (!identity.success || !sameExchange())
++          throw new Error(
++            "Original Facebook User identity could not be verified.",
++          );
+         const permissionsUrl = new URL(
+           `https://graph.facebook.com/${version}/me/permissions`,
+         );
+@@ -340,7 +414,7 @@ export function createProviderOAuthProtocol(
+         );
+         url.searchParams.set(
+           "fields",
+-          "id,name,access_token,instagram_business_account{id,username}",
++          "id,name,access_token,tasks,instagram_business_account{id,username}",
+         );
+         const response = await transport.request(provider, {
+           url: url.toString(),
+@@ -352,8 +426,18 @@ export function createProviderOAuthProtocol(
+           .object({
+             data: z.array(
+               z.object({
++                id: z.string().regex(/^[1-9][0-9]{0,63}$/u),
+                 name: z.string().min(1).max(200),
+                 access_token: z.string().min(1).max(16_384),
++                tasks: z
++                  .array(
++                    z
++                      .string()
++                      .min(1)
++                      .max(64)
++                      .regex(/^[A-Z][A-Z_]*$/u),
++                  )
++                  .max(64),
+                 instagram_business_account: z
+                   .object({
+                     id: z.string().min(1).max(256),
+@@ -366,6 +450,10 @@ export function createProviderOAuthProtocol(
+           .safeParse(await responseJson(response));
+         if (!parsed.success)
+           throw new Error("Meta did not return verified Instagram accounts.");
++        if (!sameExchange())
++          throw new Error(
++            "Facebook Login configuration changed during discovery.",
++          );
+         return parsed.data.data.flatMap((page) =>
+           page.instagram_business_account
+             ? [
+@@ -378,7 +466,21 @@ export function createProviderOAuthProtocol(
+                     accessToken: page.access_token,
+                     refreshToken: null,
+                     scopes: actualScopes,
+-                    expiresAt: credential.expiresAt,
++                    expiresAt: source.credential.expiresAt,
++                    instagramFacebookLogin:
++                      instagramFacebookLoginCredentialSchema.parse({
++                        protocol: "instagram_facebook_login_v1",
++                        appId: source.appId,
++                        graphVersion: source.graphVersion,
++                        userAccessToken: accessToken,
++                        facebookUserId: identity.data.id,
++                        userExpiresAt: source.credential.expiresAt,
++                        pageId: page.id,
++                        pageTasks: page.tasks,
++                        professionalAccountId:
++                          page.instagram_business_account.id,
++                        observedAt: new Date().toISOString(),
++                      }),
+                   },
+                 },
+               ]
+diff --git a/apps/web/src/modules/publishing/infrastructure/secrets.ts b/apps/web/src/modules/publishing/infrastructure/secrets.ts
+index ed0bef26..b07892a1 100644
+--- a/apps/web/src/modules/publishing/infrastructure/secrets.ts
++++ b/apps/web/src/modules/publishing/infrastructure/secrets.ts
+@@ -1,7 +1,11 @@
+ import "server-only";
+ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+ import { and, eq, isNull, sql } from "drizzle-orm";
+-import { z } from "zod";
++import type { CredentialPayload } from "../application/credential-payload";
++import { parseCredentialPayload } from "./instagram-credential-codec";
++
++export type { CredentialPayload } from "../application/credential-payload";
++
+ import type { AppTx } from "@/lib/db";
+ import type { UserId, WorkspaceId } from "@/modules/identity/domain/ids";
+ import type { KeyringPort } from "../application/ports";
+@@ -19,13 +23,6 @@ export type SealedValue = Readonly<{
+   authTag: Uint8Array;
+ }>;
+ 
+-export type CredentialPayload = Readonly<{
+-  accessToken: string;
+-  refreshToken: string | null;
+-  scopes: readonly string[];
+-  expiresAt: string | null;
+-}>;
+-
+ export class CredentialVaultError extends Error {
+   constructor(
+     readonly code:
+@@ -40,24 +37,6 @@ export class CredentialVaultError extends Error {
+   }
+ }
+ 
+-const credentialPayloadSchema = z
+-  .object({
+-    accessToken: z.string().min(1).max(16_384),
+-    refreshToken: z.string().max(16_384).nullable(),
+-    scopes: z
+-      .array(
+-        z
+-          .string()
+-          .min(1)
+-          .max(256)
+-          // biome-ignore lint/suspicious/noControlCharactersInRegex: Reject control characters in provider scope strings.
+-          .regex(/^[^\u0000-\u001f\u007f]+$/),
+-      )
+-      .max(64)
+-      .refine((scopes) => new Set(scopes).size === scopes.length),
+-    expiresAt: z.string().datetime({ offset: true }).nullable(),
+-  })
+-  .strict();
+ const uuidPattern =
+   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+ const credentialRefPattern =
+@@ -130,30 +109,33 @@ async function keyBytes(keyring: KeyringPort, keyId: string): Promise<Buffer> {
+ }
+ 
+ export function createCredentialVault(keyring: KeyringPort) {
+-  function validatePayload(payload: unknown): CredentialPayload {
+-    const result = credentialPayloadSchema.safeParse(payload);
+-    if (!result.success)
++  function validatePayload(
++    payload: unknown,
++    provider: string,
++  ): CredentialPayload {
++    const data = parseCredentialPayload(payload, provider);
++    if (!data)
+       throw new CredentialVaultError(
+         "CREDENTIAL_INVALID",
+         "Credential payload is invalid or exceeds its bounds.",
+       );
+-    const serialized = JSON.stringify(result.data);
++    const serialized = JSON.stringify(data);
+     if (Buffer.byteLength(serialized, "utf8") > 65_508)
+       throw new CredentialVaultError(
+         "CREDENTIAL_INVALID",
+         "Credential payload is invalid or exceeds its bounds.",
+       );
+     if (
+-      Buffer.byteLength(result.data.accessToken, "utf8") > 16_384 ||
+-      (result.data.refreshToken !== null &&
+-        Buffer.byteLength(result.data.refreshToken, "utf8") > 16_384) ||
+-      result.data.scopes.some((scope) => Buffer.byteLength(scope, "utf8") > 256)
++      Buffer.byteLength(data.accessToken, "utf8") > 16_384 ||
++      (data.refreshToken !== null &&
++        Buffer.byteLength(data.refreshToken, "utf8") > 16_384) ||
++      data.scopes.some((scope) => Buffer.byteLength(scope, "utf8") > 256)
+     )
+       throw new CredentialVaultError(
+         "CREDENTIAL_INVALID",
+         "Credential payload is invalid or exceeds its bounds.",
+       );
+-    return result.data;
++    return data;
+   }
+   return {
+     async seal(
+@@ -167,7 +149,7 @@ export function createCredentialVault(keyring: KeyringPort) {
+       },
+       payload: CredentialPayload,
+     ): Promise<SealedValue> {
+-      const validPayload = validatePayload(payload);
++      const validPayload = validatePayload(payload, binding.provider);
+       if (!keyIdPattern.test(binding.keyId))
+         throw new CredentialVaultError(
+           "CREDENTIAL_INVALID",
+@@ -231,7 +213,10 @@ export function createCredentialVault(keyring: KeyringPort) {
+           decipher.update(Buffer.from(sealed.ciphertext)),
+           decipher.final(),
+         ]).toString("utf8");
+-        return validatePayload(JSON.parse(plaintext) as unknown);
++        return validatePayload(
++          JSON.parse(plaintext) as unknown,
++          binding.provider,
++        );
+       } catch (error) {
+         if (error instanceof CredentialVaultError) throw error;
+         throw new CredentialVaultError(

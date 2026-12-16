@@ -1,0 +1,21 @@
+{
+  "loss": "approval",
+  "phaseAdvance": {
+    "original_fence": "2",
+    "current_fence": "3",
+    "newer_phase": true,
+    "status": "waiting"
+  },
+  "actualBytes": 470996,
+  "defaultStreamChunkBytes": 8388608,
+  "qualifiedTestDriverBytes": 1024,
+  "wholeObjectGetsPerMultiChunkRequest": 1,
+  "barrierBeforeRealTransaction": true,
+  "noSecondChunk": true,
+  "firstDeliveredCopyUnchangedAfterClose": true,
+  "postUsed": "0",
+  "postHeld": "1",
+  "retentionActive": true,
+  "initializes": 1,
+  "publishes": 0
+}

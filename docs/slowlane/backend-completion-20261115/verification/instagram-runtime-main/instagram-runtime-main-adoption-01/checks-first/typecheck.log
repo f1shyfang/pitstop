@@ -1,0 +1,11 @@
+$ pnpm --recursive --if-present typecheck
+packages/env typecheck$ tsc --noEmit
+packages/datasets typecheck$ tsc --noEmit
+packages/env typecheck: Done
+packages/datasets typecheck: Done
+packages/datasets-infrastructure typecheck$ tsc --noEmit
+packages/datasets-infrastructure typecheck: Done
+apps/web typecheck$ next typegen && tsc --noEmit
+apps/web typecheck: Generating route types...
+apps/web typecheck: ✓ Types generated successfully
+apps/web typecheck: Done

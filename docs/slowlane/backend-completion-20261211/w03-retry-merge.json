@@ -1,0 +1,29 @@
+{
+  "repository": "f1shyfang/pitstop",
+  "pr": 126,
+  "url": "https://github.com/f1shyfang/pitstop/pull/126",
+  "reviewed_head": "a4c686054a98b8d759534ccbfbe0a20fe5b3cace",
+  "base_before_merge": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
+  "merge_commit": "a413e2cab50e16c20556f728d0daa49d9783f949",
+  "method": "squash",
+  "ci": [
+    {
+      "id": 48758383146,
+      "name": "CI",
+      "conclusion": "success"
+    },
+    {
+      "id": 48758383007,
+      "name": "Brand Kit native PostgreSQL",
+      "conclusion": "success"
+    },
+    {
+      "id": 48758383026,
+      "name": "Dataset worker image",
+      "conclusion": "success"
+    }
+  ],
+  "unresolved_review_threads": 0,
+  "independent_attestation": "evidence/w03-retry/independent-final-repair-head-attestation.md",
+  "qualified_completion": "Bounded retry/reporting increment merged; no whole W03 or112-obligation acceptance. Prior CI failures and repairs retained."
+}

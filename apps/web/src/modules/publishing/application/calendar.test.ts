@@ -242,6 +242,20 @@ describe("Publishing calendar query and cursor helpers", () => {
     );
   });
 
+  it("binds preferred calendar cursors to the saved preference version", () => {
+    const preferred = query({ preferenceVersion: "7" });
+    const item = { scheduledAt: preferred.from, placementId };
+    const cursor = encodePublishingCalendarCursor(preferred, item);
+    expect(parsePublishingCalendarCursor(cursor, preferred)).toEqual(item);
+    expectValidation(() => parsePublishingCalendarCursor(cursor, query({})));
+    expectValidation(() =>
+      parsePublishingCalendarCursor(cursor, query({ preferenceVersion: "8" })),
+    );
+    for (const invalid of ["0", "01", "-2", "2147483648"]) {
+      expectValidation(() => query({ preferenceVersion: invalid }));
+    }
+  });
+
   it("rejects noncanonical, malformed, wrong-version, and out-of-range cursor payloads", () => {
     const scope = query({
       from: "2026-10-01T00:00:00.000000Z",

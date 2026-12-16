@@ -88,37 +88,46 @@ describe("Planning angle lifecycle SQL", () => {
          VALUES($1,$2,$3,0)`,
         [workspaceId, campaignId, id],
       );
-      await db.query(
-        `INSERT INTO planning_briefs(id,workspace_id,campaign_id,revision,
+      // Raw historical snapshot for angle preservation, not a real review flow.
+      // Canonical0024 requires its explicit no-link marker in the same transaction.
+      await db.transaction(async (tx) => {
+        await tx.query(
+          `INSERT INTO planning_briefs(id,workspace_id,campaign_id,revision,
           source_campaign_version,snapshot,created_by)
          VALUES($1,$2,$3,1,1,$4::jsonb,$5)`,
-        [
-          briefId,
-          workspaceId,
-          campaignId,
-          JSON.stringify({
-            objective: "Historical objective",
-            angles: [
-              {
-                id,
-                name: "Manual angle",
-                description: "Keep this description",
-                provenance: "manual",
-              },
-            ],
-          }),
-          actorId,
-        ],
-      );
-      await db.query(
-        "UPDATE planning_campaigns SET review_brief_id=$3 WHERE workspace_id=$1 AND id=$2",
-        [workspaceId, campaignId, briefId],
-      );
-      await db.query(
-        `INSERT INTO planning_brief_events(id,workspace_id,brief_id,kind,actor_id,campaign_version)
+          [
+            briefId,
+            workspaceId,
+            campaignId,
+            JSON.stringify({
+              objective: "Historical objective",
+              angles: [
+                {
+                  id,
+                  name: "Manual angle",
+                  description: "Keep this description",
+                  provenance: "manual",
+                },
+              ],
+            }),
+            actorId,
+          ],
+        );
+        await tx.query(
+          `INSERT INTO planning_campaign_research_review_bindings(workspace_id,brief_id,campaign_id,selected_use_version,research_epoch)
+         VALUES($1,$2,$3,NULL,0)`,
+          [workspaceId, briefId, campaignId],
+        );
+        await tx.query(
+          "UPDATE planning_campaigns SET review_brief_id=$3 WHERE workspace_id=$1 AND id=$2",
+          [workspaceId, campaignId, briefId],
+        );
+        await tx.query(
+          `INSERT INTO planning_brief_events(id,workspace_id,brief_id,kind,actor_id,campaign_version)
          VALUES($1,$2,$3,'submitted',$4,1)`,
-        [briefEventId, workspaceId, briefId, actorId],
-      );
+          [briefEventId, workspaceId, briefId, actorId],
+        );
+      });
       const historicalRows = async () => {
         const result = await db.query(
           `SELECT 'campaign' AS kind,to_jsonb(c) AS row FROM planning_campaigns c
@@ -131,6 +140,9 @@ describe("Planning angle lifecycle SQL", () => {
              WHERE workspace_id=$1 AND campaign_id=$2
            UNION ALL
            SELECT 'event',to_jsonb(e) FROM planning_brief_events e
+             WHERE workspace_id=$1 AND brief_id=$3
+           UNION ALL
+           SELECT 'research-binding',to_jsonb(rb) FROM planning_campaign_research_review_bindings rb
              WHERE workspace_id=$1 AND brief_id=$3
            ORDER BY kind`,
           [workspaceId, campaignId, briefId],

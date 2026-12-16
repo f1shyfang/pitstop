@@ -1,0 +1,8 @@
+import{readFileSync,writeFileSync}from'node:fs';
+import{createHash}from'node:crypto';
+const root="/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/pending-original-canonical26/predecessor/apps/web";
+const mode=process.env.PENDING_ORIGINAL_MODE;
+if(!['v1','v2'].includes(mode))throw Error('pending_mode_required');
+const target=root+'/src/modules/publishing/infrastructure/'+(mode==='v1'?'pilot-publication':'tiktok-publication')+'.postgres.integration.test.ts';
+const probe=readFileSync("/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/pending-original-canonical26"+'/'+mode+'.inject.ts.txt','utf8');
+export default{root,resolve:{alias:{'@':root+'/src','server-only':root+'/src/test/server-only.ts'}},plugins:[{name:'actual25-pending-original-registered26-upgrade',enforce:'pre',transform(code,id){if(id.split('?')[0]!==target)return;const anchor=mode==='v1'?'h = await openResearchFixture(url, 22);':'h = await openResearchFixture(databaseUrl);';if(code.split(anchor).length!==2)throw Error('predecessor_bootstrap_changed');code=code.replace(anchor,mode==='v1'?'h = await openResearchFixture(url, 25);':'h = await openResearchFixture(databaseUrl, 25);');const at=code.indexOf('    it(');if(at<0)throw Error('original_callback_insertion_missing');const transformed=code.slice(0,at)+probe+code.slice(at);writeFileSync(process.env.PENDING_ORIGINAL_EVIDENCE_DIR+'/transformed-test.ts.txt',transformed);return transformed;}}],test:{environment:'node',maxWorkers:1,passWithNoTests:false,include:[target],testNamePattern:'ROOT actual registered26 preserves genuine pending',testTimeout:45000,hookTimeout:120000}};

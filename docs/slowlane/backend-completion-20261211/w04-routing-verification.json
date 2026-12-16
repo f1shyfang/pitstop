@@ -1,0 +1,59 @@
+{
+  "scope": "Restore existing Publishing/Planning capacity validation routing and gate complete existing account native flows; boundedW04 only",
+  "base_main": "547c5932373d206103337f816db2b46bbc10cf55",
+  "candidate_dependency": "Erasure128merged547 afterreviewed6f9head3CI; actualmainintegrated4a2800a2 with entiretree identicalreviewed860; finalheadCI required",
+  "defect_reproduction": {
+    "cases": 38,
+    "passed": 18,
+    "failed": 20,
+    "source": "actualmaina413 defaultprefix33 (expiry5historical20)",
+    "cause": "0036 genericINSERT routing lost0026 Publishing exclusions"
+  },
+  "native": {
+    "existing_four_suites": "38PASS25.44s:33current35+5historical20",
+    "expanded": "30PASS44.33s:routing2+expiry20/current10+Advertising6+Planning12",
+    "final_strengthened_routing": "2PASS4.13s",
+    "qualification": "Overlapping runs are not summed. Actualsubmitted ambiguity exchanging/fence/noresult/calls+1/held1, notfabricatedunknownstatus.",
+    "populated_upgrade": "Genuine20producer\u219234 then243priorrows/34ledger unchanged through35+noop; afterupgrade actualnew35attachPASS"
+  },
+  "portable": "65PASS10files repeatedonintegratedsource5.25s; not130distinctcases",
+  "types": "PASS final directfulltsc",
+  "format": "ScopednativeBiome/diffcheckPASS; requiredCI fullchecks pending",
+  "schema": {
+    "migration": "0048_pilot_capacity_owner_routing.sql",
+    "sha256": "52060fbc2706ec1b94c2034765ce230c756290ca3b1e27243f62a3766617bab4",
+    "prefixes": 35,
+    "relations": 243,
+    "prior_SQL_snapshot_files_unchanged": 79,
+    "prior_journal_entries_unchanged": 34,
+    "fresh_repeat_canonical": "PASS35+repeat0pending",
+    "parity": "0semanticdiff/0failedstatements/2negativecontrolsdetected",
+    "history": "All35PASS;107archivemembersverified",
+    "generation_guard": "recordPASS/noopPASS;initialwrongfilenameENOENT retained"
+  },
+  "independent_reviews": [
+    "evidence/w04-routing/independent-migration-source-review.md",
+    "evidence/w04-routing/independent-native-ci-source-review.md",
+    "evidence/w04-routing/independent-native-final-review.md",
+    "evidence/w04-routing/independent-schema-artifact-final-review.md"
+  ],
+  "limits": [
+    "ControlledOAuth/Clerk transports only; no liveprovider/browserproof",
+    "Retiredgenericcompetitornativefixture notrun; exploratorycurrent503inventoryprerequisite notclaimedproductdefect",
+    "WholeW04 and112obligationsremainopen; retainedpagination separatecandidate",
+    "Full35prefixparity notsubstitute fornativeSQL-onlytriggerbehavior",
+    "Commercial/supplier/advancedIdentitydeferrals unchanged"
+  ],
+  "merge_gate": "Independentfinalcommittedhead/currentmainintegration andall3exactheadCI required",
+  "ci_fixture_repair": {
+    "failed_head": "16e5e9a4ff93a0a444ac17a5fe2b6c0cf374ab38",
+    "failed_run": 48769926944,
+    "failed_job": 149931283873,
+    "failure": "Current registered migration count expected34, actual35; one failed and141 passed in Research/Billing step",
+    "local_red": "1 failed,9 not selected,1.77s before repair",
+    "repair": "Only current full-chain test title and exact count34 to35; historical prefix assertions unchanged",
+    "local_green": "Whole protocol file10 passed,3.12s; cleanup no owned namespaces or other clients",
+    "review": "evidence/w04-routing/independent-current-prefix-repair-review.md",
+    "limits": "Separate gated legacy schema-parity-deferred-pilot fixture still expects19/fulljournal; not run or claimed by this increment. New committed-head CI remains required."
+  }
+}

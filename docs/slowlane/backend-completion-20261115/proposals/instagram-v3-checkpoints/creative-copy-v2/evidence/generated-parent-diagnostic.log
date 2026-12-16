@@ -1,0 +1,9 @@
+
+ RUN  v4.1.12 /home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  19:15:13
+   Duration  6.01s (transform 1.58s, setup 0ms, import 1.62s, tests 4.27s, environment 0ms)
+

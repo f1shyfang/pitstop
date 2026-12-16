@@ -1,0 +1,7 @@
+{
+  "qualification": "SETUP_TIMING_FAILURE_BEFORE_FAIRNESS: copy positive; only job0 due was awaited before initial two runs, one genuine unsent original queued, second not yet due. No fairness RED claimed. Next test waits EACH actual original due without row mutation.",
+  "pins": 1256,
+  "changed": [],
+  "logSha256": "f257008edfd79ce63baa23eb17a0649e2823d2012ce0ae5b5fe4ed8f41804c92",
+  "namespaceCleanup": "research_foundation_37e7760976a842c3b9dd6667b7f573a8 absent in raw"
+}

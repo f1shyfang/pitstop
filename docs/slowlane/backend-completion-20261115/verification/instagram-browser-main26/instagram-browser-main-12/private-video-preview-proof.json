@@ -1,0 +1,15 @@
+{
+  "previewStatus": 302,
+  "browserReportedFinalStatus": 206,
+  "noStore": true,
+  "playback": {
+    "width": 320,
+    "height": 568,
+    "duration": 3.208333,
+    "currentTime": 0.0125
+  },
+  "anonymousStatus": 401,
+  "otherWorkspaceStatus": 400,
+  "workspaceSwitchClearedPreview": true,
+  "storageBoundary": "Owned controlled R2 SDK bytes and browser transport; no live R2 request."
+}

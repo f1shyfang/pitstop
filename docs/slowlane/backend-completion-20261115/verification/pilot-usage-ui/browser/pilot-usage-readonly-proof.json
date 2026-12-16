@@ -1,0 +1,713 @@
+{
+  "primary": {
+    "state": "active",
+    "policyVersion": "mvp-free-pilot-v1",
+    "policyHash": "e6e3b34d5e062370ae7cd1ffa6c7d5102c8ba07a92166f9816097c3a169f7430",
+    "meters": {
+      "advertising.campaigns": {
+        "limit": "10",
+        "kind": "capacity",
+        "totals": {
+          "state": "unavailable",
+          "used": null,
+          "held": null,
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0",
+          "reason": "missing_source_binding"
+        },
+        "openingHeaderId": "234796a9-3f06-42c1-9852-4f0ee132d128",
+        "openingSequence": "1",
+        "mutationBindingReady": false,
+        "overLimit": null,
+        "remaining": null
+      },
+      "creative.static": {
+        "limit": "50",
+        "kind": "lifetime",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": null,
+        "openingSequence": null,
+        "mutationBindingReady": true,
+        "overLimit": null,
+        "remaining": "50"
+      },
+      "creative.video": {
+        "limit": "10",
+        "kind": "lifetime",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": null,
+        "openingSequence": null,
+        "mutationBindingReady": true,
+        "overLimit": null,
+        "remaining": "10"
+      },
+      "intelligence.competitors": {
+        "limit": "10",
+        "kind": "capacity",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": "234796a9-3f06-42c1-9852-4f0ee132d128",
+        "openingSequence": "1",
+        "mutationBindingReady": true,
+        "overLimit": false,
+        "remaining": "10"
+      },
+      "intelligence.research": {
+        "limit": "20",
+        "kind": "lifetime",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": null,
+        "openingSequence": null,
+        "mutationBindingReady": true,
+        "overLimit": null,
+        "remaining": "20"
+      },
+      "planning.campaigns": {
+        "limit": "10",
+        "kind": "capacity",
+        "totals": {
+          "state": "unavailable",
+          "used": null,
+          "held": null,
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0",
+          "reason": "missing_source_binding"
+        },
+        "openingHeaderId": "234796a9-3f06-42c1-9852-4f0ee132d128",
+        "openingSequence": "1",
+        "mutationBindingReady": false,
+        "overLimit": null,
+        "remaining": null
+      },
+      "planning.relay": {
+        "limit": "100",
+        "kind": "lifetime",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": null,
+        "openingSequence": null,
+        "mutationBindingReady": true,
+        "overLimit": null,
+        "remaining": "100"
+      },
+      "publishing.connections": {
+        "limit": "5",
+        "kind": "capacity",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": "234796a9-3f06-42c1-9852-4f0ee132d128",
+        "openingSequence": "1",
+        "mutationBindingReady": false,
+        "overLimit": false,
+        "remaining": "5"
+      },
+      "publishing.posts": {
+        "limit": "50",
+        "kind": "lifetime",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": null,
+        "openingSequence": null,
+        "mutationBindingReady": true,
+        "overLimit": null,
+        "remaining": "50"
+      },
+      "storage.bytes": {
+        "limit": "1073741824",
+        "kind": "capacity",
+        "totals": {
+          "state": "verified",
+          "used": "2546",
+          "held": "0",
+          "knownUsedLowerBound": "2546",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": "234796a9-3f06-42c1-9852-4f0ee132d128",
+        "openingSequence": "1",
+        "mutationBindingReady": true,
+        "overLimit": false,
+        "remaining": "1073739278"
+      }
+    },
+    "provisioning": {
+      "supplierPurchase": {
+        "state": "deferred",
+        "reason": "supplier_purchasing_deferred"
+      },
+      "existingAccountSetupMeter": "publishing.connections"
+    }
+  },
+  "primaryAfterRefresh": {
+    "state": "active",
+    "policyVersion": "mvp-free-pilot-v1",
+    "policyHash": "e6e3b34d5e062370ae7cd1ffa6c7d5102c8ba07a92166f9816097c3a169f7430",
+    "meters": {
+      "advertising.campaigns": {
+        "limit": "10",
+        "kind": "capacity",
+        "totals": {
+          "state": "unavailable",
+          "used": null,
+          "held": null,
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0",
+          "reason": "missing_source_binding"
+        },
+        "openingHeaderId": "234796a9-3f06-42c1-9852-4f0ee132d128",
+        "openingSequence": "1",
+        "mutationBindingReady": false,
+        "overLimit": null,
+        "remaining": null
+      },
+      "creative.static": {
+        "limit": "50",
+        "kind": "lifetime",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": null,
+        "openingSequence": null,
+        "mutationBindingReady": true,
+        "overLimit": null,
+        "remaining": "50"
+      },
+      "creative.video": {
+        "limit": "10",
+        "kind": "lifetime",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": null,
+        "openingSequence": null,
+        "mutationBindingReady": true,
+        "overLimit": null,
+        "remaining": "10"
+      },
+      "intelligence.competitors": {
+        "limit": "10",
+        "kind": "capacity",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": "234796a9-3f06-42c1-9852-4f0ee132d128",
+        "openingSequence": "1",
+        "mutationBindingReady": true,
+        "overLimit": false,
+        "remaining": "10"
+      },
+      "intelligence.research": {
+        "limit": "20",
+        "kind": "lifetime",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": null,
+        "openingSequence": null,
+        "mutationBindingReady": true,
+        "overLimit": null,
+        "remaining": "20"
+      },
+      "planning.campaigns": {
+        "limit": "10",
+        "kind": "capacity",
+        "totals": {
+          "state": "unavailable",
+          "used": null,
+          "held": null,
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0",
+          "reason": "missing_source_binding"
+        },
+        "openingHeaderId": "234796a9-3f06-42c1-9852-4f0ee132d128",
+        "openingSequence": "1",
+        "mutationBindingReady": false,
+        "overLimit": null,
+        "remaining": null
+      },
+      "planning.relay": {
+        "limit": "100",
+        "kind": "lifetime",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": null,
+        "openingSequence": null,
+        "mutationBindingReady": true,
+        "overLimit": null,
+        "remaining": "100"
+      },
+      "publishing.connections": {
+        "limit": "5",
+        "kind": "capacity",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": "234796a9-3f06-42c1-9852-4f0ee132d128",
+        "openingSequence": "1",
+        "mutationBindingReady": false,
+        "overLimit": false,
+        "remaining": "5"
+      },
+      "publishing.posts": {
+        "limit": "50",
+        "kind": "lifetime",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": null,
+        "openingSequence": null,
+        "mutationBindingReady": true,
+        "overLimit": null,
+        "remaining": "50"
+      },
+      "storage.bytes": {
+        "limit": "1073741824",
+        "kind": "capacity",
+        "totals": {
+          "state": "verified",
+          "used": "2546",
+          "held": "0",
+          "knownUsedLowerBound": "2546",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": "234796a9-3f06-42c1-9852-4f0ee132d128",
+        "openingSequence": "1",
+        "mutationBindingReady": true,
+        "overLimit": false,
+        "remaining": "1073739278"
+      }
+    },
+    "provisioning": {
+      "supplierPurchase": {
+        "state": "deferred",
+        "reason": "supplier_purchasing_deferred"
+      },
+      "existingAccountSetupMeter": "publishing.connections"
+    }
+  },
+  "secondary": {
+    "state": "active",
+    "policyVersion": "mvp-free-pilot-v1",
+    "policyHash": "e6e3b34d5e062370ae7cd1ffa6c7d5102c8ba07a92166f9816097c3a169f7430",
+    "meters": {
+      "advertising.campaigns": {
+        "limit": "10",
+        "kind": "capacity",
+        "totals": {
+          "state": "unavailable",
+          "used": null,
+          "held": null,
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0",
+          "reason": "missing_source_binding"
+        },
+        "openingHeaderId": "5aae207e-826d-4aff-affa-626bc0eb1515",
+        "openingSequence": "1",
+        "mutationBindingReady": false,
+        "overLimit": null,
+        "remaining": null
+      },
+      "creative.static": {
+        "limit": "50",
+        "kind": "lifetime",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": null,
+        "openingSequence": null,
+        "mutationBindingReady": true,
+        "overLimit": null,
+        "remaining": "50"
+      },
+      "creative.video": {
+        "limit": "10",
+        "kind": "lifetime",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": null,
+        "openingSequence": null,
+        "mutationBindingReady": true,
+        "overLimit": null,
+        "remaining": "10"
+      },
+      "intelligence.competitors": {
+        "limit": "10",
+        "kind": "capacity",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": "5aae207e-826d-4aff-affa-626bc0eb1515",
+        "openingSequence": "1",
+        "mutationBindingReady": true,
+        "overLimit": false,
+        "remaining": "10"
+      },
+      "intelligence.research": {
+        "limit": "20",
+        "kind": "lifetime",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": null,
+        "openingSequence": null,
+        "mutationBindingReady": true,
+        "overLimit": null,
+        "remaining": "20"
+      },
+      "planning.campaigns": {
+        "limit": "10",
+        "kind": "capacity",
+        "totals": {
+          "state": "unavailable",
+          "used": null,
+          "held": null,
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0",
+          "reason": "missing_source_binding"
+        },
+        "openingHeaderId": "5aae207e-826d-4aff-affa-626bc0eb1515",
+        "openingSequence": "1",
+        "mutationBindingReady": false,
+        "overLimit": null,
+        "remaining": null
+      },
+      "planning.relay": {
+        "limit": "100",
+        "kind": "lifetime",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": null,
+        "openingSequence": null,
+        "mutationBindingReady": true,
+        "overLimit": null,
+        "remaining": "100"
+      },
+      "publishing.connections": {
+        "limit": "5",
+        "kind": "capacity",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": "5aae207e-826d-4aff-affa-626bc0eb1515",
+        "openingSequence": "1",
+        "mutationBindingReady": false,
+        "overLimit": false,
+        "remaining": "5"
+      },
+      "publishing.posts": {
+        "limit": "50",
+        "kind": "lifetime",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": null,
+        "openingSequence": null,
+        "mutationBindingReady": true,
+        "overLimit": null,
+        "remaining": "50"
+      },
+      "storage.bytes": {
+        "limit": "1073741824",
+        "kind": "capacity",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": "5aae207e-826d-4aff-affa-626bc0eb1515",
+        "openingSequence": "1",
+        "mutationBindingReady": true,
+        "overLimit": false,
+        "remaining": "1073741824"
+      }
+    },
+    "provisioning": {
+      "supplierPurchase": {
+        "state": "deferred",
+        "reason": "supplier_purchasing_deferred"
+      },
+      "existingAccountSetupMeter": "publishing.connections"
+    }
+  },
+  "currentPrimaryAfterReload": {
+    "state": "active",
+    "policyVersion": "mvp-free-pilot-v1",
+    "policyHash": "e6e3b34d5e062370ae7cd1ffa6c7d5102c8ba07a92166f9816097c3a169f7430",
+    "meters": {
+      "advertising.campaigns": {
+        "limit": "10",
+        "kind": "capacity",
+        "totals": {
+          "state": "unavailable",
+          "used": null,
+          "held": null,
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0",
+          "reason": "missing_source_binding"
+        },
+        "openingHeaderId": "234796a9-3f06-42c1-9852-4f0ee132d128",
+        "openingSequence": "1",
+        "mutationBindingReady": false,
+        "overLimit": null,
+        "remaining": null
+      },
+      "creative.static": {
+        "limit": "50",
+        "kind": "lifetime",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": null,
+        "openingSequence": null,
+        "mutationBindingReady": true,
+        "overLimit": null,
+        "remaining": "50"
+      },
+      "creative.video": {
+        "limit": "10",
+        "kind": "lifetime",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": null,
+        "openingSequence": null,
+        "mutationBindingReady": true,
+        "overLimit": null,
+        "remaining": "10"
+      },
+      "intelligence.competitors": {
+        "limit": "10",
+        "kind": "capacity",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": "234796a9-3f06-42c1-9852-4f0ee132d128",
+        "openingSequence": "1",
+        "mutationBindingReady": true,
+        "overLimit": false,
+        "remaining": "10"
+      },
+      "intelligence.research": {
+        "limit": "20",
+        "kind": "lifetime",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": null,
+        "openingSequence": null,
+        "mutationBindingReady": true,
+        "overLimit": null,
+        "remaining": "20"
+      },
+      "planning.campaigns": {
+        "limit": "10",
+        "kind": "capacity",
+        "totals": {
+          "state": "unavailable",
+          "used": null,
+          "held": null,
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0",
+          "reason": "missing_source_binding"
+        },
+        "openingHeaderId": "234796a9-3f06-42c1-9852-4f0ee132d128",
+        "openingSequence": "1",
+        "mutationBindingReady": false,
+        "overLimit": null,
+        "remaining": null
+      },
+      "planning.relay": {
+        "limit": "100",
+        "kind": "lifetime",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": null,
+        "openingSequence": null,
+        "mutationBindingReady": true,
+        "overLimit": null,
+        "remaining": "100"
+      },
+      "publishing.connections": {
+        "limit": "5",
+        "kind": "capacity",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": "234796a9-3f06-42c1-9852-4f0ee132d128",
+        "openingSequence": "1",
+        "mutationBindingReady": false,
+        "overLimit": false,
+        "remaining": "5"
+      },
+      "publishing.posts": {
+        "limit": "50",
+        "kind": "lifetime",
+        "totals": {
+          "state": "verified",
+          "used": "0",
+          "held": "0",
+          "knownUsedLowerBound": "0",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": null,
+        "openingSequence": null,
+        "mutationBindingReady": true,
+        "overLimit": null,
+        "remaining": "50"
+      },
+      "storage.bytes": {
+        "limit": "1073741824",
+        "kind": "capacity",
+        "totals": {
+          "state": "verified",
+          "used": "2546",
+          "held": "0",
+          "knownUsedLowerBound": "2546",
+          "knownHeldLowerBound": "0"
+        },
+        "openingHeaderId": "234796a9-3f06-42c1-9852-4f0ee132d128",
+        "openingSequence": "1",
+        "mutationBindingReady": true,
+        "overLimit": false,
+        "remaining": "1073739278"
+      }
+    },
+    "provisioning": {
+      "supplierPurchase": {
+        "state": "deferred",
+        "reason": "supplier_purchasing_deferred"
+      },
+      "existingAccountSetupMeter": "publishing.connections"
+    }
+  },
+  "observed": {
+    "refresh": true,
+    "workspaceSwitchClearedOldTable": true,
+    "reloadPreservedScopedSummary": true,
+    "actualProducerStorageDistinctFromEmptyWorkspace": true,
+    "noPilotMutation": true
+  }
+}

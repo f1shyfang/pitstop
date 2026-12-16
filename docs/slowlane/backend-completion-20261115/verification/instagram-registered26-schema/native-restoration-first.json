@@ -1,0 +1,26 @@
+{
+  "status": "EXACT_OWNED_ALLOCATION_RESTORED",
+  "actual": [
+    {
+      "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data",
+      "version": "170012",
+      "database": "test_backend_publishing25_20261116",
+      "role": "micha",
+      "address": "127.0.0.1",
+      "port": 55493,
+      "oid": "561039",
+      "research_namespaces": 0
+    },
+    {
+      "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data",
+      "version": "170012",
+      "database": "test_backend_model_20261116",
+      "role": "micha",
+      "address": "127.0.0.1",
+      "port": 55493,
+      "oid": "102102",
+      "research_namespaces": 0
+    }
+  ],
+  "scope": "Read-only seven-field identity and aggregate namespace counts after stale-pid recovery. No interrupted per-case namespace identity inferred."
+}

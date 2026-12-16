@@ -1,0 +1,251 @@
+{
+  "files": [
+    {
+      "source": "evidence/legacy-main-canonical26/fiftieth-diagnostic-result.json",
+      "archive": "legacy-main-canonical26/fiftieth-diagnostic-result.json",
+      "rawSha256": "611f8b87fb80fc9d3eddc01d7a026f2e7531a628b7440a7068824c0aaa17b036",
+      "archiveSha256": "611f8b87fb80fc9d3eddc01d7a026f2e7531a628b7440a7068824c0aaa17b036"
+    },
+    {
+      "source": "evidence/legacy-main-canonical26/result.json",
+      "archive": "legacy-main-canonical26/result.json",
+      "rawSha256": "80e056c1db52b1182358446d8d228f4889b894a914b9fb21eb24c95ab46f9b7b",
+      "archiveSha256": "80e056c1db52b1182358446d8d228f4889b894a914b9fb21eb24c95ab46f9b7b"
+    },
+    {
+      "source": "evidence/legacy-main-canonical26/v1/bootstrap-transformed.ts.txt",
+      "archive": "legacy-main-canonical26/v1/bootstrap-transformed.ts.txt",
+      "rawSha256": "8e2bac6626f78a8bd10d03b92a69ba7d8823d3b0141a88d5a0f3f97b3d59cbe0",
+      "archiveSha256": "8e2bac6626f78a8bd10d03b92a69ba7d8823d3b0141a88d5a0f3f97b3d59cbe0"
+    },
+    {
+      "source": "evidence/legacy-main-canonical26/v1/callback-bodies.json",
+      "archive": "legacy-main-canonical26/v1/callback-bodies.json",
+      "rawSha256": "045f8f574af11a994ae7a84d5cf51da0f279ead9de35959e75f6012bac8a3fab",
+      "archiveSha256": "045f8f574af11a994ae7a84d5cf51da0f279ead9de35959e75f6012bac8a3fab"
+    },
+    {
+      "source": "evidence/legacy-main-canonical26/v1/native.log",
+      "archive": "legacy-main-canonical26/v1/native.log",
+      "rawSha256": "e110ef0ff2afa8d5e0caf9d8bc78bb355f2d318a8574b3c6dc6316b117bc9232",
+      "archiveSha256": "e110ef0ff2afa8d5e0caf9d8bc78bb355f2d318a8574b3c6dc6316b117bc9232"
+    },
+    {
+      "source": "evidence/legacy-main-canonical26/v1/result.json",
+      "archive": "legacy-main-canonical26/v1/result.json",
+      "rawSha256": "106b23d6a3afab70c5926d30dd0347d5d8185e759ec437befecad774e2a7820f",
+      "archiveSha256": "106b23d6a3afab70c5926d30dd0347d5d8185e759ec437befecad774e2a7820f"
+    },
+    {
+      "source": "evidence/legacy-main-canonical26/v1/source-after.json",
+      "archive": "legacy-main-canonical26/v1/source-after.json.gz",
+      "rawSha256": "7da3501995f2aa7c4a976ae65398f242bbae9cadc0a814c0716aa5394930276c",
+      "archiveSha256": "bb00cfec360d99177361d2c448a598640c610ed276addf849f84038686865346"
+    },
+    {
+      "source": "evidence/legacy-main-canonical26/v1/source-before.json",
+      "archive": "legacy-main-canonical26/v1/source-before.json.gz",
+      "rawSha256": "7da3501995f2aa7c4a976ae65398f242bbae9cadc0a814c0716aa5394930276c",
+      "archiveSha256": "bb00cfec360d99177361d2c448a598640c610ed276addf849f84038686865346"
+    },
+    {
+      "source": "evidence/legacy-main-canonical26/v1-fiftieth-diagnostic-01/bootstrap-transformed.ts.txt",
+      "archive": "legacy-main-canonical26/v1-fiftieth-diagnostic-01/bootstrap-transformed.ts.txt",
+      "rawSha256": "8e2bac6626f78a8bd10d03b92a69ba7d8823d3b0141a88d5a0f3f97b3d59cbe0",
+      "archiveSha256": "8e2bac6626f78a8bd10d03b92a69ba7d8823d3b0141a88d5a0f3f97b3d59cbe0"
+    },
+    {
+      "source": "evidence/legacy-main-canonical26/v1-fiftieth-diagnostic-01/callback-bodies.json",
+      "archive": "legacy-main-canonical26/v1-fiftieth-diagnostic-01/callback-bodies.json",
+      "rawSha256": "045f8f574af11a994ae7a84d5cf51da0f279ead9de35959e75f6012bac8a3fab",
+      "archiveSha256": "045f8f574af11a994ae7a84d5cf51da0f279ead9de35959e75f6012bac8a3fab"
+    },
+    {
+      "source": "evidence/legacy-main-canonical26/v1-fiftieth-diagnostic-01/native.log",
+      "archive": "legacy-main-canonical26/v1-fiftieth-diagnostic-01/native.log",
+      "rawSha256": "1930dd09e2382e68ae8a65dc616884c8e08f9ea20c3ac796b216edc5015a25ce",
+      "archiveSha256": "1930dd09e2382e68ae8a65dc616884c8e08f9ea20c3ac796b216edc5015a25ce"
+    },
+    {
+      "source": "evidence/legacy-main-canonical26/v1-fiftieth-diagnostic-01/result.json",
+      "archive": "legacy-main-canonical26/v1-fiftieth-diagnostic-01/result.json",
+      "rawSha256": "d5757b3acf5e8c9536c1596f897d1684e03c6e4fef8c706b73462da8ce38ffca",
+      "archiveSha256": "d5757b3acf5e8c9536c1596f897d1684e03c6e4fef8c706b73462da8ce38ffca"
+    },
+    {
+      "source": "evidence/legacy-main-canonical26/v1-fiftieth-diagnostic-01/source-after.json",
+      "archive": "legacy-main-canonical26/v1-fiftieth-diagnostic-01/source-after.json.gz",
+      "rawSha256": "d54c1fb55d6be713c117599e42f6d63f7459dd73db85f040302d9ecb39d49577",
+      "archiveSha256": "4ec2686067e003253a83fbcbf25f479ada728f07247b5a45701d2408eee4ae3c"
+    },
+    {
+      "source": "evidence/legacy-main-canonical26/v1-fiftieth-diagnostic-01/source-before.json",
+      "archive": "legacy-main-canonical26/v1-fiftieth-diagnostic-01/source-before.json.gz",
+      "rawSha256": "d54c1fb55d6be713c117599e42f6d63f7459dd73db85f040302d9ecb39d49577",
+      "archiveSha256": "4ec2686067e003253a83fbcbf25f479ada728f07247b5a45701d2408eee4ae3c"
+    },
+    {
+      "source": "evidence/legacy-main-canonical26/v2/bootstrap-transformed.ts.txt",
+      "archive": "legacy-main-canonical26/v2/bootstrap-transformed.ts.txt",
+      "rawSha256": "7d49eb7e8b8a0c74c4f9a97ba160ed007162e08a3ceefde8b5387a065de8a048",
+      "archiveSha256": "7d49eb7e8b8a0c74c4f9a97ba160ed007162e08a3ceefde8b5387a065de8a048"
+    },
+    {
+      "source": "evidence/legacy-main-canonical26/v2/callback-bodies.json",
+      "archive": "legacy-main-canonical26/v2/callback-bodies.json",
+      "rawSha256": "3a8cf0a60cdcf18697a2305f17c0c0d4f598039cb3a62d1681d59b99becf8971",
+      "archiveSha256": "3a8cf0a60cdcf18697a2305f17c0c0d4f598039cb3a62d1681d59b99becf8971"
+    },
+    {
+      "source": "evidence/legacy-main-canonical26/v2/native.log",
+      "archive": "legacy-main-canonical26/v2/native.log",
+      "rawSha256": "cfda5fd6cbcd21b67ce4d1b611f2fcb55fb88b77e13cc54bfd7f5c267ceef1e1",
+      "archiveSha256": "cfda5fd6cbcd21b67ce4d1b611f2fcb55fb88b77e13cc54bfd7f5c267ceef1e1"
+    },
+    {
+      "source": "evidence/legacy-main-canonical26/v2/result.json",
+      "archive": "legacy-main-canonical26/v2/result.json",
+      "rawSha256": "6fe7d736780954a76204ea3263331f7ac58319b9bac4f6a140dcd104bcc7c28b",
+      "archiveSha256": "6fe7d736780954a76204ea3263331f7ac58319b9bac4f6a140dcd104bcc7c28b"
+    },
+    {
+      "source": "evidence/legacy-main-canonical26/v2/source-after.json",
+      "archive": "legacy-main-canonical26/v2/source-after.json.gz",
+      "rawSha256": "7da3501995f2aa7c4a976ae65398f242bbae9cadc0a814c0716aa5394930276c",
+      "archiveSha256": "bb00cfec360d99177361d2c448a598640c610ed276addf849f84038686865346"
+    },
+    {
+      "source": "evidence/legacy-main-canonical26/v2/source-before.json",
+      "archive": "legacy-main-canonical26/v2/source-before.json.gz",
+      "rawSha256": "7da3501995f2aa7c4a976ae65398f242bbae9cadc0a814c0716aa5394930276c",
+      "archiveSha256": "bb00cfec360d99177361d2c448a598640c610ed276addf849f84038686865346"
+    },
+    {
+      "source": "evidence/legacy-main-canonical26/vitest.config.mjs",
+      "archive": "legacy-main-canonical26/vitest.config.mjs",
+      "rawSha256": "7a85c8b958463a03a5fa988082a5373bafa12ee6750aeb4c1bf2df9933130c74",
+      "archiveSha256": "7a85c8b958463a03a5fa988082a5373bafa12ee6750aeb4c1bf2df9933130c74"
+    },
+    {
+      "source": "evidence/pending-original-canonical26/preparation.json",
+      "archive": "pending-original-canonical26/preparation.json",
+      "rawSha256": "01040034b622c69ec77e05ab1e00401bb3ffd85559f37c572588a4d8a7851e92",
+      "archiveSha256": "01040034b622c69ec77e05ab1e00401bb3ffd85559f37c572588a4d8a7851e92"
+    },
+    {
+      "source": "evidence/pending-original-canonical26/result.json",
+      "archive": "pending-original-canonical26/result.json",
+      "rawSha256": "807bfeecc3a4f6d375a9279d3c278699709a2c5acb93603ff89cb6bdc5741857",
+      "archiveSha256": "807bfeecc3a4f6d375a9279d3c278699709a2c5acb93603ff89cb6bdc5741857"
+    },
+    {
+      "source": "evidence/pending-original-canonical26/v1/native.log",
+      "archive": "pending-original-canonical26/v1/native.log",
+      "rawSha256": "c5f6a45bb28f9034dd04c9bf84cc4e1694db8d11c2ed03b0bc83a64f6f97a4eb",
+      "archiveSha256": "c5f6a45bb28f9034dd04c9bf84cc4e1694db8d11c2ed03b0bc83a64f6f97a4eb"
+    },
+    {
+      "source": "evidence/pending-original-canonical26/v1/result.json",
+      "archive": "pending-original-canonical26/v1/result.json",
+      "rawSha256": "17d788974dcad2d886116b96e1df9f0ee12a3cb58d43d0463f1de174f0065464",
+      "archiveSha256": "17d788974dcad2d886116b96e1df9f0ee12a3cb58d43d0463f1de174f0065464"
+    },
+    {
+      "source": "evidence/pending-original-canonical26/v1/source-after.json",
+      "archive": "pending-original-canonical26/v1/source-after.json.gz",
+      "rawSha256": "5379ecf299f66c9016672fd5262f913b47422eb200bf63f33b61ee9eaafe618a",
+      "archiveSha256": "8f21e097b4681409216118720c57c36460bcdcdc18f9a055d4ddc457f45b7672"
+    },
+    {
+      "source": "evidence/pending-original-canonical26/v1/source-before.json",
+      "archive": "pending-original-canonical26/v1/source-before.json.gz",
+      "rawSha256": "5379ecf299f66c9016672fd5262f913b47422eb200bf63f33b61ee9eaafe618a",
+      "archiveSha256": "8f21e097b4681409216118720c57c36460bcdcdc18f9a055d4ddc457f45b7672"
+    },
+    {
+      "source": "evidence/pending-original-canonical26/v1/transformed-test.ts.txt",
+      "archive": "pending-original-canonical26/v1/transformed-test.ts.txt",
+      "rawSha256": "d02d0e30c745b8c773adfc0ab0cea9c1f313886aa9889ccac3460133a7f85437",
+      "archiveSha256": "d02d0e30c745b8c773adfc0ab0cea9c1f313886aa9889ccac3460133a7f85437"
+    },
+    {
+      "source": "evidence/pending-original-canonical26/v1.inject.ts.txt",
+      "archive": "pending-original-canonical26/v1.inject.ts.txt",
+      "rawSha256": "f37ccd72e54b77584d685a5cd2a0a624efc10c2cdc23e9196151d98c7e39748c",
+      "archiveSha256": "f37ccd72e54b77584d685a5cd2a0a624efc10c2cdc23e9196151d98c7e39748c"
+    },
+    {
+      "source": "evidence/pending-original-canonical26/v2/native.log",
+      "archive": "pending-original-canonical26/v2/native.log",
+      "rawSha256": "0a0f7ad155068202e55184bc6904d527db4b2e0d964f8ee73b3af793caf58193",
+      "archiveSha256": "0a0f7ad155068202e55184bc6904d527db4b2e0d964f8ee73b3af793caf58193"
+    },
+    {
+      "source": "evidence/pending-original-canonical26/v2/result.json",
+      "archive": "pending-original-canonical26/v2/result.json",
+      "rawSha256": "29b69a3e721711612787bedb65728aebbbd7d3277a2013a1f9be0945a5412e53",
+      "archiveSha256": "29b69a3e721711612787bedb65728aebbbd7d3277a2013a1f9be0945a5412e53"
+    },
+    {
+      "source": "evidence/pending-original-canonical26/v2/source-after.json",
+      "archive": "pending-original-canonical26/v2/source-after.json.gz",
+      "rawSha256": "5379ecf299f66c9016672fd5262f913b47422eb200bf63f33b61ee9eaafe618a",
+      "archiveSha256": "8f21e097b4681409216118720c57c36460bcdcdc18f9a055d4ddc457f45b7672"
+    },
+    {
+      "source": "evidence/pending-original-canonical26/v2/source-before.json",
+      "archive": "pending-original-canonical26/v2/source-before.json.gz",
+      "rawSha256": "5379ecf299f66c9016672fd5262f913b47422eb200bf63f33b61ee9eaafe618a",
+      "archiveSha256": "8f21e097b4681409216118720c57c36460bcdcdc18f9a055d4ddc457f45b7672"
+    },
+    {
+      "source": "evidence/pending-original-canonical26/v2/transformed-test.ts.txt",
+      "archive": "pending-original-canonical26/v2/transformed-test.ts.txt",
+      "rawSha256": "7c9cde2cc36612fef53d0311c17fce283076c3c43cce5196cbf97fb514774ff3",
+      "archiveSha256": "7c9cde2cc36612fef53d0311c17fce283076c3c43cce5196cbf97fb514774ff3"
+    },
+    {
+      "source": "evidence/pending-original-canonical26/v2.inject.ts.txt",
+      "archive": "pending-original-canonical26/v2.inject.ts.txt",
+      "rawSha256": "5aabb0bc262b5db171a45d79c4d9c2e7716bbfddbb536e5860b8b07fbf34660f",
+      "archiveSha256": "5aabb0bc262b5db171a45d79c4d9c2e7716bbfddbb536e5860b8b07fbf34660f"
+    },
+    {
+      "source": "evidence/pending-original-canonical26/vitest.config.mjs",
+      "archive": "pending-original-canonical26/vitest.config.mjs",
+      "rawSha256": "e60e15a3313a71567c182eef5a0755f55b44db7825ffd2e7a28a8f6ed2e97d7d",
+      "archiveSha256": "e60e15a3313a71567c182eef5a0755f55b44db7825ffd2e7a28a8f6ed2e97d7d"
+    },
+    {
+      "source": "evidence/native-post-integration-cleanup-audit-01/result.json",
+      "archive": "native-post-integration-cleanup-audit-01/result.json",
+      "rawSha256": "fc9f998f55e8088cef715f3ed0601a2c8dee2e7d5c12f7e8159e33a2b483bb4e",
+      "archiveSha256": "fc9f998f55e8088cef715f3ed0601a2c8dee2e7d5c12f7e8159e33a2b483bb4e"
+    },
+    {
+      "source": "evidence/hosted-ci-5f153e05/result.json",
+      "archive": "hosted-ci-5f153e05/result.json",
+      "rawSha256": "4cca04728baea1af68d81c2a6a3d2c5740c7646e8c2284f1e8376caeb33ee834",
+      "archiveSha256": "4cca04728baea1af68d81c2a6a3d2c5740c7646e8c2284f1e8376caeb33ee834"
+    },
+    {
+      "source": "run-legacy-main26.py",
+      "archive": "run-legacy-main26.py.txt",
+      "rawSha256": "153945faace105cef1b57432f24260c22ac13e97ec19e5a5e9ccf1774eec71c1",
+      "archiveSha256": "153945faace105cef1b57432f24260c22ac13e97ec19e5a5e9ccf1774eec71c1"
+    },
+    {
+      "source": "run-legacy-main26-diagnostic.py",
+      "archive": "run-legacy-main26-diagnostic.py.txt",
+      "rawSha256": "ae5764e5815de87b4874914cfacb7424dbc1c49c1e7bc3dcf1da8eddfca20f99",
+      "archiveSha256": "ae5764e5815de87b4874914cfacb7424dbc1c49c1e7bc3dcf1da8eddfca20f99"
+    },
+    {
+      "source": "run-pending-original26.py",
+      "archive": "run-pending-original26.py.txt",
+      "rawSha256": "8d8dcd81332767648e19afec959bf4a9fe74128fed3b19393d057216c7568cd2",
+      "archiveSha256": "8d8dcd81332767648e19afec959bf4a9fe74128fed3b19393d057216c7568cd2"
+    }
+  ],
+  "predecessorTreeOmitted": "Exact source is already in Git at a7393d6551afea0a81ac4e2d0fc6310c7c865d40. Preparation receipt and all1241 per-run source hashes preserve the materialized lineage; canonical26 SQL is exact current registered bytes."
+}

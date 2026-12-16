@@ -1,0 +1,4 @@
+import {readFileSync} from 'node:fs';
+const base='/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web';
+const target=base+'/src/modules/publishing/client/placement-editor.test.tsx';
+export default {root:base,resolve:{alias:{'@':base+'/src','server-only':base+'/src/test/server-only.ts'}},plugins:[{name:'independent-ui-races',enforce:'pre',transform(code,id){if(id.split('?')[0]!==target)return;const anchor='  it("loads saved context';const at=code.indexOf(anchor);if(at<0)throw new Error('original_case_anchor_changed');return code.slice(0,at)+readFileSync('/home/micha/.cache/slowlane-review-20261116/publishing32-mounted-ui/independent.inject.txt','utf8')+code.slice(at);}}],test:{environment:'node',maxWorkers:1,include:['src/modules/publishing/client/placement-editor.test.tsx'],testTimeout:15000}};
