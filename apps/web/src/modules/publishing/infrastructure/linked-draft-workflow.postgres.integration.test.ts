@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { type SQL, sql } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppDb } from "@/lib/db";
+import type { AppDb, AppTx } from "@/lib/db";
 import type { GeneratedOutputStoragePort } from "@/modules/creative/application/generated-output-storage";
 import {
   createDeletionNativeDatabase,
@@ -16,6 +18,11 @@ import {
   observeProducedObjectReads,
   produceLinkedSource,
 } from "./linked-draft-workflow.test-fixture";
+
+import {
+  configureGeneratedTikTokTransport,
+  connectGeneratedTikTokAccount,
+} from "./tiktok-generated-content.test-fixture";
 
 const bound = vi.hoisted(() => ({
   database: undefined as AppDb | undefined,
@@ -224,6 +231,471 @@ native("genuine ready video to same linked draft workflow", () => {
     }
     return result;
   }
+  async function additionalDestination(f: Source) {
+    // Connect another controlled channel through the actual OAuth and slot
+    // producers. Both accounts have their own candidate and selection proof.
+    const subject = `second-linked-${randomUUID()}`;
+    const secondFetch: typeof fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (
+        url.origin === "https://www.googleapis.com" &&
+        url.pathname === "/youtube/v3/channels"
+      )
+        return Response.json({
+          items: [{ id: subject, snippet: { title: "Second owned channel" } }],
+        });
+      return transport.fetch(input, init);
+    };
+    vi.stubGlobal("fetch", secondFetch);
+    try {
+      const { requireActor } = await import("@/lib/auth/actor");
+      const { createDefaultPilotOAuthConnections } = await import(
+        "./pilot-oauth-runtime"
+      );
+      const api = createDefaultPilotOAuthConnections();
+      const actor = await requireActor();
+      const flow = await api.start(actor, f.id, "youtube", {
+        mode: "connect",
+        requestKey: randomUUID(),
+      });
+      const state = new URL(flow.authorizationUrl).searchParams.get("state");
+      if (!state) throw Error("missing_second_channel_state");
+      await api.callback(actor, "youtube", {
+        state,
+        code: "controlled-second-code",
+      });
+      const choices = await api.candidates(actor, f.id, flow.flowId);
+      const second = await api.select(actor, f.id, flow.flowId, {
+        providerSubject: subject,
+        expectedFlowRevision: choices.revision,
+      });
+      expect(second.accountId).not.toBe(f.accountId);
+      return second.accountId;
+    } finally {
+      vi.stubGlobal("fetch", transport.fetch);
+    }
+  }
+
+  it("rejects a group if the first creator approval expires during final writes", async () => {
+    const tiktok = configureGeneratedTikTokTransport(transport);
+    bound.fetch = tiktok.fetch;
+    const owner = await createDeletionWorkspace(db);
+    bound.clerkUserId = owner.actor.clerkUserId;
+    const account = await connectGeneratedTikTokAccount(owner, tiktok.subject);
+    const f = await produceLinkedSource(
+      db,
+      (id) => {
+        bound.clerkUserId = id;
+      },
+      transport,
+      { owner, accountId: account.accountId },
+    );
+    const secondAccount = await additionalDestination(f);
+    vi.stubGlobal("fetch", tiktok.fetch);
+    const [accountVersion] =
+      await db.client`SELECT revision::text FROM publishing_accounts WHERE workspace_id=${f.id} AND id=${account.accountId}`;
+    const creator = await import(
+      "@/app/api/publishing/workspaces/[workspaceId]/accounts/[accountId]/tiktok-creator-review/route"
+    );
+    const creatorReceipt = await linkedData(
+      await creator.POST(
+        linkedRequest(
+          f.id,
+          `accounts/${account.accountId}/tiktok-creator-review`,
+          {
+            requestKey: randomUUID(),
+            expectedAccountRevision: accountVersion.revision,
+          },
+        ),
+      ),
+    );
+    const localDateTime = new Date(Date.now() + 30 * 60000)
+      .toISOString()
+      .slice(0, 19);
+    const left = await linkedData(
+      await review(f, {
+        ...reviewBody(f),
+        localDateTime,
+        mode: "tiktok_direct",
+        providerOptions: {
+          disableComments: true,
+          disableDuet: true,
+          disableStitch: true,
+        },
+        tiktokDirectConsent: {
+          creatorReceiptId: creatorReceipt.receiptId,
+          creatorReceiptDigest: creatorReceipt.digest,
+          privacyLevel: "PUBLIC_TO_EVERYONE",
+          allowComment: false,
+          allowDuet: false,
+          allowStitch: false,
+          commercialContent: false,
+          brandOrganic: false,
+          brandContent: false,
+          musicUsageConfirmed: true,
+          brandedContentTermsConfirmed: false,
+        },
+      }),
+    );
+    const right = await linkedData(
+      await review(f, {
+        ...reviewBody(f),
+        accountId: secondAccount,
+        localDateTime,
+      }),
+    );
+    const command = {
+      requestKey: randomUUID(),
+      consent: true,
+      destinations: [left, right].map((row) => ({
+        placementId: row.placementId,
+        expectedRevision: row.revision,
+        reviewDigest: row.digest,
+      })),
+    };
+    // Preserve every real read and write. Simulate a long wait only on the
+    // database clock read after the receipt is written, before transaction exit.
+    const dialect = new PgDialect();
+    let advanced = 0;
+    const withDelay = <T>(
+      run: (tx: AppTx) => Promise<T>,
+      options?: Parameters<AppDb["transaction"]>[1],
+    ) =>
+      db.database.transaction(
+        (tx) =>
+          run(
+            new Proxy(tx, {
+              get(target, key, receiver) {
+                const value = Reflect.get(target, key, receiver);
+                if (key !== "execute") return value;
+                return async (statement: SQL) => {
+                  if (
+                    dialect.sqlToQuery(statement).sql ===
+                    "select clock_timestamp() as now"
+                  ) {
+                    const delayed = await target.execute(sql`
+                SELECT clock_timestamp() + interval '6 minutes' AS now
+                WHERE EXISTS (SELECT 1 FROM publishing_commands
+                  WHERE workspace_id=${f.id}::uuid AND command_key=${command.requestKey})`);
+                    if (delayed.length) {
+                      advanced += 1;
+                      return delayed;
+                    }
+                  }
+                  return target.execute(statement);
+                };
+              },
+            }),
+          ),
+        options,
+      );
+    bound.database = new Proxy(db.database, {
+      get(target, key, receiver) {
+        return key === "transaction"
+          ? withDelay
+          : Reflect.get(target, key, receiver);
+      },
+    });
+    const expired = await confirm(f, command);
+    bound.database = db.database;
+    expect(advanced).toBe(1);
+    expect(expired.status, JSON.stringify(await expired.json())).toBe(409);
+    const [facts] = await db.client`SELECT
+      (SELECT count(*)::int FROM publishing_placements WHERE workspace_id=${f.id} AND state='scheduled') AS scheduled,
+      (SELECT count(*)::int FROM publishing_reviews WHERE workspace_id=${f.id}) AS reviews,
+      (SELECT count(*)::int FROM publishing_jobs WHERE workspace_id=${f.id}) AS jobs,
+      (SELECT count(*)::int FROM publishing_pilot_post_operations WHERE workspace_id=${f.id}) AS operations,
+      (SELECT count(*)::int FROM publishing_review_retentions WHERE workspace_id=${f.id} AND released_at IS NULL) AS pending,
+      (SELECT count(*)::int FROM publishing_commands WHERE workspace_id=${f.id} AND command_key=${command.requestKey}) AS receipts,
+      (SELECT count(*)::int FROM identity_audit_events WHERE workspace_id=${f.id} AND action='publishing.post.confirmed') AS audits,
+      (SELECT held::text FROM billing_pilot_usage WHERE workspace_id=${f.id} AND meter='publishing.posts') AS held`;
+    expect(facts).toMatchObject({
+      scheduled: 0,
+      reviews: 0,
+      jobs: 0,
+      operations: 0,
+      pending: 2,
+      receipts: 0,
+      audits: 0,
+      held: "0",
+    });
+    expect(
+      (await linkedData(await confirm(f, command))).placements,
+    ).toHaveLength(2);
+  }, 180000);
+
+  it("confirms reviewed destinations together and keeps cancellation and admission independent", async () => {
+    const f = await source();
+    const secondAccount = await additionalDestination(f);
+    const generation = await financial(f);
+    const at = new Date(Date.now() + 300000).toISOString().slice(0, 19);
+    const makeReview = async (accountId: string, time = at) =>
+      linkedData(
+        await review(f, { ...reviewBody(f), accountId, localDateTime: time }),
+      );
+    const item = (row: {
+      placementId: string;
+      revision: number;
+      digest: string;
+    }) => ({
+      placementId: row.placementId,
+      expectedRevision: row.revision,
+      reviewDigest: row.digest,
+    });
+    const left = await makeReview(f.accountId);
+    const same = await makeReview(f.accountId);
+    const right = await makeReview(secondAccount);
+    const command = {
+      requestKey: randomUUID(),
+      consent: true,
+      destinations: [item(left), item(right)],
+    };
+    const observed = async () => {
+      const [facts] = await db.client`
+        SELECT
+        (SELECT count(*)::int FROM publishing_placements WHERE workspace_id=${f.id} AND state='scheduled') AS scheduled,
+        (SELECT count(*)::int FROM publishing_reviews WHERE workspace_id=${f.id}) AS approved,
+        (SELECT count(*)::int FROM publishing_jobs WHERE workspace_id=${f.id}) AS jobs,
+        (SELECT count(*)::int FROM publishing_pilot_post_operations WHERE workspace_id=${f.id}) AS operations,
+        (SELECT count(*)::int FROM publishing_review_retentions WHERE workspace_id=${f.id} AND released_at IS NULL) AS pending,
+        (SELECT count(*)::int FROM publishing_commands WHERE workspace_id=${f.id} AND command_key=${command.requestKey}) AS receipts,
+        (SELECT count(*)::int FROM identity_audit_events WHERE workspace_id=${f.id} AND action='publishing.post.confirmed') AS audits,
+        (SELECT held::text FROM billing_pilot_usage WHERE workspace_id=${f.id} AND meter='publishing.posts') AS held`;
+      return facts;
+    };
+    const original = await observed();
+    expect(original).toMatchObject({
+      scheduled: 0,
+      approved: 0,
+      jobs: 0,
+      operations: 0,
+      pending: 3,
+      receipts: 0,
+      audits: 0,
+      held: "0",
+    });
+    expect(
+      (await confirm(f, { ...command, destinations: [item(left), item(same)] }))
+        .status,
+    ).toBe(409);
+    expect(await observed()).toEqual(original);
+    // The second destination fails after the first admission. The enclosing
+    // AppTx must undo approvals, active holds, jobs, audits and Pilot units.
+    expect(
+      (
+        await confirm(f, {
+          ...command,
+          destinations: [
+            item(left),
+            { ...item(right), reviewDigest: "f".repeat(64) },
+          ],
+        })
+      ).status,
+    ).toBe(409);
+    expect(await observed()).toEqual(original);
+    expect(
+      await db.client`SELECT placement_id FROM creative_distribution_retentions WHERE workspace_id=${f.id} AND released_at IS NULL`,
+    ).toHaveLength(0);
+    const responses = await Promise.all([
+      confirm(f, command),
+      confirm(f, command),
+    ]);
+    const accepted = await linkedData(responses[0]);
+    expect(await linkedData(responses[1])).toEqual(accepted);
+    expect(accepted.placements).toEqual(
+      [left, right].map((r) => ({
+        placementId: r.placementId,
+        revision: r.revision,
+        state: "scheduled",
+        scheduledAt: r.snapshot.scheduledAt,
+        jobId: expect.any(String),
+      })),
+    );
+    expect(accepted.placements[0].jobId).not.toBe(accepted.placements[1].jobId);
+    expect(await observed()).toMatchObject({
+      scheduled: 2,
+      approved: 2,
+      jobs: 2,
+      operations: 2,
+      pending: 1,
+      receipts: 1,
+      audits: 2,
+      held: "2",
+    });
+    expect(
+      (
+        await confirm(f, {
+          ...command,
+          destinations: [item(right), item(left)],
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      (await confirm(f, { ...command, requestKey: randomUUID() })).status,
+    ).toBe(409);
+    expect(
+      (await confirm(f, { requestKey: command.requestKey, ...item(left) }))
+        .status,
+    ).toBe(409);
+    expect(transport.publicationCalls).toEqual([]);
+    const cancel = await import(
+      "@/app/api/publishing/workspaces/[workspaceId]/placements/cancel/route"
+    );
+    const cancelled = await linkedData(
+      await cancel.POST(
+        linkedRequest(f.id, "placements/cancel", {
+          requestKey: randomUUID(),
+          placementId: right.placementId,
+          expectedRevision: right.revision,
+        }),
+      ),
+    );
+    expect(cancelled.state).toBe("cancelled");
+    expect(await observed()).toMatchObject({
+      scheduled: 1,
+      operations: 2,
+      held: "1",
+      receipts: 1,
+    });
+    vi.stubEnv("CREATIVE_MEDIA_R2_BUCKET", "");
+    expect(await linkedData(await confirm(f, command))).toEqual(accepted);
+    expect(await observed()).toMatchObject({
+      scheduled: 1,
+      operations: 2,
+      held: "1",
+      receipts: 1,
+    });
+    expect(await financial(f)).toEqual(generation);
+    const foreign = await createDeletionWorkspace(db);
+    bound.clerkUserId = foreign.actor.clerkUserId;
+    expect((await confirm(f, command)).status).toBe(404);
+    bound.clerkUserId = f.actor.clerkUserId;
+    await db.client.begin(async (tx) => {
+      await tx`SELECT id FROM identity_workspaces WHERE id=${f.id} FOR UPDATE`;
+      await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${f.id},${foreign.actor.userId})`;
+      await tx`UPDATE identity_workspaces SET owner_user_id=${foreign.actor.userId} WHERE id=${f.id}`;
+      await tx`DELETE FROM identity_memberships WHERE workspace_id=${f.id} AND user_id=${f.actor.userId}`;
+    });
+    expect((await confirm(f, command)).status).toBe(404);
+  }, 180000);
+
+  it("keeps a published sibling and fails only the remaining destination after the review author leaves", async () => {
+    const f = await source();
+    const other = await additionalDestination(f);
+    const replacement = await createDeletionWorkspace(db);
+    bound.clerkUserId = f.actor.clerkUserId;
+    const { publishDistributionRevision } = await import(
+      "./generated-content-revision.test-fixture"
+    );
+    const first = await linkedData(await review(f, reviewBody(f)));
+    const second = await linkedData(
+      await review(f, {
+        ...reviewBody(f),
+        accountId: other,
+        localDateTime: new Date(Date.now() + 20000).toISOString().slice(0, 19),
+      }),
+    );
+    const command = {
+      requestKey: randomUUID(),
+      consent: true,
+      destinations: [first, second].map((r) => ({
+        placementId: r.placementId,
+        expectedRevision: r.revision,
+        reviewDigest: r.digest,
+      })),
+    };
+    const confirmed = await linkedData(await confirm(f, command));
+    expect(
+      confirmed.placements.map((p: { placementId: string }) => p.placementId),
+    ).toEqual([first.placementId, second.placementId]);
+    const published = await publishDistributionRevision(
+      db,
+      f,
+      transport,
+      first,
+      f.caption,
+    );
+    const calls = transport.publicationCalls.length;
+    const balances = async () => [
+      ...(await db.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${f.id} AND meter='publishing.posts'`),
+    ];
+    expect(await balances()).toEqual([{ used: "1", held: "1" }]);
+
+    await db.client.begin(async (tx) => {
+      await tx`SELECT id FROM identity_workspaces WHERE id=${f.id} FOR UPDATE`;
+      await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${f.id},${replacement.actor.userId})`;
+      await tx`UPDATE identity_workspaces SET owner_user_id=${replacement.actor.userId} WHERE id=${f.id}`;
+      await tx`DELETE FROM identity_memberships WHERE workspace_id=${f.id} AND user_id=${f.actor.userId}`;
+    });
+    expect((await confirm(f, command)).status).toBe(404);
+    bound.clerkUserId = replacement.actor.clerkUserId;
+    expect((await confirm(f, command)).status).toBe(409);
+    // Reload worker module state. Wait for the actual second due instant,
+    // leaving the job timestamps and both reservations untouched.
+    vi.resetModules();
+    const runner = await import("@/app/api/internal/jobs/publishing/run/route");
+    const run = () =>
+      runner.POST(
+        new Request(
+          "https://creative-deletion.test.invalid/api/internal/jobs/publishing/run",
+          {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${process.env.INTERNAL_JOB_TOKEN}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ maxJobs: 2 }),
+          },
+        ),
+      );
+    const wait = Math.max(
+      0,
+      Date.parse(second.snapshot.scheduledAt) - Date.now() + 30,
+    );
+    expect(wait).toBeLessThan(21000);
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    await linkedData(await run());
+    await linkedData(await run());
+    expect(transport.publicationCalls).toHaveLength(calls);
+    expect(await balances()).toEqual([{ used: "1", held: "0" }]);
+    const rows = await db.client`
+      SELECT p.id,p.state,p.reason,o.remote_id,o.final_outcome_id
+      FROM publishing_placements p JOIN publishing_pilot_post_operations o
+        ON o.workspace_id=p.workspace_id AND o.placement_id=p.id
+      WHERE p.workspace_id=${f.id}`;
+    expect(rows).toHaveLength(2);
+    expect(rows.find((row) => row.id === first.placementId)).toMatchObject({
+      state: "published",
+      remote_id: published.remote_id,
+      final_outcome_id: published.final_outcome_id,
+    });
+    expect(rows.find((row) => row.id === second.placementId)).toMatchObject({
+      state: "failed",
+      reason: "authority_revoked",
+      remote_id: null,
+      final_outcome_id: expect.any(String),
+    });
+    const calendar = await import(
+      "@/app/api/publishing/workspaces/[workspaceId]/calendar/route"
+    );
+    const params = new URLSearchParams({
+      from: new Date(Date.now() - 3600000).toISOString(),
+      to: new Date(Date.now() + 3600000).toISOString(),
+      timezone: "UTC",
+    });
+    const page = await linkedData(
+      await calendar.GET(linkedRequest(f.id, `calendar?${params}`)),
+    );
+    expect(page.items).toMatchObject([
+      { placementId: first.placementId, state: "published" },
+      {
+        placementId: second.placementId,
+        state: "failed",
+        reason: "authority_revoked",
+      },
+    ]);
+  }, 180000);
+
   it("attaches a genuine ready source to the same caption-only draft without reopening reviewed history", async () => {
     const f = await source(),
       before = await financial(f);
