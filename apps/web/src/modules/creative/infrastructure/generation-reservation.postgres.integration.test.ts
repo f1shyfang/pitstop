@@ -482,8 +482,8 @@ describe.skipIf(!enabled)(
         client.unsafe(
           `SELECT
         (SELECT count(*) FROM creative_quotes WHERE workspace_id=$1)::int AS quotes,
-        (SELECT count(*) FROM billing_quotes WHERE workspace_id=$1)::int AS billing_quotes,
-        (SELECT count(*) FROM billing_operations WHERE workspace_id=$1)::int AS operations,
+        (SELECT count(*) FROM billing_quotes WHERE workspace_id=$1::uuid::text)::int AS billing_quotes,
+        (SELECT count(*) FROM billing_operations WHERE workspace_id=$1::uuid::text)::int AS operations,
         (SELECT count(*) FROM creative_jobs WHERE workspace_id=$1)::int AS jobs,
         (SELECT count(*) FROM creative_outbox WHERE workspace_id=$1)::int AS outbox`,
           [workspaceId],
