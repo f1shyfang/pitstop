@@ -66,6 +66,15 @@ export type PlacementConfirmRequest = {
   expectedRevision: number;
   reviewDigest: string;
 };
+export type ReviewedDestination = Omit<PlacementConfirmRequest, "requestKey">;
+export type PlacementBatchConfirmRequest = {
+  requestKey: string;
+  consent: true;
+  destinations: ReviewedDestination[];
+};
+export type PlacementBatchConfirmResult = {
+  placements: PlacementConfirmResult[];
+};
 export type PlacementRescheduleReviewRequest = {
   instagramReview?: InstagramReviewSelection;
   duplicateRiskAcknowledgement?: DuplicateRiskAcknowledgement;

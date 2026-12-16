@@ -1442,6 +1442,7 @@ export function createIntelligenceHandlers(
               body: input,
               digestKey: runtime.idempotencySecret,
               execute: async (innerTx) => {
+                requireManualAuthoringReady(runtime);
                 const saved = await repo.createManualEvidence(
                   innerTx,
                   ctx.workspaceId,
@@ -1507,6 +1508,7 @@ export function createIntelligenceHandlers(
               body: { evidenceId, ...input },
               digestKey: runtime.idempotencySecret,
               execute: async (innerTx) => {
+                requireManualAuthoringReady(runtime);
                 const saved = await repo.correctManualEvidence(
                   innerTx,
                   ctx.workspaceId,
@@ -1663,6 +1665,7 @@ export function createIntelligenceHandlers(
               body: input,
               digestKey: runtime.idempotencySecret,
               execute: async (innerTx) => {
+                requireManualAuthoringReady(runtime);
                 const saved = await repo.createManualInsight(
                   innerTx,
                   ctx.workspaceId,
@@ -1733,6 +1736,7 @@ export function createIntelligenceHandlers(
             body: { insightId, ...input },
             digestKey: runtime.idempotencySecret,
             execute: async (innerTx) => {
+              if (action !== "archive") requireManualAuthoringReady(runtime);
               const saved =
                 action === "accept"
                   ? await repo.acceptInsight(
@@ -1796,6 +1800,16 @@ export function createIntelligenceHandlers(
       );
     },
   };
+}
+
+/** Only fresh manual content/acceptance needs readiness. Ordinary receipt
+ * replay, scoped reads and content removal remain independent. */
+function requireManualAuthoringReady(runtime: IntelligenceRuntime) {
+  if (runtime.config?.privacyReady !== true)
+    throw new IntelligenceError(
+      "unavailable",
+      "manual_authoring_privacy_unavailable",
+    );
 }
 
 function repoTransaction(repo: IntelligenceRepository, tx: AppTxExecutor) {
