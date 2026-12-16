@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1266,6 +1267,7 @@ describe("Publishing calendar client", () => {
         pending.resolve({
           placementId: otherId,
           revision: 2,
+          state: "draft",
           digest: "d".repeat(64),
           expiresAt: "2026-03-08T01:35:00Z",
           accountLabel: "Original creator",
@@ -1296,6 +1298,29 @@ describe("Publishing calendar client", () => {
       otherId,
     };
   }
+
+  it("refreshes a saved draft without a sibling command and retires the earlier time on close", async () => {
+    const h = await prepareMixedReview("solo");
+    await h.review();
+    expect(h.pages).toHaveLength(2);
+    const button = screen.getByRole("button", {
+      name: "Confirm new publishing time",
+    });
+    const editor = button.closest(
+      "section[aria-label='Manage saved placement']",
+    );
+    if (!editor) throw Error("Missing retained review");
+    fireEvent.click(
+      within(editor as HTMLElement).getByRole("button", {
+        name: "Close schedule editor",
+      }),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Confirm new publishing time" }),
+    ).toBeNull();
+    expect(screen.getByText(/09:30:00 .* · Planned draft/)).toBeTruthy();
+    expect(h.posts).toHaveLength(1);
+  });
 
   it.each(["cancel-first", "review-first", "solo"])(
     "a real command result stays confirmable with %s",
@@ -2806,7 +2831,7 @@ describe("Publishing calendar client", () => {
           expect(retry).toBe(true);
           expect(bodies[0]).toBe(bodies[1]);
         }
-        expect(reads).toBe(2);
+        expect(reads).toBe(3);
         expect(screen.queryByText(/09:30:00 .* · scheduled/)).toBeTruthy();
       } finally {
         vi.useRealTimers();

@@ -1,5 +1,6 @@
 "use client";
 
+import { Temporal } from "@js-temporal/polyfill";
 import { useSearchParams } from "next/navigation";
 import {
   Suspense,
@@ -465,7 +466,7 @@ function CalendarContent() {
   const retainedItems = [...commandOwners.current.values()]
     .filter((owner) => owner.key === key)
     .map((owner) => owner.item);
-  const editorItems = mergeCalendarItems(dayItems, retainedItems);
+  const editorItems = mergeCalendarItems(retainedItems, dayItems);
   const days = new Map<string, { placements: number; plannedDrafts: number }>();
   for (const item of visible?.items ?? []) {
     const counts = days.get(item.displayDate) ?? {
@@ -744,7 +745,7 @@ function CalendarContent() {
                           flushReload.current();
                         };
                       }}
-                      onChanged={() => {
+                      onChanged={(draft) => {
                         const current = workspace.current();
                         if (
                           key === liveKey.current &&
@@ -756,6 +757,35 @@ function CalendarContent() {
                           actorCalendarTimeZone(current.actor?.timezone) ===
                             actorZone
                         ) {
+                          // A saved reschedule already supersedes the old job.
+                          // Keep its draft visible even when it moved off this page.
+                          if (draft && canonicalZone) {
+                            const local = Temporal.Instant.from(
+                              draft.scheduledAt,
+                            ).toZonedDateTimeISO(canonicalZone);
+                            for (const owner of commandOwners.current.values()) {
+                              if (
+                                owner.key !== key ||
+                                owner.item.placementId !== item.placementId ||
+                                owner.item.revision >= draft.revision
+                              )
+                                continue;
+                              owner.item = {
+                                ...owner.item,
+                                revision: draft.revision,
+                                state: "draft",
+                                reason: "reschedule_requires_approval",
+                                scheduledAt: draft.scheduledAt,
+                                sourceTimeZone: draft.timeZone,
+                                chosenOffset: draft.chosenOffset,
+                                displayDate: local.toPlainDate().toString(),
+                                displayTime: local
+                                  .toPlainTime()
+                                  .toString({ fractionalSecondDigits: "auto" }),
+                                displayOffset: local.offset,
+                              };
+                            }
+                          }
                           requestedReload.current = key;
                           setReloadScope(key);
                           // Replacing rows would abort other editors' scoped hooks.

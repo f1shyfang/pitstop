@@ -100,7 +100,8 @@ describe("saved placement controller and mounted delivery presentation", () => {
   it("loads saved context, obtains explicit current creator consent, then submits actual review and confirm command shapes", async () => {
     const changed = vi.fn(),
       saved = context(),
-      reviewedAt = new Date(Date.now() + 7200000).toISOString();
+      reviewedAt =
+        new Date(Date.now() + 7200000).toISOString().slice(0, 16) + ":00.000Z";
     state.api.request.mockImplementation(async (path: string) => {
       if (path.endsWith("/editor")) return saved;
       if (path.endsWith("/tiktok-creator-review")) return creator();
@@ -108,6 +109,7 @@ describe("saved placement controller and mounted delivery presentation", () => {
         return {
           placementId,
           revision: 2,
+          state: "draft",
           digest: "c".repeat(64),
           expiresAt: new Date(Date.now() + 900000).toISOString(),
           accountLabel: "Original creator",
@@ -181,7 +183,7 @@ describe("saved placement controller and mounted delivery presentation", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Confirm new publishing time" }),
     );
-    await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
     const confirm = state.api.request.mock.calls.find(([path]) =>
       String(path).endsWith("/confirm"),
     );
@@ -363,6 +365,7 @@ describe("saved placement controller and mounted delivery presentation", () => {
       resolve({
         placementId,
         revision: 2,
+        state: "draft",
         digest: "c".repeat(64),
         expiresAt: new Date(Date.now() + 900000).toISOString(),
         accountLabel: "Original creator",
@@ -641,10 +644,11 @@ it.each(["review", "confirm"])(
   async (kind) => {
     let finish!: (value: unknown) => void;
     const changed = vi.fn();
-    const reviewedAt = context().scheduledAt;
+    const reviewedAt = context().scheduledAt.slice(0, 16) + ":00.000Z";
     const review = () => ({
       placementId,
       revision: 2,
+      state: "draft",
       digest: "c".repeat(64),
       expiresAt: new Date(Date.now() + 900000).toISOString(),
       accountLabel: "Original creator",
@@ -659,6 +663,8 @@ it.each(["review", "confirm"])(
     state.api.request.mockImplementation(async (path: string) => {
       if (path.endsWith("/editor")) return context();
       if (path.endsWith("/tiktok-creator-review")) return creator();
+      if (path.endsWith("/cancel"))
+        return { placementId, revision: 2, state: "cancelled" };
       if (path.endsWith("/reschedule/review") && kind === "confirm")
         return review();
       if (path.endsWith("/reschedule/review") || path.endsWith("/confirm"))
@@ -703,11 +709,14 @@ it.each(["review", "confirm"])(
         ),
       );
       if (kind === "confirm") {
-        expect(changed).toHaveBeenCalledTimes(1);
+        expect(changed).toHaveBeenCalledTimes(2);
         expect(screen.queryByText("Private original caption")).toBeNull();
         return;
       }
-      expect(changed).not.toHaveBeenCalled();
+      expect(changed).toHaveBeenCalledOnce();
+      expect(changed).toHaveBeenCalledWith(
+        expect.objectContaining({ revision: 2, scheduledAt: reviewedAt }),
+      );
       expect(screen.getByText("Private original caption")).toBeTruthy();
       expect(
         screen.queryByRole("button", { name: "Confirm new publishing time" }),
@@ -716,13 +725,22 @@ it.each(["review", "confirm"])(
         screen.getByRole("button", { name: "Review new publishing time" }),
       ).toHaveProperty("disabled", true);
       expect(
-        screen.getByRole("button", {
-          name:
-            kind === "review"
-              ? "Cancel saved placement"
-              : "Cancel unconfirmed review",
-        }),
-      ).toHaveProperty("disabled", false);
+        screen.queryByRole("button", { name: "Cancel saved placement" }),
+      ).toBeNull();
+      const cancel = screen.getByRole("button", {
+        name: "Cancel unconfirmed review",
+      });
+      expect(cancel).toHaveProperty("disabled", false);
+      await act(async () => fireEvent.click(cancel));
+      const post = state.api.request.mock.calls.find(([path]) =>
+        String(path).endsWith("/cancel"),
+      );
+      expect(JSON.parse(post?.[1]?.body)).toMatchObject({
+        placementId,
+        expectedRevision: 2,
+        expectedState: "draft",
+      });
+      expect(changed).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }
@@ -794,7 +812,8 @@ describe("submitted confirmation outcome after creator expiry", () => {
   async function reviewSetup() {
     changed.mockReset();
     const saved = context(),
-      scheduledAt = new Date(Date.now() + 7200000).toISOString();
+      scheduledAt =
+        new Date(Date.now() + 7200000).toISOString().slice(0, 16) + ":00.000Z";
     let finish!: (arg: unknown) => void, deny!: (e: Error) => void;
     state.api.request.mockImplementation(async (path: string) => {
       if (path.endsWith("/editor")) return saved;
@@ -834,6 +853,8 @@ describe("submitted confirmation outcome after creator expiry", () => {
     });
     await act(async () => hit("Review new publishing time"));
     expect(!!btn(confirmLabel)).toBe(true);
+    expect(changed).toHaveBeenCalledOnce();
+    changed.mockClear();
     const receipt = {
       placementId,
       revision: 2,
@@ -950,5 +971,168 @@ describe("submitted confirmation outcome after creator expiry", () => {
     expect(writes("cancel")).toHaveLength(0);
     expect(!!btn(retryLabel)).toBe(true);
     expect(!cancel || cancel.disabled).toBe(true);
+  });
+});
+
+describe("a submitted reschedule changes the placement before confirmation", () => {
+  const at = "2027-05-24T10:15:00Z";
+  const saved = () => ({
+    ...context(),
+    mode: "youtube_shorts",
+    tiktokChoices: null,
+  });
+  async function begin() {
+    const changed = vi.fn();
+    let finish!: (v: unknown) => void, deny!: (cause: Error) => void;
+    const result = {
+      placementId,
+      state: "draft",
+      revision: 2,
+      digest: "c".repeat(64),
+      accountLabel: "Original creator",
+      expiresAt: new Date(Date.now() + 600000).toISOString(),
+      snapshot: { ...saved(), scheduledAt: at },
+    };
+    state.api.request.mockImplementation(async (path: string) => {
+      if (path.endsWith("/editor")) return saved();
+      if (path.endsWith("/reschedule/review"))
+        return new Promise((resolve, reject) => {
+          finish = resolve;
+          deny = reject;
+        });
+      throw Error("Unexpected additional command");
+    });
+    const props = { placementId, onChanged: changed };
+    const view = render(<PlacementEditor {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Manage schedule" }));
+    const local = await screen.findByLabelText("New local publishing time");
+    fireEvent.change(local, { target: { value: at.slice(0, 16) } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Review new publishing time" }),
+    );
+    return {
+      view,
+      props,
+      changed,
+      result,
+      finish: async (value: unknown) => act(async () => finish(value)),
+      deny: async (status: number) =>
+        act(async () =>
+          deny(Object.assign(Error("No review receipt"), { status })),
+        ),
+    };
+  }
+  const button = (name: string) =>
+    screen.queryByRole("button", { name }) as HTMLButtonElement | null;
+  it.each([
+    "state",
+    "missing",
+    "revision",
+    "other",
+    "instant",
+    "offset",
+    "zone",
+    "lost",
+    "503",
+    "408",
+  ] as const)(
+    "requires a fresh read after %s and prevents old cancellation",
+    async (mode) => {
+      const h = await begin();
+      const { result } = h;
+      switch (mode) {
+        case "state":
+          await h.finish({ ...result, state: "scheduled" });
+          break;
+        case "missing":
+          await h.finish({ ...result, state: undefined });
+          break;
+        case "revision":
+          await h.finish({ ...result, revision: 3 });
+          break;
+        case "other":
+          await h.finish({ ...result, placementId: accountId });
+          break;
+        case "instant":
+          await h.finish({
+            ...result,
+            snapshot: {
+              ...result.snapshot,
+              scheduledAt: "2027-05-24T10:15:00.000001Z",
+            },
+          });
+          break;
+        case "offset":
+          await h.finish({
+            ...result,
+            snapshot: { ...result.snapshot, chosenOffset: "-07:00" },
+          });
+          break;
+        case "zone":
+          await h.finish({
+            ...result,
+            snapshot: { ...result.snapshot, timeZone: "Europe/London" },
+          });
+          break;
+        default:
+          await h.deny(Number(mode) || 0);
+      }
+      expect(button("Cancel saved placement")?.disabled).not.toBe(false);
+      expect(button("Cancel unconfirmed review")?.disabled).not.toBe(false);
+      expect(button("Review new publishing time")?.disabled).not.toBe(false);
+      expect(button("Confirm new publishing time")).toBeNull();
+      expect(screen.getByRole("alert").textContent).toMatch(/reload/i);
+      expect(h.changed).toHaveBeenCalledOnce();
+      expect(state.api.request).toHaveBeenCalledTimes(2);
+      expect(button("Reload saved placement")?.disabled).toBe(false);
+    },
+  );
+  it("keeps the editor for an in-flight review and accepts the matching draft only", async () => {
+    const h = await begin();
+    for (const name of [
+      "Cancel saved placement",
+      "Manage schedule",
+      "Close schedule editor",
+      "Reload saved placement",
+    ])
+      expect(button(name)?.disabled).toBe(true);
+    await h.finish({
+      ...h.result,
+      snapshot: {
+        ...h.result.snapshot,
+        scheduledAt: "2027-05-24T11:15:00+01:00",
+      },
+    });
+    expect(button("Cancel saved placement")).toBeNull();
+    expect(button("Cancel unconfirmed review")?.disabled).toBe(false);
+    expect(button("Confirm new publishing time")?.disabled).toBe(false);
+    expect(h.changed).toHaveBeenCalledOnce();
+  });
+  it("retains a committed draft without authorizing a confirmation after the server review expires", async () => {
+    const h = await begin();
+    await h.finish({
+      ...h.result,
+      expiresAt: new Date(Date.now() - 1).toISOString(),
+    });
+    expect(button("Confirm new publishing time")).toBeNull();
+    expect(button("Cancel unconfirmed review")?.disabled).toBe(false);
+    expect(h.changed).toHaveBeenCalledOnce();
+    h.view.rerender(
+      <PlacementEditor
+        {...h.props}
+        observedPlacement={{ placementId, revision: 2, state: "scheduled" }}
+      />,
+    );
+    expect(button("Cancel unconfirmed review")?.disabled).not.toBe(false);
+    expect(button("Review new publishing time")?.disabled).not.toBe(false);
+  });
+  it("suppresses late draft results from the previous workspace generation", async () => {
+    const h = await begin();
+    state.workspace.generation++;
+    h.view.rerender(<PlacementEditor {...h.props} />);
+    await h.finish(h.result);
+    expect(button("Confirm new publishing time")).toBeNull();
+    expect(button("Cancel unconfirmed review")).toBeNull();
+    expect(h.changed).not.toHaveBeenCalled();
   });
 });

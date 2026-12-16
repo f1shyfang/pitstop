@@ -17,6 +17,7 @@ import { matchesPlacementCancellation } from "../scheduling-contracts";
 import { TikTokDirectReview } from "./tiktok-direct-review";
 
 const reviewSchema = z.object({
+  state: z.literal("draft"),
   placementId: z.uuid(),
   revision: z.number().int().positive(),
   digest: z.string().regex(/^[a-f0-9]{64}$/u),
@@ -45,7 +46,12 @@ export function PlacementEditor({
   observedPlacement,
 }: {
   placementId: string;
-  onChanged?: () => void;
+  onChanged?: (draft?: {
+    revision: number;
+    scheduledAt: string;
+    timeZone: string;
+    chosenOffset: string;
+  }) => void;
   onCommandStart?: () => (keepEditor?: boolean, recoverable?: boolean) => void;
   observedPlacement?: {
     placementId: string;
@@ -119,23 +125,28 @@ export function PlacementEditor({
     };
   }, [scope]);
   const consentValue = useRef<TikTokDirectConsent | undefined>(undefined);
-  const consentVersion = useRef(0);
+  const reviewVersion = useRef(0);
   const context = loaded?.scope === scope ? loaded.value : null,
     currentReview = review?.scope === scope ? review.value : null,
     isOpen = opened === scope,
-    protectedCommand = isOpen && (busy === "cancel" || busy === "confirm");
+    protectedCommand =
+      isOpen && (busy === "cancel" || busy === "confirm" || busy === "review");
   const reviewConflicted =
-    !!currentReview &&
+    context?.state === "draft" &&
+    !recoveringCommand &&
+    !protectedCommand &&
     observedPlacement?.placementId === placementId &&
-    (observedPlacement.revision > currentReview.revision ||
-      (observedPlacement.revision === currentReview.revision &&
+    (observedPlacement.revision > context.revision ||
+      (observedPlacement.revision === context.revision &&
         observedPlacement.state !== "draft"));
   useEffect(() => {
     if (!reviewConflicted) return;
     setReview(null);
     setInvalidReviewScope(scope);
     setError(
-      "Placement changed. Reload current details before another review.",
+      (prior) =>
+        prior ||
+        "Placement changed. Reload current details before another review.",
     );
     const lease = commandLease.current;
     if (
@@ -170,10 +181,9 @@ export function PlacementEditor({
       )
         return;
       consentValue.current = value;
-      consentVersion.current++;
-      // A submitted confirmation has an independent command outcome. Consent
-      // changes still invalidate pending reviews and future authorizations.
-      setBusy((kind) => (kind === "review" ? "" : kind));
+      reviewVersion.current++;
+      // A submitted review may already have retired the scheduled job.
+      // Invalidate approval without discarding the resulting draft.
       setConsent(value);
       setReview(null);
     },
@@ -271,8 +281,7 @@ export function PlacementEditor({
   }
   const offset = choices.length === 1 ? choices[0]?.offset : form.offset;
   function change(next: Partial<typeof form>) {
-    ordinal.current++;
-    setBusy("");
+    reviewVersion.current++;
     setForm({ ...form, ...next, offset: next.offset ?? "" });
     setReview(null);
     setRisk(null);
@@ -287,6 +296,7 @@ export function PlacementEditor({
     const commandContext = recovery?.context ?? context;
     if (
       !commandContext ||
+      (!recovery && (invalidReviewScope === scope || reviewConflicted)) ||
       busy ||
       !authenticated ||
       (commandLease.current?.scope === scope &&
@@ -300,13 +310,10 @@ export function PlacementEditor({
     let submitted = false;
     const captured = scope,
       n = ++ordinal.current,
-      consentAtStart = consentVersion.current,
+      versionAtStart = reviewVersion.current,
       valid = () =>
         live.current === captured &&
         ordinal.current === n &&
-        (kind === "cancel" ||
-          (kind === "confirm" && submitted) ||
-          consentVersion.current === consentAtStart) &&
         api.isCurrent?.() !== false;
     setBusy(kind);
     setError("");
@@ -424,7 +431,17 @@ export function PlacementEditor({
         const next = reviewSchema.parse(result);
         if (
           next.placementId !== placementId ||
-          next.revision <= commandContext.revision
+          next.revision !== commandContext.revision + 1 ||
+          next.snapshot.timeZone !== form.timeZone ||
+          next.snapshot.chosenOffset !== offset ||
+          !choices.some(
+            (choice) =>
+              choice.offset === offset &&
+              Temporal.Instant.compare(
+                choice.instant,
+                next.snapshot.scheduledAt,
+              ) === 0,
+          )
         )
           throw new Error("The review changed. Reload placement details.");
         setLoaded({
@@ -438,8 +455,25 @@ export function PlacementEditor({
             chosenOffset: next.snapshot.chosenOffset,
           },
         });
-        setReview({ scope, value: next });
+        const current =
+          versionAtStart === reviewVersion.current &&
+          Date.parse(next.expiresAt) > Date.now();
+        setReview(current ? { scope, value: next } : null);
         setInvalidReviewScope(null);
+        setRisk(null);
+        if (!current) {
+          if (commandContext.mode === "instagram_reels")
+            setFreshInstagramReview(true);
+          setError(
+            "Saved as an unconfirmed draft. Review the current details again before publishing.",
+          );
+        }
+        onChanged?.({
+          revision: next.revision,
+          scheduledAt: next.snapshot.scheduledAt,
+          timeZone: next.snapshot.timeZone,
+          chosenOffset: next.snapshot.chosenOffset,
+        });
         // Keep the issued review digest in this editor through sibling reads.
         // Its completed write no longer blocks the calendar readback.
         lease.retainEditor = true;
@@ -502,6 +536,29 @@ export function PlacementEditor({
           cause && typeof cause === "object" && "fields" in cause
             ? (cause.fields as Record<string, string> | undefined)
             : undefined;
+        if (
+          lease &&
+          submitted &&
+          kind === "review" &&
+          !(
+            status >= 400 &&
+            status < 500 &&
+            status !== 408 &&
+            status !== 409
+          ) &&
+          !fields?.duplicateRisk &&
+          !fields?.instagramReview
+        ) {
+          setReview(null);
+          setInvalidReviewScope(scope);
+          setError(
+            "The reschedule could not be verified. Reload the saved placement before another action.",
+          );
+          lease.retainEditor = true;
+          onChanged?.();
+          lease.release(true);
+          return;
+        }
         if (fields?.instagramReview === "refresh_required")
           setFreshInstagramReview(true);
         if (fields?.duplicateRisk) {
@@ -649,6 +706,7 @@ export function PlacementEditor({
                   disabled={
                     Boolean(busy) ||
                     recoveringConfirmation ||
+                    reviewConflicted ||
                     invalidReviewScope === scope
                   }
                   onClick={() => void command("cancel")}
@@ -757,9 +815,8 @@ export function PlacementEditor({
                         type="checkbox"
                         checked={risk.ack}
                         onChange={(event) => {
-                          ordinal.current++;
+                          reviewVersion.current++;
                           setReview(null);
-                          setBusy("");
                           setRisk({ ...risk, ack: event.target.checked });
                         }}
                       />
@@ -772,6 +829,8 @@ export function PlacementEditor({
                     type="button"
                     disabled={
                       Boolean(busy) ||
+                      invalidReviewScope === scope ||
+                      reviewConflicted ||
                       !offset ||
                       Boolean(timeError) ||
                       !matches() ||
