@@ -74,3 +74,6 @@ export function clearConnectionReturn() {
     `${url.pathname}${url.search}${url.hash}`,
   );
 }
+
+/** Shared synchronous write fence and inventory read invalidation; contains no OAuth credentials. */
+export type OAuthWriteGuard = { current: { busy: boolean; epoch: number } };

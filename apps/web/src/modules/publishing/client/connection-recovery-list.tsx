@@ -7,6 +7,8 @@ import type {
   PilotOAuthRecoveryPage,
 } from "../application/pilot-oauth-recovery-contract";
 
+import type { OAuthWriteGuard } from "./oauth-selection-recovery";
+
 const messages: Record<
   NonNullable<PilotOAuthRecoveryItem["blockedReason"]>,
   string
@@ -35,11 +37,28 @@ export function ConnectionRecoveryList({
   onChanged,
   refreshKey = 0,
   lockedFlowId,
+  locked = false,
+  allowLockedCancellation = false,
+  writeGuard,
+  acquireWrite,
+  releaseWrite,
+  onCancel,
+  onInventory,
 }: {
   notify: (message: string) => void;
   onChanged?: (closedFlowId: string) => void | Promise<void>;
   refreshKey?: number;
   lockedFlowId?: string;
+  locked?: boolean;
+  allowLockedCancellation?: boolean;
+  writeGuard?: OAuthWriteGuard;
+  acquireWrite?: () => boolean;
+  releaseWrite?: () => void;
+  onCancel?: (item: PilotOAuthRecoveryItem) => Promise<void>;
+  onInventory?: (
+    items: readonly PilotOAuthRecoveryItem[],
+    complete: boolean,
+  ) => void;
 }) {
   const workspace = useWorkspace(),
     { request } = useWorkspaceApi();
@@ -49,6 +68,10 @@ export function ConnectionRecoveryList({
   latestScope.current = scope;
   const live = useRef(true);
   const actionBusy = useRef<string | null>(null);
+  const readVersion = useRef(0);
+  const rows = useRef<readonly PilotOAuthRecoveryItem[]>([]);
+  const inventoryCallback = useRef(onInventory);
+  inventoryCallback.current = onInventory;
   const current = useCallback(() => {
     const actual = workspace.current();
     return (
@@ -72,28 +95,39 @@ export function ConnectionRecoveryList({
     async (after: string | null = null) => {
       if (!owner || !current()) return;
       const captured = scope;
+      const version = ++readVersion.current;
+      const epoch = writeGuard?.current.epoch;
       setStatus("loading");
       try {
         const page = await request<PilotOAuthRecoveryPage>(
           `/api/publishing/workspaces/:workspaceId/connection-flows${after ? `?cursor=${encodeURIComponent(after)}` : ""}`,
         );
-        if (!current() || latestScope.current !== captured) return;
-        setItems((previous) =>
-          after
-            ? [
-                ...new Map(
-                  [...previous, ...page.items].map((item) => [
-                    item.flowId,
-                    item,
-                  ]),
-                ).values(),
-              ]
-            : page.items,
-        );
+        if (
+          !current() ||
+          latestScope.current !== captured ||
+          version !== readVersion.current ||
+          epoch !== writeGuard?.current.epoch
+        )
+          return;
+        const merged = after
+          ? [
+              ...new Map(
+                [...rows.current, ...page.items].map((item) => [
+                  item.flowId,
+                  item,
+                ]),
+              ).values(),
+            ]
+          : page.items;
+        rows.current = merged;
+        setItems(merged);
+        inventoryCallback.current?.(merged, page.nextCursor === null);
         setCursor(page.nextCursor);
         setStatus("ready");
       } catch (error) {
         if (
+          version !== readVersion.current ||
+          epoch !== writeGuard?.current.epoch ||
           !current() ||
           latestScope.current !== captured ||
           (error instanceof Error && error.name === "AbortError")
@@ -102,11 +136,13 @@ export function ConnectionRecoveryList({
         setStatus("error");
       }
     },
-    [owner, request, scope, current],
+    [owner, request, scope, current, writeGuard],
   );
   useEffect(() => {
     void scope;
     void refreshKey;
+    ++readVersion.current;
+    rows.current = [];
     setItems([]);
     setCursor(null);
     setBusy(null);
@@ -116,13 +152,24 @@ export function ConnectionRecoveryList({
     item: PilotOAuthRecoveryItem,
     kind: "resume" | "choose" | "cancel",
   ) {
+    const knownCancellation =
+      kind === "cancel" &&
+      allowLockedCancellation &&
+      lockedFlowId === item.flowId;
     if (
       !owner ||
       !current() ||
       actionBusy.current === scope ||
-      lockedFlowId === item.flowId
+      (locked && !knownCancellation) ||
+      (lockedFlowId === item.flowId && !knownCancellation)
     )
       return;
+    if (kind === "cancel" && onCancel) {
+      await onCancel(item);
+      return;
+    }
+    if (acquireWrite && !acquireWrite()) return;
+    ++readVersion.current;
     actionBusy.current = scope;
     const captured = scope;
     setBusy(item.flowId);
@@ -171,6 +218,7 @@ export function ConnectionRecoveryList({
       );
       await load();
     } finally {
+      releaseWrite?.();
       if (actionBusy.current === captured) actionBusy.current = null;
       if (current() && latestScope.current === captured) setBusy(null);
     }
@@ -182,6 +230,11 @@ export function ConnectionRecoveryList({
       className="section-space"
     >
       <h3>Unfinished authorizations</h3>
+      {status === "ready" && (
+        <button type="button" onClick={() => void load()}>
+          Refresh authorizations
+        </button>
+      )}
       {status === "loading" && (
         <p role="status">Loading unfinished authorizations…</p>
       )}
@@ -217,7 +270,9 @@ export function ConnectionRecoveryList({
             {item.actions.resumeAuthorization && (
               <button
                 type="button"
-                disabled={busy !== null || lockedFlowId === item.flowId}
+                disabled={
+                  busy !== null || locked || lockedFlowId === item.flowId
+                }
                 onClick={() => void action(item, "resume")}
               >
                 Resume authorization
@@ -226,7 +281,9 @@ export function ConnectionRecoveryList({
             {item.actions.chooseAccount && (
               <button
                 type="button"
-                disabled={busy !== null || lockedFlowId === item.flowId}
+                disabled={
+                  busy !== null || locked || lockedFlowId === item.flowId
+                }
                 onClick={() => void action(item, "choose")}
               >
                 Choose account
@@ -235,7 +292,14 @@ export function ConnectionRecoveryList({
             {item.actions.cancelKnown && (
               <button
                 type="button"
-                disabled={busy !== null || lockedFlowId === item.flowId}
+                disabled={
+                  busy !== null ||
+                  (locked &&
+                    !(
+                      allowLockedCancellation && lockedFlowId === item.flowId
+                    )) ||
+                  (lockedFlowId === item.flowId && !allowLockedCancellation)
+                }
                 onClick={() => void action(item, "cancel")}
               >
                 {busy === item.flowId ? "Updating…" : "Cancel authorization"}

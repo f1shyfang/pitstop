@@ -245,3 +245,29 @@ it("ignores recovery acknowledgement after authoritative owner role changes befo
   expect(notify).not.toHaveBeenCalled();
   expect(changed).not.toHaveBeenCalled();
 });
+
+it("invalidates an earlier explicit refresh when a later cancellation read is empty", async () => {
+  let finish!: (value: unknown) => void,
+    reads = 0;
+  mock.request.mockImplementation((path: string) => {
+    if (path.endsWith("/cancel")) return Promise.resolve({ status: "denied" });
+    if (++reads === 2)
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    return Promise.resolve({
+      items: reads === 1 ? [pending] : [],
+      nextCursor: null,
+    });
+  });
+  render(<ConnectionRecoveryList notify={vi.fn()} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Refresh authorizations" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Cancel authorization" }));
+  await screen.findByText("No unfinished authorizations.");
+  await act(async () => finish({ items: [pending], nextCursor: null }));
+  expect(
+    screen.queryByRole("button", { name: "Cancel authorization" }),
+  ).toBeNull();
+});

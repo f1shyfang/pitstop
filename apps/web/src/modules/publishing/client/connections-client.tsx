@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { useWorkspaceApi } from "@/lib/client/api-fetch";
 import type { PilotConnectionOpeningSummary } from "@/modules/billing/application/pilot-publishing-connection-contract";
+import type { PilotOAuthRecoveryItem } from "../application/pilot-oauth-recovery-contract";
 import type { AccountListPage, AccountSummary } from "../contracts";
 import { ConnectionRecoveryList } from "./connection-recovery-list";
 
@@ -107,7 +108,26 @@ function ScopedConnectionsClient({
   const [selectionIntent, setSelectionIntent] =
     useState<SelectionIntent | null>(null);
   const intentRef = useRef<SelectionIntent | null>(null);
-  const selectionBusy = useRef(false);
+  const oauthGuard = useRef({ busy: false, epoch: 0 });
+  const [recoveryWriting, setRecoveryWriting] = useState(false);
+  const [blockedFlows, setBlockedFlows] = useState<ReadonlyMap<string, string>>(
+    new Map(),
+  );
+  const blockedSelection = returnInfo.flowId
+    ? blockedFlows.get(returnInfo.flowId)
+    : undefined;
+  const acquireRecoveryWrite = () => {
+    if (!owner || !current() || oauthGuard.current.busy || intentRef.current)
+      return false;
+    oauthGuard.current.busy = true;
+    oauthGuard.current.epoch++;
+    setRecoveryWriting(true);
+    return true;
+  };
+  const releaseRecoveryWrite = () => {
+    oauthGuard.current.busy = false;
+    if (current()) setRecoveryWriting(false);
+  };
   const choiceVersion = useRef(0);
   const updateIntent = (intent: SelectionIntent | null) => {
     intentRef.current = intent;
@@ -125,6 +145,30 @@ function ScopedConnectionsClient({
     setAccounts([]);
     setNextCursor(null);
     setStatus("loading");
+    setOpening(null);
+    setOpeningReviewed(false);
+    setOpeningUnavailable(false);
+    if (owner) {
+      void request<PilotConnectionOpeningSummary>(
+        "/api/publishing/workspaces/:workspaceId/connection-capacity",
+      )
+        .then((summary) => {
+          if (!current() || version !== loadVersion.current) return;
+          setOpening(summary);
+          setOpeningUnavailable(false);
+        })
+        .catch((error) => {
+          if (
+            !current() ||
+            version !== loadVersion.current ||
+            (error instanceof Error && error.name === "AbortError")
+          )
+            return;
+          setOpening(null);
+          setOpeningUnavailable(true);
+        });
+    }
+
     try {
       const page = await request<AccountListPage>(
         "/api/publishing/workspaces/:workspaceId/accounts",
@@ -149,25 +193,6 @@ function ScopedConnectionsClient({
         return;
       setStatus("error");
       return;
-    }
-    if (owner) {
-      try {
-        const summary = await request<PilotConnectionOpeningSummary>(
-          "/api/publishing/workspaces/:workspaceId/connection-capacity",
-        );
-        if (!current() || version !== loadVersion.current) return;
-        setOpening(summary);
-        setOpeningUnavailable(false);
-      } catch (error) {
-        if (
-          !current() ||
-          version !== loadVersion.current ||
-          (error instanceof Error && error.name === "AbortError")
-        )
-          return;
-        setOpening(null);
-        setOpeningUnavailable(true);
-      }
     }
   }, [current, owner, request]);
   const loadMore = async () => {
@@ -222,7 +247,7 @@ function ScopedConnectionsClient({
   }, [load]);
   const loadChoices = useCallback(
     async (explicit = false) => {
-      if (!owner || !current() || !returnInfo.flowId || selectionBusy.current)
+      if (!owner || !current() || !returnInfo.flowId || oauthGuard.current.busy)
         return;
       const version = ++choiceVersion.current;
       setLoadingCandidates(true);
@@ -266,9 +291,12 @@ function ScopedConnectionsClient({
       !owner ||
       !current() ||
       intentRef.current ||
+      oauthGuard.current.busy ||
       connectingProvider !== null
     )
       return;
+    oauthGuard.current.busy = true;
+    oauthGuard.current.epoch++;
     setConnectingProvider(provider);
     const identity = `connect:${provider}:${account?.id ?? ""}:${account?.revision ?? ""}`;
     const key = commandKeys.current.get(identity) ?? crypto.randomUUID();
@@ -313,42 +341,75 @@ function ScopedConnectionsClient({
       notify(
         `${provider} connection is not available. Check provider setup and workspace access.`,
       );
+      oauthGuard.current.busy = false;
       setConnectingProvider(null);
     }
   };
-  const sendSelection = async (kind: "select" | "cancel") => {
-    if (!owner || !current() || selectionBusy.current || loadingCandidates)
+  const sendSelection = async (
+    kind: "select" | "cancel",
+    recoveryItem?: PilotOAuthRecoveryItem,
+  ) => {
+    if (
+      !owner ||
+      !current() ||
+      oauthGuard.current.busy ||
+      (loadingCandidates && !recoveryItem)
+    )
       return;
-    const prior = intentRef.current;
-    if (prior && (prior.kind !== kind || prior.outcome !== "uncertain")) return;
-    if (!prior && choiceError) return;
+    const previous = intentRef.current;
+    const prior =
+      recoveryItem &&
+      kind === "cancel" &&
+      previous?.outcome === "conflict" &&
+      previous.flowId === recoveryItem.flowId
+        ? null
+        : previous;
+    if (
+      prior &&
+      (prior.kind !== kind ||
+        prior.outcome !== "uncertain" ||
+        (recoveryItem && prior.flowId !== recoveryItem.flowId))
+    )
+      return;
+    if (!prior && kind === "select" && (choiceError || blockedSelection))
+      return;
     let intent = prior;
     if (!intent) {
-      if (!oauthCandidates) return;
-      const candidate = oauthCandidates.candidates.find(
+      const offered = recoveryItem
+        ? {
+            flowId: recoveryItem.flowId,
+            revision: recoveryItem.revision,
+            candidates: [],
+          }
+        : oauthCandidates;
+      if (!offered) return;
+      const candidate = offered.candidates.find(
         (item) => item.providerSubject === selectedCandidate,
       );
       if (kind === "select" && !candidate) return;
       intent = {
-        flowId: oauthCandidates.flowId,
+        flowId: offered.flowId,
         kind,
         summary:
           kind === "select" && candidate
-            ? `Account ${candidate.displayName}, flow revision ${oauthCandidates.revision}`
-            : `Cancel authorization at flow revision ${oauthCandidates.revision}`,
+            ? `Account ${candidate.displayName}, flow revision ${offered.revision}`
+            : `Cancel authorization at flow revision ${offered.revision}`,
         body: JSON.stringify(
           kind === "select"
             ? {
                 providerSubject: selectedCandidate,
-                expectedFlowRevision: oauthCandidates.revision,
+                expectedFlowRevision: offered.revision,
               }
-            : { expectedFlowRevision: oauthCandidates.revision },
+            : { expectedFlowRevision: offered.revision },
         ),
         outcome: "pending",
       };
     }
-    selectionBusy.current = true;
+    oauthGuard.current.busy = true;
+    oauthGuard.current.epoch++;
+    setRecoveryVersion((value) => value + 1);
     ++choiceVersion.current;
+    setLoadingCandidates(false);
     updateIntent({ ...intent, outcome: "pending" });
     setChoiceError(null);
     try {
@@ -363,11 +424,13 @@ function ScopedConnectionsClient({
           : result.status !== "denied"
       )
         throw new Error("Unconfirmed selection response");
-      clearConnectionReturn();
-      setReturnInfo({ flowId: null, notice: null });
+      if (returnInfo.flowId === intent.flowId) {
+        clearConnectionReturn();
+        setReturnInfo({ flowId: null, notice: null });
+        setOAuthCandidates(null);
+        setSelectedCandidate("");
+      }
       updateIntent(null);
-      setOAuthCandidates(null);
-      setSelectedCandidate("");
       setRecoveryVersion((value) => value + 1);
       await load();
       if (current()) {
@@ -391,7 +454,7 @@ function ScopedConnectionsClient({
         error.status === 409;
       updateIntent({ ...intent, outcome: conflict ? "conflict" : "uncertain" });
     } finally {
-      selectionBusy.current = false;
+      oauthGuard.current.busy = false;
       if (current()) setSelectionIntent(intentRef.current);
     }
   };
@@ -487,6 +550,28 @@ function ScopedConnectionsClient({
           }}
           refreshKey={recoveryVersion}
           lockedFlowId={selectionIntent?.flowId}
+          locked={
+            recoveryWriting ||
+            connectingProvider !== null ||
+            selectionIntent !== null
+          }
+          allowLockedCancellation={selectionIntent?.outcome === "conflict"}
+          writeGuard={oauthGuard}
+          acquireWrite={acquireRecoveryWrite}
+          releaseWrite={releaseRecoveryWrite}
+          onCancel={(item) => sendSelection("cancel", item)}
+          onInventory={(items, complete) => {
+            if (!current()) return;
+            setBlockedFlows((previous) => {
+              const next = new Map(complete ? [] : previous);
+              for (const item of items) {
+                if (item.blockedReason)
+                  next.set(item.flowId, item.blockedReason);
+                else next.delete(item.flowId);
+              }
+              return next;
+            });
+          }}
           onChanged={async (closedFlowId) => {
             if (!current()) return;
             if (returnInfo.flowId === closedFlowId) {
@@ -494,6 +579,7 @@ function ScopedConnectionsClient({
               setReturnInfo({ flowId: null, notice: null });
               setChoiceError(null);
               setLoadingCandidates(false);
+              updateIntent(null);
               setOAuthCandidates(null);
               setSelectedCandidate("");
             }
@@ -619,7 +705,8 @@ function ScopedConnectionsClient({
                             className="button compact"
                             disabled={
                               connectingProvider !== null ||
-                              selectionIntent !== null
+                              selectionIntent !== null ||
+                              recoveryWriting
                             }
                             onClick={() =>
                               void connect(account.provider, account)
@@ -653,6 +740,7 @@ function ScopedConnectionsClient({
                     !owner ||
                     connectingProvider !== null ||
                     selectionIntent !== null ||
+                    recoveryWriting ||
                     opening?.state !== "verified"
                   }
                   onClick={() => void connect(provider.toLowerCase())}
@@ -693,9 +781,16 @@ function ScopedConnectionsClient({
           Request a platform
         </button>
         {returnInfo.notice && <p role="status">{returnInfo.notice}</p>}
-        {(returnInfo.flowId || returnInfo.notice) && (
+        {(returnInfo.flowId || returnInfo.notice || selectionIntent) && (
           <div>
             {choiceError && <p role="alert">{choiceError}</p>}
+            {blockedSelection && (
+              <p role="status">
+                This authorization is blocked (
+                {blockedSelection.replaceAll("_", " ")}). Refresh current status
+                or use available known cleanup.
+              </p>
+            )}
             {selectionIntent && (
               <p>Original request: {selectionIntent.summary}.</p>
             )}
@@ -715,6 +810,36 @@ function ScopedConnectionsClient({
                 choose again.
               </p>
             )}
+            {returnInfo.flowId &&
+              choiceError &&
+              (!selectionIntent || selectionIntent.outcome === "conflict") && (
+                <button
+                  type="button"
+                  disabled={
+                    loadingCandidates ||
+                    recoveryWriting ||
+                    connectingProvider !== null
+                  }
+                  onClick={() => {
+                    if (
+                      !current() ||
+                      oauthGuard.current.busy ||
+                      intentRef.current?.outcome === "uncertain" ||
+                      intentRef.current?.outcome === "pending"
+                    )
+                      return;
+                    ++choiceVersion.current;
+                    updateIntent(null);
+                    setOAuthCandidates(null);
+                    setSelectedCandidate("");
+                    setChoiceError(null);
+                    setReturnInfo({ flowId: null, notice: null });
+                    clearConnectionReturn();
+                  }}
+                >
+                  Close unavailable account choices
+                </button>
+              )}
             {returnInfo.flowId && owner && (
               <button
                 type="button"
@@ -780,6 +905,9 @@ function ScopedConnectionsClient({
                   disabled={
                     !owner ||
                     selectionIntent !== null ||
+                    connectingProvider !== null ||
+                    recoveryWriting ||
+                    !!blockedSelection ||
                     loadingCandidates ||
                     choiceError !== null
                   }
@@ -801,9 +929,12 @@ function ScopedConnectionsClient({
               disabled={
                 !owner ||
                 selectionIntent !== null ||
+                connectingProvider !== null ||
+                recoveryWriting ||
                 loadingCandidates ||
                 choiceError !== null ||
-                !selectedCandidate
+                !selectedCandidate ||
+                !!blockedSelection
               }
               onClick={() => void sendSelection("select")}
             >
@@ -817,6 +948,8 @@ function ScopedConnectionsClient({
               disabled={
                 !owner ||
                 selectionIntent !== null ||
+                connectingProvider !== null ||
+                recoveryWriting ||
                 loadingCandidates ||
                 choiceError !== null
               }

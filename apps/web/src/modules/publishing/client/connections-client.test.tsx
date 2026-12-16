@@ -825,3 +825,406 @@ it("prerenders without reading a browser return URL on the server", () => {
     vi.stubGlobal("window", browserWindow);
   }
 });
+
+function recoveryItem(
+  flowId = returnFlow,
+  blockedReason: string | null = null,
+) {
+  return {
+    flowId,
+    revision: "3",
+    provider: "youtube",
+    mode: "connect",
+    connectionId: null,
+    phase: "selecting",
+    expiresAt: "2026-12-20T00:00:00Z",
+    blockedReason,
+    actions: {
+      resumeAuthorization: false,
+      chooseAccount: true,
+      cancelKnown: true,
+    },
+  };
+}
+function concurrentReturn(
+  handler: (path: string, init?: RequestInit) => unknown,
+) {
+  window.history.replaceState({}, "", `/?publishingFlow=${returnFlow}`);
+  mock.request.mockImplementation(async (path: string, init?: RequestInit) => {
+    const result = handler(path, init);
+    if (result !== undefined) return result;
+    if (path.endsWith("/connection-flows"))
+      return { items: [], nextCursor: null };
+    if (path.endsWith("/accounts")) return { items: [], nextCursor: null };
+    if (path.endsWith("/connection-capacity")) return verified;
+    if (!init?.method) return choices();
+    if (path.endsWith("/select"))
+      return { status: "complete", accountId: account.id };
+    if (path.endsWith("/cancel")) return { status: "denied" };
+    throw new Error("Unexpected command");
+  });
+}
+describe("shared OAuth intent and inventory coordination", () => {
+  it("blocks selection while list cancellation is held", async () => {
+    let finish!: (value: unknown) => void;
+    concurrentReturn((path) => {
+      if (path.endsWith("/connection-flows"))
+        return { items: [recoveryItem()], nextCursor: null };
+      if (path.endsWith("/cancel"))
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+    });
+    render(<ConnectionsClient notify={vi.fn()} />);
+    const select = await screen.findByRole("button", {
+      name: "Connect selected account",
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Cancel authorization" }),
+    );
+    expect(select.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(select);
+    expect(
+      mock.request.mock.calls.filter(([path]) => path.endsWith("/select")),
+    ).toHaveLength(0);
+    await act(async () => finish({ status: "denied" }));
+  });
+  it("retires a definitive selection conflict after explicit successful list cancellation", async () => {
+    let cancelled = false;
+    concurrentReturn((path) => {
+      if (path.endsWith("/connection-flows"))
+        return { items: cancelled ? [] : [recoveryItem()], nextCursor: null };
+      if (path.endsWith("/select"))
+        throw Object.assign(new Error("conflict"), { status: 409 });
+      if (path.endsWith("/cancel")) {
+        cancelled = true;
+        return { status: "denied" };
+      }
+    });
+    render(<ConnectionsClient notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Connect selected account" }),
+    );
+    await screen.findByText(/authorization changed/i);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cancel authorization" }),
+    );
+    await waitFor(() => expect(window.location.search).toBe(""));
+    expect(screen.queryByText(/Original request:/)).toBeNull();
+    for (const button of screen.getAllByRole("button", { name: "Connect" }))
+      expect(button.hasAttribute("disabled")).toBe(false);
+  });
+  it("keeps exact list-cancel retry when the committed flow disappears after a lost reply", async () => {
+    let writes = 0;
+    concurrentReturn((path) => {
+      if (path.endsWith("/connection-flows"))
+        return { items: writes ? [] : [recoveryItem()], nextCursor: null };
+      if (path.endsWith("/cancel")) {
+        if (++writes === 1) throw new Error("lost reply");
+        return { status: "denied" };
+      }
+    });
+    render(<ConnectionsClient notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Cancel authorization" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Retry exact cancellation" }),
+    );
+    await waitFor(() => expect(writes).toBe(2));
+    const commands = mock.request.mock.calls.filter(([path]) =>
+      path.endsWith("/cancel"),
+    );
+    expect(commands[1][1].body).toBe(commands[0][1].body);
+    await waitFor(() => expect(screen.queryByRole("radio")).toBeNull());
+  });
+  it("offers explicit view exit when a rejected selection and unavailable choices have no remaining flow", async () => {
+    let conflicted = false;
+    concurrentReturn((path, init) => {
+      if (path.endsWith("/select")) {
+        conflicted = true;
+        throw Object.assign(new Error("conflict"), { status: 409 });
+      }
+      if (path.includes("/oauth/") && !init?.method && conflicted)
+        throw Object.assign(new Error("closed elsewhere"), { status: 409 });
+    });
+    render(<ConnectionsClient notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Connect selected account" }),
+    );
+    await screen.findByText(/authorization changed/i);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload account choices" }),
+    );
+    await screen.findByText(/Account choices could not be loaded/);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Close unavailable account choices",
+      }),
+    );
+    expect(window.location.search).toBe("");
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(
+      mock.request.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(1);
+  });
+  it("blocks a fresh selection for known expired inventory while retaining known cleanup", async () => {
+    concurrentReturn((path) =>
+      path.endsWith("/connection-flows")
+        ? { items: [recoveryItem(returnFlow, "expired")], nextCursor: null }
+        : undefined,
+    );
+    render(<ConnectionsClient notify={vi.fn()} />);
+    await screen.findByText(/expired and is awaiting/);
+    expect(
+      (
+        await screen.findByRole("button", { name: "Connect selected account" })
+      ).hasAttribute("disabled"),
+    ).toBe(true);
+    expect(
+      screen
+        .getByRole("button", { name: "Cancel authorization" })
+        .hasAttribute("disabled"),
+    ).toBe(false);
+  });
+  it("blocks return selection behind an earlier held new-connection command", async () => {
+    let reject!: (error: Error) => void;
+    concurrentReturn((path) =>
+      path.includes("/connections/")
+        ? new Promise((_, fail) => {
+            reject = fail;
+          })
+        : undefined,
+    );
+    render(<ConnectionsClient notify={vi.fn()} />);
+    const buttons = await screen.findAllByRole("button", { name: "Connect" });
+    fireEvent.click(buttons[0]);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Connect selected account" }),
+    );
+    expect(
+      mock.request.mock.calls.filter(([path]) => path.endsWith("/select")),
+    ).toHaveLength(0);
+    await act(async () => reject(new Error("not started")));
+  });
+  it("locks other flows' resume and choose during unresolved selection", async () => {
+    const second = {
+      ...recoveryItem(account.id),
+      actions: {
+        resumeAuthorization: true,
+        chooseAccount: true,
+        cancelKnown: true,
+      },
+    };
+    concurrentReturn((path) => {
+      if (path.endsWith("/connection-flows"))
+        return { items: [second], nextCursor: null };
+      if (path.endsWith("/select")) throw new Error("lost response");
+    });
+    render(<ConnectionsClient notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Connect selected account" }),
+    );
+    await screen.findByRole("button", {
+      name: "Retry exact account selection",
+    });
+    for (const name of [
+      "Choose account",
+      "Resume authorization",
+      "Cancel authorization",
+    ])
+      expect(
+        screen.getByRole("button", { name }).hasAttribute("disabled"),
+      ).toBe(true);
+  });
+  it("never resurrects old inventory after a confirmed selection and fresh empty read", async () => {
+    let finish!: (value: unknown) => void,
+      reads = 0;
+    concurrentReturn((path) =>
+      path.endsWith("/connection-flows") && ++reads === 1
+        ? new Promise((resolve) => {
+            finish = resolve;
+          })
+        : undefined,
+    );
+    render(<ConnectionsClient notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Connect selected account" }),
+    );
+    await waitFor(() => expect(reads).toBeGreaterThan(1));
+    await screen.findByText("No unfinished authorizations.");
+    await act(async () =>
+      finish({ items: [recoveryItem()], nextCursor: null }),
+    );
+    expect(screen.queryByRole("button", { name: "Choose account" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Cancel authorization" }),
+    ).toBeNull();
+  });
+  it("refreshes capacity after confirmation even if account readback fails", async () => {
+    let accountReads = 0,
+      capacityReads = 0;
+    concurrentReturn((path) => {
+      if (path.endsWith("/accounts")) {
+        if (++accountReads > 1) throw new Error("read unavailable");
+        return { items: [], nextCursor: null };
+      }
+      if (path.endsWith("/connection-capacity"))
+        return {
+          ...verified,
+          used: ++capacityReads === 1 ? "0" : "1",
+          held: capacityReads === 1 ? "1" : "0",
+        };
+    });
+    render(<ConnectionsClient notify={vi.fn()} />);
+    await screen.findByText(/0 connected, 1 awaiting completion/);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Connect selected account" }),
+    );
+    await screen.findByText(/Connected accounts could not load/);
+    await waitFor(() => expect(capacityReads).toBe(2));
+    expect(screen.queryByText(/0 connected, 1 awaiting completion/)).toBeNull();
+    await screen.findByText(/1 connected, 0 awaiting completion/);
+  });
+});
+
+it("blocks selection behind a held recovery resume and preserves the explicit second subject", async () => {
+  let fail!: (error: Error) => void;
+  concurrentReturn((path) => {
+    if (path.endsWith("/connection-flows"))
+      return {
+        items: [
+          {
+            ...recoveryItem(account.id),
+            actions: {
+              resumeAuthorization: true,
+              chooseAccount: true,
+              cancelKnown: true,
+            },
+          },
+        ],
+        nextCursor: null,
+      };
+    if (path.endsWith("/resume"))
+      return new Promise((_, reject) => {
+        fail = reject;
+      });
+  });
+  render(<ConnectionsClient notify={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("radio", { name: "Second" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Resume authorization" }),
+  );
+  const select = screen.getByRole("button", {
+    name: "Connect selected account",
+  });
+  expect(select.hasAttribute("disabled")).toBe(true);
+  fireEvent.click(select);
+  expect(
+    mock.request.mock.calls.some(([path]) => path.endsWith("/select")),
+  ).toBe(false);
+  await act(async () => fail(new Error("controlled unavailable resume")));
+  await waitFor(() => expect(select.hasAttribute("disabled")).toBe(false));
+  fireEvent.click(select);
+  await waitFor(() =>
+    expect(
+      mock.request.mock.calls.some(([path]) => path.endsWith("/select")),
+    ).toBe(true),
+  );
+  expect(
+    JSON.parse(
+      mock.request.mock.calls.find(([path]) => path.endsWith("/select"))[1]
+        .body,
+    ),
+  ).toEqual({ providerSubject: "Second", expectedFlowRevision: "3" });
+});
+it("does not resurrect a held inventory page after a confirmed selection", async () => {
+  let finish!: (value: unknown) => void,
+    reads = 0;
+  concurrentReturn((path) => {
+    if (path.includes("/connection-flows?cursor="))
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    if (path.endsWith("/connection-flows"))
+      return ++reads === 1
+        ? { items: [recoveryItem(account.id)], nextCursor: "page-two" }
+        : { items: [], nextCursor: null };
+  });
+  render(<ConnectionsClient notify={vi.fn()} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Load more authorizations" }),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Connect selected account" }),
+  );
+  await screen.findByText("No unfinished authorizations.");
+  await act(async () => finish({ items: [recoveryItem()], nextCursor: null }));
+  expect(screen.queryByRole("button", { name: "Choose account" })).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Cancel authorization" }),
+  ).toBeNull();
+});
+it("never offers view exit or a replacement subject for an uncertain write after closed-flow readback", async () => {
+  let unknown = false;
+  concurrentReturn((path, init) => {
+    if (path.endsWith("/select")) {
+      unknown = true;
+      throw new Error("lost reply");
+    }
+    if (path.includes("/oauth/") && !init?.method && unknown)
+      throw Object.assign(new Error("closed"), { status: 409 });
+  });
+  render(<ConnectionsClient notify={vi.fn()} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Connect selected account" }),
+  );
+  await screen.findByRole("button", { name: "Retry exact account selection" });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Reload account choices" }),
+  );
+  await screen.findByText(/Account choices could not be loaded/);
+  expect(
+    screen.queryByRole("button", { name: "Close unavailable account choices" }),
+  ).toBeNull();
+  expect(
+    screen.getByRole("radio", { name: "Second" }).hasAttribute("disabled"),
+  ).toBe(true);
+  expect(
+    screen
+      .getByRole("button", { name: "Retry exact account selection" })
+      .hasAttribute("disabled"),
+  ).toBe(false);
+});
+
+it("can resolve exact list cancellation while the earlier initial candidate read is still held", async () => {
+  let finish!: (value: unknown) => void,
+    writes = 0;
+  concurrentReturn((path, init) => {
+    if (path.endsWith("/connection-flows"))
+      return { items: writes ? [] : [recoveryItem()], nextCursor: null };
+    if (path.includes("/oauth/") && !init?.method)
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    if (path.endsWith("/cancel")) {
+      if (++writes === 1) throw new Error("lost reply");
+      return { status: "denied" };
+    }
+  });
+  render(<ConnectionsClient notify={vi.fn()} />);
+  await screen.findByText("Loading account choices…");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Cancel authorization" }),
+  );
+  const retry = await screen.findByRole("button", {
+    name: "Retry exact cancellation",
+  });
+  expect(retry.hasAttribute("disabled")).toBe(false);
+  fireEvent.click(retry);
+  await waitFor(() => expect(window.location.search).toBe(""));
+  expect(screen.queryByText("Loading account choices…")).toBeNull();
+  await act(async () => finish(choices()));
+  expect(screen.queryByRole("radio")).toBeNull();
+  expect(writes).toBe(2);
+});
