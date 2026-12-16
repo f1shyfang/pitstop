@@ -410,3 +410,64 @@ it("fences navigation after awaiting the accepted callback", async () => {
   await act(async () => callback.resolve());
   expect(route.replace).not.toHaveBeenCalled();
 });
+
+it.each([403, 404, 422, 429])(
+  "unlocks a first denied message (%i) after recovering thread creation",
+  async (status) => {
+    api
+      .mockRejectedValueOnce(Error("Lost thread reply"))
+      .mockResolvedValueOnce(post({ ...thread, changed: false }))
+      .mockResolvedValueOnce(
+        Response.json(
+          {
+            error: {
+              code: status === 429 ? "RATE_LIMITED" : "INVALID_INPUT",
+              message: "Please try later.",
+            },
+          },
+          { status },
+        ),
+      )
+      .mockResolvedValueOnce(post(message("Another day")));
+    start();
+    enter();
+    fireEvent.click(await retry());
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(3));
+    expect(await screen.findByText("Please try later.")).toBeTruthy();
+    expect(input().disabled).toBe(false);
+    expect(
+      screen.queryByRole("button", { name: "Retry exact send" }),
+    ).toBeNull();
+    type("Another day");
+    enter();
+    await waitFor(() => expect(route.replace).toHaveBeenCalledOnce());
+    expect(api.mock.calls.map(([path]) => path)).toEqual([
+      createPath,
+      createPath,
+      sendPath,
+      sendPath,
+    ]);
+    expect(key(1)).toBe(key(0));
+    expect(key(3)).not.toBe(key(2));
+  },
+);
+it("rechecks an existing thread after a lost reply without discarding the exact key", async () => {
+  const refresh = vi.fn(async () => {});
+  api
+    .mockRejectedValueOnce(Error("Lost send"))
+    .mockResolvedValueOnce(post({ ...message(), changed: false }));
+  vi.stubGlobal("fetch", api);
+  render(<Composer threadId={id} onAccepted={refresh} />);
+  type("First");
+  enter();
+  await retry();
+  expect(screen.queryByRole("link", { name: "Review saved chat" })).toBeNull();
+  tap("Review saved chat");
+  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  expect(input().value).toBe("First");
+  expect(api).toHaveBeenCalledTimes(1);
+  tap("Retry exact send");
+  await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+  expect(key(1)).toBe(key(0));
+  expect(input().value).toBe("");
+});

@@ -184,6 +184,7 @@ function ScopedComposer({
       });
     setBusy(true);
     setError("");
+    let uncertain = Boolean(retry);
     try {
       let target = thread.current;
       if (!target) {
@@ -195,6 +196,9 @@ function ScopedComposer({
         if (!current()) return;
         target = createdThread(receipt, workspace);
         thread.current = target;
+        // Recovering a chat creation does not replay a message. The first
+        // message attempt can still be rejected without ambiguity.
+        uncertain = false;
       }
       const result = await post(
         `/api/planning/threads/${encodeURIComponent(target)}/messages`,
@@ -220,10 +224,11 @@ function ScopedComposer({
     } catch (cause) {
       if (!current()) return;
       if (
-        !retry &&
+        !uncertain &&
         cause instanceof ApiError &&
         [400, 401, 403, 404, 409, 413, 422, 429].includes(cause.status)
       ) {
+        setPending(null);
         setError(cause.message);
       } else {
         setPending(command);
@@ -236,6 +241,23 @@ function ScopedComposer({
       if (current()) setBusy(false);
     }
   };
+  async function review() {
+    if (!onAccepted || inFlight.current || !pending) return;
+    const controller = new AbortController();
+    inFlight.current = controller;
+    setBusy(true);
+    try {
+      await onAccepted();
+    } catch {
+      if (!controller.signal.aborted)
+        setError(
+          "Chat history could not be refreshed. The original send is still unconfirmed.",
+        );
+    } finally {
+      inFlight.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
   const selectIntent = (name: (typeof tools)[number]) => {
     const next = name.toLowerCase() as Intent;
     setIntent(intent === next ? "general" : next);
@@ -325,11 +347,22 @@ function ScopedComposer({
           >
             Edit as a new message
           </button>
-          {thread.current && (
-            <Link href={`/home/planning/${thread.current}`}>
-              Review saved chat
-            </Link>
-          )}
+          {initialThreadId
+            ? onAccepted && (
+                <button
+                  type="button"
+                  className="button"
+                  disabled={busy}
+                  onClick={() => void review()}
+                >
+                  Review saved chat
+                </button>
+              )
+            : thread.current && (
+                <Link href={`/home/planning/${thread.current}`}>
+                  Review saved chat
+                </Link>
+              )}
         </div>
       )}
       <div className="composer-tools">
