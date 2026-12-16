@@ -561,6 +561,32 @@ function competitorFixture() {
 }
 
 describe("controlled multi-competitor admission", () => {
+  it.each([true, false])(
+    "checks reviewed target versions before a hold, changed %s",
+    async (changed) => {
+      const f = competitorFixture();
+      const expectedVersions = Object.fromEntries(
+        f.options.competitors.map(({ id, version }) => [id, version]),
+      );
+      if (changed) f.options.competitors[0].version++;
+      const run = admitPilotCompetitorResearch({
+        ...f.input,
+        command: { ...f.input.command, expectedVersions },
+      });
+      if (changed) {
+        await expect(run).rejects.toThrow("research_competitor_inputs_changed");
+        expect(f.events).not.toContain("prepare");
+        expect(f.queries.some((q) => q.sql.includes("INSERT INTO"))).toBe(
+          false,
+        );
+      } else {
+        expect((await run).state).toBe("queued");
+        expect(f.events.filter((v) => v === "prepare")).toHaveLength(1);
+      }
+      expect(f.events).toContain("competitor-inputs");
+    },
+  );
+
   it("snapshots current sorted targets and persists exact children under one preparation", async () => {
     const f = competitorFixture();
     const result = await f.run();

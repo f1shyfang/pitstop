@@ -21,6 +21,10 @@ import {
   requestDigest,
 } from "../application/commands";
 import { executeIdempotently } from "../application/idempotency";
+import {
+  competitorCommandSchema,
+  reviewedCompetitorVersions,
+} from "../application/pilot-research-plan";
 import type { TrustedWorkspace } from "../application/ports";
 import {
   canonicalScope,
@@ -283,9 +287,15 @@ const researchInput = z
       "trends",
     ]),
     competitorIds: z.array(z.string().uuid()).max(10).optional(),
+    expectedVersions: reviewedCompetitorVersions.optional(),
     query: z.string().trim().min(3).max(500).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (value) =>
+      value.expectedVersions === undefined ||
+      competitorCommandSchema.safeParse(value).success,
+  );
 
 function requestId(request: Request) {
   return (
@@ -698,6 +708,11 @@ export function createIntelligenceHandlers(
             throw new IntelligenceError(
               "unavailable",
               "intelligence_composition_incomplete",
+            );
+          if (command.expectedVersions && !runtime.pilotCompetitors)
+            throw new IntelligenceError(
+              "unavailable",
+              "research_admission_unavailable",
             );
           if (runtime.pilotCompetitors && command.type === "competitor_ads") {
             if (!current)

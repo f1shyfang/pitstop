@@ -132,6 +132,9 @@ describe("source research through the default public route", () => {
         "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeee1",
         "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeee2",
       ];
+    const expectedVersions = Object.fromEntries(
+      ids.map((id, i) => [id, i + 1]),
+    );
     vi.stubEnv("META_AD_LIBRARY_ACCESS_TOKEN", "");
     vi.stubEnv("INTELLIGENCE_COMPETITOR_POLICY_SHA256", "");
     const response = await POST(
@@ -143,7 +146,11 @@ describe("source research through the default public route", () => {
             "content-type": "application/json",
             "idempotency-key": "competitor-route-request-0001",
           },
-          body: JSON.stringify({ type: "competitor_ads", competitorIds: ids }),
+          body: JSON.stringify({
+            type: "competitor_ads",
+            competitorIds: ids,
+            expectedVersions,
+          }),
         },
       ),
       { params: Promise.resolve({ workspaceId }) },
@@ -154,7 +161,11 @@ describe("source research through the default public route", () => {
         tx: harness.tx,
         current: expect.objectContaining({ workspaceId, actor: harness.actor }),
         requestKey: "competitor-route-request-0001",
-        command: { type: "competitor_ads", competitorIds: ids },
+        command: {
+          type: "competitor_ads",
+          competitorIds: ids,
+          expectedVersions,
+        },
         config: expect.objectContaining({ metaReady: false }),
       }),
     );

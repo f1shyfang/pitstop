@@ -14,6 +14,7 @@ import {
   type ResearchKeyring,
 } from "../application/pilot-research-keyring";
 import {
+  competitorCommandSchema,
   competitorResearchPlan,
   competitorResearchScope,
   type PilotResearchType,
@@ -34,15 +35,6 @@ import type {
 const sourceCommand = z.strictObject({
   type: z.enum(["customer_sources", "trend_sources"]),
   query: z.string(),
-});
-const competitorCommand = z.strictObject({
-  type: z.literal("competitor_ads"),
-  competitorIds: z
-    .array(z.uuid().transform((value) => value.toLowerCase()))
-    .min(1)
-    .max(10)
-    .refine((ids) => new Set(ids).size === ids.length)
-    .transform((ids) => ids.sort()),
 });
 const uuid = z.uuid().refine((value) => value === value.toLowerCase());
 const hash = z.string().regex(/^[0-9a-f]{64}$/u);
@@ -116,7 +108,7 @@ function checkedRing(input: ResearchKeyring): ResearchKeyring {
 }
 
 type SourceCommand = z.infer<typeof sourceCommand>;
-type CompetitorCommand = z.infer<typeof competitorCommand>;
+type CompetitorCommand = z.infer<typeof competitorCommandSchema>;
 type AdmissionInput = {
   tx: AppTx;
   current: WorkspaceContext;
@@ -158,7 +150,7 @@ export async function admitPilotSourceResearch(
 export async function admitPilotCompetitorResearch(
   input: CompetitorAdmissionInput,
 ): Promise<AdmissionResult<"competitor_ads">> {
-  const parsed = competitorCommand.safeParse(input.command);
+  const parsed = competitorCommandSchema.safeParse(input.command);
   if (!parsed.success)
     throw new IntelligenceError("validation", "invalid_research_command");
   return admitPilotResearch(input, parsed.data, {
@@ -338,7 +330,14 @@ async function admitPilotResearch<T extends SourceCommand | CompetitorCommand>(
       const sorted = snapshots.data.sort((a, b) =>
         a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
       );
-      if (sorted.some((row, index) => row.id !== command.competitorIds[index]))
+      if (
+        sorted.some(
+          (row, index) =>
+            row.id !== command.competitorIds[index] ||
+            (command.expectedVersions !== undefined &&
+              row.version !== command.expectedVersions[row.id]),
+        )
+      )
         return fail("research_competitor_inputs_changed");
       plan = competitorResearchPlan(
         sorted.map((row) => ({

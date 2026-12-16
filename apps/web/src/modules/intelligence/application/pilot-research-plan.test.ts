@@ -394,6 +394,42 @@ describe("deterministic multi-competitor plans", () => {
     competitorIds,
   });
 
+  it("binds reviewed versions to command identity while keeping the same unresolved scope", () => {
+    const selected = ids.slice(0, 2),
+      [a, b, c] = ids;
+    const digest = (expectedVersions: unknown, inputs = selected) =>
+      researchRequestDigests(
+        "request-key-00001",
+        { ...command(inputs), expectedVersions },
+        key,
+      );
+    const current = digest({ [a]: 3, [b]: 2 });
+    expect(digest({ [b]: 2, [a]: 3 }, [...selected].reverse())).toEqual(
+      current,
+    );
+    const changed = digest({ [a]: 4, [b]: 2 });
+    expect(changed.requestKeyDigest).toBe(current.requestKeyDigest);
+    expect(changed.commandDigest).not.toBe(current.commandDigest);
+    expect(current.commandDigest).not.toBe(
+      researchRequestDigests("request-key-00001", command(selected), key)
+        .commandDigest,
+    );
+    for (const invalid of [
+      null,
+      {},
+      { [a]: 3 },
+      { [a]: 3, [c]: 2 },
+      { [a]: 3, [b]: 2, [c]: 1 },
+      { [a.toUpperCase()]: 3, [b]: 2 },
+      ...[0, -1, 1.1, "2", 2147483648, null].map((value) => ({
+        [a]: value,
+        [b]: 2,
+      })),
+    ]) {
+      expect(() => digest(invalid)).toThrow();
+    }
+  });
+
   it("matches independent Python HMAC vectors for a sorted competitor set", () => {
     // Python json.dumps(sort_keys=True,separators=(',',':')) + hmac.sha256.
     const selected = ids.slice(0, 2);

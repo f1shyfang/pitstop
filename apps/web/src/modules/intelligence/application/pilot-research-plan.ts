@@ -145,13 +145,29 @@ export function researchReservationIntent(input: unknown, children: unknown) {
   });
 }
 
+// Older clients did not transmit versions. When a review is supplied it
+// covers precisely the selected targets and is part of replay identity.
+export const reviewedCompetitorVersions = z.record(
+  z.uuid().refine((id) => id === id.toLowerCase()),
+  z.number().int().positive().max(2_147_483_647),
+);
+export const competitorCommandSchema = z
+  .strictObject({
+    type: z.literal("competitor_ads"),
+    competitorIds: competitorIdsSchema,
+    expectedVersions: reviewedCompetitorVersions.optional(),
+  })
+  .refine(
+    ({ competitorIds, expectedVersions }) =>
+      !expectedVersions ||
+      (Object.keys(expectedVersions).length === competitorIds.length &&
+        competitorIds.every((id) => Object.hasOwn(expectedVersions, id))),
+  );
+
 const commandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("customer_sources"), query: z.string() }),
   z.strictObject({ type: z.literal("trend_sources"), query: z.string() }),
-  z.strictObject({
-    type: z.literal("competitor_ads"),
-    competitorIds: competitorIdsSchema,
-  }),
+  competitorCommandSchema,
 ]);
 
 /** Permanent request identity is distinct from command and provider-request identity. */

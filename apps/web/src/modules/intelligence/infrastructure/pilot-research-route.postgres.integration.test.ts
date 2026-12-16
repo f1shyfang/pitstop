@@ -742,7 +742,11 @@ native(
         await h.client`INSERT INTO intelligence_competitors(workspace_id,id,name,meta_page_id) VALUES(${owner.workspaceId},${id},'Routed competitor',${String(123456 + index)})`;
       return ids;
     }
-    async function admitCompetitors(ids: string[], key = randomUUID()) {
+    async function admitCompetitors(
+      ids: string[],
+      key = randomUUID(),
+      expectedVersions?: Record<string, number>,
+    ) {
       const { POST } = await import(
         "@/app/api/intelligence/workspaces/[workspaceId]/research-jobs/route"
       );
@@ -750,7 +754,7 @@ native(
         request(
           `/api/intelligence/workspaces/${owner.workspaceId}/research-jobs`,
           "POST",
-          { type: "competitor_ads", competitorIds: ids },
+          { type: "competitor_ads", competitorIds: ids, expectedVersions },
           key,
         ),
         { params: Promise.resolve({ workspaceId: owner.workspaceId }) },
@@ -768,6 +772,33 @@ native(
       );
       return { response, data: (await response.json()).data };
     }
+    it("refuses stale reviewed mappings before admission and replays only the original reviewed command", async () => {
+      configureCompetitorResearch();
+      const ids = await competitorIds(),
+        key = randomUUID();
+      const reviewed = Object.fromEntries(ids.map((id) => [id, 1]));
+      await h.client`UPDATE intelligence_competitors SET version=2,meta_page_id='543210' WHERE workspace_id=${owner.workspaceId} AND id=${ids[0]}`;
+      expect((await admitCompetitors(ids, key, reviewed)).status).toBe(409);
+      expect(await meter()).toMatchObject({ used: "0", held: "0" });
+      expect(
+        await h.client`SELECT id FROM intelligence_research_jobs WHERE workspace_id=${owner.workspaceId}`,
+      ).toHaveLength(0);
+      const confirmed = { ...reviewed, [ids[0]]: 2 };
+      const response = await admitCompetitors(ids, key, confirmed);
+      expect(response.status).toBe(202);
+      const { data } = await response.json();
+      await h.client`UPDATE intelligence_competitors SET version=version+1,meta_page_id=NULL WHERE workspace_id=${owner.workspaceId}`;
+      const replay = await admitCompetitors([...ids].reverse(), key, confirmed);
+      expect(replay.status).toBe(202);
+      expect((await replay.json()).data).toEqual({
+        ...data,
+        deduplicated: true,
+      });
+      expect((await admitCompetitors(ids, key, reviewed)).status).toBe(409);
+      expect((await admitCompetitors(ids, key)).status).toBe(409);
+      expect(await meter()).toMatchObject({ used: "0", held: "1" });
+      expect(fetcher).not.toHaveBeenCalled();
+    });
     it("mounts configured competitor Pilot admission, exact permutation replay, status and one-unit settlement", async () => {
       configureCompetitorResearch();
       const ids = await competitorIds(),
