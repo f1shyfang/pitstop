@@ -1,0 +1,7 @@
+{
+  "apps/web/src/modules/identity/client/settings.test.tsx": "24d54bfb2c3da921bc6062797648fa75986aea406a02a191bf76c3c03155d818",
+  "apps/web/src/modules/identity/client/settings.tsx": "b37347b44350121943930cf8aa9717af47e6b1e743eed4f38fb8cbe6f0536987",
+  "apps/web/src/modules/identity/client/workspace-create-recovery.test.ts": "257dc695f280bdd604b93af86689e5283e8837c448e9afc9caef30bc0dff10df",
+  "apps/web/src/modules/identity/client/workspace-create-recovery.ts": "42ea0bb1a8f5fc7c6060131b0bce36e1570508d6b58ed0244a11e29deb15ab6d",
+  "apps/web/src/modules/identity/infrastructure/workspace-create-pilot.postgres.integration.test.ts": "dbfa698159b5d459c18e4ca0cfe10b9ecb13178ab6443608d69b95feca73d310"
+}
