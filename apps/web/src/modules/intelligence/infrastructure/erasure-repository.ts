@@ -10,6 +10,7 @@ import {
 } from "../application/erasure";
 import { IntelligenceError } from "../domain/errors";
 import type { AppTxExecutor } from "./drizzle-repository";
+import { observationColumns } from "./manual-observation-columns";
 
 async function rows<T>(
   tx: AppTxExecutor,
@@ -25,6 +26,8 @@ const unavailable = (reason: string) =>
 export function createIntelligenceErasurePort(
   readKeyring: () => string | undefined = () =>
     process.env.INTELLIGENCE_ERASURE_HMAC_KEYRING,
+  readPeriod: () => typeof observationColumns.evidencePeriod = () =>
+    observationColumns.evidencePeriod,
 ): IntelligenceErasurePort<AppTxExecutor> {
   async function contentKeys(tx: AppTxExecutor, workspaceId: string) {
     const ring = parseErasureKeyring(readKeyring());
@@ -128,9 +131,13 @@ export function createIntelligenceErasurePort(
         excerpt: string | null;
         reference_url: string | null;
         payload: Record<string, unknown> | null;
+        windowStart: string | null;
+        windowEnd: string | null;
+        limitations: string | null;
       }>(
         tx,
-        sql`SELECT provider,provider_version,external_id,excerpt,reference_url,payload FROM intelligence_evidence_revisions WHERE workspace_id=${workspaceId}::uuid AND evidence_id=${input.evidenceId}::uuid ORDER BY revision FOR UPDATE`,
+        sql`SELECT provider,provider_version,external_id,excerpt,reference_url,payload,
+        ${readPeriod()} FROM intelligence_evidence_revisions r WHERE workspace_id=${workspaceId}::uuid AND evidence_id=${input.evidenceId}::uuid ORDER BY revision FOR UPDATE`,
       );
       const snapshots: ErasureContent[] = [
         {
@@ -148,6 +155,9 @@ export function createIntelligenceErasurePort(
           excerpt: row.excerpt,
           referenceUrl: row.reference_url,
           payload: row.payload,
+          windowStart: row.windowStart,
+          windowEnd: row.windowEnd,
+          limitations: row.limitations,
         })),
       ];
       const tokens = new Map<string, ErasureToken>();

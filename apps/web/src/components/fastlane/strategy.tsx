@@ -9,6 +9,7 @@ import {
   usePlanningFetch,
   usePlanningWorkspace,
 } from "@/modules/planning/client/api";
+import { AngleSuggestions } from "@/modules/planning/presentation/angle-suggestions";
 import {
   CampaignResearchPanel,
   type ResearchReadiness,
@@ -113,12 +114,13 @@ function mergeAngleRows(
   first: PlanningAngle[],
   second: PlanningAngle[],
 ): PlanningAngle[] {
-  const seen = new Set<string>();
-  return [...first, ...second].filter((angle) => {
-    if (seen.has(angle.id)) return false;
-    seen.add(angle.id);
-    return true;
-  });
+  const rows = new Map<string, PlanningAngle>();
+  for (const angle of [...first, ...second]) {
+    const previous = rows.get(angle.id);
+    if (!previous || previous.version < angle.version)
+      rows.set(angle.id, angle);
+  }
+  return [...rows.values()];
 }
 
 function refreshAngleRows(
@@ -593,6 +595,7 @@ function Planner({
   const [audiencesList, setAudiencesList] = useState<Audience[]>([]);
   const [angles, setAngles] = useState<PlanningAngle[]>([]);
   const anglesRef = useRef<PlanningAngle[]>([]);
+  const knownAngleVersionsRef = useRef(new Map<string, PlanningAngle>());
   const anglePageCursorByIdRef = useRef(new Map<string, string | null>());
   const angleVersionConflictIdsRef = useRef(new Set<string>());
   const [nextAngleCursor, setNextAngleCursor] = useState<string | null>(null);
@@ -821,12 +824,18 @@ function Planner({
           nextCursor: string | null;
         }>(`/api/planning/angles?${query.toString()}`);
         if (!isAngleRequestCurrent(scope, revision)) return null;
+        const currentItems = result.items.map((angle) => {
+          const known = knownAngleVersionsRef.current.get(angle.id);
+          if (known && known.version >= angle.version) return known;
+          knownAngleVersionsRef.current.set(angle.id, angle);
+          return angle;
+        });
         const merged =
           mode === "append"
-            ? mergeAngleRows(anglesRef.current, result.items)
+            ? mergeAngleRows(anglesRef.current, currentItems)
             : mode === "refresh"
-              ? refreshAngleRows(anglesRef.current, result.items, cursor)
-              : mergeAngleRows(result.items, []);
+              ? refreshAngleRows(anglesRef.current, currentItems, cursor)
+              : mergeAngleRows(anglesRef.current, currentItems);
         for (const angle of result.items)
           anglePageCursorByIdRef.current.set(angle.id, cursor);
         anglesRef.current = merged;
@@ -886,6 +895,7 @@ function Planner({
     setCampaign(null);
     setAudiencesList([]);
     anglesRef.current = [];
+    knownAngleVersionsRef.current.clear();
     anglePageCursorByIdRef.current.clear();
     setAngles([]);
     setNextAngleCursor(null);
@@ -924,6 +934,7 @@ function Planner({
     invalidateAngleRequests();
     angleVersionConflictIdsRef.current.clear();
     anglesRef.current = [];
+    knownAngleVersionsRef.current.clear();
     anglePageCursorByIdRef.current.clear();
     setAngles([]);
     setNextAngleCursor(null);
@@ -1455,6 +1466,7 @@ function Planner({
       if (!isAngleScopeCurrent(edit.scope)) return;
       if (!saved.active || saved.id !== edit.id)
         throw new Error("The updated angle could not be reconciled.");
+      knownAngleVersionsRef.current.set(saved.id, saved);
       const updatedRows = anglesRef.current.map((angle) =>
         angle.id === saved.id ? saved : angle,
       );
@@ -1656,6 +1668,7 @@ function Planner({
       if (result.id !== archive.id || result.active)
         throw new Error("The archived angle could not be reconciled.");
       angleVersionConflictIdsRef.current.delete(archive.id);
+      knownAngleVersionsRef.current.set(result.id, result);
       const remainingRows = anglesRef.current.filter(
         (angle) => angle.id !== archive.id,
       );
@@ -2274,33 +2287,45 @@ function Planner({
                     </Button>
                   </div>
                 )}
-                <Button
-                  disabled={!audienceId || pendingAngleId !== null}
-                  onClick={async () => {
-                    if (!audienceId || researchLockRef.current) return;
-                    try {
-                      const request = await planningFetch<{ id: string }>(
-                        "/api/planning/angle-suggestions",
-                        {
-                          method: "POST",
-                          headers: { "Idempotency-Key": idempotencyKey() },
-                          body: JSON.stringify({ audienceId }),
-                        },
-                      );
-                      notify(
-                        `Angle request ${request.id} was saved. Check its status before accepting suggestions.`,
-                      );
-                    } catch (cause) {
-                      setError(
-                        cause instanceof Error
-                          ? cause.message
-                          : "Angle request could not be saved.",
-                      );
+                <AngleSuggestions
+                  campaignId={campaignId}
+                  audienceId={audienceId}
+                  disabled={
+                    busy ||
+                    transitioning ||
+                    researchLocked ||
+                    pendingAngleId !== null ||
+                    !!editingAngle ||
+                    !!archiveAngle
+                  }
+                  onAccepted={(accepted) => {
+                    const scope = angleListScopeRef.current;
+                    if (
+                      !scope ||
+                      !isAngleScopeCurrent(scope) ||
+                      pendingAngleIdRef.current ||
+                      researchLockRef.current
+                    )
+                      return;
+                    // Acceptance adds verified rows while any outstanding list
+                    // read retains ownership of its page, cursor and completion.
+                    const byId = new Map(
+                      anglesRef.current.map((angle) => [angle.id, angle]),
+                    );
+                    for (const angle of accepted) {
+                      const known = knownAngleVersionsRef.current.get(angle.id);
+                      const current =
+                        known && known.version >= angle.version ? known : angle;
+                      knownAngleVersionsRef.current.set(angle.id, current);
+                      const previous = byId.get(angle.id);
+                      if (!previous || previous.version < current.version)
+                        byId.set(angle.id, current);
                     }
+                    const merged = [...byId.values()];
+                    anglesRef.current = merged;
+                    setAngles(merged);
                   }}
-                >
-                  Suggest 5 angles
-                </Button>
+                />
               </>
             )}
             {step === 2 && (

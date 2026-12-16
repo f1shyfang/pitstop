@@ -1,0 +1,13 @@
+{
+  "apps/web/src/components/fastlane/strategy.test.tsx": "bcfed0d486bc636d83adf081e4647531c9c2b439faddf5bda15042a744f29f2e",
+  "apps/web/src/components/fastlane/strategy.tsx": "adef53a46fa58e035cb0ecaf1a5a7c14b4ba8a2ae8a2529677ca1007d791e3d4",
+  "apps/web/src/modules/planning/infrastructure/angle-lifecycle-runtime.test.ts": "852eec0cfff194a9f7fabf6b9fac72fdd472353ef6b45876baf8401065302978",
+  "apps/web/src/modules/planning/infrastructure/angle-suggestions.ts": "ea011f5859099200d005204024cd7dc860223dd44b920565695d20c5c1169dfe",
+  "apps/web/src/modules/planning/infrastructure/audit-actions.ts": "cd7e56af42e5bdb100eee06f7945957d7c71d9301cac7085a30cb17014fd0f79",
+  "apps/web/src/modules/planning/infrastructure/campaign-lifecycle.postgres.integration.test.ts": "cd98c251ad08eb27d2235d68d69fde8a0edaf71cc38a88a57acf616d39bddf09",
+  "apps/web/src/modules/planning/infrastructure/identity-runtime.ts": "499504edae034621f7b67cdb37dc494676b648c6db20f4dcb298e29358e53235",
+  "apps/web/src/modules/planning/presentation/angle-suggestions-refresh.test.tsx": "8822a11950becafc770b7eb08eafed239da3f5419cf73593cce9e6227ab6927e",
+  "apps/web/src/modules/planning/presentation/angle-suggestions.test.tsx": "780e6aef2e026801196ef3166e71bffecdf527ade006486ee8ccbc64386cd50d",
+  "apps/web/src/modules/planning/presentation/angle-suggestions.tsx": "92f8b0dbaae826162ce2a5085dc9dda2f44ca4c40410ceb677b29894e9cb7458",
+  "apps/web/src/modules/planning/presentation/http.ts": "0f42b1764b59c4d30da8a1f094802c5715021c5d68ed8167c0e800d857d263e2"
+}
