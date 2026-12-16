@@ -19,13 +19,19 @@ import {
   useWorkspace,
   workspaceScopeKey,
 } from "../client/workspace-client";
+import { type CreateVariant, createVariantSchema } from "../domain/contracts";
 import { draftMediaType } from "../domain/format-input";
+import {
+  creationReceiptSchema,
+  type VariantCreationReceipt,
+} from "../domain/variant-creation";
 import {
   type DraftWritingLanguage,
   optionLanguage,
   type WritingLanguage,
   writingLanguageSchema,
 } from "../domain/writing-language";
+import { childRequestHash } from "./saved-child-command";
 
 const base = "/api/workspaces/:workspaceId/creative";
 const reference = z.strictObject({
@@ -77,6 +83,7 @@ type SavedVariant = {
   lifecycle: string;
   draftInput: Record<string, unknown>;
   writingLanguage?: DraftWritingLanguage;
+  creationReceipt?: VariantCreationReceipt;
   script: { language: string; body: Record<string, unknown> } | null;
 };
 type Parsed = {
@@ -178,6 +185,8 @@ type ResumeDraft = {
   options: Record<string, unknown> | undefined;
 };
 type ChildWrite = {
+  command: CreateVariant;
+  receipt: VariantCreationReceipt;
   creativeId: string;
   parentId: string;
   identity: string;
@@ -192,7 +201,12 @@ type ChildWrite = {
     candidates: Array<{ id: string; ordinal: number }>;
   };
 };
-type MissingReceipt = { creativeId: string; childId: string };
+type MissingReceipt = {
+  creativeId: string;
+  childId: string;
+  parentId: string;
+  requestHash: string;
+};
 function stableInput(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableInput).join(",")}]`;
   if (value && typeof value === "object")
@@ -216,8 +230,108 @@ function matchesSubmitted(row: SavedVariant, write: ChildWrite) {
   );
 }
 
+type Recovery = VariantCreationReceipt & {
+  creativeId: string;
+  parentId: string;
+};
+const recoverySchema = creationReceiptSchema.extend({
+  creativeId: z.string().min(1).max(200),
+  parentId: z.uuid(),
+});
 /** One workspace/session owns receipts and drafts even when its drawer closes. */
 export class SavedVariantSession {
+  private active = true;
+  readonly recoveries = new Map<string, Recovery>();
+  readonly invalidMarkers = new Set<string>();
+  storageError = "";
+  private checked = new Set<string>();
+  constructor(readonly scope?: { workspaceId: string; actorId: string }) {}
+  activate() {
+    this.active = true;
+  }
+  retire() {
+    this.active = false;
+  }
+  private storageKey(creativeId: string, parentId: string) {
+    return `creative.saved-child.v1:${JSON.stringify([this.scope?.workspaceId, this.scope?.actorId, creativeId, parentId])}`;
+  }
+  readMarker(creativeId: string, parentId: string, force = false) {
+    const key = JSON.stringify([creativeId, parentId]);
+    if (!this.active || !this.scope || (!force && this.checked.has(key)))
+      return;
+    this.checked.add(key);
+    try {
+      const raw = sessionStorage.getItem(this.storageKey(creativeId, parentId));
+      if (!raw) {
+        if (this.invalidMarkers.delete(key)) this.publish();
+        return;
+      }
+      let decoded: unknown;
+      try {
+        decoded = JSON.parse(raw);
+      } catch {
+        this.invalidMarkers.add(key);
+        this.publish();
+        return;
+      }
+      const parsed = recoverySchema.safeParse(decoded);
+      if (
+        !parsed.success ||
+        parsed.data.creativeId !== creativeId ||
+        parsed.data.parentId !== parentId
+      ) {
+        this.invalidMarkers.add(key);
+        this.publish();
+        return;
+      }
+      this.invalidMarkers.delete(key);
+      this.recoveries.set(key, parsed.data);
+      this.publish();
+    } catch {
+      this.storageError =
+        "Reload recovery is unavailable. Keep this page open to retry the exact save.";
+      this.publish();
+    }
+  }
+  private retainMarker(key: string, value: Recovery) {
+    this.recoveries.set(key, value);
+    try {
+      if (!this.scope) throw Error("Missing scope");
+      sessionStorage.setItem(
+        this.storageKey(value.creativeId, value.parentId),
+        JSON.stringify(value),
+      );
+    } catch {
+      this.storageError =
+        "Reload recovery is unavailable. Keep this page open to retry the exact save.";
+    }
+  }
+  private clearMarker(key: string) {
+    const marker = this.recoveries.get(key);
+    if (!marker || !this.active) return;
+    this.recoveries.delete(key);
+    try {
+      const stored = recoverySchema.safeParse(
+        JSON.parse(
+          sessionStorage.getItem(
+            this.storageKey(marker.creativeId, marker.parentId),
+          ) ?? "null",
+        ),
+      );
+      if (
+        stored.success &&
+        stored.data.creationId === marker.creationId &&
+        stored.data.requestHash === marker.requestHash
+      )
+        sessionStorage.removeItem(
+          this.storageKey(marker.creativeId, marker.parentId),
+        );
+    } catch {
+      this.storageError =
+        "Reload recovery is unavailable. Keep this page open to retry the exact save.";
+    }
+  }
+
   readonly writes = new Map<string, ChildWrite>();
   readonly drafts = new Map<string, ResumeDraft>();
   readonly missing = new Map<string, MissingReceipt[]>();
@@ -231,7 +345,11 @@ export class SavedVariantSession {
     };
   };
   snapshot = () => this.version;
+  changed() {
+    this.publish();
+  }
   private publish() {
+    if (!this.active) return;
     this.version++;
     for (const listener of this.listeners) listener();
   }
@@ -239,12 +357,39 @@ export class SavedVariantSession {
     return ++this.reads;
   }
   readCompleted(creativeId: string, ticket: number, variants: SavedVariant[]) {
+    if (!this.active) return;
+    for (const row of variants) {
+      if (row.creativeId !== creativeId) continue;
+      this.readMarker(creativeId, row.id);
+      if (row.parentVariantId) this.readMarker(creativeId, row.parentVariantId);
+    }
     let changed = false;
-    const observed = new Set(
-      variants
-        .filter((row) => row.creativeId === creativeId)
-        .map((row) => row.id),
-    );
+    for (const [key, marker] of this.recoveries) {
+      const write = this.writes.get(key);
+      if (
+        marker.creativeId !== creativeId ||
+        write?.pending ||
+        (write && ticket <= write.readAfter)
+      )
+        continue;
+      if (
+        variants.some(
+          (row) =>
+            row.creativeId === creativeId &&
+            row.id === marker.creationId &&
+            row.parentVariantId === marker.parentId &&
+            row.creationReceipt?.creationId === marker.creationId &&
+            row.creationReceipt.requestHash === marker.requestHash,
+        )
+      ) {
+        if (write) {
+          this.drafts.set(write.identity, write.resetDraft);
+          this.writes.delete(key);
+        }
+        this.clearMarker(key);
+        changed = true;
+      }
+    }
     for (const [key, write] of this.writes) {
       if (
         write.creativeId !== creativeId ||
@@ -258,7 +403,9 @@ export class SavedVariantSession {
           (row) =>
             row.creativeId === creativeId &&
             row.id === write.childId &&
-            row.parentVariantId === write.parentId,
+            row.parentVariantId === write.parentId &&
+            row.creationReceipt?.creationId === write.receipt.creationId &&
+            row.creationReceipt.requestHash === write.receipt.requestHash,
         )
       )
         this.writes.delete(key);
@@ -276,7 +423,15 @@ export class SavedVariantSession {
     for (const [key, receipts] of this.missing) {
       const remaining = receipts.filter(
         (receipt) =>
-          receipt.creativeId !== creativeId || !observed.has(receipt.childId),
+          receipt.creativeId !== creativeId ||
+          !variants.some(
+            (row) =>
+              row.id === receipt.childId &&
+              row.creativeId === creativeId &&
+              row.parentVariantId === receipt.parentId &&
+              row.creationReceipt?.creationId === receipt.childId &&
+              row.creationReceipt.requestHash === receipt.requestHash,
+          ),
       );
       if (remaining.length !== receipts.length) {
         if (remaining.length) this.missing.set(key, remaining);
@@ -293,9 +448,24 @@ export class SavedVariantSession {
     identity: string,
     submitted: Parsed,
     resetDraft: ResumeDraft,
+    command: CreateVariant,
+    receipt: VariantCreationReceipt,
   ) {
-    if (this.writes.has(key)) return null;
+    if (!this.active || this.writes.has(key)) return null;
+    this.readMarker(creativeId, parentId, true);
+    if (this.invalidMarkers.has(key)) return null;
+    const prior = this.recoveries.get(key);
+    if (
+      prior &&
+      (prior.creationId !== receipt.creationId ||
+        prior.requestHash !== receipt.requestHash)
+    ) {
+      this.publish();
+      return null;
+    }
     const write: ChildWrite = {
+      command,
+      receipt,
       creativeId,
       parentId,
       identity,
@@ -304,12 +474,14 @@ export class SavedVariantSession {
       pending: true,
       readAfter: this.reads,
     };
+    this.retainMarker(key, { ...receipt, creativeId, parentId });
     this.writes.set(key, write);
     this.publish();
     return write;
   }
   acknowledged(key: string, write: ChildWrite, childId: string) {
-    if (this.writes.get(key) !== write || !write.pending) return;
+    if (!this.active || this.writes.get(key) !== write || !write.pending)
+      return;
     write.pending = false;
     write.readAfter = this.reads;
     write.childId = childId;
@@ -317,8 +489,10 @@ export class SavedVariantSession {
     this.publish();
   }
   rejectDefault(key: string, write: ChildWrite, draft: ResumeDraft) {
-    if (this.writes.get(key) !== write || !write.pending) return;
+    if (!this.active || this.writes.get(key) !== write || !write.pending)
+      return;
     this.writes.delete(key);
+    this.clearMarker(key);
     this.drafts.set(write.identity, {
       ...draft,
       defaultRejected: true,
@@ -327,7 +501,8 @@ export class SavedVariantSession {
     this.publish();
   }
   settled(key: string, write: ChildWrite, message?: string) {
-    if (this.writes.get(key) !== write || !write.pending) return;
+    if (!this.active || this.writes.get(key) !== write || !write.pending)
+      return;
     write.pending = false;
     write.readAfter = this.reads;
     write.message = message;
@@ -339,9 +514,15 @@ export class SavedVariantSession {
     if (write.childId)
       this.missing.set(key, [
         ...(this.missing.get(key) ?? []),
-        { creativeId: write.creativeId, childId: write.childId },
+        {
+          creativeId: write.creativeId,
+          childId: write.childId,
+          parentId: write.parentId,
+          requestHash: write.receipt.requestHash,
+        },
       ]);
     this.drafts.set(write.identity, write.resetDraft);
+    this.clearMarker(key);
     this.writes.delete(key);
     this.publish();
     return true;
@@ -365,7 +546,18 @@ export function SavedVariantInputs(props: {
     auth.isSignedIn,
   ]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: standalone use must retire private drafts and commands on every scope replacement.
-  const localSession = useMemo(() => new SavedVariantSession(), [scope]);
+  const localSession = useMemo(
+    () =>
+      new SavedVariantSession({
+        workspaceId: workspace.id ?? "",
+        actorId: workspace.actorId ?? "",
+      }),
+    [scope],
+  );
+  useEffect(() => {
+    localSession.activate();
+    return () => localSession.retire();
+  }, [localSession]);
   const inputIdentity = JSON.stringify([
     scope,
     props.creative.id,
@@ -446,11 +638,18 @@ function SavedInputs({
           : value,
     });
   const [error, setError] = useState("");
+  const [preparing, setPreparing] = useState(false);
   const [reviewedRead, setReviewedRead] = useState<number | null>(null);
   const writeKey = JSON.stringify([creative.id, variant.id]);
   const trackedWrite = session.writes.get(writeKey);
-  const blocked = Boolean(trackedWrite);
-  const busy = trackedWrite?.pending ?? false;
+  const recovery = session.recoveries.get(writeKey);
+  const invalidMarker = session.invalidMarkers.has(writeKey);
+  const blocked = Boolean(trackedWrite || recovery || invalidMarker);
+  const busy = preparing || (trackedWrite?.pending ?? false);
+  useEffect(
+    () => session.readMarker(creative.id, variant.id),
+    [session, creative.id, variant.id],
+  );
   const alive = useRef(true),
     pending = useRef(false);
   useEffect(() => {
@@ -476,7 +675,7 @@ function SavedInputs({
   const requiredType = draftMediaType(creative.formatKey, creative.modeKey);
   const unavailable = creative.archivedAt || variant.lifecycle === "archived";
   async function save() {
-    if (!parsed || !current() || pending.current || blocked || unavailable)
+    if (!parsed || !current() || pending.current || trackedWrite || unavailable)
       return;
     if (language === null) return;
     const input = {
@@ -504,6 +703,38 @@ function SavedInputs({
       );
       return;
     }
+    pending.current = true;
+    setPreparing(true);
+    let command: CreateVariant;
+    let requestHash: string;
+    try {
+      command = createVariantSchema.parse({
+        creationId: recovery?.creationId ?? crypto.randomUUID(),
+        parentVariantId: variant.id,
+        input: checked.input,
+        ...(checked.script === undefined ? {} : { script: checked.script }),
+        ...(language ? { language } : {}),
+      });
+      if (!session.scope)
+        throw Error("Reload the current workspace before saving.");
+      requestHash = await childRequestHash(session.scope, creative.id, command);
+      if (!current()) return;
+      if (recovery && recovery.requestHash !== requestHash)
+        throw Error(
+          "These inputs differ from the earlier save. Reconstruct its exact inputs before retrying.",
+        );
+    } catch (cause) {
+      if (current())
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "The child request could not be prepared.",
+        );
+      return;
+    } finally {
+      pending.current = false;
+      if (current()) setPreparing(false);
+    }
     const write = session.begin(
       writeKey,
       creative.id,
@@ -517,28 +748,46 @@ function SavedInputs({
         script: parsed.script ?? "",
         options: parsed.input.options,
       },
+      command,
+      { creationId: command.creationId ?? "", requestHash },
     );
     if (!write) return;
+    await send(write);
+  }
+  async function send(write: ChildWrite) {
+    if (
+      !current() ||
+      pending.current ||
+      (write.pending && session.writes.get(writeKey) !== write)
+    )
+      return;
     pending.current = true;
+    write.pending = true;
+    write.message = undefined;
     setError("");
+    // Publish the existing exact command without rotating its body or identity.
+    session.changed();
     try {
       // A child variant is the sole mutation: no parent title, original input,
       // quote, annotation, accounting, generation or dispatch is overwritten.
       const result = await api.request<{
-        variant: { id: string; creativeId: string };
+        variant: {
+          id: string;
+          creativeId: string;
+          parentVariantId?: string | null;
+          creationReceipt?: VariantCreationReceipt;
+        };
       }>(`${base}/creatives/${encodeURIComponent(creative.id)}/variants`, {
         method: "POST",
-        body: JSON.stringify({
-          parentVariantId: variant.id,
-          input: checked.input,
-          ...(checked.script === undefined ? {} : { script: checked.script }),
-          ...(language ? { language } : {}),
-        }),
+        body: JSON.stringify(write.command),
       });
       if (
-        !result.variant?.id ||
-        result.variant.id === variant.id ||
-        result.variant.creativeId !== creative.id
+        result.variant?.id !== write.receipt.creationId ||
+        result.variant.creativeId !== creative.id ||
+        result.variant.parentVariantId !== write.command.parentVariantId ||
+        result.variant.creationReceipt?.creationId !==
+          write.receipt.creationId ||
+        result.variant.creationReceipt.requestHash !== write.receipt.requestHash
       )
         throw Error(
           "The saved child variant did not match this creative. Reload saved variants to reconcile.",
@@ -614,6 +863,32 @@ function SavedInputs({
           </div>
         ))}
       </dl>
+      {session.storageError && <p role="alert">{session.storageError}</p>}
+      {invalidMarker && (
+        <section>
+          <p role="alert">
+            Earlier save recovery data is invalid. Review saved variants before
+            starting a separate copy.
+          </p>
+          <Button onClick={onSaved}>Reload saved variants</Button>
+        </section>
+      )}
+      {recovery && !trackedWrite && (
+        <section aria-label="Earlier child save">
+          <p>
+            Earlier child save {recovery.creationId} awaits exact receipt
+            readback.
+          </p>
+          <p>
+            Reload saved variants, or reconstruct the earlier inputs to retry
+            the same request.
+          </p>
+          <Button onClick={onSaved}>Reload saved variants</Button>
+          <Button onClick={() => setEditing(true)}>
+            Reconstruct earlier save
+          </Button>
+        </section>
+      )}
       {!refs.length && (
         <p>
           No source media saved in this variant. This is an input draft, not a
@@ -674,7 +949,7 @@ function SavedInputs({
             Resumed prompt
             <textarea
               value={prompt}
-              disabled={busy || blocked}
+              disabled={busy || Boolean(trackedWrite)}
               maxLength={10000}
               onChange={(event) => setPrompt(event.target.value)}
             />
@@ -684,7 +959,7 @@ function SavedInputs({
               Resumed script
               <textarea
                 value={script}
-                disabled={busy || blocked}
+                disabled={busy || Boolean(trackedWrite)}
                 maxLength={10000}
                 onChange={(event) => setScript(event.target.value)}
               />
@@ -706,7 +981,7 @@ function SavedInputs({
                   value={
                     language === undefined ? "workspace" : (language ?? "")
                   }
-                  disabled={busy || blocked}
+                  disabled={busy || Boolean(trackedWrite)}
                   onChange={(event) => {
                     const next = writingLanguageSchema.safeParse(
                       event.target.value,
@@ -767,7 +1042,7 @@ function SavedInputs({
                   <select
                     id={`${optionPrefix}-${key}`}
                     value={String(value)}
-                    disabled={busy || blocked}
+                    disabled={busy || Boolean(trackedWrite)}
                     onChange={(event) => update(event.target.value)}
                   >
                     {choices[key].map((choice) => (
@@ -781,7 +1056,7 @@ function SavedInputs({
                     min={0}
                     max={2147483647}
                     value={String(value)}
-                    disabled={busy || blocked}
+                    disabled={busy || Boolean(trackedWrite)}
                     onChange={(event) => update(event.target.value)}
                   />
                 )}
@@ -789,10 +1064,14 @@ function SavedInputs({
             );
           })}
           <Button
-            disabled={busy || blocked || language === null}
+            disabled={busy || Boolean(trackedWrite) || language === null}
             onClick={() => void save()}
           >
-            {busy ? "Saving new variant…" : "Save as new variant"}
+            {busy
+              ? "Saving new variant…"
+              : recovery && !trackedWrite
+                ? "Retry reconstructed save"
+                : "Save as new variant"}
           </Button>
           <Button
             disabled={busy}
@@ -821,7 +1100,7 @@ function SavedInputs({
           reconciling.
         </p>
       )}
-      {blocked && (
+      {trackedWrite && (
         <>
           <p>
             Reload saved variants to reconcile before starting another save. A
@@ -839,6 +1118,11 @@ function SavedInputs({
               not establish whether that request created a copy. Review the
               saved variants before starting another copy.
             </p>
+          )}
+          {!busy && (
+            <Button onClick={() => void send(trackedWrite)}>
+              Retry earlier save
+            </Button>
           )}
           <Button disabled={busy} onClick={onSaved}>
             Reload saved variants

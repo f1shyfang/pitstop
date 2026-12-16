@@ -64,6 +64,7 @@ type StudioVariant = {
   lifecycle: string;
   draftInput: Record<string, unknown>;
   writingLanguage?: DraftWritingLanguage;
+  creationReceipt?: { creationId: string; requestHash: string };
   input?: Record<string, unknown>;
   submittedInput: Record<string, unknown> | null;
   inputHash: string | null;
@@ -188,9 +189,17 @@ function StudioWorkspace({
   const libraryAuth = useAuth();
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new authenticated session must retire retained private drafts and commands.
   const resumeSession = useMemo(
-    () => new SavedVariantSession(),
+    () =>
+      new SavedVariantSession({
+        workspaceId: workspace.id ?? "",
+        actorId: workspace.actorId ?? "",
+      }),
     [libraryAuth.sessionId],
   );
+  useEffect(() => {
+    resumeSession.activate();
+    return () => resumeSession.retire();
+  }, [resumeSession]);
   const [creatives, setCreatives] = useState<StudioCreative[]>([]);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState("");

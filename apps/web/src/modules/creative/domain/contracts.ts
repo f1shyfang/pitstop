@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { WorkspaceContext } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
+import type { VariantCreationReceipt } from "./variant-creation";
 import {
   type DraftWritingLanguage,
   optionLanguage,
@@ -55,6 +56,10 @@ const draftInput = z
 
 export const createVariantSchema = z
   .object({
+    creationId: z
+      .uuid()
+      .transform((value) => value.toLowerCase())
+      .optional(),
     parentVariantId: z.string().uuid().optional(),
     input: draftInput.default({}),
     script: z.string().trim().max(10_000).optional(),
@@ -67,18 +72,25 @@ export const createVariantSchema = z
       .optional(),
   })
   .strict()
-  .refine(({ language, languagePreference, input }) => {
-    if (language && languagePreference) return false;
-    // Only the server can attach provenance. Older clients may have sent
-    // their explicit choice solely in the options.
-    if (Object.hasOwn(input, "writingLanguage")) return false;
-    const option = optionLanguage(input);
-    return (
-      option !== null &&
-      (!option ||
-        option === (language ?? languagePreference?.language ?? option))
-    );
-  });
+  .refine(
+    ({ language, languagePreference, input, creationId, parentVariantId }) => {
+      if (creationId && !parentVariantId) return false;
+      if (language && languagePreference) return false;
+      // Only the server can attach provenance. Older clients may have sent
+      // their explicit choice solely in the options.
+      if (
+        Object.hasOwn(input, "writingLanguage") ||
+        Object.hasOwn(input, "creationReceipt")
+      )
+        return false;
+      const option = optionLanguage(input);
+      return (
+        option !== null &&
+        (!option ||
+          option === (language ?? languagePreference?.language ?? option))
+      );
+    },
+  );
 
 export type CreateCreative = z.infer<typeof createCreativeSchema>;
 export type CreateVariant = z.infer<typeof createVariantSchema>;
@@ -133,6 +145,8 @@ export type CreativeVariantRecord = {
   input: Record<string, unknown>;
   inputHash: string;
   writingLanguage?: DraftWritingLanguage;
+  creationReceipt?: VariantCreationReceipt;
+  replayed?: boolean;
   scriptId: string | null;
   createdAt: string;
   version?: number;

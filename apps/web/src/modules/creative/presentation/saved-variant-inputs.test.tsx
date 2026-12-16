@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createHash } from "node:crypto";
 import {
   act,
   cleanup,
@@ -12,6 +13,10 @@ import type { ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/client/api-fetch";
 import { createVariantSchema } from "../domain/contracts";
+import {
+  canonicalCreationJson,
+  variantCreationIntent,
+} from "../domain/variant-creation";
 import {
   parseSavedVariantInput,
   SavedVariantInputs,
@@ -75,11 +80,35 @@ function variant() {
     script: { language: "de", body: { text: "Original separate script" } },
   };
 }
+function childResult(init?: RequestInit, id = creative.id) {
+  const command = createVariantSchema.parse(JSON.parse(String(init?.body)));
+  return {
+    variant: {
+      id: command.creationId,
+      creativeId: id,
+      parentVariantId: command.parentVariantId,
+      creationReceipt: {
+        creationId: command.creationId,
+        requestHash: createHash("sha256")
+          .update(
+            canonicalCreationJson(
+              variantCreationIntent(
+                { workspaceId: h.workspace.id, actorId: h.workspace.actorId },
+                id,
+                command,
+              ),
+            ),
+          )
+          .digest("hex"),
+      },
+    },
+  };
+}
 function setup(saved = variant()) {
   const request = vi.fn<(path: string, init?: RequestInit) => Promise<unknown>>(
     async (_path, init) =>
       init?.method === "POST"
-        ? { variant: { id: "child-variant", creativeId: creative.id } }
+        ? childResult(init)
         : {
             media: {
               id: second,
@@ -102,6 +131,7 @@ function setup(saved = variant()) {
 const click = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
 beforeEach(() => {
+  sessionStorage.clear();
   h.fresh = true;
   h.auth = { sessionId: "session-a", isLoaded: true, isSignedIn: true };
   h.workspace = {
@@ -193,6 +223,7 @@ it.each([false, true])(
     await waitFor(() => expect(p.onSaved).toHaveBeenCalledTimes(1));
     const body = JSON.parse(String(p.request.mock.calls[0][1]?.body));
     expect(body).toEqual({
+      creationId: expect.any(String),
       parentVariantId: saved.id,
       input: saved.draftInput,
       language: edit ? "es" : "fr",
@@ -209,6 +240,7 @@ it("carries a legacy option forward without creating a script", async () => {
   await waitFor(() => expect(p.onSaved).toHaveBeenCalledTimes(1));
   const body = JSON.parse(String(p.request.mock.calls[0][1]?.body));
   expect(body).toEqual({
+    creationId: expect.any(String),
     parentVariantId: saved.id,
     input: saved.draftInput,
     language: saved.draftInput.options.language,
@@ -247,6 +279,7 @@ it("inspects exact saved set order without fetching unopened previews and resume
     `/api/workspaces/:workspaceId/creative/creatives/${creative.id}/variants`,
   );
   expect(JSON.parse(String(p.request.mock.calls[0][1]?.body))).toEqual({
+    creationId: expect.any(String),
     parentVariantId: p.variant.id,
     input: { ...p.variant.draftInput, prompt: "Edited prompt" },
     script: "Original separate script",
@@ -395,6 +428,7 @@ it.each([
     await waitFor(() => expect(p.onSaved).toHaveBeenCalledTimes(1));
     const body = JSON.parse(String(p.request.mock.calls[1][1]?.body));
     expect(body).toEqual({
+      creationId: expect.any(String),
       input: { ...saved.draftInput, prompt: "Keep this edit" },
       parentVariantId: saved.id,
       language: "fr",
@@ -422,6 +456,7 @@ it("allows incomplete source-free drafts without fabricating a reference or scri
   click("Save as new variant");
   await waitFor(() => expect(p.onSaved).toHaveBeenCalled());
   expect(JSON.parse(String(p.request.mock.calls[0][1]?.body))).toEqual({
+    creationId: expect.any(String),
     parentVariantId: saved.id,
     input: saved.draftInput,
   });
@@ -468,6 +503,7 @@ it.each(["workspace", "actor", "generation", "session"])(
     const view = render(<SavedVariantInputs {...p} />);
     click("Resume selected variant inputs");
     click("Save as new variant");
+    await waitFor(() => expect(p.request).toHaveBeenCalledTimes(1));
     if (scope === "session") h.auth = { ...h.auth, sessionId: "other" };
     else
       h.workspace = {
@@ -479,9 +515,7 @@ it.each(["workspace", "actor", "generation", "session"])(
             : { generation: 2 }),
       };
     view.rerender(<SavedVariantInputs {...p} />);
-    await act(async () =>
-      resolve({ variant: { id: "late-child", creativeId: creative.id } }),
-    );
+    await act(async () => resolve(childResult(p.request.mock.calls[0][1])));
     expect(p.onSaved).not.toHaveBeenCalled();
     expect(p.notify).not.toHaveBeenCalled();
   },
@@ -557,10 +591,8 @@ it("admits one child save for synchronously doubled events", async () => {
     fireEvent.click(save);
     fireEvent.click(save);
   });
-  expect(p.request).toHaveBeenCalledTimes(1);
-  await act(async () =>
-    finish({ variant: { id: "new-child", creativeId: creative.id } }),
-  );
+  await waitFor(() => expect(p.request).toHaveBeenCalledTimes(1));
+  await act(async () => finish(childResult(p.request.mock.calls[0][1])));
   expect(p.onSaved).toHaveBeenCalledTimes(1);
 });
 it("preserves an AI image mode and seed/aspect inputs without exposing provider submission", async () => {
@@ -582,6 +614,7 @@ it("preserves an AI image mode and seed/aspect inputs without exposing provider 
   click("Save as new variant");
   await waitFor(() => expect(p.onSaved).toHaveBeenCalled());
   expect(JSON.parse(String(p.request.mock.calls[0][1]?.body))).toEqual({
+    creationId: expect.any(String),
     parentVariantId: saved.id,
     input: saved.draftInput,
   });
@@ -720,4 +753,142 @@ it("rejects audio as a saved source for a format requiring image input", async (
   expect(
     screen.queryByLabelText(`Saved source ${second} version 4`),
   ).toBeNull();
+});
+it("assigns and privately retains a child creation identity before an uncertain POST", async () => {
+  const p = setup();
+  p.request.mockRejectedValue(Error("Response lost"));
+  render(<SavedVariantInputs {...p} />);
+  click("Resume selected variant inputs");
+  fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+    target: { value: "Private unique edited prompt" },
+  });
+  click("Save as new variant");
+  await screen.findByText("Response lost");
+  const body = JSON.parse(String(p.request.mock.calls[0][1]?.body));
+  expect(body.creationId).toMatch(/^[0-9a-f-]{36}$/);
+  const storage = JSON.stringify({ ...sessionStorage });
+  expect(storage).toContain(body.creationId);
+  expect(storage).not.toContain("Private unique edited prompt");
+  expect(storage).not.toContain("Original separate script");
+});
+it("deliberately retries the exact earlier child command after uncertainty", async () => {
+  const p = setup();
+  p.request.mockRejectedValue(Error("Response lost"));
+  render(<SavedVariantInputs {...p} />);
+  click("Resume selected variant inputs");
+  click("Save as new variant");
+  await screen.findByText("Response lost");
+  click("Retry earlier save");
+  await waitFor(() => expect(p.request).toHaveBeenCalledTimes(2));
+  expect(p.request.mock.calls[1]).toEqual(p.request.mock.calls[0]);
+});
+it("retains an unresolved reload marker without a body or implicit new-key write", async () => {
+  const p = setup();
+  p.request.mockRejectedValue(Error("Response lost"));
+  const view = render(<SavedVariantInputs {...p} />);
+  click("Resume selected variant inputs");
+  click("Save as new variant");
+  await screen.findByText("Response lost");
+  view.unmount();
+  const q = setup();
+  render(<SavedVariantInputs {...q} />);
+  await screen.findByText(/Earlier child save/);
+  expect(
+    screen.queryByRole("button", { name: "Resume selected variant inputs" }),
+  ).toBeNull();
+  expect(q.request).not.toHaveBeenCalled();
+});
+
+it("reconstructs an uncertain reload with the same key only when every input matches", async () => {
+  const p = setup();
+  p.request.mockRejectedValue(Error("Response lost"));
+  const view = render(<SavedVariantInputs {...p} />);
+  click("Resume selected variant inputs");
+  fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+    target: { value: "Earlier edited prompt" },
+  });
+  click("Save as new variant");
+  await screen.findByText("Response lost");
+  const original = p.request.mock.calls[0];
+  view.unmount();
+  const q = setup();
+  render(<SavedVariantInputs {...q} />);
+  await screen.findByText(/Earlier child save/);
+  click("Reconstruct earlier save");
+  fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+    target: { value: "Different prompt" },
+  });
+  click("Retry reconstructed save");
+  await screen.findByText(/These inputs differ from the earlier save/);
+  expect(q.request).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Resumed prompt"), {
+    target: { value: "Earlier edited prompt" },
+  });
+  click("Retry reconstructed save");
+  await waitFor(() => expect(q.onSaved).toHaveBeenCalledTimes(1));
+  expect(q.request.mock.calls[0]).toEqual(original);
+});
+it.each(["missing", "wrong-hash", "wrong-parent"])(
+  "holds an acknowledgement with %s proof as uncertain",
+  async (kind) => {
+    const p = setup();
+    p.request.mockImplementation(async (_path, init) => {
+      const result = childResult(init);
+      if (kind === "missing")
+        return { variant: { ...result.variant, creationReceipt: undefined } };
+      if (kind === "wrong-parent")
+        return { variant: { ...result.variant, parentVariantId: first } };
+      return {
+        variant: {
+          ...result.variant,
+          creationReceipt: {
+            ...result.variant.creationReceipt,
+            requestHash: "0".repeat(64),
+          },
+        },
+      };
+    });
+    render(<SavedVariantInputs {...p} />);
+    click("Resume selected variant inputs");
+    click("Save as new variant");
+    await screen.findByText(/saved child variant did not match/i);
+    expect(p.onSaved).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: "Retry earlier save" }),
+    ).toBeTruthy();
+  },
+);
+it("discloses unavailable reload storage while retaining the exact mounted retry", async () => {
+  const store = vi
+    .spyOn(Storage.prototype, "setItem")
+    .mockImplementation(() => {
+      throw Error("Storage unavailable");
+    });
+  try {
+    const p = setup();
+    p.request.mockRejectedValue(Error("Response lost"));
+    render(<SavedVariantInputs {...p} />);
+    click("Resume selected variant inputs");
+    click("Save as new variant");
+    await screen.findByText("Response lost");
+    await screen.findByText(/Reload recovery is unavailable/);
+    click("Retry earlier save");
+    await waitFor(() => expect(p.request).toHaveBeenCalledTimes(2));
+    expect(p.request.mock.calls[1]).toEqual(p.request.mock.calls[0]);
+  } finally {
+    store.mockRestore();
+  }
+});
+
+it("blocks a new child when an earlier recovery marker is malformed", async () => {
+  const p = setup();
+  const key = `creative.saved-child.v1:${JSON.stringify([h.workspace.id, h.workspace.actorId, creative.id, variant().id])}`;
+  sessionStorage.setItem(key, '{"creationId":"broken"}');
+  render(<SavedVariantInputs {...p} />);
+  await screen.findByText(/Earlier save recovery data is invalid/);
+  expect(
+    screen.queryByRole("button", { name: "Resume selected variant inputs" }),
+  ).toBeNull();
+  expect(p.request).not.toHaveBeenCalled();
+  expect(sessionStorage.getItem(key)).toBe('{"creationId":"broken"}');
 });
