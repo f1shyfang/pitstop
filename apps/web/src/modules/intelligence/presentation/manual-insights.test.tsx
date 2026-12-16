@@ -21,6 +21,7 @@ type Workspace = {
 const h = vi.hoisted(() => ({
   request: vi.fn(),
   privacy: true,
+  manualTrends: false,
   workspace: {} as Workspace,
 }));
 vi.mock("@/lib/client/api-fetch", async (original) => ({
@@ -49,6 +50,7 @@ const insight = {
 };
 beforeEach(() => {
   h.privacy = true;
+  h.manualTrends = false;
   h.workspace = {
     status: "ready",
     actor: { id: "a" },
@@ -59,7 +61,7 @@ beforeEach(() => {
   h.request.mockReset();
   h.request.mockImplementation(async (path, init) => {
     if (path.endsWith("/capabilities"))
-      return { research: { privacy: h.privacy } };
+      return { research: { privacy: h.privacy, manualTrends: h.manualTrends } };
     if (init?.method) return insight;
     if (path.endsWith(`/insights/${insight.id}`)) return insight;
     if (path.endsWith("/insights")) return [insight];
@@ -1096,4 +1098,320 @@ it("keeps the current refresh in charge while waiting for a draft's exact source
   await screen.findByDisplayValue("Still editable after recheck");
   click("Save insight");
   await screen.findByText("Insight saved.");
+});
+
+const trendEvidence = {
+  ...evidence,
+  kind: "trend_source",
+  excerpt: "Exact trend observation",
+};
+const trendInsight = {
+  ...insight,
+  kind: "trend",
+  title: "Saved manual hypothesis",
+  windowStart: "2026-01-01T00:00:00Z",
+  windowEnd: "2026-01-07T00:00:00Z",
+  limitations: "Owner interpretation only",
+  method: "Owner notes",
+  sampleCount: 5,
+};
+function trendTransport() {
+  h.manualTrends = true;
+  h.request.mockImplementation(async (path, init) => {
+    if (path.endsWith("/capabilities"))
+      return { research: { privacy: h.privacy, manualTrends: h.manualTrends } };
+    if (init?.method) return trendInsight;
+    if (path.endsWith(`/insights/${insight.id}`)) return trendInsight;
+    if (path.endsWith("/insights")) return [trendInsight];
+    if (path.endsWith(`/evidence/${evidence.id}`)) return trendEvidence;
+    return [trendEvidence];
+  });
+}
+function fillInsightTrend() {
+  fireEvent.change(screen.getByLabelText("Window start (UTC)"), {
+    target: { value: trendInsight.windowStart },
+  });
+  fireEvent.change(screen.getByLabelText("Window end (UTC)"), {
+    target: { value: trendInsight.windowEnd },
+  });
+  fireEvent.change(screen.getByLabelText("Limitations"), {
+    target: { value: trendInsight.limitations },
+  });
+}
+it("creates a private trend hypothesis with explicit metadata and exact cited heads", async () => {
+  trendTransport();
+  render(<ManualInsightsClient />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Trend insights" }),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Add trend insight" }),
+  );
+  await screen.findByLabelText(/Exact trend observation/);
+  fireEvent.change(screen.getByLabelText("Insight title"), {
+    target: { value: "New manual hypothesis" },
+  });
+  fireEvent.change(screen.getByLabelText("Insight body"), {
+    target: { value: "Unverified owner interpretation" },
+  });
+  fillInsightTrend();
+  fireEvent.change(screen.getByLabelText("Method (optional)"), {
+    target: { value: "Reviewed notes" },
+  });
+  fireEvent.change(screen.getByLabelText("Sample count (optional)"), {
+    target: { value: "5" },
+  });
+  fireEvent.click(screen.getByLabelText(/Exact trend observation/));
+  expect(
+    screen.getByRole("button", { name: "Customer insights" }),
+  ).toHaveProperty("disabled", true);
+  click("Save insight");
+  await screen.findByText("Insight saved.");
+  const sent = h.request.mock.calls.find(([, init]) => init?.method === "POST");
+  expect(JSON.parse(sent?.[1].body)).toEqual({
+    kind: "trend",
+    title: "New manual hypothesis",
+    body: "Unverified owner interpretation",
+    sources: [{ evidenceId: evidence.id, revision: 3 }],
+    windowStart: trendInsight.windowStart,
+    windowEnd: trendInsight.windowEnd,
+    limitations: trendInsight.limitations,
+    method: "Reviewed notes",
+    sampleCount: 5,
+  });
+});
+it("reviews saved trend metadata and protects exact source reselection during an edit", async () => {
+  trendTransport();
+  render(<ManualInsightsClient />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Trend insights" }),
+  );
+  await screen.findByText(trendInsight.title);
+  click("Open insight");
+  await screen.findByRole("button", { name: "Accept insight" });
+  expect(screen.getByText(trendInsight.limitations)).toBeTruthy();
+  click("Edit insight");
+  await screen.findByLabelText("Limitations");
+  expect(screen.getByLabelText("Method (optional)")).toHaveProperty(
+    "value",
+    "Owner notes",
+  );
+  fireEvent.change(screen.getByLabelText("Limitations"), {
+    target: { value: "Reviewed revised limitation" },
+  });
+  click("Save insight");
+  await screen.findByText("Insight saved.");
+  expect(
+    JSON.parse(
+      h.request.mock.calls.find(([, init]) => init?.method === "PATCH")?.[1]
+        .body,
+    ),
+  ).toMatchObject({
+    action: "edit",
+    expectedVersion: 4,
+    limitations: "Reviewed revised limitation",
+    sources: [{ evidenceId: evidence.id, revision: 3 }],
+  });
+});
+it("keeps trend contract absence closed while preserving ordinary customer authoring", async () => {
+  h.request.mockImplementation(async (path, init) => {
+    if (path.endsWith("/capabilities")) return { research: { privacy: true } };
+    if (path.endsWith("/insights")) return [insight, trendInsight];
+    if (init?.method) return insight;
+    return [evidence];
+  });
+  render(<ManualInsightsClient />);
+  await screen.findByText(insight.title);
+  expect(screen.queryByText(trendInsight.title)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Trend insights" })).toBeNull();
+  click("Add customer insight");
+  await screen.findByLabelText("Insight title");
+  expect(screen.queryByLabelText("Window start (UTC)")).toBeNull();
+});
+
+it("hides dirty trend metadata during evidence work and requires explicit corrected-source reselection", async () => {
+  trendTransport();
+  const original = h.request.getMockImplementation();
+  if (!original) throw Error("Missing controlled request");
+  let revision = 3;
+  h.request.mockImplementation((path, init) =>
+    path.endsWith(`/evidence/${evidence.id}`)
+      ? Promise.resolve({ ...trendEvidence, current_revision: revision })
+      : original(path, init),
+  );
+  const view = render(<ManualInsightsClient />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Trend insights" }),
+  );
+  await screen.findByText(trendInsight.title);
+  click("Open insight");
+  fireEvent.click(await screen.findByRole("button", { name: "Edit insight" }));
+  fireEvent.change(await screen.findByLabelText("Limitations"), {
+    target: { value: "Dirty retained trend limitation" },
+  });
+  click("Close insight");
+  await screen.findByRole("region", { name: "Review trend insight dismissal" });
+  click("Keep editing trend insight");
+  view.rerender(
+    <ManualInsightsClient evidenceGeneration={1} evidencePending />,
+  );
+  expect(
+    screen.queryByDisplayValue("Dirty retained trend limitation"),
+  ).toBeNull();
+  revision = 4;
+  view.rerender(<ManualInsightsClient evidenceGeneration={2} />);
+  await screen.findByDisplayValue("Dirty retained trend limitation");
+  expect(screen.getByRole("button", { name: "Save insight" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  fireEvent.click(screen.getByLabelText(/Exact trend observation.*Revision 4/));
+  click("Save insight");
+  await screen.findByText("Insight saved.");
+  expect(
+    JSON.parse(
+      h.request.mock.calls.find(([, init]) => init?.method === "PATCH")?.[1]
+        .body,
+    ),
+  ).toMatchObject({
+    limitations: "Dirty retained trend limitation",
+    sources: [{ evidenceId: evidence.id, revision: 4 }],
+  });
+});
+it("does not expose a trend detail through a customer ID or accept incomplete trend metadata", async () => {
+  trendTransport();
+  const original = h.request.getMockImplementation();
+  if (!original) throw Error("Missing controlled request");
+  h.request.mockImplementation((path, init) =>
+    path.endsWith(`/insights/${insight.id}`)
+      ? Promise.resolve({
+          ...trendInsight,
+          windowStart: null,
+          windowEnd: null,
+          limitations: null,
+        })
+      : original(path, init),
+  );
+  render(<ManualInsightsClient />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Trend insights" }),
+  );
+  await screen.findByText(trendInsight.title);
+  click("Open insight");
+  await screen.findByRole("button", { name: "Accept insight" });
+  expect(screen.getByRole("button", { name: "Accept insight" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
+
+it("keeps an uncertain trend command exact through refresh without dropping its metadata", async () => {
+  trendTransport();
+  const original = h.request.getMockImplementation();
+  if (!original) throw Error("Missing controlled request");
+  let writes = 0;
+  h.request.mockImplementation((path, init) =>
+    init?.method === "POST"
+      ? ++writes === 1
+        ? Promise.reject(Error("Lost trend insight reply"))
+        : Promise.resolve(trendInsight)
+      : original(path, init),
+  );
+  render(<ManualInsightsClient />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Trend insights" }),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Add trend insight" }),
+  );
+  await screen.findByLabelText(/Exact trend observation/);
+  fireEvent.change(screen.getByLabelText("Insight title"), {
+    target: { value: "Uncertain manual hypothesis" },
+  });
+  fireEvent.change(screen.getByLabelText("Insight body"), {
+    target: { value: "Retain original owner text" },
+  });
+  fillInsightTrend();
+  fireEvent.click(screen.getByLabelText(/Exact trend observation/));
+  click("Save insight");
+  await screen.findByText("Lost trend insight reply");
+  const first = h.request.mock.calls.find(
+    ([, init]) => init?.method === "POST",
+  );
+  click("Refresh insights");
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Retry exact command" }),
+    ).toHaveProperty("disabled", false),
+  );
+  click("Retry exact command");
+  await screen.findByText("Insight saved.");
+  expect(
+    h.request.mock.calls.filter(([, init]) => init?.method === "POST")[1],
+  ).toEqual(first);
+});
+it("suspends private trend metadata on missing support and resumes it without a false erasure notification", async () => {
+  trendTransport();
+  const onRedacted = vi.fn();
+  render(<ManualInsightsClient onRedacted={onRedacted} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Trend insights" }),
+  );
+  await screen.findByText(trendInsight.title);
+  click("Open insight");
+  fireEvent.click(await screen.findByRole("button", { name: "Edit insight" }));
+  fireEvent.change(await screen.findByLabelText("Limitations"), {
+    target: { value: "Retained during support outage" },
+  });
+  h.manualTrends = false;
+  click("Refresh insights");
+  await waitFor(() =>
+    expect(screen.queryByText("Loading insights…")).toBeNull(),
+  );
+  expect(
+    screen.queryByDisplayValue("Retained during support outage"),
+  ).toBeNull();
+  expect(onRedacted).not.toHaveBeenCalled();
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  h.manualTrends = true;
+  click("Refresh insights");
+  await screen.findByDisplayValue("Retained during support outage");
+  expect(onRedacted).not.toHaveBeenCalled();
+});
+it("reads and archives supported private trends while privacy authoring is unavailable", async () => {
+  trendTransport();
+  h.privacy = false;
+  const original = h.request.getMockImplementation();
+  if (!original) throw Error("Missing controlled request");
+  let archived = false;
+  h.request.mockImplementation((path, init) => {
+    if (init?.method === "PATCH") {
+      archived = true;
+      return Promise.resolve({ id: insight.id, archived: true, version: 5 });
+    }
+    if (path.endsWith("/insights") && archived) return Promise.resolve([]);
+    return original(path, init);
+  });
+  render(<ManualInsightsClient />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Trend insights" }),
+  );
+  await screen.findByText(trendInsight.title);
+  click("Open insight");
+  await screen.findByText(trendInsight.limitations);
+  expect(
+    screen.queryByRole("button", { name: "Add trend insight" }),
+  ).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edit insight" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Accept insight" })).toBeNull();
+  click("Archive insight");
+  click("Confirm archive");
+  await screen.findByText("Insight archived.");
+  expect(h.request.mock.calls.filter(([, init]) => init?.method)).toHaveLength(
+    1,
+  );
+  expect(
+    JSON.parse(h.request.mock.calls.find(([, init]) => init?.method)?.[1].body),
+  ).toEqual({ action: "archive", expectedVersion: 4 });
 });

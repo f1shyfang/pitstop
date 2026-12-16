@@ -4,6 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/fastlane/ui";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
+import {
+  encodeManualCommand,
+  hasObservationDetails,
+  type ObservationDraft,
+  ObservationFields,
+  observationDraft,
+  observationInput,
+} from "./manual-observation-fields";
 
 type Source = { evidence_id: string; revision: number };
 type Insight = {
@@ -15,6 +23,11 @@ type Insight = {
   status: string;
   version: number;
   sources?: Source[];
+  windowStart?: string | null;
+  windowEnd?: string | null;
+  limitations?: string | null;
+  method?: string | null;
+  sampleCount?: number | null;
 };
 type Evidence = {
   id: string;
@@ -24,7 +37,12 @@ type Evidence = {
   current_revision: number;
 };
 type Selection = { evidenceId: string; revision: number };
-type Editor = { title: string; body: string; sources: Selection[] };
+type Editor = ObservationDraft & {
+  kind: "customer" | "trend";
+  title: string;
+  body: string;
+  sources: Selection[];
+};
 type Command = {
   path: string;
   method: string;
@@ -32,6 +50,7 @@ type Command = {
   key: string;
   notice: string;
   sourceIds?: string[];
+  requiresTrendSupport?: boolean;
 };
 const base = "/api/intelligence/workspaces/:workspaceId";
 const insights = `${base}/insights`;
@@ -111,6 +130,11 @@ function ManualInsights({
   const sequence = useRef(0);
   const busyRef = useRef(false);
   const privacyRef = useRef(false);
+  const trendsRef = useRef(false);
+  const [trendsSupported, setTrendsSupported] = useState(false);
+  const [kind, setKind] = useState<"customer" | "trend">("customer");
+  const kindRef = useRef(kind);
+  kindRef.current = kind;
   const removedIds = useRef(new Set<string>());
   const commandEpoch = useRef(0);
   const evidenceScope = useRef({
@@ -134,6 +158,7 @@ function ManualInsights({
   const [confirm, setConfirm] = useState<"accept" | "archive" | null>(null);
   const [pending, setPending] = useState<Command | null>(null);
   const [conflicted, setConflicted] = useState(false);
+  const [closeReview, setCloseReview] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -165,7 +190,11 @@ function ManualInsights({
       if (recent) {
         try {
           const rows = await requestRef.current<Evidence[]>(`${base}/evidence`);
-          for (const row of rows.filter(customerEvidence))
+          for (const row of rows.filter(
+            (row) =>
+              customerEvidence(row) ||
+              (trendsRef.current && row.kind === "trend_source"),
+          ))
             if (!removedIds.current.has(row.id)) byId.set(row.id, row);
         } catch (cause) {
           listError = `Evidence could not be loaded. ${message(cause)}`;
@@ -183,8 +212,16 @@ function ManualInsights({
           const row = await requestRef.current<Evidence>(
             `${base}/evidence/${encodeURIComponent(id)}`,
           );
-          if (row.id === id && customerEvidence(row)) byId.set(id, row);
-          else {
+          if (
+            row.id === id &&
+            (customerEvidence(row) || row.kind === "trend_source")
+          ) {
+            // Capability loss is not evidence removal. Keep exact heads for a
+            // suspended draft, while denying new use until support returns.
+            byId.set(id, row);
+            if (row.kind === "trend_source" && !trendsRef.current)
+              failed = true;
+          } else {
             failed = true;
             removed = true;
             removals.push(id);
@@ -216,6 +253,7 @@ function ManualInsights({
     [current],
   );
   const purge = useCallback((removed = false) => {
+    setCloseReview(false);
     setItems([]);
     setDetail(null);
     setEditor(null);
@@ -256,15 +294,20 @@ function ManualInsights({
       setPrivacy(false);
       const [rows, caps] = await Promise.allSettled([
         requestRef.current<Insight[]>(insights),
-        requestRef.current<{ research?: { privacy?: boolean } }>(
-          `${base}/capabilities`,
-        ),
+        requestRef.current<{
+          research?: { privacy?: boolean; manualTrends?: boolean };
+        }>(`${base}/capabilities`),
       ]);
       if (!current() || sequence.current !== attempt) return;
       const ready =
         caps.status === "fulfilled" && caps.value.research?.privacy === true;
       privacyRef.current = ready;
       setPrivacy(ready);
+      const supported =
+        caps.status === "fulfilled" &&
+        caps.value.research?.manualTrends === true;
+      trendsRef.current = supported;
+      setTrendsSupported(supported);
       const checked =
         retained.detail || retained.editor
           ? await choices(
@@ -283,7 +326,9 @@ function ManualInsights({
       } else {
         const currentItems =
           rows.status === "fulfilled"
-            ? rows.value.filter((item) => item.kind === "customer")
+            ? rows.value.filter(
+                (item) => item.kind === kind && (kind !== "trend" || supported),
+              )
             : [];
         setItems(currentItems);
         if (rows.status === "rejected") setError(message(rows.reason));
@@ -319,7 +364,7 @@ function ManualInsights({
       setDisplayGeneration(evidenceScope.current.generation);
       setLoading(false);
     },
-    [current, choices, purge],
+    [current, choices, purge, kind],
   );
   useEffect(() => {
     alive.current = true;
@@ -379,7 +424,15 @@ function ManualInsights({
   ]);
 
   async function open(item?: Pick<Insight, "id">) {
-    if (!current() || busyRef.current || pending || evidencePending || editor)
+    if (
+      !current() ||
+      kind !== kindRef.current ||
+      busyRef.current ||
+      pending ||
+      evidencePending ||
+      editor ||
+      (kind === "trend" && !trendsRef.current)
+    )
       return;
     busyRef.current = true;
     setBusy(true);
@@ -400,7 +453,7 @@ function ManualInsights({
           )
         : null;
       if (!current() || attempt !== sequence.current) return;
-      if (loaded && (loaded.kind !== "customer" || loaded.id !== item?.id))
+      if (loaded && (loaded.kind !== kind || loaded.id !== item?.id))
         throw Error("This insight is unavailable here.");
       const checked = await choices(refsFor(loaded, null), !loaded, attempt);
       if (!checked || !current() || attempt !== sequence.current) return;
@@ -417,7 +470,13 @@ function ManualInsights({
           );
       }
       if (!loaded && current(true) && privacyRef.current) {
-        setEditor({ title: "", body: "", sources: [] });
+        setEditor({
+          kind,
+          ...observationDraft(),
+          title: "",
+          body: "",
+          sources: [],
+        });
         setEditorChecked(true);
       }
     } catch (cause) {
@@ -434,6 +493,8 @@ function ManualInsights({
     const draft =
       start && record
         ? {
+            kind: record.kind as "customer" | "trend",
+            ...observationDraft(record),
             title: record.title,
             body: record.body,
             sources: refsFor(record, null),
@@ -445,6 +506,7 @@ function ManualInsights({
       !displayReady ||
       !current(true) ||
       !privacyRef.current ||
+      (draft.kind === "trend" && !trendsRef.current) ||
       busyRef.current ||
       pending ||
       evidencePending
@@ -500,9 +562,25 @@ function ManualInsights({
       evidenceScope.current.pending ||
       !displayReady ||
       loading ||
-      (!archive && !privacyRef.current)
+      (!archive &&
+        (!privacyRef.current ||
+          (command.requiresTrendSupport && !trendsRef.current)))
     )
       return;
+    if (
+      !pending &&
+      JSON.parse(command.body).action === "accept" &&
+      detail?.kind === "trend"
+    ) {
+      try {
+        if (!trendsRef.current)
+          throw Error("Manual trend support is unavailable. Refresh insights.");
+        observationInput(observationDraft(detail), true, true);
+      } catch (cause) {
+        setError(message(cause));
+        return;
+      }
+    }
     const epoch = commandEpoch.current;
     busyRef.current = true;
     setBusy(true);
@@ -538,7 +616,7 @@ function ManualInsights({
         cause.status < 500
       ) {
         setPending(null);
-        setConflicted(true);
+        setConflicted(![400, 413, 422].includes(cause.status));
         if ([401, 403, 404].includes(cause.status)) {
           setDetail(null);
           setEditor(null);
@@ -565,28 +643,76 @@ function ManualInsights({
       !validSources(editor.sources)
     )
       return;
-    const body = {
-      title: editor.title.trim(),
-      body: editor.body.trim(),
-      sources: editor.sources,
-      ...(detail
-        ? { action: "edit", expectedVersion: detail.version }
-        : { kind: "customer" }),
-    };
-    void execute({
-      path: detail ? `${insights}/${encodeURIComponent(detail.id)}` : insights,
-      method: detail ? "PATCH" : "POST",
-      body: JSON.stringify(body),
-      key: crypto.randomUUID(),
-      notice: "Insight saved.",
-      sourceIds: refsFor(detail, editor).map((source) => source.evidenceId),
-    });
+    try {
+      const requiresTrendSupport =
+        editor.kind === "trend" || hasObservationDetails(editor);
+      if (requiresTrendSupport && !trendsRef.current)
+        throw Error("Manual trend support is unavailable. Refresh insights.");
+      const body = {
+        title: editor.title.trim(),
+        body: editor.body.trim(),
+        sources: editor.sources,
+        ...(requiresTrendSupport
+          ? observationInput(editor, editor.kind === "trend", true)
+          : {}),
+        ...(detail
+          ? { action: "edit", expectedVersion: detail.version }
+          : { kind: editor.kind }),
+      };
+      const encoded = encodeManualCommand(body);
+      void execute({
+        path: detail
+          ? `${insights}/${encodeURIComponent(detail.id)}`
+          : insights,
+        method: detail ? "PATCH" : "POST",
+        body: encoded,
+        key: crypto.randomUUID(),
+        notice: "Insight saved.",
+        sourceIds: refsFor(detail, editor).map((source) => source.evidenceId),
+        requiresTrendSupport,
+      });
+    } catch (cause) {
+      setError(message(cause));
+    }
   }
+  const switchKind = (next: "customer" | "trend") => {
+    if (
+      editor ||
+      pending ||
+      busyRef.current ||
+      loading ||
+      confirm ||
+      !current() ||
+      (next === "trend" && !trendsRef.current)
+    )
+      return;
+    sequence.current++;
+    kindRef.current = next;
+    privacyRef.current = false;
+    setPrivacy(false);
+    purge();
+    setRecoveryId(null);
+    setError("");
+    setNotice("");
+    setKind(next);
+  };
+  const trendMetadataReady = (() => {
+    if (detail?.kind !== "trend") return true;
+    try {
+      observationInput(observationDraft(detail), true, true);
+      return trendsSupported;
+    } catch {
+      return false;
+    }
+  })();
   const locked = loading || busy || !!pending || conflicted;
   return (
-    <section className="surface section-space" aria-label="Customer insights">
+    <section
+      className="surface section-space"
+      aria-label={kind === "trend" ? "Trend insights" : "Customer insights"}
+    >
       <div className="split-heading">
-        <h2>Customer insights</h2>
+        <h2>{kind === "trend" ? "Trend insights" : "Customer insights"}</h2>
         <div className="inline">
           <Button
             disabled={busy || loading || !displayReady}
@@ -594,21 +720,45 @@ function ManualInsights({
           >
             Refresh insights
           </Button>
-          {owner && privacy && (
+          {(trendsSupported || kind === "trend") && (
+            <>
+              <Button
+                disabled={!!editor || !!pending || busy || loading || !!confirm}
+                onClick={() => switchKind("customer")}
+              >
+                Customer insights
+              </Button>
+              <Button
+                disabled={
+                  !!editor ||
+                  !!pending ||
+                  busy ||
+                  loading ||
+                  !!confirm ||
+                  !trendsSupported
+                }
+                onClick={() => switchKind("trend")}
+              >
+                Trend insights
+              </Button>
+            </>
+          )}
+          {owner && privacy && (kind !== "trend" || trendsSupported) && (
             <Button
               disabled={
                 busy || !!pending || loading || !displayReady || !!editor
               }
               onClick={() => void open()}
             >
-              Add customer insight
+              {kind === "trend" ? "Add trend insight" : "Add customer insight"}
             </Button>
           )}
         </div>
       </div>
       <p className="muted">
-        Up to 100 recent customer insights. Manual interpretations are
-        owner-authored and unverified. Sharing is disabled.
+        Up to 100 recent{" "}
+        {kind === "trend" ? "trend hypotheses" : "customer insights"}. Manual
+        interpretations are owner-authored and unverified. Sharing is disabled.
       </p>
       {evidencePending && (
         <p role="status">
@@ -623,7 +773,11 @@ function ManualInsights({
       )}
       {loading && <p role="status">Loading insights…</p>}
       {!loading && !error && items.length === 0 && (
-        <p>No recent customer insights.</p>
+        <p>
+          {kind === "trend"
+            ? "No recent trend insights."
+            : "No recent customer insights."}
+        </p>
       )}
       {displayReady &&
         items.map((item) => (
@@ -664,6 +818,28 @@ function ManualInsights({
               : "Provider-derived insight"}{" "}
             · {detail.status} · Version {detail.version}
           </p>
+          {detail.windowStart && (
+            <p>
+              Window: {detail.windowStart} — {detail.windowEnd}
+            </p>
+          )}
+          {detail.limitations && <p>{detail.limitations}</p>}
+          {detail.method && <p>Method: {detail.method}</p>}
+          {detail.sampleCount != null && (
+            <p>Owner-reported sample count: {detail.sampleCount}</p>
+          )}
+          {detail.kind === "trend" && (
+            <p>
+              Unverified hypothesis. Acceptance is editorial judgement; sharing
+              is disabled.
+            </p>
+          )}
+          {detail.kind === "trend" && !trendMetadataReady && (
+            <p role="status">
+              This hypothesis requires complete valid observation bounds and
+              limitations before acceptance. Edit and save the current version.
+            </p>
+          )}
           {(detail.sources ?? []).map((ref) => {
             const row = evidence.find(
               (item) =>
@@ -695,7 +871,11 @@ function ManualInsights({
                 detail.derivation === "manual" &&
                 ["draft", "stale"].includes(detail.status) && (
                   <Button
-                    disabled={locked || !validSources(selectedSources)}
+                    disabled={
+                      locked ||
+                      !validSources(selectedSources) ||
+                      !trendMetadataReady
+                    }
                     onClick={() => setConfirm("accept")}
                   >
                     Accept insight
@@ -718,137 +898,156 @@ function ManualInsights({
           Recheck draft sources
         </Button>
       )}
-      {displayReady && editor && editorChecked && privacy && (
-        <form
-          className="surface section-space"
-          aria-label="Insight editor"
-          onSubmit={(event) => {
-            event.preventDefault();
-            save();
-          }}
-        >
-          <label>
-            Insight title
-            <input
-              required
-              maxLength={200}
-              value={editor.title}
-              disabled={locked || !privacy}
-              onChange={(event) =>
-                setEditor({ ...editor, title: event.target.value })
-              }
-            />
-          </label>
-          <label>
-            Insight body
-            <textarea
-              required
-              maxLength={10000}
-              value={editor.body}
-              disabled={locked || !privacy}
-              onChange={(event) =>
-                setEditor({ ...editor, body: event.target.value })
-              }
-            />
-          </label>
-          <Button
-            type="button"
-            disabled={locked || !privacy}
-            onClick={() => void checkEditor(false)}
+      {displayReady &&
+        editor &&
+        editorChecked &&
+        privacy &&
+        (editor.kind !== "trend" || trendsSupported) && (
+          <form
+            className="surface section-space"
+            aria-label="Insight editor"
+            onSubmit={(event) => {
+              event.preventDefault();
+              save();
+            }}
           >
-            Reload evidence choices
-          </Button>
-          <p>{editor.sources.length} of 100 citations selected.</p>
-          <fieldset disabled={locked || !privacy}>
-            <legend>Select exact customer evidence revisions</legend>
-            {editor.sources
-              .filter(
-                (ref) =>
-                  !evidence.some(
-                    (row) =>
-                      row.id === ref.evidenceId &&
-                      row.current_revision === ref.revision,
-                  ),
-              )
-              .map((ref) => (
-                <p key={ref.evidenceId}>
-                  Citation {ref.evidenceId} · Revision {ref.revision}{" "}
-                  unavailable or changed.{" "}
-                  <Button
-                    type="button"
-                    onClick={() =>
-                      setEditor({
-                        ...editor,
-                        sources: editor.sources.filter((item) => item !== ref),
-                      })
-                    }
-                  >
-                    Remove unavailable citation
-                  </Button>
-                </p>
-              ))}
-            {evidence.map((row) => {
-              const checked = editor.sources.some(
-                (ref) =>
-                  ref.evidenceId === row.id &&
-                  ref.revision === row.current_revision,
-              );
-              return (
-                <label key={row.id}>
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    disabled={
-                      !checked &&
-                      editor.sources.length >= 100 &&
-                      !editor.sources.some((ref) => ref.evidenceId === row.id)
-                    }
-                    onChange={() =>
-                      setEditor({
-                        ...editor,
-                        sources: checked
-                          ? editor.sources.filter(
-                              (ref) => ref.evidenceId !== row.id,
-                            )
-                          : editor.sources.length >= 100 &&
-                              !editor.sources.some(
-                                (ref) => ref.evidenceId === row.id,
+            {(editor.kind === "trend" || hasObservationDetails(editor)) && (
+              <ObservationFields
+                value={editor}
+                insight
+                required={editor.kind === "trend"}
+                disabled={locked || !privacy || !trendsSupported}
+                onChange={(fields) => setEditor({ ...editor, ...fields })}
+              />
+            )}
+            <label>
+              Insight title
+              <input
+                required
+                maxLength={200}
+                value={editor.title}
+                disabled={locked || !privacy}
+                onChange={(event) =>
+                  setEditor({ ...editor, title: event.target.value })
+                }
+              />
+            </label>
+            <label>
+              Insight body
+              <textarea
+                required
+                maxLength={10000}
+                value={editor.body}
+                disabled={locked || !privacy}
+                onChange={(event) =>
+                  setEditor({ ...editor, body: event.target.value })
+                }
+              />
+            </label>
+            <Button
+              type="button"
+              disabled={locked || !privacy}
+              onClick={() => void checkEditor(false)}
+            >
+              Reload evidence choices
+            </Button>
+            <p>{editor.sources.length} of 100 citations selected.</p>
+            <fieldset disabled={locked || !privacy}>
+              <legend>
+                {trendsSupported
+                  ? "Select exact evidence revisions"
+                  : "Select exact customer evidence revisions"}
+              </legend>
+              {editor.sources
+                .filter(
+                  (ref) =>
+                    !evidence.some(
+                      (row) =>
+                        row.id === ref.evidenceId &&
+                        row.current_revision === ref.revision,
+                    ),
+                )
+                .map((ref) => (
+                  <p key={ref.evidenceId}>
+                    Citation {ref.evidenceId} · Revision {ref.revision}{" "}
+                    unavailable or changed.{" "}
+                    <Button
+                      type="button"
+                      onClick={() =>
+                        setEditor({
+                          ...editor,
+                          sources: editor.sources.filter(
+                            (item) => item !== ref,
+                          ),
+                        })
+                      }
+                    >
+                      Remove unavailable citation
+                    </Button>
+                  </p>
+                ))}
+              {evidence.map((row) => {
+                const checked = editor.sources.some(
+                  (ref) =>
+                    ref.evidenceId === row.id &&
+                    ref.revision === row.current_revision,
+                );
+                return (
+                  <label key={row.id}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={
+                        !checked &&
+                        editor.sources.length >= 100 &&
+                        !editor.sources.some((ref) => ref.evidenceId === row.id)
+                      }
+                      onChange={() =>
+                        setEditor({
+                          ...editor,
+                          sources: checked
+                            ? editor.sources.filter(
+                                (ref) => ref.evidenceId !== row.id,
                               )
-                            ? editor.sources
-                            : [
-                                ...editor.sources.filter(
-                                  (ref) => ref.evidenceId !== row.id,
-                                ),
-                                {
-                                  evidenceId: row.id,
-                                  revision: row.current_revision,
-                                },
-                              ],
-                      })
-                    }
-                  />
-                  {row.excerpt} · Revision {row.current_revision} ·{" "}
-                  {row.origin === "manual"
-                    ? "Unverified manual evidence"
-                    : "Unverified provider source"}
-                </label>
-              );
-            })}
-          </fieldset>
-          <Button
-            type="submit"
-            disabled={
-              locked ||
-              !privacy ||
-              !editor.title.trim() ||
-              !editor.body.trim() ||
-              !validSources(editor.sources)
-            }
-          >
-            Save insight
-          </Button>
-        </form>
-      )}
+                            : editor.sources.length >= 100 &&
+                                !editor.sources.some(
+                                  (ref) => ref.evidenceId === row.id,
+                                )
+                              ? editor.sources
+                              : [
+                                  ...editor.sources.filter(
+                                    (ref) => ref.evidenceId !== row.id,
+                                  ),
+                                  {
+                                    evidenceId: row.id,
+                                    revision: row.current_revision,
+                                  },
+                                ],
+                        })
+                      }
+                    />
+                    {row.excerpt} · Revision {row.current_revision} ·{" "}
+                    {row.origin === "manual"
+                      ? "Unverified manual evidence"
+                      : "Unverified provider source"}
+                  </label>
+                );
+              })}
+            </fieldset>
+            <Button
+              type="submit"
+              disabled={
+                locked ||
+                !privacy ||
+                !editor.title.trim() ||
+                !editor.body.trim() ||
+                !validSources(editor.sources)
+              }
+            >
+              Save insight
+            </Button>
+          </form>
+        )}
       {displayReady && confirm && detail && !editor && (
         <section aria-label={`Confirm ${confirm}`}>
           <p>
@@ -867,6 +1066,8 @@ function ManualInsights({
                   expectedVersion: detail.version,
                 }),
                 key: crypto.randomUUID(),
+                requiresTrendSupport:
+                  confirm === "accept" && detail.kind === "trend",
                 sourceIds: selectedSources.map((source) => source.evidenceId),
                 notice:
                   confirm === "accept"
@@ -893,7 +1094,9 @@ function ManualInsights({
             disabled={
               !displayReady ||
               loading ||
-              (!privacy && JSON.parse(pending.body).action !== "archive")
+              ((!privacy ||
+                (pending.requiresTrendSupport && !trendsSupported)) &&
+                JSON.parse(pending.body).action !== "archive")
             }
             onClick={() => void execute(pending)}
           >
@@ -901,10 +1104,54 @@ function ManualInsights({
           </Button>
         </p>
       )}
+      {displayReady && closeReview && (
+        <section aria-label="Review trend insight dismissal">
+          <p>Closing discards unsaved trend insight edits.</p>
+          <Button
+            disabled={busy || !!pending}
+            onClick={() => {
+              setDetail(null);
+              setRecoveryId(null);
+              setEditor(null);
+              setEvidence([]);
+              setConfirm(null);
+              setConflicted(false);
+              setError("");
+              setCloseReview(false);
+            }}
+          >
+            Discard trend insight edits
+          </Button>
+          <Button onClick={() => setCloseReview(false)}>
+            Keep editing trend insight
+          </Button>
+        </section>
+      )}
       {displayReady && !loading && (detail || editor || confirm) && (
         <Button
           disabled={busy || !!pending}
           onClick={() => {
+            if (
+              editor?.kind === "trend" &&
+              (detail
+                ? JSON.stringify(editor) !==
+                  JSON.stringify({
+                    kind: "trend",
+                    ...observationDraft(detail),
+                    title: detail.title,
+                    body: detail.body,
+                    sources: refsFor(detail, null),
+                  })
+                : !!(
+                    editor.title ||
+                    editor.body ||
+                    editor.sources.length ||
+                    hasObservationDetails(editor)
+                  ))
+            ) {
+              setCloseReview(true);
+              return;
+            }
             setDetail(null);
             setRecoveryId(null);
             setEditor(null);
