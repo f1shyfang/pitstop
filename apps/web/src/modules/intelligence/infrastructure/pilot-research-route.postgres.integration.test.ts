@@ -289,6 +289,133 @@ native(
       return h.client`SELECT operation,key,state,result,input_digest FROM intelligence_mutation_receipts WHERE workspace_id=${owner.workspaceId} ORDER BY operation,key`;
     }
 
+    it("pages manual history beyond unrelated recent evidence with exact microsecond positions and current removal authority", async () => {
+      const before = await manualAccountingSnapshot();
+      const oldest = await manualEvidence("POST", undefined, {
+        excerpt: "Synthetic oldest manual history record",
+      });
+      const newest = await manualEvidence("POST", undefined, {
+        excerpt: "Synthetic newer manual history record",
+      });
+      expect(oldest.response.status).toBe(201);
+      expect(newest.response.status).toBe(201);
+      const oldestId = String(oldest.envelope.data.id),
+        newestId = String(newest.envelope.data.id);
+      // Controlled canonical fixture rows only. No provider dispatch or external observation is claimed.
+      await h.client`UPDATE intelligence_evidence SET created_at=CURRENT_TIMESTAMP-interval '1 second'+CASE WHEN id=${newestId}::uuid THEN interval '2 microseconds' ELSE interval '1 microsecond' END WHERE workspace_id=${owner.workspaceId}::uuid AND id IN (${oldestId}::uuid,${newestId}::uuid)`;
+      await h.client`WITH inserted AS (
+        INSERT INTO intelligence_evidence(workspace_id,kind,origin,provider,provider_version,external_id)
+        SELECT ${owner.workspaceId}::uuid,'trend_source','provider','synthetic-history','fixture-v1',n::text FROM generate_series(1,105) n RETURNING id
+      ) INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,origin,provider,provider_version,source_class)
+        SELECT ${owner.workspaceId}::uuid,id,1,'Synthetic unrelated history fixture','provider','synthetic-history','fixture-v1','discovered_source' FROM inserted`;
+      const get = async (query: string, workspaceId = owner.workspaceId) => {
+        const route = await import(
+          "@/app/api/intelligence/workspaces/[workspaceId]/evidence/route"
+        );
+        const response = await route.GET(
+          request(
+            `/api/intelligence/workspaces/${workspaceId}/evidence${query}`,
+          ),
+          { params: Promise.resolve({ workspaceId }) },
+        );
+        return { response, body: await response.json() };
+      };
+      expect((await get("")).body.data).toHaveLength(100);
+      const first = await get("?view=manual&limit=1");
+      expect(first.response.status).toBe(200);
+      expect(
+        first.body.data.items.map((item: { id: string }) => item.id),
+      ).toEqual([newestId]);
+      const cursor = String(first.body.data.nextCursor);
+      const payload = JSON.parse(
+        Buffer.from(cursor.split(".")[0], "base64url").toString(),
+      );
+      expect(payload.t).toMatch(/\.\d{6}Z$/);
+      const firstTime =
+        await h.client`SELECT to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS value FROM intelligence_evidence WHERE workspace_id=${owner.workspaceId}::uuid AND id=${newestId}::uuid`;
+      expect(payload.t).toBe(firstTime[0].value);
+      // A correction changes the head, not its immutable paging position.
+      expect(
+        (
+          await manualEvidence("PATCH", newestId, {
+            excerpt: "Corrected newer history fixture",
+            expectedVersion: 1,
+          })
+        ).response.status,
+      ).toBe(200);
+      const second = await get(
+        `?view=manual&limit=1&cursor=${encodeURIComponent(cursor)}`,
+      );
+      expect(
+        second.body.data.items.map((item: { id: string }) => item.id),
+      ).toEqual([oldestId]);
+      expect(second.body.data.nextCursor).toBeNull();
+      const foreign = await h.ownerFixture();
+      expect(
+        (
+          await get(
+            `?view=manual&limit=1&cursor=${encodeURIComponent(cursor)}`,
+            foreign.workspaceId,
+          )
+        ).response.status,
+      ).toBe(404);
+      await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${foreign.workspaceId},${owner.actor.userId})`;
+      expect(
+        (
+          await get(
+            `?view=manual&limit=1&cursor=${encodeURIComponent(cursor)}`,
+            foreign.workspaceId,
+          )
+        ).response.status,
+      ).toBe(422);
+      await h.client`DELETE FROM identity_memberships WHERE workspace_id=${foreign.workspaceId} AND user_id=${owner.actor.userId}`;
+      expect((await get("?view=manual&cursor=bad")).response.status).toBe(422);
+      expect(
+        (await get(`?view=manual&limit=2&cursor=${encodeURIComponent(cursor)}`))
+          .response.status,
+      ).toBe(422);
+      const memberId = randomUUID();
+      await h.client`INSERT INTO users(id,clerk_user_id) VALUES(${memberId},${`history-member-${memberId}`})`;
+      await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${owner.workspaceId},${memberId})`;
+      routeState.actor = { ...owner.actor, userId: memberId } as Actor;
+      expect((await get("?view=manual&limit=1")).response.status).toBe(200);
+      expect(
+        (await get(`?view=manual&limit=1&cursor=${encodeURIComponent(cursor)}`))
+          .response.status,
+      ).toBe(422);
+      expect(
+        (await manualEvidence("DELETE", oldestId, { expectedVersion: 1 }))
+          .response.status,
+      ).toBe(403);
+      await h.client`DELETE FROM identity_memberships WHERE workspace_id=${owner.workspaceId} AND user_id=${memberId}`;
+      expect((await get("?view=manual&limit=1")).response.status).toBe(404);
+      routeState.actor = owner.actor as Actor;
+      // Research-only configuration and privacy authoring readiness do not control reading/removal.
+      vi.stubEnv("INTELLIGENCE_RESEARCH_HMAC_KEYRING", "");
+      vi.stubEnv("INTELLIGENCE_PUBLIC_SOURCE_POLICY_SHA256", "");
+      expect((await get("?view=manual&limit=1")).response.status).toBe(200);
+      const key = randomUUID();
+      const removed = await manualEvidence(
+        "DELETE",
+        oldestId,
+        { expectedVersion: 1 },
+        key,
+      );
+      expect(removed.response.status).toBe(200);
+      expect(removed.envelope.data.localComplete).toBe(true);
+      expect(
+        (await manualEvidence("DELETE", oldestId, { expectedVersion: 1 }, key))
+          .response.status,
+      ).toBe(200);
+      const after = await get(
+        `?view=manual&limit=1&cursor=${encodeURIComponent(cursor)}`,
+      );
+      expect(after.body.data.items).toEqual([]);
+      expect((await manualEvidence("GET", oldestId)).response.status).toBe(404);
+      expect(await manualAccountingSnapshot()).toEqual(before);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+
     it("persists the mounted manual cited-insight lifecycle, exact retries, correction and privacy erasure without research usage", async () => {
       // Real default route composition and canonical DB. Session identity and
       // erasure key material remain controlled by this existing native fixture.

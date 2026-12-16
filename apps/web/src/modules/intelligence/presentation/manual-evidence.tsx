@@ -25,6 +25,30 @@ type Evidence = {
   provider: string | null;
   provider_version: string | null;
 };
+type HistoryPage = { items: Evidence[]; nextCursor: string | null };
+function historyPage(value: HistoryPage): HistoryPage {
+  if (
+    !value ||
+    !Array.isArray(value.items) ||
+    value.items.length > 100 ||
+    (value.nextCursor !== null &&
+      (typeof value.nextCursor !== "string" ||
+        !value.nextCursor ||
+        value.nextCursor.length > 1024)) ||
+    value.items.some(
+      (item) =>
+        !item ||
+        !manual(item) ||
+        typeof item.id !== "string" ||
+        !item.id ||
+        !Number.isSafeInteger(item.version) ||
+        item.version < 1,
+    ) ||
+    new Set(value.items.map((item) => item.id)).size !== value.items.length
+  )
+    throw Error("Manual history could not be verified. Refresh evidence.");
+  return value;
+}
 type Editor = {
   mode: "create" | "correct" | "redact";
   evidence: Evidence | null;
@@ -116,6 +140,10 @@ function ManualEvidence({
   const privacyRef = useRef(false);
   const [privacyReady, setPrivacyReady] = useState(false);
   const [items, setItems] = useState<Evidence[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState("");
+  const historyFlight = useRef<object | null>(null);
   const [loading, setLoading] = useState(true);
   const [readError, setReadError] = useState("");
   const [error, setError] = useState("");
@@ -135,8 +163,16 @@ function ManualEvidence({
       (!owner || current.selectedWorkspace?.role === "owner")
     );
   };
+  const currentRef = useRef(isCurrent);
+  currentRef.current = isCurrent;
   const reload = useCallback(async () => {
     const attempt = ++sequence.current;
+    const flight = {};
+    historyFlight.current = flight;
+    setNextCursor(null);
+    setLoadingOlder(false);
+    setOlderError("");
+    setItems([]);
     setLoading(true);
     setReadError("");
     privacyRef.current = false;
@@ -145,27 +181,93 @@ function ManualEvidence({
       // Capability absence or failure never activates private authoring. Reads
       // and removal remain independent of readiness for new customer content.
       const [evidence, capabilities] = await Promise.allSettled([
-        requestRef.current<Evidence[]>(path),
+        requestRef.current<HistoryPage>(`${path}?view=manual&limit=25`),
         requestRef.current<{ research?: { privacy?: boolean } }>(
           "/api/intelligence/workspaces/:workspaceId/capabilities",
         ),
       ]);
-      if (!alive.current || sequence.current !== attempt) return;
+      if (!currentRef.current() || sequence.current !== attempt) return;
       const ready =
         capabilities.status === "fulfilled" &&
         capabilities.value.research?.privacy === true;
       privacyRef.current = ready;
       setPrivacyReady(ready);
-      if (evidence.status === "fulfilled")
-        setItems(evidence.value.filter(manual));
-      else {
+      if (evidence.status === "fulfilled") {
+        try {
+          const page = historyPage(evidence.value);
+          setItems(page.items);
+          setNextCursor(page.nextCursor);
+        } catch (cause) {
+          setReadError(message(cause));
+        }
+      } else {
         setItems([]);
         setReadError(message(evidence.reason));
       }
     } finally {
-      if (alive.current && sequence.current === attempt) setLoading(false);
+      if (historyFlight.current === flight) historyFlight.current = null;
+      if (currentRef.current() && sequence.current === attempt)
+        setLoading(false);
     }
   }, []);
+  async function loadOlder() {
+    if (
+      !isCurrent() ||
+      historyFlight.current ||
+      loading ||
+      busyRef.current ||
+      !nextCursor
+    )
+      return;
+    const attempt = sequence.current;
+    const cursor = nextCursor;
+    const flight = {};
+    historyFlight.current = flight;
+    setLoadingOlder(true);
+    setOlderError("");
+    try {
+      const page = historyPage(
+        await requestRef.current<HistoryPage>(
+          `${path}?view=manual&limit=25&cursor=${encodeURIComponent(cursor)}`,
+        ),
+      );
+      if (
+        !isCurrent() ||
+        attempt !== sequence.current ||
+        historyFlight.current !== flight
+      )
+        return;
+      if (page.nextCursor === cursor)
+        throw Error(
+          "Manual history changed. Refresh evidence before loading more.",
+        );
+      setItems((previous) => {
+        const known = new Set(previous.map((item) => item.id));
+        return [
+          ...previous,
+          ...page.items.filter((item) => !known.has(item.id)),
+        ];
+      });
+      setNextCursor(page.nextCursor);
+    } catch (cause) {
+      if (
+        isCurrent() &&
+        attempt === sequence.current &&
+        historyFlight.current === flight
+      )
+        setOlderError(
+          cause instanceof ApiError &&
+            [400, 409, 410, 422].includes(cause.status)
+            ? "History continuation changed. Refresh evidence to start again."
+            : message(cause),
+        );
+    } finally {
+      if (historyFlight.current === flight) {
+        historyFlight.current = null;
+        if (isCurrent() && attempt === sequence.current) setLoadingOlder(false);
+      }
+    }
+  }
   useEffect(() => {
     alive.current = true;
     void reload();
@@ -210,7 +312,11 @@ function ManualEvidence({
         (mode === "correct" && !privacyRef.current)
       )
         return;
-      if (!manual(current) || (mode === "correct" && !correctable(current)))
+      if (
+        current.id !== item.id ||
+        !manual(current) ||
+        (mode === "correct" && !correctable(current))
+      )
         throw new Error(
           "This evidence cannot be corrected here. Refresh the list.",
         );
@@ -394,8 +500,8 @@ function ManualEvidence({
         </div>
       </div>
       <p className="muted">
-        Manual entries from the most recent 100 evidence records in this
-        workspace. Entries are unverified and are not shared publicly.
+        Manual evidence history in this workspace. Entries are unverified and
+        are not shared publicly.
       </p>
       {!privacyReady && (
         <p className="muted">
@@ -405,6 +511,19 @@ function ManualEvidence({
       )}
       {loading && <p role="status">Loading evidence…</p>}
       {readError && <p role="alert">{readError}</p>}
+      {olderError && <p role="alert">{olderError}</p>}
+      {nextCursor && (
+        <Button
+          disabled={loading || loadingOlder || busy}
+          onClick={() => void loadOlder()}
+        >
+          {loadingOlder
+            ? "Loading older evidence…"
+            : olderError
+              ? "Retry older evidence"
+              : "Load older evidence"}
+        </Button>
+      )}
       {!loading && !readError && items.length === 0 && (
         <p>No recent manual evidence.</p>
       )}
