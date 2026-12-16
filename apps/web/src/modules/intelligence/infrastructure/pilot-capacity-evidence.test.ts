@@ -1,8 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
-import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
@@ -17,10 +14,7 @@ import {
   PILOT_POLICY_HASH,
   PILOT_POLICY_VERSION,
 } from "@/modules/billing/application/pilot-service";
-import {
-  grantPilotWorkspaceInTransaction,
-  installPilotPolicyInTransaction,
-} from "@/modules/billing/infrastructure/pilot-repository";
+import { grantPilotWorkspaceInTransaction } from "@/modules/billing/infrastructure/pilot-repository";
 import { createCreativePilotStorageOpeningCollector } from "@/modules/creative/infrastructure/media/pilot-storage-opening";
 import {
   PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
@@ -28,7 +22,34 @@ import {
 } from "@/modules/identity/application/pilot-enrollment";
 import { createIntelligencePilotCapacityCollector } from "./pilot-capacity-evidence";
 
-const databaseUrl = process.env.PILOT_COMPETITOR_CAPACITY_TEST_DATABASE_URL;
+import {
+  openResearchFixture,
+  type ResearchFixture,
+} from "./pilot-research-protocol.test-fixture";
+
+const researchDatabaseUrl =
+  process.env.PILOT_RESEARCH_PROTOCOL_TEST_DATABASE_URL;
+const legacyDatabaseUrl =
+  process.env.PILOT_COMPETITOR_CAPACITY_TEST_DATABASE_URL;
+// This old selector is retained only for its original approved local target.
+// Other allocations and CI must use the canonical research selector and guards.
+if (legacyDatabaseUrl) {
+  const target = new URL(legacyDatabaseUrl);
+  if (
+    !["postgres:", "postgresql:"].includes(target.protocol) ||
+    target.hostname !== "127.0.0.1" ||
+    target.port !== "55484" ||
+    target.pathname !== "/test_identitycanonical_20261105" ||
+    target.username !== "backend_test" ||
+    target.password ||
+    target.search ||
+    target.hash
+  )
+    throw new Error("refusing_unapproved_competitor_collector_fixture");
+}
+const databaseUrl = researchDatabaseUrl ?? legacyDatabaseUrl;
+if (process.env.PILOT_RESEARCH_NATIVE_REQUIRED === "true" && !databaseUrl)
+  throw new Error("PILOT_RESEARCH_PROTOCOL_TEST_DATABASE_URL_required");
 const suite = databaseUrl ? describe : describe.skip;
 const actorState = vi.hoisted(() => ({
   userId: "",
@@ -64,95 +85,31 @@ type OpeningRow = {
 };
 
 suite("native Intelligence competitor opening collector", () => {
-  const schema = `pilot_competitor_collector_${randomUUID().replaceAll("-", "")}`;
-  let admin: ReturnType<typeof postgres>;
-  let client: ReturnType<typeof postgres>;
-  let db: ReturnType<typeof drizzle>;
+  let fixture: ResearchFixture;
+  let client: ResearchFixture["client"];
+  let db: ResearchFixture["db"];
   let collector: ReturnType<typeof createIntelligencePilotCapacityCollector>;
-  let migrationTags: string[] = [];
 
   beforeAll(async () => {
     if (!databaseUrl)
-      throw new Error("PILOT_COMPETITOR_CAPACITY_TEST_DATABASE_URL_required");
-    const target = new URL(databaseUrl);
-    if (
-      target.hostname !== "127.0.0.1" ||
-      target.port !== "55484" ||
-      target.pathname !== "/test_identitycanonical_20261105"
-    )
-      throw new Error("refusing_unapproved_competitor_collector_fixture");
-    admin = postgres(databaseUrl, {
-      max: 5,
-      prepare: false,
-      onnotice: () => {},
-    });
-    const identity = await admin<
-      { db: string; role: string; oid: number }[]
-    >`SELECT current_database() AS db,current_user AS role,(SELECT oid::int FROM pg_database WHERE datname=current_database()) AS oid`;
-    expect(identity).toEqual([
-      {
-        db: "test_identitycanonical_20261105",
-        role: "backend_test",
-        oid: 126576,
-      },
-    ]);
-    const extensions = await admin<
-      { vector: boolean; pgcrypto: boolean }[]
-    >`SELECT EXISTS(SELECT 1 FROM pg_extension WHERE extname='vector') AS vector, EXISTS(SELECT 1 FROM pg_extension WHERE extname='pgcrypto') AS pgcrypto`;
-    expect(extensions[0]).toEqual({ vector: true, pgcrypto: true });
-
-    await admin.unsafe(`CREATE SCHEMA "${schema}"`);
-    const scoped = new URL(databaseUrl);
-    scoped.searchParams.set("options", `-c search_path=${schema},public`);
-    client = postgres(scoped.toString(), {
-      max: 5,
-      prepare: false,
-      connection: { search_path: `"${schema}",public` },
-      onnotice: () => {},
-    });
-    vi.stubEnv("DATABASE_URL", scoped.toString());
+      throw new Error("PILOT_RESEARCH_PROTOCOL_TEST_DATABASE_URL_required");
+    // The shared fixture checks the exact local/CI/allocation identity (including
+    // OID), applies and reruns the registered migrations, and attests cleanup.
+    fixture = await openResearchFixture(databaseUrl);
+    client = fixture.client;
+    db = fixture.db;
     vi.stubEnv("APP_ORIGIN", "https://local.test");
-
-    const migrationsDirectory = fileURLToPath(
-      new URL("../../../../drizzle/", import.meta.url),
-    );
     const journal = JSON.parse(
-      await readFile(`${migrationsDirectory}meta/_journal.json`, "utf8"),
-    ) as { entries: { tag: string }[] };
-    migrationTags = journal.entries.map((entry) => entry.tag);
-    expect(migrationTags).toContain("0021_pilot_competitor_archive_lineage");
-    for (const entry of journal.entries) {
-      const text = (
-        await readFile(`${migrationsDirectory}${entry.tag}.sql`, "utf8")
-      )
-        .replace(
-          /^CREATE EXTENSION IF NOT EXISTS (?:vector|pgcrypto);\s*/gimu,
-          "",
-        )
-        .replaceAll("public.", `"${schema}".`)
-        .replaceAll('"public".', `"${schema}".`);
-      await client.unsafe(text);
-    }
-    const hasPilotSchema = await client<{ present: boolean }[]>`
-      SELECT to_regclass(${`${schema}.billing_pilot_grants`}) IS NOT NULL AS present
-    `;
-    if (!hasPilotSchema[0]?.present) {
-      await client.unsafe(
-        "ALTER TABLE identity_operations ADD COLUMN IF NOT EXISTS purpose varchar(32) NOT NULL DEFAULT 'workspace_create'; ALTER TABLE creative_media ADD COLUMN IF NOT EXISTS quota_ledger_family varchar(8)",
-      );
-      const pilotSchema = await readFile(
-        new URL(
-          "../../billing/infrastructure/pilot-schema.sql",
-          import.meta.url,
-        ),
+      await readFile(
+        new URL("../../../../drizzle/meta/_journal.json", import.meta.url),
         "utf8",
-      );
-      await client.unsafe(
-        pilotSchema
-          .replaceAll("public.", `"${schema}".`)
-          .replaceAll('"public".', `"${schema}".`),
-      );
-    }
+      ),
+    ) as { entries: { tag: string }[] };
+    expect(journal.entries.map((entry) => entry.tag)).toContain(
+      "0021_pilot_competitor_archive_lineage",
+    );
+    expect(fixture.migrationEntryCount).toBe(journal.entries.length);
+    expect(fixture.registeredMigrationEntryCount).toBe(journal.entries.length);
 
     const manifest = JSON.parse(
       await readFile(
@@ -167,26 +124,17 @@ suite("native Intelligence competitor opening collector", () => {
       manifest.sha256,
     );
     collector = createIntelligencePilotCapacityCollector(manifest.sha256);
-    db = drizzle(client);
 
     await client.begin(async (tx) => {
       await tx`INSERT INTO users(id,clerk_user_id) VALUES(${ownerId},${`collector-owner-${ownerId}`}),(${otherOwnerId},${`collector-other-${otherOwnerId}`})`;
       await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${workspaceId},'Competitor collector fixture',${ownerId}),(${otherWorkspaceId},'Out of scope competitor fixture',${otherOwnerId})`;
       await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${ownerId}),(${otherWorkspaceId},${otherOwnerId})`;
     });
-    await db.transaction((tx) =>
-      installPilotPolicyInTransaction(tx as unknown as AppTx),
-    );
     actorState.userId = ownerId;
-  }, 60000);
+  }, 120000);
 
   afterAll(async () => {
-    if (admin) {
-      await admin.unsafe(`DROP SCHEMA "${schema}" CASCADE`);
-      if (client) await client.end();
-      await admin.end();
-    }
-    vi.unstubAllEnvs();
+    if (fixture) await fixture.close();
   });
 
   function collectorWithPermitBoundaryAssertions(afterSourceIds: {
