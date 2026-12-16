@@ -951,6 +951,9 @@ function Thread({ threadId }: { threadId: string | null }) {
     auth.isSignedIn,
     threadId,
   ]);
+  const sessionReady = Boolean(
+    auth.isLoaded && auth.isSignedIn && auth.sessionId,
+  );
   const liveThreadScope = useRef(threadScope);
   liveThreadScope.current = threadScope;
   const threadMounted = useRef(false);
@@ -974,6 +977,7 @@ function Thread({ threadId }: { threadId: string | null }) {
       current = captured.current();
     return (
       threadMounted.current &&
+      sessionReady &&
       liveThreadScope.current === threadScope &&
       current.status === "ready" &&
       current.actor?.id === captured.actor?.id &&
@@ -981,7 +985,7 @@ function Thread({ threadId }: { threadId: string | null }) {
       current.generation === captured.generation &&
       current.selectedWorkspace?.role === captured.selectedWorkspace?.role
     );
-  }, [threadScope]);
+  }, [threadScope, sessionReady]);
   const mergeRequestStates = useCallback(
     (items: ThreadMessage[]) =>
       items.map((item) => {
@@ -1006,7 +1010,12 @@ function Thread({ threadId }: { threadId: string | null }) {
   const [nextBeforeSequence, setNextBeforeSequence] = useState<number | null>(
     null,
   );
-  const generationRef = useRef(generation);
+  const [historyError, setHistoryError] = useState<{
+    scope: string;
+    message: string;
+  } | null>(null);
+  const [newMessageError, setNewMessageError] = useState("");
+  const [moreNewMessages, setMoreNewMessages] = useState(false);
   useEffect(() => {
     threadMounted.current = true;
     return () => {
@@ -1015,7 +1024,11 @@ function Thread({ threadId }: { threadId: string | null }) {
     };
   }, []);
   const load = useCallback(async () => {
+    if (!currentThread()) return;
     const epoch = ++threadReadEpoch.current;
+    setHistoryError(null);
+    setNewMessageError("");
+    setMoreNewMessages(false);
     if (!threadId) {
       setTitle("New chat");
       setMessages([]);
@@ -1033,6 +1046,8 @@ function Thread({ threadId }: { threadId: string | null }) {
         }>(`/api/planning/threads/${threadId}/messages`),
       ]);
       if (!currentThread() || threadReadEpoch.current !== epoch) return;
+      if (thread.id !== threadId || !Array.isArray(page.items))
+        throw new Error("Chat history could not be verified.");
       setLoadedScope(threadScope);
       setTitle(thread.title);
       setVersion(thread.version);
@@ -1041,54 +1056,96 @@ function Thread({ threadId }: { threadId: string | null }) {
       setError("");
     } catch (cause) {
       if (!currentThread() || threadReadEpoch.current !== epoch) return;
-      setError(
-        cause instanceof Error ? cause.message : "Chat history could not load.",
-      );
+      setHistoryError({
+        scope: threadScope,
+        message: errorMessage(cause, "Chat history could not load."),
+      });
     }
   }, [threadId, planningFetch, currentThread, threadScope, mergeRequestStates]);
   useEffect(() => {
-    if (generationRef.current === generation) return;
-    generationRef.current = generation;
-    setTitle("New chat");
-    setVersion(1);
-    setMessages([]);
+    setLoadedScope("");
     setError("");
+    setRenameOpen(false);
+    setBusy(false);
+    setMessages([]);
     setNextBeforeSequence(null);
-  }, [generation]);
-  useEffect(() => {
     void load();
   }, [load]);
-  const messagePoll = useRef({ owner: "", pending: false });
-  const refreshNewMessages = useCallback(async () => {
-    if (!threadId || !currentThread()) return;
-    const epoch = threadReadEpoch.current;
-    const owner = JSON.stringify([threadScope, epoch]);
-    if (messagePoll.current.owner !== owner)
-      messagePoll.current = { owner, pending: false };
-    const poll = messagePoll.current;
-    if (poll.pending) return;
-    const lastSequence = messagesRef.current.at(-1)?.sequence ?? 0;
-    poll.pending = true;
-    try {
-      const page = await planningFetch<{ items: ThreadMessage[] }>(
-        `/api/planning/threads/${threadId}/messages?afterSequence=${lastSequence}`,
-      );
-      if (!currentThread() || threadReadEpoch.current !== epoch) return;
-      setMessages((current) => {
-        const byId = new Map(current.map((item) => [item.id, item]));
-        for (const item of page.items)
-          if (!byId.has(item.id)) byId.set(item.id, item);
-        return mergeRequestStates(
-          [...byId.values()].sort((a, b) => a.sequence - b.sequence),
-        );
-      });
-    } catch (cause) {
-      if (currentThread() && threadReadEpoch.current === epoch)
-        setError(errorMessage(cause, "New messages could not load."));
-    } finally {
-      poll.pending = false;
-    }
-  }, [currentThread, threadId, threadScope, planningFetch, mergeRequestStates]);
+  const messagePoll = useRef({
+    owner: "",
+    pending: false,
+    followUp: false,
+    after: 0,
+  });
+  const refreshNewMessages = useCallback(
+    async (afterSuccess = false) => {
+      if (!threadId || !currentThread()) return;
+      const epoch = threadReadEpoch.current;
+      const owner = JSON.stringify([threadScope, epoch]);
+      if (messagePoll.current.owner !== owner)
+        messagePoll.current = {
+          owner,
+          pending: false,
+          followUp: false,
+          after: 0,
+        };
+      const poll = messagePoll.current;
+      if (poll.pending) {
+        // A completed request may have committed after the active read took its snapshot.
+        if (afterSuccess) poll.followUp = true;
+        return;
+      }
+      poll.pending = true;
+      try {
+        do {
+          poll.followUp = false;
+          const lastSequence = Math.max(
+            poll.after,
+            Number(messagesRef.current.at(-1)?.sequence ?? 0),
+          );
+          try {
+            const page = await planningFetch<{
+              items: ThreadMessage[];
+              nextAfterSequence?: number | null;
+            }>(
+              `/api/planning/threads/${threadId}/messages?afterSequence=${lastSequence}`,
+            );
+            if (!currentThread() || threadReadEpoch.current !== epoch) return;
+            const after = page.nextAfterSequence;
+            if (
+              !Array.isArray(page.items) ||
+              (after != null &&
+                (!Number.isSafeInteger(after) || after <= lastSequence))
+            )
+              throw new Error("New messages could not be verified.");
+            // The server may omit unavailable answers while still advancing the page.
+            poll.after =
+              after ?? Number(page.items.at(-1)?.sequence ?? lastSequence);
+            setNewMessageError("");
+            setMoreNewMessages(after != null);
+            if (page.items.length) {
+              setMessages((current) => {
+                const byId = new Map(current.map((item) => [item.id, item]));
+                for (const item of page.items)
+                  if (!byId.has(item.id)) byId.set(item.id, item);
+                return mergeRequestStates(
+                  [...byId.values()].sort((a, b) => a.sequence - b.sequence),
+                );
+              });
+            }
+          } catch (cause) {
+            if (!currentThread() || threadReadEpoch.current !== epoch) return;
+            setNewMessageError(
+              errorMessage(cause, "New messages could not load."),
+            );
+          }
+        } while (poll.followUp);
+      } finally {
+        poll.pending = false;
+      }
+    },
+    [currentThread, threadId, threadScope, planningFetch, mergeRequestStates],
+  );
   useEffect(() => {
     if (
       !visibleMessages.some(
@@ -1103,16 +1160,26 @@ function Thread({ threadId }: { threadId: string | null }) {
   const acceptRequestStatus = (status: RelayRequestStatus) => {
     if (!currentThread()) return;
     const previous = requestStatuses.current.rows.get(status.id);
-    if (previous && previous.version >= status.version) return;
-    requestStatuses.current.rows.set(status.id, status);
-    setMessages((current) => mergeRequestStates(current));
-    if (status.state === "succeeded") void refreshNewMessages();
+    if (previous && previous.version > status.version) return;
+    if (!previous || previous.version < status.version) {
+      requestStatuses.current.rows.set(status.id, status);
+      setMessages((current) => mergeRequestStates(current));
+    }
+    if (
+      status.state === "succeeded" &&
+      !messagesRef.current.some(
+        (message) =>
+          message.requestId === status.id && message.role === "assistant",
+      )
+    )
+      void refreshNewMessages(true);
   };
   const rename = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const next = String(form.get("title") ?? "").trim();
-    if (!threadId || !next) return;
+    if (!threadId || !next || !currentThread()) return;
+    const epoch = threadReadEpoch.current;
     setBusy(true);
     try {
       const updated = await planningFetch<{ title: string; version: number }>(
@@ -1123,20 +1190,37 @@ function Thread({ threadId }: { threadId: string | null }) {
           body: JSON.stringify({ title: next, expectedVersion: version }),
         },
       );
+      if (!currentThread() || threadReadEpoch.current !== epoch) return;
       setTitle(updated.title);
       setVersion(updated.version);
       setRenameOpen(false);
     } catch (cause) {
+      if (!currentThread() || threadReadEpoch.current !== epoch) return;
       setError(
         cause instanceof Error ? cause.message : "Chat could not be renamed.",
       );
     } finally {
-      setBusy(false);
+      if (currentThread()) setBusy(false);
     }
   };
+  const historyNotice = historyError?.scope === threadScope && (
+    <div className="inline-notice" role="alert">
+      <span>{historyError.message}</span>
+      <Button onClick={() => void load()}>Retry chat history</Button>
+    </div>
+  );
+  if (threadId && loadedScope !== threadScope)
+    return (
+      <>
+        <PageHeader
+          title={historyNotice ? "Chat history unavailable" : "Loading chat…"}
+        />
+        {historyNotice}
+      </>
+    );
   return (
     <>
-      <PageHeader title={loadedScope === threadScope ? title : "Loading chat…"}>
+      <PageHeader title={threadId ? title : "New chat"}>
         {threadId && (
           <div className="inline">
             <Button onClick={() => setRenameOpen(true)}>Rename</Button>
@@ -1147,8 +1231,10 @@ function Thread({ threadId }: { threadId: string | null }) {
                     `${window.location.origin}/home/planning/${threadId}`,
                   )
                   .then(
-                    () => setError("Chat link copied."),
-                    () => setError("Unable to copy the protected chat link."),
+                    () => currentThread() && setError("Chat link copied."),
+                    () =>
+                      currentThread() &&
+                      setError("Unable to copy the protected chat link."),
                   );
               }}
             >
@@ -1157,6 +1243,7 @@ function Thread({ threadId }: { threadId: string | null }) {
           </div>
         )}
       </PageHeader>
+      {historyNotice}
       {loadedScope === threadScope && error && (
         <div className="inline-notice" role="status">
           {error}
@@ -1279,7 +1366,13 @@ function Thread({ threadId }: { threadId: string | null }) {
         )}
       </div>
       <div className="home-composer">
-        <Composer threadId={threadId} onAccepted={load} />
+        {newMessageError && <div role="alert">{newMessageError}</div>}
+        {(newMessageError || moreNewMessages) && (
+          <Button onClick={() => void refreshNewMessages()}>
+            {newMessageError ? "Retry new messages" : "Load more new messages"}
+          </Button>
+        )}
+        <Composer key={threadScope} threadId={threadId} onAccepted={load} />
       </div>
       {renameOpen && loadedScope === threadScope && (
         <Modal title="Rename chat" onClose={() => setRenameOpen(false)}>

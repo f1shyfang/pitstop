@@ -48,7 +48,7 @@ const fixture = vi.hoisted(() => {
           {
             id: "message-1",
             sequence: 1,
-            role: "assistant",
+            role: "user",
             text: "Working",
             intent: "general",
             requestId: "request-1",
@@ -611,12 +611,9 @@ it.each(["workspace", "actor", "generation", "role", "session", "thread"])(
     else if (change === "generation") fixture.state.generation++;
     else
       fixture.state.selectedWorkspace = {
-        id: "workspace-1",
+        id: change === "workspace" ? "workspace-b" : "workspace-1",
         name: "Studio",
-        role: "owner",
-        ...(change === "workspace"
-          ? { id: "workspace-b" }
-          : { role: "member" }),
+        role: change === "workspace" ? "owner" : "member",
       };
     view.rerender(<Pitstop />);
     if (change === "thread")
@@ -788,4 +785,245 @@ it("accepts the existing terminal legacy cancellation shape without a Pilot pend
   );
   await screen.findByText("cancelled", { exact: true });
   expect(screen.queryByText(/awaiting reconciliation/)).toBeNull();
+});
+
+it("allows retry after a failed chat read and withholds chat controls until recovery", async () => {
+  fixture.path = "/home/planning/thread-1";
+  let reads = 0;
+  fixture.planningFetch.mockImplementation(async (path, init) => {
+    if (path === "/api/planning/threads/thread-1/messages" && ++reads === 1)
+      throw Error("Controlled history outage");
+    return originalPlanningFetch?.(path, init);
+  });
+  render(<Pitstop />);
+  await screen.findByText("Controlled history outage");
+  expect(screen.queryByRole("button", { name: "Rename" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Message Guido" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Retry chat history" }));
+  await screen.findByText("Working");
+  expect(screen.queryByText("Controlled history outage")).toBeNull();
+  expect(screen.getByRole("textbox", { name: "Message Guido" })).toBeTruthy();
+  expect(reads).toBe(2);
+});
+it("does not display a response from a different chat", async () => {
+  fixture.path = "/home/planning/thread-1";
+  fixture.planningFetch.mockImplementation(async (path, init) => {
+    if (path === "/api/planning/threads/thread-1")
+      return { id: "thread-2", title: "Other thread", version: 2 };
+    return originalPlanningFetch?.(path, init);
+  });
+  render(<Pitstop />);
+  await screen.findByRole("button", { name: "Retry chat history" });
+  expect(screen.queryByText("Other thread")).toBeNull();
+  expect(screen.queryByText("Working")).toBeNull();
+});
+it("recovers the final answer after an older message poll overlaps success", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const held = deferred<unknown>();
+  let current = relayStatus(),
+    messageReads = 0;
+  relayTransport(async () => current);
+  const transport = fixture.planningFetch.getMockImplementation();
+  fixture.planningFetch.mockImplementation(async (path, init) => {
+    if (path.includes("afterSequence=")) {
+      messageReads++;
+      if (messageReads === 1) return held.promise;
+      return {
+        items: [
+          {
+            id: "final-answer",
+            sequence: 2,
+            role: "assistant",
+            text: "Final saved answer",
+            intent: "general",
+            requestId: "request-1",
+            requestState: "succeeded",
+          },
+        ],
+      };
+    }
+    return transport?.(path, init);
+  });
+  render(<Pitstop />);
+  await screen.findByRole("button", { name: "Cancel request" });
+  await act(async () => {
+    vi.advanceTimersByTime(3000);
+  });
+  expect(messageReads).toBe(1);
+  current = relayStatus({ version: 2, state: "succeeded", canCancel: false });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Refresh request status" }),
+  );
+  await screen.findByText("succeeded", { exact: true });
+  await act(async () => held.resolve({ items: [] }));
+  await screen.findByText("Final saved answer");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Refresh request status" }),
+  );
+  await act(async () => {
+    vi.advanceTimersByTime(9000);
+  });
+  expect(messageReads).toBe(2);
+  expect(screen.getAllByText("Final saved answer")).toHaveLength(1);
+});
+
+it("can finish loading a succeeded request after a message failure and a partial page", async () => {
+  relayTransport(async () =>
+    relayStatus({ version: 2, state: "succeeded", canCancel: false }),
+  );
+  const transport = fixture.planningFetch.getMockImplementation();
+  let reads = 0;
+  fixture.planningFetch.mockImplementation(async (path, init) => {
+    if (path.endsWith("afterSequence=1")) {
+      if (++reads === 1) throw Error("Messages briefly unavailable");
+      return {
+        items: [
+          {
+            id: "ask",
+            sequence: 2,
+            role: "user",
+            text: "Other question",
+            intent: "general",
+          },
+        ],
+        nextAfterSequence: 2,
+      };
+    }
+    if (path.endsWith("afterSequence=2"))
+      return {
+        items: [
+          {
+            id: "answer",
+            sequence: 3,
+            role: "assistant",
+            text: "Recovered final answer",
+            intent: "general",
+            requestId: "request-1",
+            requestState: "succeeded",
+          },
+        ],
+        nextAfterSequence: null,
+      };
+    return transport?.(path, init);
+  });
+  render(<Pitstop />);
+  await screen.findByText("Messages briefly unavailable");
+  fireEvent.click(screen.getByRole("button", { name: "Retry new messages" }));
+  await screen.findByText("Other question");
+  expect(screen.queryByText("Messages briefly unavailable")).toBeNull();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Load more new messages" }),
+  );
+  await screen.findByText("Recovered final answer");
+  expect(
+    screen.queryByRole("button", { name: "Load more new messages" }),
+  ).toBeNull();
+  expect(screen.getAllByText("succeeded", { exact: true })).toHaveLength(1);
+});
+it("rechecks the missing answer at the same successful request version", async () => {
+  relayTransport(async () =>
+    relayStatus({ version: 2, state: "succeeded", canCancel: false }),
+  );
+  const transport = fixture.planningFetch.getMockImplementation();
+  let reads = 0;
+  fixture.planningFetch.mockImplementation(async (path, init) => {
+    if (path.includes("afterSequence="))
+      return {
+        items:
+          ++reads === 1
+            ? []
+            : [
+                {
+                  id: "answer",
+                  sequence: 2,
+                  role: "assistant",
+                  text: "Delayed answer",
+                  intent: "general",
+                  requestId: "request-1",
+                  requestState: "succeeded",
+                },
+              ],
+      };
+    return transport?.(path, init);
+  });
+  render(<Pitstop />);
+  await screen.findByText("succeeded", { exact: true });
+  await waitFor(() => expect(reads).toBe(1));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Refresh request status" }),
+  );
+  await screen.findByText("Delayed answer");
+  expect(reads).toBe(2);
+});
+it("advances through a filtered message page using the server cursor", async () => {
+  relayTransport(async () =>
+    relayStatus({ version: 2, state: "succeeded", canCancel: false }),
+  );
+  const transport = fixture.planningFetch.getMockImplementation();
+  fixture.planningFetch.mockImplementation(async (path, init) => {
+    if (path.endsWith("afterSequence=1"))
+      return { items: [], nextAfterSequence: 51 };
+    if (path.endsWith("afterSequence=51"))
+      return {
+        items: [
+          {
+            id: "answer",
+            sequence: 52,
+            role: "assistant",
+            text: "Answer after filtered page",
+            intent: "general",
+            requestId: "request-1",
+            requestState: "succeeded",
+          },
+        ],
+        nextAfterSequence: null,
+      };
+    return transport?.(path, init);
+  });
+  render(<Pitstop />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Load more new messages" }),
+  );
+  await screen.findByText("Answer after filtered page");
+  expect(
+    screen.queryByRole("button", { name: "Load more new messages" }),
+  ).toBeNull();
+});
+it("retries only the history read after sending a message", async () => {
+  fixture.path = "/home/planning/thread-1";
+  let posts = 0,
+    reads = 0;
+  fixture.planningFetch.mockImplementation(async (path, init) => {
+    if (path === "/api/planning/threads/thread-1/messages") {
+      if (init?.method === "POST") {
+        posts++;
+        return { id: "saved" };
+      }
+      if (++reads === 2) throw Error("Latest history unavailable");
+      if (reads === 3)
+        return {
+          items: [
+            {
+              id: "saved",
+              text: "Saved once",
+              intent: "general",
+              role: "user",
+              sequence: 2,
+            },
+          ],
+          nextBeforeSequence: null,
+        };
+    }
+    return originalPlanningFetch?.(path, init);
+  });
+  render(<Pitstop />);
+  const input = await screen.findByRole("textbox", { name: "Message Guido" });
+  fireEvent.change(input, { target: { value: "Saved once" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await screen.findByText("Latest history unavailable");
+  fireEvent.click(screen.getByRole("button", { name: "Retry chat history" }));
+  await screen.findByText("Saved once");
+  expect(posts).toBe(1);
+  expect(reads).toBe(3);
+  expect(screen.queryByText("Latest history unavailable")).toBeNull();
 });
