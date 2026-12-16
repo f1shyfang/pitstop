@@ -433,7 +433,7 @@ function PublicSourceResearch({
             ),
           );
           setDetail((row) =>
-            row?.id === command.jobId
+            row && row.id === command.jobId
               ? { ...row, ...status, sourceResults: undefined }
               : row,
           );
