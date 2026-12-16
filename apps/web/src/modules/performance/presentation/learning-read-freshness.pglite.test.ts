@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
@@ -19,6 +19,13 @@ vi.mock("@/lib/auth/workspace", () => ({
 }));
 vi.mock("../infrastructure/billing-entitlement", () => ({
   performanceBillingEntitlement: boundary.entitlement,
+}));
+vi.mock("../infrastructure/metrics-runtime", () => ({
+  createDefaultMetricsRuntime: () => ({
+    store: {
+      validCurrentSourceIds: async (_context: unknown, ids: string[]) => ids,
+    },
+  }),
 }));
 
 // Real mounted route, Identity transaction adapter and repository SQL. Canonical
@@ -48,6 +55,63 @@ it("projects only expired ready learning as stale at the existing acceptance bou
       workspace,
       foreign,
     ]);
+    // Genuine unique-winner revisions keep this fixture focused on the original
+    // exact age boundary, rather than relying on an unsupported empty ready row.
+    const query = JSON.stringify({
+      dimension: "campaignId",
+      platform: "youtube",
+      winner: "a",
+      from: "2026-12-11T00:00:00Z",
+      to: "2026-12-12T00:00:00Z",
+    });
+    const evidence = new Map<string, string>();
+    for (const id of [workspace, foreign]) {
+      const source = randomUUID();
+      await client.query(
+        "INSERT INTO performance_sources(id,workspace_id,source_key,provider,state) VALUES($1,$2,'freshness-fixture','youtube','active')",
+        [source, id],
+      );
+      const ids: string[] = [];
+      for (const candidate of ["a", "b"])
+        for (const [metric, value] of Object.entries({
+          impressions: "1000",
+          likes: candidate === "a" ? "30" : "20",
+          comments: "0",
+        })) {
+          const revision = randomUUID();
+          ids.push(revision);
+          await client.query(
+            "INSERT INTO performance_metric_revisions(id,workspace_id,source_id,logical_key,revision_key,revision_order,payload_hash,metric,definition_version,interval_start,interval_end,observation_kind,value,dimensions,provider_as_of) VALUES($1,$2,$3,$4,'r1',1,$5,$6,'v1','2026-12-11T00:00:00Z','2026-12-12T00:00:00Z','interval',$7,$8,'2026-12-12T00:00:00Z')",
+            [
+              revision,
+              id,
+              source,
+              `${candidate}-${metric}`,
+              "c".repeat(64),
+              metric,
+              value,
+              JSON.stringify({ campaignId: candidate }),
+            ],
+          );
+          await client.query(
+            "INSERT INTO performance_metric_heads(workspace_id,source_id,logical_key,revision_id,revision_order) VALUES($1,$2,$3,$4,1)",
+            [id, source, `${candidate}-${metric}`, revision],
+          );
+          await client.query(
+            "INSERT INTO performance_coverage_segments(workspace_id,source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,revision_epoch,verified_at,complete,baseline_available) VALUES($1,$2,$3,'v1',$4,'2026-12-11T00:00:00Z','2026-12-12T00:00:00Z',1,$5,true,true)",
+            [
+              id,
+              source,
+              metric,
+              createHash("sha256")
+                .update(JSON.stringify({ campaignId: candidate }))
+                .digest("hex"),
+              new Date(now - 86400000).toISOString(),
+            ],
+          );
+        }
+      evidence.set(id, `{${ids.join(",")}}`);
+    }
     const cases = [
       { age: 23 * 3600000, stored: "ready", visible: "ready" },
       { age: 24 * 3600000, stored: "ready", visible: "ready" },
@@ -57,19 +121,21 @@ it("projects only expired ready learning as stale at the existing acceptance bou
     ].map((value) => ({ ...value, id: randomUUID() }));
     for (const item of cases)
       await client.query(
-        "INSERT INTO performance_learnings(id,workspace_id,canonical_query,policy_version,evidence_hash,status,computed_at) VALUES($1,$2,'{}','heuristic-v1',$3,$4,$5)",
+        "INSERT INTO performance_learnings(id,workspace_id,canonical_query,policy_version,evidence_hash,status,computed_at,evidence_revision_ids) VALUES($1,$2,$6,'heuristic-v1',$3,$4,$5,$7::uuid[])",
         [
           item.id,
           workspace,
           "a".repeat(64),
           item.stored,
           new Date(now - item.age).toISOString(),
+          query,
+          evidence.get(workspace),
         ],
       );
     const foreignLearning = randomUUID();
     await client.query(
-      "INSERT INTO performance_learnings(id,workspace_id,canonical_query,policy_version,evidence_hash,status) VALUES($1,$2,'{}','heuristic-v1',$3,'ready')",
-      [foreignLearning, foreign, "b".repeat(64)],
+      "INSERT INTO performance_learnings(id,workspace_id,canonical_query,policy_version,evidence_hash,status,evidence_revision_ids) VALUES($1,$2,$4,'heuristic-v1',$3,'ready',$5::uuid[])",
+      [foreignLearning, foreign, "b".repeat(64), query, evidence.get(foreign)],
     );
     await client.query(
       "INSERT INTO performance_decisions(workspace_id,learning_id,actor_id) VALUES($1,$2,'controlled-member')",
@@ -110,6 +176,10 @@ it("projects only expired ready learning as stale at the existing acceptance bou
     });
     async function snapshot() {
       const tables = [
+        "performance_sources",
+        "performance_metric_revisions",
+        "performance_metric_heads",
+        "performance_coverage_segments",
         "performance_learnings",
         "performance_decisions",
         "performance_attribution_consent",

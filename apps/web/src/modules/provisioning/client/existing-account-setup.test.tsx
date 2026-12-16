@@ -203,12 +203,12 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
     window.history.replaceState(
       {},
       "",
-      "/settings/account-setup?publishingFlow=flow-1",
+      "/settings/account-setup?publishingFlow=10000000-0000-4000-8000-000000000001",
     );
     fixture.request.mockImplementation(async (path: string) => {
       if (path.includes("/oauth/"))
         return {
-          flowId: "flow-1",
+          flowId: "10000000-0000-4000-8000-000000000001",
           revision: "2",
           provider: "tiktok",
           expiresAt: new Date(Date.now() + 300000).toISOString(),
@@ -238,7 +238,7 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
     window.history.replaceState(
       {},
       "",
-      "/settings/account-setup?publishingFlow=flow-old",
+      "/settings/account-setup?publishingFlow=10000000-0000-4000-8000-000000000002",
     );
     const oldCandidates = deferred<{
       flowId: string;
@@ -260,7 +260,9 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
     await screen.findByText("Loading account choices…");
     await waitFor(() =>
       expect(
-        fixture.requests.some(({ path }) => path.endsWith("/flow-old")),
+        fixture.requests.some(({ path }) =>
+          path.endsWith("/10000000-0000-4000-8000-000000000002"),
+        ),
       ).toBe(true),
     );
 
@@ -276,14 +278,14 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
     window.history.replaceState(
       {},
       "",
-      "/settings/account-setup?publishingFlow=flow-old",
+      "/settings/account-setup?publishingFlow=10000000-0000-4000-8000-000000000002",
     );
     const oldSelection = deferred<unknown>();
     fixture.request.mockImplementation(async (path: string) => {
       if (path.endsWith("/select")) return oldSelection.promise;
       if (path.includes("/oauth/"))
         return {
-          flowId: "flow-old",
+          flowId: "10000000-0000-4000-8000-000000000002",
           revision: "2",
           provider: "tiktok",
           expiresAt: new Date(Date.now() + 300000).toISOString(),
@@ -322,7 +324,7 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
     window.history.replaceState(
       {},
       "",
-      "/settings/account-setup?publishingFlow=flow-1",
+      "/settings/account-setup?publishingFlow=10000000-0000-4000-8000-000000000001",
     );
     const oldAccounts = deferred<unknown[]>();
     const newAccounts = deferred<unknown[]>();
@@ -386,7 +388,7 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
         },
       ]);
       oldCandidates.resolve({
-        flowId: "flow-1",
+        flowId: "10000000-0000-4000-8000-000000000001",
         revision: "2",
         provider: "tiktok",
         expiresAt: new Date(Date.now() + 300000).toISOString(),
@@ -409,7 +411,7 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
     await act(async () => {
       newAccounts.resolve([]);
       newCandidates.resolve({
-        flowId: "flow-1",
+        flowId: "10000000-0000-4000-8000-000000000001",
         revision: "2",
         provider: "tiktok",
         expiresAt: new Date(Date.now() + 300000).toISOString(),
@@ -584,12 +586,17 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
     window.history.replaceState(
       {},
       "",
-      "/settings/account-setup?publishingFlow=flow-1",
+      "/settings/account-setup?publishingFlow=10000000-0000-4000-8000-000000000001",
     );
     fixture.request.mockImplementation(async (path: string) => {
+      if (path.endsWith("/select"))
+        return {
+          status: "complete",
+          accountId: "10000000-0000-4000-8000-000000000003",
+        };
       if (path.includes("/oauth/"))
         return {
-          flowId: "flow-1",
+          flowId: "10000000-0000-4000-8000-000000000001",
           revision: "2",
           provider: "tiktok",
           expiresAt: new Date(Date.now() + 300000).toISOString(),
@@ -620,12 +627,13 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
       expect(
         fixture.requests.some(
           ({ path, options }) =>
-            path.endsWith("/flow-1/select") && options?.method === "POST",
+            path.endsWith("/10000000-0000-4000-8000-000000000001/select") &&
+            options?.method === "POST",
         ),
       ).toBe(true),
     );
     const selection = fixture.requests.find(({ path }) =>
-      path.endsWith("/flow-1/select"),
+      path.endsWith("/10000000-0000-4000-8000-000000000001/select"),
     );
     expect(JSON.parse(String(selection?.options?.body))).toEqual({
       providerSubject: "subject-2",

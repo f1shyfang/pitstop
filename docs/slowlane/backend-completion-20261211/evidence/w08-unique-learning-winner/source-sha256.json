@@ -1,0 +1,8 @@
+{
+  "apps/web/src/modules/performance/client/AnalyticsDashboard.test.tsx": "45f1e6683ab3d8b8f76d945f265d6a3a94d85d7aa831e3747929e32196bb6227",
+  "apps/web/src/modules/performance/client/AnalyticsDashboard.tsx": "ce5066a0dabd57b7456ec9cb9049009ffd2fdfe69f761856fe8fe1ecf3e85857",
+  "apps/web/src/modules/performance/infrastructure/metrics-configuration.postgres.integration.test.ts": "2381fc6325d870a070c4fdd54d17e2f2c4a079e5bbded933c462254e03f29019",
+  "apps/web/src/modules/performance/infrastructure/repository.ts": "f8b6fa96138db671b6ca2a603c3b379cb1dcd3fc00b72690adbad35482bbd0dd",
+  "apps/web/src/modules/performance/presentation/learning-read-freshness.pglite.test.ts": "df2af94b7148c934d6b882f92e7cd13e747f7a7971e452a5802a26fcff17f6c9",
+  "apps/web/src/modules/performance/presentation/learning-unique-winner.pglite.test.ts": "519fe1a89db2dcc2fca33e47d15d5ab7b486d1b6b7f1d9065b1bde981383a340"
+}

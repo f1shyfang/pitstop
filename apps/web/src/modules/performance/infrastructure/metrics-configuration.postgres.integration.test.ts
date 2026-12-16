@@ -302,7 +302,7 @@ describe.skipIf(!url)(
         await h.client`SELECT count(*)::int AS n FROM performance_coverage_segments WHERE workspace_id=${owner.workspaceId} AND configuration_revision=1 AND sync_run_id=${run.id}`;
       expect(coverage.n).toBe(9);
     });
-    it("opens and reloads the one Planning draft from a genuine accepted learning", async () => {
+    async function cohortLearning(tied: boolean) {
       owner = await h.ownerFixture({ includePlanning: true });
       boundary.actor = owner.actor as Actor;
       const source = await configured();
@@ -347,7 +347,11 @@ describe.skipIf(!url)(
             };
           };
           const observations = [
-            observation({ campaignId: firstCohort }, "impressions", 2000),
+            observation(
+              { campaignId: firstCohort },
+              "impressions",
+              tied ? 5000 : 2000,
+            ),
             observation({ campaignId: firstCohort }, "likes", 90),
             observation({ campaignId: firstCohort }, "comments", 10),
             observation({ campaignId: secondCohort }, "impressions", 2000),
@@ -393,9 +397,46 @@ describe.skipIf(!url)(
           route(),
         ),
       );
+      return { learning, firstCohort };
+    }
+
+    it("keeps equal leading rates insufficient without a decision, Planning draft or capacity use", async () => {
+      const { learning } = await cohortLearning(true);
+      expect(learning).toMatchObject({
+        status: "insufficient",
+        evidence: { winner: null },
+        numerator: null,
+        denominator: null,
+      });
+      const denied = await proposeDecision(
+        req("decisions", "POST", { learningId: learning.id }),
+        route(),
+      );
+      expect(denied.status).toBe(404);
+      const [state] = await h.client`
+        SELECT
+          (SELECT count(*)::int FROM performance_decisions WHERE workspace_id=${owner.workspaceId}) AS decisions,
+          (SELECT count(*)::int FROM performance_handoff_outbox WHERE workspace_id=${owner.workspaceId}) AS outbox,
+          (SELECT count(*)::int FROM planning_recommendation_receipts WHERE workspace_id=${owner.workspaceId}) AS receipts,
+          (SELECT count(*)::int FROM planning_campaigns WHERE workspace_id=${owner.workspaceId}) AS campaigns,
+          (SELECT coalesce(sum(used+held),0)::text FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='planning.campaigns') AS capacity
+      `;
+      expect(state).toEqual({
+        decisions: 0,
+        outbox: 0,
+        receipts: 0,
+        campaigns: 0,
+        capacity: "0",
+      });
+    });
+
+    it("opens and reloads the one Planning draft from a genuine accepted learning", async () => {
+      const { learning, firstCohort } = await cohortLearning(false);
       expect(learning).toMatchObject({
         status: "ready",
         evidence: { winner: firstCohort },
+        numerator: "100",
+        denominator: "2000",
       });
       const decision = await payload(
         await proposeDecision(
