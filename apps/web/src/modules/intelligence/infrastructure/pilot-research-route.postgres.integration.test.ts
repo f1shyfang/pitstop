@@ -1665,10 +1665,18 @@ native(
         (await manualEvidence("POST", undefined, evidenceBody, evidenceKey))
           .response.status,
       ).toBe(409);
-      expect(
-        (await manualInsight("PATCH", insightId, acceptBody, acceptKey))
-          .response.status,
-      ).toBe(404);
+      // A redacted record stays absent on GET. The original command key
+      // receives the same scrubbed-receipt response across all four actions.
+      for (const [body, key] of [
+        [editBody, editKey],
+        [acceptBody, acceptKey],
+        [archiveBody, archiveKey],
+      ] as const) {
+        const hidden = await manualInsight("PATCH", insightId, body, key);
+        expect(hidden.response.status).toBe(409);
+        expect(hidden.envelope.error.fields).toEqual({ receipt: "redacted" });
+        expect(hidden.envelope.data).toBeUndefined();
+      }
       const [scrubbed] =
         await h.client`SELECT state,input_digest,result FROM intelligence_mutation_receipts WHERE workspace_id=${owner.workspaceId} AND operation='insight.create' AND key=${createKey}`;
       expect(scrubbed).toEqual({
@@ -1676,6 +1684,15 @@ native(
         input_digest: null,
         result: null,
       });
+      const hiddenCommands =
+        await h.client`SELECT operation FROM intelligence_mutation_receipts WHERE workspace_id=${owner.workspaceId}
+          AND key IN (${createKey},${editKey},${acceptKey},${archiveKey}) AND state='scrubbed' AND input_digest IS NULL AND result IS NULL ORDER BY operation`;
+      expect(hiddenCommands.map((row) => row.operation)).toEqual([
+        "insight.accept",
+        "insight.archive",
+        "insight.create",
+        "insight.edit",
+      ]);
       const [content] =
         await h.client`SELECT count(*)::int AS count FROM intelligence_evidence_revisions WHERE workspace_id=${owner.workspaceId} AND evidence_id=${evidenceId} AND (excerpt IS NOT NULL OR reference_url IS NOT NULL OR payload IS NOT NULL)`;
       expect(content.count).toBe(0);

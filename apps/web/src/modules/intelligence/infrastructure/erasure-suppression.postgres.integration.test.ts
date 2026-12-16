@@ -830,15 +830,19 @@ native("keyed erasure and original source suppression", () => {
     expect(
       await h.client`SELECT * FROM intelligence_evidence_erasures WHERE workspace_id=${old.workspaceId} AND evidence_id=${old.evidenceId}`,
     ).toHaveLength(0);
-    expect(
-      await h.client`SELECT * FROM intelligence_evidence_erasures WHERE workspace_id=${old.workspaceId} AND evidence_id=${live.id}`,
-    ).toHaveLength(1);
-    expect(
-      (
-        await h.client`SELECT 1 FROM intelligence_erasure_tombstones WHERE workspace_id=${old.workspaceId} AND evidence_id=${live.id}`
-      ).length,
-    ).toBeGreaterThan(0);
+    const erasureProof = async () => ({
+      coverage: [
+        ...(await h.client`SELECT key_id,reason,protocol FROM intelligence_evidence_erasures WHERE workspace_id=${old.workspaceId} AND evidence_id=${live.id}`),
+      ],
+      tokens: [
+        ...(await h.client`SELECT key_id,token_kind,provider,digest FROM intelligence_erasure_tombstones WHERE workspace_id=${old.workspaceId} AND evidence_id=${live.id} ORDER BY key_id,token_kind,provider,digest`),
+      ],
+    });
+    const recorded = await erasureProof();
+    expect(recorded.coverage).toHaveLength(1);
+    expect(recorded.tokens.length).toBeGreaterThan(0);
     await h.upgrade();
+    expect(await erasureProof()).toEqual(recorded);
     const completed =
       await h.client`SELECT id,hash,created_at::text AS created_at FROM __drizzle_migrations ORDER BY id`;
     expect(completed).toHaveLength(h.registeredMigrationEntryCount);
