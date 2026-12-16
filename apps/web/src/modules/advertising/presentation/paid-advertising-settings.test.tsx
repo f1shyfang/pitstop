@@ -870,3 +870,178 @@ it("retains a new draft after a same-session A to B to A round trip while the or
     screen.queryByText(/Ad and ready image saved to the offline draft/),
   ).toBeNull();
 });
+
+const firstImage = {
+  id: "cccccccc-4444-4444-8444-cccccccccccc",
+  version: "1",
+  mimeType: "image/png",
+  bytes: 100,
+  width: 2,
+  height: 2,
+};
+const laterImage = {
+  ...firstImage,
+  id: "eeeeeeee-4444-4444-8444-eeeeeeeeeeee",
+  version: "7",
+  width: 3,
+};
+function imageFetch(handler: (url: URL) => Response | Promise<Response>) {
+  installFetch();
+  const fallback = context.fetch.getMockImplementation();
+  if (!fallback) throw new Error("Install the controlled transport first.");
+  context.fetch.mockImplementation(
+    (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const url = new URL(String(input), window.location.origin);
+      return url.pathname.endsWith("/creative-assets")
+        ? handler(url)
+        : fallback(input, init);
+    },
+  );
+}
+it("shows initial image failure and explicitly retries instead of reporting no images", async () => {
+  includeAdDrafts = true;
+  let fail = true;
+  imageFetch(() =>
+    fail
+      ? apiError("INTERNAL_ERROR", "Images temporarily unavailable.", 500)
+      : envelope({ items: [firstImage], nextCursor: null }),
+  );
+  render(<PaidAdvertisingSettings />);
+  await openAdDraft();
+  await screen.findByText("Images temporarily unavailable.");
+  expect(
+    screen.queryByText(
+      "No ready Creative images are available in this workspace.",
+    ),
+  ).toBeNull();
+  fail = false;
+  fireEvent.click(screen.getByRole("button", { name: "Retry images" }));
+  await screen.findByRole("option", { name: /image\/png/ });
+});
+it("loads beyond an empty eligible page, retries the same cursor and preserves exact choice", async () => {
+  includeAdDrafts = true;
+  let fail = true;
+  const cursors: (string | null)[] = [];
+  imageFetch((url) => {
+    const cursor = url.searchParams.get("cursor");
+    cursors.push(cursor);
+    if (!cursor)
+      return envelope({ items: [firstImage], nextCursor: "page-two" });
+    if (cursor === "page-two" && fail)
+      return apiError("INTERNAL_ERROR", "Next images unavailable.", 500);
+    if (cursor === "page-two")
+      return envelope({ items: [], nextCursor: "page-three" });
+    return envelope({ items: [laterImage], nextCursor: null });
+  });
+  render(<PaidAdvertisingSettings />);
+  await openAdDraft();
+  fireEvent.change(screen.getByLabelText("Ready image"), {
+    target: { value: firstImage.id },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Load more images" }));
+  await screen.findByText("Next images unavailable.");
+  expect(
+    (screen.getByLabelText("Ready image") as HTMLSelectElement).value,
+  ).toBe(firstImage.id);
+  fail = false;
+  fireEvent.click(screen.getByRole("button", { name: "Retry images" }));
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Load more images" }),
+    ).toBeTruthy(),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Load more images" }));
+  await screen.findByRole("option", { name: /3×2/ });
+  fireEvent.change(screen.getByLabelText("Ready image"), {
+    target: { value: laterImage.id },
+  });
+  fireEvent.change(screen.getByLabelText("New ad"), {
+    target: { value: "Later image ad" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save ad draft" }));
+  await waitFor(() => {
+    const post = context.fetch.mock.calls.find(
+      ([url, init]) => String(url).endsWith("/ads") && init?.method === "POST",
+    );
+    expect(JSON.parse(String(post?.[1]?.body)).ad).toMatchObject({
+      creativeReference: laterImage.id,
+      creativeVersion: "7",
+    });
+  });
+  expect(cursors).toEqual([null, "page-two", "page-two", "page-three"]);
+});
+it("requires explicit reselection when refresh returns a different version of the same image", async () => {
+  includeAdDrafts = true;
+  let image = firstImage;
+  imageFetch(() => envelope({ items: [image], nextCursor: null }));
+  render(<PaidAdvertisingSettings />);
+  await openAdDraft();
+  fireEvent.change(screen.getByLabelText("Ready image"), {
+    target: { value: firstImage.id },
+  });
+  fireEvent.change(screen.getByLabelText("New ad"), {
+    target: { value: "Exact image ad" },
+  });
+  image = { ...firstImage, version: "2" };
+  fireEvent.click(screen.getByRole("button", { name: "Refresh images" }));
+  await screen.findByText(/selected image version is no longer/);
+  expect(
+    (screen.getByRole("button", { name: "Save ad draft" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  expect((screen.getByLabelText("New ad") as HTMLInputElement).value).toBe(
+    "Exact image ad",
+  );
+  fireEvent.change(screen.getByLabelText("Ready image"), {
+    target: { value: firstImage.id },
+  });
+  expect(
+    (screen.getByRole("button", { name: "Save ad draft" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(false);
+});
+it.each(["workspace", "session", "role"] as const)(
+  "fences a late image page after %s changes",
+  async (change) => {
+    includeAdDrafts = true;
+    let release: ((value: Response) => void) | undefined;
+    let reads = 0;
+    imageFetch(() =>
+      ++reads === 1
+        ? new Promise<Response>((resolve) => {
+            release = resolve;
+          })
+        : envelope({ items: [laterImage], nextCursor: null }),
+    );
+    const view = render(<PaidAdvertisingSettings />);
+    await waitFor(() => expect(reads).toBe(1));
+    if (change === "session")
+      context.auth = { ...context.auth, sessionId: "session-b" };
+    else
+      context.workspace = {
+        ...context.workspace,
+        generation: 2,
+        selectedWorkspace: {
+          ...context.workspace.selectedWorkspace,
+          ...(change === "workspace"
+            ? { id: "bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb" }
+            : { role: "member" }),
+        },
+      };
+    view.rerender(<PaidAdvertisingSettings />);
+    await waitFor(() => expect(reads).toBe(2));
+    await act(async () =>
+      release?.(
+        envelope({ items: [firstImage], nextCursor: "private-old-page" }),
+      ),
+    );
+    if (change !== "role") {
+      await openAdDraft();
+      await screen.findByRole("option", { name: /3×2/ });
+      expect(screen.queryByRole("option", { name: /2×2/ })).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Load more images" }),
+      ).toBeNull();
+    } else expect(screen.queryByLabelText("Ready image")).toBeNull();
+  },
+);

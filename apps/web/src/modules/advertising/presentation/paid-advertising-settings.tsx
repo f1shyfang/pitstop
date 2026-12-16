@@ -233,7 +233,29 @@ export function PaidAdvertisingSettings() {
   const [adName, setAdName] = useState("");
   const [adMessage, setAdMessage] = useState("");
   const [destinationUrl, setDestinationUrl] = useState("");
-  const [readyImages, setReadyImages] = useState<ReadyImage[]>([]);
+  const [imageResult, setImageResult] = useState<{
+    scope: string;
+    items: ReadyImage[];
+    nextCursor: string | null;
+    loading: boolean;
+    error: string;
+    failedCursor: string | null;
+  }>({
+    scope: "",
+    items: [],
+    nextCursor: null,
+    loading: false,
+    error: "",
+    failedCursor: null,
+  });
+  const imageReadSequence = useRef(0);
+  const imageReadFlight = useRef<{ scope: string; sequence: number } | null>(
+    null,
+  );
+  const imagesCurrent = imageResult.scope === accountScopeKey;
+  const readyImages = imagesCurrent ? imageResult.items : [];
+  const imagesLoading = !imagesCurrent || imageResult.loading;
+  const [selectedImageVersion, setSelectedImageVersion] = useState("");
   const [selectedImageId, setSelectedImageId] = useState("");
   const [budgetAmount, setBudgetAmount] = useState("");
   const [budgetMode, setBudgetMode] = useState<"daily" | "lifetime">("daily");
@@ -347,6 +369,93 @@ export function PaidAdvertisingSettings() {
     [accountScopeKey],
   );
 
+  const loadImages = useCallback(
+    async (cursor: string | null = null) => {
+      const scope = accountScopeKey;
+      if (
+        !mounted.current ||
+        liveAccountScope.current !== scope ||
+        imageReadFlight.current?.scope === scope
+      )
+        return;
+      const sequence = ++imageReadSequence.current;
+      imageReadFlight.current = { scope, sequence };
+      const valid = () =>
+        mounted.current &&
+        liveAccountScope.current === scope &&
+        imageReadSequence.current === sequence;
+      const controller = new AbortController();
+      ownedControllers.current.add(controller);
+      setImageResult((previous) => ({
+        ...(previous.scope === scope
+          ? previous
+          : { scope, items: [], nextCursor: null, failedCursor: null }),
+        loading: true,
+        error: "",
+      }));
+      try {
+        const query = new URLSearchParams({ limit: "25" });
+        if (cursor !== null) query.set("cursor", cursor);
+        const page = await requestRef.current<
+          { items: ReadyImage[]; nextCursor: string | null } | ReadyImage[]
+        >(`/api/advertising/:workspaceId/creative-assets?${query}`, {
+          signal: controller.signal,
+        });
+        if (!valid()) return;
+        // Accept the legacy array during rollout; it has no continuation.
+        const items = Array.isArray(page) ? page : page.items;
+        const nextCursor = Array.isArray(page) ? null : page.nextCursor;
+        if (
+          !Array.isArray(items) ||
+          !(nextCursor === null || typeof nextCursor === "string") ||
+          (nextCursor === cursor && cursor !== null)
+        )
+          throw new Error("Invalid image page.");
+        setImageResult((previous) => {
+          const merged = new Map(
+            (cursor !== null && previous.scope === scope
+              ? previous.items
+              : []
+            ).map((image) => [image.id, image]),
+          );
+          // A later page must not silently replace a selected version.
+          for (const image of items)
+            if (!merged.has(image.id)) merged.set(image.id, image);
+          return {
+            scope,
+            items: [...merged.values()],
+            nextCursor,
+            loading: false,
+            error: "",
+            failedCursor: null,
+          };
+        });
+      } catch (error) {
+        if (!valid()) return;
+        setImageResult((previous) => ({
+          ...previous,
+          scope,
+          loading: false,
+          failedCursor: cursor,
+          items:
+            error instanceof ApiError && [401, 403, 404].includes(error.status)
+              ? []
+              : previous.items,
+          error:
+            error instanceof ApiError
+              ? error.message
+              : "Creative images could not be loaded.",
+        }));
+      } finally {
+        ownedControllers.current.delete(controller);
+        controller.abort();
+        if (imageReadFlight.current?.sequence === sequence)
+          imageReadFlight.current = null;
+      }
+    },
+    [accountScopeKey],
+  );
+
   useEffect(() => {
     detailReadSequence.current++;
     detailReadController.current?.abort();
@@ -362,32 +471,21 @@ export function PaidAdvertisingSettings() {
     setAccountChoice("");
     setAcknowledgeAccountBudgetClear(false);
     setAccountSaveUnresolvedState(null);
-    setReadyImages([]);
+    imageReadSequence.current++;
+    imageReadFlight.current = null;
+    setImageResult({
+      scope: accountScopeKey,
+      items: [],
+      nextCursor: null,
+      loading: true,
+      error: "",
+      failedCursor: null,
+    });
     setSelectedImageId("");
+    setSelectedImageVersion("");
     void refresh();
-    const assetScope = accountScopeKey;
-    const assetController = new AbortController();
-    ownedControllers.current.add(assetController);
-    void requestRef
-      .current<ReadyImage[]>("/api/advertising/:workspaceId/creative-assets", {
-        signal: assetController.signal,
-      })
-      .then((rows) => {
-        if (mounted.current && liveAccountScope.current === assetScope)
-          setReadyImages(rows);
-      })
-      .catch(() => {
-        if (mounted.current && liveAccountScope.current === assetScope)
-          setReadyImages([]);
-      })
-      .finally(() => {
-        ownedControllers.current.delete(assetController);
-        assetController.abort();
-      });
-    return () => {
-      assetController.abort();
-    };
-  }, [accountScopeKey, refresh]);
+    void loadImages();
+  }, [accountScopeKey, refresh, loadImages]);
 
   useEffect(() => {
     const requestedScope = accountScopeKey;
@@ -659,7 +757,14 @@ export function PaidAdvertisingSettings() {
 
   function createAd(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!detail || !adSetForNewAd || !adName.trim()) return;
+    if (
+      !detail ||
+      !adSetForNewAd ||
+      !adName.trim() ||
+      !selectedImage ||
+      imagesLoading
+    )
+      return;
     const valid = captureLocalDraftScope();
     const submittedEdits = adEdits.current;
     startTransition(async () => {
@@ -702,7 +807,8 @@ export function PaidAdvertisingSettings() {
   }
 
   const selectedImage = readyImages.find(
-    (image) => image.id === selectedImageId,
+    (image) =>
+      image.id === selectedImageId && image.version === selectedImageVersion,
   );
 
   const currentAccount = detail?.accountId
@@ -1373,8 +1479,15 @@ export function PaidAdvertisingSettings() {
                 <label htmlFor="advertising-ad-image">Ready image</label>
                 <select
                   id="advertising-ad-image"
-                  value={selectedImageId}
-                  onChange={(event) => setSelectedImageId(event.target.value)}
+                  value={selectedImage ? selectedImageId : ""}
+                  onChange={(event) => {
+                    setSelectedImageId(event.target.value);
+                    setSelectedImageVersion(
+                      readyImages.find(
+                        (image) => image.id === event.target.value,
+                      )?.version ?? "",
+                    );
+                  }}
                 >
                   <option value="">Choose an image</option>
                   {readyImages.map((image) => (
@@ -1384,14 +1497,55 @@ export function PaidAdvertisingSettings() {
                     >
                       {image.mimeType} · {image.width ?? "?"}×
                       {image.height ?? "?"} · {Math.ceil(image.bytes / 1024)} KB
+                      · version {image.version} · {image.id}
                     </option>
                   ))}
                 </select>
-                {readyImages.length === 0 && (
-                  <p>
-                    No ready Creative images are available in this workspace.
+                {imagesLoading && <p role="status">Loading Creative images…</p>}
+                {imagesCurrent && imageResult.error && (
+                  <div role="alert">
+                    <p>{imageResult.error}</p>
+                    <button
+                      type="button"
+                      disabled={imagesLoading}
+                      onClick={() => void loadImages(imageResult.failedCursor)}
+                    >
+                      Retry images
+                    </button>
+                  </div>
+                )}
+                {imagesCurrent &&
+                  !imageResult.error &&
+                  imageResult.nextCursor && (
+                    <button
+                      type="button"
+                      disabled={imagesLoading}
+                      onClick={() => void loadImages(imageResult.nextCursor)}
+                    >
+                      Load more images
+                    </button>
+                  )}
+                <button
+                  type="button"
+                  disabled={imagesLoading}
+                  onClick={() => void loadImages()}
+                >
+                  Refresh images
+                </button>
+                {selectedImageId && !selectedImage && (
+                  <p role="alert">
+                    The selected image version is no longer in these choices.
+                    Select a current image before saving.
                   </p>
                 )}
+                {!imagesLoading &&
+                  !imageResult.error &&
+                  readyImages.length === 0 &&
+                  !imageResult.nextCursor && (
+                    <p>
+                      No ready Creative images are available in this workspace.
+                    </p>
+                  )}
                 <label htmlFor="advertising-ad-message">Copy</label>
                 <textarea
                   id="advertising-ad-message"
@@ -1410,7 +1564,9 @@ export function PaidAdvertisingSettings() {
                 />
                 <button
                   type="submit"
-                  disabled={pending || !adName.trim() || !selectedImage}
+                  disabled={
+                    pending || imagesLoading || !adName.trim() || !selectedImage
+                  }
                 >
                   Save ad draft
                 </button>
