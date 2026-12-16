@@ -1,11 +1,12 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import { useUser } from "@clerk/nextjs";
+import { useAuth, useUser } from "@clerk/nextjs";
 import { DefaultChatTransport } from "ai";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useWorkspace } from "@/components/providers/workspace-provider";
 import { libraryReply } from "@/modules/chat/library";
 import type { ChatSummary, SavedChat } from "@/modules/chat/model";
 import {
@@ -20,6 +21,77 @@ import {
 import { LibraryAnswer } from "./library-answer";
 import { RelayUsage } from "./relay-usage";
 import { Button, GuidoAvatar, Icon, PageHeader, useStored } from "./ui";
+
+/** Personal history retains its legacy named collection; Identity is a view fence,
+ * never a conversion of those records into workspace-owned Planning data. */
+function usePersonalChatScope(collection: string) {
+  const identity = useWorkspace(),
+    auth = useAuth(),
+    { user, isLoaded } = useUser();
+  const ready =
+    identity.status === "ready" &&
+    Boolean(
+      identity.actor?.id &&
+        identity.selectedWorkspace?.id &&
+        user?.id &&
+        isLoaded &&
+        auth.isLoaded &&
+        auth.isSignedIn &&
+        auth.sessionId,
+    );
+  const key = JSON.stringify([
+    identity.status,
+    identity.actor?.id,
+    identity.selectedWorkspace?.id,
+    identity.generation,
+    identity.selectedWorkspace?.role,
+    user?.id,
+    auth.sessionId,
+    ready,
+    collection,
+  ]);
+  const latest = useRef({ key, identity });
+  latest.current = { key, identity };
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const isCurrent = useCallback(() => {
+    if (!mounted.current || !ready || latest.current.key !== key) return false;
+    const captured = latest.current.identity,
+      current = captured.current();
+    return (
+      current.status === "ready" &&
+      current.actor?.id === captured.actor?.id &&
+      current.selectedWorkspace?.id === captured.selectedWorkspace?.id &&
+      current.generation === captured.generation &&
+      current.selectedWorkspace?.role === captured.selectedWorkspace?.role
+    );
+  }, [key, ready]);
+  return { key, isCurrent, ready, userId: user?.id, isLoaded };
+}
+
+export function PersonalGuido({ workspace }: { workspace: string }) {
+  return (
+    <>
+      <PageHeader title="Personal Guido and post library" />
+      <p>
+        Personal conversations and post library answers are separate from
+        workspace Planning chats. This older history uses the named collection “
+        {workspace}”.
+      </p>
+      <Link href="/home/new">Start a workspace Planning chat</Link>
+      <Composer workspace={workspace} />
+      <section aria-label="Personal chat history">
+        <h2>Personal chats</h2>
+        <RecentChats workspace={workspace} />
+      </section>
+    </>
+  );
+}
 
 function MessageComposer({
   onSend,
@@ -149,31 +221,38 @@ export function Composer({
   workspace?: string;
 }) {
   const router = useRouter();
-  const { user, isLoaded } = useUser();
   const [storedWorkspace] = useStored("workspace", "harbourhack");
   const workspace = suppliedWorkspace || storedWorkspace;
-  const [error, setError] = useState("");
+  const scope = usePersonalChatScope(workspace);
+  const [failure, setFailure] = useState<{
+    scope: string;
+    message: string;
+  } | null>(null);
+  const error = failure?.scope === scope.key ? failure.message : "";
   return (
     <>
       {error && <p role="alert">{error}</p>}
       <MessageComposer
+        key={scope.key}
         large={large}
-        disabled={!isLoaded}
+        disabled={!scope.ready}
         onSend={async (text) => {
-          if (!user) {
-            router.push("/sign-in");
-            return false;
-          }
+          if (!scope.isCurrent()) return false;
+          setFailure(null);
           try {
             const chat = await createChat(workspace, text);
+            if (!scope.isCurrent()) return false;
             notifyChatsChanged();
-            router.push(`/home/${chat.id}`);
+            if (scope.isCurrent()) router.push(`/home/${chat.id}`);
           } catch (error) {
-            setError(
-              error instanceof Error
-                ? error.message
-                : "Chat couldn't be saved. Please try again.",
-            );
+            if (!scope.isCurrent()) return false;
+            setFailure({
+              scope: scope.key,
+              message:
+                error instanceof Error
+                  ? error.message
+                  : "Chat couldn't be saved. Please try again.",
+            });
             return false;
           }
         }}
@@ -183,8 +262,9 @@ export function Composer({
 }
 
 export function RecentChats({ workspace }: { workspace: string }) {
-  const { user } = useUser();
-  const scope = `${user?.id}:${workspace}`;
+  const personal = usePersonalChatScope(workspace);
+  const { userId } = personal;
+  const scope = personal.key;
   const [snapshot, setSnapshot] = useState<{
     scope: string;
     chats: ChatSummary[];
@@ -195,14 +275,19 @@ export function RecentChats({ workspace }: { workspace: string }) {
     let cancelled = false;
     let loading = false;
     const refresh = async () => {
-      if (!user || loading) return;
+      if (!userId || loading || !personal.isCurrent()) return;
       loading = true;
       try {
-        const warning = await migrateBrowserChats(user.id, workspace);
+        const warning = await migrateBrowserChats(userId, workspace, {
+          key: scope,
+          isCurrent: personal.isCurrent,
+        });
+        if (cancelled || !personal.isCurrent()) return;
         const chats = await listChats(workspace);
-        if (!cancelled) setSnapshot({ scope, chats, warning });
+        if (!cancelled && personal.isCurrent())
+          setSnapshot({ scope, chats, warning });
       } catch {
-        if (!cancelled)
+        if (!cancelled && personal.isCurrent())
           setSnapshot((previous) => ({
             scope,
             chats: previous.scope === scope ? previous.chats : [],
@@ -224,8 +309,9 @@ export function RecentChats({ workspace }: { workspace: string }) {
       window.removeEventListener(chatUpdatedEvent, refresh);
       window.removeEventListener("focus", refresh);
     };
-  }, [user, workspace, scope]);
-  const current = snapshot.scope === scope ? snapshot : undefined;
+  }, [userId, workspace, scope, personal.isCurrent]);
+  const current =
+    personal.ready && snapshot.scope === scope ? snapshot : undefined;
   return (
     <>
       {current?.error && <p role="status">{current.error}</p>}
@@ -253,8 +339,9 @@ export function ChatThread({
   workspace: string;
   welcome?: React.ReactNode;
 }) {
-  const { user, isLoaded } = useUser();
-  const scope = `${user?.id}:${workspace}`;
+  const personal = usePersonalChatScope(workspace);
+  const { userId, isLoaded } = personal;
+  const scope = personal.key;
   const [loaded, setLoaded] = useState<{
     scope: string;
     id: string;
@@ -263,14 +350,18 @@ export function ChatThread({
   } | null>(null);
   useEffect(() => {
     let cancelled = false;
-    if (!user || id === "new" || id === "welcome") return;
+    if (!userId || !personal.ready || id === "new" || id === "welcome") return;
     void (async () => {
       try {
-        await migrateBrowserChats(user.id, workspace);
+        await migrateBrowserChats(userId, workspace, {
+          key: scope,
+          isCurrent: personal.isCurrent,
+        });
+        if (cancelled || !personal.isCurrent()) return;
         const chat = await loadChat(id, workspace);
-        if (!cancelled) setLoaded({ scope, id, chat });
+        if (!cancelled && personal.isCurrent()) setLoaded({ scope, id, chat });
       } catch (error) {
-        if (!cancelled)
+        if (!cancelled && personal.isCurrent())
           setLoaded({
             scope,
             id,
@@ -281,10 +372,11 @@ export function ChatThread({
     return () => {
       cancelled = true;
     };
-  }, [user, scope, id, workspace]);
+  }, [userId, scope, id, workspace, personal.ready, personal.isCurrent]);
   if (
     !isLoaded ||
-    (user &&
+    !personal.ready ||
+    (userId &&
       id !== "new" &&
       id !== "welcome" &&
       (loaded?.scope !== scope || loaded.id !== id))
@@ -310,20 +402,33 @@ export function ChatThread({
         </div>
       </>
     );
-  if (!user || !loaded?.chat)
+  if (!userId || !loaded?.chat)
     return (
       <div className="thread-body">
         <h2>Chat unavailable</h2>
         <p>{loaded?.error || "This chat may be in another workspace."}</p>
-        <Button href="/home/new">Start a chat</Button>
+        <Button href="/home/personal">Start a personal chat</Button>
       </div>
     );
   return (
-    <LiveChat key={`${scope}:${id}`} workspace={workspace} chat={loaded.chat} />
+    <LiveChat
+      key={`${scope}:${id}`}
+      workspace={workspace}
+      chat={loaded.chat}
+      isCurrent={personal.isCurrent}
+    />
   );
 }
 
-function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
+function LiveChat({
+  workspace,
+  chat,
+  isCurrent,
+}: {
+  workspace: string;
+  chat: SavedChat;
+  isCurrent: () => boolean;
+}) {
   const [current, setCurrent] = useState(chat);
   const version = useRef(chat.version);
   const active = useRef(false);
@@ -345,21 +450,25 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
     messages: chat.messages,
     transport: new DefaultChatTransport({
       api: "/api/chat",
-      prepareSendMessagesRequest: ({ messages, trigger }) => ({
-        body: {
-          id: chat.id,
-          workspace,
-          version: version.current,
-          trigger,
-          message: messages.findLast((m) => m.role === "user"),
-        },
-      }),
+      prepareSendMessagesRequest: ({ messages, trigger }) => {
+        if (!isCurrent()) throw new Error("Personal chat scope changed.");
+        return {
+          body: {
+            id: chat.id,
+            workspace,
+            version: version.current,
+            trigger,
+            message: messages.findLast((m) => m.role === "user"),
+          },
+        };
+      },
     }),
     throttle: 80,
     onFinish: async ({ isError }) => {
       active.current = false;
+      if (!isCurrent()) return;
       await refreshRef.current(!isError);
-      notifyChatsChanged();
+      if (isCurrent()) notifyChatsChanged();
     },
     onError: () => {
       active.current = false;
@@ -372,6 +481,7 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
   active.current = busy;
   const refresh = useCallback(
     async (replace = true, checkVersion = false) => {
+      if (!isCurrent()) return;
       try {
         if (
           checkVersion &&
@@ -382,21 +492,24 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
             current.busy,
           ))
         ) {
-          setSyncError("");
+          if (isCurrent()) setSyncError("");
           return;
         }
+        if (!isCurrent()) return;
         const saved = await loadChat(chat.id, workspace);
+        if (!isCurrent()) return;
         version.current = saved.version;
         setCurrent(saved);
         setSyncError("");
         if (replace && !active.current) setMessages(saved.messages);
       } catch {
+        if (!isCurrent()) return;
         setSyncError(
           "Couldn't sync this chat. Your saved history is safe; try refreshing.",
         );
       }
     },
-    [chat.id, workspace, setMessages, current.busy],
+    [chat.id, workspace, setMessages, current.busy, isCurrent],
   );
   refreshRef.current = refresh;
   useEffect(() => {
@@ -416,12 +529,12 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
     if (started.current || !chat.pending || chat.busy) return;
     const pending = chat.pending;
     const timer = window.setTimeout(() => {
-      if (started.current) return;
+      if (started.current || !isCurrent()) return;
       started.current = true;
       void sendMessage({ text: pending });
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [chat.pending, chat.busy, sendMessage]);
+  }, [chat.pending, chat.busy, sendMessage, isCurrent]);
   const bottom = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (messages.length || busy)
@@ -430,7 +543,7 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
   return (
     <>
       <PageHeader title={current.title}>
-        <Button href="/home/new">New chat</Button>
+        <Button href="/home/personal">New personal chat</Button>
       </PageHeader>
       <div
         className="thread-body chat-messages"
@@ -477,6 +590,7 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
             </p>
             <Button
               onClick={() => {
+                if (!isCurrent()) return;
                 clearError();
                 void regenerate();
               }}
@@ -499,6 +613,7 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
           disabled={(!busy && current.busy) || !!syncError}
           onStop={() => void stop()}
           onSend={(text) => {
+            if (!isCurrent()) return false;
             clearError();
             void sendMessage({ text });
             return undefined;

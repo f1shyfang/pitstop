@@ -60,6 +60,9 @@ const fixture = vi.hoisted(() => {
     return {};
   });
   return {
+    userId: null as string | null,
+    push: vi.fn(),
+    replace: vi.fn(),
     keySequence: 0,
     sessionId: "session-a",
     path: "/home",
@@ -96,7 +99,10 @@ vi.mock("@clerk/nextjs", () => ({
     sessionId: fixture.sessionId,
   }),
   useClerk: () => ({ signOut: fixture.signOut }),
-  useUser: () => ({ user: null, isLoaded: true }),
+  useUser: () => ({
+    user: fixture.userId ? { id: fixture.userId } : null,
+    isLoaded: true,
+  }),
 }));
 vi.mock("next/link", () => ({
   default: ({
@@ -108,7 +114,7 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("next/navigation", () => ({
   usePathname: () => fixture.path,
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ replace: fixture.replace, push: fixture.push }),
 }));
 vi.mock("@/components/providers/workspace-provider", () => ({
   useWorkspace: () => fixture.state,
@@ -134,6 +140,7 @@ afterEach(() => {
   fixture.path = "/home";
   fixture.sessionId = "session-a";
   fixture.keySequence = 0;
+  fixture.userId = null;
   fixture.state.status = "ready";
   fixture.state.actor = {
     id: "actor-1",
@@ -1144,4 +1151,138 @@ it("withdraws chat contents when reading newer messages loses access", async () 
   expect(reads).toBe(1);
   fireEvent.click(screen.getByRole("button", { name: "Retry chat history" }));
   await screen.findByText("Working");
+});
+
+it("keeps Home workspace-only and uses the existing structured Planning composer", async () => {
+  fixture.userId = "clerk-a";
+  const legacy = vi.fn(
+    async () =>
+      new Response(JSON.stringify([]), {
+        headers: { "content-type": "application/json" },
+      }),
+  );
+  vi.stubGlobal("fetch", legacy);
+  fixture.planningFetch.mockImplementation(async (path, init) => {
+    if (path === "/api/planning/threads" && init?.method === "POST")
+      return { id: "entry-thread" };
+    if (path === "/api/planning/threads/entry-thread/messages")
+      return { changed: true };
+    return originalPlanningFetch?.(path, init);
+  });
+  render(<Pitstop />);
+  await screen.findByText(/Grow thoughtfully/);
+  expect(
+    legacy.mock.calls.filter(([input]) =>
+      /^\/api\/chats?(?:\/|\?|$)/.test(String(input)),
+    ),
+  ).toHaveLength(0);
+  expect(screen.queryByText(/Hi Michael/)).toBeNull();
+  expect(
+    screen.queryByRole("button", {
+      name: "More for Welcome to the new Pitstop",
+    }),
+  ).toBeNull();
+  expect(
+    screen.getByRole("link", { name: /Personal Guido/ }).getAttribute("href"),
+  ).toBe("/home/personal");
+  fireEvent.change(screen.getByRole("textbox", { name: "Message Guido" }), {
+    target: { value: "Workspace entry" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Campaign" }));
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() =>
+    expect(fixture.replace).toHaveBeenCalledWith("/home/planning/entry-thread"),
+  );
+  const post = fixture.planningFetch.mock.calls.find(
+    ([path, init]) => path.endsWith("/messages") && init?.method === "POST",
+  );
+  expect(JSON.parse(String(post?.[1]?.body))).toEqual({
+    text: "Workspace entry",
+    intent: "campaign",
+  });
+  expect(
+    legacy.mock.calls.filter(([input]) =>
+      /^\/api\/chats?(?:\/|\?|$)/.test(String(input)),
+    ),
+  ).toHaveLength(0);
+});
+it("routes the selected-workspace new-chat bookmark to Planning without legacy history reads", async () => {
+  fixture.path = "/home/new";
+  fixture.userId = "clerk-a";
+  const legacy = vi.fn(async () => new Response(JSON.stringify([])));
+  vi.stubGlobal("fetch", legacy);
+  render(<Pitstop />);
+  expect(
+    screen
+      .getByRole("textbox", { name: "Message Guido" })
+      .getAttribute("placeholder"),
+  ).toBe("Ask Guido about your strategy or campaign");
+  expect(
+    screen.getByText(/Previous local-only chats are not imported/),
+  ).toBeTruthy();
+  expect(
+    legacy.mock.calls.filter(([input]) =>
+      /^\/api\/chats?(?:\/|\?|$)/.test(String(input)),
+    ),
+  ).toHaveLength(0);
+});
+it("makes personal Guido and its post library an explicit separate entry", async () => {
+  fixture.path = "/home/personal";
+  fixture.userId = "clerk-a";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async (input: string) =>
+        new Response(
+          JSON.stringify(
+            String(input).includes("/api/chats/")
+              ? {
+                  id: "personal",
+                  title: "Personal",
+                  messages: [],
+                  version: 1,
+                  busy: false,
+                  updatedAt: 1,
+                }
+              : [],
+          ),
+          { headers: { "content-type": "application/json" } },
+        ),
+    ),
+  );
+  render(<Pitstop />);
+  await screen.findByRole("heading", {
+    name: "Personal Guido and post library",
+  });
+  expect(
+    screen.getByText(/separate from workspace Planning chats/),
+  ).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Post library" })).toBeTruthy();
+  expect(
+    fixture.planningFetch.mock.calls.filter(
+      ([, init]) => init?.method === "POST",
+    ),
+  ).toHaveLength(0);
+});
+
+it("preserves the explicit legacy welcome route without synthetic sidebar history", async () => {
+  fixture.path = "/home/welcome";
+  fixture.userId = "clerk-a";
+  const api = vi.fn(
+    async () =>
+      new Response(JSON.stringify({}), {
+        headers: { "content-type": "application/json" },
+      }),
+  );
+  vi.stubGlobal("fetch", api);
+  render(<Pitstop />);
+  await screen.findByRole("heading", { name: "Welcome to the new Pitstop" });
+  expect(
+    screen.getByText(/Personal Guido history uses the older named collection/),
+  ).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Post library" })).toBeTruthy();
+  expect(
+    api.mock.calls.filter(([path]) => String(path).startsWith("/api/chats")),
+  ).toHaveLength(0);
+  expect(screen.queryByText(/Hi Michael/)).toBeNull();
 });

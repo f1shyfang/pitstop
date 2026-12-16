@@ -24,7 +24,7 @@ import {
   usePlanningWorkspace,
 } from "@/modules/planning/client/api";
 import { Brand } from "./brand";
-import { ChatThread, RecentChats, Composer as RelayComposer } from "./chat";
+import { ChatThread, PersonalGuido } from "./chat";
 
 import { Extras } from "./extras";
 import {
@@ -58,14 +58,6 @@ export default function Pitstop() {
   const [dark, setDark] = useStored("dark", false);
   const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [menu, setMenu] = useState("");
-  const [storedChatTitle, setChatTitle] = useStored(
-    "chatTitle",
-    "Welcome to the new Pitstop",
-  );
-  const chatTitle =
-    storedChatTitle === "Welcome to the new Fastlane"
-      ? "Welcome to the new Pitstop"
-      : storedChatTitle;
   const [mobile, setMobile] = useState(false);
   const [toast, setToast] = useState<{
     id: number;
@@ -229,49 +221,9 @@ export default function Pitstop() {
           </span>
         </Link>
         <div className="recent">
-          <span className="label">Recent chats</span>
-          <RecentChats workspace={workspace} />
-          <Link href="/home/welcome">
-            <span>
-              {chatTitle.length > 16
-                ? `${chatTitle.slice(0, 16)}...`
-                : chatTitle}{" "}
-              <time className="matrix">10:11p</time>
-            </span>
-            <p>Hi Michael, I&apos;m Guido. Wel...</p>
-          </Link>
-          <button
-            className="recent-more"
-            type="button"
-            aria-label="More for Welcome to the new Pitstop"
-            onClick={() => setMenu(menu === "thread" ? "" : "thread")}
-          >
-            ···
-          </button>
-          {menu === "thread" && (
-            <div className="popover">
-              <button
-                type="button"
-                onClick={() => {
-                  setMenu("");
-                  navigator.clipboard
-                    ?.writeText(`${window.location.origin}/home/welcome`)
-                    .then(
-                      () => notify("Chat link copied"),
-                      () =>
-                        notify(
-                          "Unable to copy. Open the chat to copy its address.",
-                        ),
-                    );
-                }}
-              >
-                Copy chat link
-              </button>
-              <button type="button" onClick={() => setMenu("rename")}>
-                Rename
-              </button>
-            </div>
-          )}
+          <span className="label">Chats</span>
+          <Link href="/home">View workspace chats</Link>
+          <Link href="/home/personal">Personal Guido and post library</Link>
         </div>
         <div className="sidebar-bottom">
           <Link
@@ -415,26 +367,6 @@ export default function Pitstop() {
           </button>
         </div>
       )}
-      {menu === "rename" && (
-        <Modal title="Rename chat" onClose={() => setMenu("")}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setChatTitle(String(new FormData(e.currentTarget).get("title")));
-              notify("Chat renamed locally");
-              setMenu("");
-            }}
-          >
-            <label>
-              Chat name
-              <input name="title" defaultValue={chatTitle} required />
-            </label>
-            <Button type="submit" className="dark">
-              Save
-            </Button>
-          </form>
-        </Modal>
-      )}
     </div>
   );
 }
@@ -454,6 +386,8 @@ function WorkspaceContent({
   const home = path === "/" || path === "/home";
   const thread = path.startsWith("/home/");
   if (home) return <Home workspace={workspace} dark={dark} setDark={setDark} />;
+  if (path === "/home/new") return <Thread threadId={null} />;
+  if (path === "/home/personal") return <PersonalGuido workspace={workspace} />;
   if (path.startsWith("/home/planning/"))
     return (
       <Thread
@@ -463,7 +397,16 @@ function WorkspaceContent({
       />
     );
   if (thread)
-    return <ChatThread id={path.split("/")[2]} workspace={workspace} />;
+    return (
+      <>
+        <p className="muted">
+          Personal Guido history uses the older named collection “{workspace}”
+          and is separate from workspace Planning chats.
+        </p>
+        <Link href="/home/personal">Open personal Guido and post library</Link>
+        <ChatThread id={path.split("/")[2]} workspace={workspace} />
+      </>
+    );
   if (path.startsWith("/studio")) return <Studio path={path} notify={notify} />;
   if (path.startsWith("/brand")) return <Brand path={path} notify={notify} />;
   if (path.startsWith("/strategy"))
@@ -643,7 +586,7 @@ function Home({
         )}
       </section>
       <div className="home-composer">
-        <RelayComposer workspace={workspace} />
+        <Composer large />
       </div>
     </>
   );
