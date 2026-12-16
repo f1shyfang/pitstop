@@ -202,6 +202,511 @@ native(
       return row;
     }
 
+    async function manualEvidence(
+      method: "GET" | "POST" | "PATCH" | "DELETE",
+      id?: string,
+      body?: unknown,
+      key = randomUUID(),
+      workspaceId = owner.workspaceId,
+    ) {
+      const path = `/api/intelligence/workspaces/${workspaceId}/evidence${id ? `/${id}` : ""}`;
+      let response: Response;
+      if (id) {
+        const route = await import(
+          "@/app/api/intelligence/workspaces/[workspaceId]/evidence/[evidenceId]/route"
+        );
+        const context = {
+          params: Promise.resolve({ workspaceId, evidenceId: id }),
+        };
+        const input = request(path, method, body, key);
+        response =
+          method === "GET"
+            ? await route.GET(input, context)
+            : method === "PATCH"
+              ? await route.PATCH(input, context)
+              : await route.DELETE(input, context);
+      } else {
+        const route = await import(
+          "@/app/api/intelligence/workspaces/[workspaceId]/evidence/route"
+        );
+        const context = { params: Promise.resolve({ workspaceId }) };
+        response =
+          method === "GET"
+            ? await route.GET(request(path), context)
+            : await route.POST(request(path, method, body, key), context);
+      }
+      return { response, envelope: await response.json() };
+    }
+    async function manualInsight(
+      method: "GET" | "POST" | "PATCH",
+      id?: string,
+      body?: unknown,
+      key = randomUUID(),
+      workspaceId = owner.workspaceId,
+    ) {
+      const path = `/api/intelligence/workspaces/${workspaceId}/insights${id ? `/${id}` : ""}`;
+      let response: Response;
+      if (id) {
+        const route = await import(
+          "@/app/api/intelligence/workspaces/[workspaceId]/insights/[insightId]/route"
+        );
+        const context = {
+          params: Promise.resolve({ workspaceId, insightId: id }),
+        };
+        response =
+          method === "GET"
+            ? await route.GET(request(path), context)
+            : await route.PATCH(request(path, method, body, key), context);
+      } else {
+        const route = await import(
+          "@/app/api/intelligence/workspaces/[workspaceId]/insights/route"
+        );
+        const context = { params: Promise.resolve({ workspaceId }) };
+        response =
+          method === "GET"
+            ? await route.GET(request(path), context)
+            : await route.POST(request(path, method, body, key), context);
+      }
+      return { response, envelope: await response.json() };
+    }
+    async function manualAccountingSnapshot() {
+      return {
+        usage:
+          await h.client`SELECT to_jsonb(u) AS row FROM billing_pilot_usage u WHERE workspace_id=${owner.workspaceId} ORDER BY meter`,
+        reservations:
+          await h.client`SELECT id FROM billing_pilot_reservations WHERE workspace_id=${owner.workspaceId} ORDER BY id`,
+        jobs: await h.client`SELECT id FROM intelligence_research_jobs WHERE workspace_id=${owner.workspaceId} ORDER BY id`,
+        authorizations:
+          await h.client`SELECT job_id,child_ordinal,dispatch_id FROM intelligence_research_authorizations WHERE workspace_id=${owner.workspaceId} ORDER BY job_id,child_ordinal`,
+      };
+    }
+    async function manualReceipts() {
+      return h.client`SELECT operation,key,state,result,input_digest FROM intelligence_mutation_receipts WHERE workspace_id=${owner.workspaceId} ORDER BY operation,key`;
+    }
+
+    it("persists the mounted manual cited-insight lifecycle, exact retries, correction and privacy erasure without research usage", async () => {
+      // Real default route composition and canonical DB. Session identity and
+      // erasure key material remain controlled by this existing native fixture.
+      const accounting = await manualAccountingSnapshot();
+      const evidenceBody = {
+        excerpt: `Manual customer observation ${randomUUID()}`,
+        referenceUrl: "https://example.test/manual",
+        observedAt: "2026-01-01T00:00:00.000Z",
+      };
+      const evidenceKey = randomUUID();
+      const first = await manualEvidence(
+        "POST",
+        undefined,
+        evidenceBody,
+        evidenceKey,
+      );
+      expect(first.response.status).toBe(201);
+      const evidenceId = String(first.envelope.data.id);
+      expect(first.envelope.data).toMatchObject({
+        origin: "manual",
+        verified: false,
+        revision: 1,
+        version: 1,
+      });
+      expect(
+        (await manualEvidence("POST", undefined, evidenceBody, evidenceKey))
+          .envelope.data.id,
+      ).toBe(evidenceId);
+      expect(
+        (
+          await manualEvidence(
+            "POST",
+            undefined,
+            { ...evidenceBody, excerpt: "Different intent" },
+            evidenceKey,
+          )
+        ).response.status,
+      ).toBe(409);
+      const second = await manualEvidence("POST", undefined, {
+        excerpt: "A second independent manual observation",
+      });
+      expect(second.response.status).toBe(201);
+      const secondId = String(second.envelope.data.id);
+      expect(
+        (await manualEvidence("GET", evidenceId)).envelope.data,
+      ).toMatchObject({
+        id: evidenceId,
+        excerpt: evidenceBody.excerpt,
+        current_revision: 1,
+        verified: false,
+      });
+      expect(
+        (await manualEvidence("GET")).envelope.data.map(
+          (row: { id: string }) => row.id,
+        ),
+      ).toEqual(expect.arrayContaining([evidenceId, secondId]));
+      const sources = [
+        { evidenceId: secondId, revision: 1 },
+        { evidenceId, revision: 1 },
+      ];
+      const createBody = {
+        kind: "customer",
+        title: "Customer interpretation",
+        body: "Owner-authored synthesis of two manual observations",
+        sources,
+      };
+      const createKey = randomUUID();
+      const created = await manualInsight(
+        "POST",
+        undefined,
+        createBody,
+        createKey,
+      );
+      expect(created.response.status).toBe(201);
+      const insightId = String(created.envelope.data.id);
+      expect(created.envelope.data).toMatchObject({
+        derivation: "manual",
+        status: "draft",
+        version: 1,
+      });
+      const receiptsAfterCreate = await manualReceipts();
+      expect(
+        (await manualInsight("POST", undefined, createBody, createKey)).envelope
+          .data.id,
+      ).toBe(insightId);
+      expect(await manualReceipts()).toEqual(receiptsAfterCreate);
+      expect(
+        (
+          await manualInsight(
+            "POST",
+            undefined,
+            { ...createBody, title: "Changed intent" },
+            createKey,
+          )
+        ).response.status,
+      ).toBe(409);
+      const exactSources = sources
+        .map((source) => ({
+          evidence_id: source.evidenceId,
+          revision: source.revision,
+        }))
+        .sort((a, b) => a.evidence_id.localeCompare(b.evidence_id));
+      expect(
+        (await manualInsight("GET", insightId)).envelope.data.sources,
+      ).toEqual(exactSources);
+      const editKey = randomUUID();
+      const editBody = {
+        action: "edit",
+        expectedVersion: 1,
+        title: "Edited interpretation",
+        body: "Edited owner interpretation",
+        sources,
+      };
+      expect(
+        (await manualInsight("PATCH", insightId, editBody, editKey)).envelope
+          .data,
+      ).toMatchObject({ version: 2, status: "draft" });
+      const afterEdit = await manualReceipts();
+      expect(
+        (await manualInsight("PATCH", insightId, editBody, editKey)).envelope
+          .data.version,
+      ).toBe(2);
+      expect(await manualReceipts()).toEqual(afterEdit);
+      const acceptKey = randomUUID();
+      const acceptBody = { action: "accept", expectedVersion: 2 };
+      expect(
+        (await manualInsight("PATCH", insightId, acceptBody, acceptKey))
+          .envelope.data,
+      ).toMatchObject({ version: 3, status: "accepted" });
+      expect(
+        (await manualInsight("PATCH", insightId, acceptBody, acceptKey))
+          .envelope.data.version,
+      ).toBe(3);
+      const correctionKey = randomUUID();
+      const correction = {
+        ...evidenceBody,
+        excerpt: "Corrected manual observation",
+        expectedVersion: 1,
+      };
+      expect(
+        (await manualEvidence("PATCH", evidenceId, correction, correctionKey))
+          .envelope.data,
+      ).toMatchObject({ revision: 2, version: 2 });
+      expect(
+        (await manualEvidence("PATCH", evidenceId, correction, correctionKey))
+          .envelope.data,
+      ).toMatchObject({ current_revision: 2, version: 2 });
+      const stale = await manualInsight("GET", insightId);
+      expect(stale.envelope.data).toMatchObject({
+        status: "stale",
+        version: 4,
+        sources: exactSources,
+      });
+      const beforeRefusal = await manualReceipts();
+      expect(
+        (
+          await manualInsight("PATCH", insightId, {
+            action: "accept",
+            expectedVersion: 4,
+          })
+        ).response.status,
+      ).toBe(409);
+      expect(
+        (
+          await manualInsight("PATCH", insightId, {
+            ...editBody,
+            expectedVersion: 4,
+          })
+        ).response.status,
+      ).toBe(409);
+      expect(
+        (
+          await manualEvidence("PATCH", evidenceId, {
+            ...correction,
+            excerpt: "Stale correction",
+          })
+        ).response.status,
+      ).toBe(409);
+      expect(await manualReceipts()).toEqual(beforeRefusal);
+      const currentSources = sources.map((source) => ({
+        ...source,
+        revision: source.evidenceId === evidenceId ? 2 : 1,
+      }));
+      expect(
+        (
+          await manualInsight("PATCH", insightId, {
+            ...editBody,
+            expectedVersion: 4,
+            sources: currentSources,
+          })
+        ).envelope.data.version,
+      ).toBe(5);
+      expect(
+        (
+          await manualInsight("PATCH", insightId, {
+            action: "accept",
+            expectedVersion: 5,
+          })
+        ).envelope.data.version,
+      ).toBe(6);
+      const archiveKey = randomUUID();
+      const archiveBody = { action: "archive", expectedVersion: 6 };
+      expect(
+        (await manualInsight("PATCH", insightId, archiveBody, archiveKey))
+          .envelope.data,
+      ).toMatchObject({ version: 7, archived: true });
+      expect(
+        (await manualInsight("PATCH", insightId, archiveBody, archiveKey))
+          .response.status,
+      ).toBe(200);
+      expect((await manualInsight("GET", insightId)).envelope.data.status).toBe(
+        "archived",
+      );
+      expect((await manualInsight("GET")).envelope.data).toEqual([]);
+      const redactKey = randomUUID();
+      const redacted = await manualEvidence(
+        "DELETE",
+        evidenceId,
+        { expectedVersion: 2 },
+        redactKey,
+      );
+      expect(redacted.response.status).toBe(200);
+      expect(redacted.envelope.data).toMatchObject({
+        redacted: true,
+        localComplete: true,
+        pendingDestinations: ["planning"],
+      });
+      expect(
+        (
+          await manualEvidence(
+            "DELETE",
+            evidenceId,
+            { expectedVersion: 2 },
+            redactKey,
+          )
+        ).response.status,
+      ).toBe(200);
+      expect((await manualEvidence("GET", evidenceId)).response.status).toBe(
+        404,
+      );
+      expect((await manualInsight("GET", insightId)).response.status).toBe(404);
+      const replay = await manualInsight(
+        "POST",
+        undefined,
+        createBody,
+        createKey,
+      );
+      expect(replay.response.status).toBe(409);
+      expect(replay.envelope.error.fields).toEqual({ receipt: "redacted" });
+      expect(
+        (await manualEvidence("POST", undefined, evidenceBody, evidenceKey))
+          .response.status,
+      ).toBe(409);
+      expect(
+        (await manualInsight("PATCH", insightId, acceptBody, acceptKey))
+          .response.status,
+      ).toBe(404);
+      const [scrubbed] =
+        await h.client`SELECT state,input_digest,result FROM intelligence_mutation_receipts WHERE workspace_id=${owner.workspaceId} AND operation='insight.create' AND key=${createKey}`;
+      expect(scrubbed).toEqual({
+        state: "scrubbed",
+        input_digest: null,
+        result: null,
+      });
+      const [content] =
+        await h.client`SELECT count(*)::int AS count FROM intelligence_evidence_revisions WHERE workspace_id=${owner.workspaceId} AND evidence_id=${evidenceId} AND (excerpt IS NOT NULL OR reference_url IS NOT NULL OR payload IS NOT NULL)`;
+      expect(content.count).toBe(0);
+      expect(
+        (await manualEvidence("POST", undefined, evidenceBody)).response.status,
+      ).toBe(409);
+      const [audit] =
+        await h.client`SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id=${owner.workspaceId} AND action='intelligence.insight.created' AND target_id=${insightId}`;
+      expect(audit.count).toBe(1);
+      expect(await manualAccountingSnapshot()).toEqual(accounting);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+
+    it("enforces real current membership and owner authority on mounted manual insight and evidence routes", async () => {
+      const accounting = await manualAccountingSnapshot();
+      const evidenceBody = {
+        excerpt: `Authorization observation ${randomUUID()}`,
+      };
+      const createdEvidence = await manualEvidence(
+        "POST",
+        undefined,
+        evidenceBody,
+      );
+      expect(createdEvidence.response.status).toBe(201);
+      const evidenceId = String(createdEvidence.envelope.data.id);
+      const insightBody = {
+        kind: "customer",
+        title: "Private owner interpretation",
+        body: "Private body",
+        sources: [{ evidenceId, revision: 1 }],
+      };
+      const createKey = randomUUID();
+      const createdInsight = await manualInsight(
+        "POST",
+        undefined,
+        insightBody,
+        createKey,
+      );
+      expect(createdInsight.response.status).toBe(201);
+      const insightId = String(createdInsight.envelope.data.id);
+      const receipts = await manualReceipts();
+      const memberId = randomUUID();
+      await h.client`INSERT INTO users(id,clerk_user_id) VALUES(${memberId},${`manual-member-${memberId}`})`;
+      await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${owner.workspaceId},${memberId})`;
+      routeState.actor = { ...owner.actor, userId: memberId } as Actor;
+      expect((await manualEvidence("GET", evidenceId)).response.status).toBe(
+        200,
+      );
+      expect(
+        (await manualInsight("GET", insightId)).envelope.data.sources,
+      ).toEqual([{ evidence_id: evidenceId, revision: 1 }]);
+      expect(
+        (await manualEvidence("POST", undefined, evidenceBody)).response.status,
+      ).toBe(403);
+      expect(
+        (
+          await manualEvidence("PATCH", evidenceId, {
+            excerpt: "Member edit",
+            expectedVersion: 1,
+          })
+        ).response.status,
+      ).toBe(403);
+      expect(
+        (await manualEvidence("DELETE", evidenceId, { expectedVersion: 1 }))
+          .response.status,
+      ).toBe(403);
+      expect(
+        (await manualInsight("POST", undefined, insightBody)).response.status,
+      ).toBe(403);
+      for (const action of ["accept", "archive"])
+        expect(
+          (
+            await manualInsight("PATCH", insightId, {
+              action,
+              expectedVersion: 1,
+            })
+          ).response.status,
+        ).toBe(403);
+      expect(
+        (
+          await manualInsight("PATCH", insightId, {
+            action: "edit",
+            expectedVersion: 1,
+            title: "Member edit",
+            body: "Member body",
+            sources: insightBody.sources,
+          })
+        ).response.status,
+      ).toBe(403);
+      const foreign = await h.ownerFixture();
+      routeState.actor = foreign.actor as Actor;
+      expect((await manualInsight("GET", insightId)).response.status).toBe(404);
+      expect((await manualEvidence("GET", evidenceId)).response.status).toBe(
+        404,
+      );
+      expect(
+        (await manualInsight("POST", undefined, insightBody, createKey))
+          .response.status,
+      ).toBe(404);
+      expect(
+        (
+          await manualInsight(
+            "GET",
+            insightId,
+            undefined,
+            randomUUID(),
+            foreign.workspaceId,
+          )
+        ).response.status,
+      ).toBe(404);
+      expect(
+        (
+          await manualEvidence(
+            "GET",
+            evidenceId,
+            undefined,
+            randomUUID(),
+            foreign.workspaceId,
+          )
+        ).response.status,
+      ).toBe(404);
+      expect(
+        (
+          await manualInsight(
+            "POST",
+            undefined,
+            insightBody,
+            randomUUID(),
+            foreign.workspaceId,
+          )
+        ).response.status,
+      ).toBe(409);
+      routeState.actor = null;
+      expect((await manualInsight("GET", insightId)).response.status).toBe(401);
+      expect((await manualEvidence("GET", evidenceId)).response.status).toBe(
+        401,
+      );
+      expect(
+        (await manualInsight("POST", undefined, insightBody)).response.status,
+      ).toBe(401);
+      routeState.actor = { ...owner.actor, userId: memberId } as Actor;
+      expect(
+        (await manualInsight("POST", undefined, insightBody, createKey))
+          .response.status,
+      ).toBe(403);
+      await h.client`DELETE FROM identity_memberships WHERE workspace_id=${owner.workspaceId} AND user_id=${memberId}`;
+      expect((await manualInsight("GET", insightId)).response.status).toBe(404);
+      expect(
+        (await manualInsight("POST", undefined, insightBody, createKey))
+          .response.status,
+      ).toBe(404);
+      expect((await manualEvidence("GET", evidenceId)).response.status).toBe(
+        404,
+      );
+      expect(await manualReceipts()).toEqual(receipts);
+      expect(await manualAccountingSnapshot()).toEqual(accounting);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+
     it("persists actual owner admission, exact replay, one dispatch/output and one settlement", async () => {
       const key = randomUUID();
       const response = await admit(key);
