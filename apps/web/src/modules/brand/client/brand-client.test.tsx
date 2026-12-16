@@ -1562,10 +1562,9 @@ describe("Brand pronunciation audio mutation responses", () => {
       expect(pending.filter((entry) => entry.method === "PUT")).toHaveLength(4),
     );
     const commands = pending.filter((entry) => entry.method === "PUT");
-    expect(JSON.parse(commands[3]?.body ?? "{}")).toHaveProperty(
-      "expectedRevision",
-      7,
-    );
+    const body = commands[3]?.body;
+    if (typeof body !== "string") throw new Error("Expected a JSON command");
+    expect(JSON.parse(body)).toHaveProperty("expectedRevision", 7);
   });
 
   it("accepts attach and clear profiles, then reloads confirmation context for the committed revision", async () => {
