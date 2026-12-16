@@ -529,6 +529,160 @@ native(
         expect(s.calls()).toBe(1);
       },
     );
+    async function changeTarget(f: Family, action: "edit" | "archive") {
+      await h.db.transaction(async (tx) => {
+        await requireWorkspaceInTransaction(
+          tx,
+          f.actor as Actor,
+          f.workspaceId,
+          "owner",
+        );
+        if (action === "edit")
+          await h.repo.patchCompetitor(
+            tx as unknown as AppTxExecutor,
+            f.workspaceId,
+            f.ids[1],
+            1,
+            { name: "Revised competitor" },
+          );
+        else
+          await h.repo.archiveCompetitor(
+            tx as unknown as AppTxExecutor,
+            f.workspaceId,
+            f.ids[1],
+            1,
+          );
+      });
+      const [o] =
+        await h.client`SELECT cancel_requested_at FROM intelligence_pilot_research_operations WHERE workspace_id=${f.workspaceId} AND job_id=${f.jobId}`;
+      expect(o.cancel_requested_at).not.toBeNull();
+    }
+    it.each(["edit", "archive"] as const)(
+      "records a durable cancellation before any dispatch on competitor %s",
+      async (action) => {
+        const f = await accepted(),
+          s = service(async () => response([ad("never")]));
+        await changeTarget(f, action);
+        expect(await s.execution.execute(locator(f), h.cap)).toMatchObject({
+          state: "not-dispatched",
+        });
+        expect(await s.execution.cancel(locator(f), h.cap)).toMatchObject({
+          state: "settled",
+          decision: "release",
+        });
+        expect((await assertSettled(f, "release", 0)).job.state).toBe(
+          "cancelled",
+        );
+        expect(s.calls()).toBe(0);
+      },
+    );
+    it.each(["edit", "archive"] as const)(
+      "retains one prior delivery on competitor %s",
+      async (action) => {
+        const f = await accepted(),
+          s = service(async () => response([ad("earlier")]));
+        expect(await s.execution.execute(locator(f), h.cap)).toMatchObject({
+          state: "progress",
+        });
+        await changeTarget(f, action);
+        expect(await s.execution.cancel(locator(f), h.cap)).toMatchObject({
+          state: "settled",
+          decision: "capture",
+        });
+        expect((await assertSettled(f, "capture", 1)).job.state).toBe(
+          "cancelled",
+        );
+        expect(s.calls()).toBe(1);
+      },
+    );
+    it("reconciles a known late response after competitor archive without restoring content", async () => {
+      const f = await accepted(),
+        entered = gate(),
+        release = gate();
+      const s = service(async () => {
+        entered.release();
+        await release.promise;
+        return response([ad("late-archive")]);
+      });
+      const pending = s.execution.execute(locator(f), h.cap);
+      try {
+        await deadline(entered.promise);
+        await changeTarget(f, "archive");
+        expect(await s.execution.cancel(locator(f), h.cap)).toMatchObject({
+          state: "unknown",
+        });
+        release.release();
+        const result = await deadline(pending);
+        await assertHeld(f, 1, 0);
+        expect(
+          await s.execution.reconcile(retryOf(result), h.cap),
+        ).toMatchObject({ state: "settled", decision: "release" });
+        expect((await assertSettled(f, "release", 0)).job.state).toBe(
+          "cancelled",
+        );
+        expect(s.calls()).toBe(1);
+      } finally {
+        release.release();
+        await pending;
+      }
+    });
+    it("reports provider pagination without usable excerpts as partial with no charge", async () => {
+      const f = await accepted(1),
+        s = service(async () =>
+          response([{ ...ad("no-body"), ad_creative_bodies: [] }], true),
+        );
+      expect(await s.execution.execute(locator(f), h.cap)).toMatchObject({
+        state: "settled",
+        decision: "release",
+      });
+      expect((await assertSettled(f, "release", 0)).job.state).toBe("partial");
+      expect(await s.execution.execute(locator(f), h.cap)).toMatchObject({
+        state: "settled",
+        decision: "release",
+        changed: false,
+      });
+      expect(s.calls()).toBe(1);
+    });
+    it.each([false, true])(
+      "accepts only this job's own corrected observations before another child, outside change %s",
+      async (other) => {
+        const f = await accepted(2);
+        let counter = 0;
+        const s = service(async () => {
+          const index = counter++ % 2;
+          return response([
+            {
+              ...ad("refresh-" + index),
+              ad_creative_bodies: [
+                counter > 2 && index === 0 ? "New ad copy" : "Original ad copy",
+              ],
+            },
+          ]);
+        });
+        await s.execution.execute(locator(f), h.cap);
+        await s.execution.execute(locator(f), h.cap);
+        await assertSettled(f, "capture", 2);
+        const next = { ...f, jobId: await admit(f) };
+        expect(await s.execution.execute(locator(next), h.cap)).toMatchObject({
+          state: "progress",
+        });
+        const [state] =
+          await h.client`SELECT j.generation AS accepted,s.generation AS current_gen
+        FROM intelligence_research_jobs j JOIN intelligence_workspace_state s ON s.workspace_id=j.workspace_id WHERE j.id=${next.jobId}`;
+        expect(state.current_gen).toBe(state.accepted + 1);
+        if (other)
+          await h.client`UPDATE intelligence_workspace_state SET generation=generation+1 WHERE workspace_id=${f.workspaceId}`;
+        expect(await s.execution.execute(locator(next), h.cap)).toMatchObject({
+          state: other ? "not-dispatched" : "settled",
+        });
+        expect(s.calls()).toBe(other ? 3 : 4);
+        if (other) await assertHeld(next, 1, 1);
+        else await assertSettled(next, "capture", 2);
+        const [row] =
+          await h.client`SELECT generation FROM intelligence_research_jobs WHERE id=${next.jobId}`;
+        expect(row.generation).toBe(state.accepted);
+      },
+    );
     it("never recreates redacted evidence on a later exact external-ID observation", async () => {
       const f = await accepted(1),
         s = service(async () => response([ad("redacted")]));
