@@ -603,3 +603,164 @@ it("shows generic blocked status for an unknown server reason without exposing i
   expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Open draft" })).toBeNull();
 });
+
+const pendingDraft = (overrides: Record<string, unknown> = {}) =>
+  decision({
+    state: "accepted",
+    version: 2,
+    handoff_status: "queued",
+    handoffRecovery: {
+      review: "a".repeat(64),
+      objectiveText: "Review our observed campaign performance.",
+    },
+    ...overrides,
+  });
+const recoveryWrites = () =>
+  fixture.request.mock.calls.filter(([, init]) => init?.method === "PATCH");
+it("requires an owner to review the pending draft and confirms only the exact displayed recovery", async () => {
+  Object.assign(fixture.workspace.selectedWorkspace, { role: "owner" });
+  let item = pendingDraft();
+  const read = reads(() => [item]);
+  fixture.request.mockImplementation((path, init) => {
+    if (init?.method === "PATCH") {
+      item = decision({
+        state: "handed_off",
+        version: 3,
+        handoff_status: "acknowledged",
+        planningCampaignId: campaignId,
+      });
+      return Promise.resolve(item);
+    }
+    return read(path, init);
+  });
+  render(<AnalyticsDashboard />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Review pending draft" }),
+  );
+  expect(
+    screen.getByText("Review our observed campaign performance."),
+  ).toBeTruthy();
+  expect(screen.getByText(/one Planning campaign slot/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel review" }));
+  expect(recoveryWrites()).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "Review pending draft" }));
+  const confirm = screen.getByRole("button", {
+    name: "Confirm Planning handoff",
+  });
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  const open = await screen.findByRole("link", { name: "Open draft" });
+  expect(open.getAttribute("href")).toBe(`/strategy/campaign/${campaignId}`);
+  expect(recoveryWrites()).toHaveLength(1);
+  expect(JSON.parse(recoveryWrites()[0][1].body)).toEqual({
+    state: "resume",
+    expectedVersion: 2,
+    review: "a".repeat(64),
+  });
+});
+it("withdraws a superseded recovery review instead of confirming the changed command", async () => {
+  Object.assign(fixture.workspace.selectedWorkspace, { role: "owner" });
+  let item = pendingDraft();
+  fixture.request.mockImplementation(reads(() => [item]));
+  render(<AnalyticsDashboard />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Review pending draft" }),
+  );
+  item = pendingDraft({
+    handoffRecovery: {
+      review: "b".repeat(64),
+      objectiveText: "Updated objective.",
+    },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Refresh handoff status" }),
+  );
+  await screen.findByRole("button", { name: "Review pending draft" });
+  expect(
+    screen.queryByRole("button", { name: "Confirm Planning handoff" }),
+  ).toBeNull();
+  expect(recoveryWrites()).toHaveLength(0);
+});
+it("rechecks a lost confirmation through a read without a second write", async () => {
+  Object.assign(fixture.workspace.selectedWorkspace, { role: "owner" });
+  let item = pendingDraft();
+  const read = reads(() => [item]);
+  fixture.request.mockImplementation((path, init) => {
+    if (init?.method === "PATCH") {
+      item = decision({
+        state: "handed_off",
+        version: 3,
+        handoff_status: "acknowledged",
+        planningCampaignId: campaignId,
+      });
+      throw Error("Private transport detail");
+    }
+    return read(path, init);
+  });
+  render(<AnalyticsDashboard />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Review pending draft" }),
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Confirm Planning handoff" }),
+  );
+  await screen.findByText(/could not be confirmed/i);
+  expect(screen.queryByText(/Private transport/)).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Confirm Planning handoff" }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Review pending draft" }),
+  ).toBeNull();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Refresh handoff status" }),
+  );
+  await screen.findByRole("link", { name: "Open draft" });
+  expect(recoveryWrites()).toHaveLength(1);
+});
+it.each(["role", "workspace", "generation"] as const)(
+  "checks the current %s before attempting a handoff even before rerender",
+  async (change) => {
+    Object.assign(fixture.workspace.selectedWorkspace, { role: "owner" });
+    fixture.request.mockImplementation(reads(() => [pendingDraft()]));
+    render(<AnalyticsDashboard />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Review pending draft" }),
+    );
+    if (change === "role")
+      Object.assign(fixture.workspace.selectedWorkspace, { role: "member" });
+    if (change === "workspace")
+      fixture.workspace.selectedWorkspace.id = "workspace-b";
+    if (change === "generation") fixture.workspace.generation++;
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirm Planning handoff" }),
+    );
+    expect(recoveryWrites()).toHaveLength(0);
+  },
+);
+it.each(["member", "malformed", "stale", "acknowledged", "blocked"] as const)(
+  "does not offer recovery for a %s decision",
+  async (condition) => {
+    Object.assign(fixture.workspace.selectedWorkspace, {
+      role: condition === "member" ? "member" : "owner",
+    });
+    const item = pendingDraft(
+      condition === "malformed"
+        ? { handoffRecovery: { review: "invalid", objectiveText: "No" } }
+        : condition === "stale"
+          ? { learning_status: "stale" }
+          : condition === "acknowledged"
+            ? { acknowledgment_id: acknowledgementId }
+            : condition === "blocked"
+              ? { handoff_status: "blocked" }
+              : {},
+    );
+    fixture.request.mockImplementation(reads(() => [item]));
+    render(<AnalyticsDashboard />);
+    await screen.findByText(/accepted ·/);
+    expect(
+      screen.queryByRole("button", { name: "Review pending draft" }),
+    ).toBeNull();
+    expect(recoveryWrites()).toHaveLength(0);
+  },
+);

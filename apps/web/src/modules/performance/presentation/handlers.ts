@@ -443,9 +443,17 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
       try {
         const context = await resolve(request, "performance:write");
         const body = validate(
-          decisionSchema
-            .extend({ state: z.enum(["accepted", "dismissed"]) })
-            .strict(),
+          z.union([
+            decisionSchema
+              .extend({ state: z.enum(["accepted", "dismissed"]) })
+              .strict(),
+            decisionSchema
+              .extend({
+                state: z.literal("resume"),
+                review: z.string().regex(/^[a-f0-9]{64}$/u),
+              })
+              .strict(),
+          ]),
           await readBody(request),
         );
         return Response.json(
@@ -455,6 +463,7 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
             body.expectedVersion,
             body.state,
             planningHandoff,
+            body.state === "resume" ? body.review : undefined,
           ),
           { headers: { "cache-control": "no-store" } },
         );
