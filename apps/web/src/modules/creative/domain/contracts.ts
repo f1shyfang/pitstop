@@ -239,7 +239,7 @@ export interface CreativeRepository {
 }
 
 export interface CreativeIdentityPort {
-  guardMutation(request: Request): void;
+  guardMutation(request: Request, options?: { maxBytes: number }): void;
   /** Membership and the read query share one current workspace transaction. */
   withWorkspaceRead<T>(
     request: Request,

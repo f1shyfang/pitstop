@@ -274,7 +274,9 @@ export function createCreativeVariantHandler(dependencies: {
       context: { params: Promise<{ creativeId: string }> },
     ) {
       try {
-        dependencies.identity.guardMutation(request);
+        dependencies.identity.guardMutation(request, {
+          maxBytes: MEDIA_SELECTION_MAX_BYTES,
+        });
       } catch (error) {
         return (
           sharedIdentityErrorResponse(error) ??

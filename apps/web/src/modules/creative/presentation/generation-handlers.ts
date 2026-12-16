@@ -104,7 +104,9 @@ export function createGenerationHandlers(dependencies: {
     },
     async POSTQuote(request: Request) {
       try {
-        dependencies.identity.guardMutation(request);
+        dependencies.identity.guardMutation(request, {
+          maxBytes: MEDIA_SELECTION_MAX_BYTES,
+        });
       } catch (error) {
         return (
           sharedIdentityErrorResponse(error) ??
@@ -373,7 +375,9 @@ export function createGenerationHandlers(dependencies: {
       context: { params: Promise<{ jobId: string }> },
     ) {
       try {
-        dependencies.identity.guardMutation(request);
+        dependencies.identity.guardMutation(request, {
+          maxBytes: MEDIA_SELECTION_MAX_BYTES,
+        });
       } catch (error) {
         return (
           sharedIdentityErrorResponse(error) ??

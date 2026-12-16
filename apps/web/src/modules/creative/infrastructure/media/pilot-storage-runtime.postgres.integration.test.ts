@@ -381,6 +381,174 @@ describe.skipIf(!nativeUrl)(
       expect(media.id).toBe(session.uploadId);
       return { mediaId: String(media.id), mediaVersion: Number(media.version) };
     }
+    it("binds ordered slide text to the original uploaded images through save, change and replay", async () => {
+      const scope = await workspace();
+      const a = await uploadImage(scope),
+        b = await uploadImage(scope),
+        c = await uploadImage(scope);
+      const ref = (media: typeof a) => ({
+        assetId: media.mediaId,
+        version: media.mediaVersion,
+      });
+      const setResponse = await createSet(
+        scope.request("sets", {
+          name: "Source pair",
+          mediaType: "image",
+          members: [
+            { ...a, position: 0 },
+            { ...b, position: 1 },
+          ],
+        }),
+      );
+      expect(setResponse.status).toBe(201);
+      const { set } = (await setResponse.json()).data;
+      const created = await createCreative(
+        scope.request("creatives", {
+          title: "Image sequence",
+          formatKey: "slideshow",
+          modeKey: "slideshow",
+        }),
+      );
+      expect(created.status).toBe(201);
+      const { creative } = (await created.json()).data;
+      const path = `creatives/${creative.id}/variants`;
+      const context = { params: Promise.resolve({ creativeId: creative.id }) };
+      const save = (body: unknown) =>
+        saveVariant(
+          scope.request(path, body, {
+            "content-length": String(Buffer.byteLength(JSON.stringify(body))),
+          }),
+          context,
+        );
+      const list = () => readSavedVariants(scope.request(path), context);
+      const slides = [
+        {
+          media: ref(b),
+          text: "Second image first.\r\nLine two" + "紙".repeat(4800),
+        },
+        { media: ref(c), text: "\t受け取る  📝 " + "花".repeat(1500) },
+        { media: ref(a), text: "" },
+      ];
+      const input = {
+        formatKey: "slideshow",
+        modeKey: "slideshow",
+        media: [ref(c)],
+        sets: [
+          { setId: set.id, version: set.version, members: [ref(a), ref(b)] },
+        ],
+        slideComposition: { version: 1, slides },
+      };
+      const usage = () =>
+        client`SELECT meter,used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${scope.id} ORDER BY meter`;
+      const prior = await usage();
+      expect(Buffer.byteLength(JSON.stringify(input))).toBeGreaterThan(16_384);
+      const initial = await save({ input, language: "en" });
+      expect(initial.status).toBe(201);
+      const parent = (await initial.json()).data.variant;
+      const creationId = randomUUID();
+      const revised = [
+        slides[2],
+        { ...slides[1], text: "Revised only on the child" + "時".repeat(1500) },
+        slides[0],
+      ];
+      const childInput = {
+        ...input,
+        slideComposition: { version: 1, slides: revised },
+      };
+      const child = {
+        creationId,
+        parentVariantId: parent.id,
+        language: "en",
+        input: childInput,
+      };
+      const responses = await Promise.all([save(child), save(child)]);
+      expect(responses.map((r) => r.status).sort()).toEqual([200, 201]);
+      for (const response of responses) {
+        const saved = (await response.json()).data.variant;
+        expect(saved.id).toBe(creationId);
+        expect(saved.inputHash).not.toBe(parent.inputHash);
+      }
+      const variants = async () => {
+        const page = await list();
+        expect(page.status).toBe(200);
+        const items = (await page.json()).data.variants;
+        expect(items).toHaveLength(2);
+        const current = (id: string) =>
+          items.find((row: { id: string }) => row.id === id);
+        expect(current(parent.id).input).toEqual(input);
+        expect(current(creationId).input).toEqual(childInput);
+        return items;
+      };
+      const original = await variants();
+      for (const different of [
+        slides,
+        [...revised].reverse(),
+        revised.map((card, i) =>
+          i === 1 ? { ...card, text: "Altered" } : card,
+        ),
+      ]) {
+        expect(
+          (
+            await save({
+              ...child,
+              input: {
+                ...childInput,
+                slideComposition: { version: 1, slides: different },
+              },
+            })
+          ).status,
+        ).toBe(409);
+      }
+      for (const invalid of [
+        [slides[0], slides[0], slides[1]],
+        slides.slice(1),
+        [...slides, { media: ref(a), text: "Extra" }],
+      ]) {
+        expect(
+          (
+            await save({
+              input: {
+                ...input,
+                slideComposition: { version: 1, slides: invalid },
+              },
+            })
+          ).status,
+        ).toBe(400);
+      }
+      const changed = await editSet(
+        new Request(
+          scope.request(`sets/${set.id}`, {
+            expectedVersion: set.version,
+            members: [
+              { ...b, position: 0 },
+              { ...a, position: 1 },
+            ],
+          }),
+          { method: "PATCH" },
+        ),
+        { params: Promise.resolve({ setId: set.id }) },
+      );
+      expect(changed.status).toBe(200);
+      expect((await save({ ...child, creationId: randomUUID() })).status).toBe(
+        409,
+      );
+      expect((await save(child)).status).toBe(200);
+      expect(await variants()).toEqual(original);
+      expect(await usage()).toEqual(prior);
+      const [counts] = await client`SELECT
+       (SELECT count(*)::int FROM identity_audit_events WHERE workspace_id=${scope.id} AND action='creative.variant.created') AS audits,
+       (SELECT count(*)::int FROM creative_annotation_revisions WHERE workspace_id=${scope.id}) AS annotations,
+       (SELECT count(*)::int FROM creative_quotes WHERE workspace_id=${scope.id}) AS quotes,
+       (SELECT count(*)::int FROM creative_jobs WHERE workspace_id=${scope.id}) AS jobs`;
+      expect(counts).toEqual({ audits: 2, annotations: 2, quotes: 0, jobs: 0 });
+      const foreign = await workspace(false);
+      expect((await save(child)).status).toBe(404);
+      expect((await list()).status).toBe(404);
+      await client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${scope.id},${foreign.actorId})`;
+      expect((await save(child)).status).toBe(409);
+      await client`DELETE FROM identity_memberships WHERE workspace_id=${scope.id} AND user_id=${foreign.actorId}`;
+      expect((await list()).status).toBe(404);
+    }, 30000);
     it("replays one exact saved-child creation across preference/source changes and rejects scoped collisions", async () => {
       const scope = await workspace();
       const originalClerkId = fixture.clerkId;
