@@ -766,3 +766,95 @@ it("removes a persona from local choices when authoritative reload confirms remo
     screen.queryByRole("button", { name: "Open persona Maya" }),
   ).toBeNull();
 });
+
+it("respects a newer complete list omitting a previously opened persona", async () => {
+  render(<PersonaWorkspace notify={vi.fn()} />);
+  await open();
+  click("Close persona");
+  archived = true;
+  click("Refresh personas");
+  await screen.findByText("No saved personas");
+  expect(
+    screen.queryByRole("button", { name: "Open persona Maya" }),
+  ).toBeNull();
+});
+it("reconciles an uncertain committed archive through a successful empty refresh", async () => {
+  const normal = h.request.getMockImplementation();
+  h.request.mockImplementation((path, init) => {
+    if (init?.method === "DELETE") {
+      archived = true;
+      return Promise.reject(Error("Archive response lost"));
+    }
+    return normal?.(path, init);
+  });
+  render(<PersonaWorkspace notify={vi.fn()} />);
+  await open();
+  click("Archive persona");
+  click("Confirm archive persona");
+  await screen.findByText("Archive response lost");
+  click("Close persona");
+  click("Refresh personas");
+  await screen.findByText("No saved personas");
+  expect(
+    screen.queryByRole("button", { name: "Open persona Maya" }),
+  ).toBeNull();
+  expect(writes()).toHaveLength(1);
+});
+it("does not re-add opened records missing from a fresh first page, but keeps their version floor if later listed", async () => {
+  const normal = h.request.getMockImplementation();
+  let refreshed = false;
+  const old = clone(persona);
+  h.request.mockImplementation((path, init) => {
+    if (refreshed && path.includes("/personas?"))
+      return Promise.resolve(
+        path.includes("cursor=")
+          ? { personas: [old], nextCursor: null }
+          : {
+              personas: [
+                { ...old, id: "other-persona", name: "Other persona" },
+              ],
+              nextCursor: "next-page",
+            },
+      );
+    return normal?.(path, init);
+  });
+  render(<PersonaWorkspace notify={vi.fn()} />);
+  await open();
+  persona = { ...persona, name: "Updated Maya", version: 6 };
+  click("Reload saved persona");
+  await screen.findByDisplayValue("Updated Maya");
+  click("Close persona");
+  refreshed = true;
+  click("Refresh personas");
+  await screen.findByRole("button", { name: "Open persona Other persona" });
+  expect(
+    screen.queryByRole("button", { name: "Open persona Updated Maya" }),
+  ).toBeNull();
+  click("Load more personas");
+  await screen.findByRole("button", { name: "Open persona Updated Maya" });
+  expect(screen.getByText("Version 6 · Base review required")).toBeTruthy();
+});
+it("preserves an authoritative receipt newer than an in-flight list that omits its ID", async () => {
+  const normal = h.request.getMockImplementation();
+  let lists = 0,
+    finish!: (value: unknown) => void;
+  h.request.mockImplementation((path, init) =>
+    path.includes("/personas?") && ++lists > 1
+      ? new Promise((resolve) => {
+          finish = resolve;
+        })
+      : normal?.(path, init),
+  );
+  render(<PersonaWorkspace notify={vi.fn()} />);
+  await open();
+  click("Refresh personas");
+  await waitFor(() => expect(finish).toBeTruthy());
+  persona = { ...persona, name: "Newer receipt", version: 6 };
+  click("Reload saved persona");
+  await screen.findByDisplayValue("Newer receipt");
+  click("Close persona");
+  await act(async () => finish({ personas: [], nextCursor: null }));
+  expect(
+    screen.getByRole("button", { name: "Open persona Newer receipt" }),
+  ).toBeTruthy();
+});

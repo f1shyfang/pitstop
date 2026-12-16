@@ -24,15 +24,22 @@ const message = (cause: unknown) =>
 type ImageRef = { id: string; version: number };
 type PersonaChange = { persona: Persona } | { archivedId: string };
 
+type PersonaReceipt = { persona: Persona | null; revision: number };
+
 function mergeConfirmed(
   rows: Persona[],
-  confirmed: Map<string, Persona | null>,
+  confirmed: Map<string, PersonaReceipt>,
+  receivedAfter = Number.POSITIVE_INFINITY,
 ) {
   const merged = new Map(rows.map((row) => [row.id, row]));
-  for (const [id, known] of confirmed) {
+  for (const [id, receipt] of confirmed) {
     const listed = merged.get(id);
-    if (!known) merged.delete(id);
-    else if (!listed || listed.version <= known.version) merged.set(id, known);
+    if (!receipt.persona) merged.delete(id);
+    else if (
+      (listed && listed.version <= receipt.persona.version) ||
+      (!listed && receipt.revision > receivedAfter)
+    )
+      merged.set(id, receipt.persona);
   }
   return [...merged.values()];
 }
@@ -80,9 +87,10 @@ function Personas({
   notify: (message: string) => void;
 }) {
   const [rows, setRows] = useState<Persona[]>([]);
-  // Authoritative detail/mutation receipts survive failed or older list reads.
-  // Null tombstones prevent archived IDs from reappearing in this scope.
-  const confirmed = useRef(new Map<string, Persona | null>());
+  // Receipts supply version floors and tombstones, not permanent list membership.
+  // Only receipts arriving after a list request can add IDs omitted by that reply.
+  const confirmed = useRef(new Map<string, PersonaReceipt>());
+  const receiptRevision = useRef(0);
   const [cursor, setCursor] = useState<string | null>(null);
   const [retryCursor, setRetryCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -99,20 +107,32 @@ function Personas({
   const reconcile = useCallback(
     (change: PersonaChange) => {
       if (!current()) return null;
+      const id = "archivedId" in change ? change.archivedId : change.persona.id;
+      const known = confirmed.current.get(id);
       if ("archivedId" in change) {
-        confirmed.current.set(change.archivedId, null);
-      } else {
-        const known = confirmed.current.get(change.persona.id);
-        if (
-          known === undefined ||
-          (known && known.version <= change.persona.version)
-        )
-          confirmed.current.set(change.persona.id, change.persona);
+        confirmed.current.set(id, {
+          persona: null,
+          revision: ++receiptRevision.current,
+        });
+      } else if (
+        !known ||
+        (known.persona && known.persona.version <= change.persona.version)
+      ) {
+        confirmed.current.set(id, {
+          persona: change.persona,
+          revision: ++receiptRevision.current,
+        });
       }
-      setRows((previous) => mergeConfirmed(previous, confirmed.current));
-      return "persona" in change
-        ? (confirmed.current.get(change.persona.id) ?? null)
-        : null;
+      const receipt = confirmed.current.get(id);
+      setRows((previous) =>
+        mergeConfirmed(
+          receipt?.persona
+            ? [...previous.filter((row) => row.id !== id), receipt.persona]
+            : previous,
+          confirmed.current,
+        ),
+      );
+      return receipt?.persona ?? null;
     },
     [current],
   );
@@ -121,6 +141,7 @@ function Personas({
       if (!current() || (next && reading.current)) return;
       reading.current = true;
       const attempt = ++sequence.current;
+      const receiptsAtStart = receiptRevision.current;
       setLoading(true);
       setError("");
       setRetryCursor(next);
@@ -143,8 +164,8 @@ function Personas({
         if (next) seen.current.add(next);
         for (const row of result.personas) {
           const known = confirmed.current.get(row.id);
-          if (known && row.version > known.version)
-            confirmed.current.set(row.id, row);
+          if (known?.persona && row.version > known.persona.version)
+            confirmed.current.set(row.id, { ...known, persona: row });
         }
         setRows((previous) =>
           mergeConfirmed(
@@ -157,6 +178,7 @@ function Personas({
               ).values(),
             ],
             confirmed.current,
+            receiptsAtStart,
           ),
         );
         setCursor(result.nextCursor ?? null);
