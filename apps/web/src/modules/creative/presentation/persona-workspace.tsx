@@ -126,8 +126,8 @@ function Personas({
       const receipt = confirmed.current.get(id);
       setRows((previous) =>
         mergeConfirmed(
-          receipt?.persona
-            ? [...previous.filter((row) => row.id !== id), receipt.persona]
+          receipt?.persona && !previous.some((row) => row.id === id)
+            ? [...previous, receipt.persona]
             : previous,
           confirmed.current,
         ),
@@ -164,8 +164,17 @@ function Personas({
         if (next) seen.current.add(next);
         for (const row of result.personas) {
           const known = confirmed.current.get(row.id);
-          if (known?.persona && row.version > known.persona.version)
-            confirmed.current.set(row.id, { ...known, persona: row });
+          if (
+            !known ||
+            (known.persona &&
+              (row.version > known.persona.version ||
+                (row.version === known.persona.version &&
+                  known.revision <= receiptsAtStart)))
+          )
+            confirmed.current.set(row.id, {
+              revision: known?.revision ?? 0,
+              persona: row,
+            });
         }
         setRows((previous) =>
           mergeConfirmed(
@@ -257,6 +266,7 @@ function Personas({
           api={api}
           workspaceId={workspaceId}
           onClose={() => setEditing(null)}
+          latest={confirmed.current}
           onReconciled={reconcile}
           onSaved={() => {
             void load();
@@ -270,6 +280,7 @@ function Personas({
 
 function PersonaEditor({
   id,
+  latest,
   api,
   workspaceId,
   onClose,
@@ -278,6 +289,7 @@ function PersonaEditor({
   notify,
 }: {
   id?: string;
+  latest: ReadonlyMap<string, PersonaReceipt>;
   api: CreativeWorkspaceApi;
   workspaceId: string;
   onClose: () => void;
@@ -293,7 +305,7 @@ function PersonaEditor({
   const [dirty, setDirty] = useState(false),
     [loading, setLoading] = useState(!!id),
     [busy, setBusy] = useState(false),
-    [blocked, setBlocked] = useState(false);
+    [readBlocked, setBlocked] = useState(false);
   const [error, setError] = useState("");
   const [pendingCreate, setPendingCreate] = useState<{
     key: string;
@@ -446,6 +458,10 @@ function PersonaEditor({
   const admitted =
     !!persona &&
     ["quoted", "training", "ready"].includes(persona.trainingStatus);
+  const observed = persona ? latest.get(persona.id) : undefined;
+  const superseded =
+    persona && observed?.persona && observed.persona.version > persona.version;
+  const blocked = readBlocked || !!superseded;
   const locked = busy || loading || blocked || !!pendingCreate || admitted;
   async function save() {
     if (
@@ -723,11 +739,20 @@ function PersonaEditor({
               archive are unavailable here.
             </p>
           )}
-          <p>
-            Saved version {persona.version} ·{" "}
-            {persona.baseReviewedAt ? "Base reviewed" : "Base review required"}.
-            Training is unavailable.
-          </p>
+          {superseded ? (
+            <p>
+              A newer profile is available. Review the latest version before
+              continuing.
+            </p>
+          ) : (
+            <p>
+              Saved version {persona.version} ·{" "}
+              {persona.baseReviewedAt
+                ? "Base reviewed"
+                : "Base review required"}
+              . Training is unavailable.
+            </p>
+          )}
           {dirty && <p>Save profile changes before reviewing or archiving.</p>}
           {persona.baseMediaId && persona.baseMediaVersion && (
             <Button

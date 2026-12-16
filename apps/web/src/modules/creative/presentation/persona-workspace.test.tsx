@@ -858,3 +858,116 @@ it("preserves an authoritative receipt newer than an in-flight list that omits i
     screen.getByRole("button", { name: "Open persona Newer receipt" }),
   ).toBeTruthy();
 });
+
+it("keeps the latest listed review when a slower detail read finishes", async () => {
+  persona = {
+    ...persona,
+    baseMediaId: image.id,
+    baseMediaVersion: image.version,
+    baseReviewedAt: "2026-12-15T00:00:00Z",
+  };
+  const older = clone(persona);
+  const normal = h.request.getMockImplementation();
+  let finishList!: (reply: unknown) => void,
+    finishRead!: (reply: unknown) => void,
+    lists = 0;
+  h.request.mockImplementation((path, init) => {
+    if (path.includes("/personas?") && ++lists > 1)
+      return new Promise((resolve) => {
+        finishList = resolve;
+      });
+    if (path.endsWith("/personas/persona-a"))
+      return new Promise((resolve) => {
+        finishRead = resolve;
+      });
+    return normal?.(path, init);
+  });
+  render(<PersonaWorkspace notify={vi.fn()} />);
+  await screen.findByRole("button", { name: "Open persona Maya" });
+  click("Refresh personas");
+  click("Open persona Maya");
+  await waitFor(() => expect(finishRead).toBeTruthy());
+  const newer = {
+    ...older,
+    version: 3,
+    baseReviewedAt: null,
+    name: "Maya updated",
+  };
+  await act(async () => finishList({ personas: [newer], nextCursor: null }));
+  expect(screen.getByText("Version 3 · Base review required")).toBeTruthy();
+  await act(async () => finishRead({ persona: older }));
+  expect(screen.getByLabelText("Persona name")).toHaveProperty(
+    "value",
+    "Maya updated",
+  );
+  expect(
+    screen.getByText(/Saved version 3 · Base review required/),
+  ).toBeTruthy();
+  click("Close persona");
+  expect(screen.getByText("Version 3 · Base review required")).toBeTruthy();
+  expect(writes()).toHaveLength(0);
+});
+
+it("keeps page order on readback", async () => {
+  h.request.mockResolvedValueOnce({
+    personas: [clone(persona), { ...persona, id: "other", name: "Other" }],
+    nextCursor: null,
+  });
+  render(<PersonaWorkspace notify={vi.fn()} />);
+  await open();
+  click("Close persona");
+  expect(
+    screen
+      .getAllByRole("button", { name: /Open persona/ })
+      .map((button) => button.textContent),
+  ).toEqual(["Open persona Maya", "Open persona Other"]);
+});
+
+it("blocks a superseded editor without erasing a local edit after refresh", async () => {
+  persona = {
+    ...persona,
+    baseMediaId: image.id,
+    baseMediaVersion: image.version,
+    baseReviewedAt: "2026-12-15T00:00:00Z",
+  };
+  const normal = h.request.getMockImplementation();
+  let finishList!: (reply: unknown) => void,
+    lists = 0;
+  h.request.mockImplementation((path, init) =>
+    path.includes("/personas?") && ++lists > 1
+      ? new Promise((resolve) => {
+          finishList = resolve;
+        })
+      : normal?.(path, init),
+  );
+  render(<PersonaWorkspace notify={vi.fn()} />);
+  await screen.findByRole("button", { name: "Open persona Maya" });
+  click("Refresh personas");
+  await open();
+  fireEvent.change(screen.getByLabelText("Persona name"), {
+    target: { value: "Local edit" },
+  });
+  persona = {
+    ...persona,
+    version: 3,
+    baseReviewedAt: null,
+    name: "Maya updated",
+  };
+  await act(async () =>
+    finishList({ personas: [clone(persona)], nextCursor: null }),
+  );
+  expect(screen.getByDisplayValue("Local edit")).toBeTruthy();
+  expect(screen.queryByText(/Saved version 2 · Base reviewed/)).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Save profile changes" }),
+  ).toHaveProperty("disabled", true);
+  expect(
+    screen.getByText(/Reload the saved persona before another change/),
+  ).toBeTruthy();
+  click("Reload saved persona");
+  await screen.findByDisplayValue("Maya updated");
+  expect(
+    screen.getByText(/Saved version 3 · Base review required/),
+  ).toBeTruthy();
+  expect(writes()).toHaveLength(0);
+});
