@@ -804,7 +804,7 @@ native(
         `?jobId=${data.id}&page=11`,
         `?jobId=${data.id}&jobId=${data.id}&page=1`,
       ]) {
-        expect((await readRadar(query)).status, query).toBe(400);
+        expect((await readRadar(query)).status, query).toBe(422);
       }
       const next = await admitCompetitors(ids);
       await run();

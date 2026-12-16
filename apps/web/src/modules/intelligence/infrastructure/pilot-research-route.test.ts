@@ -213,6 +213,11 @@ describe("source research through the default public route", () => {
         )
       ).status,
     ).toBe(200);
-    expect(harness.radar).toHaveBeenCalledWith(harness.tx, workspaceId, true);
+    expect(harness.radar).toHaveBeenCalledWith(
+      harness.tx,
+      workspaceId,
+      true,
+      undefined,
+    );
   });
 });

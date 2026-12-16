@@ -297,6 +297,22 @@ const researchInput = z
       competitorCommandSchema.safeParse(value).success,
   );
 
+function radarContinuation(request: Request) {
+  const params = new URL(request.url).searchParams;
+  if (!params.size || (params.size === 1 && params.get("page") === "1")) return;
+  const jobId = params.get("jobId"),
+    page = params.get("page");
+  if (
+    params.size !== 2 ||
+    !jobId ||
+    !z.uuid().safeParse(jobId).success ||
+    !page ||
+    !/^(?:[1-9]|10)$/u.test(page)
+  )
+    throw new IntelligenceError("validation", "invalid_radar_page");
+  return { jobId: jobId.toLowerCase(), page: Number(page) };
+}
+
 function requestId(request: Request) {
   return (
     request.headers.get("x-request-id")?.slice(0, 128) || crypto.randomUUID()
@@ -587,6 +603,7 @@ export function createIntelligenceHandlers(
                         runtime.config.billingReady &&
                         runtime.config.workerReady,
                     ),
+                radarContinuation(request),
               )
             : null,
       );
