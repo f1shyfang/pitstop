@@ -9,6 +9,16 @@ import {
 } from "@/app/api/creative/creatives/[creativeId]/variants/[variantId]/custom-attachment/route";
 import { POST as saveVariant } from "@/app/api/workspaces/[workspaceId]/creative/creatives/[creativeId]/variants/route";
 import { POST as createCreative } from "@/app/api/workspaces/[workspaceId]/creative/creatives/route";
+import { POST as reviewPersona } from "@/app/api/workspaces/[workspaceId]/creative/personas/[personaId]/base-review/route";
+import {
+  DELETE as archivePersona,
+  PATCH as editPersona,
+  GET as getPersona,
+} from "@/app/api/workspaces/[workspaceId]/creative/personas/[personaId]/route";
+import {
+  POST as createPersona,
+  GET as listPersonas,
+} from "@/app/api/workspaces/[workspaceId]/creative/personas/route";
 import {
   DELETE as archiveSet,
   PATCH as editSet,
@@ -396,6 +406,215 @@ describe.skipIf(!nativeUrl)(
       expect(
         await client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${scope.id} AND meter='storage.bytes'`,
       ).toEqual([{ used: "10", held: "0" }]);
+    });
+    it("recovers a scoped persona create and reloads a versioned gallery review through archive", async () => {
+      const scope = await workspace();
+      const base = await uploadImage(scope);
+      const key = randomUUID();
+      const body = {
+        name: "First profile",
+        attributes: { age: 34, source: "gallery", details: "Demo profile" },
+      };
+      const create = (input: unknown = body, creationKey: string = key) =>
+        createPersona(
+          scope.request("personas", input, { "Idempotency-Key": creationKey }),
+        );
+      const badAge = await create({ ...body, attributes: { age: 17 } });
+      expect(badAge.status).toBe(400);
+      expect((await create(body, "broken")).status).toBe(400);
+      const attempts = await Promise.all([
+        create(),
+        create(body, key.toUpperCase()),
+      ]);
+      expect(attempts.map((result) => result.status).sort()).toEqual([
+        200, 201,
+      ]);
+      const [first, second] = await Promise.all(
+        attempts.map((result) => result.json()),
+      );
+      const persona = first.data.persona;
+      expect(second.data).toEqual({ persona });
+      expect(persona).toMatchObject({
+        ...body,
+        baseMediaId: null,
+        baseReviewedAt: null,
+        version: 1,
+        trainingStatus: "draft",
+      });
+      expect(
+        (await create({ ...body, name: "Different profile" })).status,
+      ).toBe(409);
+      expect(
+        (await create({ ...body, attributes: { ...body.attributes, age: 35 } }))
+          .status,
+      ).toBe(409);
+      expect(
+        await client`SELECT id FROM creative_personas WHERE workspace_id=${scope.id}`,
+      ).toEqual([{ id: persona.id }]);
+      expect(
+        await client`SELECT target_id FROM identity_audit_events WHERE workspace_id=${scope.id} AND target_type='persona'`,
+      ).toEqual([{ target_id: persona.id }]);
+      const slug = `personas/${persona.id}`;
+      const context = { params: Promise.resolve({ personaId: persona.id }) };
+      const detail = async () => getPersona(scope.request(slug), context);
+      const edit = (expectedVersion: number) =>
+        editPersona(
+          new Request(
+            scope.request(slug, {
+              ...body,
+              name: "Revised profile",
+              expectedVersion,
+            }),
+            { method: "PATCH" },
+          ),
+          context,
+        );
+      const archive = (expectedVersion: number) =>
+        archivePersona(
+          new Request(scope.request(slug, { expectedVersion }), {
+            method: "DELETE",
+          }),
+          context,
+        );
+      const review = (
+        expectedVersion: number,
+        mediaVersion = base.mediaVersion,
+      ) =>
+        reviewPersona(
+          scope.request(`${slug}/base-review`, {
+            expectedVersion,
+            mediaId: base.mediaId,
+            mediaVersion,
+          }),
+          context,
+        );
+      expect((await review(1, base.mediaVersion + 1)).status).toBe(409);
+      const approved = await review(1);
+      expect(approved.status).toBe(200);
+      const saved = (await approved.json()).data;
+      expect(saved.persona).toMatchObject({
+        ...body,
+        version: 2,
+        baseMediaId: base.mediaId,
+        baseMediaVersion: base.mediaVersion,
+        baseReviewedAt: expect.any(String),
+        trainingStatus: "draft",
+      });
+      const reloaded = (await (await detail()).json()).data;
+      expect(reloaded.persona).toEqual(saved.persona);
+      expect(reloaded.training.available).toBe(false);
+      expect((await edit(1)).status).toBe(409);
+      expect((await review(1)).status).toBe(409);
+      expect((await archive(1)).status).toBe(409);
+      expect((await create()).status).toBe(409);
+      expect((await edit(2)).status).toBe(200);
+      expect((await (await detail()).json()).data.persona).toMatchObject({
+        name: "Revised profile",
+        version: 3,
+        baseReviewedAt: null,
+        trainingStatus: "draft",
+      });
+      expect((await review(3)).status).toBe(200);
+      expect((await archive(4)).status).toBe(200);
+      expect((await create()).status).toBe(409);
+      expect((await detail()).status).toBe(404);
+      expect(
+        (await (await listPersonas(scope.request("personas"))).json()).data
+          .personas,
+      ).toEqual([]);
+      const [counts] = await client`SELECT
+        (SELECT count(*)::int FROM creative_jobs WHERE workspace_id=${scope.id}) AS jobs,
+        (SELECT count(*)::int FROM creative_personas WHERE workspace_id=${scope.id} AND archived_at IS NOT NULL) AS archived`;
+      expect(counts).toEqual({ jobs: 0, archived: 1 });
+      const foreign = await workspace();
+      expect((await create()).status).toBe(404);
+      const elsewhere = await createPersona(
+        foreign.request("personas", body, { "Idempotency-Key": key }),
+      );
+      expect(elsewhere.status).toBe(201);
+      const otherId = (await elsewhere.json()).data.persona.id;
+      expect(otherId).not.toBe(persona.id);
+      const foreignReview = await reviewPersona(
+        foreign.request(`personas/${otherId}/base-review`, {
+          ...base,
+          expectedVersion: 1,
+        }),
+        { params: Promise.resolve({ personaId: otherId }) },
+      );
+      expect(foreignReview.status).toBe(400);
+    });
+    it("paginates active persona drafts across microsecond and ID ties and rejects malformed cursors", async () => {
+      const scope = await workspace();
+      const ids: string[] = [];
+      for (const name of ["One", "Two", "Three"]) {
+        const response = await createPersona(
+          scope.request("personas", { name }),
+        );
+        expect(response.status).toBe(201);
+        ids.push((await response.json()).data.persona.id);
+      }
+      await client`UPDATE creative_personas SET created_at='2026-12-15T01:01:01.123001Z' WHERE workspace_id=${scope.id}`;
+      await client`UPDATE creative_personas SET created_at='2026-12-15T01:01:01.123002Z' WHERE workspace_id=${scope.id} AND id=${ids[0]}`;
+      const actual: string[] = [];
+      let cursor: string | null = null;
+      for (let index = 0; index < 3; index++) {
+        const query: string = cursor
+          ? `&cursor=${encodeURIComponent(cursor)}`
+          : "";
+        const response = await listPersonas(
+          scope.request(`personas?limit=1${query}`),
+        );
+        const page = (await response.json()).data;
+        expect(page.personas).toHaveLength(1);
+        expect(page.training.available).toBe(false);
+        actual.push(page.personas[0].id);
+        cursor = page.nextCursor;
+        if (index < 2) expect(cursor).toEqual(expect.any(String));
+      }
+      expect(actual).toEqual([ids[0], ...ids.slice(1).sort().reverse()]);
+      expect(cursor).toBeNull();
+      expect(
+        (await listPersonas(scope.request("personas?cursor=broken"))).status,
+      ).toBe(400);
+    });
+    it("does not reset a quoted persona through draft editing, review or archive", async () => {
+      const scope = await workspace();
+      const base = await uploadImage(scope);
+      const saved = await createPersona(
+        scope.request("personas", { name: "Bound draft" }),
+      );
+      const { id } = (await saved.json()).data.persona;
+      // A negative state fixture only. No training admission is performed here.
+      await client`UPDATE creative_personas SET training_status='quoted' WHERE workspace_id=${scope.id} AND id=${id}`;
+      const context = { params: Promise.resolve({ personaId: id }) };
+      const slug = `personas/${id}`;
+      const edited = await editPersona(
+        new Request(
+          scope.request(slug, {
+            name: "Do not replace",
+            attributes: {},
+            expectedVersion: 1,
+          }),
+          { method: "PATCH" },
+        ),
+        context,
+      );
+      const reviewed = await reviewPersona(
+        scope.request(`${slug}/base-review`, { ...base, expectedVersion: 1 }),
+        context,
+      );
+      const archived = await archivePersona(
+        new Request(scope.request(slug, { expectedVersion: 1 }), {
+          method: "DELETE",
+        }),
+        context,
+      );
+      expect([edited.status, reviewed.status, archived.status]).toEqual([
+        409, 409, 409,
+      ]);
+      expect(
+        await client`SELECT version,training_status,archived_at FROM creative_personas WHERE workspace_id=${scope.id} AND id=${id}`,
+      ).toEqual([{ version: 1, training_status: "quoted", archived_at: null }]);
     });
     it("replays an uncertain set creation only for the same scoped key and unchanged ordered selection", async () => {
       const scope = await workspace();

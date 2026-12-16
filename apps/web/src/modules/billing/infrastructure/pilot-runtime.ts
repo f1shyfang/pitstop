@@ -1,6 +1,7 @@
 import "server-only";
 import type { WorkspaceContext } from "@/lib/auth/workspace";
 import { type AppTx, getDb } from "@/lib/db";
+import { readPilotRelayAdmissionConfiguration } from "@/modules/planning/infrastructure/pilot-relay-configuration";
 import type {
   PilotCompetitorRecoverySource,
   PilotFirstOwnerCapacityPorts,
@@ -100,7 +101,14 @@ export function createPilotRuntime(
 export async function withDefaultPilotTransaction<T>(
   run: (tx: AppTx, runtime: PilotPorts) => Promise<T>,
 ): Promise<T> {
-  const runtime = createPilotRuntime();
+  const runtime = createPilotRuntime(
+    {},
+    {},
+    {},
+    undefined,
+    undefined,
+    readPilotRelayAdmissionConfiguration() ? ["planning.relay"] : [],
+  );
   return getDb().transaction((tx) => run(tx, runtime));
 }
 

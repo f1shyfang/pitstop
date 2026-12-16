@@ -1,3 +1,10 @@
+import {
+  decodeMediaCursor,
+  deriveStablePersonaId,
+  type MediaCursor,
+  mediaPage,
+} from "./media-service";
+
 export type PersonaAttributes = {
   gender?: "Woman" | "Man" | "Non-binary";
   age?: number;
@@ -60,12 +67,17 @@ export class PersonaValidationError extends Error {}
 
 export interface PersonaRepository {
   create(input: {
+    creationId?: string;
     workspaceId: string;
     actorId: string;
     name: string;
     attributes: PersonaAttributes;
-  }): Promise<Persona>;
-  list(input: { workspaceId: string; limit: number }): Promise<Persona[]>;
+  }): Promise<Persona & { replayed?: true }>;
+  list(input: {
+    workspaceId: string;
+    limit: number;
+    cursor?: MediaCursor;
+  }): Promise<(Persona & MediaCursor)[]>;
   get(input: {
     workspaceId: string;
     personaId: string;
@@ -148,11 +160,25 @@ export function createPersonaService(repository: PersonaRepository) {
     async create(
       principal: { workspaceId: string; actorId: string },
       input: { name: string; attributes?: PersonaAttributes },
+      key?: string,
     ) {
       const name = input.name.trim();
       const attributes = input.attributes ?? {};
       check(name, attributes);
-      return repository.create({ ...principal, name, attributes });
+      return repository.create({
+        ...principal,
+        ...(key
+          ? {
+              creationId: deriveStablePersonaId(
+                principal.workspaceId,
+                principal.actorId,
+                key,
+              ),
+            }
+          : {}),
+        name,
+        attributes,
+      });
     },
     async get(principal: { workspaceId: string }, personaId: string) {
       const persona = await repository.get({
@@ -162,12 +188,27 @@ export function createPersonaService(repository: PersonaRepository) {
       if (!persona) throw new PersonaNotFoundError("Persona not found.");
       return persona;
     },
-    async list(principal: { workspaceId: string }, limit = 100) {
+    async list(
+      principal: { workspaceId: string },
+      limit = 100,
+      cursor?: string,
+    ) {
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
         throw new PersonaValidationError(
           "List limit must be between 1 and 100.",
         );
-      return repository.list({ workspaceId: principal.workspaceId, limit });
+      const rows = await repository.list({
+        workspaceId: principal.workspaceId,
+        limit: limit + 1,
+        cursor: decodeMediaCursor(cursor),
+      });
+      const page = mediaPage(rows, limit);
+      return {
+        personas: page.items.map(
+          ({ createdAt: _createdAt, ...persona }) => persona,
+        ),
+        nextCursor: page.nextCursor,
+      };
     },
     async update(
       principal: { workspaceId: string; actorId: string },

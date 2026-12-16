@@ -1,0 +1,18 @@
+{
+  "w01-leave-confirm-red.log": {
+    "raw": "e890616cb21421a7477500275a4ee50cbdbbc3ddbf978dd2abb101ee02800b70",
+    "gzip": "5bccb7168a7188a514442de3ac25cc0889130d6892a4d1ba1a664c73fe77e0aa"
+  },
+  "w01-leave-confirm-green.log": {
+    "raw": "e529d4480183fbff6ce7a6b84232ba0c6c870f8f827488bd16fde14c64f8794d",
+    "gzip": "ef8529dddc99474572ce0cb0b5c4f09269b250efbc6e7f87795ad63d4f0170a7"
+  },
+  "w01-leave-confirm-typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w01-leave-confirm-types.log": {
+    "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  }
+}

@@ -10,15 +10,23 @@ import {
   identityWorkspacePreferences,
 } from "@/lib/db/schema";
 import type { WorkspaceId } from "@/modules/identity/domain/ids";
-export async function getWorkspacePreferences(
+export async function readWorkspacePreferenceRecord(
   tx: AppTx,
   id: WorkspaceId,
-): Promise<WorkspacePreferencesDto> {
+) {
   const [row] = await tx
     .select()
     .from(identityWorkspacePreferences)
     .where(eq(identityWorkspacePreferences.workspaceId, id))
     .limit(1);
+  return row ?? null;
+}
+
+export async function getWorkspacePreferences(
+  tx: AppTx,
+  id: WorkspaceId,
+): Promise<WorkspacePreferencesDto> {
+  const row = await readWorkspacePreferenceRecord(tx, id);
   return {
     language: row?.language ?? "English",
     notificationEmailEnabled: row?.notificationEmailEnabled ?? true,

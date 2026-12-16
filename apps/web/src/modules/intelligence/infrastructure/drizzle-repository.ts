@@ -53,6 +53,17 @@ const expiredTerminalQuery = sql`j.accounting_protocol IN ('legacy','pilot_resea
   AND j.finished_at IS NOT NULL AND j.finished_at<=CURRENT_TIMESTAMP-interval '24 hours'
   AND EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(j.input_refs)='array' THEN j.input_refs ELSE '[]'::jsonb END) r(value) WHERE jsonb_typeof(r.value)='object' AND r.value ? 'query')`;
 
+// The list and item GETs share the same persisted admission and cancellation
+// flags. Command receipts never include findings or the submitted query.
+const researchJobColumns = sql`j.id, j.type, j.state, j.provider, j.queued_at,
+  j.started_at, j.finished_at, j.safe_reason, j.billing_state,
+  (o.job_id IS NOT NULL AND j.type IN ('customer_sources','trend_sources')) AS "pilotSource",
+  (o.cancel_requested_at IS NOT NULL) AS "cancelRequested"`;
+const researchJobTable = sql`intelligence_research_jobs j
+  LEFT JOIN intelligence_pilot_research_operations o
+    ON o.workspace_id=j.workspace_id AND o.job_id=j.id
+    AND o.protocol=j.accounting_protocol AND j.accounting_protocol='pilot_research_v1'`;
+
 export class IntelligenceRepository
   implements IntelligenceTransaction, ReceiptStore<AppTxExecutor>
 {
@@ -1098,6 +1109,58 @@ export class IntelligenceRepository
     return job;
   }
 
+  async readResearchJob(tx: AppTxExecutor, workspaceId: string, jobId: string) {
+    // A delivery records what the job produced. Only show its original
+    // revision while it remains current, retained and readable. Take the job,
+    // delivery counts and excerpts from the same snapshot.
+    const [job] = await rows<Record<string, unknown>>(
+      tx,
+      sql`SELECT selected.*,
+        CASE WHEN selected."pilotSource" THEN (
+          SELECT jsonb_build_object(
+            'deliveredCount', count(*),
+            'unavailableCount', count(*) - count(r.evidence_id),
+            'findings', COALESCE(jsonb_agg(jsonb_build_object(
+              'evidenceId', r.evidence_id, 'revision', r.revision, 'excerpt', r.excerpt,
+              'referenceUrl', r.reference_url, 'capturedAt', r.captured_at,
+              'provider', r.provider, 'providerVersion', r.provider_version,
+              'sourceClass', r.source_class
+            ) ORDER BY d.delivered_at,d.delivery_id) FILTER (WHERE r.evidence_id IS NOT NULL),'[]'::jsonb)
+          )
+          FROM intelligence_research_deliveries d
+          LEFT JOIN intelligence_research_batches b
+            ON b.workspace_id=d.workspace_id AND b.job_id=d.job_id AND b.id=d.batch_id
+          LEFT JOIN intelligence_batch_observations bo
+            ON bo.workspace_id=b.workspace_id AND bo.batch_id=b.id
+            AND bo.target_type=d.target_type AND bo.target_id=d.target_id AND bo.target_version=d.target_version
+            AND bo.evidence_id=d.evidence_id AND bo.revision=d.revision
+          LEFT JOIN intelligence_evidence e
+            ON e.workspace_id=bo.workspace_id AND e.id=bo.evidence_id AND e.current_revision=bo.revision
+            AND e.redacted_at IS NULL AND e.origin='provider'
+            AND e.provider='tavily' AND e.provider_version='search'
+            AND NOT EXISTS (SELECT 1 FROM intelligence_evidence_revisions old
+              WHERE old.workspace_id=e.workspace_id AND old.evidence_id=e.id
+              AND old.captured_at<=CURRENT_TIMESTAMP-interval '365 days')
+          LEFT JOIN intelligence_evidence_revisions r
+            ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision
+            AND r.origin='provider' AND r.source_class='discovered_source'
+            AND r.provider=e.provider AND r.provider_version=e.provider_version
+            AND length(r.excerpt)>0 AND r.reference_url IS NOT NULL
+            AND selected.state IN ('succeeded','partial') AND selected.billing_state='settled'
+          WHERE d.workspace_id=${workspaceId}::uuid AND d.job_id=selected.id
+            AND d.target_type='source' AND d.target_id=d.job_id AND d.target_version=1
+            AND d.usability_protocol='persisted-source-observation/v1'
+        ) END AS "sourceResults"
+      FROM (
+        SELECT ${researchJobColumns}, j.provider_request_id FROM ${researchJobTable}
+        WHERE j.workspace_id=${workspaceId}::uuid AND j.id=${jobId}::uuid
+      ) selected`,
+    );
+    if (!job) throw new IntelligenceError("not_found");
+    if (!job.pilotSource) delete job.sourceResults;
+    return job;
+  }
+
   async currentGeneration(tx: AppTxExecutor, workspaceId: string) {
     await this.lockWorkspace(workspaceId, tx);
     const [row] = await rows<{ generation: number }>(
@@ -1110,7 +1173,8 @@ export class IntelligenceRepository
   async listResearchJobs(tx: AppTxExecutor, workspaceId: string) {
     return rows<Record<string, unknown>>(
       tx,
-      sql`SELECT id,type,state,provider,queued_at,started_at,finished_at,safe_reason,billing_state FROM intelligence_research_jobs WHERE workspace_id=${workspaceId}::uuid ORDER BY queued_at DESC,id DESC LIMIT 50`,
+      sql`SELECT ${researchJobColumns} FROM ${researchJobTable}
+        WHERE j.workspace_id=${workspaceId}::uuid ORDER BY j.queued_at DESC,j.id DESC LIMIT 50`,
     );
   }
 
