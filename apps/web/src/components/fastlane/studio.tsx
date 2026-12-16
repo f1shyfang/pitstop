@@ -2,7 +2,7 @@
 import { useAuth } from "@clerk/nextjs";
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type CreativeMediaRecord,
   uploadCreativeMedia,
@@ -12,7 +12,10 @@ import {
 } from "@/modules/creative/client/workspace-client";
 import { CustomAttachment } from "@/modules/creative/presentation/custom-attachment";
 import { CustomSourcePreview } from "@/modules/creative/presentation/custom-source-preview";
-import { SavedVariantInputs } from "@/modules/creative/presentation/saved-variant-inputs";
+import {
+  SavedVariantInputs,
+  SavedVariantSession,
+} from "@/modules/creative/presentation/saved-variant-inputs";
 import { StudioBuilder } from "@/modules/creative/presentation/studio-builder";
 import { SchedulePlacement } from "@/modules/publishing/client/schedule-placement";
 import { UploadArea } from "./app";
@@ -177,6 +180,11 @@ function StudioWorkspace({
   workspace: ReturnType<typeof useWorkspace>;
 }) {
   const libraryAuth = useAuth();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new authenticated session must retire retained private drafts and commands.
+  const resumeSession = useMemo(
+    () => new SavedVariantSession(),
+    [libraryAuth.sessionId],
+  );
   const [creatives, setCreatives] = useState<StudioCreative[]>([]);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState("");
@@ -363,6 +371,7 @@ function StudioWorkspace({
         <PostDetail
           key={selected.id}
           post={selected}
+          resumeSession={resumeSession}
           onClose={() => setSelected(null)}
           api={api}
           onSaved={() => void loadCreatives()}
@@ -1291,12 +1300,14 @@ function PostGrid({
 }
 function PostDetail({
   post,
+  resumeSession,
   onClose,
   api,
   onSaved,
   notify,
 }: {
   post: StudioCreative;
+  resumeSession: SavedVariantSession;
   onClose: () => void;
   api: ReturnType<typeof useWorkspaceApi>;
   onSaved: () => void;
@@ -1410,7 +1421,9 @@ function PostDetail({
         auth.isSignedIn === true &&
         Boolean(auth.sessionId) &&
         api.isCurrent?.() !== false;
+      const readTicket = resumeSession.readStarted();
       setLoading(true);
+      setLoadedDetailOwner("");
       setError("");
       setErrorOwner(owner);
       setErrorVariantOwner("");
@@ -1434,6 +1447,7 @@ function PostDetail({
               draftInput: variant.draftInput ?? variant.input ?? {},
             }))
           : [];
+        resumeSession.readCompleted(post.id, readTicket);
         setCreative(detail.creative);
         setVariants(nextVariants);
         setSelectedVariantId((current) =>
@@ -1452,7 +1466,15 @@ function PostDetail({
         if (current()) setLoading(false);
       }
     },
-    [api, post.id, detailOwner, auth.isLoaded, auth.isSignedIn, auth.sessionId],
+    [
+      api,
+      post.id,
+      detailOwner,
+      auth.isLoaded,
+      auth.isSignedIn,
+      auth.sessionId,
+      resumeSession,
+    ],
   );
 
   useEffect(() => {
@@ -1480,9 +1502,11 @@ function PostDetail({
     scriptDraft.current = nextDraft.draft;
     if (nextDraft.variantChanged) setEditingScript(false);
     if (nextDraft.scriptText !== undefined) setScript(nextDraft.scriptText);
-    setCaption(selectedVariant?.annotation?.caption ?? "");
-    setFeedback(selectedVariant?.annotation?.feedback ?? "");
-    setAnnotationDraftOwner(annotationRevisionOwner);
+    if (currentAnnotationDraftOwner.current !== annotationRevisionOwner) {
+      setCaption(selectedVariant?.annotation?.caption ?? "");
+      setFeedback(selectedVariant?.annotation?.feedback ?? "");
+      setAnnotationDraftOwner(annotationRevisionOwner);
+    }
     setJob(null);
     setJobError("");
   }, [selectedVariant, detailOwner, annotationRevisionOwner]);
@@ -1848,20 +1872,19 @@ function PostDetail({
                   </select>
                 </label>
               )}
-              {creative.formatKey !== "custom" &&
-                selectedVariant &&
-                !loading && (
-                  <SavedVariantInputs
-                    api={api}
-                    creative={creative}
-                    variant={selectedVariant}
-                    notify={notify}
-                    onSaved={() => {
-                      void loadDetails();
-                      onSaved();
-                    }}
-                  />
-                )}
+              {creative.formatKey !== "custom" && selectedVariant && (
+                <SavedVariantInputs
+                  api={api}
+                  creative={creative}
+                  variant={selectedVariant}
+                  session={resumeSession}
+                  notify={notify}
+                  onSaved={() => {
+                    void loadDetails();
+                    onSaved();
+                  }}
+                />
+              )}
               {creative.formatKey === "custom" && selectedVariant && (
                 <CustomAttachment
                   api={api}

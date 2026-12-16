@@ -2,7 +2,14 @@
 
 import { useAuth } from "@clerk/nextjs";
 import Image from "next/image";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { z } from "zod";
 import { formats } from "@/components/fastlane/data";
 import { Button } from "@/components/fastlane/ui";
@@ -137,12 +144,80 @@ export function parseSavedVariantInput(
   return { input, script: variant.script.body.text, language: language.data };
 }
 
+type ResumeDraft = {
+  editing: boolean;
+  prompt: string;
+  script: string;
+  options: Record<string, unknown> | undefined;
+};
+type ChildWrite = {
+  creativeId: string;
+  pending: boolean;
+  readAfter: number;
+  message?: string;
+};
+
+/** One workspace/session owns these records even when a detail drawer closes. */
+export class SavedVariantSession {
+  readonly writes = new Map<string, ChildWrite>();
+  readonly drafts = new Map<string, ResumeDraft>();
+  private reads = 0;
+  private version = 0;
+  private listeners = new Set<() => void>();
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+  snapshot = () => this.version;
+  private publish() {
+    this.version++;
+    for (const listener of this.listeners) listener();
+  }
+  readStarted() {
+    return ++this.reads;
+  }
+  readCompleted(creativeId: string, ticket: number) {
+    let changed = false;
+    for (const [key, write] of this.writes)
+      if (
+        write.creativeId === creativeId &&
+        !write.pending &&
+        ticket > write.readAfter
+      ) {
+        this.writes.delete(key);
+        changed = true;
+      }
+    if (changed) this.publish();
+  }
+  begin(key: string, creativeId: string) {
+    if (this.writes.has(key)) return null;
+    const write: ChildWrite = {
+      creativeId,
+      pending: true,
+      readAfter: this.reads,
+    };
+    this.writes.set(key, write);
+    this.publish();
+    return write;
+  }
+  settled(key: string, write: ChildWrite, message?: string) {
+    if (this.writes.get(key) !== write || !write.pending) return;
+    write.pending = false;
+    write.readAfter = this.reads;
+    write.message = message;
+    this.publish();
+  }
+}
+
 export function SavedVariantInputs(props: {
   api: CreativeWorkspaceApi;
   creative: SavedCreative;
   variant: SavedVariant;
   onSaved: () => void;
   notify: (message: string) => void;
+  session?: SavedVariantSession;
 }) {
   const workspace = useWorkspace(),
     auth = useAuth();
@@ -151,6 +226,17 @@ export function SavedVariantInputs(props: {
     auth.sessionId,
     auth.isLoaded,
     auth.isSignedIn,
+  ]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: standalone use must retire private drafts and commands on every scope replacement.
+  const localSession = useMemo(() => new SavedVariantSession(), [scope]);
+  const inputIdentity = JSON.stringify([
+    scope,
+    props.creative.id,
+    props.creative.formatKey,
+    props.creative.modeKey,
+    props.variant.id,
+    props.variant.draftInput,
+    props.variant.script,
   ]);
   if (
     workspace.status !== "ready" ||
@@ -162,13 +248,10 @@ export function SavedVariantInputs(props: {
     return null;
   return (
     <SavedInputs
-      key={JSON.stringify([
-        scope,
-        props.creative.id,
-        props.creative.archivedAt,
-        props.variant,
-      ])}
+      key={inputIdentity}
+      identity={inputIdentity}
       {...props}
+      session={props.session ?? localSession}
     />
   );
 }
@@ -179,21 +262,53 @@ function SavedInputs({
   variant,
   onSaved,
   notify,
-}: Parameters<typeof SavedVariantInputs>[0]) {
+  session,
+  identity,
+}: Parameters<typeof SavedVariantInputs>[0] & {
+  session: SavedVariantSession;
+  identity: string;
+}) {
   const optionPrefix = useId();
   const parsed = useMemo(
     () => parseSavedVariantInput(creative, variant),
     [creative, variant],
   );
-  const [editing, setEditing] = useState(false),
-    [prompt, setPrompt] = useState(parsed?.input.prompt ?? ""),
-    [script, setScript] = useState(parsed?.script ?? "");
-  const [options, setOptions] = useState<Record<string, unknown> | undefined>(
-      parsed?.input.options,
-    ),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [blocked, setBlocked] = useState(false);
+  useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
+  const [draft, setDraft] = useState<ResumeDraft>(
+    () =>
+      session.drafts.get(identity) ?? {
+        editing: false,
+        prompt: parsed?.input.prompt ?? "",
+        script: parsed?.script ?? "",
+        options: parsed?.input.options,
+      },
+  );
+  const changeDraft = (patch: Partial<ResumeDraft>) => {
+    const next = { ...(session.drafts.get(identity) ?? draft), ...patch };
+    session.drafts.set(identity, next);
+    setDraft(next);
+  };
+  const { editing, prompt, script, options } = draft;
+  const setEditing = (value: boolean) => changeDraft({ editing: value });
+  const setPrompt = (value: string) => changeDraft({ prompt: value });
+  const setScript = (value: string) => changeDraft({ script: value });
+  const setOptions = (
+    value:
+      | Record<string, unknown>
+      | undefined
+      | ((previous: ResumeDraft["options"]) => ResumeDraft["options"]),
+  ) =>
+    changeDraft({
+      options:
+        typeof value === "function"
+          ? value((session.drafts.get(identity) ?? draft).options)
+          : value,
+    });
+  const [error, setError] = useState("");
+  const writeKey = JSON.stringify([creative.id, variant.id]);
+  const trackedWrite = session.writes.get(writeKey);
+  const blocked = Boolean(trackedWrite);
+  const busy = trackedWrite?.pending ?? false;
   const alive = useRef(true),
     pending = useRef(false);
   useEffect(() => {
@@ -236,8 +351,9 @@ function SavedInputs({
       );
       return;
     }
+    const write = session.begin(writeKey, creative.id);
+    if (!write) return;
     pending.current = true;
-    setBusy(true);
     setError("");
     try {
       // A child variant is the sole mutation: no parent title, original input,
@@ -254,7 +370,6 @@ function SavedInputs({
             : { script: checked.script, language: checked.language }),
         }),
       });
-      if (!current()) return;
       if (
         !result.variant?.id ||
         result.variant.id === variant.id ||
@@ -263,24 +378,36 @@ function SavedInputs({
         throw Error(
           "The saved child variant did not match this creative. Reload saved variants to reconcile.",
         );
-      setEditing(false);
-      setBlocked(true);
+      session.settled(writeKey, write);
+      if (!current()) return;
+      changeDraft({
+        editing: false,
+        prompt: parsed.input.prompt,
+        script: parsed.script ?? "",
+        options: parsed.input.options,
+      });
       notify(
         "A new variant was saved. The original selected variant is unchanged.",
       );
       onSaved();
     } catch (cause) {
+      session.settled(
+        writeKey,
+        write,
+        cause instanceof Error
+          ? cause.message
+          : "The save outcome is unavailable.",
+      );
       if (current()) {
         setError(
           cause instanceof Error
             ? cause.message
             : "The save outcome is unavailable.",
         );
-        setBlocked(true);
       }
     } finally {
+      session.settled(writeKey, write);
       pending.current = false;
-      if (current()) setBusy(false);
     }
   }
   return (
@@ -450,7 +577,15 @@ function SavedInputs({
           </Button>
         </section>
       )}
-      {error && <p role="alert">{error}</p>}
+      {(error || trackedWrite?.message) && (
+        <p role="alert">{error || trackedWrite?.message}</p>
+      )}
+      {busy && (
+        <p role="status">
+          A child variant save is still pending. Wait for its response before
+          reconciling.
+        </p>
+      )}
       {blocked && (
         <p>
           Reload saved variants to reconcile before starting another save. A
