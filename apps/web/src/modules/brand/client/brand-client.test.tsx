@@ -1967,6 +1967,56 @@ describe("recording conflict recovery scope and permission fences", () => {
     expect(port.uploadFiles).toHaveBeenCalledTimes(1);
     expect(notify).not.toHaveBeenCalled();
   });
+  it("revokes prior recording consent when the next version read is denied", async () => {
+    const { pending, notify, port } = await rejectedAttachment();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Reload recording attachment version",
+      }),
+    );
+    await waitFor(() => expect(pending).toHaveLength(5));
+    await act(async () =>
+      resolvePronunciationLoad(
+        pending,
+        1,
+        pronunciationProfile("workspace-a", 6),
+        6,
+        false,
+      ),
+    );
+    fireEvent.click(
+      screen.getByLabelText(
+        "Replace the recording on this reviewed Brand version",
+      ),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Reload recording attachment version",
+      }),
+    );
+    await waitFor(() => expect(pending).toHaveLength(7));
+    await act(async () => {
+      for (const entry of pending.slice(5))
+        entry.resolve(
+          jsonFailure("FORBIDDEN", "Workspace access denied", {}, 403),
+        );
+    });
+    await screen.findByText("Workspace access denied");
+    expect(screen.queryByText(/Reviewed Brand revision 6/)).toBeNull();
+    const box = screen.getByLabelText(
+      "Replace the recording on this reviewed Brand version",
+    );
+    expect(box).toHaveProperty("checked", false);
+    expect(box).toHaveProperty("disabled", true);
+    const attach = screen.getByRole("button", {
+      name: "Attach retained recording to reviewed version",
+    });
+    expect(attach).toHaveProperty("disabled", true);
+    fireEvent.click(attach);
+    expect(pending.filter((entry) => entry.method === "PUT")).toHaveLength(1);
+    expect(port.uploadFiles).toHaveBeenCalledTimes(1);
+    expect(notify).not.toHaveBeenCalled();
+  });
   it("retires the attachment retry when role loss rejects the reviewed write", async () => {
     const { pending, notify, port } = await rejectedAttachment();
     fireEvent.click(

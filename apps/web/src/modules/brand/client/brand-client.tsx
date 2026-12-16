@@ -1086,6 +1086,10 @@ export function BrandProfileClient(props: ClientProps) {
     const capturedKey = workspaceKey;
     const instance = pronunciationUploadInstanceRef.current;
     setPronunciationReplacementConsent(false);
+    if (retained?.rejected) {
+      retained.reviewedRevision = undefined;
+      setPronunciationPending({ ...retained });
+    }
     const loaded = await state.reloadForRebase();
     if (
       loaded &&
