@@ -760,6 +760,60 @@ native(
         { params: Promise.resolve({ workspaceId: owner.workspaceId }) },
       );
     }
+    async function readRadar(query = "") {
+      const { GET } = await import(
+        "@/app/api/intelligence/workspaces/[workspaceId]/radar/route"
+      );
+      const response = await GET(
+        request(
+          `/api/intelligence/workspaces/${owner.workspaceId}/radar${query}`,
+        ),
+        { params: Promise.resolve({ workspaceId: owner.workspaceId }) },
+      );
+      return { status: response.status, data: (await response.json()).data };
+    }
+    it("binds every continuation to its result and rejects malformed or repeated Radar parameters", async () => {
+      configureCompetitorResearch();
+      expect(await readRadar()).toMatchObject({
+        status: 200,
+        data: {
+          status: "no_competitors",
+          observations: [],
+          openRefreshes: [],
+          page: 1,
+          pageCount: 1,
+        },
+      });
+      const ids = await competitorIds(1);
+      expect((await readRadar()).data.status).toBe("never_researched");
+      const accepted = await admitCompetitors(ids);
+      const { data } = await accepted.json();
+      expect((await readRadar()).data.openRefreshes).toMatchObject([
+        { id: data.id, state: "queued", plannedCount: 1, completedCount: 0 },
+      ]);
+      await run();
+      for (const query of [
+        "?page=2",
+        "?page=0",
+        "?page=01",
+        "?page=1.0",
+        "?page=1&page=2",
+        "?limit=500",
+        "?jobId=broken",
+        `?jobId=${data.id}&page=2`,
+        `?jobId=${data.id}&page=11`,
+        `?jobId=${data.id}&jobId=${data.id}&page=1`,
+      ]) {
+        expect((await readRadar(query)).status, query).toBe(400);
+      }
+      const next = await admitCompetitors(ids);
+      await run();
+      expect((await readRadar(`?jobId=${data.id}&page=2`)).status).toBe(409);
+      expect((await readRadar()).data.resultJobId).toBe(
+        (await next.json()).data.id,
+      );
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    });
     async function capabilities() {
       const { GET } = await import(
         "@/app/api/intelligence/workspaces/[workspaceId]/capabilities/route"
@@ -847,6 +901,29 @@ native(
       });
       const [facts] =
         await h.client`SELECT (SELECT count(*)::int FROM intelligence_research_children WHERE workspace_id=${owner.workspaceId}) AS children,(SELECT count(*)::int FROM intelligence_research_authorizations WHERE workspace_id=${owner.workspaceId}) AS authorizations,(SELECT count(*)::int FROM intelligence_research_batches WHERE workspace_id=${owner.workspaceId}) AS batches,(SELECT count(*)::int FROM intelligence_research_aggregates WHERE workspace_id=${owner.workspaceId}) AS aggregates`;
+      const snapshot = await readRadar();
+      expect(snapshot).toMatchObject({
+        status: 200,
+        data: {
+          status: "observations",
+          resultJobId: data.id,
+          resultState: "succeeded",
+          deliveredCount: 2,
+          unavailableCount: 0,
+          page: 1,
+          pageCount: 1,
+          openRefreshes: [],
+          newestRefresh: { id: data.id, unresolved: false },
+        },
+      });
+      expect(
+        snapshot.data.observations.map(
+          (row: { competitor_id: string }) => row.competitor_id,
+        ),
+      ).toEqual(ids);
+      expect(JSON.stringify(snapshot.data)).not.toMatch(
+        /access_token|source_metadata|request_digest|provider_request_id|billing_reference/,
+      );
       expect(facts).toEqual({
         children: 2,
         authorizations: 2,
@@ -922,6 +999,7 @@ native(
       const member = await h.ownerFixture();
       await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${owner.workspaceId},${member.actor.userId})`;
       routeState.actor = member.actor as Actor;
+      expect((await readRadar()).status).toBe(200);
       expect((await capabilities()).response.status).toBe(200);
       expect((await status(data.id)).response.status).toBe(200);
       expect((await history()).response.status).toBe(200);
@@ -929,12 +1007,14 @@ native(
       expect((await cancel(data.id)).status).toBe(403);
       const foreign = await h.ownerFixture();
       routeState.actor = foreign.actor as Actor;
+      expect((await readRadar()).status).toBe(404);
       expect((await capabilities()).response.status).toBe(404);
       expect((await status(data.id)).response.status).toBe(404);
       expect((await history()).response.status).toBe(404);
       expect((await admitCompetitors(ids)).status).toBe(404);
       expect((await cancel(data.id)).status).toBe(404);
       routeState.actor = null;
+      expect((await readRadar()).status).toBe(401);
       expect((await status(data.id)).response.status).toBe(401);
       expect(fetcher).not.toHaveBeenCalled();
     });

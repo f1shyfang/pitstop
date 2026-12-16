@@ -257,6 +257,117 @@ native(
       await h.client`UPDATE intelligence_research_jobs SET lease_until='2000-01-01' WHERE workspace_id=${f.workspaceId} AND id=${f.jobId}`;
     }
 
+    async function radar(f: Family, page?: { jobId: string; page: number }) {
+      return h.db.transaction(async (tx) => {
+        await requireWorkspaceInTransaction(
+          tx,
+          f.actor as Actor,
+          f.workspaceId,
+          "member",
+        );
+        return h.repo.radarSnapshot(
+          tx as unknown as AppTxExecutor,
+          f.workspaceId,
+          true,
+          page,
+        );
+      });
+    }
+    it("reads the whole family when the last batch is empty and a later job is cancelled", async () => {
+      const f = await accepted();
+      let sent = 0;
+      const s = service(async () =>
+        response(sent++ === 0 ? [ad("from-first")] : []),
+      );
+      expect(await radar(f)).toMatchObject({
+        status: "queued",
+        resultJobId: null,
+        openRefreshes: [
+          { id: f.jobId, completedCount: 0, plannedCount: 2, unknownCount: 0 },
+        ],
+      });
+      await s.execution.execute(locator(f), h.cap);
+      expect(await radar(f)).toMatchObject({
+        status: "running",
+        resultJobId: null,
+        observations: [],
+        openRefreshes: [{ completedCount: 1, unknownCount: 0 }],
+      });
+      await s.execution.execute(locator(f), h.cap);
+      const result = await radar(f);
+      expect(result).toMatchObject({
+        status: "observations",
+        resultJobId: f.jobId,
+        resultState: "succeeded",
+        deliveredCount: 1,
+        unavailableCount: 0,
+        page: 1,
+        pageCount: 1,
+        observations: [
+          {
+            competitor_id: f.ids[0],
+            excerpt: ad("from-first").ad_creative_bodies[0],
+            captured_revision: 1,
+            stale: false,
+          },
+        ],
+        openRefreshes: [],
+      });
+      expect(result.lastSuccessfulAt).toBeTruthy();
+      expect(result.observations[0]).not.toHaveProperty("source_metadata");
+      const next = { ...f, jobId: await admit(f) };
+      await requestCancel(next);
+      expect(await radar(next)).toMatchObject({
+        status: "cancellation_requested",
+        resultJobId: f.jobId,
+        newestRefresh: {
+          id: next.jobId,
+          unresolved: true,
+          cancelRequested: true,
+        },
+      });
+      await s.execution.cancel(locator(next), h.cap);
+      expect(await radar(next)).toMatchObject({
+        status: "cancelled_previous_results",
+        resultJobId: f.jobId,
+        lastSuccessfulAt: result.lastSuccessfulAt,
+        newestRefresh: { id: next.jobId, unresolved: false },
+        observations: result.observations,
+        openRefreshes: [],
+      });
+    });
+    it("separates changed, archived and expired citations from a true zero", async () => {
+      const f = await accepted(2);
+      let sent = 0;
+      const s = service(async () =>
+        response(
+          sent++ === 0 ? [ad("prior"), ad("expired")] : [ad("changed")],
+          true,
+        ),
+      );
+      await s.execution.execute(locator(f), h.cap);
+      await s.execution.execute(locator(f), h.cap);
+      expect(await radar(f)).toMatchObject({
+        status: "partial",
+        resultState: "partial",
+        deliveredCount: 3,
+        unavailableCount: 0,
+      });
+      await h.client`UPDATE intelligence_evidence_revisions SET captured_at=now()-interval '366 days' WHERE workspace_id=${f.workspaceId} AND external_id='expired'`;
+      await h.client`UPDATE intelligence_competitors SET version=version+1 WHERE workspace_id=${f.workspaceId} AND id=${f.ids[1]}`;
+      expect(await radar(f)).toMatchObject({
+        deliveredCount: 3,
+        unavailableCount: 2,
+        observations: [{ excerpt: ad("prior").ad_creative_bodies[0] }],
+      });
+      await h.client`UPDATE intelligence_competitors SET archived_at=now(),version=version+1 WHERE workspace_id=${f.workspaceId} AND id=${f.ids[0]}`;
+      expect(await radar(f)).toMatchObject({
+        status: "results_unavailable",
+        deliveredCount: 3,
+        unavailableCount: 3,
+        observations: [],
+      });
+    });
     it("commits exact per-child authorization and current citation revisions before one final capture", async () => {
       const f = await accepted();
       const pages: string[] = [];
@@ -322,6 +433,38 @@ native(
         decision: "capture",
       });
       await assertSettled(f, "capture", 120);
+      const first = await radar(f),
+        second = await radar(f, { jobId: f.jobId, page: 2 });
+      expect(first).toMatchObject({
+        deliveredCount: 120,
+        unavailableCount: 0,
+        page: 1,
+        pageCount: 2,
+      });
+      expect(first.observations).toHaveLength(100);
+      expect(second.observations).toHaveLength(20);
+      expect(
+        new Set(
+          [...first.observations, ...second.observations].map(
+            (item) => item.id,
+          ),
+        ).size,
+      ).toBe(120);
+      await h.client`UPDATE intelligence_competitors SET version=version+1 WHERE workspace_id=${f.workspaceId} AND id=${f.ids[0]}`;
+      const refreshed = await radar(f, { jobId: f.jobId, page: 2 });
+      expect(refreshed).toMatchObject({
+        deliveredCount: 120,
+        unavailableCount: 60,
+        page: 2,
+        pageCount: 2,
+        observations: second.observations,
+      });
+      await expect(radar(f, { jobId: f.jobId, page: 3 })).rejects.toMatchObject(
+        { code: "validation" },
+      );
+      await expect(
+        radar(f, { jobId: randomUUID(), page: 2 }),
+      ).rejects.toMatchObject({ code: "conflict" });
       expect(s.calls()).toBe(2);
     }, 60000);
     it("finishes ten empty children with ten requests and releases exactly one unit", async () => {
@@ -338,6 +481,13 @@ native(
       });
       await assertSettled(f, "release", 0);
       expect(s.calls()).toBe(10);
+      expect(await radar(f)).toMatchObject({
+        status: "zero_results",
+        resultState: "succeeded",
+        deliveredCount: 0,
+        unavailableCount: 0,
+        observations: [],
+      });
     }, 60000);
     it("keeps usable plus unknown wholly held while other planned children can continue", async () => {
       const f = await accepted();
@@ -363,6 +513,14 @@ native(
         state: "unknown",
       });
       expect(pages).toEqual(["1000", "1001"]);
+      expect(await radar(f)).toMatchObject({
+        status: "outcome_unknown",
+        resultJobId: null,
+        openRefreshes: [
+          { id: f.jobId, plannedCount: 2, completedCount: 1, unknownCount: 1 },
+        ],
+        observations: [],
+      });
     });
     it("never sends after lost authorization COMMIT acknowledgment and never reuses its child", async () => {
       const f = await accepted(),
@@ -641,6 +799,11 @@ native(
       const [batch] =
         await h.client`SELECT returned_count, inserted_count FROM intelligence_research_batches WHERE job_id=${again.jobId}`;
       expect(batch).toEqual({ returned_count: 1, inserted_count: 0 });
+      expect(await radar(again)).toMatchObject({
+        status: "results_unavailable",
+        deliveredCount: 0,
+        observations: [],
+      });
       expect(
         await h.client`SELECT revision,excerpt FROM intelligence_evidence_revisions WHERE workspace_id=${again.workspaceId}`,
       ).toEqual([{ revision: 1, excerpt: adRow.ad_creative_bodies[0] }]);
@@ -658,6 +821,12 @@ native(
         decision: "release",
       });
       expect((await assertSettled(f, "release", 0)).job.state).toBe("partial");
+      expect(await radar(f)).toMatchObject({
+        status: "partial",
+        resultState: "partial",
+        deliveredCount: 0,
+        observations: [],
+      });
       expect(await s.execution.execute(locator(f), h.cap)).toMatchObject({
         state: "settled",
         decision: "release",
@@ -822,6 +991,12 @@ native(
           String(evidence.id),
           Number(evidence.version),
         );
+      });
+      expect(await radar(f)).toMatchObject({
+        status: "results_unavailable",
+        deliveredCount: 1,
+        unavailableCount: 1,
+        observations: [],
       });
       const heads =
         await h.client`SELECT to_jsonb(e) AS row FROM intelligence_evidence e WHERE workspace_id=${f.workspaceId}`;
