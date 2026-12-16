@@ -528,7 +528,7 @@ native("genuine ready video to same linked draft workflow", () => {
       else {
         expect(
           await db.client`SELECT status FROM publishing_jobs WHERE workspace_id=${f.id} AND placement_id=${id}`,
-        ).toEqual([{ status: "waiting" }]);
+        ).toEqual([{ status: "ready" }]);
         expect(
           await db.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${f.id} AND meter='publishing.posts'`,
         ).toEqual([{ used: "0", held: "1" }]);
