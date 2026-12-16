@@ -7,7 +7,11 @@ import {
   GET as getCustomAttachment,
   POST as postCustomAttachment,
 } from "@/app/api/creative/creatives/[creativeId]/variants/[variantId]/custom-attachment/route";
-import { POST as saveVariant } from "@/app/api/workspaces/[workspaceId]/creative/creatives/[creativeId]/variants/route";
+import { PATCH as changeWritingLanguage } from "@/app/api/identity/workspaces/[workspaceId]/preferences/route";
+import {
+  GET as readLanguageVariants,
+  POST as saveVariant,
+} from "@/app/api/workspaces/[workspaceId]/creative/creatives/[creativeId]/variants/route";
 import { POST as createCreative } from "@/app/api/workspaces/[workspaceId]/creative/creatives/route";
 import { POST as reviewPersona } from "@/app/api/workspaces/[workspaceId]/creative/personas/[personaId]/base-review/route";
 import {
@@ -375,6 +379,162 @@ describe.skipIf(!nativeUrl)(
       expect(media.id).toBe(session.uploadId);
       return { mediaId: String(media.id), mediaVersion: Number(media.version) };
     }
+    it("binds new writing languages to current preferences or explicit overrides without changing saved Studio inputs", async () => {
+      const scope = await workspace(false);
+      const setPreference = async (
+        language: string,
+        workspaceVersion: number,
+      ) => {
+        const change = await changeWritingLanguage(
+          new Request(
+            `https://pilot.test.invalid/api/identity/workspaces/${scope.id}/preferences`,
+            {
+              method: "PATCH",
+              headers: {
+                origin: "https://pilot.test.invalid",
+                "sec-fetch-site": "same-origin",
+                "content-type": "application/json",
+              },
+              body: JSON.stringify({ language, workspaceVersion }),
+            },
+          ),
+        );
+        expect(change.status).toBe(200);
+        const [row] =
+          await client`SELECT language,version FROM identity_workspace_preferences WHERE workspace_id=${scope.id}`;
+        expect(row.language).toBe(language);
+        return Number(row.version);
+      };
+      const create = await createCreative(
+        scope.request("creatives", {
+          title: "Workspace writing language",
+          formatKey: "wall-of-text",
+          modeKey: "image",
+        }),
+      );
+      expect(create.status).toBe(201);
+      const creativeId = (await create.json()).data.creative.id;
+      const context = { params: Promise.resolve({ creativeId }) };
+      const route = `creatives/${creativeId}/variants`;
+      const input = {
+        formatKey: "wall-of-text",
+        modeKey: "image",
+        prompt: "Preserve this exact text",
+      };
+      const post = (choice: Record<string, unknown> = {}) =>
+        saveVariant(
+          scope.request(route, {
+            input,
+            script: "Keep these words unchanged",
+            ...choice,
+          }),
+          context,
+        );
+      const list = async () => {
+        const result = await readLanguageVariants(
+          scope.request(route),
+          context,
+        );
+        expect(result.status).toBe(200);
+        return (await result.json()).data.variants as Array<{
+          id: string;
+          input: unknown;
+          writingLanguage: unknown;
+          script: unknown;
+          inputHash: string;
+        }>;
+      };
+      const original = await post();
+      expect(original.status).toBe(201);
+      expect((await original.json()).data.variant.writingLanguage).toEqual({
+        language: "en",
+        source: "default",
+        version: 1,
+      });
+      const version = await setPreference("Spanish", 1);
+      // A first stored row may also be version one. Language must match too.
+      expect(
+        (await post({ languagePreference: { language: "en", version: 1 } }))
+          .status,
+      ).toBe(409);
+      const spanish = await post({
+        languagePreference: { language: "es", version },
+      });
+      expect(spanish.status).toBe(201);
+      const first = (await spanish.json()).data.variant;
+      expect(first.writingLanguage).toEqual({
+        language: "es",
+        source: "workspace",
+        version,
+      });
+      const unqualified = await post();
+      expect((await unqualified.json()).data.variant.writingLanguage).toEqual(
+        first.writingLanguage,
+      );
+      const before = await list();
+      expect(before).toHaveLength(3);
+      expect(before.find((row) => row.id === first.id)).toMatchObject({
+        input,
+        inputHash: first.inputHash,
+        writingLanguage: first.writingLanguage,
+        script: {
+          language: "es",
+          body: { text: "Keep these words unchanged" },
+        },
+      });
+      expect(before.find((row) => row.id === first.id)?.input).toEqual(input);
+      const updated = await setPreference("Spanish", version);
+      const stale = await post({
+        languagePreference: { language: "es", version },
+      });
+      expect(stale.status).toBe(409);
+      expect((await stale.json()).error.message).toBe(
+        "Workspace writing language changed.",
+      );
+      await setPreference("Japanese", updated);
+      expect((await post()).status).toBe(409);
+      expect(
+        (
+          await post({
+            language: "fr",
+            input: { ...input, options: { language: "de" } },
+          })
+        ).status,
+      ).toBe(400);
+      expect(await list()).toEqual(before);
+      const foreign = await workspace(false);
+      expect((await post({ language: "fr" })).status).toBe(404);
+      await client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${scope.id},${foreign.actorId})`;
+      const override = await post({ language: "fr" });
+      expect(override.status).toBe(201);
+      const saved = (await override.json()).data.variant;
+      expect(saved.writingLanguage).toEqual({
+        language: "fr",
+        source: "override",
+        version: null,
+      });
+      const after = await list();
+      expect(after.find((row) => row.id === saved.id)).toMatchObject({
+        writingLanguage: saved.writingLanguage,
+        script: { language: "fr" },
+      });
+      expect(after.filter((row) => row.id !== saved.id)).toEqual(before);
+      await client`DELETE FROM identity_memberships WHERE workspace_id=${scope.id} AND user_id=${foreign.actorId}`;
+      expect((await post({ language: "fr" })).status).toBe(404);
+      const [counts] = await client`SELECT
+         (SELECT count(*)::int FROM creative_variants WHERE workspace_id=${scope.id}) AS variants,
+         (SELECT count(*)::int FROM creative_scripts WHERE workspace_id=${scope.id}) AS scripts,
+         (SELECT count(*)::int FROM creative_quotes WHERE workspace_id=${scope.id}) AS quotes,
+         (SELECT count(*)::int FROM creative_jobs WHERE workspace_id=${scope.id}) AS jobs,
+         (SELECT count(*)::int FROM billing_pilot_reservations WHERE workspace_id=${scope.id}) AS reservations`;
+      expect(counts).toEqual({
+        variants: 4,
+        scripts: 4,
+        quotes: 0,
+        jobs: 0,
+        reservations: 0,
+      });
+    });
     it("pins the actual opening source and runs public upload/finalize without commercial rows", async () => {
       const expected = JSON.parse(
         await readFile(

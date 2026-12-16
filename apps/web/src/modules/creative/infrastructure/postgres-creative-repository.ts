@@ -1,8 +1,5 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type {
-  CreateCreative,
-  CreateVariant,
-  CreativePrincipal,
   CreativeRecord,
   CreativeRepository,
   CreativeTransaction,
@@ -10,6 +7,10 @@ import type {
 } from "@/modules/creative/domain/contracts";
 import { CreativeNotFoundError } from "@/modules/creative/domain/contracts";
 import { checkDraftMedia } from "./draft-media";
+import {
+  readDraftWritingLanguage,
+  resolveDraftWritingLanguage,
+} from "./draft-writing-language";
 
 export type CreativeSqlTransaction = CreativeTransaction;
 export type CreativeExistingEffect =
@@ -337,53 +338,59 @@ export function createPostgresCreativeRepository(): CreativeRepository {
           ORDER BY v.created_at DESC,v.id DESC`,
         [principal.workspaceId, creativeId],
       );
-      return rows.map((row) => ({
-        id: row.id,
-        creativeId: row.creative_id,
-        parentVariantId: row.parent_variant_id,
-        lifecycle: row.lifecycle,
-        input: row.submitted_input ?? row.draft_input,
-        inputHash: row.submitted_input
-          ? (row.input_hash ?? row.draft_input_hash)
-          : row.draft_input_hash,
-        scriptId: row.script_revision_id,
-        createdAt: new Date(row.created_at).toISOString(),
-        version: Number(row.version),
-        submittedInput: row.submitted_input,
-        ...(exists.format_key === "custom" &&
-        row.result_manifest?.kind === "custom_attachment" &&
-        typeof row.result_manifest.attachmentId === "string" &&
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-          row.result_manifest.attachmentId,
-        )
-          ? { customAttachmentId: row.result_manifest.attachmentId }
-          : {}),
-        script: row.script_id
-          ? {
-              id: row.script_id,
-              revision: Number(row.script_revision),
-              language: row.script_language!,
-              body: row.script_body!,
-            }
-          : null,
-        annotation: row.annotation_id
-          ? {
-              revisionId: row.annotation_id,
-              revision: Number(row.annotation_revision),
-              caption: row.annotation_caption!,
-              feedback: row.annotation_feedback,
-              headVersion: Number(row.head_version),
-              createdAt: new Date(row.annotation_created_at!).toISOString(),
-            }
-          : null,
-        job: row.job_id
-          ? {
-              id: row.job_id,
-              executionState: row.job_execution_state!,
-              settlementState: row.job_settlement_state!,
-            }
-          : null,
-      }));
+      return rows.map((row) => {
+        const draft = readDraftWritingLanguage(row.id, row.draft_input);
+        return {
+          id: row.id,
+          creativeId: row.creative_id,
+          parentVariantId: row.parent_variant_id,
+          lifecycle: row.lifecycle,
+          input: row.submitted_input ?? draft.input,
+          ...(draft.writingLanguage
+            ? { writingLanguage: draft.writingLanguage }
+            : {}),
+          inputHash: row.submitted_input
+            ? (row.input_hash ?? row.draft_input_hash)
+            : row.draft_input_hash,
+          scriptId: row.script_revision_id,
+          createdAt: new Date(row.created_at).toISOString(),
+          version: Number(row.version),
+          submittedInput: row.submitted_input,
+          ...(exists.format_key === "custom" &&
+          row.result_manifest?.kind === "custom_attachment" &&
+          typeof row.result_manifest.attachmentId === "string" &&
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            row.result_manifest.attachmentId,
+          )
+            ? { customAttachmentId: row.result_manifest.attachmentId }
+            : {}),
+          script: row.script_id
+            ? {
+                id: row.script_id,
+                revision: Number(row.script_revision),
+                language: row.script_language!,
+                body: row.script_body!,
+              }
+            : null,
+          annotation: row.annotation_id
+            ? {
+                revisionId: row.annotation_id,
+                revision: Number(row.annotation_revision),
+                caption: row.annotation_caption!,
+                feedback: row.annotation_feedback,
+                headVersion: Number(row.head_version),
+                createdAt: new Date(row.annotation_created_at!).toISOString(),
+              }
+            : null,
+          job: row.job_id
+            ? {
+                id: row.job_id,
+                executionState: row.job_execution_state!,
+                settlementState: row.job_settlement_state!,
+              }
+            : null,
+        };
+      });
     },
 
     async createVariant(tx, principal, creativeId, input) {
@@ -407,31 +414,44 @@ export function createPostgresCreativeRepository(): CreativeRepository {
         );
         if (!variant) throw new CreativeNotFoundError();
       }
+      const writingLanguage = await resolveDraftWritingLanguage(
+        tx,
+        principal,
+        parent,
+        input,
+      );
+      const language = writingLanguage?.language ?? input.language ?? "en";
       await checkDraftMedia(tx, principal.workspaceId, parent, input.input);
       const draftInput = { ...input.input };
       delete draftInput.snapshotHash;
+      const variantId = randomUUID();
+      const storedInput = writingLanguage
+        ? { ...draftInput, writingLanguage: { ...writingLanguage, variantId } }
+        : draftInput;
       const draftHash = digest({
         creativeId,
         parentVariantId: input.parentVariantId ?? null,
         draftInput,
         script: input.script ?? null,
-        language: input.language,
+        language,
+        ...(writingLanguage ? { writingLanguage } : {}),
       });
       const [variant] = await tx.unsafe<{
         id: string;
         created_at: Date | string;
       }>(
         `INSERT INTO creative_variants
-             (workspace_id, creative_id, parent_variant_id, created_by, draft_input, draft_input_hash)
-           VALUES ($1, $2, $3, $4, $5::jsonb, $6)
+             (workspace_id, creative_id, parent_variant_id, created_by, draft_input, draft_input_hash,id)
+           VALUES ($1, $2, $3, $4, $5::jsonb, $6,$7)
            RETURNING id, created_at`,
         [
           principal.workspaceId,
           creativeId,
           input.parentVariantId ?? null,
           principal.actorId,
-          JSON.stringify(draftInput),
+          JSON.stringify(storedInput),
           draftHash,
+          variantId,
         ],
       );
       let scriptId: string | null = null;
@@ -444,7 +464,7 @@ export function createPostgresCreativeRepository(): CreativeRepository {
           [
             principal.workspaceId,
             creativeId,
-            input.language,
+            language,
             JSON.stringify({ text: input.script }),
             principal.actorId,
           ],
@@ -476,6 +496,7 @@ export function createPostgresCreativeRepository(): CreativeRepository {
         parentVariantId: input.parentVariantId ?? null,
         lifecycle: "draft" as const,
         input: draftInput,
+        ...(writingLanguage ? { writingLanguage } : {}),
         inputHash: draftHash,
         scriptId,
         createdAt: new Date(variant.created_at).toISOString(),
