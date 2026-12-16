@@ -207,6 +207,242 @@ native(
       return row;
     }
 
+    describe("mounted audience atomic set replacement", () => {
+      async function audiences(
+        method: "GET" | "PUT",
+        body?: unknown,
+        key = randomUUID(),
+        workspaceId = owner.workspaceId,
+      ) {
+        const route = await import(
+          "@/app/api/intelligence/workspaces/[workspaceId]/audiences/route"
+        );
+        const path = `/api/intelligence/workspaces/${workspaceId}/audiences`;
+        const context = { params: Promise.resolve({ workspaceId }) };
+        const response =
+          method === "GET"
+            ? await route.GET(request(path), context)
+            : await route.PUT(request(path, method, body, key), context);
+        return { response, envelope: await response.json() };
+      }
+      async function audienceSnapshot(workspaceId = owner.workspaceId) {
+        return {
+          state:
+            await h.client`SELECT to_jsonb(s) AS row FROM intelligence_workspace_state s WHERE workspace_id=${workspaceId}`,
+          rows: await h.client`SELECT to_jsonb(a) AS row FROM intelligence_audiences a WHERE workspace_id=${workspaceId} ORDER BY id`,
+          receipts:
+            await h.client`SELECT to_jsonb(r) AS row FROM intelligence_mutation_receipts r WHERE workspace_id=${workspaceId} AND operation='audiences.replace' ORDER BY actor_id,key`,
+          audit:
+            await h.client`SELECT id FROM identity_audit_events WHERE workspace_id=${workspaceId} AND action='intelligence.audience.replaced' ORDER BY id`,
+          outbox:
+            await h.client`SELECT to_jsonb(o) AS row FROM intelligence_invalidation_outbox o WHERE workspace_id=${workspaceId} ORDER BY id`,
+        };
+      }
+      it("atomically swaps audience names and order with stable IDs, reloads and replays, and refuses duplicate or stale sets without partial writes", async () => {
+        const accounting = await manualAccountingSnapshot();
+        expect((await audiences("GET")).envelope.data).toEqual({
+          setVersion: 1,
+          items: [],
+        });
+        const created = await audiences("PUT", {
+          expectedSetVersion: 1,
+          items: [
+            {
+              clientRowKey: "alpha",
+              name: "Alpha audience",
+              description: "Original alpha description",
+            },
+            {
+              clientRowKey: "beta",
+              name: "Beta audience",
+              description: "Original beta description",
+            },
+          ],
+        });
+        expect(created.response.status).toBe(200);
+        const [alpha, beta] = created.envelope.data.items as Array<{
+          id: string;
+          version: number;
+        }>;
+        expect(alpha.id).not.toBe(beta.id);
+        expect(created.envelope.data).toMatchObject({
+          setVersion: 2,
+          items: [
+            { version: 1, position: 0 },
+            { version: 1, position: 1 },
+          ],
+        });
+        const key = randomUUID();
+        const swappedBody = {
+          expectedSetVersion: 2,
+          items: [
+            {
+              id: beta.id,
+              name: "Alpha audience",
+              description: "Reviewed beta description",
+            },
+            {
+              id: alpha.id,
+              name: "Beta audience",
+              description: "Reviewed alpha description",
+            },
+          ],
+        };
+        const swapped = await audiences("PUT", swappedBody, key);
+        expect(swapped.response.status).toBe(200);
+        expect(swapped.envelope.data).toEqual({
+          setVersion: 3,
+          items: [
+            {
+              id: beta.id,
+              name: "Alpha audience",
+              description: "Reviewed beta description",
+              position: 0,
+              version: 2,
+            },
+            {
+              id: alpha.id,
+              name: "Beta audience",
+              description: "Reviewed alpha description",
+              position: 1,
+              version: 2,
+            },
+          ],
+        });
+        expect((await audiences("GET")).envelope.data).toEqual(
+          swapped.envelope.data,
+        );
+        const committed = await audienceSnapshot();
+        expect(
+          (await audiences("PUT", swappedBody, key)).envelope.data,
+        ).toEqual(swapped.envelope.data);
+        expect(await audienceSnapshot()).toEqual(committed);
+        expect(
+          (
+            await audiences(
+              "PUT",
+              { ...swappedBody, items: swappedBody.items.slice().reverse() },
+              key,
+            )
+          ).response.status,
+        ).toBe(409);
+        expect(await audienceSnapshot()).toEqual(committed);
+        expect(
+          (
+            await audiences("PUT", {
+              expectedSetVersion: 3,
+              items: [
+                {
+                  clientRowKey: "must-not-insert",
+                  name: "New row must roll back",
+                },
+                {
+                  id: beta.id,
+                  name: "Duplicate audience",
+                  description: "Must not change",
+                },
+                { id: alpha.id, name: "  DUPLICATE AUDIENCE  " },
+              ],
+            })
+          ).response.status,
+        ).toBe(409);
+        expect(await audienceSnapshot()).toEqual(committed);
+        expect(
+          (
+            await audiences("PUT", {
+              expectedSetVersion: 2,
+              items: [
+                {
+                  clientRowKey: "stale-new-row",
+                  name: "Stale set must not replace current rows",
+                },
+              ],
+            })
+          ).response.status,
+        ).toBe(409);
+        expect(await audienceSnapshot()).toEqual(committed);
+        expect((await audiences("GET")).envelope.data).toEqual(
+          swapped.envelope.data,
+        );
+        expect(await manualAccountingSnapshot()).toEqual(accounting);
+        expect(fetcher).not.toHaveBeenCalled();
+      });
+      it("keeps audience reads member-scoped and replacement or replay owner-scoped across foreign, revoked and signed-out access", async () => {
+        const accounting = await manualAccountingSnapshot();
+        const key = randomUUID();
+        const body = {
+          expectedSetVersion: 1,
+          items: [
+            {
+              clientRowKey: "owner-row",
+              name: "Owner private audience",
+              description: "Owner private description",
+            },
+          ],
+        };
+        const created = await audiences("PUT", body, key);
+        expect(created.response.status).toBe(200);
+        const audienceId = String(created.envelope.data.items[0].id);
+        const before = await audienceSnapshot();
+        const memberId = randomUUID();
+        await h.client`INSERT INTO users(id,clerk_user_id) VALUES(${memberId},${`audience-member-${memberId}`})`;
+        await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${owner.workspaceId},${memberId})`;
+        const member = { ...owner.actor, userId: memberId } as Actor;
+        routeState.actor = member;
+        const memberRead = await audiences("GET");
+        expect(memberRead.response.status).toBe(200);
+        expect(memberRead.envelope.data).toEqual(created.envelope.data);
+        expect((await audiences("PUT", body, key)).response.status).toBe(403);
+        expect(
+          (await audiences("PUT", { expectedSetVersion: 2, items: [] }))
+            .response.status,
+        ).toBe(403);
+        expect(await audienceSnapshot()).toEqual(before);
+        const foreign = await h.ownerFixture();
+        routeState.actor = foreign.actor as Actor;
+        expect((await audiences("GET")).response.status).toBe(404);
+        expect((await audiences("PUT", body, key)).response.status).toBe(404);
+        expect(
+          (await audiences("GET", undefined, randomUUID(), foreign.workspaceId))
+            .envelope.data,
+        ).toEqual({ setVersion: 1, items: [] });
+        const foreignBefore = await audienceSnapshot(foreign.workspaceId);
+        expect(
+          (
+            await audiences(
+              "PUT",
+              {
+                expectedSetVersion: 1,
+                items: [
+                  {
+                    clientRowKey: "foreign-first",
+                    name: "Must not create a partial foreign row",
+                  },
+                  { id: audienceId, name: "Foreign stable ID must not move" },
+                ],
+              },
+              randomUUID(),
+              foreign.workspaceId,
+            )
+          ).response.status,
+        ).toBe(404);
+        expect(await audienceSnapshot(foreign.workspaceId)).toEqual(
+          foreignBefore,
+        );
+        expect(await audienceSnapshot()).toEqual(before);
+        await h.client`DELETE FROM identity_memberships WHERE workspace_id=${owner.workspaceId} AND user_id=${memberId}`;
+        routeState.actor = member;
+        expect((await audiences("GET")).response.status).toBe(404);
+        expect((await audiences("PUT", body, key)).response.status).toBe(404);
+        routeState.actor = null;
+        expect((await audiences("GET")).response.status).toBe(401);
+        expect((await audiences("PUT", body, key)).response.status).toBe(401);
+        expect(await audienceSnapshot()).toEqual(before);
+        expect(await manualAccountingSnapshot()).toEqual(accounting);
+        expect(fetcher).not.toHaveBeenCalled();
+      });
+    });
+
     async function manualEvidence(
       method: "GET" | "POST" | "PATCH" | "DELETE",
       id?: string,
