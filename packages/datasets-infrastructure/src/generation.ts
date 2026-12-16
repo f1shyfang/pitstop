@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { type Database, eligibleSql, type Row } from "./db";
+import {
+  type Database,
+  eligibleKeywordDocumentSql,
+  eligibleSql,
+  type Row,
+} from "./db";
 
 // Server-only data export, not an authorization boundary. The integrating
 // Identity/Dataset adapter MUST hold current workspace/membership/source guards
@@ -58,8 +63,8 @@ export async function rankGenerationExamples(
     WHERE e.workspace_id=$1 AND e.observed->>'platform'=$2`;
   const keyword = await tx.query(
     `${base}
-    AND to_tsvector('simple',coalesce(e.observed->>'author','')||' '||coalesce(e.observed->>'handle','')||' '||coalesce(e.observed->>'body','')||' '||e.patterns::text) @@ plainto_tsquery('simple',$3)
-    ORDER BY ts_rank(to_tsvector('simple',coalesce(e.observed->>'author','')||' '||coalesce(e.observed->>'handle','')||' '||coalesce(e.observed->>'body','')||' '||e.patterns::text),plainto_tsquery('simple',$3)) DESC,e.id LIMIT 100`,
+    AND ${eligibleKeywordDocumentSql} @@ plainto_tsquery('simple',$3)
+    ORDER BY ts_rank(${eligibleKeywordDocumentSql},plainto_tsquery('simple',$3)) DESC,e.id LIMIT 100`,
     [input.workspaceId, input.platform, input.query],
   );
   const semantic = await tx.query(
@@ -86,5 +91,77 @@ export async function rankGenerationExamples(
   return [...scores.values()].sort(
     (a, b) =>
       b.score - a.score || String(a.row.id).localeCompare(String(b.row.id)),
+  );
+}
+
+export const GENERATION_SOURCE_POST_LIMIT = 5;
+const GENERATION_SOURCE_EVIDENCE_LIMIT = 100;
+export const generationSourceIdentitySchema = z.strictObject({
+  postId: z.uuid(),
+  revisionId: z.uuid(),
+  evidence: z
+    .array(
+      z.strictObject({
+        evidenceId: z.uuid(),
+        evidenceGeneration: z.number().int().positive(),
+        recordingId: z.uuid(),
+        recordingGeneration: z.number().int().positive(),
+        permissionVersion: z.number().int().positive(),
+      }),
+    )
+    .min(1)
+    .max(GENERATION_SOURCE_EVIDENCE_LIMIT),
+});
+const generationSourceRowSchema = generationSourceIdentitySchema.extend({
+  excerpt: z.string().min(1).max(8000),
+});
+const contextSelection = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("keyword"),
+    workspaceId: z.uuid(),
+    query: z.string().trim().min(1).max(2000),
+  }),
+  z.strictObject({
+    kind: z.literal("posts"),
+    workspaceId: z.uuid(),
+    postIds: z.array(z.uuid()).min(1).max(GENERATION_SOURCE_POST_LIMIT),
+  }),
+]);
+
+/** Uses model-eligible records and the Dataset keyword ranking within the
+ * caller's authorized, workspace-locked transaction. */
+export async function loadGenerationSourceContext(
+  tx: GenerationReadTx,
+  raw: z.input<typeof contextSelection>,
+) {
+  const input = contextSelection.parse(raw);
+  const keyword = input.kind === "keyword";
+  const predicate = keyword
+    ? `${eligibleKeywordDocumentSql} @@ plainto_tsquery('simple',$2)`
+    : "e.id=ANY($2::uuid[])";
+  const rank = keyword
+    ? `ts_rank(${eligibleKeywordDocumentSql},plainto_tsquery('simple',$2))`
+    : "0";
+  return z.array(generationSourceRowSchema).parse(
+    await tx.query(
+      `WITH eligible AS (${generationEligibleSql}), chosen AS (
+        SELECT e.id, e.workspace_id, e.revision_id, left(e.observed->>'body',4000) AS excerpt, ${rank} AS rank
+        FROM eligible e WHERE e.workspace_id=$1 AND ${predicate}
+        ORDER BY rank DESC,e.id LIMIT ${GENERATION_SOURCE_POST_LIMIT}
+      )
+      SELECT c.id AS "postId",c.revision_id AS "revisionId",c.excerpt,
+        (SELECT jsonb_agg(jsonb_build_object('evidenceId', e.id, 'evidenceGeneration',e.generation,
+            'recordingId',r.id,'recordingGeneration',r.generation,'permissionVersion',r.permission_version) ORDER BY e.id)
+         FROM (
+           SELECT id,recording_id,generation FROM dataset_evidence
+           WHERE workspace_id=c.workspace_id AND post_id=c.id ORDER BY id LIMIT ${GENERATION_SOURCE_EVIDENCE_LIMIT + 1}
+         ) e JOIN dataset_recordings r ON r.workspace_id=c.workspace_id AND r.id=e.recording_id
+        ) AS evidence
+      FROM chosen c ORDER BY c.rank DESC,c.id`,
+      [
+        input.workspaceId,
+        input.kind === "keyword" ? input.query : input.postIds,
+      ],
+    ),
   );
 }

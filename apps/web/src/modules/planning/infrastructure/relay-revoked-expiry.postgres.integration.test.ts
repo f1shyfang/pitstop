@@ -84,6 +84,9 @@ async function createEmbeddedAppDb() {
       await readFile(`${process.cwd()}/drizzle/${migration}`, "utf8"),
     );
   }
+  await embedded.exec(
+    "ALTER TABLE planning_requests ADD COLUMN pilot_protocol text",
+  );
   const applicationDb = drizzle(embedded, { schema }) as unknown as AppDb;
   dbHarness.database = applicationDb;
   return embedded;
