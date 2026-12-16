@@ -4,6 +4,6 @@
   "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts": "bd175c2231c3b7cda89876ccbc7bbd6a903e63dddc6dddf4bd049ce246c6535f",
   "apps/web/src/modules/intelligence/infrastructure/pilot-research-route.postgres.integration.test.ts": "fc9fb81ade6de0559328114d6a45f27bfd32ab61b32e3315f4197ed4a9fd6fb8",
   "apps/web/src/modules/intelligence/presentation/handlers.ts": "ae659be5bcb0ead04a5942bd69f3a4372a2281b0ae2ad64befe0dc556d94cb98",
-  "apps/web/src/modules/intelligence/presentation/public-source-research.test.tsx": "8e09d2e4ce8b4d13907436f8ec5c2b8ce5e68a7355912ab29a83e7bd04a513ce",
-  "apps/web/src/modules/intelligence/presentation/public-source-research.tsx": "4795b8e3c44f4175acff4ce001a52f8ae595f67ed38d01d203e87ee6202dddb4"
+  "apps/web/src/modules/intelligence/presentation/public-source-research.test.tsx": "39149808dfae03aa4662bd97e30efab00323876de9cc4c1abc111a3b1934e8c7",
+  "apps/web/src/modules/intelligence/presentation/public-source-research.tsx": "923810a758ba4f8ae58603e01a8962b0678ad52e0214ef42c1bb8aaae1231a6a"
 }
