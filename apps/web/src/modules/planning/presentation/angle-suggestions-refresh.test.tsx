@@ -111,7 +111,7 @@ beforeEach(() => {
         key: new Headers(init.headers).get("Idempotency-Key"),
         body: init.body,
       });
-      if (commands.length === 1) {
+      if (commands.length === 1 || commands.length === 3) {
         if (hold)
           await new Promise<void>((resolve) => {
             release = resolve;
@@ -207,3 +207,47 @@ it.each(["actor", "session", "role", "workspace"])(
     expect(commands).toHaveLength(1);
   },
 );
+
+it.each(["getItem", "removeItem"] as const)(
+  "does not revive a settled request after %s is restored",
+  async (mode) => {
+    await start();
+    const denied = vi.spyOn(Storage.prototype, mode).mockImplementation(() => {
+      throw Error("Blocked during confirmation");
+    });
+    await press(retry);
+    await screen.findByText(/Funding is unavailable/);
+    expect(commands[1]).toEqual(commands[0]);
+    denied.mockRestore();
+    await reload("focus");
+    expect(screen.queryByRole("button", { name: review })).toBeNull();
+    expect(button(begin)).toHaveProperty("disabled", false);
+    expect(sessionStorage.length).toBe(0);
+  },
+);
+
+it("preserves the newer uncertain intent while retiring only a matching older receipt", async () => {
+  await start();
+  const denied = vi
+    .spyOn(Storage.prototype, "getItem")
+    .mockImplementation(() => {
+      throw Error("Access temporarily blocked");
+    });
+  await press(retry);
+  await screen.findByText(/Funding is unavailable/);
+  await press(begin);
+  await screen.findByText(/outcome is uncertain/i);
+  expect(commands[2]?.key).not.toBe(commands[0].key);
+  denied.mockRestore();
+  await reload("online");
+  await press(review);
+  await press(retry);
+  await screen.findByText(/Funding is unavailable/);
+  expect(commands).toEqual([
+    commands[0],
+    commands[0],
+    commands[2],
+    commands[2],
+  ]);
+  expect(sessionStorage.length).toBe(0);
+});

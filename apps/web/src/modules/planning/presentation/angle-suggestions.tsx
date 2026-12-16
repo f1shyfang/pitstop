@@ -140,12 +140,21 @@ function label(status: Status) {
 }
 // The provider keeps clear stable for one auth epoch, including focus/online
 // refreshes. Never use a page-global identity string for memory-only recovery.
-const recoveryBySession = new WeakMap<() => void, Map<string, string>>();
+function newRecovery() {
+  return {
+    active: new Map<string, string>(),
+    retired: new Map<string, string>(),
+  };
+}
+const recoveryBySession = new WeakMap<
+  () => void,
+  ReturnType<typeof newRecovery>
+>();
 function recoveryFor(binding: () => void) {
-  if (!binding) return new Map<string, string>();
+  if (!binding) return newRecovery();
   const existing = recoveryBySession.get(binding);
   if (existing) return existing;
-  const recovery = new Map<string, string>();
+  const recovery = newRecovery();
   recoveryBySession.set(binding, recovery);
   return recovery;
 }
@@ -224,19 +233,27 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
     [storageWarning, setStorageWarning] = useState(""),
     [invalidMarker, setInvalidMarker] = useState<string | null>(null);
   const storageKey = `planning.angle-command.v1:${scope}`;
-  const memory = useMemo(() => recoveryFor(workspace.clear), [workspace.clear]);
+  const { active: memory, retired } = useMemo(
+    () => recoveryFor(workspace.clear),
+    [workspace.clear],
+  );
   const readMarker = useCallback(() => {
     const fallback = memory.get(storageKey) ?? null;
     try {
-      return {
-        raw: sessionStorage.getItem(storageKey) ?? fallback,
-        available: true,
-      };
+      let stored = sessionStorage.getItem(storageKey);
+      // A lost storage write can leave an older, already settled marker
+      // alongside a newer memory-only retry. Delete only that exact marker.
+      if (stored !== null && stored === retired.get(storageKey)) {
+        sessionStorage.removeItem(storageKey);
+        stored = null;
+      }
+      retired.delete(storageKey);
+      return { raw: stored ?? fallback, available: true };
     } catch {
       setStorageWarning(unavailable);
       return { raw: fallback, available: false };
     }
-  }, [memory, storageKey]);
+  }, [memory, retired, storageKey]);
   const current = () => {
     const now = workspace.current?.() ?? workspace;
     return (
@@ -278,17 +295,13 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
   const retire = (command: Command) => {
     if (pendingRef.current !== command) return;
     if (memory.get(storageKey) === command.raw) memory.delete(storageKey);
-    try {
-      const raw = sessionStorage.getItem(storageKey);
-      if (raw === command.raw) sessionStorage.removeItem(storageKey);
-      else if (raw !== null) {
-        setInvalidMarker(raw);
-        setStorageWarning(
-          "Recovery data changed. Review it before another write.",
-        );
-      }
-    } catch {
-      setStorageWarning(unavailable);
+    if (!retired.has(storageKey)) retired.set(storageKey, command.raw);
+    const { raw } = readMarker();
+    if (raw !== null && raw !== command.raw) {
+      setInvalidMarker(raw);
+      setStorageWarning(
+        "Recovery data changed. Review it before another write.",
+      );
     }
     pendingRef.current = null;
     setPending(null);
