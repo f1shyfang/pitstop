@@ -411,6 +411,164 @@ function renderClient(client: React.ReactNode) {
 }
 
 describe("workspace-backed Intelligence clients", () => {
+  it("waits for workspace bootstrap before reporting an empty competitor list or a sign-in error", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const original = vi.mocked(fetch).getMockImplementation();
+    if (!original) throw Error("Expected controlled workspace requests");
+    vi.mocked(fetch).mockImplementationOnce(async (...args) => {
+      await held;
+      return original(...args);
+    });
+    renderClient(<CompetitorClient notify={vi.fn()} />);
+    try {
+      await act(async () => {});
+      expect(screen.getByTestId("workspace-status").textContent).toBe(
+        "loading",
+      );
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.queryByText("No competitors yet")).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.getByText("Loading competitors…")).toBeTruthy();
+      expect(calls).toHaveLength(0);
+    } finally {
+      await act(async () => release());
+    }
+    await screen.findByText("No competitors yet");
+    expect(calls.filter((c) => c.path.endsWith("/competitors"))).toHaveLength(
+      1,
+    );
+  });
+
+  it("recovers a failed initial read without claiming a workspace has no competitors", async () => {
+    competitors.set("workspace-a", [
+      {
+        id: "competitor-1",
+        name: "Still here",
+        version: 1,
+        website: null,
+        description: "",
+        metaPageId: null,
+      },
+    ]);
+    holdNextCompetitorRead = "error";
+    renderClient(<CompetitorClient notify={vi.fn()} />);
+    await waitFor(() => expect(releaseHeldCompetitorRead).toBeTruthy());
+    await act(async () => releaseHeldCompetitorRead?.());
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByText("No competitors yet")).toBeNull();
+    expect(
+      (screen.getByRole("button", { name: /^Add$/ }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry loading competitors" }),
+    );
+    await screen.findByRole("button", { name: /Still here/ });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(calls.filter((c) => c.method !== "GET").map((c) => c.path)).toEqual([
+      "/api/identity/bootstrap",
+    ]);
+    expect(
+      calls.filter((c) => c.path.endsWith("/competitors")).map((c) => c.method),
+    ).toEqual(["GET", "GET"]);
+  });
+
+  it.each([false, true])(
+    "keeps the competitor editor on a preference change (retry %s)",
+    async (retry) => {
+      renderClient(
+        <>
+          <CaptureWorkspace />
+          <CompetitorClient notify={vi.fn()} />
+        </>,
+      );
+      await screen.findByText("No competitors yet");
+      fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+      fireEvent.change(screen.getByLabelText("Name"), {
+        target: { value: "Current competitor" },
+      });
+      if (retry) {
+        failNextCompetitorCreate = true;
+        fireEvent.click(screen.getByRole("button", { name: "Add competitor" }));
+        await screen.findAllByText("Temporary save error");
+      }
+      await act(async () => capturedWorkspace()?.updatePreferenceVersion(4));
+      expect(capturedWorkspace()?.preferenceVersion).toBe(4);
+      expect(screen.getByDisplayValue("Current competitor")).toBeTruthy();
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: retry ? "Retry save" : "Add competitor",
+        }),
+      );
+      await screen.findByRole("button", { name: /Current competitor/ });
+      const sent = calls.filter(
+        (c) => c.method === "POST" && c.path.endsWith("/competitors"),
+      );
+      expect(sent).toHaveLength(retry ? 2 : 1);
+      expect(sent.at(-1)).toEqual(sent[0]);
+    },
+  );
+
+  it.each(["save", "archive"])(
+    "keeps a retired competitor %s readback out of a second workspace",
+    async (mode) => {
+      const notify = vi.fn();
+      if (mode === "archive")
+        competitors.set("workspace-a", [
+          {
+            id: "competitor-1",
+            name: "Historical row",
+            version: 1,
+            website: null,
+            description: "",
+            metaPageId: null,
+          },
+        ]);
+      renderClient(<CompetitorClient notify={notify} />);
+      if (mode === "save") {
+        await screen.findByText("No competitors yet");
+        fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+        fireEvent.change(screen.getByLabelText("Name"), {
+          target: { value: "Current competitor" },
+        });
+      } else {
+        fireEvent.click(
+          await screen.findByRole("button", { name: /Historical row/ }),
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+      }
+      holdNextCompetitorRead = "success";
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: mode === "save" ? "Add competitor" : "Confirm remove",
+        }),
+      );
+      try {
+        await waitFor(() => expect(releaseHeldCompetitorRead).toBeTruthy());
+        fireEvent.click(
+          screen.getByRole("button", { name: /Switch workspace/ }),
+        );
+        await waitFor(() =>
+          expect(
+            calls.some((call) => call.path.includes("workspace-b/competitors")),
+          ).toBe(true),
+        );
+        await screen.findByText("No competitors yet");
+      } finally {
+        await act(async () => releaseHeldCompetitorRead?.());
+      }
+      expect(notify).not.toHaveBeenCalled();
+      expect(
+        calls.filter((c) => c.path.includes("workspace-b/competitors")),
+      ).toHaveLength(1);
+      expect(screen.queryByText("Historical row")).toBeNull();
+      expect(screen.queryByText("Current competitor")).toBeNull();
+    },
+  );
+
   it("retains failed create input, reuses its idempotency key, edits, cancels, and removes", async () => {
     const notify = vi.fn();
     failNextCompetitorCreate = true;
@@ -918,8 +1076,6 @@ describe("workspace-backed Intelligence clients", () => {
     async (latency) => {
       bootstrapDelay = latency;
       renderClient(<CompetitorClient notify={vi.fn()} />);
-      // A pre-bootstrap rejected read also renders the empty list. Wait for the
-      // authenticated initial read, otherwise its reload can close this form.
       await waitFor(() => {
         expect(screen.getByTestId("workspace-status").textContent).toBe(
           "ready",

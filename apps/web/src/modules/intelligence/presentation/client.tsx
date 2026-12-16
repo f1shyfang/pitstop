@@ -70,10 +70,22 @@ function ConnectedCompetitors({
 }) {
   const { request } = useWorkspaceApi();
   const workspace = useWorkspace();
+  const mounted = useRef(false);
+  const requestRef = useRef(request);
+  useLayoutEffect(() => {
+    requestRef.current = request;
+  }, [request]);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const canManage =
     workspace.status === "ready" &&
     workspace.selectedWorkspace?.role === "owner";
   const canManageCurrentScope = () => {
+    if (!mounted.current) return false;
     const current = workspace.current();
     return (
       current.status === "ready" &&
@@ -104,18 +116,20 @@ function ConnectedCompetitors({
     generation: number;
   } | null>(null);
   const reloadSequence = useRef(0);
+  const [readError, setReadError] = useState("");
   const reload = useCallback(async () => {
+    if (!mounted.current) return;
     const sequence = ++reloadSequence.current;
     setLoading(true);
     try {
-      const result = await request<Competitor[]>(competitorsPath);
+      const result = await requestRef.current<Competitor[]>(competitorsPath);
       if (sequence !== reloadSequence.current) return;
       setItems(result);
-      setError("");
+      setReadError("");
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") return;
       if (sequence !== reloadSequence.current) return;
-      setError(
+      setReadError(
         cause instanceof Error
           ? cause.message
           : "Competitors could not be loaded.",
@@ -123,18 +137,8 @@ function ConnectedCompetitors({
     } finally {
       if (sequence === reloadSequence.current) setLoading(false);
     }
-  }, [request]);
+  }, []);
   useEffect(() => {
-    setItems([]);
-    setPending(null);
-    setArchiveKey(null);
-    setArchiveTarget(null);
-    setOpen(false);
-    setSelected(null);
-    setName("");
-    setSite("");
-    setDescription("");
-    setMetaPageId("");
     void reload();
     return () => {
       reloadSequence.current++;
@@ -190,7 +194,9 @@ function ConnectedCompetitors({
           competitorsPath,
           json("POST", JSON.parse(body), requestKey),
         );
+      if (!canManageCurrentScope()) return;
       await reload();
+      if (!canManageCurrentScope()) return;
       close();
       window.dispatchEvent(new Event(competitorChangedEvent));
       notify(selected ? "Competitor saved" : "Competitor added");
@@ -238,7 +244,9 @@ function ConnectedCompetitors({
         `${competitorsPath}/${archiveTarget.id}`,
         json("DELETE", { expectedVersion: archiveTarget.version }, requestKey),
       );
+      if (!canManageCurrentScope()) return;
       await reload();
+      if (!canManageCurrentScope()) return;
       close();
       window.dispatchEvent(new Event(competitorChangedEvent));
       notify("Competitor removed");
@@ -261,7 +269,7 @@ function ConnectedCompetitors({
           Competitors <span className="tag">{items.length}</span>
         </h2>
         <Button
-          disabled={!canManage || loading || busy}
+          disabled={!canManage || loading || busy || !!readError || open}
           onClick={() => {
             if (canManageCurrentScope()) setOpen(true);
           }}
@@ -275,12 +283,19 @@ function ConnectedCompetitors({
       {error && <p role="alert">{error}</p>}
       {loading ? (
         <p role="status">Loading competitors…</p>
+      ) : readError ? (
+        <>
+          <p role="alert">{readError}</p>
+          <Button disabled={busy} onClick={() => void reload()}>
+            Retry loading competitors
+          </Button>
+        </>
       ) : items.length ? (
         <div className="surface field-list">
           {items.map((item) => (
             <button
               className="competitor-row"
-              disabled={!canManage || loading || busy}
+              disabled={!canManage || loading || busy || open}
               key={item.id}
               type="button"
               onClick={() => {
@@ -452,6 +467,36 @@ function ConnectedCompetitors({
   );
 }
 
+function WorkspaceCompetitors({
+  notify,
+}: {
+  notify: (message: string) => void;
+}) {
+  const workspace = useWorkspace();
+  if (workspace.status === "loading")
+    return <p role="status">Loading competitors…</p>;
+  if (workspace.status === "error")
+    return (
+      <p role="alert">
+        Workspace unavailable.{" "}
+        <Button onClick={() => void workspace.refresh()}>
+          Retry workspace
+        </Button>
+      </p>
+    );
+  if (workspace.status !== "ready" || !workspace.actor)
+    return <p role="status">Sign in to continue.</p>;
+  if (!workspace.selectedWorkspace)
+    return <p role="status">Choose a workspace first.</p>;
+  const scope = JSON.stringify([
+    workspace.actor.id,
+    workspace.selectedWorkspace.id,
+    workspace.selectedWorkspace.role,
+    workspace.generation,
+  ]);
+  return <ConnectedCompetitors key={scope} notify={notify} />;
+}
+
 export function CompetitorClient({
   notify,
 }: {
@@ -459,7 +504,7 @@ export function CompetitorClient({
 }) {
   return (
     <WorkspaceUnavailableBoundary>
-      <ConnectedCompetitors notify={notify} />
+      <WorkspaceCompetitors notify={notify} />
     </WorkspaceUnavailableBoundary>
   );
 }
