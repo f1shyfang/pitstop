@@ -568,3 +568,201 @@ it("retries an initial image-list failure inside the editor before accepting a b
   ).toBe(true);
   expect(writes()).toHaveLength(0);
 });
+
+it.each(["failed", "stale"])(
+  "removes an archived persona immediately even with a %s list refresh",
+  async (mode) => {
+    const normal = h.request.getMockImplementation();
+    let lists = 0;
+    h.request.mockImplementation((path, init) =>
+      path.includes("/personas?") && ++lists > 1
+        ? mode === "failed"
+          ? Promise.reject(Error("List refresh failed"))
+          : Promise.resolve({ personas: [clone(persona)] })
+        : normal?.(path, init),
+    );
+    render(<PersonaWorkspace notify={vi.fn()} />);
+    await open();
+    click("Archive persona");
+    click("Confirm archive persona");
+    if (mode === "failed") await screen.findByText("List refresh failed");
+    else await screen.findByText("No saved personas");
+    expect(
+      screen.queryByRole("button", { name: "Open persona Maya" }),
+    ).toBeNull();
+  },
+);
+it.each(["failed", "stale"])(
+  "keeps the confirmed edited version after a %s list refresh",
+  async (mode) => {
+    persona = {
+      ...persona,
+      baseMediaId: "image-a",
+      baseMediaVersion: 4,
+      baseReviewedAt: "2026-12-16T00:00:00Z",
+    };
+    const original = clone(persona),
+      normal = h.request.getMockImplementation();
+    let lists = 0;
+    h.request.mockImplementation((path, init) => {
+      if (path.includes("/personas?") && ++lists > 1)
+        return mode === "failed"
+          ? Promise.reject(Error("List refresh failed"))
+          : Promise.resolve({ personas: [original] });
+      return normal?.(path, init);
+    });
+    render(<PersonaWorkspace notify={vi.fn()} />);
+    await open();
+    fireEvent.change(screen.getByLabelText("Persona name"), {
+      target: { value: "Maya revised" },
+    });
+    click("Save profile changes");
+    await screen.findByText(/Saved version 3 · Base review required/);
+    click("Close persona");
+    await screen.findByRole("button", { name: "Open persona Maya revised" });
+    expect(screen.getByText("Version 3 · Base review required")).toBeTruthy();
+    expect(screen.queryByText("Version 2 · Base reviewed")).toBeNull();
+  },
+);
+it("reconciles authoritative conflict readback into the list", async () => {
+  const normal = h.request.getMockImplementation();
+  h.request.mockImplementation((path, init) => {
+    if (init?.method === "PATCH") {
+      persona = { ...persona, name: "Other editor", version: 5 };
+      return Promise.reject(
+        Object.assign(Error("Persona changed"), { status: 409 }),
+      );
+    }
+    return normal?.(path, init);
+  });
+  render(<PersonaWorkspace notify={vi.fn()} />);
+  await open();
+  fireEvent.change(screen.getByLabelText("Persona name"), {
+    target: { value: "Local edit" },
+  });
+  click("Save profile changes");
+  await screen.findByText("Persona changed");
+  click("Reload saved persona");
+  await screen.findByDisplayValue("Other editor");
+  click("Close persona");
+  expect(
+    await screen.findByRole("button", { name: "Open persona Other editor" }),
+  ).toBeTruthy();
+  expect(screen.getByText("Version 5 · Base review required")).toBeTruthy();
+});
+it.each(["ready", "failed"])(
+  "preserves a %s preview when the same saved base is selected again",
+  async (outcome) => {
+    persona = { ...persona, baseMediaId: "image-a", baseMediaVersion: 4 };
+    render(<PersonaWorkspace notify={vi.fn()} />);
+    await open();
+    click("Use saved base image version 4");
+    if (outcome === "ready")
+      fireEvent.load(screen.getByAltText("Selected persona base"));
+    else fireEvent.error(screen.getByAltText("Selected persona base"));
+    click("Use saved base image version 4");
+    if (outcome === "ready")
+      expect(
+        screen.getByRole("button", { name: "Review selected base image" }),
+      ).toHaveProperty("disabled", false);
+    else
+      expect(
+        screen.getByRole("button", { name: "Retry image preview" }),
+      ).toBeTruthy();
+  },
+);
+it("refreshes removed gallery choices after failed base review without enabling the stale selection", async () => {
+  const normal = h.request.getMockImplementation();
+  let removed = false;
+  h.request.mockImplementation((path, init) => {
+    if (path.endsWith("/base-review")) {
+      removed = true;
+      return Promise.reject(
+        Object.assign(Error("Choose verified image media in this workspace."), {
+          status: 400,
+        }),
+      );
+    }
+    if (removed && path.includes("/media?"))
+      return Promise.resolve({ media: [], nextCursor: null });
+    return normal?.(path, init);
+  });
+  render(<PersonaWorkspace notify={vi.fn()} />);
+  await open();
+  fireEvent.click(await screen.findByLabelText("Image image-a · version 4"));
+  fireEvent.load(screen.getByAltText("Selected persona base"));
+  click("Review selected base image");
+  click("Confirm base image");
+  await screen.findByText("Choose verified image media in this workspace.");
+  click("Reload saved persona");
+  await waitFor(() =>
+    expect(screen.getByLabelText("Persona name")).toHaveProperty(
+      "disabled",
+      false,
+    ),
+  );
+  click("Refresh images");
+  await screen.findByText("No verified images in this workspace.");
+  expect(screen.queryByLabelText("Image image-a · version 4")).toBeNull();
+  expect(screen.queryByAltText("Selected persona base")).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Confirm base image" }),
+  ).toBeNull();
+});
+
+it("does not let a delayed list read undo a newer authoritative profile read", async () => {
+  const normal = h.request.getMockImplementation();
+  const original = clone(persona);
+  let lists = 0,
+    finish!: (value: unknown) => void;
+  h.request.mockImplementation((path, init) =>
+    path.includes("/personas?") && ++lists > 1
+      ? new Promise((resolve) => {
+          finish = resolve;
+        })
+      : normal?.(path, init),
+  );
+  render(<PersonaWorkspace notify={vi.fn()} />);
+  await open();
+  click("Refresh personas");
+  await waitFor(() => expect(finish).toBeTruthy());
+  persona = { ...persona, name: "Current persona", version: 6 };
+  click("Reload saved persona");
+  await screen.findByDisplayValue("Current persona");
+  click("Close persona");
+  await act(async () => finish({ personas: [original], nextCursor: null }));
+  expect(
+    screen.getByRole("button", { name: "Open persona Current persona" }),
+  ).toBeTruthy();
+  expect(screen.getByText("Version 6 · Base review required")).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Open persona Maya" }),
+  ).toBeNull();
+});
+it("removes a persona from local choices when authoritative reload confirms removal", async () => {
+  const normal = h.request.getMockImplementation();
+  let missing = false;
+  h.request.mockImplementation((path, init) =>
+    missing && path.endsWith("/personas/persona-a")
+      ? Promise.reject(
+          Object.assign(Error("Persona not found"), { status: 404 }),
+        )
+      : normal?.(path, init),
+  );
+  render(<PersonaWorkspace notify={vi.fn()} />);
+  await open();
+  missing = true;
+  click("Reload saved persona");
+  await screen.findByText("Persona not found");
+  expect(screen.queryByLabelText("Persona name")).toBeNull();
+  expect(screen.queryByAltText("Selected persona base")).toBeNull();
+  click("Close persona");
+  expect(
+    screen.queryByRole("button", { name: "Open persona Maya" }),
+  ).toBeNull();
+  click("Refresh personas");
+  await screen.findByText("No saved personas");
+  expect(
+    screen.queryByRole("button", { name: "Open persona Maya" }),
+  ).toBeNull();
+});

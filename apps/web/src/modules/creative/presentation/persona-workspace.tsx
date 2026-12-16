@@ -22,6 +22,21 @@ const base = "/api/workspaces/:workspaceId/creative";
 const message = (cause: unknown) =>
   cause instanceof Error ? cause.message : "Persona access is unavailable.";
 type ImageRef = { id: string; version: number };
+type PersonaChange = { persona: Persona } | { archivedId: string };
+
+function mergeConfirmed(
+  rows: Persona[],
+  confirmed: Map<string, Persona | null>,
+) {
+  const merged = new Map(rows.map((row) => [row.id, row]));
+  for (const [id, known] of confirmed) {
+    const listed = merged.get(id);
+    if (!known) merged.delete(id);
+    else if (!listed || listed.version <= known.version) merged.set(id, known);
+  }
+  return [...merged.values()];
+}
+
 const readyImage = (row: CreativeMediaRecord) =>
   row.status === "ready" &&
   row.mediaType === "image" &&
@@ -65,6 +80,9 @@ function Personas({
   notify: (message: string) => void;
 }) {
   const [rows, setRows] = useState<Persona[]>([]);
+  // Authoritative detail/mutation receipts survive failed or older list reads.
+  // Null tombstones prevent archived IDs from reappearing in this scope.
+  const confirmed = useRef(new Map<string, Persona | null>());
   const [cursor, setCursor] = useState<string | null>(null);
   const [retryCursor, setRetryCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -77,6 +95,26 @@ function Personas({
   const current = useCallback(
     () => alive.current && api.isCurrent?.() !== false,
     [api],
+  );
+  const reconcile = useCallback(
+    (change: PersonaChange) => {
+      if (!current()) return null;
+      if ("archivedId" in change) {
+        confirmed.current.set(change.archivedId, null);
+      } else {
+        const known = confirmed.current.get(change.persona.id);
+        if (
+          known === undefined ||
+          (known && known.version <= change.persona.version)
+        )
+          confirmed.current.set(change.persona.id, change.persona);
+      }
+      setRows((previous) => mergeConfirmed(previous, confirmed.current));
+      return "persona" in change
+        ? (confirmed.current.get(change.persona.id) ?? null)
+        : null;
+    },
+    [current],
   );
   const load = useCallback(
     async (next: string | null = null) => {
@@ -103,14 +141,24 @@ function Personas({
             "The persona list returned a repeated cursor. Refresh the list.",
           );
         if (next) seen.current.add(next);
-        setRows((previous) => [
-          ...new Map(
-            [...(next ? previous : []), ...result.personas].map((row) => [
-              row.id,
-              row,
-            ]),
-          ).values(),
-        ]);
+        for (const row of result.personas) {
+          const known = confirmed.current.get(row.id);
+          if (known && row.version > known.version)
+            confirmed.current.set(row.id, row);
+        }
+        setRows((previous) =>
+          mergeConfirmed(
+            [
+              ...new Map(
+                [...(next ? previous : []), ...result.personas].map((row) => [
+                  row.id,
+                  row,
+                ]),
+              ).values(),
+            ],
+            confirmed.current,
+          ),
+        );
         setCursor(result.nextCursor ?? null);
       } catch (cause) {
         if (current() && attempt === sequence.current) setError(message(cause));
@@ -187,6 +235,7 @@ function Personas({
           api={api}
           workspaceId={workspaceId}
           onClose={() => setEditing(null)}
+          onReconciled={reconcile}
           onSaved={() => {
             void load();
           }}
@@ -203,6 +252,7 @@ function PersonaEditor({
   workspaceId,
   onClose,
   onSaved,
+  onReconciled,
   notify,
 }: {
   id?: string;
@@ -210,6 +260,7 @@ function PersonaEditor({
   workspaceId: string;
   onClose: () => void;
   onSaved: () => void;
+  onReconciled: (change: PersonaChange) => Persona | null;
   notify: (message: string) => void;
 }) {
   const [persona, setPersona] = useState<Persona | null>(null);
@@ -272,9 +323,26 @@ function PersonaEditor({
         if (!current() || attempt !== reads.current) return;
         if (result.persona.id !== personaId)
           throw Error("The saved persona did not match this selection.");
-        apply(result.persona);
+        const authoritative = onReconciled({ persona: result.persona });
+        if (!authoritative) throw Error("This persona is no longer available.");
+        apply(authoritative);
       } catch (cause) {
         if (current() && attempt === reads.current) {
+          if (
+            cause &&
+            typeof cause === "object" &&
+            "status" in cause &&
+            cause.status === 404
+          ) {
+            onReconciled({ archivedId: personaId });
+            setPersona(null);
+            setName("");
+            setDetails("");
+            setSelected(null);
+            setPreviewReady(false);
+            setConfirmReview(false);
+            setConfirmArchive(false);
+          }
           setError(message(cause));
           setBlocked(true);
         }
@@ -282,7 +350,7 @@ function PersonaEditor({
         if (current() && attempt === reads.current) setLoading(false);
       }
     },
-    [api, apply, current],
+    [api, apply, current, onReconciled],
   );
   useEffect(() => {
     alive.current = true;
@@ -341,6 +409,7 @@ function PersonaEditor({
     if (persona?.id) void loadImages();
   }, [persona?.id, loadImages]);
   const select = (ref: ImageRef) => {
+    if (selected?.id === ref.id && selected.version === ref.version) return;
     setSelected(ref);
     setPreviewReady(false);
     setPreviewError(false);
@@ -403,7 +472,7 @@ function PersonaEditor({
       );
       if (!current()) return;
       setPendingCreate(null);
-      apply(result.persona);
+      apply(onReconciled({ persona: result.persona }) ?? result.persona);
       onSaved();
       notify("Persona profile saved. Review a base image separately.");
     } catch (cause) {
@@ -477,11 +546,12 @@ function PersonaEditor({
       );
       if (!current()) return;
       if (archive) {
+        onReconciled({ archivedId: persona.id });
         onSaved();
         onClose();
         notify("Persona archived.");
       } else {
-        apply(result.persona);
+        apply(onReconciled({ persona: result.persona }) ?? result.persona);
         onSaved();
         notify("Exact base image reviewed. Training remains unavailable.");
       }
@@ -651,6 +721,19 @@ function PersonaEditor({
             </Button>
           )}
           <h3>Choose a verified base image</h3>
+          <Button
+            disabled={busy || mediaLoading}
+            onClick={() => {
+              setSelected(null);
+              setPreviewReady(false);
+              setPreviewError(false);
+              setConfirmReview(false);
+              setImages([]);
+              void loadImages();
+            }}
+          >
+            Refresh images
+          </Button>
           <fieldset
             disabled={locked || dirty}
             style={{ border: 0, padding: 0 }}
