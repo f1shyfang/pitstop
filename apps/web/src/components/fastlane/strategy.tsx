@@ -9,6 +9,7 @@ import {
   usePlanningFetch,
   usePlanningWorkspace,
 } from "@/modules/planning/client/api";
+import { AngleSuggestions } from "@/modules/planning/presentation/angle-suggestions";
 import {
   CampaignResearchPanel,
   type ResearchReadiness,
@@ -2274,33 +2275,42 @@ function Planner({
                     </Button>
                   </div>
                 )}
-                <Button
-                  disabled={!audienceId || pendingAngleId !== null}
-                  onClick={async () => {
-                    if (!audienceId || researchLockRef.current) return;
-                    try {
-                      const request = await planningFetch<{ id: string }>(
-                        "/api/planning/angle-suggestions",
-                        {
-                          method: "POST",
-                          headers: { "Idempotency-Key": idempotencyKey() },
-                          body: JSON.stringify({ audienceId }),
-                        },
-                      );
-                      notify(
-                        `Angle request ${request.id} was saved. Check its status before accepting suggestions.`,
-                      );
-                    } catch (cause) {
-                      setError(
-                        cause instanceof Error
-                          ? cause.message
-                          : "Angle request could not be saved.",
-                      );
+                <AngleSuggestions
+                  campaignId={campaignId}
+                  audienceId={audienceId}
+                  disabled={
+                    busy ||
+                    transitioning ||
+                    researchLocked ||
+                    pendingAngleId !== null ||
+                    !!editingAngle ||
+                    !!archiveAngle
+                  }
+                  onAccepted={(accepted) => {
+                    const scope = angleListScopeRef.current;
+                    if (
+                      !scope ||
+                      !isAngleScopeCurrent(scope) ||
+                      pendingAngleIdRef.current ||
+                      researchLockRef.current
+                    )
+                      return;
+                    advanceAngleMutationRevision(scope);
+                    const byId = new Map(
+                      anglesRef.current.map((angle) => [angle.id, angle]),
+                    );
+                    for (const angle of accepted) {
+                      const previous = byId.get(angle.id);
+                      if (!previous || previous.version < angle.version)
+                        byId.set(angle.id, angle);
                     }
+                    const merged = [...byId.values()];
+                    anglesRef.current = merged;
+                    setAngles(merged);
+                    const current = angleListScopeRef.current;
+                    if (current) setLoadedAngleScopeKey(angleScopeKey(current));
                   }}
-                >
-                  Suggest 5 angles
-                </Button>
+                />
               </>
             )}
             {step === 2 && (

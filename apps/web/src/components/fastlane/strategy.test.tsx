@@ -785,6 +785,111 @@ describe("Planner angle pagination", () => {
     return new URL(path, "http://localhost");
   }
 
+  it("mounts verified suggestion acceptance without saving or replacing dirty campaign angle choices", async () => {
+    const aid = "10000000-0000-4000-8000-000000000001",
+      rid = "10000000-0000-4000-8000-000000000002",
+      resultId = "10000000-0000-4000-8000-000000000003",
+      acceptedId = "20000000-0000-4000-8000-000000000001";
+    const request = {
+      id: rid,
+      kind: "angle_suggestion",
+      audienceId: aid,
+      state: "succeeded",
+      version: 1,
+      attempt: 1,
+      errorCode: null,
+      resultId,
+      canRetry: false,
+      canCancel: false,
+      createdAt: "2026-12-17T00:00:00Z",
+    };
+    let accepted = false;
+    planningFetch.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/accept")) {
+          accepted = true;
+          return { resultId, audienceId: aid, angleIds: [acceptedId] };
+        }
+        if (path === campaignPath)
+          return campaign({ audienceId: aid, angleIds: ["existing-a"] });
+        if (path === "/api/planning/audiences")
+          return { items: [{ ...audienceA, id: aid }] };
+        if (path === "/api/planning/objective")
+          return { text: "Goal", version: 1 };
+        if (path.startsWith("/api/planning/angles?"))
+          return {
+            items: [
+              angle("existing-a", "Selected existing"),
+              angle("existing-b", "Dirty selected"),
+            ],
+            nextCursor: null,
+          };
+        if (path.startsWith("/api/planning/angle-suggestions?"))
+          return { items: [request] };
+        if (path === `/api/planning/requests/${rid}`) return request;
+        if (path === `/api/planning/suggestion-results/${resultId}`)
+          return {
+            id: resultId,
+            requestId: rid,
+            audienceId: aid,
+            adapterId: "Controlled provenance",
+            modelId: "Controlled model",
+            suggestions: Array.from({ length: 5 }, (_, index) => ({
+              index,
+              name: `Suggestion ${index}`,
+              description: `Description ${index}`,
+              acceptedAngle:
+                accepted && index === 0
+                  ? {
+                      ...angle(acceptedId, "Accepted current angle"),
+                      provenance: "provider",
+                    }
+                  : null,
+            })),
+          };
+        throw Error(
+          `Unexpected mounted suggestion path ${path} ${init?.method}`,
+        );
+      },
+    );
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: /Dirty selected/ }),
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Angle name" }), {
+      target: { value: "Unsaved manual angle" },
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Open angle request" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Read verified suggestions" }),
+    );
+    fireEvent.click(await screen.findByLabelText("Accept suggestion 1"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Accept selected angles" }),
+    );
+    const offered = await screen.findByRole("checkbox", {
+      name: /Accepted current angle/,
+    });
+    expect(offered).toHaveProperty("checked", false);
+    expect(
+      screen.getByRole("checkbox", { name: /Selected existing/ }),
+    ).toHaveProperty("checked", true);
+    expect(
+      screen.getByRole("checkbox", { name: /Dirty selected/ }),
+    ).toHaveProperty("checked", true);
+    expect(screen.getByDisplayValue("Unsaved manual angle")).toBeTruthy();
+    expect(
+      planningFetch.mock.calls.filter(([, init]) => init?.method),
+    ).toHaveLength(1);
+    const row = offered.closest(".info-row");
+    expect(row).not.toBeNull();
+    expect(
+      within(row as HTMLElement).getByRole("button", { name: "Edit angle" }),
+    ).toBeTruthy();
+  });
+
   function hasListItemContaining(value: string) {
     return screen
       .getAllByRole("listitem")
