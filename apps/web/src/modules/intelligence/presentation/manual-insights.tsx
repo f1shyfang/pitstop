@@ -441,6 +441,8 @@ function ManualInsights({
         : view.current.editor;
     if (
       !draft ||
+      loading ||
+      !displayReady ||
       !current(true) ||
       !privacyRef.current ||
       busyRef.current ||
@@ -580,7 +582,7 @@ function ManualInsights({
       sourceIds: refsFor(detail, editor).map((source) => source.evidenceId),
     });
   }
-  const locked = busy || !!pending || conflicted;
+  const locked = loading || busy || !!pending || conflicted;
   return (
     <section className="surface section-space" aria-label="Customer insights">
       <div className="split-heading">
@@ -710,7 +712,7 @@ function ManualInsights({
       )}
       {displayReady && editor && (!editorChecked || !privacy) && (
         <Button
-          disabled={busy || !!pending || !privacy}
+          disabled={loading || busy || !!pending || !privacy}
           onClick={() => void checkEditor(false)}
         >
           Recheck draft sources

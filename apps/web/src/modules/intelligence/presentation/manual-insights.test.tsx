@@ -1066,3 +1066,34 @@ it("holds retry until exact source checks settle after an evidence change", asyn
     screen.queryByRole("button", { name: "Retry exact command" }),
   ).toBeNull();
 });
+
+it("keeps the current refresh in charge while waiting for a draft's exact sources", async () => {
+  const normal = implementation();
+  let finish!: () => void;
+  render(<ManualInsightsClient />);
+  await screen.findByText("Saved insight");
+  click("Open insight");
+  await screen.findByText("Private insight body");
+  click("Edit insight");
+  fireEvent.change(await screen.findByLabelText("Insight body"), {
+    target: { value: "Still editable after recheck" },
+  });
+  h.request.mockImplementation((path, init) =>
+    path.endsWith(`/evidence/${evidence.id}`)
+      ? new Promise((resolve) => {
+          finish = () => resolve(evidence);
+        })
+      : normal(path, init),
+  );
+  click("Refresh insights");
+  await waitFor(() => expect(finish).toBeTruthy());
+  expect(
+    screen.getByRole("button", { name: "Recheck draft sources" }),
+  ).toHaveProperty("disabled", true);
+  click("Recheck draft sources");
+  await act(async () => finish());
+  expect(screen.queryByText("Loading insights…")).toBeNull();
+  await screen.findByDisplayValue("Still editable after recheck");
+  click("Save insight");
+  await screen.findByText("Insight saved.");
+});
