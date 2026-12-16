@@ -253,6 +253,7 @@ describe("Publishing calendar client", () => {
     mock.sessionId = "calendar-session";
     mock.current.mockImplementation(() => mock.workspace);
     mock.refresh.mockReset();
+    mock.clear.mockReset();
     mock.refresh.mockResolvedValue(undefined);
     mock.request.mockReset();
     mock.queueRequest.mockReset();
@@ -820,6 +821,7 @@ describe("Publishing calendar client", () => {
     );
     const done = new Set<string>();
     const failReads = new Set<string>();
+    const ineligible = new Set<string>();
     const signals = new Map<string, AbortSignal>();
     let firstPages = 0;
     const rows = () =>
@@ -850,7 +852,13 @@ describe("Publishing calendar client", () => {
             scheduledAt: utcItem().scheduledAt,
             ...(done.has(id)
               ? { state: "cancelled", canCancel: false, canReschedule: false }
-              : {}),
+              : ineligible.has(id)
+                ? {
+                    canCancel: false,
+                    canReschedule: false,
+                    reason: "Content may have started.",
+                  }
+                : {}),
           };
         }
         if (path.endsWith("/cancel")) {
@@ -889,6 +897,7 @@ describe("Publishing calendar client", () => {
       commands,
       done,
       failReads,
+      ineligible,
       signals,
       view,
       complete,
@@ -990,6 +999,7 @@ describe("Publishing calendar client", () => {
       const h = await mountSiblingCommands();
       await h.complete(placementId);
       expect(h.firstPages()).toBe(1);
+      const readsBeforeReplacement = h.firstPages();
       if (change === "unmount") h.view.unmount();
       else {
         if (change === "session") mock.sessionId = "new-calendar-session";
@@ -1001,6 +1011,8 @@ describe("Publishing calendar client", () => {
           };
         h.view.rerender(<CalendarClient />);
       }
+      if (change === "unmount")
+        expect(h.firstPages()).toBe(readsBeforeReplacement);
       const before = h.firstPages();
       await h.complete(h.otherId);
       expect(h.firstPages()).toBe(before);
@@ -1011,6 +1023,388 @@ describe("Publishing calendar client", () => {
     },
   );
 
+  it.each([0, 408, 503])(
+    "sends the exact uncertain cancellation retry after a same-version ineligible read following status %s",
+    async (status) => {
+      const h = await mountSiblingCommands();
+      await h.complete(placementId);
+      const pending = h.commands.get(h.otherId);
+      if (!pending) throw Error("Missing sibling command");
+      await act(async () =>
+        pending.reject(
+          status
+            ? Object.assign(Error("Reply uncertain"), { status })
+            : Error("Reply uncertain"),
+        ),
+      );
+      await screen.findByRole("button", { name: "Retry saved cancellation" });
+      h.ineligible.add(h.otherId);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Reload saved placement" }),
+      );
+      await screen.findByText("Content may have started.");
+      expect(h.firstPages()).toBe(1);
+      h.commands.set(h.otherId, deferred<unknown>());
+      fireEvent.click(
+        screen.getByRole("button", { name: "Retry saved cancellation" }),
+      );
+      const writes = mock.request.mock.calls.filter(
+        ([path, init]) =>
+          path.endsWith("/cancel") &&
+          JSON.parse(String(init?.body)).placementId === h.otherId,
+      );
+      expect(writes).toHaveLength(2);
+      expect(writes[1][1].body).toBe(writes[0][1].body);
+      await h.complete(h.otherId);
+      await screen.findByText(/08:30:00 .* · cancelled/);
+      expect(h.firstPages()).toBe(2);
+      expect(screen.queryByText(/Previous states remain visible/)).toBeNull();
+    },
+  );
+
+  it("releases readback after the original ineligible cancellation retry receives a definitive refusal", async () => {
+    const h = await mountSiblingCommands();
+    await h.complete(placementId);
+    const original = h.commands.get(h.otherId);
+    if (!original) throw Error("Missing original cancellation");
+    await act(async () => original.reject(Error("Reply lost")));
+    await screen.findByRole("button", { name: "Retry saved cancellation" });
+    h.ineligible.add(h.otherId);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved placement" }),
+    );
+    await screen.findByText("Content may have started.");
+    const retry = deferred<unknown>();
+    h.commands.set(h.otherId, retry);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry saved cancellation" }),
+    );
+    expect(
+      mock.request.mock.calls.filter(([path]) => path.endsWith("/cancel")),
+    ).toHaveLength(3);
+    await act(async () =>
+      retry.reject(
+        Object.assign(Error("Cancellation is no longer eligible"), {
+          status: 409,
+        }),
+      ),
+    );
+    await screen.findByText(/07:30:00 .* · cancelled/);
+    expect(screen.getByText(/08:30:00 .* · scheduled/)).toBeTruthy();
+    expect(h.firstPages()).toBe(2);
+    expect(
+      screen.queryByRole("button", { name: "Retry saved cancellation" }),
+    ).toBeNull();
+    expect(screen.queryByText(/Previous states remain visible/)).toBeNull();
+  });
+
+  async function prepareMixedReview(phase = "normal") {
+    installRealWorkspaceTransport();
+    const otherId = "df3af9d3-35f0-4bd1-a5ab-c01fb4037b59";
+    mock.workspace.selectedWorkspace = {
+      id: "78e172d1-d40a-462e-a817-f328960d2bc2",
+    };
+    const requests = new Map(
+      [placementId, otherId].map((id) => [id, deferred<unknown>()]),
+    );
+    const done = new Set<string>(),
+      blocked = new Set<string>();
+    const more = deferred<unknown>(),
+      refresh = deferred<unknown>();
+    let draft = false,
+      confirmed = false;
+    const rows = () =>
+      [placementId, otherId].map((id, i) =>
+        utcItem({
+          placementId: id,
+          scheduledAt: `2026-03-08T0${7 + i}:30:00.000000Z`,
+          displayTime: `0${7 + i}:30:00`,
+          ...(id === otherId && draft
+            ? {
+                revision: 2,
+                state: confirmed ? "scheduled" : "draft",
+                reason: confirmed ? null : "reschedule_requires_approval",
+                scheduledAt: "2026-03-08T09:30:00.000000Z",
+                displayTime: "09:30:00",
+              }
+            : {}),
+          ...(done.has(id)
+            ? { state: "cancelled", reason: "cancelled_by_member" }
+            : {}),
+        }),
+      );
+    const later = Array.from({ length: 48 }, (_, i) =>
+      utcItem({
+        placementId: `c0000000-0000-4000-8000-${String(1000 + i).padStart(12, "0")}`,
+        displayDate: "2026-03-09",
+        scheduledAt: "2026-03-09T07:30:00.000000Z",
+      }),
+    );
+    const ack = (id: string) => ({
+      placementId: id,
+      revision: 1,
+      state: "cancelled",
+    });
+    const signals = new Map<string, AbortSignal>();
+    const pages: { path: string; signal: AbortSignal }[] = [];
+    const posts: { body: string; id: string }[] = [];
+    mock.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.includes("/calendar?")) {
+          if (path.includes("cursor=")) return more.promise;
+          if (!init?.signal) throw Error("Scoped calendar signal missing");
+          pages.push({ path, signal: init.signal });
+          if (pages.length === 2 && phase === "review") return refresh.promise;
+          return pageForRequest(path, [...rows(), ...later], "continue");
+        }
+        if (path.endsWith("/delivery"))
+          return { operationId: "test", version: "1", state: "scheduled" };
+        if (path.endsWith("/editor")) {
+          const row = rows().find((row) => path.includes(row.placementId));
+          if (!row) throw Error("Unknown reviewed placement");
+          return {
+            ...context(),
+            mode: "youtube_shorts",
+            tiktokChoices: null,
+            placementId: row.placementId,
+            revision: row.revision,
+            state: row.state,
+            scheduledAt: row.scheduledAt,
+            caption: `Edit ${row.placementId}`,
+            ...(blocked.has(row.placementId)
+              ? {
+                  canCancel: false,
+                  canReschedule: false,
+                  reason:
+                    "Publishing has started or its delivery state is ambiguous.",
+                }
+              : {}),
+            ...(done.has(row.placementId)
+              ? { state: "cancelled", canCancel: false, canReschedule: false }
+              : {}),
+          };
+        }
+        if (path.endsWith("/confirm")) {
+          const body = String(init?.body);
+          posts.push({ body, id: otherId });
+          confirmed = true;
+          return { placementId: otherId, revision: 2, state: "scheduled" };
+        }
+        if (path.endsWith("/cancel") || path.endsWith("/reschedule/review")) {
+          const id = JSON.parse(String(init?.body)).placementId;
+          posts.push({ body: String(init?.body), id });
+          if (!init?.signal) throw Error("Scoped review signal missing");
+          signals.set(id, init.signal);
+          const pending = requests.get(id);
+          if (!pending) throw Error("Unknown review request");
+          return pending.promise;
+        }
+        throw Error(`Unexpected request ${path}`);
+      },
+    );
+    const view = render(<CalendarClient />);
+    await screen.findByText("2 placements");
+    fireEvent.click(screen.getByRole("button", { name: /2026-03-08/ }));
+    const manage = await screen.findAllByRole("button", {
+      name: "Manage schedule",
+    });
+    for (const button of manage) fireEvent.click(button);
+    await screen.findByText(`Edit ${otherId}`);
+    await screen.findByText(`Edit ${placementId}`);
+    const cancel = screen.getAllByRole("button", {
+      name: "Cancel saved placement",
+    });
+    if (phase !== "solo") fireEvent.click(cancel[0]);
+    if (phase === "review" || phase === "solo") {
+      const inputs = screen.getAllByLabelText("New local publishing time");
+      fireEvent.change(inputs[1], { target: { value: "2026-03-08T09:30" } });
+      fireEvent.click(
+        screen.getAllByRole("button", {
+          name: "Review new publishing time",
+        })[1],
+      );
+    } else fireEvent.click(cancel[1]);
+    expect(posts).toHaveLength(phase === "solo" ? 1 : 2);
+    const resolve = async (id: string) => {
+      done.add(id);
+      const pending = requests.get(id);
+      if (!pending) throw Error("Unknown cancellation");
+      await act(async () => pending.resolve(ack(id)));
+    };
+    const reject = async (id: string, status = 0) => {
+      const pending = requests.get(id);
+      if (!pending) throw Error("Unknown rejection");
+      await act(async () =>
+        pending.reject(
+          Object.assign(new Error("unknown or declined"), { status }),
+        ),
+      );
+    };
+    const review = async () => {
+      draft = true;
+      const pending = requests.get(otherId);
+      if (!pending) throw Error("Unknown review completion");
+      await act(async () =>
+        pending.resolve({
+          placementId: otherId,
+          revision: 2,
+          digest: "d".repeat(64),
+          expiresAt: "2026-03-08T01:35:00Z",
+          accountLabel: "Original creator",
+          snapshot: {
+            scheduledAt: "2026-03-08T09:30:00Z",
+            timeZone: "UTC",
+            chosenOffset: "+00:00",
+            caption: `Edit ${otherId}`,
+            disclosures: ["synthetic_media"],
+          },
+        }),
+      );
+    };
+    return {
+      view,
+      review,
+      resolve,
+      reject,
+      posts,
+      requests,
+      signals,
+      pages,
+      rows,
+      later,
+      blocked,
+      more,
+      refresh,
+      otherId,
+    };
+  }
+
+  it.each(["cancel-first", "review-first", "solo"])(
+    "a real command result stays confirmable with %s",
+    async (mode) => {
+      const h = await prepareMixedReview(mode === "solo" ? "solo" : "review");
+      expect(h.posts.at(-1)?.id).toBe(h.otherId);
+      const originalReview = h.posts.at(-1);
+      if (!originalReview) throw Error("Review submission missing");
+      expect(JSON.parse(originalReview.body)).toMatchObject({
+        localDateTime: "2026-03-08T09:30",
+        expectedRevision: 1,
+        chosenOffset: "+00:00",
+        timeZone: "UTC",
+      });
+      if (mode === "cancel-first") {
+        await h.resolve(placementId);
+        expect(h.pages).toHaveLength(1);
+        expect(h.signals.get(h.otherId)?.aborted).toBe(false);
+      }
+      await h.review();
+      if (mode === "review-first") {
+        expect(
+          screen.getByRole("button", { name: "Confirm new publishing time" }),
+        ).toBeTruthy();
+        await h.resolve(placementId);
+      }
+      if (mode !== "solo") {
+        expect(h.pages).toHaveLength(2);
+        await act(async () =>
+          h.refresh.resolve(
+            pageForRequest(h.pages[1].path, [...h.rows(), ...h.later]),
+          ),
+        );
+      }
+      const confirm = !!screen.queryByRole("button", {
+        name: "Confirm new publishing time",
+      });
+
+      expect(confirm).toBe(true);
+      expect(h.posts).toHaveLength(mode === "solo" ? 1 : 2);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Confirm new publishing time" }),
+      );
+      await waitFor(() =>
+        expect(h.posts).toHaveLength(mode === "solo" ? 2 : 3),
+      );
+      const submitted = h.posts.at(-1);
+      if (!submitted) throw Error("Confirmation submission missing");
+      expect(JSON.parse(submitted.body)).toMatchObject({
+        placementId: h.otherId,
+        expectedRevision: 2,
+        reviewDigest: "d".repeat(64),
+      });
+      expect(JSON.parse(submitted.body).requestKey).not.toBe(
+        JSON.parse(originalReview.body).requestKey,
+      );
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", { name: "Confirm new publishing time" }),
+        ).toBeNull(),
+      );
+    },
+  );
+
+  it.each(["day", "calendar close", "editor close"] as const)(
+    "retires a completed review pin on deliberate %s after preserving it through pending readback",
+    async (exit) => {
+      const h = await prepareMixedReview("review");
+      await h.resolve(placementId);
+      await h.review();
+      expect(
+        screen.getByRole("button", { name: "Confirm new publishing time" }),
+      ).toBeTruthy();
+      expect(h.pages).toHaveLength(2);
+      if (exit === "day")
+        fireEvent.click(screen.getByRole("button", { name: /2026-03-10/ }));
+      else
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: exit === "editor close" ? "Close schedule editor" : "Close",
+          }),
+        );
+      expect(
+        screen.queryByRole("button", { name: "Confirm new publishing time" }),
+      ).toBeNull();
+      expect(screen.queryByText(`Edit ${h.otherId}`)).toBeNull();
+      await act(async () =>
+        h.refresh.resolve(
+          pageForRequest(h.pages[1].path, [...h.rows(), ...h.later]),
+        ),
+      );
+      expect(
+        screen.queryByRole("button", { name: "Confirm new publishing time" }),
+      ).toBeNull();
+      expect(screen.queryByText(`Edit ${h.otherId}`)).toBeNull();
+      expect(h.posts).toHaveLength(2);
+      expect(h.pages).toHaveLength(2);
+    },
+  );
+
+  it.each([401, 403, 404])(
+    "does not dispatch a cleanup read or apply its post-unmount status %s",
+    async (status) => {
+      const h = await mountSiblingCommands();
+      await h.complete(placementId);
+      const original = mock.request.getMockImplementation();
+      if (!original) throw Error("Original transport missing");
+      const response = deferred<unknown>();
+      const calendarCalls = () =>
+        mock.request.mock.calls.filter(([path]) => path.includes("/calendar?"));
+      mock.request.mockImplementation((path: string, init?: RequestInit) =>
+        path.includes("/calendar?") ? response.promise : original(path, init),
+      );
+      const before = calendarCalls().length;
+      h.view.unmount();
+      if (calendarCalls().length > before)
+        await act(async () =>
+          response.reject(Object.assign(Error("Late denial"), { status })),
+        );
+      const pending = h.commands.get(h.otherId);
+      if (!pending) throw Error("Pending sibling missing");
+      await act(async () => pending.reject(Error("Obsolete completion")));
+      expect(calendarCalls()).toHaveLength(before);
+      expect(mock.clear).not.toHaveBeenCalled();
+      expect(mock.refresh).not.toHaveBeenCalled();
+    },
+  );
   it("labels dated planned drafts distinctly in month and day without implying approval", async () => {
     mock.request.mockResolvedValue({
       ...page([

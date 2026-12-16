@@ -38,7 +38,7 @@ export function PlacementEditor({
 }: {
   placementId: string;
   onChanged?: () => void;
-  onCommandStart?: () => () => void;
+  onCommandStart?: () => (keepEditor?: boolean) => void;
 }) {
   const auth = useAuth();
   const authenticated = Boolean(
@@ -80,7 +80,8 @@ export function PlacementEditor({
     state: string;
     context: PlacementEditorContext;
     uncertain: boolean;
-    release: () => void;
+    retainEditor: boolean;
+    release: (keepEditor?: boolean) => void;
   } | null>(null);
   const [uncertainScope, setUncertainScope] = useState<string | null>(null);
   const recoveringCancellation = uncertainScope === scope;
@@ -229,18 +230,19 @@ export function PlacementEditor({
   }
   async function command(kind: "cancel" | "review" | "confirm") {
     const commandContext =
-      context ??
-      (kind === "cancel" &&
+      kind === "cancel" &&
       commandLease.current?.scope === scope &&
       commandLease.current.uncertain
         ? commandLease.current.context
-        : null);
+        : context;
     if (
       !commandContext ||
       busy ||
       !authenticated ||
       (commandLease.current?.scope === scope &&
-        (!commandLease.current.uncertain || kind !== "cancel"))
+        ((!commandLease.current.uncertain &&
+          !commandLease.current.retainEditor) ||
+          (commandLease.current.uncertain && kind !== "cancel")))
     )
       return;
     let lease: typeof commandLease.current = null;
@@ -327,7 +329,7 @@ export function PlacementEditor({
         };
       }
       lease = commandLease.current;
-      if (!lease || lease.scope !== scope) {
+      if (!lease || lease.scope !== scope || lease.retainEditor) {
         const previousLease = lease;
         lease = {
           scope,
@@ -336,6 +338,7 @@ export function PlacementEditor({
           state: commandContext.state,
           context: commandContext,
           uncertain: false,
+          retainEditor: false,
           release: onCommandStart?.() ?? (() => {}),
         };
         commandLease.current = lease;
@@ -370,6 +373,10 @@ export function PlacementEditor({
           },
         });
         setReview({ scope, value: next });
+        // Keep the issued review digest in this editor through sibling reads.
+        // Its completed write no longer blocks the calendar readback.
+        lease.retainEditor = true;
+        lease.release(true);
       } else {
         if (
           kind === "cancel" &&
@@ -430,7 +437,12 @@ export function PlacementEditor({
         );
       }
     } finally {
-      if (lease && !lease.uncertain && commandLease.current === lease) {
+      if (
+        lease &&
+        !lease.uncertain &&
+        !lease.retainEditor &&
+        commandLease.current === lease
+      ) {
         commandLease.current = null;
         setUncertainScope(null);
         lease.release();
@@ -454,6 +466,11 @@ export function PlacementEditor({
             disabled={cancelling}
             onClick={() => {
               ordinal.current++;
+              const retained = commandLease.current;
+              if (retained?.scope === scope && retained.retainEditor) {
+                commandLease.current = null;
+                retained.release();
+              }
               setOpened("");
               setBusy("");
             }}
@@ -468,6 +485,12 @@ export function PlacementEditor({
                 cancellation or reload current placement details. Its exact
                 retry remains available after closing and reopening this editor.
               </p>
+              {context && !context.canCancel && (
+                <p>
+                  The current placement is read-only. Retry checks the original
+                  cancellation command. Its earlier outcome remains uncertain.
+                </p>
+              )}
               <button
                 type="button"
                 disabled={

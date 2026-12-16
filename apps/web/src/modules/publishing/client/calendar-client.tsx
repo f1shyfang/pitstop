@@ -219,7 +219,10 @@ function CalendarContent() {
   );
   const busy = useRef(false);
   const commandOwners = useRef(
-    new Map<object, { key: string; item: PublishingCalendarItem }>(),
+    new Map<
+      object,
+      { key: string; item: PublishingCalendarItem; pending: boolean }
+    >(),
   );
   const [, setCommandRevision] = useState(0);
   const mounted = useRef(false);
@@ -227,6 +230,7 @@ function CalendarContent() {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      requestedReload.current = null;
     };
   }, []);
   const requestedReload = useRef<string | null>(null);
@@ -241,6 +245,7 @@ function CalendarContent() {
       supersede = false,
     ) => {
       if (
+        !mounted.current ||
         scopeKey !== liveKey.current ||
         (busy.current && !supersede) ||
         (supersede && (cursor !== null || existing.length !== 0)) ||
@@ -263,7 +268,9 @@ function CalendarContent() {
         phase: existing.length === 0 && cursor === null ? "loading" : "ready",
       });
       const valid = () =>
-        scopeKey === liveKey.current && scopeOrdinal === ordinal.current;
+        mounted.current &&
+        scopeKey === liveKey.current &&
+        scopeOrdinal === ordinal.current;
       let rejectedScope = false;
       try {
         const query = new URLSearchParams({
@@ -349,9 +356,12 @@ function CalendarContent() {
   flushReload.current = () => {
     const current = workspace.current();
     if (
+      !mounted.current ||
       requestedReload.current !== key ||
       key !== liveKey.current ||
-      [...commandOwners.current.values()].some((owner) => owner.key === key) ||
+      [...commandOwners.current.values()].some(
+        (owner) => owner.key === key && owner.pending,
+      ) ||
       current.status !== "ready" ||
       current.actor?.id !== actorId ||
       current.selectedWorkspace?.id !== workspaceId ||
@@ -446,6 +456,12 @@ function CalendarContent() {
     else counts.placements++;
     days.set(item.displayDate, counts);
   }
+  const retireReadyEditors = () => {
+    for (const [token, owner] of commandOwners.current) {
+      if (owner.key === key && !owner.pending)
+        commandOwners.current.delete(token);
+    }
+  };
   const changeMonth = (delta: number) => {
     const next = new Date(
       Date.UTC(monthDate.year, monthDate.month - 1 + delta, 1),
@@ -617,6 +633,8 @@ function CalendarContent() {
                     key={day}
                     onClick={() => {
                       handledDeepLink.current = deepLinkScope;
+                      if (selectedDay?.key !== key || selectedDay.date !== day)
+                        retireReadyEditors();
                       setSelectedDay({ key, date: day });
                     }}
                     aria-label={`${day}${day === today ? ", Today" : ""}`}
@@ -646,12 +664,13 @@ function CalendarContent() {
                 <h3>
                   {selectedDay?.key === key
                     ? selectedDay.date
-                    : "Pending placement commands"}
+                    : "Saved placement editors"}
                 </h3>
                 {selectedDay?.key === key && (
                   <Button
                     onClick={() => {
                       handledDeepLink.current = deepLinkScope;
+                      retireReadyEditors();
                       setSelectedDay(null);
                     }}
                   >
@@ -664,11 +683,7 @@ function CalendarContent() {
                   <div key={item.placementId}>
                     {!dayItems.some(
                       (row) => row.placementId === item.placementId,
-                    ) && (
-                      <p>
-                        Pending saved placement command from {item.displayDate}.
-                      </p>
-                    )}
+                    ) && <p>Saved placement editor for {item.displayDate}.</p>}
                     <p>
                       {item.displayTime} {item.displayOffset} ·{" "}
                       {item.state === "draft"
@@ -686,15 +701,25 @@ function CalendarContent() {
                       placementId={item.placementId}
                       onCommandStart={() => {
                         const token = {};
-                        commandOwners.current.set(token, { key, item });
+                        commandOwners.current.set(token, {
+                          key,
+                          item,
+                          pending: true,
+                        });
                         if (mounted.current)
                           setCommandRevision((value) => value + 1);
-                        return () => {
-                          if (commandOwners.current.delete(token)) {
-                            if (mounted.current)
-                              setCommandRevision((value) => value + 1);
-                            flushReload.current();
-                          }
+                        return (keepEditor = false) => {
+                          const owner = commandOwners.current.get(token);
+                          if (!owner) return;
+                          if (keepEditor)
+                            commandOwners.current.set(token, {
+                              ...owner,
+                              pending: false,
+                            });
+                          else commandOwners.current.delete(token);
+                          if (mounted.current)
+                            setCommandRevision((value) => value + 1);
+                          flushReload.current();
                         };
                       }}
                       onChanged={() => {
