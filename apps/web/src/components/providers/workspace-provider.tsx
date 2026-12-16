@@ -224,6 +224,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   ]);
 
   const signOut = useCallback(async () => {
+    // A retained callback must never sign out a replacement Clerk session.
+    if (!bindingIsCurrent(authBinding.epoch, authBinding.subject, false))
+      return;
     if (signOutInFlight.current) return;
     signOutInFlight.current = true;
     const attempt = ++signOutAttempt.current;
@@ -247,7 +250,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         setSignOutPending(false);
       }
     }
-  }, [clear, clerk, isMounted, sessionTuple]);
+  }, [
+    authBinding.epoch,
+    authBinding.subject,
+    bindingIsCurrent,
+    clear,
+    clerk,
+    isMounted,
+    sessionTuple,
+  ]);
 
   useEffect(() => {
     if (

@@ -154,6 +154,7 @@ async function startReplacement(
 }
 
 beforeEach(() => {
+  clerk.signOut.mockReset().mockResolvedValue(undefined);
   clerk.state = {
     isLoaded: true,
     isSignedIn: true,
@@ -184,7 +185,90 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function currentProbe(): ProbeValue {
+  if (!observed) throw Error("Workspace probe is unavailable");
+  return observed;
+}
+
 describe("WorkspaceProvider session freshness", () => {
+  it("retains cleared content after failed sign-out and permits only explicit same-session retry", async () => {
+    await mountReady();
+    clerk.signOut.mockRejectedValueOnce(Error("Controlled sign-out failure"));
+    const before = pending.length;
+    await act(async () => currentProbe().workspace.signOut());
+    expect(currentProbe().workspace.status).toBe("signed_out");
+    expect(currentProbe().workspace.actor).toBeNull();
+    expect(currentProbe().workspace.selectedWorkspace).toBeNull();
+    expect(currentProbe().workspace.signOutFailure).toBe(true);
+    expect(currentProbe().workspace.signOutPending).toBe(false);
+    await act(async () => currentProbe().workspace.refresh());
+    expect(pending).toHaveLength(before);
+    await act(async () => currentProbe().workspace.signOut());
+    expect(clerk.signOut).toHaveBeenCalledTimes(2);
+    expect(currentProbe().workspace.signOutFailure).toBe(false);
+    expect(currentProbe().workspace.actor).toBeNull();
+    await act(async () => currentProbe().workspace.refresh());
+    expect(pending).toHaveLength(before);
+  });
+  it("deduplicates current sign-out and ignores its late failure after a new actor signs in", async () => {
+    const view = await mountReady();
+    let fail!: (cause: unknown) => void;
+    clerk.signOut.mockImplementationOnce(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          fail = reject;
+        }),
+    );
+    let attempt!: Promise<void>;
+    act(() => {
+      attempt = currentProbe().workspace.signOut();
+    });
+    await act(async () => currentProbe().workspace.signOut());
+    expect(clerk.signOut).toHaveBeenCalledTimes(1);
+    expect(currentProbe().workspace.actor).toBeNull();
+    await startReplacement(view, { userId: "user-b", sessionId: "session-b" });
+    await resolveBootstrap(
+      1,
+      bootstrap({ actor: { ...bootstrap().actor, id: "actor-b" } }),
+    );
+    await waitFor(() => expect(observed?.workspace.status).toBe("ready"));
+    await act(async () => {
+      fail(Error("Old session sign-out failed"));
+      await attempt;
+    });
+    expect(currentProbe().workspace.status).toBe("ready");
+    expect(currentProbe().workspace.actor?.id).toBe("actor-b");
+    expect(currentProbe().workspace.signOutFailure).toBe(false);
+    expect(currentProbe().workspace.signOutPending).toBe(false);
+  });
+
+  it.each(["replacement", "unmount"])(
+    "denies retained sign-out before contacting Clerk after %s",
+    async (change) => {
+      const view = await mountReady();
+      const retained = currentProbe().workspace;
+      if (change === "replacement") {
+        await startReplacement(view, {
+          userId: "user-b",
+          sessionId: "session-b",
+        });
+        await resolveBootstrap(
+          1,
+          bootstrap({ actor: { ...bootstrap().actor, id: "actor-b" } }),
+        );
+        await waitFor(() => expect(observed?.workspace.status).toBe("ready"));
+      } else view.unmount();
+      const before = pending.length;
+      await act(async () => retained.signOut());
+      expect(clerk.signOut).not.toHaveBeenCalled();
+      expect(pending).toHaveLength(before);
+      if (change === "replacement") {
+        expect(currentProbe().workspace.actor?.id).toBe("actor-b");
+        expect(currentProbe().workspace.status).toBe("ready");
+      }
+    },
+  );
+
   it("masks same-user replacement immediately and denies retained A callbacks", async () => {
     const view = await mountReady();
     const old = observed!.workspace;
