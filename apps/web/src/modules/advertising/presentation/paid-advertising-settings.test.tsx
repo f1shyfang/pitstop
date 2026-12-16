@@ -1694,6 +1694,87 @@ describe("saved offline hierarchy editing", () => {
     },
   );
 
+  it.each([
+    "name unavailable",
+    "name stale",
+    "name lost",
+    "budget unavailable",
+    "budget lost",
+    "budget stale",
+    "name lost then stale",
+    "budget lost then stale",
+    "name refused",
+  ])(
+    "keeps a later edit after %s until a current campaign read",
+    async (reason) => {
+      const h = setup();
+      await open();
+      const name = reason.startsWith("name");
+      const field = name ? "Campaign name" : "Budget amount";
+      const initial = h.row();
+      const before = (screen.getByLabelText(field) as HTMLInputElement).value;
+      const posted = name ? "Submitted" : "42";
+      change(field, posted);
+      const parent = (path: string) =>
+        path.endsWith(`/campaigns/${campaignId}`);
+      const write = capture(
+        (path, init) => parent(path) && init.method === "PUT",
+      );
+      await click(name ? "Save name" : "Save budget and schedule");
+      expect(write.count()).toBe(1);
+      change(field, before);
+      const read = () => capture((path, init) => parent(path) && !init.method);
+      const next = {
+        ...initial,
+        revision: 7,
+        ...(name ? { name: posted } : { amountMinor: "4200" }),
+      };
+      const unavailable = () => apiError("INTERNAL_ERROR", "Reply lost", 503);
+      if (reason.includes("refused"))
+        await write.reply(apiError("VALIDATION_ERROR", "Invalid request", 400));
+      else if (reason.includes("lost")) await write.reply(unavailable());
+      else {
+        const first = read();
+        await write.reply(envelope(next));
+        expect(first.count()).toBe(1);
+        await first.reply(
+          reason.includes("stale") ? envelope(initial) : unavailable(),
+        );
+      }
+      expect(screen.getByLabelText(field)).toHaveProperty("value", before);
+      if (reason.includes("then stale")) {
+        const stale = read();
+        await click("Edit ad Saved ad");
+        await stale.reply(envelope(initial));
+        expect(screen.getByLabelText(field)).toHaveProperty("value", before);
+      }
+      h.change(next);
+      const later = read();
+      await click(
+        reason.includes("then stale")
+          ? "Reload current draft"
+          : "Edit ad Saved ad",
+      );
+      expect(later.count()).toBe(1);
+      await later.reply(envelope(next));
+      expect(puts()).toHaveLength(1);
+      if (reason.includes("refused")) {
+        expect(screen.getByLabelText(field)).toHaveProperty("value", posted);
+        expect(
+          screen.queryByRole("region", { name: "Changed campaign fields" }),
+        ).toBeNull();
+      } else {
+        expect(screen.getByLabelText(field)).toHaveProperty("value", before);
+        expect(
+          screen.getByRole("region", { name: "Changed campaign fields" }),
+        ).toBeTruthy();
+        await click("Keep staged campaign edits at revision 7");
+        await click(name ? "Save name" : "Save budget and schedule");
+        expect(puts()[1].expectedRevision).toBe(7);
+        expect(puts()[1].campaign[name ? "name" : "amount"]).toBe(before);
+      }
+    },
+  );
   it("keeps a reverted pending group through an unrelated parent reload", async () => {
     const h = setup();
     await open();

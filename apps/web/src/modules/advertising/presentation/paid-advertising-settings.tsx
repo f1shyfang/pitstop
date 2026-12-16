@@ -334,6 +334,12 @@ export function PaidAdvertisingSettings() {
   const [endsAt, setEndsAt] = useState("");
   const [timezone, setTimezone] = useState("UTC");
   const [acknowledgeBudgetClear, setAcknowledgeBudgetClear] = useState(false);
+  const pendingParent = useRef(
+    new Map<
+      ParentGroup,
+      { fields: ParentFields; revision: number; acknowledged: boolean }
+    >(),
+  );
   const parentBaseline = useRef<{
     row: CampaignDetail;
     fields: ParentFields;
@@ -367,9 +373,24 @@ export function PaidAdvertisingSettings() {
     (row: CampaignDetail, preserve: boolean, settled?: SettledParent) => {
       const prior = parentBaseline.current;
       const current = liveParentFields.current;
+      // Preserve later edits across an unavailable or stale first read. Only a
+      // newer campaign revision can consume the submitted comparison.
+      const comparison: Partial<ParentFields> = {};
+      if (!preserve) pendingParent.current.clear();
+      for (const [group, submitted] of pendingParent.current) {
+        if (row.revision <= submitted.revision) continue;
+        for (const key of parentGroups[group]) {
+          if (submitted.acknowledged || current[key] !== submitted.fields[key])
+            comparison[key] = submitted.fields[key];
+        }
+        pendingParent.current.delete(group);
+      }
+      if (settled)
+        for (const key of parentGroups[settled.group])
+          comparison[key] = settled.fields[key];
       const dirty = (key: keyof ParentFields) => {
-        if (settled && parentGroups[settled.group].includes(key))
-          return current[key] !== settled.fields[key];
+        if (comparison[key] !== undefined)
+          return current[key] !== comparison[key];
         return Boolean(preserve && prior && current[key] !== prior.fields[key]);
       };
       // Untouched dates keep their server instant when a staged timezone is retained.
@@ -393,10 +414,7 @@ export function PaidAdvertisingSettings() {
         if (dirty(key)) {
           // A later decision belongs to the submitted value, even if it returns
           // to the older baseline. Keep that comparison through later reads.
-          fields[key] =
-            settled && parentGroups[settled.group].includes(key)
-              ? settled.fields[key]
-              : (prior?.fields[key] ?? canonical[key]);
+          fields[key] = comparison[key] ?? prior?.fields[key] ?? canonical[key];
         } else {
           setters[key](next[key]);
           fields[key] = next[key];
@@ -451,6 +469,7 @@ export function PaidAdvertisingSettings() {
     // Uncommitted hierarchy fields belong to one authenticated campaign scope.
     // Refreshes and validation failures within that scope retain the draft.
     parentBaseline.current = null;
+    pendingParent.current.clear();
     setParentReview({ name: false, account: false, budget: false });
     setEditedName("");
     setAdSetName("");
@@ -708,7 +727,6 @@ export function PaidAdvertisingSettings() {
   const reloadDetail = async (
     minimumRevision = 0,
     preserveDrafts = true,
-    settled?: SettledParent,
   ): Promise<CampaignDetail | false> => {
     const campaignKey = campaignId;
     const requestedScope = accountScopeKey;
@@ -750,7 +768,7 @@ export function PaidAdvertisingSettings() {
         return false;
       setDetail(row);
       setDetailDataScope(requestedScope);
-      installParentFields(row, preserveDrafts, settled);
+      installParentFields(row, preserveDrafts);
       if (!preserveDrafts) {
         setAdSetForNewAd(
           (selected) =>
@@ -812,6 +830,43 @@ export function PaidAdvertisingSettings() {
     await refresh(valid);
   }
 
+  async function writeEditableParent(
+    group: "name" | "budget",
+    source: CampaignDetail,
+    fields: ParentFields,
+    campaign: Record<string, unknown>,
+  ) {
+    const previous = pendingParent.current.get(group);
+    const submitted = {
+      fields,
+      revision: source.revision,
+      acknowledged: false,
+    };
+    pendingParent.current.set(group, submitted);
+    try {
+      await requestRef.current<Campaign>(
+        `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(source.id)}`,
+        {
+          method: "PUT",
+          body: JSON.stringify({ expectedRevision: source.revision, campaign }),
+        },
+      );
+      submitted.acknowledged = true;
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        error.status !== 408 &&
+        pendingParent.current.get(group) === submitted
+      ) {
+        if (previous) pendingParent.current.set(group, previous);
+        else pendingParent.current.delete(group);
+      }
+      throw error;
+    }
+  }
+
   function saveCampaign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!detail || parentReview.name || !editedName.trim()) return;
@@ -820,24 +875,14 @@ export function PaidAdvertisingSettings() {
     startTransition(async () => {
       try {
         if (!valid()) return;
-        await requestRef.current<Campaign>(
-          `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(detail.id)}`,
-          {
-            method: "PUT",
-            body: JSON.stringify({
-              expectedRevision: detail.revision,
-              campaign: { name: editedName.trim() },
-            }),
-          },
-        );
+        await writeEditableParent("name", detail, submittedFields, {
+          name: editedName.trim(),
+        });
         if (!valid()) return;
         setMessage("Campaign draft saved.");
         await Promise.all([
           refresh(valid),
-          reloadDetail(detail.revision + 1, true, {
-            group: "name",
-            fields: submittedFields,
-          }),
+          reloadDetail(detail.revision + 1, true),
         ]);
       } catch (error) {
         if (!valid()) return;
@@ -1141,33 +1186,21 @@ export function PaidAdvertisingSettings() {
     startTransition(async () => {
       try {
         if (!valid()) return;
-        await requestRef.current<Campaign>(
-          `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(detail.id)}`,
-          {
-            method: "PUT",
-            body: JSON.stringify({
-              expectedRevision: detail.revision,
-              campaign: {
-                budgetMode: hasAmount ? budgetMode : null,
-                amount: hasAmount ? budgetAmount.trim() : null,
-                currency,
-                ...(changedStart ? { startsAt: startsAtIso } : {}),
-                ...(changedEnd ? { endsAt: endsAtIso } : {}),
-                timezone: timezone.trim() || null,
-                acknowledgeBudgetClear,
-              },
-            }),
-          },
-        );
+        await writeEditableParent("budget", detail, submittedFields, {
+          budgetMode: hasAmount ? budgetMode : null,
+          amount: hasAmount ? budgetAmount.trim() : null,
+          currency,
+          ...(changedStart ? { startsAt: startsAtIso } : {}),
+          ...(changedEnd ? { endsAt: endsAtIso } : {}),
+          timezone: timezone.trim() || null,
+          acknowledgeBudgetClear,
+        });
         if (!valid()) return;
         setAcknowledgeBudgetClear(false);
         setMessage("Budget and schedule saved to the offline draft.");
         await Promise.all([
           refresh(valid),
-          reloadDetail(detail.revision + 1, true, {
-            group: "budget",
-            fields: submittedFields,
-          }),
+          reloadDetail(detail.revision + 1, true),
         ]);
       } catch (error) {
         if (!valid()) return;
@@ -1336,6 +1369,7 @@ export function PaidAdvertisingSettings() {
                   type="button"
                   disabled={pending}
                   onClick={() => {
+                    pendingParent.current.clear();
                     parentBaseline.current = {
                       row: detail,
                       fields: {
