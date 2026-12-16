@@ -560,12 +560,6 @@ export function createPilotCompetitorExecutionService(input: {
       };
       await assertLease();
       if (!reconcile && current?.allowed) {
-        const usable = {
-          ...known.result,
-          observations: known.result.observations.filter(
-            (item) => item.excerpt.trim().length > 0,
-          ),
-        };
         const persisted = await input.repository.persistResearchObservations(
           executor(tx, cap),
           {
@@ -576,7 +570,7 @@ export function createPilotCompetitorExecutionService(input: {
             pilotChildOrdinal: child.child_ordinal,
             results: [
               {
-                result: usable,
+                result: known.result,
                 target: {
                   id: child.competitor_id,
                   version: child.target_version,

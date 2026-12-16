@@ -1914,7 +1914,14 @@ export class IntelligenceRepository
         payload: item.sourceMetadata ?? null,
       })),
     );
-    const bounded = observed.filter((_item, index) => !suppressed.has(index));
+    // Retain the provider count, including unusable ads. Missing copy must
+    // never erase a previous usable revision or produce a delivery.
+    const bounded = observed.filter(
+      ({ item }, index) =>
+        !suppressed.has(index) &&
+        (input.pilotChildOrdinal === undefined ||
+          item.excerpt.trim().length > 0),
+    );
     const partial =
       truncated ||
       input.results.some((entry) => entry.result.outcome === "partial");
@@ -2079,7 +2086,7 @@ export class IntelligenceRepository
             sql`UPDATE intelligence_workspace_state SET generation=generation+1,updated_at=now() WHERE workspace_id=${input.workspaceId}::uuid RETURNING generation`,
           );
           await tx.execute(
-            sql`INSERT INTO intelligence_invalidation_outbox(workspace_id,generation,event_protocol,event_type,evidence_id,destination) VALUES (${input.workspaceId}::uuid,${generation.generation},'research_use_v1','corrected',${evidence.id}::uuid,'planning')`,
+            sql`INSERT INTO intelligence_invalidation_outbox(workspace_id,generation,event_protocol,event_type,evidence_id,destination${input.pilotChildOrdinal === undefined ? sql`` : sql`,research_batch_id`}) VALUES (${input.workspaceId}::uuid,${generation.generation},'research_use_v1','corrected',${evidence.id}::uuid,'planning'${input.pilotChildOrdinal === undefined ? sql`` : sql`,${batch.id}::uuid`})`,
           );
         }
       }
