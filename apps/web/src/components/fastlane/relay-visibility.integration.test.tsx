@@ -154,6 +154,64 @@ it.each([403, 404])(
     expect(reads).toBe(2);
   },
 );
+it.each(["read", "cancel"] as const)(
+  "ignores the last queued status tick after a denied %s until explicit retry",
+  async (phase) => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const intervals = vi.spyOn(globalThis, "setInterval");
+    let reads = 0;
+    let available = phase === "cancel";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        if (path === "/api/identity/bootstrap") return bootstrap();
+        if (path.includes("/cancel?")) return failure(403);
+        if (
+          path === `/api/planning/requests/${requestId}?workspaceId=${owner.id}`
+        ) {
+          reads++;
+          return available
+            ? success({
+                id: requestId,
+                version: 2,
+                state: "running",
+                canCancel: true,
+                errorCode: null,
+                cancellationPending: false,
+              })
+            : failure(404);
+        }
+        throw Error(`Unexpected request ${path}`);
+      }),
+    );
+    try {
+      mount();
+      if (phase === "cancel") {
+        fireEvent.click(
+          await screen.findByRole("button", { name: "Cancel request" }),
+        );
+      }
+      await screen.findByText("Request unavailable.");
+      const tick = intervals.mock.calls.find(
+        ([, delay]) => delay === 3000,
+      )?.[0];
+      if (typeof tick !== "function") throw Error("Missing poll");
+      available = true;
+      await act(async () => {
+        tick();
+      });
+      expect(reads).toBe(1);
+      expect(screen.queryByText("running")).toBeNull();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Retry request status" }),
+      );
+      await screen.findByText("running");
+      expect(reads).toBe(2);
+    } finally {
+      intervals.mockRestore();
+    }
+  },
+);
 it.each(["removed", "demoted", "unavailable"] as const)(
   "honors a changed workspace after denial (%s)",
   async (outcome) => {
