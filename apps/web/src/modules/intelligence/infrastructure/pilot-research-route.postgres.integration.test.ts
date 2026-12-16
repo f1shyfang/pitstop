@@ -305,9 +305,9 @@ native(
       await h.client`UPDATE intelligence_evidence SET created_at=CURRENT_TIMESTAMP-interval '1 second'+CASE WHEN id=${newestId}::uuid THEN interval '2 microseconds' ELSE interval '1 microsecond' END WHERE workspace_id=${owner.workspaceId}::uuid AND id IN (${oldestId}::uuid,${newestId}::uuid)`;
       await h.client`WITH inserted AS (
         INSERT INTO intelligence_evidence(workspace_id,kind,origin,provider,provider_version,external_id)
-        SELECT ${owner.workspaceId}::uuid,'trend_source','provider','synthetic-history','fixture-v1',n::text FROM generate_series(1,105) n RETURNING id
+        SELECT ${owner.workspaceId}::uuid,'trend_source','provider','tavily','synthetic-history-fixture-v1',n::text FROM generate_series(1,105) n RETURNING id
       ) INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,origin,provider,provider_version,source_class)
-        SELECT ${owner.workspaceId}::uuid,id,1,'Synthetic unrelated history fixture','provider','synthetic-history','fixture-v1','discovered_source' FROM inserted`;
+        SELECT ${owner.workspaceId}::uuid,id,1,'Synthetic unrelated history fixture','provider','tavily','synthetic-history-fixture-v1','discovered_source' FROM inserted`;
       const get = async (query: string, workspaceId = owner.workspaceId) => {
         const route = await import(
           "@/app/api/intelligence/workspaces/[workspaceId]/evidence/route"
