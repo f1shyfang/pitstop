@@ -10,6 +10,7 @@ import {
   encodeAccountListCursor,
 } from "./application/account-list";
 import {
+  createCaptionDraft,
   createLinkedDraft,
   editLinkedDraft,
 } from "./application/linked-drafts";
@@ -665,42 +666,7 @@ export async function createDraft(
           linkedDraftCreative,
         );
       }
-      const draftPayload = {
-        caption: input.caption,
-        creativeVersionId: input.creativeVersionId,
-        mediaId: input.mediaId,
-      };
-      const requestDigest = createHash("sha256")
-        .update(JSON.stringify(draftPayload))
-        .digest("hex");
-      const repository = new PublishingRepository(tx, context.workspaceId);
-      let placement: Awaited<ReturnType<PublishingRepository["createDraft"]>>;
-      try {
-        placement = await repository.createDraft({
-          requestKey: input.requestKey,
-          requestDigest,
-          draftPayload,
-          actorUserId: actor.userId,
-        });
-      } catch (error) {
-        if (error instanceof Error && error.message.includes("Idempotency key"))
-          throw new PublishingError("CONFLICT", error.message);
-        throw error;
-      }
-      await appendPublishingAudit(tx, {
-        workspaceId: context.workspaceId,
-        actorUserId: actor.userId,
-        actorKind: "user",
-        action: "publishing.placement.changed",
-        targetType: "placement",
-        targetId: placement.id,
-        metadata: { state: "draft" },
-      });
-      return {
-        id: placement.id,
-        state: placement.state,
-        revision: placement.currentRevision,
-      };
+      return createCaptionDraft(tx, context, input);
     },
   );
 }
