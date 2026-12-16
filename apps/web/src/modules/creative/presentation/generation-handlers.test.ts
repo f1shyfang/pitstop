@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { IdentityError } from "@/lib/api/errors";
 import {
   BillingError,
   type BillingErrorCode,
@@ -310,3 +311,148 @@ it.each(["missing", "empty"])(
     expect(service.issueQuote).not.toHaveBeenCalled();
   },
 );
+
+describe("read-only reviewed Brand input handler", () => {
+  it("uses current authorized snapshot scope and never quote/approval mutation paths", async () => {
+    const { identity, service } = makeHandler({ order: [] });
+    const result = {
+      eligible: true,
+      requirement: { kind: "brand_image" },
+      image: { assetId: workspaceId, version: "1" },
+    };
+    const reviewBrandInput = vi.fn(async () => result);
+    const handler = createGenerationHandlers({
+      identity,
+      service: { ...service, reviewBrandInput } as never,
+    });
+    const response = await handler.GETBrandReference(
+      new Request(
+        `https://app.test/api/workspaces/${workspaceId}/creative/brand-reference?model=openai-brand-image`,
+      ),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect((await response.json()).data).toEqual(result);
+    expect(reviewBrandInput).toHaveBeenCalledWith({
+      tx,
+      workspaceId,
+      actorId,
+      model: "openai-brand-image",
+    });
+    expect(identity.withWorkspaceSnapshot).toHaveBeenCalledOnce();
+    expect(identity.guardMutation).not.toHaveBeenCalled();
+    expect(identity.withWorkspaceMutation).not.toHaveBeenCalled();
+    expect(service.prepareQuote).not.toHaveBeenCalled();
+    expect(service.issueQuote).not.toHaveBeenCalled();
+  });
+  it.each([
+    "",
+    "?model=",
+    "?model=one&model=two",
+    "?model=one&workspaceId=foreign",
+    "?model=one&modeKey=video",
+  ])("rejects malformed read query after authentication: %s", async (query) => {
+    const { identity, service } = makeHandler({ order: [] });
+    const reviewBrandInput = vi.fn();
+    const handler = createGenerationHandlers({
+      identity,
+      service: { ...service, reviewBrandInput } as never,
+    });
+    const response = await handler.GETBrandReference(
+      new Request(
+        `https://app.test/api/workspaces/${workspaceId}/creative/brand-reference${query}`,
+      ),
+    );
+    expect(response.status).toBe(400);
+    expect(identity.withWorkspaceSnapshot).toHaveBeenCalledOnce();
+    expect(reviewBrandInput).not.toHaveBeenCalled();
+  });
+});
+
+describe("Brand input review authority and strict commands", () => {
+  it.each([
+    ["UNAUTHENTICATED", 401],
+    ["FORBIDDEN", 403],
+    ["NOT_FOUND", 404],
+  ] as const)(
+    "preserves current Identity denial %s without private read",
+    async (code, status) => {
+      const { identity, service } = makeHandler({ order: [] });
+      const reviewBrandInput = vi.fn();
+      const handler = createGenerationHandlers({
+        identity: {
+          ...identity,
+          withWorkspaceSnapshot: async () => {
+            throw new IdentityError(code, "Access unavailable");
+          },
+        },
+        service: { ...service, reviewBrandInput } as never,
+      });
+      const response = await handler.GETBrandReference(
+        new Request(
+          `https://app.test/api/workspaces/${workspaceId}/creative/brand-reference?model=one`,
+        ),
+      );
+      expect(response.status).toBe(status);
+      expect(reviewBrandInput).not.toHaveBeenCalled();
+    },
+  );
+  it("requires snapshot support after ordinary authorization rather than weakening read isolation", async () => {
+    const { identity, service } = makeHandler({ order: [] });
+    const reviewBrandInput = vi.fn();
+    const handler = createGenerationHandlers({
+      identity: { ...identity, withWorkspaceSnapshot: undefined },
+      service: { ...service, reviewBrandInput } as never,
+    });
+    const response = await handler.GETBrandReference(
+      new Request(
+        `https://app.test/api/workspaces/${workspaceId}/creative/brand-reference?model=one`,
+      ),
+    );
+    expect(response.status).toBe(503);
+    expect(identity.withWorkspaceRead).toHaveBeenCalledOnce();
+    expect(reviewBrandInput).not.toHaveBeenCalled();
+  });
+  it("does not expose a dependency exception as an empty eligible review", async () => {
+    const { identity, service } = makeHandler({ order: [] });
+    const handler = createGenerationHandlers({
+      identity,
+      service: {
+        ...service,
+        reviewBrandInput: vi.fn(async () => {
+          throw Error("private database diagnostic");
+        }),
+      } as never,
+    });
+    const response = await handler.GETBrandReference(
+      new Request(
+        `https://app.test/api/workspaces/${workspaceId}/creative/brand-reference?model=one`,
+      ),
+    );
+    expect(response.status).toBe(500);
+    expect(JSON.stringify(await response.json())).not.toMatch(
+      /private database|eligible/,
+    );
+  });
+  it.each([null, "", "A".repeat(64), "x".repeat(64), "f".repeat(63)])(
+    "rejects malformed reviewed hash %s before preparation",
+    async (contentHash) => {
+      const { handler, service } = makeHandler({ order: [] });
+      const response = await handler.POSTQuote(
+        new Request(
+          `https://app.test/api/workspaces/${workspaceId}/creative/quotes`,
+          {
+            method: "POST",
+            headers: { "Idempotency-Key": "reviewed-malformed-key" },
+            body: JSON.stringify({
+              ...requestBody,
+              brandRef: { ...requestBody.brandRef, contentHash },
+            }),
+          },
+        ),
+      );
+      expect(response.status).toBe(400);
+      expect(service.prepareQuote).not.toHaveBeenCalled();
+    },
+  );
+});

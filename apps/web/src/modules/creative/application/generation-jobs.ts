@@ -7,8 +7,13 @@ import type {
   PilotCreativeActionScope,
   PreparedPilotCreativeAction,
 } from "@/modules/billing/application/pilot-creative-action-contract";
+import type { BrandConsumerSnapshotV2 } from "@/modules/brand/domain/consumer-snapshot";
 import type { CreativeTransaction } from "../domain/contracts";
 import { validateGenerationFormatInput } from "../domain/format-input";
+import {
+  type BrandImageInputRequirement,
+  brandImageInputRequirement,
+} from "../domain/generation-input-requirements";
 import {
   hasUnsupportedVideoReferences,
   unsupportedVideoReferencesMessage,
@@ -68,7 +73,14 @@ export const generationRequestSchema = z
     options: generationOptionsSchema.default({}),
     scriptRevisionId: z.string().uuid().optional(),
     annotationRevisionId: z.string().uuid().optional(),
-    brandRef: versionedRefSchema.optional(),
+    brandRef: versionedRefSchema
+      .extend({
+        contentHash: z
+          .string()
+          .regex(/^[a-f0-9]{64}$/)
+          .optional(),
+      })
+      .optional(),
     briefRef: versionedRefSchema.optional(),
     inspiration: z
       .array(
@@ -137,6 +149,13 @@ export type ResolvedGeneration = GenerationRequest & {
 };
 
 export interface GenerationAccessPort {
+  /** Current canonical Brand snapshot on the authorized member snapshot transaction. */
+  readCurrentBrand?(input: {
+    tx: CreativeTransaction;
+    workspaceId: string;
+    actorId: string;
+    capturedAt: Date;
+  }): Promise<BrandConsumerSnapshotV2>;
   /** Returns the complete server-normalized input, authorized reference versions and immutable provenance. */
   resolveAndAuthorize(input: {
     tx: CreativeTransaction;
@@ -192,6 +211,7 @@ export interface GenerationCapabilityPort {
         id: string;
         label: string;
         operation: "image" | "video";
+        inputRequirement?: BrandImageInputRequirement;
       }>;
       options: string[];
     }>
@@ -731,6 +751,104 @@ export function createGenerationService(dependencies: {
     async listCapabilities() {
       return dependencies.capabilities.list?.() ?? [];
     },
+    async reviewBrandInput(input: {
+      tx: CreativeTransaction;
+      workspaceId: string;
+      actorId: string;
+      model: string;
+    }) {
+      const capability = await dependencies.capabilities.resolve({
+        workspaceId: input.workspaceId,
+        operation: "image",
+        formatKey: "ai",
+        modeKey: "ai:image",
+        model: input.model,
+      });
+      if (
+        !capability.enabled ||
+        !isSupportedBrandImageContract(input.model, capability.version)
+      )
+        throw new GenerationUnavailableError(
+          "The reviewed Brand image contract is unavailable for this model.",
+        );
+      if (
+        !dependencies.access.readCurrentBrand ||
+        !dependencies.referenceImages
+      )
+        throw new GenerationUnavailableError(
+          "Current Brand input review is unavailable.",
+        );
+      const brand = await dependencies.access.readCurrentBrand({
+        tx: input.tx,
+        workspaceId: input.workspaceId,
+        actorId: input.actorId,
+        capturedAt: now(),
+      });
+      if (
+        brand.workspaceId !== input.workspaceId ||
+        brand.schemaVersion !== 2 ||
+        !Number.isSafeInteger(brand.knowledgeRevision) ||
+        brand.knowledgeRevision < 0 ||
+        !/^[a-f0-9]{64}$/.test(brand.contentHash) ||
+        brand.media.completeness !== "complete"
+      )
+        throw new GenerationUnavailableError(
+          "Complete current Brand input is unavailable.",
+        );
+      const context = providerBrandContext(brand);
+      if (!context)
+        throw new GenerationUnavailableError(
+          "Current Brand context is unavailable.",
+        );
+      const eligible = canPrepareReferenceImage(dependencies.referenceImages, {
+        workspaceId: input.workspaceId,
+        operation: "image",
+        model: input.model,
+        modeKey: "ai:image",
+        capabilityVersion: capability.version,
+        sources: { media: [], sets: [], brand },
+      });
+      const asset = eligible ? brand.media.assets[0] : undefined;
+      return {
+        formatKey: "ai" as const,
+        modeKey: "ai:image" as const,
+        model: input.model,
+        capabilityVersion: capability.version,
+        requirement: brandImageInputRequirement,
+        eligible,
+        reason: eligible
+          ? null
+          : "This contract requires exactly one ready Brand image within the displayed limits. Review the current Brand media before quoting.",
+        brandRef: {
+          id: input.workspaceId,
+          version: String(brand.knowledgeRevision),
+          contentHash: brand.contentHash,
+        },
+        context: {
+          facts: context.facts,
+          sellingMode: context.sellingMode,
+          products: context.products,
+          rules: context.rules,
+          ...(context.serviceDescription
+            ? { serviceDescription: context.serviceDescription }
+            : {}),
+          ...(context.promotion ? { promotion: context.promotion } : {}),
+          ...(context.pronunciation
+            ? { pronunciation: context.pronunciation }
+            : {}),
+        },
+        image: asset
+          ? {
+              assetId: asset.assetId,
+              version: asset.version,
+              mimeType: asset.mimeType,
+              measuredBytes: asset.measuredBytes,
+              usage: asset.usage,
+              productId: asset.productId,
+            }
+          : null,
+      };
+    },
     async prepareQuote(input: {
       tx: CreativeTransaction;
       workspaceId: string;
@@ -843,6 +961,21 @@ export function createGenerationService(dependencies: {
           ...input,
           request: normalizedRequest,
         });
+        if (normalizedRequest.brandRef?.contentHash) {
+          const brand = resolved.authorizedSources.brand as
+            | Record<string, unknown>
+            | undefined;
+          if (
+            !brand ||
+            brand.workspaceId !== input.workspaceId ||
+            String(brand.knowledgeRevision) !==
+              normalizedRequest.brandRef.version ||
+            brand.contentHash !== normalizedRequest.brandRef.contentHash
+          )
+            throw new GenerationConflictError(
+              "Reviewed Brand context changed. Refresh and review the current input before creating a new quote.",
+            );
+        }
         assertVideoReferencesSupported(
           normalizedRequest.operation,
           normalizedRequest.modeKey,

@@ -32,7 +32,11 @@ import type {
   CreativeIdentityPort,
   CreativeRepository,
 } from "../domain/contracts";
-import { studioGenerationCapabilities } from "../domain/generation-catalog";
+import {
+  type GenerationCatalogModel,
+  studioGenerationCapabilities,
+} from "../domain/generation-catalog";
+import { brandImageInputRequirement } from "../domain/generation-input-requirements";
 import { createAnnotationHandlers } from "../presentation/annotation-handlers";
 import {
   createCreativeCollectionHandlers,
@@ -387,7 +391,7 @@ export function getCreativeRuntime() {
           };
         },
         async list() {
-          const models = openAI
+          const models: GenerationCatalogModel[] = openAI
             .capabilities()
             .filter(
               (capability) =>
@@ -398,6 +402,7 @@ export function getCreativeRuntime() {
               id: capability.model,
               label: "Brand reference image",
               operation: capability.operation,
+              inputRequirement: brandImageInputRequirement,
             }));
           if (videoCapability.ok)
             models.push(

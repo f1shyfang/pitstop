@@ -53,6 +53,46 @@ export function createGenerationHandlers(dependencies: {
         return mapError(error, dependencies.logError);
       }
     },
+    async GETBrandReference(request: Request) {
+      try {
+        const run = async (
+          principal: CreativePrincipal,
+          tx: CreativeTransaction,
+        ) => {
+          if (!dependencies.identity.withWorkspaceSnapshot)
+            throw new GenerationUnavailableError(
+              "Consistent Brand input review transactions are unavailable.",
+            );
+          const query = new URL(request.url).searchParams;
+          const model = z
+            .string()
+            .trim()
+            .min(1)
+            .max(120)
+            .safeParse(query.get("model"));
+          if (
+            !model.success ||
+            [...query.keys()].some((key) => key !== "model") ||
+            query.getAll("model").length !== 1
+          )
+            throw new GenerationValidationError(
+              "Choose one configured model for Brand input review.",
+            );
+          return dependencies.service.reviewBrandInput({
+            tx,
+            workspaceId: principal.workspaceId,
+            actorId: principal.actorId,
+            model: model.data,
+          });
+        };
+        const data = dependencies.identity.withWorkspaceSnapshot
+          ? await dependencies.identity.withWorkspaceSnapshot(request, run)
+          : await dependencies.identity.withWorkspaceRead(request, run);
+        return successResponse(data);
+      } catch (error) {
+        return mapError(error, dependencies.logError);
+      }
+    },
     async POSTQuote(request: Request) {
       try {
         dependencies.identity.guardMutation(request);

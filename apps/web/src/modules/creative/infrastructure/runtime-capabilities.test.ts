@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { formats } from "@/components/fastlane/data";
 import { studioGenerationCapabilities } from "../domain/generation-catalog";
+import { brandImageInputRequirement } from "../domain/generation-input-requirements";
 import { getCreativeRuntime } from "./runtime";
 
 const { query, transport } = vi.hoisted(() => ({
@@ -125,3 +126,30 @@ it.each([["image"], ["video"], ["image", "video"]] as const)(
     expect(query).not.toHaveBeenCalled();
   },
 );
+
+it("preserves an explicit model source requirement without guessing it from a name", () => {
+  const model = {
+    id: "configured-contract-id",
+    label: "Anything",
+    operation: "image" as const,
+    inputRequirement: brandImageInputRequirement,
+  };
+  const items = studioGenerationCapabilities(
+    [
+      model,
+      {
+        id: "openai-brand-image",
+        label: "Brand reference image",
+        operation: "video",
+      },
+    ],
+    true,
+  );
+  expect(items.find((row) => row.modeKey === "ai:image")?.models).toEqual([
+    model,
+  ]);
+  expect(
+    items.find((row) => row.modeKey === "ai:video")?.models[0].inputRequirement,
+  ).toBeUndefined();
+  expect(items).toHaveLength(46);
+});

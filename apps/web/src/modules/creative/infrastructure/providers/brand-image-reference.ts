@@ -1,9 +1,11 @@
+import { brandImageInputRequirement } from "../../domain/generation-input-requirements";
 import type { ProviderReferenceImage } from "./contracts";
 
 export const PINNED_BRAND_REFERENCE_MODEL_VERSION =
   "64734fe9bb527757ee720f64e35cf8266a8f48449f6ee7722fb2dec26a7a0476";
 export const PINNED_BRAND_REFERENCE_MODEL_KEY = "replicate-brand-image";
-export const MAX_BRAND_REFERENCE_IMAGE_BYTES = 750 * 1024;
+export const MAX_BRAND_REFERENCE_IMAGE_BYTES =
+  brandImageInputRequirement.maxBytes;
 
 export type BrandReferenceMime = "image/jpeg" | "image/png" | "image/webp";
 

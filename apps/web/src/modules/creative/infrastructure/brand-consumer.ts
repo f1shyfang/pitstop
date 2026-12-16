@@ -5,7 +5,10 @@ import type { BrandConsumerSnapshotV2 } from "@/modules/brand/domain/consumer-sn
 import { createCreativeReadyAssociationAdapter } from "@/modules/brand/infrastructure/creative-ready-association-adapter";
 import { DrizzleBrandMediaRepository } from "@/modules/brand/infrastructure/drizzle-brand-media-repository";
 import { getBrandComposition } from "@/modules/brand/presentation/runtime";
-import { GenerationValidationError } from "../application/generation-jobs";
+import {
+  GenerationConflictError,
+  GenerationValidationError,
+} from "../application/generation-jobs";
 import type { CreativeTransaction } from "../domain/contracts";
 
 const mediaRepository = new DrizzleBrandMediaRepository();
@@ -53,4 +56,43 @@ export async function captureCreativeBrandSnapshot(input: {
       readyAssociation,
     },
   );
+}
+
+/** Read only; current profile and canonical capture share the caller's Identity snapshot. */
+export async function readCurrentCreativeBrandSnapshot(input: {
+  tx: CreativeTransaction;
+  workspaceId: string;
+  actorId: string;
+  capturedAt: Date;
+}): Promise<BrandConsumerSnapshotV2> {
+  if (
+    !input.tx.appTx ||
+    !input.tx.workspaceContext ||
+    input.tx.workspaceContext.workspaceId !== input.workspaceId ||
+    input.tx.workspaceContext.actor.userId !== input.actorId
+  )
+    throw new GenerationValidationError(
+      "Current Brand review requires the authorized workspace snapshot.",
+    );
+  const profile = await getBrandComposition().service.getProfile(
+    input.workspaceId,
+    input.tx.appTx,
+  );
+  try {
+    return await captureCreativeBrandSnapshot({
+      ...input,
+      expectedRevision: String(profile.revision),
+    });
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      error.code === "KNOWLEDGE_CHANGED"
+    )
+      throw new GenerationConflictError(
+        "Brand knowledge changed. Refresh the current input review.",
+      );
+    throw error;
+  }
 }

@@ -1,4 +1,5 @@
 import { formats } from "@/components/fastlane/data";
+import type { BrandImageInputRequirement } from "./generation-input-requirements";
 
 // Each entry represents one generation mode. Custom's upload-only draft
 // choices are separate from its unavailable generation entry.
@@ -20,7 +21,12 @@ export const generationCatalog = formats.map(({ slug }) =>
   generationCatalogEntry(slug),
 );
 
-type Model = { id: string; label: string; operation: "image" | "video" };
+export type GenerationCatalogModel = {
+  id: string;
+  label: string;
+  operation: "image" | "video";
+  inputRequirement?: BrandImageInputRequirement;
+};
 
 function unavailableReason(mode: string) {
   switch (mode) {
@@ -36,7 +42,7 @@ function unavailableReason(mode: string) {
 }
 
 export function studioGenerationCapabilities(
-  models: readonly Model[],
+  models: readonly GenerationCatalogModel[],
   terminalConfigured: boolean,
 ) {
   return generationCatalog.map(({ formatKey, modeKey }) => {

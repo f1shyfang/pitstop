@@ -5,7 +5,10 @@ import {
   type GenerationRequest,
   GenerationValidationError,
 } from "../application/generation-jobs";
-import { captureCreativeBrandSnapshot } from "./brand-consumer";
+import {
+  captureCreativeBrandSnapshot,
+  readCurrentCreativeBrandSnapshot,
+} from "./brand-consumer";
 import type {
   CreativeSql,
   CreativeSqlTransaction,
@@ -28,6 +31,7 @@ export function createPostgresGenerationAccess(
   sql: CreativeSql,
 ): GenerationAccessPort {
   return {
+    readCurrentBrand: readCurrentCreativeBrandSnapshot,
     async revalidateInTransaction({ tx, workspaceId, snapshot }) {
       try {
         return await revalidateCapturedBrand(tx, workspaceId, snapshot);
