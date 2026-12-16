@@ -1,0 +1,1108 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Button, Empty } from "@/components/fastlane/ui";
+import { useWorkspace } from "@/components/providers/workspace-provider";
+import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
+
+type Competitor = {
+  id: string;
+  name: string;
+  metaPageId: string | null;
+  version: number;
+};
+type Job = {
+  id: string;
+  state: string;
+  cancelRequested: boolean;
+  unknownCount: number;
+  plannedCount: number;
+  completedCount: number;
+};
+type Newest = {
+  id: string;
+  state: string;
+  reason: string | null;
+  finishedAt: string | null;
+  cancelRequested: boolean;
+  unresolved: boolean;
+  unknownCount: number;
+};
+type Observation = {
+  id: string;
+  competitor_id: string;
+  target_version: number;
+  current_target_version: number;
+  captured_revision: number;
+  excerpt: string;
+  reference_url: string | null;
+  captured_at: string;
+  observed_at: string | null;
+  stale: boolean;
+};
+type Radar = {
+  generation: number;
+  status: string;
+  activeCompetitorCount: number;
+  newestRefresh: Newest | null;
+  lastSuccessfulAt: string | null;
+  observations: Observation[];
+  resultJobId: string | null;
+  resultState: "partial" | "succeeded" | null;
+  deliveredCount: number;
+  unavailableCount: number;
+  page: number;
+  pageCount: number;
+  openRefreshes: Job[];
+};
+type Command = {
+  kind: "start" | "cancel";
+  path: string;
+  body: string;
+  key: string;
+  jobId?: string;
+  targets?: Array<{ name: string; version: number }>;
+  error: string;
+  busy: boolean;
+};
+type Capability = { available: boolean; unavailableReasons: string[] };
+const base = "/api/intelligence/workspaces/:workspaceId",
+  radarPath = `${base}/radar`,
+  jobsPath = `${base}/research-jobs`;
+const uuid = (value: unknown): value is string =>
+  typeof value === "string" &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(
+    value,
+  );
+const mapped = (row: Competitor) =>
+  uuid(row.id) &&
+  Number.isInteger(row.version) &&
+  row.version > 0 &&
+  typeof row.metaPageId === "string" &&
+  /^\d{1,32}$/u.test(row.metaPageId);
+const terminal = (state: string) =>
+  ["succeeded", "partial", "failed", "cancelled"].includes(state);
+const rank = (state: string) =>
+  terminal(state) ? 3 : state === "running" ? 2 : state === "queued" ? 1 : 0;
+const message = (cause: unknown) =>
+  cause instanceof Error
+    ? cause.message
+    : "Radar is unavailable. Reload to retry.";
+function link(value: string | null) {
+  try {
+    if (!value) return null;
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) &&
+      !url.username &&
+      !url.password
+      ? url.href
+      : null;
+  } catch {
+    return null;
+  }
+}
+function time(value: string | null) {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : null;
+}
+const notes: Record<string, { title: string; description: string }> = {
+  no_competitors: {
+    title: "Add a competitor to use Radar",
+    description:
+      "Save a Meta Page ID for each competitor you plan to research.",
+  },
+  never_researched: {
+    title: "Research has not started",
+    description:
+      "Choose mapped competitors and confirm one Pilot research unit.",
+  },
+  configuration_unavailable: {
+    title: "Research is unavailable",
+    description:
+      "Reload readiness after the listed requirements are available.",
+  },
+  queued: {
+    title: "Research is queued",
+    description: "No findings have been confirmed yet.",
+  },
+  running: {
+    title: "Research is running",
+    description:
+      "Completed findings can appear while other outcomes remain open.",
+  },
+  failed: {
+    title: "Research failed",
+    description: "Reload the current status before starting another request.",
+  },
+  failed_previous_results: {
+    title: "The latest refresh failed",
+    description: "Previous research findings are shown separately.",
+  },
+  cancelled: {
+    title: "Research was cancelled",
+    description: "Reload the current status before starting another request.",
+  },
+  cancelled_previous_results: {
+    title: "The latest refresh was cancelled",
+    description: "Previous research findings are shown separately.",
+  },
+  cancellation_requested: {
+    title: "Cancellation requested",
+    description:
+      "Unsent requests can be cancelled. Unknown outcomes keep the unit held.",
+  },
+  outcome_unknown: {
+    title: "Provider outcome is unknown",
+    description:
+      "The research unit remains held until every outcome is resolved.",
+  },
+  results_unavailable: {
+    title: "Findings are unavailable",
+    description: "Changed, redacted or expired evidence is withheld.",
+  },
+  partial: {
+    title: "Research returned partial results",
+    description:
+      "Available findings are shown with their exact captured revisions.",
+  },
+};
+
+export function CompetitorRadarClient({
+  notify,
+}: {
+  notify: (message: string) => void;
+}) {
+  const workspace = useWorkspace();
+  if (
+    workspace.status !== "ready" ||
+    !workspace.actor ||
+    !workspace.selectedWorkspace
+  )
+    return (
+      <section className="surface section-space">
+        <h2>Competitor Radar</h2>
+        <p>Choose an available workspace to view Radar.</p>
+      </section>
+    );
+  return (
+    <CompetitorRadar
+      key={[
+        workspace.actor.id,
+        workspace.selectedWorkspace.id,
+        workspace.generation,
+        workspace.selectedWorkspace.role,
+      ].join("\u0000")}
+      notify={notify}
+    />
+  );
+}
+function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
+  const workspace = useWorkspace(),
+    { request } = useWorkspaceApi();
+  const requestRef = useRef(request);
+  requestRef.current = request;
+  const liveWorkspace = useRef(workspace.current);
+  liveWorkspace.current = workspace.current;
+  const actorId = workspace.actor?.id,
+    workspaceId = workspace.selectedWorkspace?.id,
+    generation = workspace.generation,
+    role = workspace.selectedWorkspace?.role,
+    owner = role === "owner";
+  const alive = useRef(true),
+    radarSequence = useRef(0),
+    inputSequence = useRef(0),
+    minimumGeneration = useRef(0),
+    commands = useRef<Command[]>([]),
+    busy = useRef(new Set<Command>()),
+    snapshotRef = useRef<Radar | null>(null),
+    targetsRef = useRef<Competitor[]>([]),
+    selectedRef = useRef<string[]>([]),
+    confirmedRef = useRef(false);
+  const radarReading = useRef(0);
+  const radarController = useRef<AbortController | null>(null);
+  const knownTargets = useRef(
+    new Map<string, { version: number; active: boolean }>(),
+  );
+  const observed = useRef(
+    new Map<
+      string,
+      {
+        state: string;
+        cancelRequested: boolean;
+        resolved: boolean;
+        completedCount: number;
+        unknownCount: number;
+      }
+    >(),
+  );
+  const [snapshot, setSnapshot] = useState<Radar | null>(null),
+    [openJobs, setOpenJobs] = useState<Job[]>([]),
+    [competitors, setCompetitors] = useState<Competitor[]>([]),
+    [selected, setSelected] = useState<string[]>([]),
+    [confirmed, setConfirmed] = useState(false),
+    [capability, setCapability] = useState<Capability | null>(null),
+    [capabilityError, setCapabilityError] = useState(""),
+    [targetError, setTargetError] = useState(""),
+    [radarError, setRadarError] = useState(""),
+    [writeError, setWriteError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [loading, setLoading] = useState(true),
+    [targetsLoaded, setTargetsLoaded] = useState(false),
+    [pending, setPending] = useState<Command[]>([]),
+    [firstPageRequired, setFirstPageRequired] = useState(false),
+    [findingsInvalidated, setFindingsInvalidated] = useState(false);
+  const current = useCallback(
+    (manage = false) => {
+      const now = liveWorkspace.current();
+      return (
+        alive.current &&
+        now.status === "ready" &&
+        now.actor?.id === actorId &&
+        now.selectedWorkspace?.id === workspaceId &&
+        now.generation === generation &&
+        now.selectedWorkspace?.role === role &&
+        (!manage || role === "owner")
+      );
+    },
+    [actorId, workspaceId, generation, role],
+  );
+  const keep = (next: Command[]) => {
+    commands.current = next;
+    setPending([...next]);
+  };
+  const clearSelection = useCallback(() => {
+    selectedRef.current = [];
+    confirmedRef.current = false;
+    setSelected([]);
+    setConfirmed(false);
+  }, []);
+  const clearFindings = useCallback(() => {
+    setSnapshot((value) => (value ? { ...value, observations: [] } : null));
+    snapshotRef.current = snapshotRef.current
+      ? { ...snapshotRef.current, observations: [] }
+      : null;
+  }, []);
+  const denied = useCallback(() => {
+    radarSequence.current++;
+    radarController.current?.abort();
+    radarReading.current = 0;
+    inputSequence.current++;
+    snapshotRef.current = null;
+    targetsRef.current = [];
+    setSnapshot(null);
+    setOpenJobs([]);
+    setCompetitors([]);
+    setCapability(null);
+    setTargetsLoaded(false);
+    setLoading(false);
+    setNotice("");
+    commands.current = [];
+    setPending([]);
+    clearSelection();
+  }, [clearSelection]);
+  const currentTarget = useCallback((item: Observation) => {
+    const known = knownTargets.current.get(item.competitor_id);
+    return (
+      !known || (known.active && known.version === item.current_target_version)
+    );
+  }, []);
+  const selectableTarget = useCallback((row: Competitor) => {
+    const known = knownTargets.current.get(row.id);
+    return (
+      mapped(row) && (!known || (known.active && known.version === row.version))
+    );
+  }, []);
+  const readInputs = useCallback(() => {
+    const attempt = ++inputSequence.current,
+      live = () => current() && attempt === inputSequence.current;
+    setCapability(null);
+    setCapabilityError("");
+    setTargetError("");
+    setTargetsLoaded(false);
+    targetsRef.current = [];
+    setCompetitors([]);
+    clearSelection();
+    void requestRef
+      .current<Competitor[]>(`${base}/competitors`, {
+        method: "GET",
+        cache: "no-store",
+      })
+      .then((rows) => {
+        if (!live()) return;
+        if (!Array.isArray(rows)) throw Error("Competitors could not be read.");
+        const present = new Set(rows.map((row) => row.id));
+        for (const [id, known] of knownTargets.current) {
+          if (!present.has(id))
+            knownTargets.current.set(id, { ...known, active: false });
+        }
+        for (const row of rows) {
+          if (
+            !uuid(row.id) ||
+            !Number.isInteger(row.version) ||
+            row.version < 1
+          )
+            continue;
+          const known = knownTargets.current.get(row.id);
+          if (
+            !known ||
+            row.version > known.version ||
+            (row.version === known.version && known.active)
+          ) {
+            knownTargets.current.set(row.id, {
+              version: row.version,
+              active: true,
+            });
+          }
+        }
+        const previous = snapshotRef.current;
+        if (previous?.observations.some((item) => !currentTarget(item))) {
+          const next = {
+            ...previous,
+            observations: previous.observations.filter(currentTarget),
+          };
+          snapshotRef.current = next;
+          setSnapshot(next);
+          setFindingsInvalidated(true);
+          setRadarError(
+            "Competitor details changed. Reload Radar for current findings.",
+          );
+        }
+        targetsRef.current = rows;
+        setCompetitors(rows);
+        setTargetsLoaded(true);
+      })
+      .catch((cause) => {
+        if (!live()) return;
+        if (cause instanceof ApiError && [401, 403, 404].includes(cause.status))
+          denied();
+        setTargetError(message(cause));
+      });
+    void requestRef
+      .current<{ research?: { competitorAds?: Capability } }>(
+        `${base}/capabilities`,
+        { method: "GET", cache: "no-store" },
+      )
+      .then((value) => {
+        if (live())
+          setCapability(
+            value.research?.competitorAds ?? {
+              available: false,
+              unavailableReasons: ["pilot_research_unavailable"],
+            },
+          );
+      })
+      .catch((cause) => {
+        if (!live()) return;
+        if (cause instanceof ApiError && [401, 403, 404].includes(cause.status))
+          denied();
+        setCapabilityError(message(cause));
+      });
+  }, [clearSelection, current, currentTarget, denied]);
+  const readRadar = useCallback(
+    async (page = 1, boundJobId?: string, poll = false) => {
+      if (!current() || (poll && radarReading.current !== 0)) return;
+      if (page > 1 && !uuid(boundJobId)) {
+        setRadarError("Reload the first page before continuing.");
+        setFirstPageRequired(true);
+        clearFindings();
+        return;
+      }
+      const attempt = ++radarSequence.current,
+        live = () => current() && attempt === radarSequence.current;
+      radarController.current?.abort();
+      const controller = new AbortController();
+      radarController.current = controller;
+      radarReading.current = attempt;
+      setLoading(true);
+      setRadarError("");
+      setFirstPageRequired(false);
+      setFindingsInvalidated(false);
+      clearFindings();
+      const path =
+        page > 1
+          ? `${radarPath}?jobId=${encodeURIComponent(boundJobId ?? "")}&page=${page}`
+          : radarPath;
+      try {
+        const value = await requestRef.current<Radar>(path, {
+          method: "GET",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!live()) return;
+        if (
+          !value ||
+          !Number.isInteger(value.generation) ||
+          !Array.isArray(value.observations) ||
+          !Array.isArray(value.openRefreshes) ||
+          !Number.isInteger(value.page) ||
+          value.page !== page ||
+          !Number.isInteger(value.pageCount) ||
+          value.pageCount < 1 ||
+          (page > 1 && value.resultJobId !== boundJobId)
+        )
+          throw Error(
+            "Radar returned an invalid result page. Reload the first page.",
+          );
+        if (value.generation < minimumGeneration.current)
+          throw Error(
+            "Radar returned an older workspace snapshot. Reload to retry.",
+          );
+        minimumGeneration.current = value.generation;
+        for (const item of value.observations) {
+          if (
+            !uuid(item.competitor_id) ||
+            item.stale !== false ||
+            !Number.isInteger(item.current_target_version) ||
+            item.current_target_version < 1 ||
+            item.target_version !== item.current_target_version
+          )
+            continue;
+          const known = knownTargets.current.get(item.competitor_id);
+          if (!known || item.current_target_version > known.version) {
+            knownTargets.current.set(item.competitor_id, {
+              version: item.current_target_version,
+              active: true,
+            });
+          }
+        }
+        let advanced = false;
+        const observe = (
+          job: {
+            id: string;
+            state: string;
+            cancelRequested: boolean;
+            unknownCount: number;
+            completedCount?: number;
+          },
+          resolved = false,
+        ) => {
+          const previous = observed.current.get(job.id),
+            state =
+              previous && rank(previous.state) > rank(job.state)
+                ? previous.state
+                : previous && terminal(previous.state)
+                  ? previous.state
+                  : job.state;
+          const completedCount = Math.max(
+              previous?.completedCount ?? 0,
+              job.completedCount ?? 0,
+            ),
+            completeAdvanced =
+              job.completedCount !== undefined &&
+              job.completedCount > (previous?.completedCount ?? 0);
+          const done = Boolean(previous?.resolved || resolved),
+            unknownCount = done
+              ? 0
+              : completeAdvanced
+                ? job.unknownCount
+                : Math.max(previous?.unknownCount ?? 0, job.unknownCount);
+          const next = {
+            state,
+            cancelRequested: Boolean(
+              previous?.cancelRequested || job.cancelRequested,
+            ),
+            resolved: done,
+            completedCount,
+            unknownCount,
+          };
+          if (
+            state !== job.state ||
+            next.cancelRequested !== job.cancelRequested ||
+            (job.completedCount !== undefined &&
+              completedCount !== job.completedCount) ||
+            unknownCount !== job.unknownCount
+          )
+            advanced = true;
+          observed.current.set(job.id, next);
+          return next;
+        };
+        const jobs = value.openRefreshes.map((job) => ({
+          ...job,
+          ...observe(job),
+        }));
+        const newest = value.newestRefresh
+          ? (() => {
+              const status = observe(
+                value.newestRefresh,
+                !value.newestRefresh.unresolved,
+              );
+              return {
+                ...value.newestRefresh,
+                state: status.state,
+                cancelRequested: status.cancelRequested,
+                unresolved: !status.resolved,
+                unknownCount: status.unknownCount,
+              };
+            })()
+          : null;
+        const open = jobs.filter(
+          (job) => !observed.current.get(job.id)?.resolved,
+        );
+        const status =
+          newest?.cancelRequested &&
+          newest.unresolved &&
+          value.status !== "outcome_unknown"
+            ? "cancellation_requested"
+            : advanced
+              ? "results_unavailable"
+              : value.status;
+        const next = {
+          ...value,
+          status,
+          newestRefresh: newest,
+          openRefreshes: open,
+          observations: advanced
+            ? []
+            : value.observations.filter(
+                (item) =>
+                  item.stale === false &&
+                  item.target_version === item.current_target_version &&
+                  Number.isInteger(item.captured_revision) &&
+                  item.captured_revision > 0 &&
+                  currentTarget(item),
+              ),
+        };
+        if (value.observations.some((item) => !currentTarget(item))) {
+          setFindingsInvalidated(true);
+          setRadarError(
+            "Competitor details changed. Reload Radar for current findings.",
+          );
+        }
+        snapshotRef.current = next;
+        setSnapshot(next);
+        setOpenJobs(open);
+        if (advanced)
+          setRadarError(
+            "Research status advanced. Reload Radar for current findings.",
+          );
+      } catch (cause) {
+        if (!live() || (cause instanceof Error && cause.name === "AbortError"))
+          return;
+        clearFindings();
+        if (cause instanceof ApiError && [401, 403, 404].includes(cause.status))
+          denied();
+        if ((cause instanceof ApiError && cause.status === 409) || page > 1)
+          setFirstPageRequired(true);
+        setRadarError(
+          cause instanceof ApiError && cause.status === 409
+            ? "Results changed. Reload the first page."
+            : message(cause),
+        );
+      } finally {
+        if (radarReading.current === attempt) radarReading.current = 0;
+        if (live()) setLoading(false);
+      }
+    },
+    [clearFindings, current, currentTarget, denied],
+  );
+  const reload = useCallback(() => {
+    readInputs();
+    void readRadar();
+  }, [readInputs, readRadar]);
+  useEffect(() => {
+    alive.current = true;
+    reload();
+    return () => {
+      alive.current = false;
+      radarController.current?.abort();
+      radarReading.current = 0;
+      radarSequence.current++;
+      inputSequence.current++;
+    };
+  }, [reload]);
+  useEffect(() => {
+    const changed = () => {
+      clearFindings();
+      reload();
+    };
+    const timer = window.setInterval(() => {
+      const value = snapshotRef.current;
+      void readRadar(value?.page ?? 1, value?.resultJobId ?? undefined, true);
+    }, 30_000);
+    window.addEventListener("intelligence:competitors-changed", changed);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("intelligence:competitors-changed", changed);
+    };
+  }, [clearFindings, readRadar, reload]);
+  const activeJobId = snapshot?.newestRefresh?.id,
+    activeState = snapshot?.newestRefresh?.state;
+  useEffect(() => {
+    if (!activeJobId || !["queued", "running"].includes(activeState ?? ""))
+      return;
+    const started = Date.now();
+    const timer = window.setInterval(() => {
+      if (Date.now() - started >= 30_000) {
+        window.clearInterval(timer);
+        return;
+      }
+      const value = snapshotRef.current;
+      void readRadar(value?.page ?? 1, value?.resultJobId ?? undefined, true);
+    }, 3_000);
+    return () => window.clearInterval(timer);
+  }, [activeJobId, activeState, readRadar]);
+  async function submit(command: Command) {
+    if (
+      !current(true) ||
+      busy.current.has(command) ||
+      !commands.current.includes(command)
+    )
+      return;
+    busy.current.add(command);
+    command.busy = true;
+    command.error = "";
+    setPending([...commands.current]);
+    setWriteError("");
+    setNotice("");
+    try {
+      const result = await requestRef.current<{
+        id: string;
+        state?: string;
+        cancelRequested?: boolean;
+      }>(command.path, {
+        method: "POST",
+        body: command.body,
+        headers: { "Idempotency-Key": command.key },
+      });
+      if (!current(true) || !commands.current.includes(command)) return;
+      keep(commands.current.filter((item) => item !== command));
+      if (command.kind === "start") clearSelection();
+      if (
+        command.kind === "cancel" &&
+        command.jobId &&
+        result.cancelRequested === true
+      ) {
+        const previous = observed.current.get(command.jobId);
+        observed.current.set(command.jobId, {
+          state: previous?.state ?? result.state ?? "queued",
+          cancelRequested: true,
+          resolved: previous?.resolved ?? false,
+          completedCount: previous?.completedCount ?? 0,
+          unknownCount: previous?.unknownCount ?? 0,
+        });
+        setOpenJobs((rows) =>
+          rows.map((job) =>
+            job.id === command.jobId ? { ...job, cancelRequested: true } : job,
+          ),
+        );
+      }
+      const text =
+        command.kind === "start"
+          ? "Research request accepted."
+          : result.cancelRequested === false
+            ? "Research already finished."
+            : "Cancellation requested.";
+      setNotice(text);
+      notify(text);
+      await readRadar();
+      readInputs();
+    } catch (cause) {
+      if (!current() || !commands.current.includes(command)) return;
+      if (cause instanceof Error && cause.name === "AbortError") return;
+      command.error = message(cause);
+      setWriteError(message(cause));
+      if (
+        cause instanceof ApiError &&
+        cause.status >= 400 &&
+        cause.status < 500
+      ) {
+        keep(commands.current.filter((item) => item !== command));
+        clearSelection();
+        if ([401, 403, 404].includes(cause.status)) {
+          denied();
+          return;
+        }
+        if (cause.status === 409)
+          setWriteError(
+            `${message(cause)} Reload Radar to review the current competitors and research status.`,
+          );
+      } else setPending([...commands.current]);
+      void readRadar();
+      readInputs();
+    } finally {
+      busy.current.delete(command);
+      command.busy = false;
+      if (current()) setPending([...commands.current]);
+    }
+  }
+  function start() {
+    if (
+      !current(true) ||
+      capability?.available !== true ||
+      !targetsLoaded ||
+      snapshotRef.current?.openRefreshes.length ||
+      openJobs.length ||
+      commands.current.some((item) => item.kind === "start") ||
+      !confirmedRef.current
+    )
+      return;
+    const chosen = targetsRef.current
+      .filter((item) => selectedRef.current.includes(item.id))
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    if (
+      chosen.length < 1 ||
+      chosen.length > 10 ||
+      chosen.length !== selectedRef.current.length ||
+      chosen.some((item) => !selectableTarget(item))
+    )
+      return;
+    const command: Command = {
+      kind: "start",
+      path: jobsPath,
+      body: JSON.stringify({
+        type: "competitor_ads",
+        competitorIds: chosen.map((item) => item.id),
+        expectedVersions: Object.fromEntries(
+          chosen.map((item) => [item.id, item.version]),
+        ),
+      }),
+      key: crypto.randomUUID(),
+      targets: chosen.map(({ name, version }) => ({ name, version })),
+      error: "",
+      busy: false,
+    };
+    keep([...commands.current, command]);
+    void submit(command);
+  }
+  function cancel(job: Job) {
+    if (
+      !current(true) ||
+      !uuid(job.id) ||
+      job.cancelRequested ||
+      observed.current.get(job.id)?.cancelRequested ||
+      observed.current.get(job.id)?.resolved ||
+      commands.current.some((item) => item.jobId === job.id)
+    )
+      return;
+    const command: Command = {
+      kind: "cancel",
+      path: `${jobsPath}/${encodeURIComponent(job.id)}`,
+      jobId: job.id,
+      body: JSON.stringify({ action: "cancel" }),
+      key: crypto.randomUUID(),
+      error: "",
+      busy: false,
+    };
+    keep([...commands.current, command]);
+    void submit(command);
+  }
+  const pendingStart = pending.some((item) => item.kind === "start"),
+    canStart =
+      owner &&
+      capability?.available === true &&
+      targetsLoaded &&
+      selected.length > 0 &&
+      selected.length <= 10 &&
+      selected.every((id) =>
+        competitors.some((row) => row.id === id && selectableTarget(row)),
+      ) &&
+      confirmed &&
+      !pendingStart &&
+      !openJobs.length;
+  const previous = Boolean(
+    snapshot?.resultJobId &&
+      ((snapshot.newestRefresh &&
+        snapshot.newestRefresh.id !== snapshot.resultJobId) ||
+        snapshot.status.endsWith("_previous_results")),
+  );
+  const empty =
+    snapshot &&
+    snapshot.status === "zero_results" &&
+    snapshot.resultState === "succeeded" &&
+    snapshot.deliveredCount === 0 &&
+    !snapshot.newestRefresh?.unresolved
+      ? {
+          title: "No ads returned",
+          description:
+            "The completed research returned zero available observations.",
+        }
+      : findingsInvalidated
+        ? notes.results_unavailable
+        : snapshot &&
+            snapshot.unavailableCount > 0 &&
+            !snapshot.observations.length
+          ? notes.results_unavailable
+          : notes[snapshot?.status ?? ""];
+  return (
+    <section className="surface section-space">
+      <div className="split-heading">
+        <h2>Competitor Radar</h2>
+        <Button onClick={reload}>Reload Radar</Button>
+      </div>
+      {radarError && <p role="alert">{radarError}</p>}
+      {loading && <p role="status">Loading Radar…</p>}
+      {snapshot && (
+        <p>
+          {snapshot.activeCompetitorCount} active competitors ·{" "}
+          {snapshot.status.replaceAll("_", " ")}
+        </p>
+      )}
+      {snapshot?.lastSuccessfulAt && time(snapshot.lastSuccessfulAt) && (
+        <p className="muted">
+          Last successful result{" "}
+          <time dateTime={snapshot.lastSuccessfulAt}>
+            {time(snapshot.lastSuccessfulAt)}
+          </time>
+        </p>
+      )}
+      {notice && <p role="status">{notice}</p>}
+      {writeError && <p role="alert">{writeError}</p>}
+      {owner && (
+        <div className="field-list">
+          <h3>Choose competitors</h3>
+          <p className="muted">Select up to 10 mapped competitors.</p>
+          {targetError && <p role="alert">{targetError}</p>}
+          {!targetsLoaded && !targetError && <p>Loading competitors…</p>}
+          {competitors.map((item) => (
+            <label className="checkbox-row" key={item.id}>
+              <input
+                type="checkbox"
+                aria-label={`Select ${item.name}`}
+                checked={selected.includes(item.id)}
+                disabled={
+                  !selectableTarget(item) ||
+                  pendingStart ||
+                  !targetsLoaded ||
+                  (selected.length >= 10 && !selected.includes(item.id))
+                }
+                onChange={(event) => {
+                  if (
+                    !current(true) ||
+                    commands.current.some((value) => value.kind === "start")
+                  )
+                    return;
+                  const next = event.target.checked
+                    ? [...selectedRef.current, item.id]
+                    : selectedRef.current.filter((id) => id !== item.id);
+                  if (next.length > 10) return;
+                  selectedRef.current = next;
+                  setSelected(next);
+                  confirmedRef.current = false;
+                  setConfirmed(false);
+                }}
+              />
+              {item.name} · version {item.version}
+              {!selectableTarget(item) && (
+                <span className="muted">
+                  {mapped(item)
+                    ? " · Reload current competitor details"
+                    : " · Save a Meta Page ID before researching"}
+                </span>
+              )}
+            </label>
+          ))}
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              aria-label="Use 1 Pilot research unit"
+              checked={confirmed}
+              disabled={pendingStart || !selected.length}
+              onChange={(event) => {
+                if (
+                  !current(true) ||
+                  commands.current.some((value) => value.kind === "start")
+                )
+                  return;
+                confirmedRef.current = event.target.checked;
+                setConfirmed(event.target.checked);
+              }}
+            />
+            Use 1 Pilot research unit
+          </label>
+          <p className="muted">
+            One request covers the selected competitors. Unknown provider
+            outcomes keep the unit held.
+          </p>
+          {openJobs.length > 0 && (
+            <p>Resolve open research before starting another refresh.</p>
+          )}
+          <Button disabled={!canStart} onClick={start}>
+            Refresh ads
+          </Button>
+        </div>
+      )}
+      {capabilityError && <p role="alert">{capabilityError}</p>}
+      {capability?.available === false && (
+        <p className="muted">
+          Research is unavailable.{" "}
+          {capability.unavailableReasons.join(", ").replaceAll("_", " ")}.
+        </p>
+      )}
+      {openJobs.length > 0 && (
+        <div className="field-list">
+          <h3>Open research</h3>
+          {openJobs.map((job) => (
+            <article key={job.id}>
+              <p>
+                Research {job.id} · {job.state.replaceAll("_", " ")} ·{" "}
+                {job.completedCount} of {job.plannedCount} checks resolved
+                {job.unknownCount > 0
+                  ? ` · ${job.unknownCount} unknown outcome${job.unknownCount === 1 ? "" : "s"}`
+                  : ""}
+              </p>
+              {job.cancelRequested ? (
+                <p>Cancellation requested</p>
+              ) : (
+                owner &&
+                uuid(job.id) && (
+                  <Button
+                    disabled={pending.some(
+                      (command) => command.jobId === job.id,
+                    )}
+                    onClick={() => cancel(job)}
+                  >
+                    Cancel research {job.id}
+                  </Button>
+                )
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+      {pending.map((command) => (
+        <section
+          className="field-note"
+          aria-label={
+            command.jobId
+              ? `Cancellation request ${command.jobId}`
+              : "Pending research request"
+          }
+          key={command.key}
+        >
+          {command.jobId && (
+            <p>Cancellation request for research {command.jobId}</p>
+          )}
+          {command.targets && (
+            <p>
+              Research request for{" "}
+              {command.targets
+                .map((item) => `${item.name} version ${item.version}`)
+                .join(", ")}
+            </p>
+          )}
+          {command.busy ? (
+            <p role="status">
+              {command.kind === "start"
+                ? "Submitting research…"
+                : "Requesting cancellation…"}
+            </p>
+          ) : (
+            command.error && (
+              <>
+                <p>
+                  {command.kind === "start"
+                    ? "Retry keeps this research request and selected versions unchanged."
+                    : "Retry keeps this cancellation request unchanged."}
+                </p>
+                <Button onClick={() => void submit(command)}>
+                  {command.kind === "start"
+                    ? "Retry research request"
+                    : "Retry cancellation request"}
+                </Button>
+              </>
+            )
+          )}
+        </section>
+      ))}
+      {firstPageRequired && (
+        <Button onClick={() => void readRadar()}>Reload first page</Button>
+      )}
+      {snapshot?.observations.length ? (
+        <div className="field-list">
+          <h3>
+            {previous ? "Previous research findings" : "Research findings"}
+          </h3>
+          {snapshot.observations.map((item) => {
+            const target = competitors.find(
+                (value) =>
+                  value.id === item.competitor_id &&
+                  value.version === item.current_target_version,
+              ),
+              url = link(item.reference_url),
+              captured = time(item.captured_at),
+              observedAt = time(item.observed_at);
+            return (
+              <article
+                key={`${item.id}:${item.captured_revision}:${item.competitor_id}`}
+              >
+                <p>{item.excerpt}</p>
+                <p className="muted">
+                  Meta Ad Library observation ·{" "}
+                  {target?.name ?? `Competitor ${item.competitor_id}`} · target
+                  version {item.target_version} · evidence revision{" "}
+                  {item.captured_revision}
+                </p>
+                <p className="muted">
+                  {captured ? (
+                    <>
+                      Captured <time dateTime={captured}>{captured}</time>
+                    </>
+                  ) : (
+                    "Capture time unavailable"
+                  )}
+                  {observedAt ? (
+                    <>
+                      {" "}
+                      · Observed <time dateTime={observedAt}>{observedAt}</time>
+                    </>
+                  ) : (
+                    " · Observation time unavailable"
+                  )}
+                </p>
+                {url && (
+                  <a
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    referrerPolicy="no-referrer"
+                  >
+                    View Meta Ad Library source
+                  </a>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        !loading &&
+        empty && <Empty title={empty.title} description={empty.description} />
+      )}
+      {snapshot?.resultJobId && (
+        <div className="inline wrap">
+          <p>
+            {snapshot.deliveredCount} delivered observations ·{" "}
+            {snapshot.unavailableCount} unavailable · Page {snapshot.page} of{" "}
+            {snapshot.pageCount}
+          </p>
+          <Button
+            disabled={loading || firstPageRequired || snapshot.page <= 1}
+            onClick={() =>
+              void readRadar(
+                snapshot.page - 1,
+                snapshot.resultJobId ?? undefined,
+              )
+            }
+          >
+            Previous page
+          </Button>
+          <Button
+            disabled={
+              loading ||
+              firstPageRequired ||
+              snapshot.page >= snapshot.pageCount
+            }
+            onClick={() =>
+              void readRadar(
+                snapshot.page + 1,
+                snapshot.resultJobId ?? undefined,
+              )
+            }
+          >
+            Next page
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
