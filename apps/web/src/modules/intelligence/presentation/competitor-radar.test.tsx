@@ -1122,6 +1122,50 @@ it.each(["requested", "finished", "open"])(
     }
   },
 );
+it.each(["cancelled", "succeeded", "unresolved"] as const)(
+  "does not repeat an older job cancellation when current findings prove it %s",
+  async (mode) => {
+    const { f, cancel } = await runningPair();
+    f.handlers.write = async () => {
+      throw new ApiError(
+        "PROVIDER_UNAVAILABLE",
+        "Lost older cancellation",
+        503,
+      );
+    };
+    f.data.radar = radar({
+      generation: 3,
+      status: "running_previous_results",
+      newestRefresh: {
+        id: resultJobId,
+        state: "running",
+        unresolved: true,
+        cancelRequested: false,
+        unknownCount: 0,
+      },
+      resultJobId: jobId,
+      resultState: mode === "cancelled" ? "partial" : "succeeded",
+      resultCancelled: mode === "cancelled",
+      openRefreshes: [
+        activeResearch(resultJobId),
+        ...(mode === "unresolved" ? [activeResearch(jobId)] : []),
+      ],
+    });
+    fireEvent.click(cancel);
+    await screen.findByText("Lost older cancellation");
+    await waitFor(() =>
+      expect(screen.getByText(/running previous results/)).toBeTruthy(),
+    );
+    expect(
+      screen.getByRole("button", { name: "Cancel research " + resultJobId }),
+    ).toBeTruthy();
+    const retry = screen.queryByRole("button", {
+      name: "Retry cancellation request",
+    });
+    expect(Boolean(retry)).toBe(mode === "unresolved");
+    expect(f.calls).toHaveLength(1);
+  },
+);
 it("retires a previously visible job on exact readback even if the following status read fails", async () => {
   const f = fixture();
   await choose();

@@ -654,6 +654,29 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
               };
             })()
           : null;
+        // The result family can finish behind a more recent open job. Only
+        // settled results are projected, including pre-cancellation deliveries.
+        const resultId = value.resultJobId;
+        if (
+          !advanced &&
+          uuid(resultId) &&
+          value.newestRefresh?.id !== resultId &&
+          !value.openRefreshes.some((job) => job.id === resultId) &&
+          (value.resultState === "succeeded" || value.resultState === "partial")
+        ) {
+          const previous = observed.current.get(resultId);
+          observe(
+            {
+              id: resultId,
+              state: value.resultCancelled ? "cancelled" : value.resultState,
+              cancelRequested: Boolean(
+                value.resultCancelled || previous?.cancelRequested,
+              ),
+              unknownCount: 0,
+            },
+            true,
+          );
+        }
         const open = jobs.filter(
           (job) => !observed.current.get(job.id)?.resolved,
         );
