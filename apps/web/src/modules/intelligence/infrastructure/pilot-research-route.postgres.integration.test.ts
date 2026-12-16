@@ -77,6 +77,11 @@ native(
       );
       vi.stubEnv("INTELLIGENCE_RUNNER_ENABLED", "true");
       vi.stubEnv("TAVILY_API_KEY", "synthetic-native-tavily-key");
+      vi.stubEnv("META_AD_LIBRARY_ACCESS_TOKEN", "");
+      vi.stubEnv("META_AD_LIBRARY_API_VERSION", "");
+      vi.stubEnv("META_AD_LIBRARY_COUNTRIES", "");
+      vi.stubEnv("META_AD_LIBRARY_RIGHTS_CONFIRMED", "false");
+      vi.stubEnv("INTELLIGENCE_COMPETITOR_POLICY_SHA256", "");
       // Explicitly controlled prerequisite, not an operational licensing/backup review.
       vi.stubEnv("INTELLIGENCE_PUBLIC_SOURCE_POLICY_SHA256", "a".repeat(64));
       fetcher = vi.fn(
@@ -704,6 +709,332 @@ native(
       );
       expect(await manualReceipts()).toEqual(receipts);
       expect(await manualAccountingSnapshot()).toEqual(accounting);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+
+    function configureCompetitorResearch() {
+      vi.stubEnv("META_AD_LIBRARY_ACCESS_TOKEN", "synthetic-native-meta-key");
+      vi.stubEnv("META_AD_LIBRARY_API_VERSION", "v23.0");
+      vi.stubEnv("META_AD_LIBRARY_COUNTRIES", "AU");
+      vi.stubEnv("META_AD_LIBRARY_RIGHTS_CONFIRMED", "true");
+      // Synthetic reviewed prerequisite identifies test policy only.
+      vi.stubEnv("INTELLIGENCE_COMPETITOR_POLICY_SHA256", "b".repeat(64));
+      fetcher.mockImplementation(async (input) => {
+        const url = new URL(String(input));
+        expect(url.hostname).toBe("graph.facebook.com");
+        const page = url.searchParams.get("search_page_ids");
+        return new Response(
+          JSON.stringify({
+            data: [
+              {
+                id: `native-routed-ad-${page}`,
+                ad_snapshot_url: `https://example.test/ad/${page}`,
+                ad_creative_bodies: [`Routed competitor observation ${page}`],
+              },
+            ],
+          }),
+        );
+      });
+    }
+    async function competitorIds(count = 2) {
+      const ids = Array.from({ length: count }, () => randomUUID()).sort();
+      for (const [index, id] of ids.entries())
+        await h.client`INSERT INTO intelligence_competitors(workspace_id,id,name,meta_page_id) VALUES(${owner.workspaceId},${id},'Routed competitor',${String(123456 + index)})`;
+      return ids;
+    }
+    async function admitCompetitors(
+      ids: string[],
+      key = randomUUID(),
+      expectedVersions?: Record<string, number>,
+    ) {
+      const { POST } = await import(
+        "@/app/api/intelligence/workspaces/[workspaceId]/research-jobs/route"
+      );
+      return POST(
+        request(
+          `/api/intelligence/workspaces/${owner.workspaceId}/research-jobs`,
+          "POST",
+          { type: "competitor_ads", competitorIds: ids, expectedVersions },
+          key,
+        ),
+        { params: Promise.resolve({ workspaceId: owner.workspaceId }) },
+      );
+    }
+    async function readRadar(query = "") {
+      const { GET } = await import(
+        "@/app/api/intelligence/workspaces/[workspaceId]/radar/route"
+      );
+      const response = await GET(
+        request(
+          `/api/intelligence/workspaces/${owner.workspaceId}/radar${query}`,
+        ),
+        { params: Promise.resolve({ workspaceId: owner.workspaceId }) },
+      );
+      return { status: response.status, data: (await response.json()).data };
+    }
+    it("binds every continuation to its result and rejects malformed or repeated Radar parameters", async () => {
+      configureCompetitorResearch();
+      expect(await readRadar()).toMatchObject({
+        status: 200,
+        data: {
+          status: "no_competitors",
+          observations: [],
+          openRefreshes: [],
+          page: 1,
+          pageCount: 1,
+        },
+      });
+      const ids = await competitorIds(1);
+      expect((await readRadar()).data.status).toBe("never_researched");
+      const accepted = await admitCompetitors(ids);
+      const { data } = await accepted.json();
+      expect((await readRadar()).data.openRefreshes).toMatchObject([
+        { id: data.id, state: "queued", plannedCount: 1, completedCount: 0 },
+      ]);
+      await run();
+      for (const query of [
+        "?page=2",
+        "?page=0",
+        "?page=01",
+        "?page=1.0",
+        "?page=1&page=2",
+        "?limit=500",
+        "?jobId=broken",
+        `?jobId=${data.id}&page=2`,
+        `?jobId=${data.id}&page=11`,
+        `?jobId=${data.id}&jobId=${data.id}&page=1`,
+      ]) {
+        expect((await readRadar(query)).status, query).toBe(422);
+      }
+      const next = await admitCompetitors(ids);
+      await run();
+      expect((await readRadar(`?jobId=${data.id}&page=2`)).status).toBe(409);
+      expect((await readRadar()).data.resultJobId).toBe(
+        (await next.json()).data.id,
+      );
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    });
+    async function capabilities() {
+      const { GET } = await import(
+        "@/app/api/intelligence/workspaces/[workspaceId]/capabilities/route"
+      );
+      const response = await GET(
+        request(
+          `/api/intelligence/workspaces/${owner.workspaceId}/capabilities`,
+        ),
+        { params: Promise.resolve({ workspaceId: owner.workspaceId }) },
+      );
+      return { response, data: (await response.json()).data };
+    }
+    it("refuses stale reviewed mappings before admission and replays only the original reviewed command", async () => {
+      configureCompetitorResearch();
+      const ids = await competitorIds(),
+        key = randomUUID();
+      const reviewed = Object.fromEntries(ids.map((id) => [id, 1]));
+      await h.client`UPDATE intelligence_competitors SET version=2,meta_page_id='543210' WHERE workspace_id=${owner.workspaceId} AND id=${ids[0]}`;
+      expect((await admitCompetitors(ids, key, reviewed)).status).toBe(409);
+      expect(await meter()).toMatchObject({ used: "0", held: "0" });
+      expect(
+        await h.client`SELECT id FROM intelligence_research_jobs WHERE workspace_id=${owner.workspaceId}`,
+      ).toHaveLength(0);
+      const confirmed = { ...reviewed, [ids[0]]: 2 };
+      const response = await admitCompetitors(ids, key, confirmed);
+      expect(response.status).toBe(202);
+      const { data } = await response.json();
+      await h.client`UPDATE intelligence_competitors SET version=version+1,meta_page_id=NULL WHERE workspace_id=${owner.workspaceId}`;
+      const replay = await admitCompetitors([...ids].reverse(), key, confirmed);
+      expect(replay.status).toBe(202);
+      expect((await replay.json()).data).toEqual({
+        ...data,
+        deduplicated: true,
+      });
+      expect((await admitCompetitors(ids, key, reviewed)).status).toBe(409);
+      expect((await admitCompetitors(ids, key)).status).toBe(409);
+      expect(await meter()).toMatchObject({ used: "0", held: "1" });
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+    it("mounts configured competitor Pilot admission, exact permutation replay, status and one-unit settlement", async () => {
+      configureCompetitorResearch();
+      const ids = await competitorIds(),
+        key = randomUUID();
+      const cap = await capabilities();
+      expect(cap.response.status).toBe(200);
+      expect(cap.data.research.competitorAds).toEqual({
+        available: true,
+        unavailableReasons: [],
+      });
+      expect(cap.data.research.billing).toBe(false);
+      expect(cap.data.research.privateClaimSharing).toBe(false);
+      expect(cap.data.research.analysis).toBe(false);
+      const accepted = await admitCompetitors(ids, key);
+      expect(accepted.status).toBe(202);
+      const { data } = await accepted.json();
+      const replay = await admitCompetitors(
+        [...ids].reverse().map((id) => id.toUpperCase()),
+        key,
+      );
+      expect(replay.status).toBe(202);
+      expect((await replay.json()).data).toEqual({
+        ...data,
+        deduplicated: true,
+      });
+      expect((await admitCompetitors(ids.slice(0, 1), key)).status).toBe(409);
+      const [job] =
+        await h.client`SELECT input_refs,accounting_protocol FROM intelligence_research_jobs WHERE workspace_id=${owner.workspaceId} AND id=${data.id}`;
+      expect(job).toEqual({
+        input_refs: ids.map((id) => ({ id, version: 1 })),
+        accounting_protocol: "pilot_research_v1",
+      });
+      expect(await meter()).toMatchObject({ used: "0", held: "1" });
+      expect((await status(data.id)).data).toMatchObject({
+        type: "competitor_ads",
+        state: "queued",
+      });
+      expect(await run()).toMatchObject({ jobsClaimed: 1, jobsFinished: 0 });
+      expect(await meter()).toMatchObject({ used: "0", held: "1" });
+      expect(await run()).toMatchObject({ jobsClaimed: 0, jobsFinished: 1 });
+      expect(await meter()).toMatchObject({ used: "1", held: "0" });
+      expect((await status(data.id)).data).toMatchObject({
+        type: "competitor_ads",
+        state: "succeeded",
+        billing_state: "settled",
+      });
+      const [facts] =
+        await h.client`SELECT (SELECT count(*)::int FROM intelligence_research_children WHERE workspace_id=${owner.workspaceId}) AS children,(SELECT count(*)::int FROM intelligence_research_authorizations WHERE workspace_id=${owner.workspaceId}) AS authorizations,(SELECT count(*)::int FROM intelligence_research_batches WHERE workspace_id=${owner.workspaceId}) AS batches,(SELECT count(*)::int FROM intelligence_research_aggregates WHERE workspace_id=${owner.workspaceId}) AS aggregates`;
+      const snapshot = await readRadar();
+      expect(snapshot).toMatchObject({
+        status: 200,
+        data: {
+          status: "observations",
+          resultJobId: data.id,
+          resultState: "succeeded",
+          deliveredCount: 2,
+          unavailableCount: 0,
+          page: 1,
+          pageCount: 1,
+          openRefreshes: [],
+          newestRefresh: { id: data.id, unresolved: false },
+        },
+      });
+      expect(
+        snapshot.data.observations.map(
+          (row: { competitor_id: string }) => row.competitor_id,
+        ),
+      ).toEqual(ids);
+      expect(JSON.stringify(snapshot.data)).not.toMatch(
+        /access_token|source_metadata|request_digest|provider_request_id|billing_reference/,
+      );
+      expect(facts).toEqual({
+        children: 2,
+        authorizations: 2,
+        batches: 2,
+        aggregates: 1,
+      });
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    });
+    it("replays competitor admission after provider/policy/input and grant changes before new-work gates", async () => {
+      configureCompetitorResearch();
+      const ids = await competitorIds(),
+        key = randomUUID();
+      const accepted = await admitCompetitors(ids, key);
+      expect(accepted.status).toBe(202);
+      const { data } = await accepted.json();
+      await h.client`UPDATE intelligence_competitors SET version=version+1,meta_page_id=NULL WHERE workspace_id=${owner.workspaceId}`;
+      await h.client`UPDATE billing_pilot_grants SET state='revoked',revoked_at=now() WHERE workspace_id=${owner.workspaceId}`;
+      vi.stubEnv("INTELLIGENCE_COMPETITOR_POLICY_SHA256", "");
+      vi.stubEnv("META_AD_LIBRARY_ACCESS_TOKEN", "");
+      vi.stubEnv("INTELLIGENCE_RUNNER_ENABLED", "false");
+      const replay = await admitCompetitors([...ids].reverse(), key);
+      expect(replay.status).toBe(202);
+      expect((await replay.json()).data).toEqual({
+        ...data,
+        deduplicated: true,
+      });
+      expect((await capabilities()).data.research.competitorAds.available).toBe(
+        false,
+      );
+      expect((await admitCompetitors(ids)).status).toBeGreaterThanOrEqual(400);
+      expect(await meter()).toMatchObject({ used: "0", held: "1" });
+      expect(fetcher).not.toHaveBeenCalled();
+      const [counts] =
+        await h.client`SELECT (SELECT count(*)::int FROM intelligence_research_jobs WHERE workspace_id=${owner.workspaceId}) AS jobs,(SELECT count(*)::int FROM billing_pilot_reservations WHERE workspace_id=${owner.workspaceId}) AS reservations`;
+      expect(counts).toEqual({ jobs: 1, reservations: 1 });
+    });
+    it("keeps competitor cancellation and original accounting available during configuration outage", async () => {
+      configureCompetitorResearch();
+      const accepted = await admitCompetitors(await competitorIds());
+      const { data } = await accepted.json();
+      vi.stubEnv("INTELLIGENCE_COMPETITOR_POLICY_SHA256", "");
+      vi.stubEnv("META_AD_LIBRARY_ACCESS_TOKEN", "");
+      vi.stubEnv("INTELLIGENCE_RUNNER_ENABLED", "false");
+      const response = await cancel(data.id);
+      expect(response.status).toBe(200);
+      expect((await response.json()).data).toMatchObject({
+        type: "competitor_ads",
+        state: "queued",
+        cancelRequested: true,
+      });
+      expect((await cancel(data.id)).status).toBe(200);
+      const [audit] =
+        await h.client`SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id=${owner.workspaceId} AND target_id=${data.id} AND action='intelligence.research.cancel_requested'`;
+      expect(audit.count).toBe(1);
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(await run()).toMatchObject({ jobsClaimed: 0, jobsFinished: 1 });
+      expect(await meter()).toMatchObject({ used: "0", held: "0" });
+      const after = await cancel(data.id);
+      expect((await after.json()).data).toMatchObject({
+        state: "cancelled",
+        cancelRequested: true,
+      });
+      const [again] =
+        await h.client`SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id=${owner.workspaceId} AND target_id=${data.id} AND action='intelligence.research.cancel_requested'`;
+      expect(again.count).toBe(1);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+    it("preserves member reads and real owner/tenant checks on competitor routes", async () => {
+      configureCompetitorResearch();
+      const ids = await competitorIds(),
+        accepted = await admitCompetitors(ids);
+      const { data } = await accepted.json();
+      const member = await h.ownerFixture();
+      await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${owner.workspaceId},${member.actor.userId})`;
+      routeState.actor = member.actor as Actor;
+      expect((await readRadar()).status).toBe(200);
+      expect((await capabilities()).response.status).toBe(200);
+      expect((await status(data.id)).response.status).toBe(200);
+      expect((await history()).response.status).toBe(200);
+      expect((await admitCompetitors(ids)).status).toBe(403);
+      expect((await cancel(data.id)).status).toBe(403);
+      const foreign = await h.ownerFixture();
+      routeState.actor = foreign.actor as Actor;
+      expect((await readRadar()).status).toBe(404);
+      expect((await capabilities()).response.status).toBe(404);
+      expect((await status(data.id)).response.status).toBe(404);
+      expect((await history()).response.status).toBe(404);
+      expect((await admitCompetitors(ids)).status).toBe(404);
+      expect((await cancel(data.id)).status).toBe(404);
+      routeState.actor = null;
+      expect((await readRadar()).status).toBe(401);
+      expect((await status(data.id)).response.status).toBe(401);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+    it("keeps new competitor research gated independently from public source search", async () => {
+      configureCompetitorResearch();
+      const ids = await competitorIds();
+      vi.stubEnv("INTELLIGENCE_COMPETITOR_POLICY_SHA256", "");
+      const cap = await capabilities();
+      expect(cap.data.research.competitorAds).toMatchObject({
+        available: false,
+        unavailableReasons: expect.arrayContaining([
+          "competitor_policy_not_configured",
+        ]),
+      });
+      expect(cap.data.research.sourceDiscovery.customer_sources.available).toBe(
+        true,
+      );
+      expect((await admitCompetitors(ids)).status).toBe(503);
+      expect(await meter()).toMatchObject({ used: "0", held: "0" });
+      expect((await admit()).status).toBe(202);
       expect(fetcher).not.toHaveBeenCalled();
     });
 
