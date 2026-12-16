@@ -11,3 +11,9 @@ On `c46f9a39c4097707714e65abb3d7d58f1de2909f` against `9ceb75311f20b1fc45a6ede97
 Route generation, TypeScript, scoped Biome and whitespace checks passed. The [evidence directory](evidence/w03-cited-customer-insights) includes the original failing cases, reruns and digests of the changed files. Counts overlap across runs.
 
 The route fixture controls identity, policy readiness and external transports. The older opt-in database suite with a separate URL and legacy schema was skipped and is excluded from these results. Default private authoring remains unavailable. No provider was activated, no private sharing was enabled and no live browser or downstream erasure proof is claimed. Trend synthesis and public source discovery are separate work.
+
+## Review corrections
+
+The first independent review found five interaction failures. A refreshed list now closes an outdated detail while keeping its exact reload action. A dirty draft keeps its original version. A redaction affecting either the previous or proposed citations cancels a pending retry. The editor waits for the exact reads to settle before allowing retry. A fresh workspace getter within the same session no longer interrupts an open request, and detail controls cannot supersede a list refresh in progress.
+
+On `ee14c2536190d607c0dd4982c0d8985dcd7d5ebd`, the six focused suites passed all 94 cases, including seven additional cases. All 15 PostgreSQL cases passed on the same registered migration sequence. Route generation, TypeScript and scoped Biome passed. The new red logs preserve the failures observed before the relevant fixes. These counts supersede the earlier run.
