@@ -1,7 +1,13 @@
 "use client";
 
 import { useAuth } from "@clerk/nextjs";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { idempotencyKey, usePlanningFetch } from "../client/api";
 
@@ -25,6 +31,13 @@ type Research = {
     state: "current" | "stale" | "revoked";
     available: boolean;
   };
+};
+export type ResearchReadiness = {
+  campaignId: string;
+  version: number;
+  audienceId: string | null;
+  owner: boolean;
+  isCurrent: () => boolean;
 };
 type Intent = { key: string; body: string; expectedVersion: number };
 function checked(value: Research, id: string): Research {
@@ -64,6 +77,7 @@ export function CampaignResearchPanel<T extends CampaignIdentity>({
   dirty,
   blocked,
   onLockChange,
+  onReadinessChange,
   onDetached,
   onReload,
 }: {
@@ -71,6 +85,7 @@ export function CampaignResearchPanel<T extends CampaignIdentity>({
   dirty: boolean;
   blocked: boolean;
   onLockChange: (locked: boolean) => void;
+  onReadinessChange?: (readiness: ResearchReadiness | null) => void;
   onDetached: (version: number) => void;
   onReload: (current: T) => void;
 }) {
@@ -215,6 +230,38 @@ export function CampaignResearchPanel<T extends CampaignIdentity>({
       ? result.value
       : null;
   const matches = value?.campaignVersion === campaign.version;
+  const canReview =
+    ready &&
+    (owner || workspace.selectedWorkspace?.role === "member") &&
+    matches &&
+    !error &&
+    !loading &&
+    !writing &&
+    !pending &&
+    (!value.use || (value.use.state === "current" && value.use.available));
+  const linkedAudience = value?.use?.audienceId ?? null;
+  useLayoutEffect(() => {
+    onReadinessChange?.(
+      canReview
+        ? {
+            campaignId: campaign.id,
+            version: campaign.version,
+            owner,
+            audienceId: linkedAudience,
+            isCurrent: valid,
+          }
+        : null,
+    );
+    return () => onReadinessChange?.(null);
+  }, [
+    canReview,
+    campaign.id,
+    campaign.version,
+    owner,
+    linkedAudience,
+    valid,
+    onReadinessChange,
+  ]);
   function unlock() {
     command.current = null;
     setPending(false);
@@ -401,11 +448,21 @@ export function CampaignResearchPanel<T extends CampaignIdentity>({
           {!matches && (
             <p role="alert">
               The campaign version changed. Reload the current campaign before
-              detaching research.
+              reviewing it or detaching research.
             </p>
           )}
         </>
       )}
+      {value?.use &&
+        matches &&
+        (value.use.state !== "current" || !value.use.available) && (
+          <p>
+            Review and approval require current research.{" "}
+            {owner
+              ? "Refresh the research status or detach the link from the draft."
+              : "Ask the owner to check the research link."}
+          </p>
+        )}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {pending && (

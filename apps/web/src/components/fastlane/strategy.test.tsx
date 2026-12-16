@@ -44,7 +44,7 @@ const {
   };
 });
 
-const researchHarness = vi.hoisted(() => ({ enabled: false }));
+const researchHarness = vi.hoisted(() => ({ enabled: false, role: "owner" }));
 vi.mock("@/modules/planning/presentation/campaign-research-panel", async () => {
   const actual = await vi.importActual<
     typeof import("@/modules/planning/presentation/campaign-research-panel")
@@ -60,6 +60,7 @@ vi.mock("@/modules/planning/presentation/campaign-research-panel", async () => {
 });
 beforeEach(() => {
   researchHarness.enabled = false;
+  researchHarness.role = "owner";
 });
 
 vi.mock("@clerk/nextjs", () => ({
@@ -70,7 +71,7 @@ vi.mock("@/components/providers/workspace-provider", () => ({
     status: "ready",
     actor: { id: "actor-a" },
     generation: getGeneration(),
-    selectedWorkspace: { id: getWorkspaceId(), role: "owner" },
+    selectedWorkspace: { id: getWorkspaceId(), role: researchHarness.role },
   }),
 }));
 
@@ -921,7 +922,171 @@ describe("Planner angle pagination", () => {
     expect(patches[0]?.expectedVersion).toBe(2);
   });
 
+  function mountResearch(current: {
+    state: "review" | "draft";
+    reason?: string;
+    member?: boolean;
+    heldAngle?: Promise<unknown>;
+  }) {
+    researchHarness.enabled = true;
+    researchHarness.role = current.member ? "member" : "owner";
+    const reviewing = current.state === "review";
+    const saved = campaign({
+      state: current.state,
+      currentStep: current.heldAngle ? 1 : 5,
+      version: 2,
+      reviewBriefId: reviewing ? "brief-1" : null,
+    });
+    planningFetch.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path === campaignPath) return saved;
+        if (path === `${campaignPath}/research`) {
+          if (current.reason === "failed")
+            throw Error("Initial research read failed.");
+          return {
+            campaignId: saved.id,
+            campaignVersion: current.reason === "changed" ? 3 : 2,
+            researchEpoch: 1,
+            use: ["stale", "revoked", "unavailable"].includes(
+              current.reason ?? "",
+            )
+              ? {
+                  version: 1,
+                  opportunityId: "opportunity",
+                  opportunityVersion: 1,
+                  insightId: "insight",
+                  insightVersion: 1,
+                  audienceId: audienceA.id,
+                  audienceVersion: 1,
+                  state:
+                    current.reason === "unavailable"
+                      ? "current"
+                      : current.reason,
+                  available: false,
+                }
+              : null,
+          };
+        }
+        if (path === "/api/planning/briefs/brief-1") {
+          if (current.reason === "noBrief") throw Error("Brief read failed.");
+          return {
+            id: "brief-1",
+            campaignId: saved.id,
+            revision: 1,
+            sourceCampaignVersion: 1,
+            schemaVersion: 1,
+            snapshot: {
+              objective: { text: "Frozen goal", version: 1 },
+              audience: audienceA,
+              angles: [],
+              accounts: [],
+              channel: "paid",
+              format: "video",
+              pace: "normal",
+              spokenCaptions: false,
+            },
+          };
+        }
+        if (path === `${campaignPath}/approve`)
+          return { campaign: { ...saved, state: "approved", version: 3 } };
+        if (path === "/api/planning/audiences") return { items: [audienceA] };
+        if (path === "/api/planning/objective")
+          return { text: "Goal", version: 1 };
+        if (path.startsWith("/api/planning/angles?"))
+          return { items: [], nextCursor: null };
+        if (path === "/api/planning/angles" && init?.method === "POST")
+          return current.heldAngle;
+        throw Error(`Unexpected planner request ${path}`);
+      },
+    );
+    return render(
+      <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
+    );
+  }
+  it.each([
+    "stale",
+    "revoked",
+    "unavailable",
+    "changed",
+    "failed",
+    "noBrief",
+    "member",
+  ])("withholds approval with %s research or authority", async (reason) => {
+    mountResearch({ state: "review", reason, member: reason === "member" });
+    await screen.findByText(
+      reason === "noBrief" ? "Brief read failed." : /Immutable brief revision/,
+    );
+    const approve = screen.getByRole("button", { name: "Approve brief" });
+    expect(approve).toHaveProperty("disabled", true);
+    fireEvent.click(approve);
+    expect(
+      planningFetch.mock.calls.some(([, init]) => init?.method === "POST"),
+    ).toBe(false);
+    expect(screen.getByRole("button", { name: "Revise" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+  });
+  it("allows the owner to approve a matching brief with current no-link readback", async () => {
+    mountResearch({ state: "review" });
+    await screen.findByText(/Immutable brief revision/);
+    await screen.findByText("No research link is selected.");
+    fireEvent.click(screen.getByRole("button", { name: "Approve brief" }));
+    await screen.findByText("Brief approved");
+    expect(
+      planningFetch.mock.calls.filter(
+        ([path]) => path === `${campaignPath}/approve`,
+      ),
+    ).toHaveLength(1);
+  });
+  it("withholds the save and review sequence when research is revoked", async () => {
+    mountResearch({ state: "draft", reason: "revoked" });
+    await screen.findByText("Research use is revoked.");
+    const submit = screen.getByRole("button", {
+      name: "Submit brief for review",
+    });
+    expect(submit).toHaveProperty("disabled", true);
+    fireEvent.click(submit);
+    expect(planningFetch.mock.calls.some(([, init]) => init?.method)).toBe(
+      false,
+    );
+    expect(screen.getByRole("button", { name: "Save draft" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+  });
+  it("keeps same-audience readback locked until a pending angle creation finishes", async () => {
+    const held = deferred<unknown>();
+    mountResearch({
+      state: "draft",
+      reason: "failed",
+      heldAngle: held.promise,
+    });
+    await screen.findByText("Initial research read failed.");
+    const name = screen.getByLabelText("Angle name");
+    fireEvent.change(name, { target: { value: "Saving this angle" } });
+    const add = screen.getByRole("button", { name: "Add angle" });
+    fireEvent.click(add);
+    const reload = screen.getByRole("button", {
+      name: "Reload current campaign",
+    });
+    expect(reload).toHaveProperty("disabled", true);
+    expect(name).toHaveProperty("disabled", true);
+    fireEvent.click(reload);
+    fireEvent.click(add);
+    expect(
+      planningFetch.mock.calls.filter(
+        ([path]) => path === "/api/planning/angles",
+      ),
+    ).toHaveLength(1);
+    await act(async () => held.resolve({ id: "added" }));
+    await waitFor(() => expect(reload).toHaveProperty("disabled", false));
+    expect(name).toHaveProperty("disabled", false);
+    expect(name).toHaveProperty("value", "");
+  });
+
   function prepareReview() {
+    researchHarness.enabled = true;
     workspaceRequest.mockReset();
     workspaceRequest.mockResolvedValue({
       workspaceId: "workspace-1",
@@ -930,6 +1095,13 @@ describe("Planner angle pagination", () => {
     const writes: RequestInit[] = [];
     let version = 1;
     planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === `${campaignPath}/research`)
+        return Promise.resolve({
+          campaignId: "campaign-1",
+          campaignVersion: version,
+          researchEpoch: 0,
+          use: null,
+        });
       if (path === campaignPath) {
         if (init?.method === "PATCH") version += 1;
         return Promise.resolve(campaign({ version, currentStep: 5 }));
@@ -961,6 +1133,7 @@ describe("Planner angle pagination", () => {
       render(
         <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
       );
+      await screen.findByText("No research link is selected.");
       fireEvent.click(
         await screen.findByRole("button", { name: "Submit brief for review" }),
       );
@@ -982,6 +1155,7 @@ describe("Planner angle pagination", () => {
       new Error("Brand kit temporarily unavailable."),
     );
     render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("No research link is selected.");
     const submit = await screen.findByRole("button", {
       name: "Submit brief for review",
     });
@@ -1014,6 +1188,7 @@ describe("Planner angle pagination", () => {
       render(
         <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
       );
+      await screen.findByText("No research link is selected.");
       fireEvent.click(
         await screen.findByRole("button", { name: "Submit brief for review" }),
       );
@@ -1031,6 +1206,7 @@ describe("Planner angle pagination", () => {
     const view = render(
       <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
     );
+    await screen.findByText("No research link is selected.");
     const submit = await screen.findByRole("button", {
       name: "Submit brief for review",
     });

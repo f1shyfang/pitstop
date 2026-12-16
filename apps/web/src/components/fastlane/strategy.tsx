@@ -9,7 +9,10 @@ import {
   usePlanningFetch,
   usePlanningWorkspace,
 } from "@/modules/planning/client/api";
-import { CampaignResearchPanel } from "@/modules/planning/presentation/campaign-research-panel";
+import {
+  CampaignResearchPanel,
+  type ResearchReadiness,
+} from "@/modules/planning/presentation/campaign-research-panel";
 import { CalendarClient } from "@/modules/publishing/client/calendar-client";
 import {
   Button,
@@ -580,6 +583,7 @@ function Planner({
   const briefRequestRevisionRef = useRef(0);
   const router = useRouter();
   const [researchLocked, setResearchLocked] = useState(false);
+  const [readiness, setReadiness] = useState<ResearchReadiness | null>(null);
   const researchLockRef = useRef(false);
   const setResearchLock = useCallback((locked: boolean) => {
     researchLockRef.current = locked;
@@ -1136,10 +1140,38 @@ function Planner({
       setBusy(false);
     }
   };
+  const readyForReview = Boolean(
+    campaign &&
+      readiness &&
+      readiness.campaignId === campaign.id &&
+      readiness.version === campaign.version &&
+      (!readiness.audienceId || readiness.audienceId === audienceId) &&
+      !researchLocked &&
+      !busy &&
+      !transitioning &&
+      !pendingAngleId,
+  );
+  const readyForApproval = Boolean(
+    readyForReview &&
+      readiness?.owner &&
+      campaign?.state === "review" &&
+      campaign.reviewBriefId &&
+      !briefLoading &&
+      !briefLoadError &&
+      brief?.id === campaign.reviewBriefId &&
+      brief.campaignId === campaign.id,
+  );
   const mutateTransition = async (
     action: "review" | "approve" | "revise" | "archive",
   ) => {
     if (!campaign || transitionPending.current || researchLockRef.current)
+      return;
+    if (
+      (action === "review" &&
+        (!readyForReview || campaign.state !== "draft")) ||
+      (action === "approve" && !readyForApproval) ||
+      ((action === "approve" || action === "review") && !readiness?.isCurrent())
+    )
       return;
     transitionPending.current = true;
     setTransitioning(true);
@@ -1674,6 +1706,7 @@ function Planner({
         dirty={researchDirty}
         blocked={busy || transitioning || pendingAngleId !== null}
         onLockChange={setResearchLock}
+        onReadinessChange={setReadiness}
         onDetached={(version) => {
           setError("");
           setCampaign((current) =>
@@ -1793,7 +1826,10 @@ function Planner({
           )}
           <div className="inline">
             {campaign.state === "review" && (
-              <Button onClick={() => void mutateTransition("approve")}>
+              <Button
+                disabled={!readyForApproval}
+                onClick={() => void mutateTransition("approve")}
+              >
                 Approve brief
               </Button>
             )}
@@ -2110,16 +2146,25 @@ function Planner({
                 <form
                   onSubmit={async (event) => {
                     event.preventDefault();
-                    if (!audienceId || researchLockRef.current) return;
+                    if (
+                      !audienceId ||
+                      researchLockRef.current ||
+                      pendingAngleIdRef.current
+                    )
+                      return;
                     const requestScope = angleListScopeRef.current;
                     if (!requestScope || requestScope.audienceId !== audienceId)
                       return;
+                    const key = idempotencyKey();
+                    const creating = `create:${key}`;
+                    pendingAngleIdRef.current = creating;
+                    setPendingAngleId(creating);
                     try {
                       const angle = await planningFetch<{ id: string }>(
                         "/api/planning/angles",
                         {
                           method: "POST",
-                          headers: { "Idempotency-Key": idempotencyKey() },
+                          headers: { "Idempotency-Key": key },
                           body: JSON.stringify({
                             audienceId,
                             name: angleName,
@@ -2143,6 +2188,11 @@ function Planner({
                           ? cause.message
                           : "Angle could not be saved.",
                       );
+                    } finally {
+                      if (pendingAngleIdRef.current === creating) {
+                        pendingAngleIdRef.current = null;
+                        setPendingAngleId(null);
+                      }
                     }
                   }}
                 >
@@ -2151,6 +2201,7 @@ function Planner({
                     <input
                       required
                       value={angleName}
+                      disabled={pendingAngleId?.startsWith("create:")}
                       maxLength={120}
                       onChange={(event) => setAngleName(event.target.value)}
                     />
@@ -2160,6 +2211,7 @@ function Planner({
                     <textarea
                       rows={2}
                       value={angleDescription}
+                      disabled={pendingAngleId?.startsWith("create:")}
                       maxLength={2000}
                       onChange={(event) =>
                         setAngleDescription(event.target.value)
@@ -2337,7 +2389,7 @@ function Planner({
                   <Button onClick={() => void save(5)}>Save draft</Button>
                   <Button
                     className="dark"
-                    disabled={busy || transitioning}
+                    disabled={!readyForReview}
                     onClick={() => void mutateTransition("review")}
                   >
                     Submit brief for review
