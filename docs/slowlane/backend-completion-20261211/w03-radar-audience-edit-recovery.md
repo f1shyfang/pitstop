@@ -6,7 +6,7 @@ The audience drawer in Strategy now handles ordering, descriptions, conflicts an
 
 A failed first read leaves saving disabled. The owner can stage changes, then choose Done once to submit the complete ordered set. The drawer checks for duplicate names using the server's normalization rules and measures the whole serialized request in UTF-8 against the 16 KiB HTTP limit. A size or validation refusal keeps the fields editable.
 
-Only one save runs at a time. If its response is lost, Retry Done sends the same key and bytes. A version conflict keeps the submitted edits visible. An acknowledged replay can also return a later owner's list. If its version exceeds the expected next version, the drawer keeps the submitted edits and offers a deliberate reload. The owner can review the difference before replacing the draft. A failed reload keeps the prior state. There is no automatic merge or background resubmission.
+Only one save runs at a time. If its response is lost, Retry Done sends the same key and bytes. A version conflict keeps the submitted edits visible. An acknowledged replay can also return a later owner's list. If its version exceeds the expected next version, the drawer keeps the submitted edits and offers a deliberate reload. The owner can review their staged edits before replacing them with the current list. A failed reload keeps the prior state. There is no automatic merge or background resubmission.
 
 Escape, Close and dialog dismissal all protect unsaved edits and a pending request. Delayed responses from a different actor, workspace, role or workspace generation cannot replace the current draft. The draft and retry key live in memory while the drawer remains mounted. A full page reload can discard them.
 
