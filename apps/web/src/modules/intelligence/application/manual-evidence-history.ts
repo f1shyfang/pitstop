@@ -4,9 +4,9 @@ import { IntelligenceError } from "../domain/errors";
 
 export type ManualHistoryQuery = { limit: number; token?: string };
 export type ManualHistoryPosition = { t: string; id: string };
-const invalid = (): never => {
+function invalid(): never {
   throw new IntelligenceError("validation", "invalid_manual_history");
-};
+}
 const payloadSchema = z.strictObject({
   protocol: z.literal("intelligence.manual-history.v1"),
   workspaceId: z.uuid(),
