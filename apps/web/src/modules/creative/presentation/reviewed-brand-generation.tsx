@@ -132,7 +132,7 @@ export function ReviewedBrandGeneration({
   requirement,
   draft,
   disabled,
-  onLockedChange,
+  onPendingCommandChange,
   onJob,
 }: {
   api: CreativeWorkspaceApi;
@@ -146,7 +146,7 @@ export function ReviewedBrandGeneration({
   requirement: unknown;
   draft: BrandGenerationDraft | null;
   disabled: boolean;
-  onLockedChange: (locked: boolean) => void;
+  onPendingCommandChange: (kind: BrandRecoveryEntry["kind"] | null) => void;
   onJob: (job: { jobId: string; state: string }) => void;
 }) {
   const recoveryRef = useRef<BrandRecoveryEntry | null>(null);
@@ -174,8 +174,8 @@ export function ReviewedBrandGeneration({
   const previewToken = useRef<object | null>(null);
   const recoveryScopeRef = useRef(recoveryScope);
   recoveryScopeRef.current = recoveryScope;
-  const callbacks = useRef({ onLockedChange, onJob });
-  callbacks.current = { onLockedChange, onJob };
+  const callbacks = useRef({ onPendingCommandChange, onJob });
+  callbacks.current = { onPendingCommandChange, onJob };
   const owner = JSON.stringify([scopeKey, model, draft]);
   const ownerRef = useRef(owner);
   ownerRef.current = owner;
@@ -240,7 +240,7 @@ export function ReviewedBrandGeneration({
         "An earlier request is unconfirmed. Review its locked command and explicitly retry it; no new request was started.",
       );
     }
-    callbacks.current.onLockedChange(Boolean(recoveryRef.current));
+    callbacks.current.onPendingCommandChange(recoveryRef.current?.kind ?? null);
     const unsubscribe = subscribeBrandRecovery(() => {
       const entry = recoveryRef.current;
       if (!entry || !current()) return;
@@ -251,7 +251,7 @@ export function ReviewedBrandGeneration({
       unsubscribe();
       alive.current = false;
       sequence.current++;
-      callbacks.current.onLockedChange(false);
+      callbacks.current.onPendingCommandChange(null);
     };
   }, [owner, resetReview, current]);
   useEffect(() => {
@@ -321,7 +321,7 @@ export function ReviewedBrandGeneration({
     setBrandRecoveryBusy(recoveryRef.current, true);
     quoteRef.current = command;
     setQuoteCommand(command);
-    callbacks.current.onLockedChange(true);
+    callbacks.current.onPendingCommandChange("quote");
     sendingRef.current = true;
     setSending(true);
     setError("");
@@ -340,7 +340,7 @@ export function ReviewedBrandGeneration({
       setQuote(result);
       quoteRef.current = null;
       setQuoteCommand(null);
-      callbacks.current.onLockedChange(false);
+      callbacks.current.onPendingCommandChange(null);
       if (!generationQuotePriceLabel(result.price))
         setError(
           "Billing returned no displayable authoritative price; approval is disabled.",
@@ -352,7 +352,7 @@ export function ReviewedBrandGeneration({
         recoveryRef.current = null;
         quoteRef.current = null;
         setQuoteCommand(null);
-        callbacks.current.onLockedChange(false);
+        callbacks.current.onPendingCommandChange(null);
         resetReview();
         setError(
           `${safeError(cause, "The quote was rejected.")} Review current Brand input before a new quote.`,
@@ -430,7 +430,7 @@ export function ReviewedBrandGeneration({
     setBrandRecoveryBusy(recoveryRef.current, true);
     jobRef.current = command;
     setJobCommand(command);
-    callbacks.current.onLockedChange(true);
+    callbacks.current.onPendingCommandChange("job");
     sendingRef.current = true;
     setSending(true);
     setError("");
@@ -449,7 +449,7 @@ export function ReviewedBrandGeneration({
       recoveryRef.current = null;
       jobRef.current = null;
       setJobCommand(null);
-      callbacks.current.onLockedChange(false);
+      callbacks.current.onPendingCommandChange(null);
       setQuote(null);
       callbacks.current.onJob(result);
     } catch (cause) {
@@ -459,7 +459,7 @@ export function ReviewedBrandGeneration({
         recoveryRef.current = null;
         jobRef.current = null;
         setJobCommand(null);
-        callbacks.current.onLockedChange(false);
+        callbacks.current.onPendingCommandChange(null);
         setQuote(null);
         resetReview();
         setError(
