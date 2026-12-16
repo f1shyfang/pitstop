@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { POST as saveVariant } from "@/app/api/workspaces/[workspaceId]/creative/creatives/[creativeId]/variants/route";
+import { POST as createCreative } from "@/app/api/workspaces/[workspaceId]/creative/creatives/route";
 import { requireActor } from "@/lib/auth/actor";
 import type { AppDb } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
@@ -371,156 +373,225 @@ describe.skipIf(!nativeUrl)(
       return counts;
     }
 
-    it("binds a reviewed Brand image to one Pilot quote and one explicitly approved job across scoped retries", async () => {
-      vi.stubEnv("INTERNAL_JOB_TOKEN", randomUUID());
-      vi.stubEnv("INTERNAL_JOB_SCOPES", "creative.jobs.run");
-      try {
-        const owner = await makeWorkspace("Reviewed image workspace");
-        const other = await makeWorkspace("Different workspace");
-        const { workspaceId } = owner;
-        const image = await attachImage(owner, 0);
-        const api = reviewedBrandHandlers();
-        const review = () =>
-          api.GETBrandReference(
-            owner.request(
-              "brand-reference?model=" +
-                encodeURIComponent(OPENAI_BRAND_IMAGE_MODEL_KEY),
-            ),
-          );
-        const before = await quotaSnapshot(workspaceId);
-        const empty = {
-          preparations: 0,
-          quotes: 0,
-          jobs: 0,
-          queued: 0,
-          used: "0",
-          held: "0",
-        };
-        const response = await review();
-        expect(
-          response.status,
-          JSON.stringify(await response.clone().json()),
-        ).toBe(200);
-        expect(response.headers.get("cache-control")).toContain("no-store");
-        const data = (await response.json()).data;
-        expect(data).toMatchObject({
-          eligible: true,
-          brandRef: {
-            id: workspaceId,
-            version: "1",
-            contentHash: expect.stringMatching(/^[a-f0-9]{64}$/),
-          },
-          image: { ...image, measuredBytes: 10, mimeType: "image/png" },
-        });
-        expect(JSON.stringify(data)).not.toMatch(
-          /storageVersion|objectKey|actorId|clerk|uploadToken|storage\.test|data:image/,
-        );
-        expect(await generationCounts(workspaceId)).toEqual(empty);
-        const body = {
-          operation: "image",
+    async function saveStudioDraft(
+      scope: Awaited<ReturnType<typeof makeWorkspace>>,
+      input: Record<string, unknown>,
+    ) {
+      const parent = await createCreative(
+        scope.request("creatives", {
+          title: "Illustrate the reviewed product",
           formatKey: "ai",
           modeKey: "ai:image",
-          model: data.model,
-          prompt: "Illustrate the reviewed product.",
-          options: { aspectRatio: "1:1" },
-          media: [],
-          sets: [],
-          inspiration: [],
-          brandRef: data.brandRef,
-        };
-        const key = randomUUID();
-        const quote = (payload: unknown = body, identity = key) =>
-          api.POSTQuote(
-            owner.request("quotes", payload, { "Idempotency-Key": identity }),
+          origin: { source: "studio" },
+        }),
+      );
+      expect(parent.status, JSON.stringify(await parent.clone().json())).toBe(
+        201,
+      );
+      const creativeId = (await parent.json()).data.creative.id;
+      const child = await saveVariant(
+        scope.request(`creatives/${creativeId}/variants`, { input }),
+        { params: Promise.resolve({ creativeId }) },
+      );
+      expect(child.status, JSON.stringify(await child.clone().json())).toBe(
+        201,
+      );
+      return { creativeId, variantId: (await child.json()).data.variant.id };
+    }
+
+    it.each(["direct input", "saved Studio draft"])(
+      "binds a reviewed Brand image to one Pilot quote and one explicitly approved job across scoped retries with %s",
+      async (source) => {
+        vi.stubEnv("DATABASE_URL", nativeUrl);
+        vi.stubEnv("INTERNAL_JOB_TOKEN", randomUUID());
+        vi.stubEnv("INTERNAL_JOB_SCOPES", "creative.jobs.run");
+        try {
+          const owner = await makeWorkspace("Reviewed image workspace");
+          const other = await makeWorkspace("Different workspace");
+          const { workspaceId } = owner;
+          const image = await attachImage(owner, 0);
+          const api = reviewedBrandHandlers();
+          const review = () =>
+            api.GETBrandReference(
+              owner.request(
+                "brand-reference?model=" +
+                  encodeURIComponent(OPENAI_BRAND_IMAGE_MODEL_KEY),
+              ),
+            );
+          const before = await quotaSnapshot(workspaceId);
+          const empty = {
+            preparations: 0,
+            quotes: 0,
+            jobs: 0,
+            queued: 0,
+            used: "0",
+            held: "0",
+          };
+          const input = {
+            formatKey: "ai",
+            modeKey: "ai:image",
+            prompt: "Illustrate the reviewed product.",
+            options:
+              source === "saved Studio draft" ? {} : { aspectRatio: "1:1" },
+            media: [],
+            sets: [],
+          };
+          const draft =
+            source === "saved Studio draft"
+              ? await saveStudioDraft(owner, input)
+              : null;
+          expect(await generationCounts(workspaceId)).toEqual(empty);
+          const response = await review();
+          expect(
+            response.status,
+            JSON.stringify(await response.clone().json()),
+          ).toBe(200);
+          expect(response.headers.get("cache-control")).toContain("no-store");
+          const data = (await response.json()).data;
+          expect(data).toMatchObject({
+            eligible: true,
+            brandRef: {
+              id: workspaceId,
+              version: "1",
+              contentHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+            },
+            image: { ...image, measuredBytes: 10, mimeType: "image/png" },
+          });
+          expect(JSON.stringify(data)).not.toMatch(
+            /storageVersion|objectKey|actorId|clerk|uploadToken|storage\.test|data:image/,
           );
-        fixture.clerkId = other.clerkId;
-        expect([403, 404]).toContain((await review()).status);
-        expect([403, 404]).toContain((await quote()).status);
-        fixture.clerkId = owner.clerkId;
-        const changed = {
-          ...body,
-          brandRef: { ...data.brandRef, contentHash: "0".repeat(64) },
-        };
-        expect((await quote(changed, randomUUID())).status).toBe(409);
-        expect(await generationCounts(workspaceId)).toEqual(empty);
-        expect(await quotaSnapshot(workspaceId)).toEqual(before);
-        const issued = await quote();
-        expect(issued.status, JSON.stringify(await issued.clone().json())).toBe(
-          201,
-        );
-        const saved = (await issued.json()).data;
-        expect(saved).toMatchObject({
-          price: { kind: "included", action: "creative.static", units: "1" },
-          inputHash: expect.stringMatching(/^[a-f0-9]{64}$/),
-        });
-        const unapproved = { ...empty, preparations: 1, quotes: 1 };
-        expect(await generationCounts(workspaceId)).toEqual(unapproved);
-        expect((await quote({ ...body, prompt: "Changed input" })).status).toBe(
-          409,
-        );
-        const approvalKey = randomUUID();
-        const approve = (approved = true) =>
-          api.POSTJob(
-            owner.request(
-              "jobs",
-              { quoteId: saved.quoteId, approved },
-              { "Idempotency-Key": approvalKey },
-            ),
-          );
-        expect((await approve(false)).status).toBe(400);
-        expect(await generationCounts(workspaceId)).toEqual(unapproved);
-        expect(await quotaSnapshot(workspaceId)).toEqual(before);
-        const started = await approve();
-        expect(
-          started.status,
-          JSON.stringify(await started.clone().json()),
-        ).toBe(202);
-        const job = (await started.json()).data;
-        expect(job).toMatchObject({
-          state: "queued",
-          jobId: expect.any(String),
-        });
-        const after = await generationCounts(workspaceId);
-        expect(after).toEqual({ ...unapproved, jobs: 1, queued: 1, held: "1" });
-        const [jobRow] =
-          await client`SELECT input_snapshot->'references'->'brand' AS brand, pilot_action_operation_id IS NOT NULL AS admitted
+          expect(await generationCounts(workspaceId)).toEqual(empty);
+          const body = {
+            operation: "image",
+            ...input,
+            ...draft,
+            model: data.model,
+            inspiration: [],
+            brandRef: data.brandRef,
+          };
+          const key = randomUUID();
+          const quote = (payload: unknown = body, identity = key) =>
+            api.POSTQuote(
+              owner.request("quotes", payload, { "Idempotency-Key": identity }),
+            );
+          fixture.clerkId = other.clerkId;
+          expect([403, 404]).toContain((await review()).status);
+          expect([403, 404]).toContain((await quote()).status);
+          fixture.clerkId = owner.clerkId;
+          const changed = {
+            ...body,
+            brandRef: { ...data.brandRef, contentHash: "0".repeat(64) },
+          };
+          expect((await quote(changed, randomUUID())).status).toBe(409);
+          expect(await generationCounts(workspaceId)).toEqual(empty);
+          expect(await quotaSnapshot(workspaceId)).toEqual(before);
+          const issued = await quote();
+          expect(
+            issued.status,
+            JSON.stringify(await issued.clone().json()),
+          ).toBe(201);
+          const saved = (await issued.json()).data;
+          expect(saved).toMatchObject({
+            price: { kind: "included", action: "creative.static", units: "1" },
+            inputHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+          });
+          const unapproved = { ...empty, preparations: 1, quotes: 1 };
+          expect(await generationCounts(workspaceId)).toEqual(unapproved);
+          expect(
+            (await quote({ ...body, prompt: "Changed input" })).status,
+          ).toBe(409);
+          const approvalKey = randomUUID();
+          const approve = (approved = true) =>
+            api.POSTJob(
+              owner.request(
+                "jobs",
+                { quoteId: saved.quoteId, approved },
+                { "Idempotency-Key": approvalKey },
+              ),
+            );
+          expect((await approve(false)).status).toBe(400);
+          expect(await generationCounts(workspaceId)).toEqual(unapproved);
+          expect(await quotaSnapshot(workspaceId)).toEqual(before);
+          const started = await approve();
+          expect(
+            started.status,
+            JSON.stringify(await started.clone().json()),
+          ).toBe(202);
+          const job = (await started.json()).data;
+          expect(job).toMatchObject({
+            state: "queued",
+            jobId: expect.any(String),
+          });
+          const after = await generationCounts(workspaceId);
+          expect(after).toEqual({
+            ...unapproved,
+            jobs: 1,
+            queued: 1,
+            held: "1",
+          });
+          const [jobRow] =
+            await client`SELECT input_snapshot->'references'->'brand' AS brand, pilot_action_operation_id IS NOT NULL AS admitted
           FROM creative_jobs WHERE workspace_id=${workspaceId} AND id=${job.jobId}`;
-        expect(jobRow).toMatchObject({
-          admitted: true,
-          brand: {
-            workspaceId,
-            knowledgeRevision: 1,
-            contentHash: data.brandRef.contentHash,
-            media: { assets: [image] },
-          },
-        });
-        expect(JSON.stringify(jobRow)).not.toMatch(
-          /storageVersion|objectKey|uploadToken|data:image/,
-        );
-        await attachImage(owner, 1);
-        const current = (await (await review()).json()).data;
-        expect(current).toMatchObject({
-          eligible: false,
-          image: null,
-          brandRef: { version: "2" },
-        });
-        expect((await quote(body, randomUUID())).status).toBe(409);
-        const replay = await quote();
-        expect(replay.status).toBe(201);
-        expect((await replay.json()).data).toEqual(saved);
-        const approvedAgain = await approve();
-        expect(approvedAgain.status).toBe(202);
-        expect((await approvedAgain.json()).data.jobId).toBe(job.jobId);
-        fixture.clerkId = other.clerkId;
-        expect([403, 404]).toContain((await quote()).status);
-        expect([403, 404]).toContain((await approve()).status);
-        expect(await generationCounts(workspaceId)).toEqual(after);
-        expect(await generationCounts(other.workspaceId)).toEqual(empty);
-        expect(api.materialize).not.toHaveBeenCalled();
-      } finally {
-        vi.unstubAllEnvs();
-      }
-    }, 60000);
+          expect(jobRow).toMatchObject({
+            admitted: true,
+            brand: {
+              workspaceId,
+              knowledgeRevision: 1,
+              contentHash: data.brandRef.contentHash,
+              media: { assets: [image] },
+            },
+          });
+          expect(JSON.stringify(jobRow)).not.toMatch(
+            /storageVersion|objectKey|uploadToken|data:image/,
+          );
+          if (draft) {
+            const [savedInput] = await client`
+            SELECT v.lifecycle, v.submitted_input = j.input_snapshot AS matches,
+              j.input_snapshot->>'creativeId' = v.creative_id::text AS parent,
+              j.input_snapshot->>'variantId' = v.id::text AS variant,
+              j.input_snapshot->>'annotationRevisionId' = a.revision_id::text AS annotation
+            FROM creative_variants v
+            JOIN creative_annotation_heads a ON a.workspace_id = v.workspace_id AND a.variant_id = v.id
+            JOIN creative_jobs j ON j.workspace_id = v.workspace_id AND j.id = ${job.jobId}
+            WHERE v.workspace_id = ${workspaceId} AND v.id = ${draft.variantId} AND v.creative_id = ${draft.creativeId}`;
+            expect(savedInput).toEqual({
+              lifecycle: "queued",
+              matches: true,
+              parent: true,
+              variant: true,
+              annotation: true,
+            });
+            const secondQuote = await quote(body, randomUUID());
+            expect(secondQuote.status).toBe(400);
+            expect(await secondQuote.text()).toContain("Create a new variant");
+            expect(await generationCounts(workspaceId)).toEqual(after);
+          }
+          await attachImage(owner, 1);
+          const current = (await (await review()).json()).data;
+          expect(current).toMatchObject({
+            eligible: false,
+            image: null,
+            brandRef: { version: "2" },
+          });
+          expect((await quote(body, randomUUID())).status).toBe(409);
+          const replay = await quote();
+          expect(replay.status).toBe(201);
+          expect((await replay.json()).data).toEqual(saved);
+          const approvedAgain = await approve();
+          expect(approvedAgain.status).toBe(202);
+          expect((await approvedAgain.json()).data.jobId).toBe(job.jobId);
+          fixture.clerkId = other.clerkId;
+          expect([403, 404]).toContain((await quote()).status);
+          expect([403, 404]).toContain((await approve()).status);
+          expect(await generationCounts(workspaceId)).toEqual(after);
+          expect(await generationCounts(other.workspaceId)).toEqual(empty);
+          expect(api.materialize).not.toHaveBeenCalled();
+        } finally {
+          vi.unstubAllEnvs();
+        }
+      },
+      60000,
+    );
 
     it("lists scoped ready assets, attaches the exact existing version, reloads, previews, and denies scope loss without storage quota changes", async () => {
       const owner = await makeWorkspace("Native media owner");
