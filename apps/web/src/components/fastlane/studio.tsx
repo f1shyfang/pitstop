@@ -538,6 +538,7 @@ function Library({
   const [mediaLoading, setMediaLoading] = useState(true);
   const [mediaMessage, setMediaMessage] = useState("");
   const [uploading, setUploading] = useState(false);
+  const uploadRunning = useRef(false);
   const [sets, setSets] = useState<StudioMediaSet[]>([]);
   const [setError, setSetError] = useState("");
   const [setModal, setSetModal] = useState(false);
@@ -698,22 +699,33 @@ function Library({
   }, [format, search, onQueryChange]);
   const readyMedia = media.filter((item) => item.status === "ready");
   const onUpload = async (files: File[]) => {
-    if (!current() || setModal || editingSetId) return;
+    if (
+      !current() ||
+      setModal ||
+      editingSetId ||
+      uploadRunning.current ||
+      mediaPending.current
+    )
+      return;
+    uploadRunning.current = true;
     setMediaMessage("");
     setUploading(true);
-    for (const file of files) {
-      if (!current()) return;
-      try {
-        await uploadCreativeMedia(api, file, "library");
-      } catch (uploadError) {
+    try {
+      for (const file of files) {
         if (!current()) return;
-        setMediaMessage(apiMessage(uploadError));
-        break;
+        try {
+          await uploadCreativeMedia(api, file, "library");
+        } catch (uploadError) {
+          if (!current()) return;
+          setMediaMessage(apiMessage(uploadError));
+          break;
+        }
       }
+      if (current()) await loadMedia();
+    } finally {
+      uploadRunning.current = false;
+      if (current()) setUploading(false);
     }
-    if (!current()) return;
-    setUploading(false);
-    await loadMedia();
   };
   const loadPreview = async (item: CreativeMediaRecord) => {
     setPreviewError("");
@@ -869,10 +881,16 @@ function Library({
             Refresh
           </Button>
         </div>
-        <UploadArea
-          label={uploading ? "Uploading and verifying…" : "Upload"}
-          onFiles={onUpload}
-        />
+        <fieldset
+          disabled={uploading || mediaLoading || setModal || !!editingSetId}
+          style={{ border: 0, padding: 0, margin: 0 }}
+        >
+          <UploadArea
+            label={uploading ? "Uploading and refreshing media…" : "Upload"}
+            onFiles={onUpload}
+          />
+        </fieldset>
+        {uploading && <p role="status">Uploading and refreshing media…</p>}
         {mediaMessage && (
           <div className="inline-notice" role="alert">
             {mediaMessage}
@@ -967,8 +985,9 @@ function Library({
             }}
             disabled={
               setSaving ||
-              (!createIntent &&
-                (!readyMedia.length || uploading || mediaLoading))
+              uploading ||
+              mediaLoading ||
+              (!createIntent && !readyMedia.length)
             }
           >
             {createIntent ? "Resume set request" : "New set"}

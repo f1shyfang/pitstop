@@ -94,7 +94,7 @@ export function createMediaSetService(repository: MediaSetRepository) {
               creationId: deriveStableMediaSetId(
                 principal.workspaceId,
                 principal.actorId,
-                key.toLowerCase(),
+                key,
               ),
             }
           : {}),

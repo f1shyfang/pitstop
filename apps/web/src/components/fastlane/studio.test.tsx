@@ -66,17 +66,23 @@ vi.mock("@/modules/creative/presentation/studio-builder", () => ({
   StudioBuilder: () => null,
 }));
 
+const libraryUpload = vi.hoisted(() => ({
+  onFiles: null as null | ((files: File[]) => void),
+}));
 vi.mock("./app", () => ({
-  UploadArea: ({ onFiles }: { onFiles: (files: File[]) => void }) => (
-    <button
-      type="button"
-      onClick={() =>
-        onFiles([new File(["image"], "image.png", { type: "image/png" })])
-      }
-    >
-      Test upload library file
-    </button>
-  ),
+  UploadArea: ({ onFiles }: { onFiles: (files: File[]) => void }) => {
+    libraryUpload.onFiles = onFiles;
+    return (
+      <button
+        type="button"
+        onClick={() =>
+          onFiles([new File(["image"], "image.png", { type: "image/png" })])
+        }
+      >
+        Test upload library file
+      </button>
+    );
+  },
 }));
 vi.mock("@/modules/creative/client/workspace-client", async (original) => ({
   ...(await original<
@@ -1639,6 +1645,78 @@ describe("Studio reusable media sets", () => {
         "value",
         "",
       );
+    },
+  );
+  it.each(["success", "failure"])(
+    "serializes Library uploads through a %s list reload before releasing controls",
+    async (outcome) => {
+      const base = request.getMockImplementation();
+      if (!base) throw Error("Missing transport");
+      let mediaReads = 0;
+      let finishReload!: (value: unknown) => void;
+      let failReload!: (cause: unknown) => void;
+      request.mockImplementation((path, init) =>
+        path.includes("/media?") && ++mediaReads > 1
+          ? new Promise((resolve, reject) => {
+              finishReload = resolve;
+              failReload = reject;
+            })
+          : base(path, init),
+      );
+      let finishUpload!: () => void;
+      vi.mocked(uploadCreativeMedia).mockReset();
+      vi.mocked(uploadCreativeMedia).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finishUpload = () => resolve({} as never);
+          }),
+      );
+      render(<Studio path="/studio/library" notify={vi.fn()} />);
+      await screen.findByRole("button", { name: "Edit set Launch" });
+      const upload = libraryUpload.onFiles;
+      if (!upload) throw Error("Missing upload callback");
+      const file = new File(["image"], "batch.png", { type: "image/png" });
+      act(() => {
+        upload([file]);
+        upload([file]);
+      });
+      expect(uploadCreativeMedia).toHaveBeenCalledTimes(1);
+      await act(async () => finishUpload());
+      await waitFor(() => expect(finishReload).toBeTruthy());
+      expect(screen.getByRole("button", { name: "New set" })).toHaveProperty(
+        "disabled",
+        true,
+      );
+      act(() => {
+        upload([file]);
+      });
+      expect(uploadCreativeMedia).toHaveBeenCalledTimes(1);
+      expect(
+        screen
+          .getByRole("button", { name: "Test upload library file" })
+          .matches(":disabled"),
+      ).toBe(true);
+      await act(async () => {
+        if (outcome === "success")
+          finishReload({ media: [image("reloaded")], nextCursor: null });
+        else failReload(Error("Reload temporarily unavailable"));
+      });
+      await waitFor(() =>
+        expect(
+          screen
+            .getByRole("button", { name: "Test upload library file" })
+            .matches(":disabled"),
+        ).toBe(false),
+      );
+      if (outcome === "success")
+        expect(screen.getByRole("button", { name: "New set" })).toHaveProperty(
+          "disabled",
+          false,
+        );
+      else
+        expect(
+          screen.getByRole("button", { name: "Retry media" }),
+        ).toBeTruthy();
     },
   );
 });

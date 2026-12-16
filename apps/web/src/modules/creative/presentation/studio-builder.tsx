@@ -640,9 +640,10 @@ function StudioBuilderForm({
     selectedMedia.includes(id) ||
     (selectedMedia.length < 10 && !selectedSetMembers.has(id));
   const reloadMediaChoices = () => {
-    if (slug === "custom" || savingDraft) return;
+    if (savingDraft || uploadBusy.current || mediaLoading) return;
     setSelectedMedia([]);
     setSelectedSets([]);
+    if (slug === "custom") setCustomSource(null);
     setPreviewUrls({});
     invalidateQuote();
     setSavedVariant(null);
@@ -1369,13 +1370,22 @@ function StudioBuilderForm({
               mediaError && (
                 <div className="inline-notice" role="alert">
                   {mediaError}
+                  <p>
+                    Retrying the lists clears current selections. Uploaded files
+                    remain saved.
+                  </p>
+                  <Button
+                    disabled={mediaLoading || uploading || savingDraft}
+                    onClick={reloadMediaChoices}
+                  >
+                    Retry media choices
+                  </Button>
                 </div>
               )}
             {mediaLoading ||
             (slug === "custom" && mediaIdentity !== customQueryKey) ? (
               <p role="status">Loading verified media…</p>
-            ) : (slug !== "custom" || mediaIdentity === customQueryKey) &&
-              mediaError ? null : savedMedia.length ? (
+            ) : savedMedia.length ? (
               <div className="list-surface">
                 {savedMedia.map((item) => (
                   <div className="info-row" key={`${item.id}:${item.version}`}>
@@ -1449,7 +1459,7 @@ function StudioBuilderForm({
                   </div>
                 ))}
               </div>
-            ) : (
+            ) : !mediaError ? (
               <Empty
                 title={
                   slug === "custom"
@@ -1462,7 +1472,7 @@ function StudioBuilderForm({
                     : "Upload or select verified workspace media before using it in a quote."
                 }
               />
-            )}
+            ) : null}
             {mediaIdentity ===
               (slug === "custom" ? customQueryKey : identityKey) &&
               mediaNextCursor && (

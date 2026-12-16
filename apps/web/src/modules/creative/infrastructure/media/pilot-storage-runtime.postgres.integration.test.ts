@@ -440,6 +440,18 @@ describe.skipIf(!nativeUrl)(
       const retry = await submit(body, key.toUpperCase());
       expect(retry.status).toBe(200);
       expect((await retry.json()).data).toEqual({ set });
+      const alternate = scope.request("sets", body, {
+        "Idempotency-Key": key,
+      });
+      const sameWorkspace = await createSet(
+        new Request(alternate.url.replace(scope.id, scope.id.toUpperCase()), {
+          method: "POST",
+          headers: alternate.headers,
+          body: JSON.stringify(body),
+        }),
+      );
+      expect(sameWorkspace.status).toBe(200);
+      expect((await sameWorkspace.json()).data).toEqual({ set });
       expect((await submit(body, "invalid-key")).status).toBe(400);
       expect((await submit({ ...body, name: "Different" })).status).toBe(409);
       expect(

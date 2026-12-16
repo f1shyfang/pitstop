@@ -696,9 +696,9 @@ export function deriveStableMediaSetId(
 ): string {
   return stableMediaCommandId(
     "creative-set-create-v1",
-    workspaceId,
-    actorId,
-    idempotencyKey,
+    workspaceId.toLowerCase(),
+    actorId.toLowerCase(),
+    idempotencyKey.toLowerCase(),
   );
 }
 

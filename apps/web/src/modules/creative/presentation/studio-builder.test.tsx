@@ -686,3 +686,82 @@ it("rejects uploads while stale selection recovery awaits explicit reload", asyn
       .matches(":disabled"),
   ).toBe(true);
 });
+
+it.each([
+  { slug: "slideshow", failed: "media" },
+  { slug: "slideshow", failed: "sets" },
+  { slug: "custom", failed: "media" },
+])(
+  "keeps uploaded $slug sources visible after an initial $failed list error and offers explicit retry",
+  async ({ slug, failed }) => {
+    configureBuilder();
+    const original = request.getMockImplementation();
+    if (!original) throw Error("Missing transport");
+    let failedList = true;
+    request.mockImplementation((path, init) => {
+      if (path.includes(`/${failed}?`) && failedList)
+        return Promise.reject(Error("Initial choices unavailable"));
+      if (slug === "custom" && path.endsWith("/creatives"))
+        return Promise.resolve({
+          creative: {
+            id: "custom-draft",
+            version: 1,
+            modeKey: "image",
+            formatKey: "custom",
+            title: "Custom draft",
+          },
+        });
+      return original(path, init);
+    });
+    uploadState.upload.mockResolvedValue({ ...image, id: "visible-upload" });
+    render(<StudioBuilder slug={slug} notify={vi.fn()} onSaved={vi.fn()} />);
+    await screen.findByText("Initial choices unavailable");
+    fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
+    const source = await screen.findByRole(
+      slug === "custom" ? "radio" : "checkbox",
+      {
+        name:
+          slug === "custom"
+            ? "Select image source version 2"
+            : "Select media visible-upload version 2",
+      },
+    );
+    expect(source).toHaveProperty("checked", true);
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() =>
+      expect(
+        request.mock.calls.some(([path]) => path.endsWith("/variants")),
+      ).toBe(true),
+    );
+    const variant = request.mock.calls.find(([path]) =>
+      path.endsWith("/variants"),
+    );
+    expect(JSON.parse(String(variant?.[1]?.body)).input.media).toEqual([
+      { assetId: "visible-upload", version: 2 },
+    ]);
+    expect(source).toHaveProperty("checked", true);
+    expect(
+      screen.getByRole("button", { name: "Retry media choices" }),
+    ).toBeTruthy();
+    failedList = false;
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry media choices" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Initial choices unavailable")).toBeNull(),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Retry media choices" }),
+    ).toBeNull();
+    if (slug === "custom")
+      expect(
+        screen.getByRole("radio", { name: "Select image source version 2" }),
+      ).toHaveProperty("checked", false);
+    else
+      expect(
+        screen.queryByRole("checkbox", {
+          name: "Select media visible-upload version 2",
+        }),
+      ).toBeNull();
+  },
+);
