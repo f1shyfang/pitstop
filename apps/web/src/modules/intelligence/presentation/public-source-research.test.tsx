@@ -510,3 +510,135 @@ it("rechecks an open finding on history refresh and no longer shows removed cont
   expect(screen.queryByText("Public observation")).toBeNull();
   expect(screen.queryByRole("link", { name: "Open public source" })).toBeNull();
 });
+
+it("preserves a terminal detail when a late history response still says queued", async () => {
+  const normal = implementation();
+  let read = 0;
+  let history!: (value: unknown) => void;
+  h.request.mockImplementation((path, init) =>
+    path.endsWith("/research-jobs") && ++read > 1
+      ? new Promise((resolve) => {
+          history = resolve;
+        })
+      : normal(path, init),
+  );
+  render(<PublicSourceResearchClient />);
+  await open();
+  click("Refresh research history");
+  await screen.findByText("Public observation");
+  await act(async () => history([{ ...job, state: "queued" }]));
+  click("Close research");
+  expect(screen.getByText(/Customer sources · succeeded/)).toBeTruthy();
+  expect(screen.queryByText(/Customer sources · queued/)).toBeNull();
+});
+it("reports a finished job when cancellation lost the race to completion", async () => {
+  const normal = implementation();
+  let completed = false;
+  h.request.mockImplementation(async (path, init) => {
+    if (init?.method) {
+      completed = true;
+      return { ...job, cancelRequested: false };
+    }
+    if (path.endsWith(job.id))
+      return completed
+        ? detail
+        : { ...job, state: "queued", billing_state: "reserved" };
+    return normal(path, init);
+  });
+  render(<PublicSourceResearchClient />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Open research job-a" }),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Cancel research" }),
+  );
+  await screen.findByText("Public observation");
+  expect(screen.queryByText(/Cancellation requested/)).toBeNull();
+  expect(screen.getByText(/already finished/i)).toBeTruthy();
+});
+it("keeps history and cancellation usable while search capabilities are still loading", async () => {
+  const normal = implementation();
+  let cancelled = false;
+  h.request.mockImplementation(async (path, init) => {
+    if (path.endsWith("/capabilities")) return new Promise(() => {});
+    if (init?.method) {
+      cancelled = true;
+      return { ...job, cancelRequested: true };
+    }
+    const queued = {
+      ...job,
+      state: "queued",
+      billing_state: "reserved",
+      cancelRequested: cancelled,
+    };
+    if (path.endsWith(job.id)) return queued;
+    if (path.endsWith("/research-jobs")) return [queued];
+    return normal(path, init);
+  });
+  render(<PublicSourceResearchClient />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Open research job-a" }),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Cancel research" }),
+  );
+  await screen.findByText("Cancellation was requested.");
+  expect(
+    screen.getByRole("button", { name: "Search public sources" }),
+  ).toHaveProperty("disabled", true);
+  expect(h.request.mock.calls.filter(([, init]) => init?.method)).toHaveLength(
+    1,
+  );
+});
+
+it("allows cancellation of queued work while preserving an unrelated uncertain admission", async () => {
+  const normal = implementation();
+  let starts = 0;
+  let cancels = 0;
+  h.request.mockImplementation(async (path, init) => {
+    const queued = {
+      ...job,
+      state: "queued",
+      billing_state: "reserved",
+      cancelRequested: cancels > 0,
+    };
+    if (path.endsWith("/research-jobs")) {
+      if (!init?.method) return [queued];
+      if (++starts === 1) {
+        h.customer = false;
+        throw new ApiError(
+          "PROVIDER_UNAVAILABLE",
+          "Admission unavailable",
+          503,
+        );
+      }
+      return { id: "job-b" };
+    }
+    if (path.endsWith(job.id)) {
+      if (init?.method) ++cancels;
+      return { ...queued, cancelRequested: cancels > 0 };
+    }
+    if (path.endsWith("job-b")) return { ...detail, id: "job-b" };
+    return normal(path, init);
+  });
+  render(<PublicSourceResearchClient />);
+  await screen.findByRole("button", { name: "Open research job-a" });
+  fireEvent.change(screen.getByLabelText("Public source query"), {
+    target: { value: "new subject" },
+  });
+  click("Search public sources");
+  await screen.findByText("Admission unavailable");
+  click("Refresh research history");
+  await screen.findByText(/customer gate/);
+  click("Open research job-a");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Cancel research" }),
+  );
+  await screen.findByText("Cancellation was requested.");
+  expect(cancels).toBe(1);
+  click("Retry exact request");
+  await screen.findByText("Public observation");
+  const writes = h.request.mock.calls.filter(([, init]) => init?.method);
+  expect(writes).toHaveLength(3);
+  expect(writes[2]).toEqual(writes[0]);
+});

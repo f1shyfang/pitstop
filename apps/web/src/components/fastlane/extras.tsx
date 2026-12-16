@@ -31,6 +31,7 @@ export function Extras({
   >(null);
   const [evidenceGeneration, setEvidenceGeneration] = useState(0);
   const [sourceInvalidation, setSourceInvalidation] = useState(0);
+  const [findingsGeneration, setFindingsGeneration] = useState(0);
   const [modal, setModal] = useState(false);
   const [audiencesScope, setAudiencesScope] = useState<string | null>(null);
   const workspace = useWorkspace();
@@ -67,6 +68,7 @@ export function Extras({
         <RadarClient notify={notify} />
         <PublicSourceResearchClient
           evidenceGeneration={evidenceGeneration + sourceInvalidation}
+          onFindings={() => setFindingsGeneration((value) => value + 1)}
           evidencePending={pendingEvidenceScope === audienceScope}
         />
         <ManualEvidenceClient
@@ -81,7 +83,7 @@ export function Extras({
         />
         <ManualInsightsClient
           onRedacted={() => setSourceInvalidation((value) => value + 1)}
-          evidenceGeneration={evidenceGeneration}
+          evidenceGeneration={evidenceGeneration + findingsGeneration}
           evidencePending={pendingEvidenceScope === audienceScope}
           redactedEvidenceId={
             redactedEvidence?.scope === audienceScope

@@ -63,9 +63,11 @@ function sourceLink(value: string | null) {
 export function PublicSourceResearchClient({
   evidenceGeneration = 0,
   evidencePending = false,
+  onFindings,
 }: {
   evidenceGeneration?: number;
   evidencePending?: boolean;
+  onFindings?: () => void;
 }) {
   const workspace = useWorkspace();
   if (
@@ -84,6 +86,7 @@ export function PublicSourceResearchClient({
       ].join("\u0000")}
       evidenceGeneration={evidenceGeneration}
       evidencePending={evidencePending}
+      onFindings={onFindings}
     />
   );
 }
@@ -91,7 +94,9 @@ export function PublicSourceResearchClient({
 function PublicSourceResearch({
   evidenceGeneration,
   evidencePending,
+  onFindings,
 }: {
+  onFindings?: () => void;
   evidenceGeneration: number;
   evidencePending: boolean;
 }) {
@@ -111,7 +116,13 @@ function PublicSourceResearch({
   const detailSequence = useRef(0);
   const detailBusy = useRef(false);
   const commandBusy = useRef(false);
-  const commandRef = useRef<Command | null>(null);
+  const commands = useRef<Command[]>([]);
+  const onFindingsRef = useRef(onFindings);
+  onFindingsRef.current = onFindings;
+  const lastFindings = useRef("");
+  const observedStatuses = useRef(
+    new Map<string, Pick<Job, "state" | "billing_state" | "cancelRequested">>(),
+  );
   const selectedRef = useRef<string | null>(null);
   const evidenceRef = useRef({
     generation: evidenceGeneration,
@@ -135,7 +146,8 @@ function PublicSourceResearch({
   const [detailEpoch, setDetailEpoch] = useState(evidenceGeneration);
   const [detailError, setDetailError] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
-  const [pending, setPending] = useState<Command | null>(null);
+  const [pendingCommands, setPendingCommands] = useState<Command[]>([]);
+  const pending = pendingCommands.some((item) => item.kind === "start");
   const [writing, setWriting] = useState(false);
   const [writeError, setWriteError] = useState("");
   const [notice, setNotice] = useState("");
@@ -155,35 +167,48 @@ function PublicSourceResearch({
     },
     [actorId, workspaceId, generation, role],
   );
-  const loadHistory = useCallback(async () => {
+  const loadHistory = useCallback(() => {
     const attempt = ++historySequence.current;
+    const live = () => current() && historySequence.current === attempt;
+    observedStatuses.current.clear();
     setHistoryLoading(true);
     setHistoryError("");
     setCapabilityError("");
     setCapabilities({});
-    const [rows, caps] = await Promise.allSettled([
-      requestRef.current<Job[]>(jobsPath),
-      requestRef.current<{
+    // A readiness outage must not block reading or cancelling existing work.
+    void requestRef
+      .current<{
         research?: {
           sourceDiscovery?: Partial<Record<SourceType, Capability>>;
         };
-      }>(`${base}/capabilities`),
-    ]);
-    if (!current() || historySequence.current !== attempt) return;
-    if (rows.status === "fulfilled")
-      setHistory(
-        rows.value.filter(
-          (row) => row.pilotSource === true && sourceType(row.type),
-        ),
-      );
-    else {
-      setHistory([]);
-      setHistoryError(message(rows.reason));
-    }
-    if (caps.status === "fulfilled")
-      setCapabilities(caps.value.research?.sourceDiscovery ?? {});
-    else setCapabilityError(message(caps.reason));
-    setHistoryLoading(false);
+      }>(`${base}/capabilities`)
+      .then((caps) => {
+        if (live()) setCapabilities(caps.research?.sourceDiscovery ?? {});
+      })
+      .catch((error) => {
+        if (live()) setCapabilityError(message(error));
+      });
+    void requestRef
+      .current<Job[]>(jobsPath)
+      .then((rows) => {
+        if (!live()) return;
+        setHistory(
+          rows
+            .filter((row) => row.pilotSource === true && sourceType(row.type))
+            .map((row) => ({
+              ...row,
+              ...observedStatuses.current.get(row.id),
+            })),
+        );
+      })
+      .catch((error) => {
+        if (!live()) return;
+        setHistory([]);
+        setHistoryError(message(error));
+      })
+      .finally(() => {
+        if (live()) setHistoryLoading(false);
+      });
   }, [current]);
   const readDetail = useCallback(
     async (id: string, poll = false) => {
@@ -217,18 +242,29 @@ function PublicSourceResearch({
           return;
         if (row.id !== id || row.pilotSource !== true || !sourceType(row.type))
           throw Error("This public-source research job is unavailable.");
+        const status = {
+          state: row.state,
+          billing_state: row.billing_state,
+          cancelRequested: row.cancelRequested,
+        };
+        observedStatuses.current.set(id, status);
         setHistory((items) =>
-          items.map((item) =>
-            item.id === row.id
-              ? {
-                  ...item,
-                  state: row.state,
-                  billing_state: row.billing_state,
-                  cancelRequested: row.cancelRequested,
-                }
-              : item,
-          ),
+          items.map((item) => (item.id === id ? { ...item, ...status } : item)),
         );
+        if (row.sourceResults?.deliveredCount) {
+          const signature = JSON.stringify([
+            row.id,
+            row.sourceResults.unavailableCount,
+            row.sourceResults.findings.map(({ evidenceId, revision }) => [
+              evidenceId,
+              revision,
+            ]),
+          ]);
+          if (signature !== lastFindings.current) {
+            lastFindings.current = signature;
+            onFindingsRef.current?.();
+          }
+        }
         setDetail(row);
         setDetailEpoch(epoch);
       } catch (cause) {
@@ -284,29 +320,44 @@ function PublicSourceResearch({
     }, 3_000);
     return () => window.clearInterval(timer);
   }, [selectedId, evidencePending, detailState, readDetail]);
+  function keepCommands(next: Command[]) {
+    commands.current = next;
+    setPendingCommands(next);
+  }
+  function forget(command: Command) {
+    keepCommands(commands.current.filter((item) => item !== command));
+  }
   async function execute(command: Command) {
-    if (!current(true) || commandBusy.current || commandRef.current !== command)
+    if (
+      !current(true) ||
+      commandBusy.current ||
+      !commands.current.includes(command)
+    )
       return;
     commandBusy.current = true;
     setWriting(true);
     setWriteError("");
     setNotice("");
     try {
-      const result = await requestRef.current<{ id: string }>(command.path, {
+      const result = await requestRef.current<{
+        id: string;
+        cancelRequested?: boolean;
+      }>(command.path, {
         method: "POST",
         body: command.body,
         headers: { "Idempotency-Key": command.key },
       });
-      if (!current(true) || commandRef.current !== command) return;
-      commandRef.current = null;
-      setPending(null);
+      if (!current(true) || !commands.current.includes(command)) return;
+      forget(command);
       if (command.kind === "start") setQuery("");
       setNotice(
         command.kind === "start"
           ? "Research request accepted."
-          : "Cancellation requested. Refresh status to check completion.",
+          : result.cancelRequested === false
+            ? "The job had already finished. No new cancellation was requested."
+            : "Cancellation submitted. Check the current research status.",
       );
-      await loadHistory();
+      loadHistory();
       const id = command.jobId ?? result.id;
       if (current() && id) {
         setSelectedId(id);
@@ -314,15 +365,14 @@ function PublicSourceResearch({
         await readDetail(id);
       }
     } catch (cause) {
-      if (!current() || commandRef.current !== command) return;
+      if (!current() || !commands.current.includes(command)) return;
       setWriteError(message(cause));
       if (
         cause instanceof ApiError &&
         cause.status >= 400 &&
         cause.status < 500
       ) {
-        commandRef.current = null;
-        setPending(null);
+        forget(command);
       }
     } finally {
       if (current()) {
@@ -335,7 +385,7 @@ function PublicSourceResearch({
     if (
       !current(true) ||
       commandBusy.current ||
-      commandRef.current ||
+      commands.current.some((item) => item.kind === "start") ||
       capabilities[type]?.available !== true ||
       query.trim().length < 3 ||
       query.length > 500
@@ -347,8 +397,7 @@ function PublicSourceResearch({
       body: JSON.stringify({ type, query: query.trim() }),
       key: crypto.randomUUID(),
     };
-    commandRef.current = command;
-    setPending(command);
+    keepCommands([...commands.current, command]);
     void execute(command);
   }
   function cancel() {
@@ -358,7 +407,7 @@ function PublicSourceResearch({
       detail.cancelRequested ||
       !["queued", "running"].includes(detail.state) ||
       commandBusy.current ||
-      commandRef.current
+      commands.current.some((item) => item.jobId === detail.id)
     )
       return;
     const command: Command = {
@@ -368,8 +417,7 @@ function PublicSourceResearch({
       body: JSON.stringify({ action: "cancel" }),
       key: crypto.randomUUID(),
     };
-    commandRef.current = command;
-    setPending(command);
+    keepCommands([...commands.current, command]);
     void execute(command);
   }
   const available = capabilities[type]?.available === true;
@@ -410,7 +458,10 @@ function PublicSourceResearch({
               value={type}
               disabled={writing || !!pending}
               onChange={(event) => {
-                if (sourceType(event.target.value) && !commandRef.current)
+                if (
+                  sourceType(event.target.value) &&
+                  !commands.current.some((item) => item.kind === "start")
+                )
                   setType(event.target.value);
               }}
             >
@@ -425,7 +476,8 @@ function PublicSourceResearch({
               value={query}
               disabled={writing || !!pending}
               onChange={(event) => {
-                if (!commandRef.current) setQuery(event.target.value);
+                if (!commands.current.some((item) => item.kind === "start"))
+                  setQuery(event.target.value);
               }}
             />
           </label>
@@ -467,15 +519,22 @@ function PublicSourceResearch({
       {writeError && <p role="alert">{writeError}</p>}
       {notice && <p role="status">{notice}</p>}
       {writing && <p role="status">Submitting research request…</p>}
-      {pending && !writing && owner && (
-        <p>
-          The request outcome is uncertain. Retry the exact request to resolve
-          it.{" "}
-          <Button onClick={() => void execute(pending)}>
-            Retry exact request
-          </Button>
-        </p>
-      )}
+      {!writing &&
+        owner &&
+        pendingCommands.map((command) => (
+          <p key={command.key}>
+            {command.kind === "start"
+              ? "The search outcome is uncertain."
+              : `Cancellation of ${command.jobId} is uncertain.`}{" "}
+            <Button onClick={() => void execute(command)}>
+              {pendingCommands.length === 1
+                ? "Retry exact request"
+                : command.kind === "start"
+                  ? "Retry exact search"
+                  : `Retry cancellation ${command.jobId}`}
+            </Button>
+          </p>
+        ))}
       {historyLoading && <p role="status">Loading research history…</p>}
       {historyError && <p role="alert">{historyError}</p>}
       <p className="muted">
@@ -553,7 +612,15 @@ function PublicSourceResearch({
               {owner &&
                 ["queued", "running"].includes(showDetail.state) &&
                 !showDetail.cancelRequested && (
-                  <Button disabled={writing || !!pending} onClick={cancel}>
+                  <Button
+                    disabled={
+                      writing ||
+                      pendingCommands.some(
+                        (command) => command.jobId === showDetail.id,
+                      )
+                    }
+                    onClick={cancel}
+                  >
                     Cancel research
                   </Button>
                 )}
