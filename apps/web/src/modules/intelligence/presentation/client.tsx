@@ -63,11 +63,12 @@ class WorkspaceUnavailableBoundary extends Component<
   }
 }
 
-function ConnectedCompetitors({
-  notify,
-}: {
+type CompetitorProps = {
   notify: (message: string) => void;
-}) {
+  onEditingChange?: (open: boolean) => void;
+};
+
+function ConnectedCompetitors({ notify, onEditingChange }: CompetitorProps) {
   const { request } = useWorkspaceApi();
   const workspace = useWorkspace();
   const mounted = useRef(false);
@@ -99,6 +100,11 @@ function ConnectedCompetitors({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    if (!open) return;
+    onEditingChange?.(true);
+    return () => onEditingChange?.(false);
+  }, [onEditingChange, open]);
   const [selected, setSelected] = useState<Competitor | null>(null);
   const [name, setName] = useState("");
   const [site, setSite] = useState("");
@@ -127,8 +133,7 @@ function ConnectedCompetitors({
       setItems(result);
       setReadError("");
     } catch (cause) {
-      if (cause instanceof Error && cause.name === "AbortError") return;
-      if (sequence !== reloadSequence.current) return;
+      if (!mounted.current || sequence !== reloadSequence.current) return;
       setReadError(
         cause instanceof Error
           ? cause.message
@@ -144,11 +149,33 @@ function ConnectedCompetitors({
       reloadSequence.current++;
     };
   }, [reload]);
+  const ownChange = useRef<Event | null>(null);
   useEffect(() => {
-    window.addEventListener(competitorChangedEvent, reload);
-    return () => window.removeEventListener(competitorChangedEvent, reload);
+    const changed = (event: Event) => {
+      if (event !== ownChange.current) void reload();
+    };
+    window.addEventListener(competitorChangedEvent, changed);
+    return () => window.removeEventListener(competitorChangedEvent, changed);
   }, [reload]);
+  const refreshCompetitors = (notice?: string) => {
+    // An acknowledged write invalidates Radar even if the editor's own
+    // readback stalls or the user closes the drawer while it loads.
+    const readback = reload();
+    const sequence = reloadSequence.current;
+    ownChange.current = new Event(competitorChangedEvent);
+    window.dispatchEvent(ownChange.current);
+    ownChange.current = null;
+    void readback.then(() => {
+      if (
+        notice &&
+        sequence === reloadSequence.current &&
+        canManageCurrentScope()
+      )
+        notify(notice);
+    });
+  };
   const close = () => {
+    setError("");
     setOpen(false);
     setSelected(null);
     setName("");
@@ -195,11 +222,8 @@ function ConnectedCompetitors({
           json("POST", JSON.parse(body), requestKey),
         );
       if (!canManageCurrentScope()) return;
-      await reload();
-      if (!canManageCurrentScope()) return;
       close();
-      window.dispatchEvent(new Event(competitorChangedEvent));
-      notify(selected ? "Competitor saved" : "Competitor added");
+      refreshCompetitors(selected ? "Competitor saved" : "Competitor added");
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") return;
       if (mutationSequence === reloadSequence.current) setLoading(false);
@@ -245,11 +269,8 @@ function ConnectedCompetitors({
         json("DELETE", { expectedVersion: archiveTarget.version }, requestKey),
       );
       if (!canManageCurrentScope()) return;
-      await reload();
-      if (!canManageCurrentScope()) return;
       close();
-      window.dispatchEvent(new Event(competitorChangedEvent));
-      notify("Competitor removed");
+      refreshCompetitors("Competitor removed");
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") return;
       if (mutationSequence === reloadSequence.current) setLoading(false);
@@ -327,10 +348,23 @@ function ConnectedCompetitors({
       {open && (
         <Modal
           title={selected ? "Competitor" : "Add a competitor"}
-          onClose={close}
+          onClose={() => {
+            if (!busy && !pending && !archiveKey) close();
+          }}
         >
           <form onSubmit={save}>
             <p>Competitors are saved to the selected workspace.</p>
+            {busy && (
+              <p role="status">
+                Wait for the request to finish before closing.
+              </p>
+            )}
+            {!busy && (pending || archiveKey) && (
+              <p role="status">
+                The change could not be confirmed. Retry sends the same request.
+                Stopping retries does not undo a change that was already saved.
+              </p>
+            )}
             <label>
               Name
               <input
@@ -437,10 +471,16 @@ function ConnectedCompetitors({
                   if (archiveTarget) {
                     setArchiveTarget(null);
                     setError("");
-                  } else close();
+                  } else {
+                    close();
+                    if ((pending || archiveKey) && canManageCurrentScope())
+                      refreshCompetitors();
+                  }
                 }}
               >
-                Cancel
+                {(pending || archiveKey) && !archiveTarget
+                  ? "Stop retrying"
+                  : "Cancel"}
               </Button>
               {!archiveTarget && (
                 <Button
@@ -467,11 +507,7 @@ function ConnectedCompetitors({
   );
 }
 
-function WorkspaceCompetitors({
-  notify,
-}: {
-  notify: (message: string) => void;
-}) {
+function WorkspaceCompetitors(props: CompetitorProps) {
   const workspace = useWorkspace();
   if (workspace.status === "loading")
     return <p role="status">Loading competitors…</p>;
@@ -494,17 +530,13 @@ function WorkspaceCompetitors({
     workspace.selectedWorkspace.role,
     workspace.generation,
   ]);
-  return <ConnectedCompetitors key={scope} notify={notify} />;
+  return <ConnectedCompetitors key={scope} {...props} />;
 }
 
-export function CompetitorClient({
-  notify,
-}: {
-  notify: (message: string) => void;
-}) {
+export function CompetitorClient(props: CompetitorProps) {
   return (
     <WorkspaceUnavailableBoundary>
-      <WorkspaceCompetitors notify={notify} />
+      <WorkspaceCompetitors {...props} />
     </WorkspaceUnavailableBoundary>
   );
 }
