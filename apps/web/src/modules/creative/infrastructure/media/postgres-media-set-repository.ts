@@ -106,12 +106,8 @@ export function createPostgresMediaSetRepository(
 ): MediaSetRepository {
   return {
     async create(input) {
-      const verified = await validMembers(
-        sql,
-        input.workspaceId,
-        input.members,
-        input.mediaType,
-      );
+      // Reserve the key before validating new media. A simultaneous retry
+      // waits for this transaction, including validation and the audit.
       const [set] = await sql.unsafe<SetRow>(
         `INSERT INTO creative_sets (workspace_id, created_by, name, media_type, id)
            VALUES ($1, $2, $3, $4, COALESCE($5::uuid,gen_random_uuid()))
@@ -140,12 +136,12 @@ export function createPostgresMediaSetRepository(
           original?.version !== 1 ||
           original.name !== input.name ||
           original.mediaType !== input.mediaType ||
-          original.members.length !== verified.length ||
+          original.members.length !== input.members.length ||
           original.members.some(
             (item, position) =>
               item.position !== position ||
-              item.mediaId !== verified[position].id ||
-              item.mediaVersion !== verified[position].version,
+              item.mediaId !== input.members[position].mediaId ||
+              item.mediaVersion !== input.members[position].mediaVersion,
           )
         )
           throw new MediaSetConflictError(
@@ -153,6 +149,12 @@ export function createPostgresMediaSetRepository(
           );
         return { ...original, replayed: true };
       }
+      const verified = await validMembers(
+        sql,
+        input.workspaceId,
+        input.members,
+        input.mediaType,
+      );
       for (let position = 0; position < verified.length; position += 1) {
         const member = verified[position];
         await sql.unsafe(

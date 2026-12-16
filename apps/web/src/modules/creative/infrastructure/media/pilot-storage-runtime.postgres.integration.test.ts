@@ -414,9 +414,29 @@ describe.skipIf(!nativeUrl)(
         createSet(
           scope.request("sets", selection, { "Idempotency-Key": requestKey }),
         );
-      const creation = await submit();
-      expect(creation.status).toBe(201);
-      const set = (await creation.json()).data.set;
+      const invalid = { ...body, mediaType: "video" };
+      expect((await submit(invalid)).status).toBe(400);
+      expect(
+        await client`SELECT id FROM creative_sets WHERE workspace_id=${scope.id}`,
+      ).toEqual([]);
+      const attempts = await Promise.all([submit(), submit()]);
+      expect(attempts.map((attempt) => attempt.status).sort()).toEqual([
+        200, 201,
+      ]);
+      const [creation, concurrent] = await Promise.all(
+        attempts.map((attempt) => attempt.json()),
+      );
+      const set = creation.data.set;
+      expect(concurrent.data).toEqual({ set });
+      expect((await submit(invalid)).status).toBe(409);
+      expect(
+        (
+          await submit({
+            ...body,
+            members: [{ ...first, mediaId: randomUUID(), position: 0 }],
+          })
+        ).status,
+      ).toBe(409);
       const retry = await submit(body, key.toUpperCase());
       expect(retry.status).toBe(200);
       expect((await retry.json()).data).toEqual({ set });
