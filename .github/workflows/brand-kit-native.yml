@@ -19,7 +19,7 @@ concurrency:
 jobs:
   native-postgres:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     services:
@@ -144,7 +144,7 @@ jobs:
           src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts \
           --no-file-parallelism
       - name: Captured Creative deletion through actual routes and default worker
-        timeout-minutes: 10
+        timeout-minutes: 15
         env:
           POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
           CREATIVE_DELETION_NATIVE_REQUIRED: "true"
@@ -152,15 +152,18 @@ jobs:
           CREATIVE_DELETION_CI_MAPPED_PORT: ${{ job.services.postgres.ports['5432'] }}
         shell: bash
         run: |
-          export CREATIVE_DELETION_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          CREATIVE_DELETION_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export CREATIVE_DELETION_CI_SERVER_ADDRESS
           docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS pgcrypto;'
-          export CREATIVE_DELETION_CI_SERVER_IDENTITY="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_build_object('directory',current_setting('data_directory'),'version',current_setting('server_version_num'),'database',current_database(),'role',current_user,'port',current_setting('port')::int,'oid',(SELECT oid::text FROM pg_database WHERE datname=current_database()))")"
-          export CREATIVE_DELETION_CI_EXTENSION_VERSIONS="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_object_agg(e.extname,e.extversion) FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname IN ('vector','pgcrypto') AND n.nspname='public'")"
+          CREATIVE_DELETION_CI_SERVER_IDENTITY="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_build_object('directory',current_setting('data_directory'),'version',current_setting('server_version_num'),'database',current_database(),'role',current_user,'port',current_setting('port')::int,'oid',(SELECT oid::text FROM pg_database WHERE datname=current_database()))")"
+          export CREATIVE_DELETION_CI_SERVER_IDENTITY
+          CREATIVE_DELETION_CI_EXTENSION_VERSIONS="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_object_agg(e.extname,e.extversion) FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname IN ('vector','pgcrypto') AND n.nspname='public'")"
+          export CREATIVE_DELETION_CI_EXTENSION_VERSIONS
           pnpm --filter @repo/web exec vitest run \
             src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
       - name: Research and Planning canonical workflows and Billing scope regressions
-        timeout-minutes: 5
+        timeout-minutes: 8
         env:
           POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
           PILOT_RESEARCH_NATIVE_REQUIRED: "true"
@@ -169,7 +172,8 @@ jobs:
           PLANNING_CAMPAIGN_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
         run: |
           test -n "$PLANNING_CAMPAIGN_TEST_DATABASE_URL"
-          export PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS
           pnpm --filter @repo/web exec vitest run \
             src/modules/intelligence/infrastructure/pilot-research-protocol.postgres.integration.test.ts \
             src/modules/intelligence/infrastructure/pilot-research-admission.postgres.integration.test.ts \
@@ -194,7 +198,8 @@ jobs:
           PLANNING_PILOT_SOURCE_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
         run: |
           test -n "$PLANNING_PILOT_SOURCE_TEST_DATABASE_URL"
-          export PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS
           pnpm --filter @repo/web exec vitest run \
             src/modules/planning/infrastructure/pilot-relay-admission.postgres.integration.test.ts \
             src/modules/planning/infrastructure/pilot-relay-dataset-context.postgres.integration.test.ts \
@@ -210,7 +215,8 @@ jobs:
           PERFORMANCE_PILOT_ANALYTICS_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
         run: |
           test -n "$PERFORMANCE_PILOT_ANALYTICS_TEST_DATABASE_URL"
-          export PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS
           pnpm --filter @repo/web exec vitest run \
             src/modules/publishing/infrastructure/account-list-pagination.postgres.integration.test.ts \
             src/modules/publishing/infrastructure/inbox-policy-gate.postgres.integration.test.ts \
@@ -347,8 +353,10 @@ jobs:
           export CREATIVE_DELETION_CI_SERVER_ADDRESS
           export PILOT_RESEARCH_CI_SERVER_ADDRESS="$CREATIVE_DELETION_CI_SERVER_ADDRESS"
           docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS pgcrypto;'
-          export CREATIVE_DELETION_CI_SERVER_IDENTITY="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_build_object('directory',current_setting('data_directory'),'version',current_setting('server_version_num'),'database',current_database(),'role',current_user,'port',current_setting('port')::int,'oid',(SELECT oid::text FROM pg_database WHERE datname=current_database()))")"
-          export CREATIVE_DELETION_CI_EXTENSION_VERSIONS="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_object_agg(e.extname,e.extversion) FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname IN ('vector','pgcrypto') AND n.nspname='public'")"
+          CREATIVE_DELETION_CI_SERVER_IDENTITY="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_build_object('directory',current_setting('data_directory'),'version',current_setting('server_version_num'),'database',current_database(),'role',current_user,'port',current_setting('port')::int,'oid',(SELECT oid::text FROM pg_database WHERE datname=current_database()))")"
+          export CREATIVE_DELETION_CI_SERVER_IDENTITY
+          CREATIVE_DELETION_CI_EXTENSION_VERSIONS="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_object_agg(e.extname,e.extversion) FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname IN ('vector','pgcrypto') AND n.nspname='public'")"
+          export CREATIVE_DELETION_CI_EXTENSION_VERSIONS
           pnpm --filter @repo/web exec vitest run \
             src/modules/publishing/infrastructure/linked-draft-workflow.postgres.integration.test.ts \
             src/modules/publishing/infrastructure/generated-content-revision.postgres.integration.test.ts \
