@@ -50,6 +50,8 @@ function historyPage(value: HistoryPage): HistoryPage {
   return value;
 }
 type Editor = {
+  selection?: object;
+  changedSinceSelection?: boolean;
   mode: "create" | "correct" | "redact";
   evidence: Evidence | null;
   excerpt: string;
@@ -137,6 +139,7 @@ function ManualEvidence({
   const alive = useRef(true);
   const sequence = useRef(0);
   const busyRef = useRef(false);
+  const selection = useRef<object | null>(null);
   const privacyRef = useRef(false);
   const [privacyReady, setPrivacyReady] = useState(false);
   const [items, setItems] = useState<Evidence[]>([]);
@@ -281,6 +284,7 @@ function ManualEvidence({
   useLayoutEffect(() => {
     if (lastInvalidation.current === invalidation) return;
     lastInvalidation.current = invalidation;
+    selection.current = null;
     setItems([]);
     setEditor((value) => (value?.mode === "create" ? value : null));
     setConflicted(false);
@@ -297,6 +301,8 @@ function ManualEvidence({
       (mode === "correct" && !privacyRef.current)
     )
       return;
+    const selected = {};
+    selection.current = selected;
     busyRef.current = true;
     setBusy(true);
     setEditor(null);
@@ -308,6 +314,7 @@ function ManualEvidence({
       );
       if (
         lastInvalidation.current !== invalidation ||
+        selection.current !== selected ||
         !isCurrent(true) ||
         (mode === "correct" && !privacyRef.current)
       )
@@ -315,13 +322,26 @@ function ManualEvidence({
       if (
         current.id !== item.id ||
         !manual(current) ||
+        typeof current.excerpt !== "string" ||
+        !Number.isSafeInteger(current.version) ||
+        current.version < 1 ||
+        !Number.isSafeInteger(current.current_revision) ||
+        current.current_revision < 1 ||
         (mode === "correct" && !correctable(current))
       )
         throw new Error(
-          "This evidence cannot be corrected here. Refresh the list.",
+          "This evidence could not be verified. Refresh the list.",
         );
       setConflicted(false);
       setEditor({
+        selection: selected,
+        changedSinceSelection:
+          current.version !== item.version ||
+          current.current_revision !== item.current_revision ||
+          current.excerpt !== item.excerpt ||
+          current.reference_url !== item.reference_url ||
+          current.captured_at !== item.captured_at ||
+          current.observed_at !== item.observed_at,
         mode,
         evidence: current,
         excerpt: current.excerpt,
@@ -329,7 +349,11 @@ function ManualEvidence({
         observedAt: current.observed_at ?? "",
       });
     } catch (cause) {
-      if (lastInvalidation.current === invalidation && isCurrent())
+      if (
+        selection.current === selected &&
+        lastInvalidation.current === invalidation &&
+        isCurrent()
+      )
         setError(message(cause));
     } finally {
       if (isCurrent()) {
@@ -426,6 +450,11 @@ function ManualEvidence({
   function save() {
     if (!editor || !isCurrent(true) || busyRef.current || conflicted || pending)
       return;
+    if (
+      editor.mode === "redact" &&
+      (!editor.selection || selection.current !== editor.selection)
+    )
+      return;
     if (editor.mode !== "redact" && !privacyRef.current) return;
     let body: unknown;
     if (editor.mode === "redact")
@@ -471,6 +500,12 @@ function ManualEvidence({
           <Button
             disabled={loading || busy}
             onClick={() => {
+              // Retire an unsubmitted selection; pending commands keep their
+              // original path, body and key independently of visible detail.
+              selection.current = null;
+              setEditor((current) =>
+                current?.mode === "redact" ? null : current,
+              );
               if (!pending) onChanged?.();
               void reload();
             }}
@@ -482,6 +517,7 @@ function ManualEvidence({
               disabled={busy || !!pending}
               onClick={() => {
                 if (!isCurrent(true) || !privacyRef.current) return;
+                selection.current = null;
                 setError("");
                 setNotice("");
                 setConflicted(false);
@@ -584,6 +620,46 @@ function ManualEvidence({
           {editor.mode === "redact" ? (
             <>
               <h3>Redact this evidence?</h3>
+              {editor.changedSinceSelection && (
+                <p role="status">
+                  Evidence changed since this list was loaded. Review the
+                  current version below before confirming.
+                </p>
+              )}
+              <article aria-label="Evidence selected for redaction">
+                <p style={{ whiteSpace: "pre-wrap" }}>
+                  {editor.evidence?.excerpt}
+                </p>
+                <p>Evidence {editor.evidence?.id}</p>
+                <p>
+                  Revision {editor.evidence?.current_revision} · Version{" "}
+                  {editor.evidence?.version}
+                </p>
+                <p>Unverified manual evidence</p>
+                <p>
+                  Captured <time>{editor.evidence?.captured_at}</time>
+                </p>
+                <p>
+                  Observed{" "}
+                  {editor.evidence?.observed_at ? (
+                    <time>{editor.evidence.observed_at}</time>
+                  ) : (
+                    "time unknown"
+                  )}
+                </p>
+                {referenceLink(editor.evidence?.reference_url ?? null) && (
+                  <a
+                    href={
+                      referenceLink(editor.evidence?.reference_url ?? null) ??
+                      undefined
+                    }
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Selected source reference
+                  </a>
+                )}
+              </article>
               <p>
                 This removes its local text and references, including earlier
                 revisions and dependent insights. Downstream updates may remain
@@ -662,6 +738,7 @@ function ManualEvidence({
           <Button
             disabled={busy || !!pending}
             onClick={() => {
+              selection.current = null;
               setEditor(null);
               setConflicted(false);
               setError("");

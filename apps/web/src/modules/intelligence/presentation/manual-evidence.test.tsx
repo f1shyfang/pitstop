@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/client/api-fetch";
@@ -651,3 +652,158 @@ it("keeps old manual evidence reachable when more than 100 newer unrelated recor
     ),
   ).toBe(true);
 });
+
+it("shows the exact corrected head and revision before deliberately redacting a page-two selection", async () => {
+  h.privacy = false;
+  const old = {
+    ...row,
+    id: "22222222-2222-4222-8222-222222222222",
+    excerpt: "Listed old page-two text",
+  };
+  const current = {
+    ...old,
+    excerpt: "Current corrected page-two text",
+    version: 2,
+    current_revision: 2,
+    reference_url: "https://example.test/current",
+    captured_at: "2026-12-16T01:02:03Z",
+    observed_at: "2026-12-15T01:00:00Z",
+  };
+  h.transport.mockImplementation(async (path, init) =>
+    init?.method === "DELETE"
+      ? { localComplete: true, pendingDestinations: [] }
+      : path.endsWith(old.id)
+        ? current
+        : path.includes("cursor=")
+          ? { items: [old], nextCursor: null }
+          : { items: [row], nextCursor: "older" },
+  );
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Load older evidence");
+  await screen.findByText(old.excerpt);
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Redact evidence" })[1],
+  );
+  const confirm = await screen.findByRole("region", {
+    name: "Confirm evidence redaction",
+  });
+  expect(within(confirm).getByText(current.excerpt)).toBeTruthy();
+  expect(within(confirm).getByText(/Revision 2.*Version 2/)).toBeTruthy();
+  expect(within(confirm).getByText(/changed since/)).toBeTruthy();
+  expect(
+    within(confirm)
+      .getByRole("link", { name: "Selected source reference" })
+      .getAttribute("href"),
+  ).toBe(current.reference_url);
+  expect(within(confirm).getByText(current.captured_at)).toBeTruthy();
+  expect(
+    h.request.mock.calls.filter(([, init]) => init?.method === "DELETE"),
+  ).toHaveLength(0);
+  click("Confirm redaction");
+  await screen.findByText(/Removed locally/);
+  const writes = h.request.mock.calls.filter(
+    ([, init]) => init?.method === "DELETE",
+  );
+  expect(writes).toHaveLength(1);
+  expect(JSON.parse(writes[0][1].body)).toEqual({ expectedVersion: 2 });
+});
+it("retires an unsubmitted page-two redaction selection immediately on refresh", async () => {
+  const old = {
+    ...row,
+    id: "22222222-2222-4222-8222-222222222222",
+    excerpt: "Selected distant note",
+  };
+  h.transport.mockImplementation(async (path) =>
+    path.endsWith(old.id)
+      ? old
+      : path.includes("cursor=")
+        ? { items: [old], nextCursor: null }
+        : { items: [row], nextCursor: "older" },
+  );
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Load older evidence");
+  await screen.findByText(old.excerpt);
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Redact evidence" })[1],
+  );
+  await screen.findByText("Redact this evidence?");
+  click("Refresh evidence");
+  expect(
+    screen.queryByRole("button", { name: "Confirm redaction" }),
+  ).toBeNull();
+  await screen.findByText(row.excerpt);
+  expect(screen.queryByText(old.excerpt)).toBeNull();
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
+it("keeps an uncertain deletion's exact command through refresh after its lost committed reply", async () => {
+  h.privacy = false;
+  let removed = false;
+  let attempts = 0;
+  h.transport.mockImplementation(async (path, init) => {
+    if (init?.method === "DELETE") {
+      removed = true;
+      if (++attempts === 1) throw Error("Lost committed deletion reply");
+      return { localComplete: true, pendingDestinations: [] };
+    }
+    if (path.endsWith(row.id)) return row;
+    return { items: removed ? [] : [row], nextCursor: null };
+  });
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Redact evidence");
+  await screen.findByText("Redact this evidence?");
+  click("Confirm redaction");
+  await screen.findByText("Lost committed deletion reply");
+  click("Refresh evidence");
+  await screen.findByText("No recent manual evidence.");
+  expect(
+    screen.queryByRole("button", { name: "Confirm redaction" }),
+  ).toBeNull();
+  expect(screen.queryByText(row.excerpt)).toBeNull();
+  expect(attempts).toBe(1);
+  click("Retry exact command");
+  await screen.findByText(/Removed locally/);
+  const commands = h.request.mock.calls.filter(
+    ([, init]) => init?.method === "DELETE",
+  );
+  expect(commands).toHaveLength(2);
+  expect(commands[1]).toEqual(commands[0]);
+});
+
+it.each(["success", "failure"])(
+  "discards a late redaction-detail %s after local invalidation",
+  async (outcome) => {
+    let finish!: (value: unknown) => void;
+    let fail!: (cause: Error) => void;
+    let removed = false;
+    h.privacy = false;
+    h.transport.mockImplementation(async (path) =>
+      path.endsWith(row.id)
+        ? new Promise((resolve, reject) => {
+            finish = resolve;
+            fail = reject;
+          })
+        : { items: removed ? [] : [row], nextCursor: null },
+    );
+    const view = render(<ManualEvidenceClient invalidation={0} />);
+    await screen.findByText(row.excerpt);
+    click("Redact evidence");
+    removed = true;
+    view.rerender(<ManualEvidenceClient invalidation={1} />);
+    await screen.findByText("No recent manual evidence.");
+    await act(async () =>
+      outcome === "success"
+        ? finish({ ...row, excerpt: "Obsolete selected detail" })
+        : fail(Error("Obsolete detail failure")),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Confirm redaction" }),
+    ).toBeNull();
+    expect(
+      screen.queryByText(/Obsolete selected detail|Obsolete detail failure/),
+    ).toBeNull();
+    expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  },
+);
