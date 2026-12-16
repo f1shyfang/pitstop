@@ -949,134 +949,182 @@ describe.skipIf(!databaseUrl)(
       const client = fixture.client;
       const before = await angleSuggestionEffects();
       const resultPath = `suggestion-results/${completed.resultId}`;
+      const other = await data(
+        mounted("POST", "audiences", { label: "Other current proof audience" }),
+      );
+      const [original] =
+        await client`SELECT input_hash FROM planning_requests WHERE workspace_id=${workspaceId} AND id=${completed.requestId}`;
       // Each mutation is deliberately invalid historical evidence, not a new
       // supported producer. Restore the proof and recheck valid readback after
       // each probe, so a preceding failure cannot mask a later missing check.
-      const probes: Array<[string, string, string, string]> = [
+      const probes: Array<[string, string, string, string, string?, string?]> =
         [
-          "request operation",
-          "planning_requests",
-          "provider_operation_id='other-controlled-operation'",
-          "provider_operation_id=$3",
-        ],
-        [
-          "request state",
-          "planning_requests",
-          "state='failed'",
-          "state='succeeded'",
-        ],
-        [
-          "request cancellation",
-          "planning_requests",
-          "cancel_requested_at=clock_timestamp()",
-          "cancel_requested_at=NULL",
-        ],
-        ["request attempt", "planning_requests", "attempt=2", "attempt=1"],
-        [
-          "request lease",
-          "planning_requests",
-          "lease_token=gen_random_uuid(),lease_expires_at=clock_timestamp()+interval '1 minute'",
-          "lease_token=NULL,lease_expires_at=NULL",
-        ],
-        [
-          "attempt phase",
-          "planning_request_attempts",
-          "phase='unknown'",
-          "phase='completed'",
-        ],
-        [
-          "attempt operation",
-          "planning_request_attempts",
-          "remote_operation_id='other-controlled-operation'",
-          "remote_operation_id=$3",
-        ],
-        [
-          "attempt reservation",
-          "planning_request_attempts",
-          "billing_reservation_id=NULL",
-          "billing_reservation_id=(SELECT reservation_id FROM planning_billing_settlement_outbox WHERE workspace_id=$1 AND request_id=$2 AND action='capture')",
-        ],
-        [
-          "dispatch stamp",
-          "planning_request_attempts",
-          "dispatch_marked_at=NULL",
-          "dispatch_marked_at=started_at",
-        ],
-        [
-          "completion stamp",
-          "planning_request_attempts",
-          "completed_at=NULL",
-          "completed_at=ended_at",
-        ],
-        [
-          "ended stamp",
-          "planning_request_attempts",
-          "ended_at=NULL",
-          "ended_at=completed_at",
-        ],
-        [
-          "attempt delivery",
-          "planning_request_attempts",
-          "delivery_reference='different-delivery'",
-          "delivery_reference=(SELECT delivery_reference FROM planning_billing_settlement_outbox WHERE workspace_id=$1 AND request_id=$2 AND action='capture')",
-        ],
-        [
-          "capture units",
-          "planning_request_attempts",
-          "billable_units=2",
-          "billable_units=1",
-        ],
-        [
-          "validated output",
-          "planning_request_attempts",
-          'validated_output=\'{"kind":"angle_suggestion","suggestions":[]}\'::jsonb',
-          "validated_output=jsonb_build_object('kind','angle_suggestion','suggestions',(SELECT suggestions FROM planning_suggestion_results WHERE workspace_id=$1 AND request_id=$2))",
-        ],
-        [
-          "result count",
-          "planning_suggestion_results",
-          "suggestions='[]'::jsonb",
-          "suggestions=(SELECT validated_output->'suggestions' FROM planning_request_attempts WHERE workspace_id=$1 AND request_id=$2 AND ordinal=1)",
-        ],
-        [
-          "adapter identity",
-          "planning_suggestion_results",
-          "adapter_id=''",
-          "adapter_id='controlled-native-angle-adapter'",
-        ],
-        [
-          "model identity",
-          "planning_suggestion_results",
-          "model_id=''",
-          "model_id='controlled-native-angle-model'",
-        ],
-        [
-          "capture binding",
-          "planning_billing_settlement_outbox",
-          "delivery_reference='different-capture-delivery'",
-          "delivery_reference=(SELECT delivery_reference FROM planning_request_attempts WHERE workspace_id=$1 AND request_id=$2 AND ordinal=1)",
-        ],
-        [
-          "capture action",
-          "planning_billing_settlement_outbox",
-          "action='retain'",
-          "action='capture'",
-        ],
-      ];
-      for (const [name, table, change, restore] of probes) {
-        const column = table === "planning_requests" ? "id" : "request_id";
-        const parameters = [
-          workspaceId,
-          completed.requestId,
-          completed.operationId,
+          [
+            "request audience",
+            "planning_requests",
+            "audience_id=$3",
+            "audience_id=$3",
+            other.id,
+            completed.audience.id,
+          ],
+          [
+            "input audience",
+            "planning_requests",
+            "input=jsonb_build_object('audienceId',$3::text)",
+            "input=jsonb_build_object('audienceId',$3::text)",
+            other.id,
+            completed.audience.id,
+          ],
+          [
+            "input digest",
+            "planning_requests",
+            "input_hash=repeat('0',64)",
+            "input_hash=$3",
+            undefined,
+            original.input_hash,
+          ],
+          [
+            "blank adapter",
+            "planning_suggestion_results",
+            "adapter_id=E'\\t\\n'",
+            "adapter_id='controlled-native-angle-adapter'",
+          ],
+          [
+            "blank model",
+            "planning_suggestion_results",
+            "model_id=E'\\t'",
+            "model_id='controlled-native-angle-model'",
+          ],
+          [
+            "request operation",
+            "planning_requests",
+            "provider_operation_id='other-controlled-operation'",
+            "provider_operation_id=$3",
+          ],
+          [
+            "request state",
+            "planning_requests",
+            "state='failed'",
+            "state='succeeded'",
+          ],
+          [
+            "request cancellation",
+            "planning_requests",
+            "cancel_requested_at=clock_timestamp()",
+            "cancel_requested_at=NULL",
+          ],
+          ["request attempt", "planning_requests", "attempt=2", "attempt=1"],
+          [
+            "request lease",
+            "planning_requests",
+            "lease_token=gen_random_uuid(),lease_expires_at=clock_timestamp()+interval '1 minute'",
+            "lease_token=NULL,lease_expires_at=NULL",
+          ],
+          [
+            "attempt phase",
+            "planning_request_attempts",
+            "phase='unknown'",
+            "phase='completed'",
+          ],
+          [
+            "attempt operation",
+            "planning_request_attempts",
+            "remote_operation_id='other-controlled-operation'",
+            "remote_operation_id=$3",
+          ],
+          [
+            "attempt reservation",
+            "planning_request_attempts",
+            "billing_reservation_id=NULL",
+            "billing_reservation_id=(SELECT reservation_id FROM planning_billing_settlement_outbox WHERE workspace_id=$1 AND request_id=$2 AND action='capture')",
+          ],
+          [
+            "dispatch stamp",
+            "planning_request_attempts",
+            "dispatch_marked_at=NULL",
+            "dispatch_marked_at=started_at",
+          ],
+          [
+            "completion stamp",
+            "planning_request_attempts",
+            "completed_at=NULL",
+            "completed_at=ended_at",
+          ],
+          [
+            "ended stamp",
+            "planning_request_attempts",
+            "ended_at=NULL",
+            "ended_at=completed_at",
+          ],
+          [
+            "attempt delivery",
+            "planning_request_attempts",
+            "delivery_reference='different-delivery'",
+            "delivery_reference=(SELECT delivery_reference FROM planning_billing_settlement_outbox WHERE workspace_id=$1 AND request_id=$2 AND action='capture')",
+          ],
+          [
+            "capture units",
+            "planning_request_attempts",
+            "billable_units=2",
+            "billable_units=1",
+          ],
+          [
+            "validated output",
+            "planning_request_attempts",
+            'validated_output=\'{"kind":"angle_suggestion","suggestions":[]}\'::jsonb',
+            "validated_output=jsonb_build_object('kind','angle_suggestion','suggestions',(SELECT suggestions FROM planning_suggestion_results WHERE workspace_id=$1 AND request_id=$2))",
+          ],
+          [
+            "result count",
+            "planning_suggestion_results",
+            "suggestions='[]'::jsonb",
+            "suggestions=(SELECT validated_output->'suggestions' FROM planning_request_attempts WHERE workspace_id=$1 AND request_id=$2 AND ordinal=1)",
+          ],
+          [
+            "adapter identity",
+            "planning_suggestion_results",
+            "adapter_id=''",
+            "adapter_id='controlled-native-angle-adapter'",
+          ],
+          [
+            "model identity",
+            "planning_suggestion_results",
+            "model_id=''",
+            "model_id='controlled-native-angle-model'",
+          ],
+          [
+            "capture binding",
+            "planning_billing_settlement_outbox",
+            "delivery_reference='different-capture-delivery'",
+            "delivery_reference=(SELECT delivery_reference FROM planning_request_attempts WHERE workspace_id=$1 AND request_id=$2 AND ordinal=1)",
+          ],
+          [
+            "capture action",
+            "planning_billing_settlement_outbox",
+            "action='retain'",
+            "action='capture'",
+          ],
         ];
-        // The identifier and clauses come only from the fixed table above.
-        const mutate = (clause: string) =>
+      for (const [
+        name,
+        table,
+        change,
+        restore,
+        invalidValue,
+        originalValue,
+      ] of probes) {
+        const column = table === "planning_requests" ? "id" : "request_id";
+        // Only fixed names/clauses from the table above. Bind values separately.
+        const mutate = (clause: string, value = completed.operationId) =>
           client.unsafe(
             `UPDATE ${table} SET ${clause} WHERE workspace_id=$1 AND ${column}=$2`,
-            clause.includes("$3") ? parameters : parameters.slice(0, 2),
+            [
+              workspaceId,
+              completed.requestId,
+              ...(clause.includes("$3") ? [value] : []),
+            ],
           );
-        await mutate(change);
+        await mutate(change, invalidValue);
         try {
           const status = await data(
             mounted("GET", `requests/${completed.requestId}`),
@@ -1090,7 +1138,7 @@ describe.skipIf(!databaseUrl)(
           ).toBe(404);
           expect(await angleSuggestionEffects(), name).toEqual(before);
         } finally {
-          await mutate(restore);
+          await mutate(restore, originalValue);
         }
         expect(
           (await mounted("GET", resultPath)).status,

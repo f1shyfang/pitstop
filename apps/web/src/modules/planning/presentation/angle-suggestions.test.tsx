@@ -178,12 +178,13 @@ it("keeps unknown outcomes blocked and uses only the explicitly available cancel
   h.request.mockImplementation(async (path, init) => {
     if (init?.method) {
       requested = true;
-      return { cancellationPending: true };
+      return status({ state: "cancelled", errorCode: null, version: 2 });
     }
     if (path.includes("requests/"))
       return status({
-        state: requested ? "running" : "pending",
-        errorCode: requested ? "OUTCOME_UNKNOWN" : null,
+        state: requested ? "cancelled" : "pending",
+        version: requested ? 2 : 1,
+        errorCode: null,
         canCancel: !requested,
       });
     return {
@@ -206,8 +207,8 @@ it("keeps unknown outcomes blocked and uses only the explicitly available cancel
   ).toHaveProperty("disabled", true);
   expect(screen.queryByText("OUTCOME_UNKNOWN")).toBeNull();
   click("Request angle cancellation");
-  await screen.findByText(/Cancellation was requested/);
-  expect(screen.queryByText("Angle request was cancelled.")).toBeNull();
+  await screen.findByText("Cancellation was verified.");
+  expect(screen.getByText("Angle request was cancelled.")).toBeTruthy();
   const writes = h.request.mock.calls.filter(([, init]) => init?.method);
   expect(writes).toHaveLength(1);
   expect(writes[0][0]).toBe(`/api/planning/requests/${requestId}/cancel`);
@@ -525,6 +526,7 @@ it("keeps previously archived accepted suggestions read-only and preserves their
   await screen.findByText(/Previously accepted · Archived/);
   expect(screen.queryByLabelText("Accept suggestion 1")).toBeNull();
   click("Refresh accepted angles in the angle list");
+  await waitFor(() => expect(p.onAccepted).toHaveBeenCalledOnce());
   expect(p.onAccepted.mock.calls[0][0][0]).toMatchObject({
     active: false,
     provenance: "manual",
@@ -669,4 +671,259 @@ it("retains a refused cancel key when authoritative readback fails and permits o
   await waitFor(() => expect(writes).toBe(2));
   const commands = h.request.mock.calls.filter(([, init]) => init?.method);
   expect(commands[1]).toEqual(commands[0]);
+});
+
+const ok = (id = requestId, rid = resultId) =>
+  status({
+    id,
+    state: "succeeded",
+    version: 2,
+    attempt: 1,
+    errorCode: null,
+    resultId: rid,
+  });
+const rid2 = "10000000-0000-4000-8000-000000000004",
+  did2 = "10000000-0000-4000-8000-000000000005";
+const regular = async (name: string) => {
+  fireEvent.click(await screen.findByRole("button", { name }));
+};
+const openOne = async () => {
+  await regular("Open angle request");
+  await regular("Read verified suggestions");
+};
+const select = async () => {
+  fireEvent.click(await screen.findByLabelText("Accept suggestion 1"));
+};
+it("does not offer cancellation for a claimed request reported by newly refreshed history", async () => {
+  let claimed = false;
+  h.request.mockImplementation(async (path) => {
+    const row = status({
+      state: claimed ? "running" : "pending",
+      version: claimed ? 2 : 1,
+      errorCode: null,
+      canCancel: !claimed,
+    });
+    return path.includes("requests/") ? row : { items: [row] };
+  });
+  render(<AngleSuggestions {...props()} />);
+  await regular("Open angle request");
+  await screen.findByRole("button", { name: "Request angle cancellation" });
+  claimed = true;
+  await act(async () => click("Refresh angle request history"));
+
+  expect(
+    screen.queryByRole("button", { name: "Request angle cancellation" }) ===
+      null,
+  ).toBe(true);
+});
+it("withdraws previously verified suggestions on 404 of that same result", async () => {
+  let gone = false;
+  h.request.mockImplementation(async (path) => {
+    if (path.includes("requests/")) return ok();
+    if (path.includes("suggestion-results/")) {
+      if (gone) throw Object.assign(Error("gone"), { status: 404 });
+      return result([1]);
+    }
+    return { items: [ok()] };
+  });
+  render(<AngleSuggestions {...props()} />);
+  await openOne();
+  await select();
+  gone = true;
+  await act(async () => click("Read verified suggestions"));
+  await screen.findByRole("alert");
+
+  expect(!!screen.queryByText("Verified angle 0")).toBe(false);
+});
+it("a rejected acceptance without authoritative readback cannot be retired by opening an unrelated verified request", async () => {
+  let conflict = false;
+  h.request.mockImplementation(async (path, init) => {
+    if (init?.method) {
+      conflict = true;
+      throw Object.assign(Error("collision"), { status: 409 });
+    }
+    if (path.includes(`requests/${rid2}`)) return ok(rid2, did2);
+    if (path.includes(`requests/${requestId}`)) {
+      if (conflict) throw Error("No readback");
+      return ok();
+    }
+    if (path.includes(`suggestion-results/${did2}`))
+      return { ...result(), requestId: rid2, id: did2, adapterId: "second" };
+    if (path.includes("suggestion-results/")) return result();
+    return { items: [ok(), ok(rid2, did2)] };
+  });
+  render(<AngleSuggestions {...props()} />);
+  fireEvent.click(
+    (await screen.findAllByRole("button", { name: "Open angle request" }))[0],
+  );
+  await regular("Read verified suggestions");
+  await select();
+  click("Accept selected angles");
+  await screen.findByText(/outcome is uncertain/);
+  const retire = () =>
+    !!screen.queryByRole("button", {
+      name: "Retire refused acceptance after review",
+    });
+  expect(retire()).toBe(false);
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Open angle request" })[1],
+  );
+  await act(async () => {});
+  await regular("Read verified suggestions");
+  await screen.findByText(/second ·/);
+  expect(retire()).toBe(false);
+});
+it("a failed history read does not tell the user there were no prior requests", async () => {
+  h.request.mockRejectedValue(Error("read failed"));
+  render(<AngleSuggestions {...props()} />);
+  await screen.findByRole("alert");
+  const label = !!screen.queryByText(/No saved angle requests/);
+
+  expect(label).toBe(false);
+});
+it("renders a valid worker result with a 1001-codepoint description under the 2000-codepoint limit", async () => {
+  const value = result();
+  value.suggestions[0].description = "😀".repeat(1001);
+  h.request.mockImplementation(async (path) =>
+    path.includes("requests/")
+      ? ok()
+      : path.includes("suggestion-results/")
+        ? value
+        : { items: [ok()] },
+  );
+  render(<AngleSuggestions {...props()} />);
+  await openOne();
+  await act(async () => {});
+
+  expect(!!screen.queryByLabelText("Accept suggestion 1")).toBe(true);
+});
+it("a non-confirming cancel response followed by exact still-cancellable pending status retains the cancellation key", async () => {
+  const row = status({ state: "pending", errorCode: null, canCancel: true });
+  h.request.mockImplementation(async (path, init) =>
+    init?.method
+      ? { ...row, id: rid2, state: "cancelled" }
+      : path.includes("requests/")
+        ? row
+        : { items: [row] },
+  );
+  render(<AngleSuggestions {...props()} />);
+  await regular("Open angle request");
+  await regular("Request angle cancellation");
+  await act(async () => {});
+
+  expect(sessionStorage.length).toBe(1);
+});
+it("refreshing the same result preserves a still-unaccepted selection", async () => {
+  h.request.mockImplementation(async (path) =>
+    path.includes("requests/")
+      ? ok()
+      : path.includes("suggestion-results/")
+        ? result()
+        : { items: [ok()] },
+  );
+  render(<AngleSuggestions {...props()} />);
+  await openOne();
+  await select();
+  await act(async () => click("Read verified suggestions"));
+  expect(
+    (screen.getByLabelText("Accept suggestion 1") as HTMLInputElement).checked,
+  ).toBe(true);
+});
+
+it("withdraws selected suggestions when authoritative history removes their result proof", async () => {
+  let withdrawn = false;
+  h.request.mockImplementation(async (path) => {
+    if (path.includes("requests/")) return ok();
+    if (path.includes("suggestion-results/")) return result();
+    return {
+      items: [
+        withdrawn
+          ? status({
+              state: "succeeded",
+              version: 2,
+              errorCode: null,
+              resultId: null,
+            })
+          : ok(),
+      ],
+    };
+  });
+  render(<AngleSuggestions {...props()} />);
+  await openOne();
+  await select();
+  withdrawn = true;
+  await act(async () => click("Refresh angle request history"));
+  expect(screen.getByText(/result evidence is incomplete/)).toBeTruthy();
+  expect(screen.queryByText("Verified angle 0")).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Accept selected angles" }),
+  ).toBeNull();
+});
+
+it("cannot retire an unreadable cancellation conflict by reading another request's result", async () => {
+  let conflict = false;
+  const pending = status({
+    state: "pending",
+    errorCode: null,
+    canCancel: true,
+  });
+  h.request.mockImplementation(async (path, init) => {
+    if (init?.method) {
+      conflict = true;
+      throw Object.assign(Error("conflict"), { status: 409 });
+    }
+    if (path.endsWith(`/requests/${requestId}`)) {
+      if (conflict) throw Error("Unreadable");
+      return pending;
+    }
+    if (path.endsWith(`/requests/${rid2}`)) return ok(rid2, did2);
+    if (path.endsWith(`/suggestion-results/${did2}`))
+      return { ...result(), id: did2, requestId: rid2, adapterId: "second" };
+    return { items: [pending, ok(rid2, did2)] };
+  });
+  render(<AngleSuggestions {...props()} />);
+  fireEvent.click(
+    (await screen.findAllByRole("button", { name: "Open angle request" }))[0],
+  );
+  await regular("Request angle cancellation");
+  await screen.findByText(/outcome is uncertain/);
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Open angle request" })[1],
+  );
+  await regular("Read verified suggestions");
+  await screen.findByText(/second ·/);
+  expect(
+    screen.queryByRole("button", {
+      name: "Retire saved cancellation after review",
+    }),
+  ).toBeNull();
+  expect(sessionStorage.length).toBe(1);
+});
+
+it("re-reads accepted lifecycle before offering rows and withdraws cached rows if that read fails", async () => {
+  let fail = false;
+  const p = props();
+  h.request.mockImplementation(async (path) => {
+    if (path.includes("requests/")) return ok();
+    if (path.includes("suggestion-results/")) {
+      if (fail) throw Object.assign(Error("Gone"), { status: 404 });
+      return result([0]);
+    }
+    return { items: [ok()] };
+  });
+  render(<AngleSuggestions {...p} />);
+  await openOne();
+  await screen.findByText(/Previously accepted · Active/);
+  fail = true;
+  await act(async () => click("Refresh accepted angles in the angle list"));
+  expect(p.onAccepted).not.toHaveBeenCalled();
+  expect(screen.queryByText("Verified angle 0")).toBeNull();
+  expect(
+    screen.queryByRole("button", {
+      name: "Refresh accepted angles in the angle list",
+    }),
+  ).toBeNull();
+  expect(screen.getByRole("alert").textContent).toContain(
+    "Suggestions could not be verified",
+  );
 });

@@ -732,6 +732,7 @@ describe("Planner angle pagination", () => {
   afterEach(cleanup);
 
   beforeEach(() => {
+    sessionStorage.clear();
     planningFetch.mockReset();
     setGeneration(1);
     setWorkspaceId("workspace-1");
@@ -890,6 +891,203 @@ describe("Planner angle pagination", () => {
     ).toBeTruthy();
   });
 
+  it.each([
+    "delayedFirstPage",
+    "staleArchive",
+    "heldRefresh",
+    "heldRefreshEdit",
+  ])(
+    "preserves existing angle pages and fresh accepted lifecycle for %s",
+    async (mode) => {
+      const aid = "10000000-0000-4000-8000-000000000001",
+        rid = "10000000-0000-4000-8000-000000000002",
+        resultId = "10000000-0000-4000-8000-000000000003",
+        acceptedId = "20000000-0000-4000-8000-000000000001";
+      const request = {
+        id: rid,
+        kind: "angle_suggestion",
+        audienceId: aid,
+        state: "succeeded",
+        version: 1,
+        attempt: 1,
+        errorCode: null,
+        resultId,
+        canRetry: false,
+        canCancel: false,
+        createdAt: "2026-12-17T00:00:00Z",
+      };
+      let accepted = false;
+      const held = deferred<{
+          items: ReturnType<typeof angle>[];
+          nextCursor: string;
+        }>(),
+        firstPage = {
+          items: [
+            angle("existing-a", "Selected existing"),
+            angle("existing-b", "Other choice"),
+          ],
+          nextCursor: "cursor-a",
+        };
+      const heldResult = deferred<unknown>();
+      let resultReads = 0;
+      let capturedResult: unknown;
+      let page = 0,
+        archived = false,
+        edited = false;
+      const current = () => ({
+        ...angle(
+          acceptedId,
+          edited ? "Edited accepted angle" : "Accepted current angle",
+        ),
+        version: archived || edited ? 2 : 1,
+        provenance: "provider",
+        active: !archived,
+        audienceId: aid,
+      });
+      planningFetch.mockImplementation(
+        async (path: string, init?: RequestInit) => {
+          if (
+            path === `/api/planning/angles/${acceptedId}` &&
+            init?.method === "PATCH"
+          ) {
+            edited = true;
+            return current();
+          }
+          if (path.endsWith("/accept")) {
+            accepted = true;
+            return { resultId, audienceId: aid, angleIds: [acceptedId] };
+          }
+          if (path.endsWith("/archive")) {
+            archived = true;
+            return current();
+          }
+          if (path === campaignPath)
+            return campaign({ audienceId: aid, angleIds: ["existing-a"] });
+          if (path === "/api/planning/audiences")
+            return { items: [{ ...audienceA, id: aid }] };
+          if (path === "/api/planning/objective")
+            return { text: "Goal", version: 1 };
+          if (path.startsWith("/api/planning/angles?")) {
+            page++;
+            if (page === 1 && mode === "delayedFirstPage") return held.promise;
+            return { ...firstPage, items: firstPage.items };
+          }
+          if (path.startsWith("/api/planning/angle-suggestions?"))
+            return { items: [request] };
+          if (path === `/api/planning/requests/${rid}`) return request;
+          if (path === `/api/planning/suggestion-results/${resultId}`) {
+            const value = {
+              id: resultId,
+              requestId: rid,
+              audienceId: aid,
+              adapterId: "test",
+              modelId: "angle",
+              suggestions: Array.from({ length: 5 }, (_, index) => ({
+                index,
+                name: `Suggestion ${index}`,
+                description: `Description ${index}`,
+                acceptedAngle: accepted && index === 0 ? current() : null,
+              })),
+            };
+            resultReads++;
+            if (mode.startsWith("heldRefresh") && resultReads === 3) {
+              capturedResult = value;
+              return heldResult.promise;
+            }
+            return value;
+          }
+          throw Error(`unexpected request ${path}`);
+        },
+      );
+      render(
+        <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
+      );
+      const click = async (name: string) => {
+        fireEvent.click(await screen.findByRole("button", { name }));
+      };
+      await click("Open angle request");
+      await click("Read verified suggestions");
+      fireEvent.click(await screen.findByLabelText("Accept suggestion 1"));
+      const acceptButton = screen.getByRole("button", {
+        name: "Accept selected angles",
+      });
+      expect(acceptButton).toHaveProperty("disabled", false);
+      fireEvent.click(acceptButton);
+      const offered = await screen.findByRole("checkbox", {
+        name: /Accepted current angle/,
+      });
+      if (mode === "delayedFirstPage") {
+        await act(async () => held.resolve(firstPage));
+        const selected = screen.queryByRole("checkbox", {
+          name: /Selected existing/,
+        });
+        const more = screen.queryByRole("button", { name: "Load more angles" });
+
+        expect(selected).toHaveProperty("checked", true);
+        expect(more).toBeTruthy();
+        expect(page).toBe(1);
+      } else {
+        if (mode.startsWith("heldRefresh")) {
+          await click("Refresh accepted angles in the angle list");
+          await waitFor(() => expect(resultReads).toBe(3));
+        }
+        if (mode === "heldRefreshEdit") {
+          fireEvent.click(
+            within(offered.closest(".info-row") as HTMLElement).getByRole(
+              "button",
+              { name: "Edit angle" },
+            ),
+          );
+          const editor = screen.getByRole("form", {
+            name: "Edit angle Accepted current angle",
+          });
+          fireEvent.change(
+            within(editor).getByRole("textbox", { name: "Angle name" }),
+            { target: { value: "Edited accepted angle" } },
+          );
+          fireEvent.submit(editor);
+          await waitFor(() => expect(page).toBe(2));
+          await screen.findByRole("checkbox", {
+            name: /Edited accepted angle/,
+          });
+          await act(async () => heldResult.resolve(capturedResult));
+          expect(
+            screen.getByRole("checkbox", { name: /Edited accepted angle/ }),
+          ).toHaveProperty("disabled", false);
+          expect(
+            screen.queryByRole("checkbox", { name: /Accepted current angle/ }),
+          ).toBeNull();
+          return;
+        }
+        fireEvent.click(
+          within(offered.closest(".info-row") as HTMLElement).getByRole(
+            "button",
+            {
+              name: "Archive angle",
+            },
+          ),
+        );
+        await click("Confirm archive");
+        await waitFor(() => expect(page).toBe(2));
+        await act(async () => {});
+        const first = screen.queryByRole("checkbox", {
+          name: /Accepted current angle/,
+        });
+        expect(!first || first.hasAttribute("disabled")).toBe(true);
+
+        if (mode === "heldRefresh")
+          await act(async () => heldResult.resolve(capturedResult));
+        else await click("Refresh accepted angles in the angle list");
+        await act(async () => {});
+        expect(resultReads).toBe(3);
+        const resumed = screen.queryByRole("checkbox", {
+          name: /Accepted current angle/,
+        });
+
+        expect(!resumed || resumed.hasAttribute("disabled")).toBe(true);
+      }
+    },
+  );
   function hasListItemContaining(value: string) {
     return screen
       .getAllByRole("listitem")

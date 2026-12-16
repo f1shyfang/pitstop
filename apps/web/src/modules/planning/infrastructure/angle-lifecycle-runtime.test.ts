@@ -742,17 +742,18 @@ describe("Planning suggested angles through the mounted handlers", () => {
   it("checks the producer proof and commits the chosen, ordered indices only once", async () => {
     const { db, handler } = await setup();
     try {
-      const requestId = "44444444-4444-4444-8444-444444444444";
+      const requestId = (await (await handler(submit())).json()).data
+        .id as string;
       const attemptId = "55555555-5555-4555-8555-555555555555";
       const suggestions = Array.from({ length: 5 }, (_, i) => ({
         name: `Suggestion ${i}`,
         description: `Description ${i}`,
       }));
-      // Historical producer fixture. Only native cases exercise worker completion.
+      // Use the real scoped request and hash. This isolated historical
+      // completion is synthetic. Only native cases drive the worker and store.
       await db.query(
-        `INSERT INTO planning_requests(id,workspace_id,actor_id,kind,audience_id,state,input,input_hash,created_by,provider_operation_id)
-        VALUES($1,$2,$3,'angle_suggestion',$4,'succeeded','{}',$5,$3,'test-operation')`,
-        [requestId, workspaceId, actorId, audienceId, "a".repeat(64)],
+        "UPDATE planning_requests SET state='succeeded', error_code=NULL, provider_operation_id='test-operation' WHERE id=$1",
+        [requestId],
       );
       await db.query(
         `INSERT INTO planning_suggestion_results(id,workspace_id,request_id,suggestions,adapter_id,model_id)
@@ -786,6 +787,29 @@ describe("Planning suggested angles through the mounted handlers", () => {
         `INSERT INTO planning_billing_settlement_outbox(workspace_id,request_id,attempt_id,reservation_id,action,delivery_reference,units,idempotency_key)
         VALUES ($1,$2,$3,'controlled-reservation','capture','controlled-delivery',1,'controlled-key')`,
         [workspaceId, requestId, attemptId],
+      );
+      await db.query("UPDATE planning_suggestion_results SET adapter_id=$1", [
+        "\t\n",
+      ]);
+      expect.soft((await get()).status).toBe(404);
+      await db.query(
+        "UPDATE planning_suggestion_results SET adapter_id='test-adapter'",
+      );
+      await db.query(
+        "UPDATE planning_requests SET audience_id=$1 WHERE id=$2",
+        [angleId, requestId],
+      );
+      expect.soft((await get()).status).toBe(404);
+      expect
+        .soft(
+          (await (await handler(read(`requests/${requestId}`))).json()).data
+            .resultId,
+        )
+        .toBeNull();
+      expect.soft((await accept([1], resultId)).status).toBe(404);
+      await db.query(
+        "UPDATE planning_requests SET audience_id=$1 WHERE id=$2",
+        [audienceId, requestId],
       );
       const initial = await get();
       expect(initial.status).toBe(200);

@@ -90,6 +90,10 @@ type SuggestionRow = {
   audience_id: string;
   adapter_id: string;
   model_id: string;
+  input_hash: string;
+  remote_operation_id: string;
+  billing_reservation_id: string;
+  delivery_reference: string;
   validated_output: unknown;
   suggestions: unknown;
 };
@@ -115,7 +119,7 @@ function missing(): never {
 // Require the matching attempt and capture evidence produced in the same worker transaction.
 const proof = `
  SELECT s.id,s.request_id,s.adapter_id,s.model_id,s.suggestions,
-        q.audience_id,a.validated_output
+        q.audience_id,q.input_hash,a.remote_operation_id,a.billing_reservation_id,a.delivery_reference,a.validated_output
  FROM planning_suggestion_results s
  JOIN planning_requests q ON q.workspace_id=s.workspace_id AND q.id=s.request_id
  JOIN planning_request_attempts a ON a.workspace_id=q.workspace_id AND a.request_id=q.id
@@ -123,20 +127,38 @@ const proof = `
  WHERE s.workspace_id=$1 AND q.actor_id=$2 AND q.created_by=q.actor_id
    AND q.kind='angle_suggestion' AND q.state='succeeded'
    AND q.audience_id IS NOT NULL AND q.thread_id IS NULL AND q.pilot_protocol IS NULL
+   AND q.input=jsonb_build_object('audienceId',q.audience_id::text)
    AND q.cancel_requested_at IS NULL AND q.error_code IS NULL
    AND q.lease_token IS NULL AND q.lease_expires_at IS NULL
    AND a.phase='completed' AND a.dispatch_marked_at IS NOT NULL
    AND a.completed_at IS NOT NULL AND a.ended_at IS NOT NULL
    AND a.remote_operation_id=q.provider_operation_id AND btrim(a.remote_operation_id)<>''
    AND btrim(a.billing_reservation_id)<>'' AND btrim(a.delivery_reference)<>''
-   AND a.billable_units>=0 AND a.settlement_state IN ('capture_pending','captured')
+   AND a.billable_units>=0 AND a.billable_units<'Infinity'::numeric AND a.settlement_state IN ('capture_pending','captured')
    AND btrim(s.adapter_id)<>'' AND btrim(s.model_id)<>''
    AND EXISTS(SELECT 1 FROM planning_billing_settlement_outbox o
        WHERE o.workspace_id=q.workspace_id AND o.request_id=q.id AND o.attempt_id=a.id
        AND o.action='capture' AND o.reservation_id=a.billing_reservation_id
        AND o.delivery_reference=a.delivery_reference AND o.units=a.billable_units)`;
 
+function suggestionHash(audienceId: string) {
+  return createHash("sha256")
+    .update(canonicalJson({ audienceId }))
+    .digest("hex");
+}
+
 function verifiedSuggestions(row: SuggestionRow) {
+  if (
+    row.input_hash !== suggestionHash(row.audience_id) ||
+    ![
+      row.adapter_id,
+      row.model_id,
+      row.remote_operation_id,
+      row.billing_reservation_id,
+      row.delivery_reference,
+    ].every((value) => typeof value === "string" && value.trim().length > 0)
+  )
+    return null;
   try {
     const parsed = validateRelayOutput("angle_suggestion", {
       suggestions: row.suggestions,
@@ -215,9 +237,7 @@ export function angleSuggestions(
         audience: audienceVersion,
         objective: objectiveVersion,
       };
-      const digest = createHash("sha256")
-        .update(canonicalJson(input))
-        .digest("hex");
+      const digest = suggestionHash(audienceId);
       const {
         rows: [row],
       } = await connection.query<StatusRow>(

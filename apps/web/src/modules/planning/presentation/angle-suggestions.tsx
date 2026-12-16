@@ -54,7 +54,11 @@ const resultSchema = z
             .trim()
             .min(1)
             .refine((value) => [...value].length <= 120),
-          description: z.string().trim().min(1).max(2000),
+          description: z
+            .string()
+            .trim()
+            .min(1)
+            .refine((value) => [...value].length <= 2000),
           acceptedAngle: angleSchema.nullable(),
         }),
       )
@@ -188,6 +192,9 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
   const conflictRef = useRef<Command | null>(null);
   const [retirable, setRetirable] = useState<Command | null>(null);
   const [lastReadAt, setLastReadAt] = useState(0);
+  const [historyReady, setHistoryReady] = useState(false);
+  const statusRef = useRef<Status | null>(null);
+  const resultRef = useRef<Result | null>(null);
   const [history, setHistory] = useState<Status[]>([]),
     [status, setStatus] = useState<Status | null>(null),
     [result, setResult] = useState<Result | null>(null),
@@ -219,13 +226,25 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
   const checkedStatus = (value: unknown, id?: string) =>
     verifiedStatus(value, props.audienceId, id);
   const storeStatus = (value: Status) => {
+    const previous = statusRef.current;
+    if (previous?.id === value.id && previous.version > value.version) return;
+    statusRef.current = value;
     setStatus(value);
-    setResult(null);
-    setIndices([]);
+    if (
+      previous?.id !== value.id ||
+      previous?.resultId !== value.resultId ||
+      value.state !== "succeeded"
+    ) {
+      resultRef.current = null;
+      setResult(null);
+      setIndices([]);
+    }
     setHistory((previous) =>
       [value, ...previous.filter((row) => row.id !== value.id)].slice(0, 10),
     );
   };
+  const storeStatusRef = useRef(storeStatus);
+  storeStatusRef.current = storeStatus;
   const retire = (command: Command) => {
     if (pendingRef.current !== command) return;
     try {
@@ -253,6 +272,7 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
     const token = {};
     readFlight.current = token;
     setReading(true);
+    setHistoryReady(false);
     setError("");
     try {
       const value = await requestRef.current<{ items: unknown[] }>(
@@ -267,6 +287,11 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
       if (new Set(rows.map((row) => row.id)).size !== rows.length)
         throw Error();
       setHistory(rows);
+      const selected = statusRef.current;
+      const refreshed = rows.find((row) => row.id === selected?.id);
+      if (refreshed && (!selected || refreshed.version >= selected.version))
+        storeStatusRef.current(refreshed);
+      setHistoryReady(true);
       setLastReadAt(Date.now());
     } catch {
       if (currentRef.current() && readFlight.current === token)
@@ -364,7 +389,9 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
     if (
       activeCommand?.kind === "accept" &&
       activeCommand.reviewed &&
-      activeCommand.targetId === value.id
+      activeCommand.targetId === value.id &&
+      activeCommand.requestId === value.requestId &&
+      activeCommand.scope === scope
     ) {
       const rows = activeCommand.indices.map(
         (index) =>
@@ -388,29 +415,65 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
           "Acceptance readback is incomplete. Check suggestions before another write.",
         );
     }
+    const previous = resultRef.current;
+    const sameOriginal =
+      previous?.id === value.id &&
+      previous.requestId === value.requestId &&
+      previous.audienceId === value.audienceId &&
+      previous.adapterId === value.adapterId &&
+      previous.modelId === value.modelId &&
+      previous.suggestions.every((row) => {
+        const next = value.suggestions.find((item) => item.index === row.index);
+        return next?.name === row.name && next.description === row.description;
+      });
+    resultRef.current = value;
     setResult(value);
-    setIndices([]);
+    setIndices((selected) =>
+      sameOriginal
+        ? selected.filter((index) =>
+            value.suggestions.some(
+              (row) => row.index === index && !row.acceptedAngle,
+            ),
+          )
+        : [],
+    );
     setLastReadAt(Date.now());
     if (
       activeCommand &&
       pendingRef.current === activeCommand &&
-      conflictRef.current === activeCommand
+      conflictRef.current === activeCommand &&
+      activeCommand.kind === "accept" &&
+      activeCommand.reviewed &&
+      activeCommand.targetId === value.id &&
+      activeCommand.requestId === value.requestId &&
+      activeCommand.scope === scope
     )
       setRetirable(activeCommand);
     return value;
   }
-  async function openResult() {
+  async function openResult(offerAccepted = false) {
     if (!status || !current() || readFlight.current || writeFlight.current)
       return;
     const token = {};
     readFlight.current = token;
     setReading(true);
     setError("");
+    setResult(null);
     try {
-      await readResult(status);
+      const fresh = await readResult(status);
+      if (fresh && current() && offerAccepted && !propsRef.current.disabled)
+        propsRef.current.onAccepted(
+          fresh.suggestions.flatMap((row) =>
+            row.acceptedAngle ? [row.acceptedAngle] : [],
+          ),
+        );
     } catch {
-      if (current())
+      if (current()) {
+        resultRef.current = null;
+        setResult(null);
+        setIndices([]);
         setError("Suggestions could not be verified. Read suggestions again.");
+      }
     } finally {
       if (readFlight.current === token) {
         readFlight.current = null;
@@ -525,6 +588,8 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
         storeStatus(next);
         retire(command);
       } else if (command.kind === "cancel") {
+        const acknowledged = checkedStatus(value, String(command.targetId));
+        if (acknowledged.state !== "cancelled") throw Error();
         const next = checkedStatus(
           await requestRef.current(
             `/api/planning/requests/${command.targetId}`,
@@ -532,11 +597,11 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
           String(command.targetId),
         );
         if (!current()) return;
+        if (next.state !== "cancelled" || next.version < acknowledged.version)
+          throw Error();
         storeStatus(next);
         retire(command);
-        setNotice(
-          "Cancellation was requested. Check the current status for its outcome.",
-        );
+        setNotice("Cancellation was verified.");
       } else {
         const ack = z
           .object({ resultId: uuid, audienceId: uuid, angleIds: z.array(uuid) })
@@ -674,7 +739,7 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
       <button
         type="button"
         className="button"
-        disabled={locked || unresolved}
+        disabled={locked || unresolved || !historyReady}
         onClick={() => begin("request")}
       >
         Suggest 5 angles
@@ -691,7 +756,7 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {reading && <p role="status">Reading angle requests…</p>}
-      {!reading && !history.length && (
+      {!reading && historyReady && !history.length && (
         <p>No saved angle requests for this audience.</p>
       )}
       {pending && (
@@ -922,14 +987,8 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
             <button
               className="button"
               type="button"
-              disabled={reading || writing || !!props.disabled}
-              onClick={() =>
-                propsRef.current.onAccepted(
-                  result.suggestions.flatMap((row) =>
-                    row.acceptedAngle ? [row.acceptedAngle] : [],
-                  ),
-                )
-              }
+              disabled={reading || writing || !!props.disabled || !!pending}
+              onClick={() => void openResult(true)}
             >
               Refresh accepted angles in the angle list
             </button>
