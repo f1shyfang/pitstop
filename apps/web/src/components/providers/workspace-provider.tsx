@@ -224,9 +224,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   ]);
 
   const signOut = useCallback(async () => {
-    // A retained callback must never sign out a replacement Clerk session.
-    if (!bindingIsCurrent(authBinding.epoch, authBinding.subject, false))
-      return;
+    // Retry only with a live Clerk session, even when workspace content is cleared.
+    if (!bindingIsCurrent(authBinding.epoch, authBinding.subject)) return;
     if (signOutInFlight.current) return;
     signOutInFlight.current = true;
     const attempt = ++signOutAttempt.current;
@@ -261,19 +260,28 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   ]);
 
   useEffect(() => {
-    if (
-      !clerkUserId ||
-      !clerkSessionId ||
-      !signOutLockedSession.current ||
-      signOutLockedSession.current === sessionTuple
-    )
-      return;
-    signOutLockedSession.current = null;
+    if (!signOutLockedSession.current) return;
+    const signedOut =
+      !authBinding.ready && authBinding.unavailableStatus === "signed_out";
+    const replacement =
+      authBinding.ready && signOutLockedSession.current !== sessionTuple;
+    if (!signedOut && !replacement) return;
+    // Pause through transient loading. Only a new active session can unlock
+    // workspace bootstrap for a different subject.
+    if (replacement) signOutLockedSession.current = null;
     signOutAttempt.current += 1;
     signOutInFlight.current = false;
     setSignOutFailure(false);
     setSignOutPending(false);
-  }, [clerkSessionId, clerkUserId, sessionTuple]);
+  }, [authBinding.ready, authBinding.unavailableStatus, sessionTuple]);
+
+  const locked =
+    authBinding.ready && signOutLockedSession.current === sessionTuple;
+  const maskedStatus = locked
+    ? "signed_out"
+    : authBinding.ready
+      ? "loading"
+      : authBinding.unavailableStatus;
 
   const updatePreferenceVersion = useCallback(
     (version: number) => {
@@ -495,10 +503,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const visibleSnapshot = useMemo<InternalSnapshot>(() => {
     const matchesBinding = state.authEpoch === authBinding.epoch;
-    if (matchesBinding && authBinding.ready)
+    if (matchesBinding && authBinding.ready && !locked)
       return { ...state, generation: generation.current };
     return {
-      status: authBinding.ready ? "loading" : authBinding.unavailableStatus,
+      status: maskedStatus,
       actor: null,
       workspaces: [],
       selectedWorkspace: null,
@@ -506,7 +514,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       generation: generation.current,
       authEpoch: authBinding.epoch,
     };
-  }, [authBinding, state]);
+  }, [authBinding, locked, maskedStatus, state]);
 
   const current = (): WorkspaceState => {
     const live = authBindingRef.current;
@@ -517,13 +525,18 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       isMounted();
     const snapshot = stateRef.current;
     const mayExpose =
-      ownsBinding && live.ready && snapshot.authEpoch === authBinding.epoch;
+      ownsBinding &&
+      live.ready &&
+      signOutLockedSession.current !== sessionTuple &&
+      snapshot.authEpoch === authBinding.epoch;
     const currentSnapshot: InternalSnapshot = mayExpose
       ? { ...snapshot, generation: generation.current }
       : {
           status: ownsBinding
             ? live.ready
-              ? "loading"
+              ? signOutLockedSession.current === sessionTuple
+                ? "signed_out"
+                : "loading"
               : live.unavailableStatus
             : "loading",
           actor: null,
@@ -539,8 +552,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       refresh,
       clear,
       signOut,
-      signOutFailure,
-      signOutPending,
+      signOutFailure: ownsBinding && locked && signOutFailure,
+      signOutPending: ownsBinding && locked && signOutPending,
       updatePreferenceVersion,
       current,
     };
@@ -552,8 +565,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     refresh,
     clear,
     signOut,
-    signOutFailure,
-    signOutPending,
+    signOutFailure: locked && signOutFailure,
+    signOutPending: locked && signOutPending,
     updatePreferenceVersion,
     current,
   };

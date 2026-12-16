@@ -191,6 +191,84 @@ function currentProbe(): ProbeValue {
 }
 
 describe("WorkspaceProvider session freshness", () => {
+  it("keeps a failed sign-out locked until the original session is available for retry", async () => {
+    const view = await mountReady();
+    clerk.signOut.mockRejectedValueOnce(Error("Unavailable"));
+    await act(async () => currentProbe().workspace.signOut());
+    const original = clerk.state;
+    const before = pending.length;
+    for (const loading of [
+      { isLoaded: false, isSignedIn: false, userId: null, sessionId: null },
+      {
+        isLoaded: false,
+        isSignedIn: true,
+        userId: "user-b",
+        sessionId: "session-b",
+      },
+      { isLoaded: true, isSignedIn: true, userId: "user-a", sessionId: null },
+    ]) {
+      replaceClerk(loading);
+      view.rerender(tree());
+      expect(currentProbe().workspace.status).toBe("loading");
+      expect(currentProbe().workspace.signOutFailure).toBe(false);
+      await act(async () => currentProbe().workspace.signOut());
+      expect(clerk.signOut).toHaveBeenCalledTimes(1);
+    }
+    replaceClerk(original);
+    view.rerender(tree());
+    expect(currentProbe().workspace.signOutFailure).toBe(true);
+    expect(currentProbe().workspace.status).toBe("signed_out");
+    expect(currentProbe().workspace.current().status).toBe("signed_out");
+    await act(async () => currentProbe().workspace.refresh());
+    expect(pending).toHaveLength(before);
+    expect(currentProbe().workspace.actor).toBeNull();
+    await act(async () => currentProbe().workspace.signOut());
+    expect(clerk.signOut).toHaveBeenCalledTimes(2);
+    expect(currentProbe().workspace.signOutFailure).toBe(false);
+    expect(currentProbe().workspace.status).toBe("signed_out");
+  });
+
+  it.each(["failed", "pending"])(
+    "retires the %s attempt when Clerk confirms sign-out",
+    async (phase) => {
+      const view = await mountReady();
+      let rejectAttempt!: (cause: unknown) => void;
+      clerk.signOut.mockImplementationOnce(
+        () =>
+          new Promise<void>((_, reject) => {
+            rejectAttempt = reject;
+          }),
+      );
+      let request!: Promise<void>;
+      act(() => {
+        request = currentProbe().workspace.signOut();
+      });
+      const reject = async () => {
+        rejectAttempt(Error("Late failure"));
+        await request;
+      };
+      if (phase === "failed") {
+        await act(reject);
+        expect(currentProbe().workspace.signOutFailure).toBe(true);
+      }
+      replaceClerk({
+        isLoaded: true,
+        isSignedIn: false,
+        userId: null,
+        sessionId: null,
+      });
+      view.rerender(tree());
+      if (phase === "pending") await act(reject);
+      expect(currentProbe().workspace.status).toBe("signed_out");
+      expect(currentProbe().workspace.actor).toBeNull();
+      expect(currentProbe().workspace.signOutFailure).toBe(false);
+      expect(currentProbe().workspace.signOutPending).toBe(false);
+      await act(async () => currentProbe().workspace.signOut());
+      expect(clerk.signOut).toHaveBeenCalledTimes(1);
+      expect(pending).toHaveLength(1);
+    },
+  );
+
   it("retains cleared content after failed sign-out and permits only explicit same-session retry", async () => {
     await mountReady();
     clerk.signOut.mockRejectedValueOnce(Error("Controlled sign-out failure"));
