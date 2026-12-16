@@ -40,6 +40,13 @@ let role = "owner",
   statusPatch: Record<string, unknown> = {},
   statusFailure = 0,
   analyticsFailure = false;
+type Refusal = [number, string, string];
+const refused = ([status, code, message]: Refusal) =>
+  Response.json(
+    { error: { code, message }, meta: { requestId: "controlled" } },
+    { status },
+  );
+let admissionError: Refusal | undefined, readError: Refusal | undefined;
 let mode = "lost",
   writes: { body: string; key: string }[] = [],
   statusReads = 0,
@@ -68,6 +75,7 @@ beforeEach(() => {
   selectedWorkspaceId = workspaceId;
   statusPatch = {};
   statusFailure = 0;
+  admissionError = readError = undefined;
   analyticsFailure = false;
   mode = "lost";
   writes = [];
@@ -117,10 +125,12 @@ beforeEach(() => {
           });
         if (writes.length === 1 && mode === "lost")
           throw new TypeError("Lost after admission");
+        if (admissionError) return refused(admissionError);
         return ok({ id: runId, status: "queued" });
       }
       if (path.endsWith(`/sync/${runId}`)) {
         statusReads++;
+        if (readError) return refused(readError);
         if (statusFailure) {
           statusFailure--;
           throw new TypeError("Status offline");
@@ -256,6 +266,9 @@ it("keeps acknowledged status recovery read-only after a failed detail read", as
   statusFailure = 1;
   await start();
   await screen.findByText(/selected sync status could not be verified/);
+  expect(
+    screen.queryByRole("button", { name: "Verify original sync receipt" }),
+  ).toBeNull();
   expect(writes).toHaveLength(1);
   await click("Check sync status");
   await screen.findByText(/Sync completed/);
@@ -457,7 +470,8 @@ it("does not echo arbitrary sanitized provider errors or infer complete coverage
     sanitized_error: "private_provider_detail",
   };
   await start();
-  await screen.findByText(/Sync finished with partial coverage/);
+  await screen.findByText(/partial status/i);
+  expect(screen.queryByText(/partial coverage/i)).toBeNull();
   expect(screen.queryByText("private_provider_detail")).toBeNull();
   expect(analyticsReads).toHaveLength(1);
   expect(writes).toHaveLength(1);
@@ -641,4 +655,200 @@ it("keeps an already-sent admission receipt readable when replay time expires in
   expect(
     screen.getByRole("button", { name: "Check sync status" }),
   ).toHaveProperty("disabled", false);
+});
+
+const planRefusal: Refusal = [
+  402,
+  "FORBIDDEN",
+  "Analytics requires an eligible plan",
+];
+const differentPayload: Refusal = [
+  409,
+  "CONFLICT",
+  "Idempotency key was used with a different sync request",
+];
+it.each<[Refusal, RegExp]>([
+  [planRefusal, /eligible plan/i],
+  [
+    [503, "PROVIDER_UNAVAILABLE", "No configured provider source is available"],
+    /source configuration/i,
+  ],
+  [
+    [
+      503,
+      "PROVIDER_UNAVAILABLE",
+      "No current verified Metrics configuration is available",
+    ],
+    /source configuration/i,
+  ],
+  [differentPayload, /key.*different/i],
+  [[400, "VALIDATION_ERROR", "invalid input"], /refused/i],
+])(
+  "explains a definite first refusal (%j) without suggesting an exact retry",
+  async (error, guidance) => {
+    mode = "ok";
+    admissionError = error;
+    await start();
+    expect(screen.getByText(guidance)).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Retry exact sync request" }),
+    ).toBeNull();
+    expect(sessionStorage.getItem(syncRecoveryStorageKey)).toBeNull();
+    expect(writes).toHaveLength(1);
+    expect(statusReads).toBe(0);
+  },
+);
+it.each<[Refusal]>([
+  [[503, "PROVIDER_UNAVAILABLE", "Performance request could not be completed"]],
+  [[409, "CONFLICT", "Sync request is already in progress"]],
+  [[503, "PROVIDER_UNAVAILABLE", "private_provider_detail"]],
+])(
+  "keeps ambiguous response %j recoverable without disclosing its payload",
+  async (error) => {
+    mode = "ok";
+    admissionError = error;
+    await start();
+    expect(screen.getByText(/outcome is unknown/i)).toBeTruthy();
+    expect(screen.queryByText(/private_provider_detail/)).toBeNull();
+    admissionError = undefined;
+    await click("Retry exact sync request");
+    await screen.findByText(/Sync completed/);
+    expect(writes[1]).toEqual(writes[0]);
+  },
+);
+it("keeps the original lost request and plan guidance on later refusal", async () => {
+  await start();
+  const saved = sessionStorage.getItem(syncRecoveryStorageKey);
+  admissionError = planRefusal;
+  await click("Retry exact sync request");
+  expect(screen.getByText(/eligible plan.*unconfirmed/i)).toBeTruthy();
+  expect(sessionStorage.getItem(syncRecoveryStorageKey)).toBe(saved);
+  admissionError = undefined;
+  await click("Retry exact sync request");
+  await screen.findByText(/Sync completed/);
+  expect(writes).toEqual([writes[0], writes[0], writes[0]]);
+});
+it("prevents a known key conflict from looping on a lost request", async () => {
+  await start();
+  admissionError = differentPayload;
+  await click("Retry exact sync request");
+  expect(screen.getByText(/key.*different.*unconfirmed/i)).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Retry exact sync request" }),
+  ).toBeNull();
+  await click("Stop sync recovery");
+  expect(writes).toHaveLength(2);
+});
+it.each([
+  [
+    "partial",
+    0,
+    "source_configuration_changed",
+    null,
+    /configuration changed/i,
+  ],
+  ["partial", 1, "superseded", null, /superseded/i],
+  ["partial", 1, "runner_budget_reached", null, /processing limit/i],
+  ["failed", 5, "analytics_entitlement_required", null, /eligible plan/i],
+  [
+    "failed",
+    5,
+    "provider_connection_unavailable",
+    null,
+    /connection.*unavailable/i,
+  ],
+  ["failed", 5, "provider_adapter_unavailable", null, /provider.*unavailable/i],
+  ["failed", 5, "upstream_failed", null, /failed after 5 attempts/i],
+  ["failed", 5, "retry_limit", null, /retry limit.*5/i],
+  [
+    "queued",
+    2,
+    "upstream_failed",
+    "2026-12-17T10:20:00.000Z",
+    /retry.*2026-12-17T10:20/i,
+  ],
+] as const)(
+  "explains %s at attempt %d without claiming measurement coverage",
+  async (status, attempt, reason, next, pattern) => {
+    mode = "ok";
+    statusPatch = {
+      status,
+      attempt,
+      sanitized_error: reason,
+      next_attempt_at: next,
+    };
+    await start();
+    expect(screen.getByText(pattern)).toBeTruthy();
+    expect(
+      screen.queryByText(/partial coverage|Sync completed|upstream_failed/),
+    ).toBeNull();
+    expect(analyticsReads).toHaveLength(1);
+  },
+);
+it("returns a safe status message on a missing run after a same-owner refresh", async () => {
+  mode = "ok";
+  readError = [404, "NOT_FOUND", "sync missing"];
+  await start();
+  await waitFor(() => expect(boots).toBe(2));
+  await screen.findByText(/selected run.*unavailable/i);
+  expect(writes).toHaveLength(1);
+  expect(statusReads).toBe(1);
+  readError = undefined;
+  await click("Check sync status");
+  await screen.findByText(/original request receipt remains unverified/);
+  expect(writes).toHaveLength(1);
+});
+it("offers a status-only read after plan loss following admission", async () => {
+  mode = "ok";
+  readError = planRefusal;
+  await start();
+  expect(screen.getByText(/eligible plan/i)).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Verify original sync receipt" }),
+  ).toBeNull();
+  readError = undefined;
+  await click("Check sync status");
+  await screen.findByText(/Sync completed/);
+  expect(writes).toHaveLength(1);
+});
+it.each(["ok", "lost"])(
+  "keeps %s recovery if browser storage cannot remove it",
+  async (result) => {
+    mode = result;
+    await start();
+    const saved = sessionStorage.getItem(syncRecoveryStorageKey);
+    const remove = vi
+      .spyOn(Storage.prototype, "removeItem")
+      .mockImplementation(() => {
+        throw Error("Blocked");
+      });
+    await click("Stop sync recovery");
+    expect(screen.queryByText(/recovery cleared/i)).toBeNull();
+    expect(screen.getByText(/could not remove/i)).toBeTruthy();
+    expect(sessionStorage.getItem(syncRecoveryStorageKey)).toBe(saved);
+    remove.mockRestore();
+    await click("Stop sync recovery");
+    expect(sessionStorage.getItem(syncRecoveryStorageKey)).toBeNull();
+    expect(writes).toHaveLength(1);
+  },
+);
+
+it("explains a restored run's terminal reason without trusting its stored receipt", async () => {
+  mode = "ok";
+  statusPatch = {
+    status: "partial",
+    attempt: 0,
+    sanitized_error: "source_configuration_changed",
+  };
+  const view = await start();
+  view.unmount();
+  render(app());
+  await screen.findByText(/Saved sync selection restored/);
+  await click("Check sync status");
+  expect(
+    screen.getByText(
+      /configuration changed.*original request receipt remains unverified/i,
+    ),
+  ).toBeTruthy();
+  expect(writes).toHaveLength(1);
 });

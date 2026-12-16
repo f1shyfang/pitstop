@@ -53,11 +53,94 @@ const labels: Record<Run["status"], string> = {
   running: "Sync is running.",
   succeeded: "Sync completed. Refresh measurements to read its range.",
   partial:
-    "Sync finished with partial coverage. Review measurements and source coverage.",
+    "Sync returned a partial status. Review the available measurements and source coverage.",
   failed: "Sync failed. Review the metric source controls before another sync.",
   unavailable:
     "Sync unavailable. Review the metric source controls before another sync.",
 };
+function describeRun(run: Run) {
+  if (run.status === "partial") {
+    if (run.sanitized_error === "source_configuration_changed")
+      return "The source configuration changed. Check the current source before starting another sync.";
+    if (run.sanitized_error === "runner_budget_reached")
+      return "This sync stopped at the processing limit. Review the available measurements before a new sync.";
+    if (run.sanitized_error === "superseded")
+      return "A newer sync superseded this run. Review the latest measurements.";
+  }
+  if (run.status === "failed" && run.sanitized_error === "retry_limit")
+    return `Sync failed at the retry limit after ${run.attempt} attempts. Review the metric source controls.`;
+  if (run.status === "failed" || run.status === "unavailable") {
+    switch (run.sanitized_error) {
+      case "source_configuration_changed":
+        return "The source configuration changed. Review the metric source controls.";
+      case "analytics_entitlement_required":
+        return planNotice;
+      case "provider_connection_unavailable":
+        return "The provider connection was unavailable. Verify the source connection.";
+      case "provider_adapter_unavailable":
+        return "The provider was unavailable. Review the metric source controls.";
+      case "sync_dispatch_expired":
+      case "performance_job_aborted":
+        return "Processing stopped before sync could finish. Review the source before another sync.";
+    }
+    if (run.status === "failed" && run.attempt > 0)
+      return `Sync failed after ${run.attempt} ${run.attempt === 1 ? "attempt" : "attempts"}. Review the metric source controls before another sync.`;
+  }
+  if (run.status === "queued" && run.next_attempt_at !== null)
+    return `Sync queued. The next retry is scheduled for ${new Date(run.next_attempt_at).toISOString()} after attempt ${run.attempt}.`;
+  return labels[run.status];
+}
+const planNotice =
+  "Analytics requires an eligible plan. Check workspace access.";
+function planRequired(error: unknown) {
+  return (
+    error instanceof ApiError &&
+    error.status === 402 &&
+    error.code === "FORBIDDEN"
+  );
+}
+function refusal(error: unknown) {
+  if (!(error instanceof ApiError)) return null;
+  if (planRequired(error)) return { message: planNotice, retryable: true };
+  if (
+    error.status === 503 &&
+    error.code === "PROVIDER_UNAVAILABLE" &&
+    (error.message === "No configured provider source is available" ||
+      error.message ===
+        "No current verified Metrics configuration is available")
+  )
+    return {
+      message:
+        "Sync refused. Check the source configuration and verify the connection.",
+      retryable: true,
+    };
+  if (
+    error.status === 409 &&
+    error.code === "CONFLICT" &&
+    error.message === "Idempotency key was used with a different sync request"
+  )
+    return {
+      message:
+        "This key belongs to a different sync request. Review the selected source and range.",
+      retryable: false,
+    };
+  if (error.status === 400 && error.code === "VALIDATION_ERROR")
+    return {
+      message:
+        "Sync request was refused. Review the source and range before a new request.",
+      retryable: false,
+    };
+  return null;
+}
+
+// Workspace API refreshes on 403/404, remounting the dashboard before it can display the read failure.
+const missingRun = new WeakMap<
+  ReturnType<typeof useWorkspace>["refresh"],
+  Pick<SyncMarker, "context" | "nonce" | "runId">
+>();
+const missingNotice =
+  "The selected run is unavailable. Check workspace access and the run status before starting another sync.";
+
 export function AnalyticsSync({
   sources,
   range,
@@ -93,7 +176,7 @@ export function AnalyticsSync({
   const [warning, setWarning] = useState(""),
     [ready, setReady] = useState(false),
     [working, setWorking] = useState(false);
-  const [uncertain, setUncertain] = useState(false);
+  const [replayBlocked, setReplayBlocked] = useState(false);
   const live = useRef(false),
     flight = useRef(false),
     ticket = useRef(0),
@@ -145,7 +228,8 @@ export function AnalyticsSync({
     markerRef.current = null;
     setMarker(null);
     setMessage("");
-    setUncertain(false);
+    setReplayBlocked(false);
+    setWorking(false);
     setWarning("");
     persist.current = false;
     raw.current = null;
@@ -187,9 +271,15 @@ export function AnalyticsSync({
             markerRef.current = saved.marker;
             setMarker(saved.marker);
             setSourceId(saved.marker.sourceId);
-            setUncertain(!saved.marker.runId);
+            const missing = missingRun.get(workspace.refresh);
+            missingRun.delete(workspace.refresh);
             setMessage(
-              "Saved sync selection restored. Review its source and range before checking status or retrying.",
+              missing &&
+                missing.context === hash &&
+                missing.nonce === saved.marker.nonce &&
+                missing.runId === saved.marker.runId
+                ? missingNotice
+                : "Saved sync selection restored. Review its source and range before checking status or retrying.",
             );
           }
         } catch {
@@ -234,6 +324,29 @@ export function AnalyticsSync({
         sources.find((source) => source.state === "active")?.id ?? "",
       );
   }, [sources, sourceId]);
+  const clearSelection = () => {
+    try {
+      if (!removeSyncMarker(raw.current)) {
+        persist.current = false;
+        setWarning(
+          "Saved sync recovery changed in another view. That selection was left unchanged.",
+        );
+      }
+    } catch {
+      setWarning(
+        "Could not remove saved sync recovery. Keep this view open and try stopping recovery again.",
+      );
+      return false;
+    }
+    raw.current = null;
+    markerRef.current = null;
+    acknowledgment.current = null;
+    setReceiptVerified(false);
+    setMarker(null);
+    setRun(null);
+    setReplayBlocked(false);
+    return true;
+  };
   const validCommand = (command: SyncMarker, write = false) => {
     if (!current() || markerRef.current?.nonce !== command.nonce) return false;
     if (
@@ -247,16 +360,7 @@ export function AnalyticsSync({
         );
         return false;
       }
-      try {
-        removeSyncMarker(raw.current);
-      } catch {}
-      raw.current = null;
-      markerRef.current = null;
-      acknowledgment.current = null;
-      setReceiptVerified(false);
-      setMarker(null);
-      setRun(null);
-      setUncertain(false);
+      if (!clearSelection()) setReplayBlocked(true);
       setMessage(
         "Sync recovery expired. The previous outcome remains unconfirmed. Review the source before a new sync.",
       );
@@ -289,18 +393,22 @@ export function AnalyticsSync({
       acknowledgment.current.id === data.id;
     setReceiptVerified(verified);
     setRun(data);
-    setUncertain(false);
     setMessage(
       verified
-        ? labels[data.status]
-        : `Selected run is ${data.status}. Its original request receipt remains unverified. Verify the original sync receipt before treating it as your request outcome.`,
+        ? describeRun(data)
+        : `Selected run is ${data.status}. ${data.status === "succeeded" ? "" : `${describeRun(data)} `}Its original request receipt remains unverified. Verify the original sync receipt before treating it as your request outcome.`,
     );
   };
-  const perform = async (command: SyncMarker, write: boolean) => {
+  const perform = async (
+    command: SyncMarker,
+    action: "queue" | "replay" | "read",
+  ) => {
+    const write = action !== "read";
     if (
       flight.current ||
       !validCommand(command, write) ||
-      (write && workspace.selectedWorkspace?.role !== "owner")
+      (write &&
+        (replayBlocked || workspace.selectedWorkspace?.role !== "owner"))
     )
       return;
     flight.current = true;
@@ -311,7 +419,7 @@ export function AnalyticsSync({
     const sequence = ++ticket.current;
     const abort = new AbortController();
     controller.current = abort;
-    let acknowledged = Boolean(command.runId);
+    let awaitingReceipt = write;
     let selected = command;
     try {
       if (write) {
@@ -336,11 +444,23 @@ export function AnalyticsSync({
         acknowledgment.current = { nonce: command.nonce, id: ack.id };
         selected = { ...command, runId: ack.id };
         writeLocal(selected);
-        acknowledged = true;
-        setUncertain(false);
+        awaitingReceipt = false;
+        setReceiptVerified(true);
       }
       await readExact(selected, abort.signal, sequence);
     } catch (error) {
+      if (
+        !awaitingReceipt &&
+        selected.runId &&
+        error instanceof ApiError &&
+        (error.status === 404 || error.status === 403)
+      ) {
+        missingRun.set(workspace.refresh, {
+          context: selected.context,
+          nonce: selected.nonce,
+          runId: selected.runId,
+        });
+      }
       if (
         !current() ||
         markerRef.current?.nonce !== command.nonce ||
@@ -348,32 +468,34 @@ export function AnalyticsSync({
         abort.signal.aborted
       )
         return;
-      if (
-        !acknowledged &&
-        error instanceof ApiError &&
-        error.code === "VALIDATION_ERROR" &&
-        error.status === 400
-      ) {
-        try {
-          removeSyncMarker(raw.current);
-        } catch {}
-        raw.current = null;
-        markerRef.current = null;
-        setMarker(null);
+      if (!awaitingReceipt) {
         setMessage(
-          "Sync request was refused. Review the source and range before a new request.",
+          planRequired(error)
+            ? planNotice
+            : "The selected sync status could not be verified. Check its exact status again. Measurements have not been refreshed.",
         );
-        setUncertain(false);
-      } else {
-        setUncertain(!acknowledged);
-        setMessage(
-          acknowledged
-            ? "The selected sync status could not be verified. Check its exact status again. Measurements have not been refreshed."
-            : Date.now() - command.createdAt >= syncRecoveryTtl
-              ? "The sync request outcome is unknown and its replay window expired. Stop recovery before deliberately starting another request."
-              : "The sync request outcome is unknown. Retry the exact source and range with the original key, or stop recovery before a new request.",
-        );
+        return;
       }
+      const denied = refusal(error);
+      if (denied) {
+        if (action === "queue") {
+          if (!clearSelection()) setReplayBlocked(true);
+          setMessage(denied.message);
+        } else {
+          setReplayBlocked(!denied.retryable);
+          setMessage(
+            `${denied.message} The original outcome remains unconfirmed.${denied.retryable ? "" : " Stop recovery before starting another request."}`,
+          );
+        }
+        return;
+      }
+      setMessage(
+        Date.now() - command.createdAt >= syncRecoveryTtl
+          ? "The sync request outcome is unknown and its replay window expired. Stop recovery before deliberately starting another request."
+          : command.runId
+            ? "The original sync receipt could not be verified. Check the selected run or verify the receipt again."
+            : "The sync request outcome is unknown. Retry the exact source and range with the original key, or stop recovery before a new request.",
+      );
     } finally {
       if (current() && sequence === ticket.current) {
         flight.current = false;
@@ -465,8 +587,7 @@ export function AnalyticsSync({
               return;
             }
             writeLocal(command);
-            setUncertain(false);
-            void perform(command, true);
+            void perform(command, "queue");
           }}
         >
           Queue sync
@@ -485,7 +606,7 @@ export function AnalyticsSync({
             {marker.runId ? ` · run ${marker.runId}` : ""}
           </p>
           {working && <p role="status">Checking sync request…</p>}
-          {(uncertain || !marker.runId) && (
+          {!replayBlocked && !marker.runId && (
             <button
               className="button"
               type="button"
@@ -496,12 +617,12 @@ export function AnalyticsSync({
                 !owner ||
                 Date.now() - marker.createdAt >= syncRecoveryTtl
               }
-              onClick={() => void perform(marker, true)}
+              onClick={() => void perform(marker, "replay")}
             >
               Retry exact sync request
             </button>
           )}
-          {marker.runId && !receiptVerified && (
+          {!replayBlocked && marker.runId && !receiptVerified && (
             <button
               className="button"
               type="button"
@@ -512,7 +633,7 @@ export function AnalyticsSync({
                 !owner ||
                 Date.now() - marker.createdAt >= syncRecoveryTtl
               }
-              onClick={() => void perform(marker, true)}
+              onClick={() => void perform(marker, "replay")}
             >
               Verify original sync receipt
             </button>
@@ -522,7 +643,7 @@ export function AnalyticsSync({
               className="button"
               type="button"
               disabled={!authorized || disabled || working}
-              onClick={() => void perform(marker, false)}
+              onClick={() => void perform(marker, "read")}
             >
               Check sync status
             </button>
@@ -549,16 +670,7 @@ export function AnalyticsSync({
             disabled={!authorized || disabled || working}
             onClick={() => {
               if (!current() || flight.current) return;
-              try {
-                removeSyncMarker(raw.current);
-              } catch {}
-              raw.current = null;
-              markerRef.current = null;
-              acknowledgment.current = null;
-              setReceiptVerified(false);
-              setMarker(null);
-              setRun(null);
-              setUncertain(false);
+              if (!clearSelection()) return;
               setMessage(
                 "Selected sync recovery cleared. Existing work may still run. Starting a new request is a separate action.",
               );

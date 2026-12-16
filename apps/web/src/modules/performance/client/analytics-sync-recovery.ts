@@ -84,9 +84,10 @@ export function writeSyncMarker(expected: string | null, marker: SyncMarker) {
   return true;
 }
 export function removeSyncMarker(expected: string | null) {
-  if (
-    expected !== null &&
-    sessionStorage.getItem(syncRecoveryStorageKey) === expected
-  )
-    sessionStorage.removeItem(syncRecoveryStorageKey);
+  if (expected === null) return true;
+  const stored = sessionStorage.getItem(syncRecoveryStorageKey);
+  if (stored === null) return true;
+  if (stored !== expected) return false;
+  sessionStorage.removeItem(syncRecoveryStorageKey);
+  return true;
 }
