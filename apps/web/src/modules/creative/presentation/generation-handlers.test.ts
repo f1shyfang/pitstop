@@ -456,3 +456,51 @@ describe("Brand input review authority and strict commands", () => {
     },
   );
 });
+
+it.each(["missing", "empty", "discovered"])(
+  "advertises the strict draft protocol with %s producer discovery without enabling rendering",
+  async (kind) => {
+    const { handler, service, identity } = makeHandler({ order: [] });
+    const discovered = {
+      formatKey: "slideshow",
+      modeKey: "slideshow",
+      available: false,
+      reason: "Rendering unavailable",
+      models: [],
+      options: [],
+    };
+    const selected =
+      kind === "missing"
+        ? handler
+        : createGenerationHandlers({
+            identity,
+            service: {
+              ...service,
+              listCapabilities: async () =>
+                kind === "empty" ? [] : [discovered],
+            } as never,
+          });
+    const response = await selected.GETCapabilities(
+      new Request(
+        `https://app.test/api/workspaces/${workspaceId}/creative/capabilities`,
+      ),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    const rows = (await response.json()).data.capabilities;
+    expect(
+      rows.find((row: { formatKey: string }) => row.formatKey === "slideshow"),
+    ).toMatchObject({
+      available: false,
+      models: [],
+      options: [],
+      draftInput: {
+        slideComposition: { version: 1, maxSlides: 50, maxTextLength: 5000 },
+      },
+    });
+    if (kind === "discovered") expect(rows[0]).toMatchObject(discovered);
+    expect(service.prepareQuote).not.toHaveBeenCalled();
+    expect(service.issueQuote).not.toHaveBeenCalled();
+    expect(service.persistQuote).not.toHaveBeenCalled();
+  },
+);

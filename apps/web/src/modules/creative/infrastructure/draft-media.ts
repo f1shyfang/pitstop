@@ -4,6 +4,7 @@ import {
   type CreativeTransaction,
 } from "../domain/contracts";
 import { draftMediaType } from "../domain/format-input";
+import { slideDraftImageMimeTypes } from "../domain/slideshow-draft";
 
 type Kind = "image" | "video";
 
@@ -11,7 +12,7 @@ export async function checkDraftMedia(
   tx: CreativeTransaction,
   workspaceId: string,
   parent: { format_key: string; mode_key: string },
-  { media = [], sets = [] }: CreateVariant["input"],
+  { media = [], sets = [], slideComposition }: CreateVariant["input"],
 ) {
   if (!media.length && !sets.length) return;
   const required = draftMediaType(parent.format_key, parent.mode_key);
@@ -83,6 +84,8 @@ export async function checkDraftMedia(
     if (
       !ref ||
       Number(row.version) !== ref.version ||
+      (slideComposition &&
+        !slideDraftImageMimeTypes.some((mime) => mime === row.mime)) ||
       (ref.kind && !row.mime?.startsWith(`${ref.kind}/`))
     )
       throw new CreativeConflictError();

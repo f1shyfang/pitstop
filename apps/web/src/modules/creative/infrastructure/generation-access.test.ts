@@ -331,3 +331,59 @@ describe("PostgreSQL generation access resolver", () => {
     }
   });
 });
+
+it("does not admit a slide-composition variant to a generic AI producer by dropping its composition", async () => {
+  const f = await fixture();
+  try {
+    await f.db.query(
+      `UPDATE creative_variants SET draft_input=$2::jsonb WHERE id=$1`,
+      [
+        f.variantId,
+        JSON.stringify({ slideComposition: { version: 1, slides: [] } }),
+      ],
+    );
+    const access = createPostgresGenerationAccess(f.sql);
+    await expect(
+      access.resolveAndAuthorize({
+        tx: f.sql,
+        workspaceId,
+        actorId,
+        request: request({ creativeId: f.creativeId, variantId: f.variantId }),
+      }),
+    ).rejects.toThrow(/slide.*draft|composition.*draft/i);
+  } finally {
+    await f.db.close();
+  }
+});
+
+it("preserves already-submitted snapshot revalidation without reinterpreting opaque historical draft metadata", async () => {
+  const f = await fixture();
+  try {
+    const access = createPostgresGenerationAccess(f.sql);
+    const resolved = await access.resolveAndAuthorize({
+      tx: f.sql,
+      workspaceId,
+      actorId,
+      request: request({ creativeId: f.creativeId, variantId: f.variantId }),
+    });
+    const snapshot = {
+      ...resolved.canonicalInput,
+      references: resolved.authorizedSources,
+    };
+    // Historical controlled fixture: the stored submitted snapshot remains authoritative.
+    // This does not admit or execute a newly authored slide draft.
+    await f.db.query(
+      `UPDATE creative_variants SET lifecycle='queued',submitted_input=$2::jsonb,input_hash=repeat('b',64),draft_input=$3::jsonb WHERE id=$1`,
+      [
+        f.variantId,
+        JSON.stringify(snapshot),
+        JSON.stringify({ slideComposition: { version: 1, slides: [] } }),
+      ],
+    );
+    expect(
+      await access.revalidateBeforeDispatch({ workspaceId, actorId, snapshot }),
+    ).toBe(true);
+  } finally {
+    await f.db.close();
+  }
+});

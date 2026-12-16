@@ -12,6 +12,7 @@ import type {
   CreativeTransaction,
 } from "../domain/contracts";
 import { generationCatalog } from "../domain/generation-catalog";
+import { slideshowDraftCapability } from "../domain/slideshow-draft";
 import {
   errorResponse,
   MEDIA_SELECTION_MAX_BYTES,
@@ -37,15 +38,23 @@ export function createGenerationHandlers(dependencies: {
           request,
           async () => {
             const discovered = await dependencies.service.listCapabilities?.();
-            if (discovered?.length) return discovered;
-            return generationCatalog.map(({ formatKey, modeKey }) => ({
-              formatKey,
-              modeKey,
-              available: false,
-              reason: "No generation capability is currently configured.",
-              models: [],
-              options: [],
-            }));
+            const rows = discovered?.length
+              ? discovered
+              : generationCatalog.map(({ formatKey, modeKey }) => ({
+                  formatKey,
+                  modeKey,
+                  available: false,
+                  reason: "No generation capability is currently configured.",
+                  models: [],
+                  options: [],
+                }));
+            return rows.map((row) => {
+              const draftInput = slideshowDraftCapability(
+                row.formatKey,
+                row.modeKey,
+              );
+              return { ...row, ...(draftInput ? { draftInput } : {}) };
+            });
           },
         );
         return successResponse({ capabilities });

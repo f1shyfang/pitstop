@@ -1,6 +1,10 @@
 import { z } from "zod";
 import type { WorkspaceContext } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
+import {
+  hasExactSlideSelection,
+  slideCompositionSchema,
+} from "./slideshow-draft";
 import type { VariantCreationReceipt } from "./variant-creation";
 import {
   type DraftWritingLanguage,
@@ -45,6 +49,7 @@ const draftInput = z
   .looseObject({
     media: z.array(draftAsset).max(10).optional(),
     sets: z.array(draftSet).max(10).optional(),
+    slideComposition: slideCompositionSchema.optional(),
   })
   .refine(({ media = [], sets = [] }) => {
     const assets = [...media, ...sets.flatMap((set) => set.members)];
@@ -52,7 +57,15 @@ const draftInput = z
       new Set(sets.map((set) => set.setId)).size === sets.length &&
       new Set(assets.map((asset) => asset.assetId)).size === assets.length
     );
-  }, "Media and set references must be unique.");
+  }, "Media and set references must be unique.")
+  .refine(
+    (input) =>
+      !input.slideComposition ||
+      (input.formatKey === "slideshow" &&
+        input.modeKey === "slideshow" &&
+        hasExactSlideSelection(input.slideComposition, input)),
+    "Slide compositions require an exact slideshow source selection.",
+  );
 
 export const createVariantSchema = z
   .object({

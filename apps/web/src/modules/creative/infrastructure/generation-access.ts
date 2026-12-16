@@ -166,15 +166,25 @@ async function resolveSources(
       script_revision_id: string | null;
       version: number;
       draft_input_hash: string;
+      draft_input: Record<string, unknown>;
       submitted_input: Record<string, unknown> | null;
     }>(
-      `SELECT creative_id,lifecycle,script_revision_id,version,draft_input_hash,submitted_input FROM creative_variants
+      `SELECT creative_id,lifecycle,script_revision_id,version,draft_input_hash,draft_input,submitted_input FROM creative_variants
         WHERE workspace_id=$1 AND id=$2 AND lifecycle <> 'archived'`,
       [workspaceId, request.variantId],
     );
     if (!variant || (creativeId && variant.creative_id !== creativeId))
       throw new GenerationValidationError(
         "Selected creative variant is unavailable.",
+      );
+    // New draft composition is not an input contract for any configured producer.
+    // Existing exact receipts and already-submitted effects keep their original path.
+    if (
+      !submittedSnapshot &&
+      Object.hasOwn(variant.draft_input ?? {}, "slideComposition")
+    )
+      throw new GenerationValidationError(
+        "Slide compositions are draft-only; rendering is unavailable.",
       );
     if (submittedSnapshot) {
       if (

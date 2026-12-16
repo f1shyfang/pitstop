@@ -153,3 +153,25 @@ it("preserves an explicit model source requirement without guessing it from a na
   ).toBeUndefined();
   expect(items).toHaveLength(46);
 });
+
+it("advertises strict slideshow draft authoring independently of generation or provider readiness", () => {
+  for (const configured of [false, true]) {
+    const rows = studioGenerationCapabilities([], configured);
+    const row = rows.find((value) => value.formatKey === "slideshow");
+    expect(row).toMatchObject({
+      modeKey: "slideshow",
+      available: false,
+      models: [],
+      options: [],
+      draftInput: {
+        slideComposition: { version: 1, maxSlides: 50, maxTextLength: 5000 },
+      },
+    });
+    expect(
+      rows.filter((value) => Object.hasOwn(value, "draftInput")),
+    ).toHaveLength(1);
+    expect(rows).toHaveLength(46);
+  }
+  expect(transport).not.toHaveBeenCalled();
+  expect(query).not.toHaveBeenCalled();
+});

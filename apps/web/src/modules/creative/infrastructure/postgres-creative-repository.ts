@@ -8,6 +8,7 @@ import type {
 import {
   CreativeConflictError,
   CreativeNotFoundError,
+  createVariantSchema,
 } from "@/modules/creative/domain/contracts";
 import {
   canonicalCreationJson,
@@ -499,6 +500,15 @@ export function createPostgresCreativeRepository(): CreativeRepository {
         [principal.workspaceId, creativeId],
       );
       if (!parent) throw new CreativeNotFoundError();
+      if (
+        Object.hasOwn(input.input, "slideComposition") &&
+        (parent.format_key !== "slideshow" ||
+          parent.mode_key !== "slideshow" ||
+          !createVariantSchema.safeParse(input).success)
+      )
+        throw new CreativeConflictError(
+          "Slide compositions require an exact slideshow draft and source selection.",
+        );
       if (creationId && parent.format_key === "custom")
         throw new CreativeConflictError(
           "Custom drafts use their existing source workflow.",
