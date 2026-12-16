@@ -52,6 +52,7 @@ type ExistingCreativeRow = {
 };
 type MediaReceipt = { revision: number; result: unknown; replayed: boolean };
 type ReplacementStage = { targetId: string; newLinkId: string };
+type LibraryWrite = { scope: string };
 
 const MAX_SELECTED_FILES = 20;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -394,6 +395,9 @@ export function BrandMediaLibrary({
   const mutationKeysRef = useRef(new BrandMutationKeys());
   const selectionSequenceRef = useRef(0);
   const listAbortRef = useRef<AbortController | null>(null);
+  const listSequenceRef = useRef(0);
+  const revisionFloorRef = useRef(0);
+  const writeRef = useRef<LibraryWrite | null>(null);
   const uploadAbortRef = useRef<AbortController | null>(null);
   const existingAbortRef = useRef<AbortController | null>(null);
   const existingRequestIdRef = useRef(0);
@@ -429,13 +433,19 @@ export function BrandMediaLibrary({
   apiRef.current = api;
 
   const isCurrent = useCallback(
-    (key: string) => workspaceKeyRef.current === key,
+    (key: string) =>
+      workspaceKeyRef.current === key && apiRef.current.isCurrent?.() !== false,
     [],
   );
 
   const loadLibrary = useCallback(
     async (key: string, signal: AbortSignal) => {
       if (workspace.status !== "ready" || !workspace.id) return;
+      const sequence = ++listSequenceRef.current;
+      const ownsRead = () =>
+        isCurrent(key) &&
+        !signal.aborted &&
+        sequence === listSequenceRef.current;
       setLoading(true);
       setError("");
       try {
@@ -443,6 +453,7 @@ export function BrandMediaLibrary({
           "/api/brand/:workspaceId/profile",
           { method: "GET", cache: "no-store", signal },
         );
+        if (!ownsRead()) return;
         const loaded: BrandMediaView[] = [];
         let cursor: string | null = null;
         let complete = false;
@@ -457,6 +468,7 @@ export function BrandMediaLibrary({
             `/api/brand/:workspaceId/media?${query.toString()}`,
             { method: "GET", cache: "no-store", signal },
           );
+          if (!ownsRead()) return;
           if (!safeMediaPage(result) || result.items.length > 50)
             throw new Error("Brand returned an invalid media page.");
           const pageItems = result.items as BrandMediaView[];
@@ -483,7 +495,11 @@ export function BrandMediaLibrary({
           throw new Error(
             "The media library has more than the supported 250 saved associations. Some files are not shown; contact your workspace administrator before continuing.",
           );
-        if (!isCurrent(key) || signal.aborted) return;
+        if (!ownsRead()) return;
+        if (profile.revision < revisionFloorRef.current)
+          throw new Error(
+            "Brand returned an older library revision. Refresh the library again before continuing.",
+          );
         const activeReplacement = replacementStageRef.current;
         if (activeReplacement) {
           const replacementExists = loaded.some(
@@ -519,6 +535,7 @@ export function BrandMediaLibrary({
           }
         }
         setItems(loaded);
+        revisionFloorRef.current = profile.revision;
         setRevision(profile.revision);
         setSelected((current) =>
           current.filter(
@@ -533,9 +550,9 @@ export function BrandMediaLibrary({
           ),
         );
       } catch (caught) {
-        if (!signal.aborted && isCurrent(key)) setError(errorMessage(caught));
+        if (ownsRead()) setError(errorMessage(caught));
       } finally {
-        if (isCurrent(key)) setLoading(false);
+        if (ownsRead()) setLoading(false);
       }
     },
     [isCurrent, kind, updateReplacementStage, workspace.id, workspace.status],
@@ -632,6 +649,9 @@ export function BrandMediaLibrary({
 
   useEffect(() => {
     listAbortRef.current?.abort();
+    listSequenceRef.current += 1;
+    writeRef.current = null;
+    revisionFloorRef.current = 0;
     uploadAbortRef.current?.abort();
     existingAbortRef.current?.abort();
     existingRequestIdRef.current += 1;
@@ -662,6 +682,8 @@ export function BrandMediaLibrary({
       void loadLibrary(workspaceKey, controller.signal);
     }
     return () => {
+      writeRef.current = null;
+      listSequenceRef.current += 1;
       listAbortRef.current?.abort();
       uploadAbortRef.current?.abort();
       existingAbortRef.current?.abort();
@@ -901,12 +923,36 @@ export function BrandMediaLibrary({
     }
   };
 
+  const ownsWrite = (owner: LibraryWrite) =>
+    writeRef.current === owner && isCurrent(owner.scope);
+
+  const beginWrite = (): LibraryWrite | null => {
+    if (writeRef.current || !isCurrent(workspaceKey)) return null;
+    const owner = { scope: workspaceKey };
+    writeRef.current = owner;
+    // A read begun before this command cannot authoritatively restore its cards,
+    // revision, replacement state, error or loading state after the write.
+    listSequenceRef.current += 1;
+    listAbortRef.current?.abort();
+    setLoading(false);
+    setSaving(true);
+    return owner;
+  };
+
+  const finishWrite = (owner: LibraryWrite) => {
+    if (!ownsWrite(owner)) return;
+    writeRef.current = null;
+    setSaving(false);
+  };
+
   const runMutation = async (
     path: string,
     method: string,
     body: Record<string, unknown>,
     currentRevision: number,
   ): Promise<MediaReceipt | null> => {
+    const owner = writeRef.current;
+    if (!owner || !ownsWrite(owner)) return null;
     const attempt = mutationKeysRef.current.begin(
       path,
       method,
@@ -917,8 +963,12 @@ export function BrandMediaLibrary({
       path,
       mutationRequestOptions(method, attempt.command, attempt.key),
     );
-    if (!isCurrent(workspaceKey)) return null;
+    if (!ownsWrite(owner)) return null;
     mutationKeysRef.current.complete(path, method, body);
+    revisionFloorRef.current = Math.max(
+      revisionFloorRef.current,
+      response.revision,
+    );
     setRevision((previous) => Math.max(previous ?? 0, response.revision));
     return response;
   };
@@ -932,7 +982,8 @@ export function BrandMediaLibrary({
     const groups = new Map<LibraryUsage, SelectedMedia[]>();
     for (const entry of ready)
       groups.set(entry.usage, [...(groups.get(entry.usage) ?? []), entry]);
-    setSaving(true);
+    const owner = beginWrite();
+    if (!owner) return;
     setError("");
     setConflicted(false);
     let currentRevision = revision;
@@ -960,7 +1011,7 @@ export function BrandMediaLibrary({
           "Media association replaced. The previous file remains in Creative.",
         );
         notify("Brand media association replaced.");
-        await refreshLibrary();
+        await refreshLibrary(owner);
         return;
       }
       if (replaceTargetId && ready.length !== 1) {
@@ -1049,8 +1100,9 @@ export function BrandMediaLibrary({
           ? "Brand media association replaced."
           : "Brand media saved.",
       );
-      await refreshLibrary();
+      await refreshLibrary(owner);
     } catch (caught) {
+      if (!ownsWrite(owner)) return;
       const conflict = isConflict(caught);
       setConflicted(conflict);
       setReplaceCapacityBlocked(
@@ -1060,12 +1112,14 @@ export function BrandMediaLibrary({
       );
       setError(errorMessage(caught));
     } finally {
-      setSaving(false);
+      finishWrite(owner);
     }
   };
 
-  const refreshLibrary = async () => {
+  const refreshLibrary = async (owner?: LibraryWrite) => {
     if (workspace.status !== "ready" || !workspace.id) return;
+    if (writeRef.current && (!owner || !ownsWrite(owner))) return;
+    if (owner && !ownsWrite(owner)) return;
     listAbortRef.current?.abort();
     const controller = new AbortController();
     listAbortRef.current = controller;
@@ -1073,7 +1127,7 @@ export function BrandMediaLibrary({
   };
 
   const reloadForRebase = async () => {
-    if (saving) return;
+    if (saving || writeRef.current || !isCurrent(workspaceKey)) return;
     mutationKeysRef.current.clear();
     setConflicted(false);
     await refreshLibrary();
@@ -1083,20 +1137,23 @@ export function BrandMediaLibrary({
     if (saving || revision === null) return;
     const path = `/api/brand/:workspaceId/media/${encodeURIComponent(item.id)}`;
     const body = { linkId: item.id, usage };
-    setSaving(true);
+    const owner = beginWrite();
+    if (!owner) return;
     setError("");
     setConflicted(false);
     try {
-      await runMutation(path, "PATCH", body, revision);
+      const receipt = await runMutation(path, "PATCH", body, revision);
+      if (!receipt) return;
       setMessage(
         `Media purpose updated to ${usageLabel(usage, item.mimeType)}.`,
       );
-      await refreshLibrary();
+      await refreshLibrary(owner);
     } catch (caught) {
+      if (!ownsWrite(owner)) return;
       setError(errorMessage(caught));
       setConflicted(isConflict(caught));
     } finally {
-      setSaving(false);
+      finishWrite(owner);
     }
   };
 
@@ -1104,21 +1161,24 @@ export function BrandMediaLibrary({
     if (saving || revision === null) return;
     const path = `/api/brand/:workspaceId/media/${encodeURIComponent(item.id)}`;
     const body = {};
-    setSaving(true);
+    const owner = beginWrite();
+    if (!owner) return;
     setError("");
     setConflicted(false);
     try {
-      await runMutation(path, "DELETE", body, revision);
+      const receipt = await runMutation(path, "DELETE", body, revision);
+      if (!receipt) return;
       setItems((current) =>
         current.filter((candidate) => candidate.id !== item.id),
       );
       setMessage("Brand association removed. The file remains in Creative.");
       notify("Brand media association removed.");
     } catch (caught) {
+      if (!ownsWrite(owner)) return;
       setError(errorMessage(caught));
       setConflicted(isConflict(caught));
     } finally {
-      setSaving(false);
+      finishWrite(owner);
     }
   };
 
@@ -1126,7 +1186,8 @@ export function BrandMediaLibrary({
     if (saving || revision === null || !replaceTargetId) return;
     const targetId = replaceTargetId;
     const path = `/api/brand/:workspaceId/media/${encodeURIComponent(targetId)}`;
-    setSaving(true);
+    const owner = beginWrite();
+    if (!owner) return;
     setError("");
     setConflicted(false);
     try {
@@ -1142,10 +1203,11 @@ export function BrandMediaLibrary({
       );
       notify("Previous Brand association detached.");
     } catch (caught) {
+      if (!ownsWrite(owner)) return;
       setConflicted(isConflict(caught));
       setError(errorMessage(caught));
     } finally {
-      setSaving(false);
+      finishWrite(owner);
     }
   };
 
@@ -1178,7 +1240,7 @@ export function BrandMediaLibrary({
           </p>
         </div>
         <Button
-          disabled={loading || workspace.status !== "ready"}
+          disabled={loading || saving || workspace.status !== "ready"}
           onClick={() => void refreshLibrary()}
         >
           Refresh library
