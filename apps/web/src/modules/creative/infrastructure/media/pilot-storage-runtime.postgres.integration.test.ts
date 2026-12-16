@@ -474,7 +474,7 @@ describe.skipIf(!nativeUrl)(
         first.writingLanguage,
       );
       const before = await list();
-      expect(before).toHaveLength(3);
+      expect(before).toHaveLength(4);
       expect(before.find((row) => row.id === first.id)).toMatchObject({
         input,
         inputHash: first.inputHash,
