@@ -56,6 +56,14 @@ type Radar = {
   pageCount: number;
   openRefreshes: Job[];
 };
+type ResearchReceipt = {
+  id: string;
+  type?: string;
+  state?: string;
+  billing_state?: string;
+  finished_at?: string | null;
+  cancelRequested?: boolean;
+};
 type Command = {
   kind: "start" | "cancel";
   path: string;
@@ -83,6 +91,21 @@ const mapped = (row: Competitor) =>
   /^\d{1,32}$/u.test(row.metaPageId);
 const terminal = (state: string) =>
   ["succeeded", "partial", "failed", "cancelled"].includes(state);
+function settledReceipt(
+  receipt: ResearchReceipt,
+  id: string,
+): receipt is ResearchReceipt & { state: string } {
+  return Boolean(
+    receipt &&
+      receipt.id === id &&
+      receipt.type === "competitor_ads" &&
+      receipt.state &&
+      terminal(receipt.state) &&
+      receipt.billing_state === "settled" &&
+      typeof receipt.finished_at === "string" &&
+      time(receipt.finished_at),
+  );
+}
 const rank = (state: string) =>
   terminal(state) ? 3 : state === "running" ? 2 : state === "queued" ? 1 : 0;
 const message = (cause: unknown) =>
@@ -276,10 +299,36 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
     },
     [actorId, workspaceId, generation, role],
   );
-  const keep = (next: Command[]) => {
+  const keep = useCallback((next: Command[]) => {
     commands.current = next;
     setPending([...next]);
-  };
+  }, []);
+  const reconcileCancellations = useCallback(() => {
+    const outstanding = commands.current.filter((command) => {
+      if (command.kind !== "cancel" || !command.jobId) return true;
+      const known = observed.current.get(command.jobId);
+      return !known?.resolved && !known?.cancelRequested;
+    });
+    if (outstanding.length !== commands.current.length) keep(outstanding);
+  }, [keep]);
+  const recordCompletion = useCallback(
+    (receipt: ResearchReceipt & { state: string }) => {
+      const previous = observed.current.get(receipt.id);
+      observed.current.set(receipt.id, {
+        state:
+          previous && terminal(previous.state) ? previous.state : receipt.state,
+        cancelRequested: Boolean(
+          previous?.cancelRequested || receipt.cancelRequested,
+        ),
+        resolved: true,
+        completedCount: previous?.completedCount ?? 0,
+        unknownCount: 0,
+      });
+      setOpenJobs((rows) => rows.filter((row) => row.id !== receipt.id));
+      reconcileCancellations();
+    },
+    [reconcileCancellations],
+  );
   const clearSelection = useCallback(() => {
     selectedRef.current = [];
     confirmedRef.current = false;
@@ -481,44 +530,20 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
             throw Error(
               "The accepted research is awaiting resolution. Reload Radar.",
             );
-          const receipt = await requestRef.current<{
-            id: string;
-            type: string;
-            state: string;
-            billing_state: string;
-            finished_at: string | null;
-            cancelRequested?: boolean;
-          }>(`${jobsPath}/${encodeURIComponent(acceptedId)}`, {
-            method: "GET",
-            cache: "no-store",
-            signal: controller.signal,
-          });
+          const receipt = await requestRef.current<ResearchReceipt>(
+            `${jobsPath}/${encodeURIComponent(acceptedId)}`,
+            {
+              method: "GET",
+              cache: "no-store",
+              signal: controller.signal,
+            },
+          );
           if (!live() || acceptedStart.current !== acceptedId) return;
-          if (
-            !receipt ||
-            receipt.id !== acceptedId ||
-            receipt.type !== "competitor_ads" ||
-            !terminal(receipt.state) ||
-            receipt.billing_state !== "settled" ||
-            typeof receipt.finished_at !== "string" ||
-            !time(receipt.finished_at)
-          )
+          if (!settledReceipt(receipt, acceptedId))
             throw Error(
               "The accepted research is awaiting resolution. Reload Radar.",
             );
-          const previous = observed.current.get(acceptedId);
-          observed.current.set(acceptedId, {
-            state:
-              previous && terminal(previous.state)
-                ? previous.state
-                : receipt.state,
-            cancelRequested: Boolean(
-              previous?.cancelRequested || receipt.cancelRequested,
-            ),
-            resolved: true,
-            completedCount: previous?.completedCount ?? 0,
-            unknownCount: 0,
-          });
+          recordCompletion(receipt);
           // The exact receipt settles only this command. Reconfirm the current
           // Radar page before allowing a new command or displaying findings.
           value = await requestRef.current<Radar>(path, {
@@ -665,6 +690,7 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
         snapshotRef.current = next;
         setSnapshot(next);
         setOpenJobs(open);
+        reconcileCancellations();
         if (!advanced) {
           acceptedStart.current = null;
           trustedRadar.current = true;
@@ -692,7 +718,15 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
         if (live()) setLoading(false);
       }
     },
-    [clearFindings, current, currentTarget, denied, invalidateRadar],
+    [
+      clearFindings,
+      current,
+      currentTarget,
+      denied,
+      invalidateRadar,
+      reconcileCancellations,
+      recordCompletion,
+    ],
   );
   const reload = useCallback(() => {
     readInputs();
@@ -754,21 +788,28 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
     setWriteError("");
     setNotice("");
     try {
-      const result = await requestRef.current<{
-        id: string;
-        state?: string;
-        cancelRequested?: boolean;
-      }>(command.path, {
+      const result = await requestRef.current<ResearchReceipt>(command.path, {
         method: "POST",
         body: command.body,
         headers: { "Idempotency-Key": command.key },
       });
       if (!current(true) || !commands.current.includes(command)) return;
+      if (
+        !uuid(result?.id) ||
+        (result.type !== undefined && result.type !== "competitor_ads") ||
+        (command.kind === "cancel" && result.id !== command.jobId)
+      )
+        throw Error(
+          "The response did not match this research request. Reload Radar.",
+        );
       invalidateRadar();
       if (command.kind === "start") acceptedStart.current = result.id;
       keep(commands.current.filter((item) => item !== command));
       if (command.kind === "start") clearSelection();
-      if (
+      const completed = settledReceipt(result, command.jobId ?? result.id);
+      if (completed) {
+        recordCompletion(result);
+      } else if (
         command.kind === "cancel" &&
         command.jobId &&
         result.cancelRequested === true
@@ -790,9 +831,13 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
       const text =
         command.kind === "start"
           ? "Research request accepted."
-          : result.cancelRequested === false
-            ? "Research already finished."
-            : "Cancellation requested.";
+          : completed
+            ? result.state === "cancelled"
+              ? "Research cancelled."
+              : "Research already finished."
+            : result.cancelRequested
+              ? "Cancellation requested."
+              : "Reload Radar to confirm the research status.";
       setNotice(text);
       notify(text);
       await readRadar();

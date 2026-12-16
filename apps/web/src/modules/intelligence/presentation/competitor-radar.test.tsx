@@ -1016,6 +1016,171 @@ const terminalReceipt = () => ({
   pilotSource: false,
   cancelRequested: false,
 });
+function activeResearch(id = jobId, cancelRequested = false) {
+  return {
+    id,
+    state: "running",
+    cancelRequested,
+    unknownCount: 0,
+    plannedCount: 2,
+    completedCount: 1,
+  };
+}
+async function runningPair() {
+  const f = fixture();
+  f.data.radar = radar({
+    status: "running",
+    newestRefresh: {
+      id: jobId,
+      state: "running",
+      cancelRequested: false,
+      unresolved: true,
+      unknownCount: 0,
+    },
+    openRefreshes: [activeResearch(), activeResearch(resultJobId)],
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Reload Radar" }));
+  const cancel = await screen.findByRole("button", {
+    name: "Cancel research " + jobId,
+  });
+  return { f, cancel };
+}
+it.each([true, false])(
+  "retires only an exact terminal job on failed status reload, cancelled=%s",
+  async (cancelRequested) => {
+    const { f, cancel } = await runningPair();
+    f.handlers.write = async () => ({
+      ...terminalReceipt(),
+      state: cancelRequested ? "cancelled" : "succeeded",
+      cancelRequested,
+    });
+    f.data.radarError = Error("Status went offline");
+    fireEvent.click(cancel);
+    await screen.findByText("Status went offline");
+    expect(
+      screen.queryByText(new RegExp("Research " + jobId + " · running")),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Cancel research " + jobId }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Cancel research " + resultJobId }),
+    ).toBeTruthy();
+    expect(f.calls).toHaveLength(1);
+    expect(refreshButton()).toHaveProperty("disabled", true);
+  },
+);
+it.each(["requested", "finished", "open"])(
+  "reconciles a lost cancellation with current %s status for just that job",
+  async (mode) => {
+    const { f, cancel } = await runningPair();
+    f.handlers.write = async () => {
+      throw new ApiError("PROVIDER_UNAVAILABLE", "Cancellation lost", 503);
+    };
+    if (mode !== "open")
+      f.data.radar = radar({
+        generation: 3,
+        status:
+          mode === "finished" ? "cancelled_partial" : "cancellation_requested",
+        newestRefresh: {
+          id: jobId,
+          state: mode === "finished" ? "cancelled" : "running",
+          cancelRequested: true,
+          unresolved: mode !== "finished",
+          unknownCount: 0,
+        },
+        resultJobId: mode === "finished" ? jobId : null,
+        resultState: mode === "finished" ? "partial" : null,
+        resultCancelled: mode === "finished",
+        openRefreshes:
+          mode === "finished"
+            ? [activeResearch(resultJobId)]
+            : [activeResearch(jobId, true), activeResearch(resultJobId)],
+      });
+    fireEvent.click(cancel);
+    await waitFor(() => expect(f.calls).toHaveLength(1));
+    if (mode === "open") {
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "Retry cancellation request",
+        }),
+      );
+      await waitFor(() => expect(f.calls).toHaveLength(2));
+      expect(f.calls[0]).toEqual(f.calls[1]);
+    } else {
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", { name: "Retry cancellation request" }),
+        ).toBeNull(),
+      );
+      expect(
+        screen.getByRole("button", { name: "Cancel research " + resultJobId }),
+      ).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: "Cancel research " + jobId }),
+      ).toBeNull();
+    }
+  },
+);
+it("retires a previously visible job on exact readback even if the following status read fails", async () => {
+  const f = fixture();
+  await choose();
+  f.data.radar = radar({
+    status: "running",
+    newestRefresh: {
+      id: jobId,
+      state: "running",
+      cancelRequested: false,
+      unresolved: true,
+      unknownCount: 0,
+    },
+    openRefreshes: [activeResearch()],
+  });
+  f.handlers.write = async () => {
+    throw new ApiError("PROVIDER_UNAVAILABLE", "Lost request", 503);
+  };
+  fireEvent.click(refreshButton());
+  const retry = await screen.findByRole("button", {
+    name: "Retry research request",
+  });
+  await screen.findByRole("button", { name: "Cancel research " + jobId });
+  const original = mocks.request.getMockImplementation();
+  if (!original) throw Error("Expected transport");
+  mocks.request.mockImplementation((path: string, init?: RequestInit) =>
+    init?.method === "GET" && path.endsWith("/research-jobs/" + jobId)
+      ? Promise.resolve(terminalReceipt())
+      : original(path, init),
+  );
+  f.handlers.write = async () => ({
+    id: jobId,
+    type: "competitor_ads",
+    deduplicated: true,
+    state: "succeeded",
+  });
+  let reads = 0;
+  f.handlers.readRadar = async () => {
+    if (++reads > 1) throw Error("Recheck failed");
+    return radar({
+      status: "zero_results",
+      resultJobId,
+      resultState: "succeeded",
+      newestRefresh: {
+        id: resultJobId,
+        state: "succeeded",
+        cancelRequested: false,
+        unresolved: false,
+        unknownCount: 0,
+      },
+    });
+  };
+  fireEvent.click(retry);
+  await screen.findByText("Recheck failed");
+  expect(
+    screen.queryByRole("button", { name: "Cancel research " + jobId }),
+  ).toBeNull();
+  expect(refreshButton()).toHaveProperty("disabled", true);
+  expect(f.calls[1]).toEqual(f.calls[0]);
+});
 it("resolves a superseded accepted job by exact terminal receipt and then reconfirms Radar", async () => {
   const f = await supersededStart(terminalReceipt());
   await screen.findByText("No ads returned");
