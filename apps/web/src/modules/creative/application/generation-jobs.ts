@@ -808,6 +808,7 @@ export function createGenerationService(dependencies: {
         capabilityVersion: capability.version,
         sources: { media: [], sets: [], brand },
       });
+      assertReviewedPromotionCurrent(brand.promotion, now());
       const asset = eligible ? brand.media.assets[0] : undefined;
       return {
         formatKey: "ai" as const,
@@ -991,6 +992,13 @@ export function createGenerationService(dependencies: {
             capabilityVersion: capability.version,
             sources: resolved.authorizedSources,
           });
+        if (normalizedRequest.brandRef?.contentHash) {
+          const brand = resolved.authorizedSources.brand as Record<
+            string,
+            unknown
+          >;
+          assertReviewedPromotionCurrent(brand.promotion, now());
+        }
         assertPinnedBrandReferenceReady(
           normalizedRequest,
           capability.version,
@@ -1693,6 +1701,20 @@ function assertBrandProviderMediaSupported(
       "This provider path cannot accept authorized source media yet.",
     );
   }
+}
+
+// A final-day offer can expire while the authorized snapshot is being read.
+function assertReviewedPromotionCurrent(promotion: unknown, now: Date) {
+  if (
+    promotion &&
+    typeof promotion === "object" &&
+    "lastDay" in promotion &&
+    typeof promotion.lastDay === "string" &&
+    now.toISOString().slice(0, 10) > promotion.lastDay
+  )
+    throw new GenerationConflictError(
+      "Reviewed Brand context changed. Refresh and review the current input before creating a new quote.",
+    );
 }
 
 function canPrepareReferenceImage(

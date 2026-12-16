@@ -2,7 +2,10 @@ import {
   assembleBrandPrompt,
   PROVIDER_INPUT_STRING_MAX,
 } from "./brand-context";
-import { validateProviderReferenceImage } from "./brand-image-reference";
+import {
+  MAX_BRAND_REFERENCE_IMAGE_BYTES,
+  validateProviderReferenceImage,
+} from "./brand-image-reference";
 import type {
   GenerationProvider,
   ProviderArtifactDownload,
@@ -22,7 +25,8 @@ const MAX_RESPONSE_BYTES = 14 * 1024 * 1024;
 const MAX_TIMEOUT_MS = 30_000;
 const MAX_ARTIFACT_BYTES = 10 * 1024 * 1024;
 
-export const OPENAI_BRAND_IMAGE_REFERENCE_MAX_BYTES = 750 * 1024;
+export const OPENAI_BRAND_IMAGE_REFERENCE_MAX_BYTES =
+  MAX_BRAND_REFERENCE_IMAGE_BYTES;
 
 export type OpenAIGenerationProviderConfig = {
   apiKey?: string;

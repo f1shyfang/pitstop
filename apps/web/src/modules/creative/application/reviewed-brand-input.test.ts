@@ -333,6 +333,61 @@ describe("reviewed Brand image input", () => {
     expect(f.quote).not.toHaveBeenCalled();
   });
 
+  it.each(["read", "quote"] as const)(
+    "requests renewed review when an offer expires during the %s, without blaming the image",
+    async (operation) => {
+      const f = fixture();
+      const reviewed = await f.capture();
+      const advance = () => {
+        f.state.now = new Date("2026-01-02T00:00:00Z");
+        vi.setSystemTime(f.state.now);
+      };
+      const resolve = f.resolveAndAuthorize.getMockImplementation();
+      if (!resolve) throw Error("Missing quote fixture");
+      f.resolveAndAuthorize.mockImplementationOnce(async () => {
+        const result = await resolve();
+        advance();
+        return result;
+      });
+      f.readCurrentBrand.mockImplementationOnce(async () => {
+        const result = await f.capture();
+        advance();
+        return result;
+      });
+      const scope = { tx: f.tx, workspaceId, actorId };
+      const result =
+        operation === "read"
+          ? f.useCase.reviewBrandInput({
+              ...scope,
+              model: OPENAI_BRAND_IMAGE_MODEL_KEY,
+            })
+          : f.useCase.prepareQuote({
+              ...scope,
+              request: f.request(reviewed.contentHash),
+              idempotencyKey: "crossed-end-of-promotion",
+            });
+      await expect(result).rejects.toMatchObject({
+        name: "GenerationConflictError",
+        message: expect.stringMatching(/refresh.*review/i),
+      });
+      for (const spy of [
+        f.getOrCreateBrandPreparation,
+        f.quote,
+        f.reserve,
+        f.materialize,
+      ])
+        expect(spy).not.toHaveBeenCalled();
+      const refreshed = await f.useCase.reviewBrandInput({
+        ...scope,
+        model: OPENAI_BRAND_IMAGE_MODEL_KEY,
+      });
+      expect(refreshed.eligible).toBe(true);
+      expect(refreshed.context).not.toHaveProperty("promotion");
+      expect(refreshed.brandRef.version).toBe("7");
+      expect(refreshed.brandRef.contentHash).not.toBe(reviewed.contentHash);
+    },
+  );
+
   it("finds an exact original preparation before current capture can reinterpret a retry", async () => {
     const f = fixture();
     const original = await f.capture();
