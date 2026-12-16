@@ -1775,6 +1775,85 @@ describe("saved offline hierarchy editing", () => {
       }
     },
   );
+  it.each([
+    "name saved then 503",
+    "name lost then 503",
+    "budget saved then 408",
+    "budget lost then 408",
+    "budget lost then 409",
+    "name repeated",
+    "budget lost repeated",
+  ])(
+    "preserves a reverted edit through another uncertain save for %s",
+    async (mode) => {
+      const h = setup();
+      await open();
+      const name = mode.startsWith("name");
+      const field = name ? "Campaign name" : "Budget amount";
+      const button = name ? "Save name" : "Save budget and schedule";
+      const original = (screen.getByLabelText(field) as HTMLInputElement).value;
+      const submitted = name ? "Amended title" : "42";
+      const next = {
+        ...h.row(),
+        revision: 7,
+        ...(name ? { name: submitted } : { amountMinor: "4200" }),
+      };
+      const write = () =>
+        capture(
+          (path, init) =>
+            path.endsWith(`/campaigns/${campaignId}`) && init.method === "PUT",
+        );
+      const read = () =>
+        capture(
+          (path, init) =>
+            path.endsWith(`/campaigns/${campaignId}`) && !init.method,
+        );
+      change(field, submitted);
+      const first = write();
+      await click(button);
+      change(field, original);
+      h.change(next);
+      if (mode.includes("lost"))
+        await first.reply(apiError("INTERNAL_ERROR", "First reply lost", 503));
+      else {
+        const unavailable = read();
+        await first.reply(envelope(next));
+        await unavailable.reply(apiError("INTERNAL_ERROR", "Read failed", 503));
+      }
+      const attempts = mode.includes("repeated") ? 3 : 1;
+      for (let i = 0; i < attempts; i++) {
+        const retry = write();
+        await click(button);
+        expect(retry.count()).toBe(1);
+        const put = puts()[i + 1];
+        expect(put.expectedRevision).toBe(6);
+        expect(put.campaign[name ? "name" : "amount"]).toBe(original);
+        const status = mode.includes("409")
+          ? 409
+          : mode.includes("408")
+            ? 408
+            : 503;
+        await retry.reply(
+          apiError(
+            status === 409 ? "CONFLICT" : "INTERNAL_ERROR",
+            "Another unconfirmed save",
+            status,
+          ),
+        );
+      }
+      await click("Edit ad Saved ad");
+      expect(screen.getByLabelText(field)).toHaveProperty("value", original);
+      expect(
+        screen.getByRole("region", { name: "Changed campaign fields" }),
+      ).toBeTruthy();
+      expect(puts()).toHaveLength(attempts + 1);
+      await click("Use current campaign fields");
+      expect(screen.getByLabelText(field)).toHaveProperty(
+        "value",
+        name ? submitted : "42.00",
+      );
+    },
+  );
   it("keeps a reverted pending group through an unrelated parent reload", async () => {
     const h = setup();
     await open();

@@ -337,7 +337,12 @@ export function PaidAdvertisingSettings() {
   const pendingParent = useRef(
     new Map<
       ParentGroup,
-      { fields: ParentFields; revision: number; acknowledged: boolean }
+      {
+        fields: ParentFields;
+        alternate: Partial<ParentFields>;
+        revision: number;
+        acknowledged: boolean;
+      }
     >(),
   );
   const parentBaseline = useRef<{
@@ -382,6 +387,8 @@ export function PaidAdvertisingSettings() {
         for (const key of parentGroups[group]) {
           if (submitted.acknowledged || current[key] !== submitted.fields[key])
             comparison[key] = submitted.fields[key];
+          else if (submitted.alternate[key] !== undefined)
+            comparison[key] = submitted.alternate[key];
         }
         pendingParent.current.delete(group);
       }
@@ -837,8 +844,20 @@ export function PaidAdvertisingSettings() {
     campaign: Record<string, unknown>,
   ) {
     const previous = pendingParent.current.get(group);
+    // At most one save can win a revision. When more than one reply is lost,
+    // two distinct values per field suffice to detect any subsequent edit.
+    const alternate: Partial<ParentFields> = {};
+    if (previous && previous.revision === source.revision) {
+      for (const key of parentGroups[group]) {
+        const earlier = previous.fields[key];
+        if (earlier !== fields[key]) alternate[key] = earlier;
+        else if (previous.alternate[key] !== undefined)
+          alternate[key] = previous.alternate[key];
+      }
+    }
     const submitted = {
       fields,
+      alternate,
       revision: source.revision,
       acknowledged: false,
     };
