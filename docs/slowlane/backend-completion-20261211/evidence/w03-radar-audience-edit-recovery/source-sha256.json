@@ -1,6 +1,7 @@
 {
   "apps/web/src/components/fastlane/extras.audience-recovery.test.tsx": "43ae1c31d2f688794eb46bc3f85088304fcb09fbc3a0e443145aa48501848ed9",
   "apps/web/src/components/fastlane/extras.tsx": "9e3b1a96aebfdbb3ba3a9264a57daf9a051cb3670f45547b5be4cf4698557423",
+  "apps/web/src/modules/intelligence/infrastructure/pilot-research-route.postgres.integration.test.ts": "17c5976797856abe2c1a2fb56b228a3dd2549d3dac6ab6b03278070d6f1d22e4",
   "apps/web/src/modules/intelligence/presentation/audience-client.test.tsx": "05a1b9e719f7ad8037b3e5f09f505926589b11de80df909303735fbf626bf339",
   "apps/web/src/modules/intelligence/presentation/client.tsx": "99ed7a8ce84afbbd9ef2cda81afb2a3cb755bee96e4f10eeb785deeafb516260"
 }
