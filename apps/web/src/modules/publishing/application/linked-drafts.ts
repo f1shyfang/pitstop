@@ -326,6 +326,95 @@ export async function isFirstLinkedDraftReview(
     : (result as { rows: Array<{ found: boolean }> }).rows[0];
   return row?.found === false;
 }
+/** Run after the workspace mutation lock and current membership check.
+ * Caption drafts may later acquire a source and enter the same first review as linked drafts. */
+export async function createCaptionDraft(
+  tx: AppTx,
+  context: WorkspaceContext,
+  raw: { requestKey: string; caption: string },
+): Promise<DraftEditResult> {
+  const key = raw.requestKey.toLowerCase();
+  if (
+    !uuid.test(key) ||
+    typeof raw.caption !== "string" ||
+    raw.caption.length > 5000
+  )
+    throw new PublishingError(
+      "VALIDATION_ERROR",
+      "The caption or draft request key is invalid.",
+    );
+  const workspaceId = context.workspaceId.toLowerCase();
+  const creator = context.actor.userId;
+  const draftPayload = {
+    caption: raw.caption,
+    creativeVersionId: null,
+    mediaId: null,
+  };
+  const hash = createHash("sha256")
+    .update(
+      JSON.stringify([
+        "publishing.caption-draft.v1",
+        workspaceId,
+        creator,
+        key,
+        raw.caption,
+      ]),
+    )
+    .digest("hex");
+  const prior = await replay(tx, context, key, hash);
+  const [existing] = await tx
+    .select({
+      id: publishingPlacements.id,
+      creator: publishingPlacements.createdBy,
+      digest: publishingPlacements.requestDigest,
+    })
+    .from(publishingPlacements)
+    .where(
+      and(
+        eq(publishingPlacements.workspaceId, workspaceId),
+        eq(publishingPlacements.requestKey, key),
+      ),
+    )
+    .limit(1);
+  if (prior || existing) {
+    if (existing?.creator === creator) {
+      if (prior?.id === existing.id && existing.digest === hash) return prior;
+      // Older creations persisted only the payload digest. Replaying that
+      // original response must not add a command or manufacture review proof.
+      if (
+        !prior &&
+        existing.digest ===
+          createHash("sha256")
+            .update(JSON.stringify(draftPayload))
+            .digest("hex")
+      )
+        return { id: existing.id, state: "draft", revision: 1 };
+    }
+    throw new PublishingError(
+      "CONFLICT",
+      "This draft request does not match its original creation.",
+    );
+  }
+  const [created] = await tx
+    .insert(publishingPlacements)
+    .values({
+      workspaceId,
+      requestKey: key,
+      requestDigest: hash,
+      draftPayload,
+      createdBy: creator,
+    })
+    .returning({ id: publishingPlacements.id });
+  if (!created) throw new Error("Publishing draft was not persisted.");
+  const result: DraftEditResult = {
+    id: created.id,
+    state: "draft",
+    revision: 1,
+  };
+  await record(tx, context, key, hash, result);
+  return result;
+}
+
 export async function createLinkedDraft(
   tx: AppTx,
   context: WorkspaceContext,

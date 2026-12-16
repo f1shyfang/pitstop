@@ -1,0 +1,6 @@
+{
+  "apps/web/src/modules/publishing/application/linked-drafts.ts": "342830f8a8b6eb87f84a7429d5d96237db9291090ad6611b97f0812161879281",
+  "apps/web/src/modules/publishing/composition.ts": "492d23cf03f32fbc548005969bbb87c01d490adce10ac0869ca07082a15bf7c7",
+  "apps/web/src/modules/publishing/infrastructure/draft-edit-routes.integration.test.ts": "4f4959c498af1f8b382a0cc23824f383cfbbe3d17cc7bd848ebd2534a3566cb1",
+  "apps/web/src/modules/publishing/infrastructure/linked-draft-workflow.postgres.integration.test.ts": "0814391361082ef5953ebb8f6590a449e3dc4d1b76aa305246b2d1e67b3cfef1"
+}

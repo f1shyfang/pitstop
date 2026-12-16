@@ -1,0 +1,8 @@
+{
+  "apps/web/src/modules/provisioning/client/existing-account-setup.test.tsx": "6aaeaf8f66facd26f03d8dc10986820de25a6fce9466317b95b8f800b7da2798",
+  "apps/web/src/modules/publishing/client/connection-recovery-list.test.tsx": "895028e220da21d4cee7be0ee9091ef4e631b8dd60e6fa2b8e5406bdd0596c49",
+  "apps/web/src/modules/publishing/client/connection-recovery-list.tsx": "d1dbfea288c891553d3343a01d38ccf77c0e6e4942a717e8dfc1858c19db39fe",
+  "apps/web/src/modules/publishing/client/connections-client.test.tsx": "fe878388132f93aa9d4d85e66a992c42b7490d18c70d03c8380f3644a340bb79",
+  "apps/web/src/modules/publishing/client/connections-client.tsx": "44c3259432e19988e4968ea87d3b4317df93dc624596069b4c9463ffa8a8f2ba",
+  "apps/web/src/modules/publishing/client/oauth-selection-recovery.ts": "626e36d45e651fd76fdbb02f0a483ce6fa70068ef5f8d9d8ac28b66bc5a4e56d"
+}

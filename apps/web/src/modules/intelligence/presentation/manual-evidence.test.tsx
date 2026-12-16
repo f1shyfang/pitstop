@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/client/api-fetch";
@@ -56,7 +57,17 @@ beforeEach(() => {
         return Promise.reject(Error("Capability read unavailable"));
       return Promise.resolve({ research: { privacy: h.privacy } });
     }
-    return h.transport(path, init);
+    return Promise.resolve(h.transport(path, init)).then((value) =>
+      path.includes("?view=manual") && Array.isArray(value)
+        ? {
+            items: value.filter(
+              (item) =>
+                item.kind === "manual_customer" && item.origin === "manual",
+            ),
+            nextCursor: null,
+          }
+        : value,
+    );
   });
   h.workspace = {
     status: "ready",
@@ -82,7 +93,7 @@ it("reads recent manual records without claiming provider verification and keeps
   expect(
     screen.queryByRole("button", { name: "Add manual evidence" }),
   ).toBeNull();
-  expect(screen.getByText(/most recent 100/)).toBeTruthy();
+  expect(screen.getByText(/Manual evidence history/)).toBeTruthy();
   expect(screen.getByText(/Unverified/)).toBeTruthy();
 });
 it("retries the identical create command and key after an uncertain transport failure", async () => {
@@ -428,3 +439,371 @@ it("can refresh failed capabilities while preserving the paused command after in
   expect(pending.mock.calls).toEqual([[true], [true], [false]]);
   expect(changed).toHaveBeenCalledTimes(1);
 });
+
+it("loads older manual history independently of privacy and opens its exact current head for redaction", async () => {
+  h.privacy = false;
+  const older = {
+    ...row,
+    id: "22222222-2222-4222-8222-222222222222",
+    excerpt: "Older retained observation",
+    version: 7,
+  };
+  h.transport.mockImplementation(async (path, init) => {
+    if (init?.method === "DELETE")
+      return { localComplete: true, pendingDestinations: [] };
+    if (path.endsWith(older.id)) return older;
+    if (path.includes("cursor=")) return { items: [older], nextCursor: null };
+    return { items: [row], nextCursor: "signed-page-two" };
+  });
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Load older evidence");
+  await screen.findByText(older.excerpt);
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Redact evidence" })[1],
+  );
+  await screen.findByText(/removes its local text/);
+  click("Confirm redaction");
+  await screen.findByText(/Removed locally/);
+  const write = h.request.mock.calls.find(
+    ([, init]) => init?.method === "DELETE",
+  );
+  expect(write?.[0]).toContain(older.id);
+  expect(JSON.parse(write?.[1].body)).toEqual({ expectedVersion: 7 });
+  expect(
+    screen.queryByRole("button", { name: "Add manual evidence" }),
+  ).toBeNull();
+});
+
+it("serializes older reads, retains safe rows on failure and explicitly retries the same page", async () => {
+  let reject!: (cause: Error) => void;
+  let attempt = 0;
+  h.transport.mockImplementation(async (path) => {
+    if (path.includes("cursor=")) {
+      attempt++;
+      if (attempt === 1)
+        return new Promise((_, no) => {
+          reject = no;
+        });
+      return {
+        items: [{ ...row, id: "older", excerpt: "Older safe page" }],
+        nextCursor: null,
+      };
+    }
+    return { items: [row], nextCursor: "page-two" };
+  });
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  const more = screen.getByRole("button", { name: "Load older evidence" });
+  act(() => {
+    fireEvent.click(more);
+    fireEvent.click(more);
+  });
+  expect(attempt).toBe(1);
+  await act(async () => reject(Error("Older page unavailable")));
+  expect(screen.getByText(row.excerpt)).toBeTruthy();
+  click("Retry older evidence");
+  await screen.findByText("Older safe page");
+  const pages = h.request.mock.calls.filter(([path]) =>
+    path.includes("cursor="),
+  );
+  expect(pages).toHaveLength(2);
+  expect(pages[0][0]).toBe(pages[1][0]);
+});
+it.each(["workspace", "actor", "generation", "role"])(
+  "discards a held history page after %s replacement",
+  async (change) => {
+    let resolve!: (value: unknown) => void;
+    h.transport.mockImplementation(async (path) =>
+      path.includes("cursor=")
+        ? new Promise((yes) => {
+            resolve = yes;
+          })
+        : { items: [row], nextCursor: "next" },
+    );
+    const view = render(<ManualEvidenceClient />);
+    await screen.findByText(row.excerpt);
+    click("Load older evidence");
+    h.workspace = {
+      ...h.workspace,
+      actor: { ...h.workspace.actor },
+      selectedWorkspace: { ...h.workspace.selectedWorkspace },
+    };
+    if (change === "workspace") h.workspace.selectedWorkspace.id = "other";
+    if (change === "actor") h.workspace.actor.id = "other";
+    if (change === "generation") h.workspace.generation++;
+    if (change === "role") h.workspace.selectedWorkspace.role = "member";
+    view.rerender(<ManualEvidenceClient />);
+    await act(async () =>
+      resolve({
+        items: [{ ...row, id: "older", excerpt: "Obsolete private page" }],
+        nextCursor: null,
+      }),
+    );
+    expect(screen.queryByText("Obsolete private page")).toBeNull();
+  },
+);
+it("invalidates an older held page when refreshing after source removal", async () => {
+  let resolve!: (value: unknown) => void;
+  let removed = false;
+  h.transport.mockImplementation(async (path) =>
+    path.includes("cursor=")
+      ? new Promise((yes) => {
+          resolve = yes;
+        })
+      : { items: removed ? [] : [row], nextCursor: removed ? null : "next" },
+  );
+  const view = render(<ManualEvidenceClient invalidation={0} />);
+  await screen.findByText(row.excerpt);
+  click("Load older evidence");
+  removed = true;
+  view.rerender(<ManualEvidenceClient invalidation={1} />);
+  await screen.findByText("No recent manual evidence.");
+  await act(async () =>
+    resolve({
+      items: [{ ...row, excerpt: "Erased page content" }],
+      nextCursor: null,
+    }),
+  );
+  expect(screen.queryByText("Erased page content")).toBeNull();
+});
+
+it("corrects an older page through its authoritative head and preserves uncertain keys through pagination", async () => {
+  const old = {
+    ...row,
+    id: "22222222-2222-4222-8222-222222222222",
+    excerpt: "Older correction target",
+    version: 2,
+  };
+  let writes = 0;
+  h.transport.mockImplementation(async (path, init) => {
+    if (init?.method === "PATCH") {
+      if (++writes === 1) throw Error("Lost correction response");
+      return { id: old.id };
+    }
+    if (path.endsWith(old.id))
+      return {
+        ...old,
+        version: 8,
+        current_revision: 7,
+        excerpt: "Exact older head",
+      };
+    if (path.includes("cursor=page-two"))
+      return { items: [old], nextCursor: "page-three" };
+    if (path.includes("cursor=page-three"))
+      return { items: [], nextCursor: null };
+    return { items: [row], nextCursor: "page-two" };
+  });
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Load older evidence");
+  await screen.findByText(old.excerpt);
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Correct evidence" })[1],
+  );
+  await screen.findByDisplayValue("Exact older head");
+  fireEvent.change(screen.getByLabelText("Evidence excerpt"), {
+    target: { value: "Reviewed correction" },
+  });
+  click("Save evidence");
+  await screen.findByText("Lost correction response");
+  click("Load older evidence");
+  await act(async () => {});
+  click("Retry exact command");
+  await screen.findByText("Evidence saved.");
+  const commands = h.request.mock.calls.filter(
+    ([, init]) => init?.method === "PATCH",
+  );
+  expect(commands).toHaveLength(2);
+  expect(commands[1]).toEqual(commands[0]);
+  expect(JSON.parse(commands[0][1].body)).toMatchObject({
+    expectedVersion: 8,
+    excerpt: "Reviewed correction",
+  });
+});
+
+it("keeps old manual evidence reachable when more than 100 newer unrelated records crowd the legacy list", async () => {
+  h.privacy = false;
+  const unrelated = Array.from({ length: 105 }, (_, index) => ({
+    ...row,
+    id: `provider-${index}`,
+    kind: "competitor_ad",
+    origin: "provider",
+    excerpt: `Unrelated provider ${index}`,
+  }));
+  const all = [...unrelated, row];
+  h.transport.mockImplementation(async (path) => {
+    if (path.includes("?view=manual"))
+      return {
+        items: all.filter(
+          (item) => item.kind === "manual_customer" && item.origin === "manual",
+        ),
+        nextCursor: null,
+      };
+    return all.slice(0, 100);
+  });
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  expect(screen.queryByText(/Unrelated provider/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Redact evidence" })).toBeTruthy();
+  expect(
+    h.request.mock.calls.some(([path]) =>
+      path.includes("?view=manual&limit=25"),
+    ),
+  ).toBe(true);
+});
+
+it("shows the exact corrected head and revision before deliberately redacting a page-two selection", async () => {
+  h.privacy = false;
+  const old = {
+    ...row,
+    id: "22222222-2222-4222-8222-222222222222",
+    excerpt: "Listed old page-two text",
+  };
+  const current = {
+    ...old,
+    excerpt: "Current corrected page-two text",
+    version: 2,
+    current_revision: 2,
+    reference_url: "https://example.test/current",
+    captured_at: "2026-12-16T01:02:03Z",
+    observed_at: "2026-12-15T01:00:00Z",
+  };
+  h.transport.mockImplementation(async (path, init) =>
+    init?.method === "DELETE"
+      ? { localComplete: true, pendingDestinations: [] }
+      : path.endsWith(old.id)
+        ? current
+        : path.includes("cursor=")
+          ? { items: [old], nextCursor: null }
+          : { items: [row], nextCursor: "older" },
+  );
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Load older evidence");
+  await screen.findByText(old.excerpt);
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Redact evidence" })[1],
+  );
+  const confirm = await screen.findByRole("region", {
+    name: "Confirm evidence redaction",
+  });
+  expect(within(confirm).getByText(current.excerpt)).toBeTruthy();
+  expect(within(confirm).getByText(/Revision 2.*Version 2/)).toBeTruthy();
+  expect(within(confirm).getByText(/changed since/)).toBeTruthy();
+  expect(
+    within(confirm)
+      .getByRole("link", { name: "Selected source reference" })
+      .getAttribute("href"),
+  ).toBe(current.reference_url);
+  expect(within(confirm).getByText(current.captured_at)).toBeTruthy();
+  expect(
+    h.request.mock.calls.filter(([, init]) => init?.method === "DELETE"),
+  ).toHaveLength(0);
+  click("Confirm redaction");
+  await screen.findByText(/Removed locally/);
+  const writes = h.request.mock.calls.filter(
+    ([, init]) => init?.method === "DELETE",
+  );
+  expect(writes).toHaveLength(1);
+  expect(JSON.parse(writes[0][1].body)).toEqual({ expectedVersion: 2 });
+});
+it("retires an unsubmitted page-two redaction selection immediately on refresh", async () => {
+  const old = {
+    ...row,
+    id: "22222222-2222-4222-8222-222222222222",
+    excerpt: "Selected distant note",
+  };
+  h.transport.mockImplementation(async (path) =>
+    path.endsWith(old.id)
+      ? old
+      : path.includes("cursor=")
+        ? { items: [old], nextCursor: null }
+        : { items: [row], nextCursor: "older" },
+  );
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Load older evidence");
+  await screen.findByText(old.excerpt);
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Redact evidence" })[1],
+  );
+  await screen.findByText("Redact this evidence?");
+  click("Refresh evidence");
+  expect(
+    screen.queryByRole("button", { name: "Confirm redaction" }),
+  ).toBeNull();
+  await screen.findByText(row.excerpt);
+  expect(screen.queryByText(old.excerpt)).toBeNull();
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
+it("keeps an uncertain deletion's exact command through refresh after its lost committed reply", async () => {
+  h.privacy = false;
+  let removed = false;
+  let attempts = 0;
+  h.transport.mockImplementation(async (path, init) => {
+    if (init?.method === "DELETE") {
+      removed = true;
+      if (++attempts === 1) throw Error("Lost committed deletion reply");
+      return { localComplete: true, pendingDestinations: [] };
+    }
+    if (path.endsWith(row.id)) return row;
+    return { items: removed ? [] : [row], nextCursor: null };
+  });
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Redact evidence");
+  await screen.findByText("Redact this evidence?");
+  click("Confirm redaction");
+  await screen.findByText("Lost committed deletion reply");
+  click("Refresh evidence");
+  await screen.findByText("No recent manual evidence.");
+  expect(
+    screen.queryByRole("button", { name: "Confirm redaction" }),
+  ).toBeNull();
+  expect(screen.queryByText(row.excerpt)).toBeNull();
+  expect(attempts).toBe(1);
+  click("Retry exact command");
+  await screen.findByText(/Removed locally/);
+  const commands = h.request.mock.calls.filter(
+    ([, init]) => init?.method === "DELETE",
+  );
+  expect(commands).toHaveLength(2);
+  expect(commands[1]).toEqual(commands[0]);
+});
+
+it.each(["success", "failure"])(
+  "discards a late redaction-detail %s after local invalidation",
+  async (outcome) => {
+    let finish!: (value: unknown) => void;
+    let fail!: (cause: Error) => void;
+    let removed = false;
+    h.privacy = false;
+    h.transport.mockImplementation(async (path) =>
+      path.endsWith(row.id)
+        ? new Promise((resolve, reject) => {
+            finish = resolve;
+            fail = reject;
+          })
+        : { items: removed ? [] : [row], nextCursor: null },
+    );
+    const view = render(<ManualEvidenceClient invalidation={0} />);
+    await screen.findByText(row.excerpt);
+    click("Redact evidence");
+    removed = true;
+    view.rerender(<ManualEvidenceClient invalidation={1} />);
+    await screen.findByText("No recent manual evidence.");
+    await act(async () =>
+      outcome === "success"
+        ? finish({ ...row, excerpt: "Obsolete selected detail" })
+        : fail(Error("Obsolete detail failure")),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Confirm redaction" }),
+    ).toBeNull();
+    expect(
+      screen.queryByText(/Obsolete selected detail|Obsolete detail failure/),
+    ).toBeNull();
+    expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  },
+);

@@ -6,6 +6,7 @@ import { withWorkspaceMutation } from "@/lib/auth/workspace";
 import { BillingError } from "@/modules/billing/domain/contracts";
 import { DistributionMediaUnavailableError } from "@/modules/creative/infrastructure/distribution-media";
 import { loadTikTokDistributionDurationInTransaction } from "@/modules/creative/infrastructure/tiktok-distribution-media";
+import { isInitialUnconfirmedReview } from "../application/initial-review";
 import { placementEditorContextSchema } from "../application/placement-editor-contract";
 import { inspectPlacementJobs, toSnapshot } from "../application/scheduling";
 import { snapshotDigest } from "../domain/approval";
@@ -76,6 +77,7 @@ export async function placementEditorContext(
             eq(publishingAccounts.id, stored.accountId),
           ),
         );
+      let initialReview = false;
       let canCancel = false,
         reason: string | null = null;
       let snapshot: ReturnType<typeof toSnapshot> | null = null;
@@ -86,6 +88,12 @@ export async function placementEditorContext(
             "CONFLICT",
             "The reviewed placement changed.",
           );
+        initialReview = await isInitialUnconfirmedReview(
+          tx,
+          placement,
+          stored,
+          snapshot,
+        );
         const scheduled =
           placement.state === "scheduled" &&
           placement.approvedDigest === stored.snapshotDigest;
@@ -96,18 +104,20 @@ export async function placementEditorContext(
           placement.approvedDigest === null &&
           placement.reason === "reschedule_requires_approval" &&
           stored.reviewAuthorUserId !== null;
-        if (!scheduled && !draft)
+        if (!scheduled && !draft && !initialReview)
           throw new PublishingError(
             "CONFLICT",
             "Content may have started or this placement is no longer editable.",
           );
-        const history = await inspectPlacementJobs(
-          tx,
-          placement,
-          stored,
-          inspectUnusedTikTokPostJob,
-        );
-        if (draft && history.historical.length === 0)
+        const history = initialReview
+          ? { historical: [] }
+          : await inspectPlacementJobs(
+              tx,
+              placement,
+              stored,
+              inspectUnusedTikTokPostJob,
+            );
+        if (!initialReview && draft && history.historical.length === 0)
           throw new PublishingError(
             "CONFLICT",
             "The pending review has no proven reschedule history.",
@@ -160,18 +170,17 @@ export async function placementEditorContext(
               },
             );
         } catch (error) {
-          if (
-            !(
-              error instanceof DistributionMediaUnavailableError ||
-              error instanceof PublishingError ||
-              error instanceof IdentityError ||
-              error instanceof BillingError
-            )
-          )
-            throw error;
+          const expectedFailure =
+            error instanceof DistributionMediaUnavailableError ||
+            error instanceof PublishingError ||
+            error instanceof IdentityError ||
+            error instanceof BillingError;
+          if (!initialReview && !expectedFailure) throw error;
           mediaReady = false;
           previewPath = null;
-          reason ??= error.message;
+          reason ??= expectedFailure
+            ? error.message
+            : "Preview is unavailable. Cancellation remains available.";
         }
       }
       let tiktokChoices = null;
@@ -204,6 +213,7 @@ export async function placementEditorContext(
       }
       const enabled = process.env.PUBLISHING_RESCHEDULE_ENABLED === "true";
       const canReschedule =
+        !initialReview &&
         snapshot?.mode !== "tiktok_inbox" &&
         canCancel &&
         (snapshot?.mode !== "instagram_reels" || Boolean(instagramReview)) &&
@@ -216,6 +226,9 @@ export async function placementEditorContext(
       if (snapshot?.mode === "tiktok_inbox")
         reason =
           "TikTok Inbox is unavailable while its accounting rule is pending.";
+      if (initialReview)
+        reason ??=
+          "This review is awaiting confirmation. Cancellation remains available.";
       if (canCancel && !canReschedule)
         reason ??= !enabled
           ? "Rescheduling is not enabled."

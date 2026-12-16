@@ -26,6 +26,10 @@ import type {
 import { IntelligenceError, normalizeWebsite } from "../domain/errors";
 import { createIntelligenceErasurePort } from "./erasure-repository";
 import type { ProviderResult } from "./providers/shared";
+import {
+  competitorDeliveryPage,
+  openCompetitorRefreshes,
+} from "./radar-deliveries";
 
 /** Structural subset implemented by Identity's AppTx (Postgres.js/Drizzle). */
 export type AppTxExecutor = {
@@ -265,7 +269,12 @@ export class IntelligenceRepository
     id: string,
     expectedVersion: number,
     patch: Partial<CompetitorInput>,
-  ): Promise<CompetitorDto & { cancelledResearchJobIds: string[] }> {
+  ): Promise<
+    CompetitorDto & {
+      cancelledResearchJobIds: string[];
+      cancellationRequestedJobIds: string[];
+    }
+  > {
     await this.lockWorkspace(workspaceId, tx);
     const [current] = await rows<{
       id: string;
@@ -313,7 +322,7 @@ export class IntelligenceRepository
       sql`UPDATE intelligence_competitors SET name=${name},normalized_website=${website},description=${description},meta_page_id=${metaPageId},version=version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND id=${id}::uuid AND version=${expectedVersion} RETURNING id,name,normalized_website,description,meta_page_id,version`,
     );
     if (!saved) throw new IntelligenceError("conflict", "version_conflict");
-    const cancelledResearchJobIds = await this.cancelResearchJobsForCompetitor(
+    const cancellations = await this.cancelResearchJobsForCompetitor(
       tx,
       workspaceId,
       id,
@@ -326,7 +335,7 @@ export class IntelligenceRepository
       metaPageId: saved.meta_page_id,
       version: saved.version,
       archivedAt: null,
-      cancelledResearchJobIds,
+      ...cancellations,
     };
   }
 
@@ -342,7 +351,7 @@ export class IntelligenceRepository
       sql`UPDATE intelligence_competitors SET archived_at=now(),version=version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND id=${id}::uuid AND version=${expectedVersion} AND archived_at IS NULL RETURNING id,version`,
     );
     if (!saved) throw new IntelligenceError("conflict", "version_conflict");
-    const cancelledResearchJobIds = await this.cancelResearchJobsForCompetitor(
+    const cancellations = await this.cancelResearchJobsForCompetitor(
       tx,
       workspaceId,
       id,
@@ -351,7 +360,7 @@ export class IntelligenceRepository
       id: saved.id,
       version: saved.version,
       archived: true,
-      cancelledResearchJobIds,
+      ...cancellations,
     };
   }
 
@@ -362,9 +371,27 @@ export class IntelligenceRepository
   ) {
     const cancelled = await rows<{ id: string }>(
       tx,
-      sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='inputs_changed',finished_at=now(),lease_until=NULL,fencing_token=NULL,billing_state=CASE WHEN billing_state='reserved' THEN 'unknown' ELSE billing_state END WHERE workspace_id=${workspaceId}::uuid AND state IN ('queued','running') AND input_refs @> ${JSON.stringify([{ id: competitorId }])}::jsonb RETURNING id`,
+      sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='inputs_changed',finished_at=now(),lease_until=NULL,fencing_token=NULL,billing_state=CASE WHEN billing_state='reserved' THEN 'unknown' ELSE billing_state END WHERE workspace_id=${workspaceId}::uuid AND accounting_protocol='legacy' AND state IN ('queued','running') AND input_refs @> ${JSON.stringify([{ id: competitorId }])}::jsonb RETURNING id`,
     );
-    return cancelled.map((row) => row.id);
+    // Pilot keeps the original reservation and dispatch fences until the worker
+    // can account for each child. Scrubbed input_refs cannot hide a planned target.
+    const requested = await rows<{ job_id: string }>(
+      tx,
+      sql`
+      UPDATE intelligence_pilot_research_operations o
+        SET cancel_requested_at=clock_timestamp()
+        FROM intelligence_research_children c
+        WHERE o.workspace_id=${workspaceId}::uuid
+          AND c.workspace_id=o.workspace_id AND c.job_id=o.job_id
+          AND c.target_kind='competitor' AND c.competitor_id=${competitorId}::uuid
+          AND o.final_revision_id IS NULL AND o.cancel_requested_at IS NULL
+        RETURNING o.job_id
+    `,
+    );
+    return {
+      cancelledResearchJobIds: cancelled.map((row) => row.id),
+      cancellationRequestedJobIds: requested.map((row) => row.job_id),
+    };
   }
 
   async listAudiences(tx: AppTxExecutor, workspaceId: string) {
@@ -590,6 +617,26 @@ export class IntelligenceRepository
     return rows<Record<string, unknown>>(
       tx,
       sql`SELECT e.id,e.kind,e.origin,e.current_revision,e.version,e.created_at,r.source_class AS "sourceClass",r.excerpt,r.reference_url,r.captured_at,r.observed_at,r.provider,r.provider_version,r.external_id FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision WHERE e.workspace_id=${workspaceId}::uuid AND e.redacted_at IS NULL ORDER BY r.captured_at DESC,e.id LIMIT 100`,
+    );
+  }
+
+  async listManualEvidenceHistory(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    query: { limit: number; cursor: { t: string; id: string } | null },
+  ) {
+    const before = query.cursor
+      ? sql`AND (e.created_at,e.id) < (${query.cursor.t}::timestamptz,${query.cursor.id}::uuid)`
+      : sql``;
+    return rows<Record<string, unknown> & { id: string; cursorTime: string }>(
+      tx,
+      sql`SELECT e.id,e.kind,e.origin,e.current_revision,e.version,e.created_at,
+      to_char(e.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorTime",
+      r.source_class AS "sourceClass",r.excerpt,r.reference_url,r.captured_at,r.observed_at,r.provider,r.provider_version,r.external_id
+      FROM intelligence_evidence e JOIN intelligence_evidence_revisions r
+      ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision
+      WHERE e.workspace_id=${workspaceId}::uuid AND e.kind='manual_customer' AND e.origin='manual' AND e.redacted_at IS NULL
+      ${before} ORDER BY e.created_at DESC,e.id DESC LIMIT ${query.limit + 1}`,
     );
   }
 
@@ -1845,6 +1892,7 @@ export class IntelligenceRepository
         result: ProviderResult;
         target?: { id: string; version: number };
       }>;
+      pilotChildOrdinal?: number;
       digestSecret: string;
       beforeWrite?: () => void;
     },
@@ -1859,6 +1907,13 @@ export class IntelligenceRepository
           : null;
     if (
       !sourceClass ||
+      (input.pilotChildOrdinal !== undefined &&
+        (sourceClass !== "competitor_ad" ||
+          !Number.isInteger(input.pilotChildOrdinal) ||
+          input.pilotChildOrdinal < 0 ||
+          input.pilotChildOrdinal >= 10 ||
+          input.results.length !== 1 ||
+          !input.results[0].target)) ||
       input.results.some((entry) => entry.result.provider !== input.provider)
     ) {
       throw new IntelligenceError(
@@ -1883,7 +1938,14 @@ export class IntelligenceRepository
         payload: item.sourceMetadata ?? null,
       })),
     );
-    const bounded = observed.filter((_item, index) => !suppressed.has(index));
+    // Retain the provider count, including unusable ads. Missing copy must
+    // never erase a previous usable revision or produce a delivery.
+    const bounded = observed.filter(
+      ({ item }, index) =>
+        !suppressed.has(index) &&
+        (input.pilotChildOrdinal === undefined ||
+          item.excerpt.trim().length > 0),
+    );
     const partial =
       truncated ||
       input.results.some((entry) => entry.result.outcome === "partial");
@@ -1930,7 +1992,7 @@ export class IntelligenceRepository
     input.beforeWrite?.();
     const [batch] = await rows<{ id: string }>(
       tx,
-      sql`INSERT INTO intelligence_research_batches(workspace_id,job_id,outcome,returned_count,inserted_count,incomplete_reason) VALUES (${input.workspaceId}::uuid,${input.jobId}::uuid,${partial ? "partial" : "succeeded"},${observed.length},0,${partial ? (truncated ? "observation_limit" : "provider_partial") : null}) RETURNING id`,
+      sql`INSERT INTO intelligence_research_batches(workspace_id,job_id,${input.pilotChildOrdinal === undefined ? sql`` : sql`child_ordinal,`}outcome,returned_count,inserted_count,incomplete_reason) VALUES (${input.workspaceId}::uuid,${input.jobId}::uuid,${input.pilotChildOrdinal === undefined ? sql`` : sql`${input.pilotChildOrdinal},`}${partial ? "partial" : "succeeded"},${observed.length},0,${partial ? (truncated ? "observation_limit" : "provider_partial") : null}) RETURNING id`,
     );
     let inserted = 0;
     let observations = 0;
@@ -2048,7 +2110,7 @@ export class IntelligenceRepository
             sql`UPDATE intelligence_workspace_state SET generation=generation+1,updated_at=now() WHERE workspace_id=${input.workspaceId}::uuid RETURNING generation`,
           );
           await tx.execute(
-            sql`INSERT INTO intelligence_invalidation_outbox(workspace_id,generation,event_protocol,event_type,evidence_id,destination) VALUES (${input.workspaceId}::uuid,${generation.generation},'research_use_v1','corrected',${evidence.id}::uuid,'planning')`,
+            sql`INSERT INTO intelligence_invalidation_outbox(workspace_id,generation,event_protocol,event_type,evidence_id,destination${input.pilotChildOrdinal === undefined ? sql`` : sql`,research_batch_id`}) VALUES (${input.workspaceId}::uuid,${generation.generation},'research_use_v1','corrected',${evidence.id}::uuid,'planning'${input.pilotChildOrdinal === undefined ? sql`` : sql`,${batch.id}::uuid`})`,
           );
         }
       }
@@ -2132,62 +2194,122 @@ export class IntelligenceRepository
     tx: AppTxExecutor,
     workspaceId: string,
     metaAvailable: boolean,
+    continuation?: { jobId: string; page: number },
   ) {
-    await this.lockWorkspace(workspaceId, tx);
-    const [workspaceState] = await rows<{ generation: number }>(
-      tx,
-      sql`SELECT generation FROM intelligence_workspace_state WHERE workspace_id=${workspaceId}::uuid`,
-    );
-    const generation = workspaceState?.generation ?? 1;
+    const generation = await this.currentGeneration(tx, workspaceId);
     const competitors = await this.listCompetitors(workspaceId, tx);
-    if (!competitors.length)
-      return {
-        generation,
-        status: "no_competitors",
-        activeCompetitorCount: 0,
-        newestRefresh: null,
-        lastSuccessfulAt: null,
-        observations: [],
-      };
+    const openRefreshes = await rows<{
+      id: string;
+      state: string;
+      cancelRequested: boolean;
+      plannedCount: number;
+      completedCount: number;
+      unknownCount: number;
+    }>(tx, openCompetitorRefreshes(workspaceId));
     const [newest] = await rows<{
       id: string;
       state: string;
       safe_reason: string | null;
       finished_at: Date | null;
-      queued_at: Date;
+      cancelRequested: boolean;
     }>(
       tx,
-      sql`SELECT id,state,safe_reason,finished_at,queued_at FROM intelligence_research_jobs WHERE workspace_id=${workspaceId}::uuid AND type='competitor_ads' ORDER BY queued_at DESC,id DESC LIMIT 1`,
+      sql`SELECT j.id,j.state,j.safe_reason,j.finished_at,(o.cancel_requested_at IS NOT NULL) AS "cancelRequested"
+      FROM ${researchJobTable} WHERE j.workspace_id=${workspaceId}::uuid AND j.type='competitor_ads'
+      ORDER BY j.queued_at DESC,j.id DESC LIMIT 1`,
     );
-    const [lastBatch] = await rows<{
+    const pending = openRefreshes.find((job) => job.id === newest?.id);
+    // Prefer the most recently requested completed family. A slow older
+    // refresh must not hide a newer one, or make its page cursor valid again.
+    const [result] = await rows<{
       id: string;
-      outcome: string;
+      outcome: "partial" | "succeeded" | "cancelled";
+      accounting_protocol: string;
       received_at: Date;
       returned_count: number;
-      incomplete_reason: string | null;
     }>(
       tx,
-      sql`SELECT b.id,b.outcome,b.received_at,b.returned_count,b.incomplete_reason FROM intelligence_research_batches b JOIN intelligence_research_jobs j ON j.workspace_id=b.workspace_id AND j.id=b.job_id WHERE b.workspace_id=${workspaceId}::uuid AND j.type='competitor_ads' ORDER BY b.received_at DESC,b.id DESC LIMIT 1`,
+      sql`SELECT j.id,j.state AS outcome,j.accounting_protocol,
+        coalesce(j.finished_at,max(b.received_at)) AS received_at,sum(b.returned_count)::int AS returned_count
+      FROM intelligence_research_batches b
+      JOIN intelligence_research_jobs j ON j.workspace_id=b.workspace_id AND j.id=b.job_id
+      WHERE b.workspace_id=${workspaceId}::uuid AND j.type='competitor_ads'
+        AND ((j.accounting_protocol='legacy' AND j.state IN ('succeeded','partial'))
+          OR (j.accounting_protocol='pilot_research_v1' AND j.billing_state='settled'
+            AND EXISTS (SELECT 1 FROM intelligence_pilot_research_operations o
+              JOIN intelligence_research_aggregates a ON a.workspace_id=o.workspace_id AND a.job_id=o.job_id
+                AND a.revision_id=o.final_revision_id
+              WHERE o.workspace_id=j.workspace_id AND o.job_id=j.id
+                AND (j.state IN ('succeeded','partial') OR (j.state='cancelled' AND a.decision='capture')))))
+      GROUP BY j.workspace_id,j.id,j.queued_at,j.finished_at,j.state,j.accounting_protocol
+      ORDER BY j.queued_at DESC,j.id DESC LIMIT 1`,
     );
+    if (continuation && continuation.jobId !== result?.id)
+      throw new IntelligenceError("conflict", "radar_result_changed");
+    const page = continuation?.page ?? 1;
     let observations: Array<Record<string, unknown>> = [];
-    if (lastBatch)
+    let deliveredCount = 0,
+      unavailableCount = 0;
+    if (result?.accounting_protocol === "pilot_research_v1") {
+      const [proof] = await rows<{
+        delivered: number;
+        readable: number;
+        observations: Array<Record<string, unknown>>;
+      }>(tx, competitorDeliveryPage(workspaceId, result.id, page));
+      if (!proof)
+        throw new IntelligenceError("unavailable", "radar_results_unavailable");
+      deliveredCount = proof.delivered;
+      unavailableCount = proof.delivered - proof.readable;
+      observations = proof.observations;
+    } else if (result) {
+      // Legacy batches have no delivery ledger and retain the original
+      // single-batch projection. Their historical source class is captured.
       observations = await rows<Record<string, unknown>>(
         tx,
-        sql`SELECT bo.evidence_id AS id,e.kind,r.revision AS captured_revision,e.current_revision AS current_revision,r.source_class AS "sourceClass",r.excerpt,r.reference_url,r.observed_at,r.captured_at,r.payload AS source_metadata,bo.target_id AS competitor_id,bo.target_version,c.version AS current_target_version,(bo.target_version<>c.version OR r.revision<>e.current_revision) AS stale FROM intelligence_batch_observations bo JOIN intelligence_evidence e ON e.workspace_id=bo.workspace_id AND e.id=bo.evidence_id JOIN intelligence_evidence_revisions r ON r.workspace_id=bo.workspace_id AND r.evidence_id=bo.evidence_id AND r.revision=bo.revision JOIN intelligence_competitors c ON c.workspace_id=bo.workspace_id AND c.id=bo.target_id WHERE bo.workspace_id=${workspaceId}::uuid AND bo.batch_id=${lastBatch.id}::uuid AND e.redacted_at IS NULL AND c.archived_at IS NULL ORDER BY bo.captured_at DESC,bo.evidence_id LIMIT 100`,
+        sql`SELECT bo.evidence_id AS id,e.kind,r.revision AS captured_revision,
+          e.current_revision,r.source_class AS "sourceClass",r.excerpt,r.reference_url,r.observed_at,r.captured_at,
+          bo.target_id AS competitor_id,bo.target_version,c.version AS current_target_version,
+          (bo.target_version<>c.version OR r.revision<>e.current_revision) AS stale
+        FROM intelligence_batch_observations bo
+        JOIN intelligence_research_batches b ON b.workspace_id=bo.workspace_id AND b.id=bo.batch_id
+        JOIN intelligence_evidence e ON e.workspace_id=bo.workspace_id AND e.id=bo.evidence_id
+        JOIN intelligence_evidence_revisions r ON r.workspace_id=bo.workspace_id AND r.evidence_id=bo.evidence_id AND r.revision=bo.revision
+        JOIN intelligence_competitors c ON c.workspace_id=bo.workspace_id AND c.id=bo.target_id
+        WHERE bo.workspace_id=${workspaceId}::uuid AND b.job_id=${result.id}::uuid AND bo.target_type='competitor'
+          AND e.redacted_at IS NULL AND c.archived_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM intelligence_evidence_revisions old
+            WHERE old.workspace_id=e.workspace_id AND old.evidence_id=e.id AND old.captured_at<=CURRENT_TIMESTAMP-interval '365 days')
+        ORDER BY bo.captured_at DESC,bo.evidence_id,bo.revision LIMIT 100`,
       );
+      deliveredCount = observations.length;
+    }
+    const pageCount = Math.max(1, Math.ceil(deliveredCount / 100));
+    if (!Number.isInteger(page) || page < 1 || page > pageCount)
+      throw new IntelligenceError("validation", "invalid_radar_page");
     let status: string;
-    if (newest?.state === "queued") status = "queued";
-    else if (newest?.state === "running") status = "running";
+    if (pending?.unknownCount) status = "outcome_unknown";
+    else if (pending?.cancelRequested) status = "cancellation_requested";
+    else if (newest?.state === "queued" || newest?.state === "running")
+      status = newest.state;
+    else if (newest?.state === "cancelled" && result?.id === newest.id)
+      status = "cancelled_partial";
     else if (newest?.state === "failed" || newest?.state === "cancelled")
-      status = lastBatch ? "failed_previous_results" : "failed";
-    else if (lastBatch?.outcome === "partial") status = "partial";
-    else if (lastBatch && lastBatch.returned_count === 0)
+      status = result ? `${newest.state}_previous_results` : newest.state;
+    else if (!competitors.length && !openRefreshes.length)
+      status = "no_competitors";
+    else if (
+      result &&
+      deliveredCount > 0 &&
+      unavailableCount === deliveredCount
+    )
+      status = "results_unavailable";
+    else if (result?.outcome === "partial") status = "partial";
+    else if (result && result.returned_count === 0 && deliveredCount === 0)
       status = "zero_results";
-    else if (lastBatch) status = "observations";
+    else if (result)
+      status = deliveredCount > 0 ? "observations" : "results_unavailable";
     else
       status = metaAvailable ? "never_researched" : "configuration_unavailable";
-    if (newest && status === "failed_previous_results")
-      observations = observations.map((row) => ({ ...row, stale: true }));
     return {
       generation,
       status,
@@ -2198,9 +2320,21 @@ export class IntelligenceRepository
             state: newest.state,
             reason: newest.safe_reason,
             finishedAt: timestampIso(newest.finished_at),
+            cancelRequested: newest.cancelRequested,
+            unresolved: Boolean(pending),
+            unknownCount: pending?.unknownCount ?? 0,
           }
         : null,
-      lastSuccessfulAt: lastBatch ? timestampIso(lastBatch.received_at) : null,
+      lastSuccessfulAt: result ? timestampIso(result.received_at) : null,
+      resultJobId: result?.id ?? null,
+      resultState:
+        result?.outcome === "cancelled" ? "partial" : (result?.outcome ?? null),
+      resultCancelled: result?.outcome === "cancelled",
+      openRefreshes,
+      deliveredCount,
+      unavailableCount,
+      page,
+      pageCount,
       observations,
     };
   }
