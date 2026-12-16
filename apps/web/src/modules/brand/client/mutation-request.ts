@@ -21,8 +21,15 @@ export class BrandMutationKeys {
     return attempt;
   }
 
-  complete(path: string, method: string, body: Record<string, unknown>): void {
-    this.keys.delete(JSON.stringify([path, method, body]));
+  complete(
+    path: string,
+    method: string,
+    body: Record<string, unknown>,
+    key?: string,
+  ): void {
+    const intent = JSON.stringify([path, method, body]);
+    if (key === undefined || this.keys.get(intent)?.key === key)
+      this.keys.delete(intent);
   }
 
   clear(): void {
