@@ -92,6 +92,7 @@ export function PlacementEditor({
     [review, setReview] = useState<{ scope: string; value: Review } | null>(
       null,
     ),
+    [initialConsent, setInitialConsent] = useState<Review | null>(null),
     [error, setError] = useState(""),
     [freshInstagramReview, setFreshInstagramReview] = useState(false),
     [busy, setBusy] = useState(""),
@@ -140,6 +141,19 @@ export function PlacementEditor({
     isOpen = opened === scope,
     protectedCommand =
       isOpen && (busy === "cancel" || busy === "confirm" || busy === "review");
+  const savedApproval = context?.initialApproval;
+  useEffect(() => {
+    if (!isOpen || !savedApproval || !review || review.scope !== scope) return;
+    const end = Math.min(
+      Date.parse(savedApproval.expiresAt),
+      Date.parse(review.value.snapshot.scheduledAt),
+    );
+    const id = setTimeout(
+      () => setReview((active) => (active === review ? null : active)),
+      Math.max(0, end - Date.now()),
+    );
+    return () => clearTimeout(id);
+  }, [isOpen, review, savedApproval, scope]);
   const reviewConflicted =
     !!context &&
     (context.state === "draft" || context.state === "scheduled") &&
@@ -202,6 +216,7 @@ export function PlacementEditor({
     setError("");
     setLoaded(null);
     setReview(null);
+    setInitialConsent(null);
     consentValue.current = undefined;
     setConsent(undefined);
     setRisk(null);
@@ -226,6 +241,28 @@ export function PlacementEditor({
         value.workspaceId !== workspace.id
       )
         throw new Error("Placement details changed. Reload them.");
+      const scheduled = Temporal.Instant.from(
+        value.scheduledAt,
+      ).toZonedDateTimeISO(value.timeZone);
+      const initial = value.initialApproval;
+      if (
+        initial &&
+        (value.mode !== "youtube_shorts" ||
+          value.state !== "draft" ||
+          value.audience !== "public" ||
+          !value.canCancel ||
+          value.canReschedule ||
+          !value.media.assetVersion ||
+          value.media.previewPath !==
+            `/api/workspaces/${encodeURIComponent(value.workspaceId)}/creative/media/${encodeURIComponent(value.media.id)}/preview?version=${encodeURIComponent(value.media.assetVersion)}` ||
+          !value.account.revision ||
+          value.chosenOffset !== scheduled.offset ||
+          (initial.campaignId === null) !== (initial.campaignVersion === null))
+      ) {
+        throw new Error(
+          "The saved approval does not match this placement. Reload current details.",
+        );
+      }
       onRead?.({
         revision: value.revision,
         state: value.state,
@@ -234,6 +271,30 @@ export function PlacementEditor({
         chosenOffset: value.chosenOffset,
       });
       setLoaded({ scope: captured, value });
+      if (
+        initial &&
+        Date.parse(initial.expiresAt) > Date.now() &&
+        Date.parse(value.scheduledAt) > Date.now()
+      ) {
+        setReview({
+          scope: captured,
+          value: {
+            state: "draft",
+            placementId,
+            revision: value.revision,
+            digest: initial.digest,
+            expiresAt: initial.expiresAt,
+            accountLabel: value.account.label,
+            snapshot: {
+              scheduledAt: value.scheduledAt,
+              timeZone: value.timeZone,
+              chosenOffset: value.chosenOffset,
+              caption: value.caption,
+              disclosures: value.disclosures,
+            },
+          },
+        });
+      }
       setInvalidReviewScope(null);
       const lease = commandLease.current;
       if (
@@ -251,8 +312,7 @@ export function PlacementEditor({
         lease.release();
       }
       setForm({
-        localDateTime: Temporal.Instant.from(value.scheduledAt)
-          .toZonedDateTimeISO(value.timeZone)
+        localDateTime: scheduled
           .toPlainDateTime()
           .toString({ smallestUnit: "minute" }),
         timeZone: value.timeZone,
@@ -381,6 +441,19 @@ export function PlacementEditor({
         };
       } else {
         const confirmation = recovery?.confirmation ?? currentReview;
+        if (!recovery && commandContext.initialApproval) {
+          if (!confirmation || initialConsent !== confirmation || !valid())
+            return;
+          if (
+            Date.parse(confirmation.expiresAt) <= Date.now() ||
+            Date.parse(confirmation.snapshot.scheduledAt) <= Date.now()
+          ) {
+            setReview(null);
+            throw new Error(
+              "The saved review or publishing time has expired. Cancel this draft and request a fresh review.",
+            );
+          }
+        }
         if (
           !confirmation ||
           (!recovery &&
@@ -538,7 +611,14 @@ export function PlacementEditor({
         }
         if (lease && submitted && kind === "confirm") {
           lease.retainEditor = true;
-          if (!lease.uncertain) setUncertainScope(null);
+          if (!lease.uncertain) {
+            setUncertainScope(null);
+            if (lease.context.initialApproval) {
+              setInitialConsent(null);
+              setReview(null);
+              setInvalidReviewScope(scope);
+            }
+          }
           lease.release(true, lease.uncertain);
         }
         const fields =
@@ -694,10 +774,19 @@ export function PlacementEditor({
                 {context.account.label} · {context.mode.replaceAll("_", " ")} ·{" "}
                 {context.state.replaceAll("_", " ")}
               </p>
-              <p>{context.caption}</p>
+              <p style={{ whiteSpace: "pre-wrap" }}>{context.caption}</p>
               <p>
                 Audience: {context.audience}. Labels:{" "}
-                {context.disclosures.join(", ") || "None"}.
+                {context.disclosures
+                  .map((value) =>
+                    value === "synthetic_media"
+                      ? "AI-generated media"
+                      : value === "paid_product_placement"
+                        ? "Paid product placement"
+                        : value,
+                  )
+                  .join(", ") || "None"}
+                .
               </p>
               {context.media.previewPath && (
                 // biome-ignore lint/a11y/useMediaCaption: The approved source has no separately authored caption track.
@@ -709,6 +798,95 @@ export function PlacementEditor({
                 />
               )}
               {context.reason && <p>{context.reason}</p>}
+              {savedApproval &&
+                !recoveringCommand &&
+                !reviewConflicted &&
+                invalidReviewScope !== scope &&
+                (currentReview ? (
+                  <section aria-label="Saved YouTube review">
+                    <h3>Review this public YouTube Short</h3>
+                    <p>
+                      Only this destination will be scheduled. Other drafts stay
+                      separate.
+                    </p>
+                    <p>Title · {context.caption.split("\n")[0]}</p>
+                    <p>
+                      Channel · {context.account.label} ({context.account.id})
+                    </p>
+                    <p>
+                      Video · {context.media.id}, version{" "}
+                      {context.media.assetVersion},{" "}
+                      {savedApproval.mediaContentType},{" "}
+                      {savedApproval.mediaBytes} bytes
+                    </p>
+                    <p>
+                      {savedApproval.madeForKids
+                        ? "Made for kids"
+                        : "Not made for kids"}{" "}
+                      ·{" "}
+                      {savedApproval.notifySubscribers
+                        ? "Subscriber notifications enabled"
+                        : "Subscriber notifications disabled"}
+                    </p>
+                    <p>
+                      Local publishing time ·{" "}
+                      {Temporal.Instant.from(context.scheduledAt)
+                        .toZonedDateTimeISO(context.timeZone)
+                        .toPlainDateTime()
+                        .toString({ smallestUnit: "second" })}{" "}
+                      ({context.timeZone}, UTC{context.chosenOffset}). Exact
+                      instant · {context.scheduledAt}
+                    </p>
+                    <p>
+                      {savedApproval.campaignId
+                        ? `Campaign ${savedApproval.campaignId}, revision ${savedApproval.campaignVersion}`
+                        : "No campaign"}
+                    </p>
+                    {savedApproval.duplicateRiskCount > 0 && (
+                      <p role="alert">
+                        There{" "}
+                        {savedApproval.duplicateRiskCount === 1
+                          ? "is 1 open delivery"
+                          : `${savedApproval.duplicateRiskCount} open deliveries`}{" "}
+                        for this video and account. Publishing again can create
+                        duplicate posts.
+                      </p>
+                    )}
+                    <p>Review expires at {savedApproval.expiresAt}.</p>
+                    <label>
+                      <input
+                        type="checkbox"
+                        disabled={Boolean(busy)}
+                        checked={initialConsent === currentReview}
+                        onChange={(event) =>
+                          setInitialConsent(
+                            event.target.checked ? currentReview : null,
+                          )
+                        }
+                      />
+                      I approve this one public YouTube post with the saved
+                      caption, labels and time
+                      {savedApproval.duplicateRiskCount > 0
+                        ? " and acknowledge the duplicate delivery risk"
+                        : ""}
+                      .
+                    </label>
+                    <button
+                      type="button"
+                      disabled={
+                        Boolean(busy) || initialConsent !== currentReview
+                      }
+                      onClick={() => void command("confirm")}
+                    >
+                      Approve this YouTube schedule
+                    </button>
+                  </section>
+                ) : (
+                  <p>
+                    The saved review or publishing time has expired. Cancel this
+                    draft and request a fresh review.
+                  </p>
+                ))}
               {context.canCancel && (
                 <button
                   type="button"

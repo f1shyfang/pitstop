@@ -298,12 +298,26 @@ native("genuine ready video to same linked draft workflow", () => {
     const mediaCalls = transport.generation.storageRequests.length;
     vi.stubEnv("PUBLISHING_RESCHEDULE_ENABLED", "true");
     vi.resetModules();
-    expect(await initialEditor(f, id)).toMatchObject({
+    const reopened = await initialEditor(f, id);
+    expect(reopened).toMatchObject({
       revision: 1,
       state: "draft",
       canCancel: true,
       canReschedule: false,
+      initialApproval: {
+        digest: approved.digest,
+        expiresAt: approved.expiresAt,
+        creativeVersionId: f.variantId,
+        madeForKids: false,
+        notifySubscribers: false,
+        duplicateRiskCount: 0,
+        campaignId: null,
+      },
     });
+    expect(JSON.stringify(reopened)).not.toMatch(
+      /objectVersion|immutableObjectVersion|executionApprovalId|requestKey|accountSourceVersion|provenanceApprovalDigest|warningDigest/i,
+    );
+    expect(await initialEditor(f, id)).toEqual(reopened);
     expect(await times()).toEqual([
       { released_at: null, media_id: f.mediaId, revision: 1 },
     ]);
@@ -314,6 +328,19 @@ native("genuine ready video to same linked draft workflow", () => {
       404,
     );
     await db.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${f.id},${member.actor.userId})`;
+    const memberEditor = await initialEditor(f, id);
+    expect(memberEditor.canCancel).toBe(true);
+    expect(memberEditor).not.toHaveProperty("initialApproval");
+    expect(
+      (
+        await confirm(f, {
+          requestKey: randomUUID(),
+          placementId: id,
+          expectedRevision: 1,
+          reviewDigest: approved.digest,
+        })
+      ).status,
+    ).toBe(403);
     expect(
       (await cancelReview(f, { ...cancel, expectedRevision: 2 })).status,
     ).toBe(409);
@@ -390,6 +417,57 @@ native("genuine ready video to same linked draft workflow", () => {
     await expectLocalReviewOnly(f);
   }, 90000);
 
+  it("withdraws a single unconfirmed approval when the exact local media hold has been released", async () => {
+    const f = await source();
+    const before = await financial(f);
+    const opened = await linkedData(
+      await review(f, {
+        ...reviewBody(f),
+        localDateTime: new Date(Date.now() + 3600000)
+          .toISOString()
+          .slice(0, 19),
+      }),
+    );
+    const id = opened.placementId;
+    const current = await initialEditor(f, id);
+    expect(current.initialApproval.digest).toBe(opened.digest);
+    // Release only the actual review hold, without altering the command or source.
+    const released =
+      await db.client`UPDATE publishing_review_retentions SET released_at=clock_timestamp()
+      WHERE workspace_id=${f.id} AND placement_id=${id} AND revision=${current.revision} AND released_at IS NULL RETURNING revision`;
+    expect(released).toHaveLength(1);
+    const next = await initialEditor(f, id);
+    expect(next).toMatchObject({
+      state: "draft",
+      canCancel: true,
+      canReschedule: false,
+    });
+    expect(next).not.toHaveProperty("initialApproval");
+    expect(
+      (
+        await confirm(f, {
+          requestKey: randomUUID(),
+          placementId: id,
+          expectedRevision: current.revision,
+          reviewDigest: current.initialApproval.digest,
+        })
+      ).status,
+    ).toBe(409);
+    await expectLocalReviewOnly(f);
+    expect(
+      (
+        await cancelReview(f, {
+          requestKey: randomUUID(),
+          placementId: id,
+          expectedRevision: current.revision,
+          expectedState: "draft",
+        })
+      ).status,
+    ).toBe(200);
+    expect(await financial(f)).toEqual(before);
+    await expectLocalReviewOnly(f);
+  }, 90000);
+
   it("fences an earlier initial review cancellation when confirmation wins on the same revision", async () => {
     const f = await source();
     const before = await financial(f);
@@ -407,7 +485,9 @@ native("genuine ready video to same linked draft workflow", () => {
       state: "draft",
       revision: 1,
       canCancel: true,
+      initialApproval: { digest: opened.digest, expiresAt: opened.expiresAt },
     });
+    await expectLocalReviewOnly(f);
     const stale = {
       placementId: id,
       expectedState: editor.state,
@@ -419,7 +499,7 @@ native("genuine ready video to same linked draft workflow", () => {
         requestKey: randomUUID(),
         placementId: id,
         expectedRevision: editor.revision,
-        reviewDigest: opened.digest,
+        reviewDigest: editor.initialApproval.digest,
       }),
     );
     expect(confirmed).toMatchObject({
@@ -434,6 +514,7 @@ native("genuine ready video to same linked draft workflow", () => {
         await db.client`SELECT to_jsonb(r) AS value FROM creative_distribution_retentions r WHERE workspace_id=${f.id} AND placement_id=${id}`,
     });
     const scheduled = await postState();
+    expect(await initialEditor(f, id)).not.toHaveProperty("initialApproval");
     expect(scheduled.rows).toHaveLength(1);
     expect(scheduled.holds).toHaveLength(1);
     expect(scheduled.usage).toEqual([{ used: "0", held: "1" }]);
@@ -581,11 +662,13 @@ native("genuine ready video to same linked draft workflow", () => {
         }),
       );
       const id = opened.placementId;
-      expect(await initialEditor(f, id)).toMatchObject({
+      const reloaded = await initialEditor(f, id);
+      expect(reloaded).toMatchObject({
         state: "draft",
         revision: 3,
         canCancel: true,
         canReschedule: false,
+        initialApproval: { digest: opened.digest, expiresAt: opened.expiresAt },
       });
       const cancel = {
         requestKey: randomUUID(),
@@ -596,8 +679,8 @@ native("genuine ready video to same linked draft workflow", () => {
       const approval = {
         requestKey: randomUUID(),
         placementId: id,
-        expectedRevision: 3,
-        reviewDigest: opened.digest,
+        expectedRevision: reloaded.revision,
+        reviewDigest: reloaded.initialApproval.digest,
       };
       const startCancel = () => cancelReview(f, cancel),
         startConfirm = () => confirm(f, approval);

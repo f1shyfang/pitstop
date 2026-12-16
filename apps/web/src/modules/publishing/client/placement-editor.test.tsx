@@ -1136,3 +1136,305 @@ describe("a submitted reschedule changes the placement before confirmation", () 
     expect(h.changed).not.toHaveBeenCalled();
   });
 });
+
+describe("reopen an original YouTube review", () => {
+  function reviewed() {
+    return {
+      ...context(),
+      state: "draft",
+      mode: "youtube_shorts",
+      canReschedule: false,
+      tiktokChoices: null,
+      initialApproval: {
+        digest: "a".repeat(64),
+        expiresAt: new Date(Date.now() + 600_000).toISOString(),
+        creativeVersionId: "5d4f2881-cbb7-4f73-bd31-ad3736048be9",
+        mediaBytes: 8377,
+        mediaContentType: "video/mp4",
+        madeForKids: false,
+        notifySubscribers: true,
+        duplicateRiskCount: 2,
+        campaignId: "f4815488-bc4c-42fb-aafd-ac8c822b7f29",
+        campaignVersion: 7,
+      },
+    };
+  }
+  const approvalName = "Approve this YouTube schedule";
+  const approval = () => screen.queryByRole("button", { name: approvalName });
+  const ack = () =>
+    screen.getByRole("checkbox", {
+      name: /I approve this one public YouTube post/,
+    });
+  async function open() {
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Manage schedule" })),
+    );
+  }
+  function confirmed(saved: ReturnType<typeof reviewed>) {
+    return {
+      placementId,
+      revision: saved.revision,
+      state: "scheduled",
+      scheduledAt: saved.scheduledAt,
+      jobId: "f0826afd-3d9a-43d4-94b7-9df1a8801057",
+    };
+  }
+  it("requires explicit single-destination approval of the exact saved details and never writes from a read", async () => {
+    const saved = reviewed(),
+      changed = vi.fn();
+    state.api.request
+      .mockResolvedValueOnce(saved)
+      .mockResolvedValueOnce(saved)
+      .mockResolvedValueOnce(confirmed(saved));
+    render(<PlacementEditor placementId={placementId} onChanged={changed} />);
+    await open();
+    const details = screen.getByRole("region", {
+      name: "Saved YouTube review",
+    });
+    for (const text of [
+      saved.scheduledAt,
+      saved.timeZone,
+      saved.chosenOffset,
+      mediaId,
+      "video/mp4",
+      "8377",
+      "Not made for kids",
+      "Subscriber notifications enabled",
+      "2 open deliveries",
+      saved.initialApproval.campaignId,
+      "revision 7",
+    ])
+      expect(details.textContent).toContain(text);
+    expect(approval()).toHaveProperty("disabled", true);
+    fireEvent.click(ack());
+    expect(approval()).toHaveProperty("disabled", false);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Close schedule editor" }),
+    );
+    await open();
+    expect(ack()).toHaveProperty("checked", false);
+    expect(approval()).toHaveProperty("disabled", true);
+    expect(state.api.request).toHaveBeenCalledTimes(2);
+    fireEvent.click(ack());
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: approvalName })),
+    );
+    expect(changed).toHaveBeenCalledTimes(1);
+    const [path, options] = state.api.request.mock.calls[2];
+    expect(path).toBe(
+      "/api/publishing/workspaces/:workspaceId/placements/confirm",
+    );
+    expect(options.method).toBe("POST");
+    expect(JSON.parse(options.body)).toEqual({
+      placementId,
+      expectedRevision: 1,
+      reviewDigest: saved.initialApproval.digest,
+      requestKey: expect.any(String),
+    });
+  });
+  it("refuses a new approval at its deadline but preserves an exact submitted confirmation", async () => {
+    const saved = reviewed(),
+      changed = vi.fn();
+    state.api.request
+      .mockResolvedValueOnce(saved)
+      .mockRejectedValueOnce(Error("Reply lost"))
+      .mockResolvedValueOnce(confirmed(saved));
+    render(<PlacementEditor placementId={placementId} onChanged={changed} />);
+    await open();
+    fireEvent.click(ack());
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: approvalName })),
+    );
+    expect(changed).not.toHaveBeenCalled();
+    expect(approval()?.hasAttribute("disabled") ?? true).toBe(true);
+    expect(
+      screen.getByRole("button", { name: "Cancel unconfirmed review" }),
+    ).toHaveProperty("disabled", true);
+    const clock = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(Date.parse(saved.initialApproval.expiresAt));
+    try {
+      await act(async () =>
+        fireEvent.click(
+          screen.getByRole("button", { name: "Retry saved confirmation" }),
+        ),
+      );
+      expect(state.api.request.mock.calls[2]).toEqual(
+        state.api.request.mock.calls[1],
+      );
+      expect(changed).toHaveBeenCalledTimes(1);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+  it.each([
+    "other mode",
+    "other placement",
+    "other media",
+    "other offset",
+    "scheduled",
+    "mixed action",
+    "foreign scope",
+    "malformed digest",
+    "wrong audience",
+  ])("withholds initial confirmation for %s", async (wrong) => {
+    const item = reviewed();
+    switch (wrong) {
+      case "other mode":
+        item.mode = "tiktok_direct";
+        break;
+      case "other placement":
+        item.placementId = mediaId;
+        break;
+      case "other media":
+        item.media.id = placementId;
+        break;
+      case "other offset":
+        item.chosenOffset = "+06:00";
+        break;
+      case "scheduled":
+        item.state = "scheduled";
+        break;
+      case "mixed action":
+        item.canReschedule = true;
+        break;
+      case "foreign scope":
+        item.workspaceId = placementId;
+        break;
+      case "malformed digest":
+        item.initialApproval.digest = "z".repeat(64);
+        break;
+      case "wrong audience":
+        item.audience = "private";
+        break;
+    }
+    state.api.request.mockResolvedValueOnce(item);
+    render(<PlacementEditor placementId={placementId} />);
+    await open();
+    expect(approval()).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(state.api.request).toHaveBeenCalledTimes(1);
+  });
+  it("retires a fresh approval on its own deadline and keeps cancellation independent", async () => {
+    vi.useFakeTimers();
+    try {
+      const item = reviewed();
+      item.initialApproval.expiresAt = new Date(
+        Date.now() + 5000,
+      ).toISOString();
+      state.api.request.mockResolvedValueOnce(item);
+      render(<PlacementEditor placementId={placementId} />);
+      await open();
+      fireEvent.click(ack());
+      expect(approval()).toHaveProperty("disabled", false);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(approval()).toBeNull();
+      expect(
+        screen.getByRole("button", { name: "Cancel unconfirmed review" }),
+      ).toHaveProperty("disabled", false);
+      expect(state.api.request).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("keeps the same uncertain confirmation across close and a newer authoritative scheduled read", async () => {
+    const item = reviewed();
+    const later = {
+      ...context(),
+      scheduledAt: item.scheduledAt,
+      mode: item.mode,
+      tiktokChoices: null,
+    };
+    state.api.request
+      .mockResolvedValueOnce(item)
+      .mockRejectedValueOnce(Error("Reply lost"))
+      .mockResolvedValueOnce(later)
+      .mockResolvedValueOnce(confirmed(item));
+    const changed = vi.fn();
+    render(<PlacementEditor placementId={placementId} onChanged={changed} />);
+    await open();
+    fireEvent.click(ack());
+    const click = async (name: string) =>
+      act(async () => fireEvent.click(screen.getByRole("button", { name })));
+    await click(approvalName);
+    await click("Close schedule editor");
+    await open();
+    expect(approval()).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Cancel saved placement" }),
+    ).toHaveProperty("disabled", true);
+    await click("Retry saved confirmation");
+    expect(state.api.request.mock.calls[3]).toEqual(
+      state.api.request.mock.calls[1],
+    );
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    "expired",
+    "elapsed time",
+    "changed row",
+    "different actor",
+    "pending cancellation",
+    "server conflict",
+  ])("withdraws fresh approval after %s", async (reason) => {
+    const saved = reviewed();
+    if (reason === "elapsed time")
+      saved.scheduledAt = new Date(Date.now() + 125000).toISOString();
+    state.api.request
+      .mockResolvedValueOnce(saved)
+      .mockRejectedValueOnce(
+        reason === "server conflict"
+          ? Object.assign(Error("Changed"), { status: 409 })
+          : Error("No reply"),
+      );
+    const view = render(<PlacementEditor placementId={placementId} />);
+    await open();
+    fireEvent.click(ack());
+    let writes = 0;
+    if (reason === "expired" || reason === "elapsed time") {
+      const clock = vi
+        .spyOn(Date, "now")
+        .mockReturnValue(
+          Date.parse(
+            reason === "expired"
+              ? saved.initialApproval.expiresAt
+              : saved.scheduledAt,
+          ),
+        );
+      try {
+        await act(async () =>
+          fireEvent.click(screen.getByRole("button", { name: approvalName })),
+        );
+      } finally {
+        clock.mockRestore();
+      }
+    } else if (reason === "changed row") {
+      view.rerender(
+        <PlacementEditor
+          placementId={placementId}
+          observedPlacement={{ placementId, revision: 1, state: "scheduled" }}
+        />,
+      );
+    } else if (reason === "different actor") {
+      state.workspace.actorId = "actor-b";
+      view.rerender(<PlacementEditor placementId={placementId} />);
+      expect(screen.queryByText(saved.caption)).toBeNull();
+    } else {
+      writes = 1;
+      await act(async () =>
+        fireEvent.click(
+          screen.getByRole("button", {
+            name:
+              reason === "pending cancellation"
+                ? "Cancel unconfirmed review"
+                : approvalName,
+          }),
+        ),
+      );
+    }
+    expect(approval()?.hasAttribute("disabled") ?? true).toBe(true);
+    expect(state.api.request).toHaveBeenCalledTimes(writes + 1);
+  });
+});
