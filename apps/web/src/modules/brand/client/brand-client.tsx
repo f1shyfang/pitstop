@@ -32,11 +32,13 @@ export type BrandWorkspace = {
   id: string | null;
   generation: number;
 };
+type BrandCommandAttempt = ReturnType<BrandMutationKeys["begin"]>;
 type PendingPronunciationRecording = {
   workspaceKey: string;
   file: File;
   text: string;
   asset: ReadyBrandUpload | null;
+  attempt: BrandCommandAttempt | null;
 };
 type MutationResult = {
   profile: BrandProfile;
@@ -327,25 +329,27 @@ function useBrandProfile({ workspace, request }: ClientProps) {
     method: string,
     body: Record<string, unknown>,
     expectedRevision: number,
-    completion?: { token: CompletionToken; currentInstance: () => number },
+    completion?: {
+      token: CompletionToken;
+      currentInstance: () => number;
+      attempt?: BrandCommandAttempt;
+    },
   ): Promise<T | null> => {
     if (!profile) return null;
     setSaving(true);
     setError("");
     setConflicted(false);
-    const attempt = idempotencyKeysRef.current.begin(
-      path,
-      method,
-      body,
-      expectedRevision,
-    );
+    const attempt =
+      completion?.attempt ??
+      idempotencyKeysRef.current.begin(path, method, body, expectedRevision);
     try {
       const response = await requestRef.current<T>(
         path,
         mutationRequestOptions(method, attempt.command, attempt.key),
       );
       if (activeKeyRef.current !== workspaceKey) return null;
-      idempotencyKeysRef.current.complete(path, method, body);
+      if (!completion?.attempt)
+        idempotencyKeysRef.current.complete(path, method, body);
       return response;
     } catch (caught) {
       const draftIsCurrent =
@@ -939,6 +943,7 @@ export function BrandProfileClient(props: ClientProps) {
       file,
       text: pronunciationText,
       asset: null,
+      attempt: null,
     };
     pronunciationPendingRef.current = pending;
     setPronunciationPending(pending);
@@ -982,19 +987,31 @@ export function BrandProfileClient(props: ClientProps) {
         audioAsset = assets[0];
         pending.asset = audioAsset;
       }
-      const result = await state.mutate(
-        "/api/brand/:workspaceId/pronunciation",
-        "PUT",
-        {
-          text: pending.text,
-          audio: {
-            assetId: audioAsset.assetId,
-            expectedAssetVersion: audioAsset.version,
-          },
+      const path = "/api/brand/:workspaceId/pronunciation";
+      const body = {
+        text: pending.text,
+        audio: {
+          assetId: audioAsset.assetId,
+          expectedAssetVersion: audioAsset.version,
         },
+      };
+      // Rebase clears other form intents. This uncertain attachment retains its
+      // original key and revision until its exact command has resolved.
+      pending.attempt ??= new BrandMutationKeys().begin(
+        path,
+        "PUT",
+        body,
+        profile.revision,
+      );
+      const result = await state.command<MutationResult>(
+        path,
+        "PUT",
+        body,
+        profile.revision,
         {
           token,
           currentInstance: () => pronunciationUploadInstanceRef.current,
+          attempt: pending.attempt,
         },
       );
       if (!result || !isCurrent()) return;
@@ -1002,8 +1019,20 @@ export function BrandProfileClient(props: ClientProps) {
       pronunciationBusyRef.current = false;
       pronunciationPendingRef.current = null;
       setPronunciationPending(null);
-      void state.load();
-      props.notify("Pronunciation recording attached.");
+      const accepted = state.acceptProfile(result.profile);
+      if (accepted) void state.load();
+      if (
+        accepted &&
+        result.profile.pronunciation.text?.value === pending.text &&
+        result.profile.pronunciation.audio?.assetId === audioAsset.assetId &&
+        result.profile.pronunciation.audio.version === audioAsset.version
+      ) {
+        props.notify("Pronunciation recording attached.");
+      } else {
+        setPronunciationUploadError(
+          "Recording retry resolved. Review the current pronunciation before choosing a recording.",
+        );
+      }
     } catch (caught) {
       if (!controller.signal.aborted && isCurrent()) {
         setPronunciationUploadProgress(null);
