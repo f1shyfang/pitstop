@@ -234,16 +234,35 @@ const opportunityPatch = z.discriminatedUnion("action", [
     })
     .strict(),
 ]);
-const evidenceInput = z
-  .object({
-    excerpt: z.string().trim().min(1).max(10_000),
-    referenceUrl: z.string().max(2048).nullable().optional(),
-    observedAt: z.string().datetime().nullable().optional(),
-  })
-  .strict();
-const evidencePatch = evidenceInput
-  .extend({ expectedVersion: z.number().int().positive() })
-  .strict();
+const observedBoundary = z.iso
+  .datetime()
+  .regex(/T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/)
+  .refine((value) => !value.startsWith("0000-"))
+  .nullish();
+const observationText = z.string().trim().min(1).max(2000).nullish();
+const period = {
+  windowStart: observedBoundary,
+  windowEnd: observedBoundary,
+  limitations: observationText,
+};
+const evidenceContent = z.strictObject({
+  excerpt: z.string().trim().min(1).max(10_000),
+  referenceUrl: z.string().max(2048).nullable().optional(),
+  observedAt: z.string().datetime().nullable().optional(),
+  ...period,
+});
+const evidenceInput = evidenceContent.extend({
+  kind: z.enum(["manual_customer", "trend_source"]).optional(),
+  sourceClass: z.enum(["manual_review", "manual_observation"]).optional(),
+});
+const evidencePatch = evidenceContent.extend({
+  expectedVersion: z.number().int().positive(),
+});
+const hypothesisDetails = {
+  ...period,
+  method: observationText,
+  sampleCount: z.number().int().min(1).max(1_000_000).nullish(),
+};
 const insightSource = z
   .object({
     evidenceId: z.string().uuid(),
@@ -256,6 +275,7 @@ const insightInput = z
     title: z.string().trim().min(1).max(200),
     body: z.string().trim().min(1).max(10_000),
     sources: z.array(insightSource).min(1).max(100),
+    ...hypothesisDetails,
   })
   .strict();
 const insightPatch = z.discriminatedUnion("action", [
@@ -278,6 +298,7 @@ const insightPatch = z.discriminatedUnion("action", [
       title: z.string().trim().min(1).max(200),
       body: z.string().trim().min(1).max(10_000),
       sources: z.array(insightSource).min(1).max(100),
+      ...hypothesisDetails,
     })
     .strict(),
 ]);
@@ -562,6 +583,7 @@ export function createIntelligenceHandlers(
               unavailableReasons: ["pilot_research_unavailable"],
             },
             privateClaimSharing: false,
+            manualTrends: true,
             meta: runtime?.config.metaReady ?? false,
             tavily: runtime?.config.tavilyReady ?? false,
             analysis: runtime?.config.analysisReady ?? false,
@@ -1720,10 +1742,11 @@ export function createIntelligenceHandlers(
               "intelligence_composition_incomplete",
             );
           const key = idempotencyKey(request);
-          const { action, expectedVersion, ...fields } = input;
+          const command = input;
+          const { action, expectedVersion } = command;
           const sources =
-            "sources" in fields
-              ? fields.sources.map((source) => source.evidenceId)
+            action === "edit"
+              ? command.sources.map((source) => source.evidenceId)
               : [];
           return executeIdempotently({
             store: createReceiptStore(repo, tx),
@@ -1757,14 +1780,7 @@ export function createIntelligenceHandlers(
                         ctx.workspaceId,
                         insightId,
                         expectedVersion,
-                        fields as {
-                          title: string;
-                          body: string;
-                          sources: Array<{
-                            evidenceId: string;
-                            revision: number;
-                          }>;
-                        },
+                        command,
                       );
               await runtime.appendAudit(innerTx, {
                 workspaceId: ctx.workspaceId,

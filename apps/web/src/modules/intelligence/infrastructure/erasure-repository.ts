@@ -128,9 +128,15 @@ export function createIntelligenceErasurePort(
         excerpt: string | null;
         reference_url: string | null;
         payload: Record<string, unknown> | null;
+        windowStart: string | null;
+        windowEnd: string | null;
+        limitations: string | null;
       }>(
         tx,
-        sql`SELECT provider,provider_version,external_id,excerpt,reference_url,payload FROM intelligence_evidence_revisions WHERE workspace_id=${workspaceId}::uuid AND evidence_id=${input.evidenceId}::uuid ORDER BY revision FOR UPDATE`,
+        sql`SELECT provider,provider_version,external_id,excerpt,reference_url,payload,
+        to_char(window_start AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "windowStart",
+        to_char(window_end AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "windowEnd",
+        limitations FROM intelligence_evidence_revisions WHERE workspace_id=${workspaceId}::uuid AND evidence_id=${input.evidenceId}::uuid ORDER BY revision FOR UPDATE`,
       );
       const snapshots: ErasureContent[] = [
         {
@@ -148,6 +154,9 @@ export function createIntelligenceErasurePort(
           excerpt: row.excerpt,
           referenceUrl: row.reference_url,
           payload: row.payload,
+          windowStart: row.windowStart,
+          windowEnd: row.windowEnd,
+          limitations: row.limitations,
         })),
       ];
       const tokens = new Map<string, ErasureToken>();

@@ -730,6 +730,687 @@ native(
       expect(fetcher).not.toHaveBeenCalled();
     });
 
+    const trendWindow = {
+      windowStart: "2026-01-01T00:00:00.000Z",
+      windowEnd: "2026-01-07T23:59:59.000Z",
+    };
+    const correctedTrendWindow = {
+      windowStart: "2026-01-02T00:00:00.000Z",
+      windowEnd: "2026-01-08T23:59:59.000Z",
+    };
+    const observation = (
+      excerpt = `Controlled private trend ${randomUUID()}`,
+    ) => ({
+      kind: "trend_source",
+      sourceClass: "manual_observation",
+      excerpt,
+      referenceUrl: "https://example.test/private-observation",
+      observedAt: "2026-01-03T12:00:00.000Z",
+      ...trendWindow,
+      limitations:
+        "A bounded owner observation, not a verified population trend.",
+    });
+    const hypothesis = (evidenceId: string, revision = 1) => ({
+      kind: "trend",
+      title: "Controlled manual trend hypothesis",
+      body: "Owner interpretation of the selected exact observation.",
+      sources: [{ evidenceId, revision }],
+      ...trendWindow,
+      limitations:
+        "Small self-selected observations; no quantitative verification.",
+      method: "Explicit owner notes, not provider synthesis.",
+      sampleCount: 5,
+    });
+    function assertTrendFields(
+      value: Record<string, unknown>,
+      expected: { windowStart: string; windowEnd: string; limitations: string },
+    ) {
+      for (const field of ["windowStart", "windowEnd"] as const) {
+        expect(value[field]).toEqual(expect.any(String));
+        expect(Date.parse(String(value[field]))).toBe(
+          Date.parse(expected[field]),
+        );
+      }
+      expect(value.limitations).toBe(expected.limitations);
+      expect(value).not.toHaveProperty("window_start");
+      expect(value).not.toHaveProperty("window_end");
+    }
+    async function manualHistory(
+      view: "manual" | "manual-trends",
+      cursor?: string,
+      workspaceId = owner.workspaceId,
+    ) {
+      const route = await import(
+        "@/app/api/intelligence/workspaces/[workspaceId]/evidence/route"
+      );
+      const query = new URLSearchParams({ view, limit: "1" });
+      if (cursor) query.set("cursor", cursor);
+      const response = await route.GET(
+        request(
+          `/api/intelligence/workspaces/${workspaceId}/evidence?${query}`,
+        ),
+        { params: Promise.resolve({ workspaceId }) },
+      );
+      return { response, envelope: await response.json() };
+    }
+
+    it("persists the private manual trend lifecycle with exact metadata, editorial review and explicit revision reselection", async () => {
+      routeState.manualPrivacyReady = true;
+      const accounting = await manualAccountingSnapshot();
+      const body = observation(),
+        createKey = randomUUID();
+      const created = await manualEvidence("POST", undefined, body, createKey);
+      expect(created.response.status, JSON.stringify(created.envelope)).toBe(
+        201,
+      );
+      const evidenceId = String(created.envelope.data.id);
+      expect(created.envelope.data).toMatchObject({
+        kind: "trend_source",
+        sourceClass: "manual_observation",
+        origin: "manual",
+        revision: 1,
+        version: 1,
+        verified: false,
+      });
+      assertTrendFields(created.envelope.data, body);
+      const replay = await manualEvidence("POST", undefined, body, createKey);
+      expect(replay.response.status).toBe(201);
+      expect(replay.envelope.data.id).toBe(evidenceId);
+      assertTrendFields(replay.envelope.data, body);
+      expect(
+        (
+          await manualEvidence(
+            "POST",
+            undefined,
+            { ...body, limitations: "Different reviewed intent" },
+            createKey,
+          )
+        ).response.status,
+      ).toBe(409);
+      assertTrendFields(
+        (await manualEvidence("GET", evidenceId)).envelope.data,
+        body,
+      );
+      const legacy = await manualEvidence("POST", undefined, {
+        excerpt: "Legacy customer shape stays supported",
+      });
+      expect(legacy.response.status).toBe(201);
+      expect(legacy.envelope.data).toMatchObject({
+        kind: "manual_customer",
+        sourceClass: "manual_observation",
+      });
+      const draftBody = hypothesis(evidenceId),
+        draftKey = randomUUID();
+      const draft = await manualInsight("POST", undefined, draftBody, draftKey);
+      expect(draft.response.status).toBe(201);
+      const insightId = String(draft.envelope.data.id);
+      expect(draft.envelope.data).toMatchObject({
+        kind: "trend",
+        derivation: "manual",
+        status: "draft",
+        version: 1,
+        method: draftBody.method,
+        sampleCount: 5,
+      });
+      assertTrendFields(draft.envelope.data, draftBody);
+      const draftReplay = await manualInsight(
+        "POST",
+        undefined,
+        draftBody,
+        draftKey,
+      );
+      expect(draftReplay.response.status).toBe(201);
+      assertTrendFields(draftReplay.envelope.data, draftBody);
+      expect(
+        (
+          await manualInsight(
+            "POST",
+            undefined,
+            { ...draftBody, sampleCount: 6 },
+            draftKey,
+          )
+        ).response.status,
+      ).toBe(409);
+      const accepted = await manualInsight("PATCH", insightId, {
+        action: "accept",
+        expectedVersion: 1,
+      });
+      expect(accepted.response.status).toBe(200);
+      expect(accepted.envelope.data).toMatchObject({
+        status: "accepted",
+        version: 2,
+      });
+      const correction = {
+        excerpt: "Explicitly corrected private observation",
+        referenceUrl: body.referenceUrl,
+        observedAt: "2026-01-04T12:00:00.000Z",
+        ...correctedTrendWindow,
+        limitations: "Corrected bounded observation; source remains manual.",
+        expectedVersion: 1,
+      };
+      const correctionKey = randomUUID();
+      const corrected = await manualEvidence(
+        "PATCH",
+        evidenceId,
+        correction,
+        correctionKey,
+      );
+      expect(corrected.response.status).toBe(200);
+      expect(corrected.envelope.data).toMatchObject({
+        sourceClass: "manual_observation",
+        origin: "manual",
+        revision: 2,
+        version: 2,
+        verified: false,
+      });
+      assertTrendFields(corrected.envelope.data, correction);
+      const correctedReplay = await manualEvidence(
+        "PATCH",
+        evidenceId,
+        correction,
+        correctionKey,
+      );
+      expect(correctedReplay.response.status).toBe(200);
+      assertTrendFields(correctedReplay.envelope.data, correction);
+      const stale = await manualInsight("GET", insightId);
+      expect(stale.envelope.data).toMatchObject({
+        status: "stale",
+        version: 3,
+        sources: [{ evidence_id: evidenceId, revision: 1 }],
+      });
+      expect(
+        (
+          await manualInsight("PATCH", insightId, {
+            action: "accept",
+            expectedVersion: 3,
+          })
+        ).response.status,
+      ).toBe(409);
+      const replacement = {
+        action: "edit",
+        expectedVersion: 3,
+        title: "Explicit reviewed new hypothesis",
+        body: "Revised owner interpretation",
+        sources: [{ evidenceId, revision: 2 }],
+        ...correctedTrendWindow,
+        limitations:
+          "Owner explicitly reselected the corrected source; still unverified.",
+      };
+      expect(
+        (
+          await manualInsight("PATCH", insightId, {
+            ...replacement,
+            sources: [{ evidenceId, revision: 1 }],
+          })
+        ).response.status,
+      ).toBe(409);
+      const editKey = randomUUID();
+      const edited = await manualInsight(
+        "PATCH",
+        insightId,
+        replacement,
+        editKey,
+      );
+      expect(edited.response.status).toBe(200);
+      expect(edited.envelope.data).toMatchObject({
+        status: "draft",
+        version: 4,
+        method: null,
+        sampleCount: null,
+      });
+      assertTrendFields(edited.envelope.data, replacement);
+      expect(
+        (await manualInsight("PATCH", insightId, replacement, editKey)).response
+          .status,
+      ).toBe(200);
+      const editedRead = await manualInsight("GET", insightId);
+      assertTrendFields(editedRead.envelope.data, replacement);
+      expect(editedRead.envelope.data).toMatchObject({
+        method: null,
+        sampleCount: null,
+        sources: [{ evidence_id: evidenceId, revision: 2 }],
+      });
+      const list = await manualInsight("GET");
+      assertTrendFields(
+        list.envelope.data.find((row: { id: string }) => row.id === insightId),
+        replacement,
+      );
+      expect(
+        (
+          await manualInsight("PATCH", insightId, {
+            action: "accept",
+            expectedVersion: 4,
+          })
+        ).envelope.data,
+      ).toMatchObject({ status: "accepted", version: 5 });
+      routeState.actor = {
+        ...owner.actor,
+        sessionId: "reopened-private-trend-session",
+      } as Actor;
+      assertTrendFields(
+        (await manualInsight("GET", insightId)).envelope.data,
+        replacement,
+      );
+      expect(
+        (
+          await manualInsight("PATCH", insightId, {
+            action: "archive",
+            expectedVersion: 5,
+          })
+        ).response.status,
+      ).toBe(200);
+      expect(
+        (await manualInsight("GET", insightId)).envelope.data,
+      ).toMatchObject({ status: "archived", version: 6 });
+      expect(
+        (await manualInsight("GET")).envelope.data.some(
+          (row: { id: string }) => row.id === insightId,
+        ),
+      ).toBe(false);
+      expect(await manualAccountingSnapshot()).toEqual(accounting);
+      expect(fetcher).not.toHaveBeenCalled();
+    }, 60_000);
+
+    it("isolates manual trend history and rejects invalid classification, windows and exact citation combinations atomically", async () => {
+      routeState.manualPrivacyReady = true;
+      const accounting = await manualAccountingSnapshot();
+      const legacy = await manualEvidence("POST", undefined, {
+        excerpt: "Legacy customer history",
+      });
+      const review = await manualEvidence("POST", undefined, {
+        kind: "manual_customer",
+        sourceClass: "manual_review",
+        excerpt: "Explicit actual owner-entered review",
+      });
+      expect([legacy.response.status, review.response.status]).toEqual([
+        201, 201,
+      ]);
+      const trendIds: string[] = [];
+      const body = observation();
+      for (let index = 0; index < 3; index++) {
+        const response = await manualEvidence("POST", undefined, {
+          ...body,
+          excerpt: `Controlled trend history ${index}`,
+        });
+        expect(response.response.status).toBe(201);
+        trendIds.push(String(response.envelope.data.id));
+      }
+      await h.client`UPDATE intelligence_evidence SET created_at=CURRENT_TIMESTAMP-interval '1 second'+CASE WHEN id=${trendIds[0]}::uuid THEN interval '1 microsecond' WHEN id=${trendIds[1]}::uuid THEN interval '2 microseconds' ELSE interval '3 microseconds' END WHERE workspace_id=${owner.workspaceId}::uuid AND id IN (${trendIds[0]}::uuid,${trendIds[1]}::uuid,${trendIds[2]}::uuid)`;
+      // Controlled discovery metadata only: this is not manual evidence, even
+      // though the existing provider evidence kind is also trend_source.
+      await h.client`WITH head AS (INSERT INTO intelligence_evidence(workspace_id,kind,origin,provider,provider_version,external_id) VALUES(${owner.workspaceId},'trend_source','provider','tavily','controlled-trend-history-v1',${randomUUID()}) RETURNING id) INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,origin,source_class,provider,provider_version) SELECT ${owner.workspaceId},id,1,'Controlled discovery, not a manual observation','provider','discovered_source','tavily','controlled-trend-history-v1' FROM head`;
+      const first = await manualHistory("manual-trends");
+      expect(first.response.status).toBe(200);
+      expect(
+        first.envelope.data.items.map((row: { id: string }) => row.id),
+      ).toEqual([trendIds[2]]);
+      assertTrendFields(first.envelope.data.items[0], body);
+      const cursor = String(first.envelope.data.nextCursor);
+      const replay = await manualHistory("manual-trends", cursor);
+      expect(replay.response.status).toBe(200);
+      expect(
+        replay.envelope.data.items.map((row: { id: string }) => row.id),
+      ).toEqual([trendIds[1]]);
+      const replayAgain = await manualHistory("manual-trends", cursor);
+      expect(replayAgain.envelope.data).toEqual(replay.envelope.data);
+      const last = await manualHistory(
+        "manual-trends",
+        String(replay.envelope.data.nextCursor),
+      );
+      expect(
+        last.envelope.data.items.map((row: { id: string }) => row.id),
+      ).toEqual([trendIds[0]]);
+      expect(last.envelope.data.nextCursor).toBeNull();
+      const ordinary = await manualHistory("manual");
+      expect(ordinary.response.status).toBe(200);
+      expect(ordinary.envelope.data.items[0].kind).toBe("manual_customer");
+      expect(ordinary.envelope.data.nextCursor).toEqual(expect.any(String));
+      expect((await manualHistory("manual", cursor)).response.status).toBe(422);
+      expect(
+        (
+          await manualHistory(
+            "manual-trends",
+            String(ordinary.envelope.data.nextCursor),
+          )
+        ).response.status,
+      ).toBe(422);
+      const before = await manualContentSnapshot();
+      const invalid: Array<[Record<string, unknown>, number]> = [
+        [{ ...body, kind: "competitor_ad" }, 400],
+        [{ ...body, sourceClass: "manual_review" }, 422],
+        [{ ...body, sourceClass: "discovered_source" }, 400],
+        [{ ...body, origin: "provider" }, 400],
+        [{ ...body, provider: "tavily" }, 400],
+        [{ ...body, kind: undefined }, 422],
+        [{ ...body, sourceClass: undefined }, 422],
+        [{ ...body, windowStart: undefined }, 422],
+        [{ ...body, windowEnd: undefined }, 422],
+        [{ ...body, windowStart: null }, 422],
+        [{ ...body, windowStart: "not-a-date" }, 400],
+        [
+          { ...body, windowStart: body.windowEnd, windowEnd: body.windowStart },
+          422,
+        ],
+        [{ ...body, windowEnd: "2999-01-01T00:00:00.000Z" }, 422],
+        [{ ...body, limitations: "   " }, 400],
+        [{ ...body, limitations: "x".repeat(2001) }, 400],
+      ];
+      for (const [input, status] of invalid)
+        expect(
+          (await manualEvidence("POST", undefined, input)).response.status,
+          JSON.stringify(input),
+        ).toBe(status);
+      for (const classification of [
+        { kind: "manual_customer" },
+        { sourceClass: "manual_review" },
+      ]) {
+        const result = await manualEvidence("PATCH", trendIds[0], {
+          excerpt: "Attempted reclassification",
+          ...trendWindow,
+          limitations: body.limitations,
+          expectedVersion: 1,
+          ...classification,
+        });
+        expect(result.response.status).toBe(400);
+      }
+      const insight = hypothesis(trendIds[0]);
+      const invalidInsights: Array<[Record<string, unknown>, number]> = [
+        [{ ...insight, windowStart: undefined }, 422],
+        [{ ...insight, windowEnd: undefined }, 422],
+        [{ ...insight, windowEnd: null }, 422],
+        [
+          {
+            ...insight,
+            windowStart: insight.windowEnd,
+            windowEnd: insight.windowStart,
+          },
+          422,
+        ],
+        [{ ...insight, windowEnd: "2999-01-01T00:00:00.000Z" }, 422],
+        [{ ...insight, limitations: undefined }, 422],
+        [{ ...insight, limitations: "" }, 400],
+        [{ ...insight, method: " " }, 400],
+        [{ ...insight, sampleCount: 0 }, 400],
+        [{ ...insight, sampleCount: 1.5 }, 400],
+        [{ ...insight, sampleCount: 1_000_001 }, 400],
+        [
+          { ...insight, sources: [insight.sources[0], insight.sources[0]] },
+          422,
+        ],
+      ];
+      for (const [input, status] of invalidInsights)
+        expect(
+          (await manualInsight("POST", undefined, input)).response.status,
+          JSON.stringify(input),
+        ).toBe(status);
+      expect(
+        (
+          await manualInsight("POST", undefined, {
+            ...insight,
+            sources: [{ evidenceId: trendIds[0], revision: 99 }],
+          })
+        ).response.status,
+      ).toBe(409);
+      expect(await manualContentSnapshot()).toEqual(before);
+      const foreign = await h.ownerFixture();
+      routeState.actor = foreign.actor as Actor;
+      const foreignEvidence = await manualEvidence(
+        "POST",
+        undefined,
+        observation("Foreign private trend"),
+        randomUUID(),
+        foreign.workspaceId,
+      );
+      expect(foreignEvidence.response.status).toBe(201);
+      routeState.actor = owner.actor as Actor;
+      expect(
+        (await manualHistory("manual-trends", cursor, foreign.workspaceId))
+          .response.status,
+      ).toBe(404);
+      expect(
+        (
+          await manualInsight("POST", undefined, {
+            ...insight,
+            sources: [
+              { evidenceId: foreignEvidence.envelope.data.id, revision: 1 },
+            ],
+          })
+        ).response.status,
+      ).toBe(409);
+      expect(await manualContentSnapshot()).toEqual(before);
+      expect(await manualAccountingSnapshot()).toEqual(accounting);
+      expect(fetcher).not.toHaveBeenCalled();
+    }, 60_000);
+
+    it("keeps private trend recovery available after privacy loss and erases every retained metadata revision without resurrection", async () => {
+      routeState.manualPrivacyReady = true;
+      const accounting = await manualAccountingSnapshot();
+      const marker = randomUUID();
+      const body = {
+        ...observation(`Private original excerpt ${marker}`),
+        limitations: `Private original limitation ${marker}`,
+      };
+      const createKey = randomUUID(),
+        created = await manualEvidence("POST", undefined, body, createKey);
+      expect(created.response.status).toBe(201);
+      const evidenceId = String(created.envelope.data.id);
+      const correction = {
+        excerpt: `Private corrected excerpt ${marker}`,
+        referenceUrl: body.referenceUrl,
+        observedAt: "2026-01-04T12:00:00.000Z",
+        ...correctedTrendWindow,
+        limitations: `Private corrected limitation ${marker}`,
+        expectedVersion: 1,
+      };
+      const correctKey = randomUUID();
+      expect(
+        (await manualEvidence("PATCH", evidenceId, correction, correctKey))
+          .response.status,
+      ).toBe(200);
+      const insightBody = {
+        ...hypothesis(evidenceId, 2),
+        ...correctedTrendWindow,
+        title: `Private hypothesis ${marker}`,
+        body: `Private interpretation ${marker}`,
+        limitations: `Private hypothesis limitation ${marker}`,
+        method: `Private owner method ${marker}`,
+      };
+      const insightKey = randomUUID(),
+        draft = await manualInsight("POST", undefined, insightBody, insightKey);
+      expect(draft.response.status).toBe(201);
+      const insightId = String(draft.envelope.data.id);
+      const acceptKey = randomUUID();
+      expect(
+        (
+          await manualInsight(
+            "PATCH",
+            insightId,
+            { action: "accept", expectedVersion: 1 },
+            acceptKey,
+          )
+        ).response.status,
+      ).toBe(200);
+      const unaccepted = await manualInsight("POST", undefined, {
+        ...insightBody,
+        title: "Separate unaccepted private hypothesis",
+      });
+      expect(unaccepted.response.status).toBe(201);
+      const unacceptedId = String(unaccepted.envelope.data.id);
+      const storedMetadata = JSON.stringify({
+        receipts: await manualReceipts(),
+        audit:
+          await h.client`SELECT metadata FROM identity_audit_events WHERE workspace_id=${owner.workspaceId}`,
+      });
+      for (const value of [
+        body.excerpt,
+        body.limitations,
+        correction.excerpt,
+        correction.limitations,
+        insightBody.title,
+        insightBody.body,
+        insightBody.limitations,
+        insightBody.method,
+      ])
+        expect(storedMetadata).not.toContain(value);
+      for (const field of [
+        "windowStart",
+        "windowEnd",
+        "limitations",
+        "method",
+        "sampleCount",
+      ])
+        expect(storedMetadata).not.toContain(`"${field}"`);
+      routeState.manualPrivacyReady = false;
+      const before = await manualContentSnapshot();
+      const exactCreate = await manualEvidence(
+        "POST",
+        undefined,
+        body,
+        createKey,
+      );
+      expect(exactCreate.response.status).toBe(201);
+      assertTrendFields(exactCreate.envelope.data, correction);
+      const exactCorrect = await manualEvidence(
+        "PATCH",
+        evidenceId,
+        correction,
+        correctKey,
+      );
+      expect(exactCorrect.response.status).toBe(200);
+      assertTrendFields(exactCorrect.envelope.data, correction);
+      const exactInsight = await manualInsight(
+        "POST",
+        undefined,
+        insightBody,
+        insightKey,
+      );
+      expect(exactInsight.response.status).toBe(201);
+      assertTrendFields(exactInsight.envelope.data, insightBody);
+      expect(
+        (
+          await manualInsight(
+            "PATCH",
+            insightId,
+            { action: "accept", expectedVersion: 1 },
+            acceptKey,
+          )
+        ).response.status,
+      ).toBe(200);
+      const refused = [
+        await manualEvidence(
+          "POST",
+          undefined,
+          observation("Refused fresh trend"),
+        ),
+        await manualEvidence("PATCH", evidenceId, {
+          ...correction,
+          expectedVersion: 2,
+        }),
+        await manualInsight("POST", undefined, insightBody),
+        await manualInsight("PATCH", insightId, {
+          action: "edit",
+          expectedVersion: 2,
+          title: insightBody.title,
+          body: insightBody.body,
+          sources: insightBody.sources,
+          ...correctedTrendWindow,
+          limitations: insightBody.limitations,
+        }),
+        await manualInsight("PATCH", unacceptedId, {
+          action: "accept",
+          expectedVersion: 1,
+        }),
+      ];
+      expect(refused.map((result) => result.response.status)).toEqual([
+        503, 503, 503, 503, 503,
+      ]);
+      expect(await manualContentSnapshot()).toEqual(before);
+      assertTrendFields(
+        (await manualEvidence("GET", evidenceId)).envelope.data,
+        correction,
+      );
+      expect(
+        (
+          await manualInsight("PATCH", unacceptedId, {
+            action: "archive",
+            expectedVersion: 1,
+          })
+        ).response.status,
+      ).toBe(200);
+      const removed = await manualEvidence("DELETE", evidenceId, {
+        expectedVersion: 2,
+      });
+      expect(removed.response.status).toBe(200);
+      expect(removed.envelope.data).toMatchObject({
+        redacted: true,
+        localComplete: true,
+      });
+      expect((await manualEvidence("GET", evidenceId)).response.status).toBe(
+        404,
+      );
+      expect((await manualInsight("GET", insightId)).response.status).toBe(404);
+      expect((await manualInsight("GET", unacceptedId)).response.status).toBe(
+        404,
+      );
+      const revisions =
+        await h.client`SELECT excerpt,payload,reference_url,observed_at,window_start,window_end,limitations,external_id,dedupe_digest FROM intelligence_evidence_revisions WHERE workspace_id=${owner.workspaceId} AND evidence_id=${evidenceId} ORDER BY revision`;
+      expect(revisions).toHaveLength(2);
+      for (const row of revisions)
+        expect(Object.values(row).every((value) => value === null)).toBe(true);
+      const derived =
+        await h.client`SELECT title,body,status,provider_metadata,window_start,window_end,limitations,method,sample_count FROM intelligence_insights WHERE workspace_id=${owner.workspaceId} AND id IN (${insightId},${unacceptedId})`;
+      expect(derived).toHaveLength(2);
+      for (const row of derived)
+        expect(row).toEqual({
+          title: "Redacted",
+          body: "",
+          status: "redacted",
+          provider_metadata: null,
+          window_start: null,
+          window_end: null,
+          limitations: null,
+          method: null,
+          sample_count: null,
+        });
+      const receiptReplay = await manualEvidence(
+        "POST",
+        undefined,
+        body,
+        createKey,
+      );
+      expect(receiptReplay.response.status).toBe(409);
+      expect(receiptReplay.envelope.error.fields).toEqual({
+        receipt: "redacted",
+      });
+      const insightReceiptReplay = await manualInsight(
+        "POST",
+        undefined,
+        insightBody,
+        insightKey,
+      );
+      expect(insightReceiptReplay.response.status).toBe(409);
+      expect(insightReceiptReplay.envelope.error.fields).toEqual({
+        receipt: "redacted",
+      });
+      const scrubbed = await manualContentSnapshot();
+      routeState.manualPrivacyReady = true;
+      expect(
+        (await manualInsight("POST", undefined, insightBody)).response.status,
+      ).toBe(409);
+      for (const excerpt of [body.excerpt, correction.excerpt]) {
+        const resurrected = await manualEvidence("POST", undefined, {
+          ...observation(excerpt),
+          referenceUrl: "https://example.test/another-reference",
+          limitations:
+            "Different surrounding context must not resurrect the known excerpt.",
+        });
+        expect(resurrected.response.status).toBe(409);
+      }
+      expect(await manualContentSnapshot()).toEqual(scrubbed);
+      expect(await manualAccountingSnapshot()).toEqual(accounting);
+      expect(fetcher).not.toHaveBeenCalled();
+    }, 60_000);
+
     it("persists the mounted manual cited-insight lifecycle, exact retries, correction and privacy erasure without research usage", async () => {
       routeState.manualPrivacyReady = true; // Controlled private authoring, not production readiness.
       // Real route composition and canonical DB with explicitly controlled

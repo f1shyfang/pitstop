@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { expect, it } from "vitest";
+import { requestDigest } from "../application/commands";
 import { createIntelligenceHandlers } from "../presentation/handlers";
 import {
   type AppTxExecutor,
@@ -14,7 +15,7 @@ import { createIntelligenceErasurePort } from "./erasure-repository";
 // Mounted handler/repository/transaction proof, not native full-journal or auth proof.
 // Source evidence and insights use real manual commands, an explicit local
 // erasure key and a controlled authenticated-owner transaction port.
-it("rejects duplicate edited citations atomically while preserving CAS and same-workspace current sources", async () => {
+async function manualWorkspace({ legacy = false } = {}) {
   const client = new PGlite();
   try {
     const db = drizzle(client);
@@ -70,6 +71,12 @@ it("rejects duplicate edited citations atomically while preserving CAS and same-
           .startsWith('CREATE TABLE "intelligence_evidence_erasures"'),
     ))
       await client.exec(statement);
+    const applyObservationSchema = () =>
+      readFile(
+        resolve("drizzle/0059_private_research_observations.sql"),
+        "utf8",
+      ).then((text) => client.exec(text));
+    if (!legacy) await applyObservationSchema();
     await client.query("INSERT INTO users VALUES($1)", [actorId]);
     await client.query("INSERT INTO identity_workspaces VALUES($1),($2)", [
       workspace,
@@ -144,6 +151,25 @@ it("rejects duplicate edited citations atomically while preserving CAS and same-
       expect(response.status).toBe(201);
       return (await response.json()).data as { id: string };
     }
+    return {
+      client,
+      workspace,
+      foreignWorkspace,
+      mutate,
+      evidence,
+      handlers,
+      actorId,
+      applyObservationSchema,
+    };
+  } catch (error) {
+    await client.close();
+    throw error;
+  }
+}
+it("rejects duplicate edited citations atomically while preserving CAS and same-workspace current sources", async () => {
+  const { client, workspace, foreignWorkspace, mutate, evidence } =
+    await manualWorkspace();
+  try {
     const source = await evidence(workspace),
       foreign = await evidence(foreignWorkspace);
     const citation = { evidenceId: source.id, revision: 1 };
@@ -303,3 +329,353 @@ it("rejects duplicate edited citations atomically while preserving CAS and same-
     await client.close();
   }
 });
+
+const bounds = {
+  windowStart: "2026-01-17T17:35:22.123Z",
+  windowEnd: "2026-01-22T19:40:00.000Z",
+  limitations: "One weekend market in one region",
+};
+it("supports classified trend observations, separate manual history, current citations and an explicit hypothesis review", async () => {
+  const { client, workspace, mutate, handlers } = await manualWorkspace();
+  try {
+    const read = async (
+      type: "evidence" | "insights",
+      id?: string,
+      query = "",
+    ) => {
+      const result = await handlers[type](
+        new Request(`https://local.test/${type}${query}`),
+        workspace,
+        id,
+      );
+      expect(result.status).toBe(200);
+      return (await result.json()).data;
+    };
+    const command = {
+      kind: "trend_source",
+      sourceClass: "manual_observation",
+      excerpt: "New items sold earlier",
+      ...bounds,
+    };
+    const key = randomUUID();
+    const create = () =>
+      mutate("evidence", workspace, "POST", command, undefined, key);
+    const response = await create();
+    expect(response.status).toBe(201);
+    const first = (await response.json()).data;
+    expect(first).toMatchObject({
+      ...command,
+      verified: false,
+      revision: 1,
+      version: 1,
+    });
+    expect((await (await create()).json()).data.id).toBe(first.id);
+    expect(await read("evidence", first.id)).toMatchObject({
+      ...command,
+      verified: false,
+    });
+    const review = await mutate("evidence", workspace, "POST", {
+      kind: "manual_customer",
+      sourceClass: "manual_review",
+      excerpt: "A customer review",
+    });
+    expect(review.status).toBe(201);
+    const ordinary = await read("evidence", undefined, "?view=manual");
+    expect(ordinary.items).toMatchObject([
+      { kind: "manual_customer", sourceClass: "manual_review" },
+    ]);
+    const trends = await read("evidence", undefined, "?view=manual-trends");
+    expect(trends.items).toMatchObject([{ ...command, id: first.id }]);
+    const hypothesis = {
+      kind: "trend",
+      title: "An earlier rush",
+      body: "Possibly seasonal",
+      sources: [{ evidenceId: first.id, revision: 1 }],
+      ...bounds,
+      method: "Owner tally",
+      sampleCount: 17,
+    };
+    const drafted = await mutate("insights", workspace, "POST", hypothesis);
+    expect(drafted.status).toBe(201);
+    const draft = (await drafted.json()).data;
+    expect(draft).toMatchObject({ ...hypothesis, status: "draft" });
+    const { sources, ...fields } = hypothesis;
+    expect(await read("insights", draft.id)).toMatchObject({
+      ...fields,
+      sources: [{ evidence_id: first.id, revision: 1 }],
+    });
+    expect(await read("insights")).toMatchObject([{ ...fields }]);
+    const decide = (expectedVersion: number) =>
+      mutate(
+        "insights",
+        workspace,
+        "PATCH",
+        { expectedVersion, action: "accept" },
+        draft.id,
+      );
+    expect((await decide(1)).status).toBe(200);
+    const revise = {
+      expectedVersion: 1,
+      excerpt: "Later total for the same market",
+      ...bounds,
+      limitations: "Two counters only",
+    };
+    expect(
+      (await mutate("evidence", workspace, "PATCH", revise, first.id)).status,
+    ).toBe(200);
+    expect(await read("evidence", first.id)).toMatchObject({
+      limitations: revise.limitations,
+      sourceClass: command.sourceClass,
+      current_revision: 2,
+    });
+    const stale = await read("insights", draft.id);
+    expect(stale).toMatchObject({
+      status: "stale",
+      sources: [{ evidence_id: first.id, revision: 1 }],
+    });
+    expect((await decide(stale.version)).status).toBe(409);
+    const edit = {
+      action: "edit",
+      expectedVersion: stale.version,
+      title: draft.title,
+      body: draft.body,
+      sources: [{ ...sources[0], revision: 2 }],
+    };
+    expect(
+      (await mutate("insights", workspace, "PATCH", edit, draft.id)).status,
+    ).toBe(422);
+    const updated = await mutate(
+      "insights",
+      workspace,
+      "PATCH",
+      { ...edit, ...bounds },
+      draft.id,
+    );
+    expect(updated.status).toBe(200);
+    expect(await read("insights", draft.id)).toMatchObject({
+      ...bounds,
+      method: null,
+      sampleCount: null,
+      status: "draft",
+    });
+    expect((await decide(stale.version + 1)).status).toBe(200);
+  } finally {
+    await client.close();
+  }
+}, 60000);
+
+it("rejects incomplete periods, impossible combinations and unsupported statistical metadata without writing a receipt", async () => {
+  const { client, workspace, mutate, evidence } = await manualWorkspace();
+  try {
+    const source = await evidence(workspace);
+    const trend = {
+      kind: "trend_source",
+      sourceClass: "manual_observation",
+      excerpt: "Small sample",
+      ...bounds,
+    };
+    const original = await client.query(
+      "SELECT count(*)::int AS n FROM intelligence_mutation_receipts",
+    );
+    const invalidEvidence: Array<[Record<string, unknown>, number]> = [
+      [{ kind: undefined }, 422],
+      [{ sourceClass: undefined }, 422],
+      [{ sourceClass: "manual_review" }, 422],
+      [{ sourceClass: "discovered_source" }, 400],
+      [{ kind: "competitor_ad" }, 400],
+      [{ windowStart: null }, 422],
+      [{ windowEnd: undefined }, 422],
+      [{ windowStart: "2026-05-01T00:00:00Z" }, 422],
+      [{ windowStart: "2026-02-31T00:00:00Z" }, 400],
+      [{ windowEnd: "9999-01-01T00:00:00Z" }, 422],
+      [{ windowEnd: "2026-01-22" }, 400],
+      [{ windowEnd: "2026-01-22T00:00:00.0001Z" }, 400],
+      [{ windowEnd: "2026-01-22T00:00:00+00:00" }, 400],
+      [{ windowStart: "0000-01-01T00:00:00Z" }, 400],
+      [{ limitations: "   " }, 400],
+      [{ limitations: "a".repeat(2001) }, 400],
+      [{ method: "Unexpected" }, 400],
+    ];
+    for (const [invalid, status] of invalidEvidence)
+      expect(
+        (await mutate("evidence", workspace, "POST", { ...trend, ...invalid }))
+          .status,
+        JSON.stringify(Object.keys(invalid)),
+      ).toBe(status);
+    const draft = {
+      kind: "trend",
+      title: "T",
+      body: "Unverified",
+      sources: [{ evidenceId: source.id, revision: 1 }],
+    };
+    expect((await mutate("insights", workspace, "POST", draft)).status).toBe(
+      422,
+    );
+    for (const invalid of [
+      { sampleCount: 0 },
+      { sampleCount: 1.5 },
+      { sampleCount: 1_000_001 },
+      { sampleCount: "4" },
+      { method: "" },
+      { method: "x".repeat(2001) },
+      { limitations: null },
+      { windowEnd: null },
+    ]) {
+      expect(
+        (
+          await mutate("insights", workspace, "POST", {
+            ...draft,
+            ...bounds,
+            ...invalid,
+          })
+        ).status,
+      ).toBe("limitations" in invalid || "windowEnd" in invalid ? 422 : 400);
+    }
+    expect(
+      (
+        await client.query(
+          "SELECT count(*)::int AS n FROM intelligence_mutation_receipts",
+        )
+      ).rows,
+    ).toEqual(original.rows);
+    expect(
+      (await mutate("insights", workspace, "POST", { ...draft, ...bounds }))
+        .status,
+    ).toBe(201);
+  } finally {
+    await client.close();
+  }
+}, 60000);
+
+it("recovers a pre-window receipt but requires an explicit re-review of both historical records", async () => {
+  const { client, workspace, actorId, mutate, applyObservationSchema } =
+    await manualWorkspace({ legacy: true });
+  try {
+    const observation = randomUUID(),
+      insight = randomUUID(),
+      key = randomUUID(),
+      observationKey = randomUUID();
+    const oldEvidence = { excerpt: "Seasonal demand" };
+    const oldDraft = {
+      kind: "trend",
+      title: "Historical title",
+      body: "A claim",
+      sources: [{ evidenceId: observation, revision: 1 }],
+    };
+    await client.query(
+      "INSERT INTO intelligence_evidence(workspace_id,id,kind,origin) VALUES($1,$2,'trend_source','manual')",
+      [workspace, observation],
+    );
+    await client.query(
+      "INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,origin,source_class) VALUES($1,$2,1,$3,'manual','manual_observation')",
+      [workspace, observation, oldEvidence.excerpt],
+    );
+    await client.query(
+      "INSERT INTO intelligence_insights(workspace_id,id,kind,title,body,derivation,status) VALUES($1,$2,'trend',$3,$4,'manual','draft')",
+      [workspace, insight, oldDraft.title, oldDraft.body],
+    );
+    await client.query(
+      "INSERT INTO intelligence_insight_sources VALUES($1,$2,$3,1)",
+      [workspace, insight, observation],
+    );
+    await client.query(
+      "INSERT INTO intelligence_mutation_receipts(workspace_id,actor_id,operation,key,input_digest,result,expires_at) VALUES($1,$2,'insight.create',$3,$4,$5::jsonb,now()+interval '1 hour')",
+      [
+        workspace,
+        actorId,
+        key,
+        requestDigest(oldDraft, "controlled-insight-edit-digest-key-00000000"),
+        JSON.stringify({ id: insight, version: 1 }),
+      ],
+    );
+    await client.query(
+      "INSERT INTO intelligence_receipt_sources(workspace_id,actor_id,operation,key,evidence_id,insight_id) VALUES($1,$2,'insight.create',$3,$4,$5)",
+      [workspace, actorId, key, observation, insight],
+    );
+    await applyObservationSchema();
+    const legacy = await mutate(
+      "insights",
+      workspace,
+      "POST",
+      oldDraft,
+      undefined,
+      key,
+    );
+    expect(legacy.status).toBe(201);
+    expect((await legacy.json()).data).toMatchObject({
+      id: insight,
+      windowStart: null,
+      windowEnd: null,
+      limitations: null,
+      version: 1,
+    });
+    expect(
+      (
+        await mutate(
+          "insights",
+          workspace,
+          "POST",
+          { ...oldDraft, ...bounds },
+          undefined,
+          key,
+        )
+      ).status,
+    ).toBe(409);
+    expect((await mutate("insights", workspace, "POST", oldDraft)).status).toBe(
+      422,
+    );
+    const accept = (expectedVersion: number) =>
+      mutate(
+        "insights",
+        workspace,
+        "PATCH",
+        { action: "accept", expectedVersion },
+        insight,
+      );
+    expect((await accept(1)).status).toBe(422);
+    const edit = {
+      title: oldDraft.title,
+      body: oldDraft.body,
+      expectedVersion: 1,
+      action: "edit",
+      sources: oldDraft.sources,
+      ...bounds,
+    };
+    expect(
+      (await mutate("insights", workspace, "PATCH", edit, insight)).status,
+    ).toBe(409);
+    expect(
+      (
+        await mutate(
+          "evidence",
+          workspace,
+          "PATCH",
+          { expectedVersion: 1, ...oldEvidence, ...bounds },
+          observation,
+          observationKey,
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (await mutate("insights", workspace, "PATCH", edit, insight)).status,
+    ).toBe(409);
+    expect(
+      (
+        await mutate(
+          "insights",
+          workspace,
+          "PATCH",
+          { ...edit, sources: [{ evidenceId: observation, revision: 2 }] },
+          insight,
+        )
+      ).status,
+    ).toBe(200);
+    expect((await accept(2)).status).toBe(200);
+    const keys = await client.query(
+      "SELECT key FROM intelligence_mutation_receipts WHERE operation='insight.create'",
+    );
+    expect(keys.rows).toEqual([{ key }]);
+  } finally {
+    await client.close();
+  }
+}, 60000);
