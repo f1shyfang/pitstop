@@ -1,0 +1,10 @@
+{
+  "apps/web/src/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/route.ts": "115a69f8502013c27dc3040164677e5da3c2f8fab8541e58d4c8ac14b9e1765f",
+  "apps/web/src/components/fastlane/studio.test.tsx": "44a54ff106a3c606c3d1891f200ad8a1c0c6af278b7b00b469c91deedd03db07",
+  "apps/web/src/components/fastlane/studio.tsx": "8d0141968892d4a61943eb71fcb7f82e891673f0bb182e1d9dfeffbfb05c8381",
+  "apps/web/src/modules/creative/infrastructure/media/pilot-storage-runtime.postgres.integration.test.ts": "f1e250f8eca25f965b0aad7db0c00561f544168fcf177190b2e4cdf86043020c",
+  "apps/web/src/modules/creative/presentation/media-handlers.test.ts": "aace812a7ef03e1fcadb57d3a81452a8cfb03c5d72cc28714cdd9decbfd7cbe4",
+  "apps/web/src/modules/creative/presentation/media-handlers.ts": "77a7b7f773d1bb4520291560028081ffeef88c99feb1b2c747f59cff2e415b9a",
+  "apps/web/src/modules/creative/presentation/saved-variant-inputs.test.tsx": "62242aca976af3ddd6bb20b9b151e7683da5498541b87c61d70fcfdbde97ab52",
+  "apps/web/src/modules/creative/presentation/saved-variant-inputs.tsx": "80f93c34e644509cbb52db9ab3185e4e504d97d60cb459d501f772614d1a7b84"
+}

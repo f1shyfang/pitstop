@@ -9,10 +9,11 @@ import {
 } from "@/app/api/creative/creatives/[creativeId]/variants/[variantId]/custom-attachment/route";
 import { PATCH as changeWritingLanguage } from "@/app/api/identity/workspaces/[workspaceId]/preferences/route";
 import {
-  GET as readLanguageVariants,
+  GET as readSavedVariants,
   POST as saveVariant,
 } from "@/app/api/workspaces/[workspaceId]/creative/creatives/[creativeId]/variants/route";
 import { POST as createCreative } from "@/app/api/workspaces/[workspaceId]/creative/creatives/route";
+import { GET as readSavedMedia } from "@/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/route";
 import { POST as reviewPersona } from "@/app/api/workspaces/[workspaceId]/creative/personas/[personaId]/base-review/route";
 import {
   DELETE as archivePersona,
@@ -431,7 +432,7 @@ describe.skipIf(!nativeUrl)(
           context,
         );
       const list = async () => {
-        const result = await readLanguageVariants(
+        const result = await readSavedVariants(
           scope.request(route),
           context,
         );
@@ -1011,6 +1012,156 @@ describe.skipIf(!nativeUrl)(
       ).toBe(404);
       expect((await listSets(scope.request("sets"))).status).toBe(404);
     });
+    it("reopens versioned draft inputs and saves an independent child after exact media reads", async () => {
+      const scope = await workspace();
+      const a = await uploadImage(scope),
+        b = await uploadImage(scope),
+        cover = await uploadImage(scope);
+      const readMedia = (target: typeof scope, id: string, version: number) =>
+        readSavedMedia(target.request(`media/${id}?version=${version}`), {
+          params: Promise.resolve({ workspaceId: target.id, mediaId: id }),
+        });
+      const ordered = [
+        { ...b, position: 0 },
+        { ...a, position: 1 },
+      ];
+      const created = await createSet(
+        scope.request("sets", {
+          name: "Scenes",
+          mediaType: "image",
+          members: ordered,
+        }),
+      );
+      expect(created.status).toBe(201);
+      const { set } = (await created.json()).data;
+      const members = ordered.map(({ mediaId, mediaVersion }) => ({
+        assetId: mediaId,
+        version: mediaVersion,
+      }));
+      const input = {
+        formatKey: "slideshow",
+        modeKey: "slideshow",
+        prompt: "Opening scene",
+        options: { captionStyle: "Outline", language: "fr" },
+        media: [{ assetId: cover.mediaId, version: cover.mediaVersion }],
+        sets: [{ setId: set.id, version: set.version, members }],
+      };
+      const parent = await createCreative(
+        scope.request("creatives", {
+          title: "Trip",
+          formatKey: "slideshow",
+          modeKey: "slideshow",
+        }),
+      );
+      expect(parent.status).toBe(201);
+      const { creative } = (await parent.json()).data;
+      const path = `creatives/${creative.id}/variants`,
+        context = { params: Promise.resolve({ creativeId: creative.id }) };
+      const save = (body: Record<string, unknown>) =>
+        saveVariant(scope.request(path, body), context);
+      const list = async () => {
+        const response = await readSavedVariants(scope.request(path), context);
+        expect(response.status).toBe(200);
+        return (await response.json()).data.variants;
+      };
+      const original = await save({ input, script: "Premier", language: "fr" });
+      expect(original.status).toBe(201);
+      const originalId = (await original.json()).data.variant.id;
+      const [saved] = await list();
+      expect(saved).toMatchObject({
+        id: originalId,
+        creativeId: creative.id,
+        lifecycle: "draft",
+        parentVariantId: null,
+        input,
+        script: { body: { text: "Premier" }, language: "fr" },
+        job: null,
+      });
+      expect(saved.input).toEqual(input);
+      for (const ref of [
+        ...saved.input.media,
+        ...saved.input.sets[0].members,
+      ]) {
+        const response = await readMedia(
+          scope,
+          ref.assetId.toUpperCase(),
+          ref.version,
+        );
+        expect(response.status).toBe(200);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect((await response.json()).data).toEqual({
+          media: {
+            id: ref.assetId,
+            version: ref.version,
+            context: "product_image",
+            status: "ready",
+            mimeType: "image/png",
+            mediaType: "image",
+            bytes: 10,
+          },
+        });
+      }
+      expect(
+        (await readMedia(scope, a.mediaId, a.mediaVersion + 1)).status,
+      ).toBe(404);
+      const childInput = { ...saved.input, prompt: "One more scene" };
+      const resume = {
+        parentVariantId: originalId,
+        input: childInput,
+        language: saved.script.language,
+        script: "Deuxième",
+      };
+      const child = await save(resume);
+      expect(child.status).toBe(201);
+      const childId = (await child.json()).data.variant.id;
+      expect(childId).not.toBe(originalId);
+      const reloaded = await list();
+      expect(reloaded).toHaveLength(2);
+      expect(reloaded).toContainEqual(saved);
+      expect(reloaded).toContainEqual(
+        expect.objectContaining({
+          id: childId,
+          creativeId: creative.id,
+          parentVariantId: originalId,
+          lifecycle: "draft",
+          input: childInput,
+          script: expect.objectContaining({
+            language: "fr",
+            body: { text: "Deuxième" },
+          }),
+          job: null,
+        }),
+      );
+      const removed = await archiveSet(
+        new Request(
+          scope.request(`sets/${set.id}`, { expectedVersion: set.version }),
+          { method: "DELETE" },
+        ),
+        { params: Promise.resolve({ setId: set.id }) },
+      );
+      expect(removed.status).toBe(200);
+      expect((await save(resume)).status).toBe(409);
+      expect(
+        (await save({ ...resume, parentVariantId: randomUUID() })).status,
+      ).toBe(404);
+      expect(await list()).toEqual(reloaded);
+      expect(
+        await client`SELECT count(*)::int AS n FROM creative_jobs WHERE workspace_id=${scope.id}`,
+      ).toEqual([{ n: 0 }]);
+      expect(
+        await client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${scope.id} AND meter='storage.bytes'`,
+      ).toEqual([{ used: "30", held: "0" }]);
+      const foreign = await workspace();
+      expect((await readMedia(foreign, a.mediaId, a.mediaVersion)).status).toBe(
+        404,
+      );
+      expect((await readMedia(scope, a.mediaId, a.mediaVersion)).status).toBe(
+        404,
+      );
+      expect(
+        (await readSavedVariants(scope.request(path), context)).status,
+      ).toBe(404);
+    }, 30000);
     it("saves only exact active set snapshots and preserves earlier drafts after reorder or archive", async () => {
       const scope = await workspace();
       const a = await uploadImage(scope);

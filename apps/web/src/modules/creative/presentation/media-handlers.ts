@@ -505,6 +505,52 @@ export function createMediaHandlers(dependencies: {
     },
   });
   return {
+    mediaItem: {
+      async GET(
+        request: Request,
+        context: { params: Promise<{ mediaId: string }> },
+      ) {
+        return wrap(async () => {
+          const { mediaId } = await context.params;
+          const versions = new URL(request.url).searchParams.getAll("version");
+          if (
+            !uuid.safeParse(mediaId).success ||
+            versions.length !== 1 ||
+            !/^[1-9][0-9]{0,9}$/u.test(versions[0]) ||
+            Number(versions[0]) > 2_147_483_647
+          )
+            return httpError(
+              "INVALID_INPUT",
+              "A media ID and exact version are required.",
+              400,
+            );
+          const expectedVersion = Number(versions[0]);
+          const uploadId = mediaId.toLowerCase();
+          return dependencies.identity.withWorkspaceRead(
+            request,
+            async (principal, tx) => {
+              const media = await dependencies
+                .mediaRepository(tx)
+                .getReadyForAccess({
+                  workspaceId: principal.workspaceId,
+                  uploadId,
+                  expectedVersion,
+                });
+              if (
+                !media ||
+                media.id !== uploadId ||
+                media.version !== expectedVersion ||
+                media.status !== "ready" ||
+                !media.storageVersion ||
+                !media.mime
+              )
+                throw new CreativeNotFoundError();
+              return successResponse({ media: mediaDto(media) });
+            },
+          );
+        });
+      },
+    },
     mediaCollection: {
       async GET(request: Request) {
         return wrap(async () => {
