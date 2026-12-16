@@ -38,6 +38,7 @@ export type ResearchReadiness = {
   audienceId: string | null;
   owner: boolean;
   isCurrent: () => boolean;
+  readAfterSave: (version: number, audienceId: string) => Promise<boolean>;
 };
 type Intent = { key: string; body: string; expectedVersion: number };
 function checked(value: Research, id: string): Research {
@@ -163,6 +164,34 @@ export function CampaignResearchPanel<T extends CampaignIdentity>({
       current.selectedWorkspace?.role === captured.selectedWorkspace?.role
     );
   }, [scope, campaign.id]);
+  // A review save and the panel must use the same readback for that version.
+  const postSave = useRef<{
+    scope: string;
+    version: number;
+    response: Promise<Research>;
+  } | null>(null);
+  const readAfterSave = useCallback(
+    async (version: number, audienceId: string) => {
+      if (!valid() || flight.current || command.current) return false;
+      try {
+        const response = requestRef.current<Research>(`${path}/research`);
+        postSave.current = { scope, version, response };
+        const fresh = checked(await response, campaign.id);
+        return (
+          valid() &&
+          fresh.campaignVersion === version &&
+          (!fresh.use ||
+            (fresh.use.state === "current" &&
+              fresh.use.available &&
+              fresh.use.audienceId === audienceId))
+        );
+      } catch {
+        // The panel displays the read failure. A missing result cannot authorize submission.
+        return false;
+      }
+    },
+    [valid, path, scope, campaign.id],
+  );
   const read = useCallback(async () => {
     if (!ready || !valid() || flight.current || command.current) return;
     const seq = ++sequence.current;
@@ -170,8 +199,13 @@ export function CampaignResearchPanel<T extends CampaignIdentity>({
     setLoading(true);
     setError("");
     try {
+      const pendingRead = postSave.current;
+      postSave.current = null;
       const value = checked(
-        await requestRef.current<Research>(`${path}/research`),
+        await (pendingRead?.scope === scope &&
+        pendingRead.version === campaign.version
+          ? pendingRead.response
+          : requestRef.current<Research>(`${path}/research`)),
         campaign.id,
       );
       if (valid() && seq === sequence.current) {
@@ -249,6 +283,7 @@ export function CampaignResearchPanel<T extends CampaignIdentity>({
             owner,
             audienceId: linkedAudience,
             isCurrent: valid,
+            readAfterSave,
           }
         : null,
     );
@@ -260,6 +295,7 @@ export function CampaignResearchPanel<T extends CampaignIdentity>({
     owner,
     linkedAudience,
     valid,
+    readAfterSave,
     onReadinessChange,
   ]);
   function unlock() {

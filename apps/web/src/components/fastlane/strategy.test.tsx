@@ -934,7 +934,7 @@ describe("Planner angle pagination", () => {
     const saved = campaign({
       state: current.state,
       currentStep: current.heldAngle ? 1 : 5,
-      version: 2,
+      version: current.reason === "staleBrief" ? 3 : 2,
       reviewBriefId: reviewing ? "brief-1" : null,
     });
     planningFetch.mockImplementation(
@@ -945,7 +945,7 @@ describe("Planner angle pagination", () => {
             throw Error("Initial research read failed.");
           return {
             campaignId: saved.id,
-            campaignVersion: current.reason === "changed" ? 3 : 2,
+            campaignVersion: current.reason === "changed" ? 3 : saved.version,
             researchEpoch: 1,
             use: ["stale", "revoked", "unavailable"].includes(
               current.reason ?? "",
@@ -1010,6 +1010,7 @@ describe("Planner angle pagination", () => {
     "changed",
     "failed",
     "noBrief",
+    "staleBrief",
     "member",
   ])("withholds approval with %s research or authority", async (reason) => {
     mountResearch({ state: "review", reason, member: reason === "member" });
@@ -1085,7 +1086,7 @@ describe("Planner angle pagination", () => {
     expect(name).toHaveProperty("value", "");
   });
 
-  function prepareReview() {
+  function prepareReview(afterSave?: Promise<unknown>) {
     researchHarness.enabled = true;
     workspaceRequest.mockReset();
     workspaceRequest.mockResolvedValue({
@@ -1095,13 +1096,15 @@ describe("Planner angle pagination", () => {
     const writes: RequestInit[] = [];
     let version = 1;
     planningFetch.mockImplementation((path: string, init?: RequestInit) => {
-      if (path === `${campaignPath}/research`)
+      if (path === `${campaignPath}/research`) {
+        if (version > 1 && afterSave) return afterSave;
         return Promise.resolve({
           campaignId: "campaign-1",
           campaignVersion: version,
           researchEpoch: 0,
           use: null,
         });
+      }
       if (path === campaignPath) {
         if (init?.method === "PATCH") version += 1;
         return Promise.resolve(campaign({ version, currentStep: 5 }));
@@ -1121,6 +1124,55 @@ describe("Planner angle pagination", () => {
     });
     return writes;
   }
+
+  it.each(["current", "failed", "newer", "revoked"])(
+    "waits for the post-save research result before review when %s",
+    async (outcome) => {
+      const fresh = deferred<unknown>();
+      const writes = prepareReview(fresh.promise);
+      render(
+        <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
+      );
+      await screen.findByText("No research link is selected.");
+      const submit = screen.getByRole("button", {
+        name: "Submit brief for review",
+      });
+      await act(async () => fireEvent.click(submit));
+      await waitFor(() => expect(workspaceRequest).toHaveBeenCalledTimes(1));
+      expect(writes).toHaveLength(0);
+      await act(async () => {
+        if (outcome === "failed")
+          fresh.reject(new Error("New research read failed."));
+        else
+          fresh.resolve({
+            campaignId: "campaign-1",
+            campaignVersion: outcome === "newer" ? 3 : 2,
+            researchEpoch: 0,
+            use:
+              outcome === "revoked"
+                ? {
+                    version: 1,
+                    opportunityId: "o",
+                    opportunityVersion: 1,
+                    insightId: "i",
+                    insightVersion: 1,
+                    audienceId: audienceA.id,
+                    audienceVersion: 1,
+                    state: "revoked",
+                    available: false,
+                  }
+                : null,
+          });
+      });
+      expect(writes).toHaveLength(outcome === "current" ? 1 : 0);
+      expect(
+        planningFetch.mock.calls.filter(
+          ([path]) => path === `${campaignPath}/research`,
+        ),
+      ).toHaveLength(2);
+      expect(screen.queryByText("Loading research use…")).toBeNull();
+    },
+  );
 
   it.each([0, 9])(
     "submits the current Brand revision %i with the saved campaign version",

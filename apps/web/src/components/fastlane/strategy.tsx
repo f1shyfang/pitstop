@@ -1081,8 +1081,16 @@ function Planner({
     );
   }, [channel, planningFetch]);
 
-  const save = async (nextStep = step) => {
-    if (!campaign || researchLockRef.current) return false;
+  const save = async (
+    nextStep = step,
+    readAfterSave?: ResearchReadiness["readAfterSave"],
+  ) => {
+    if (
+      !campaign ||
+      researchLockRef.current ||
+      (transitionPending.current && !readAfterSave)
+    )
+      return false;
     setBusy(true);
     setError("");
     try {
@@ -1127,10 +1135,19 @@ function Planner({
         spokenCaptions: captions,
         currentStep: nextStep,
       };
+      if (
+        saved.id !== campaign.id ||
+        !Number.isSafeInteger(saved.version) ||
+        saved.version <= campaign.version
+      )
+        throw new Error(
+          "The saved draft did not match this campaign. Reload the current campaign.",
+        );
+      const research = readAfterSave?.(saved.version, audienceId);
       setCampaign(savedCampaign);
       if (nextStep !== step) setStep(nextStep);
       notify("Draft saved.");
-      return savedCampaign;
+      return { campaign: savedCampaign, research };
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Draft could not save.",
@@ -1159,7 +1176,8 @@ function Planner({
       !briefLoading &&
       !briefLoadError &&
       brief?.id === campaign.reviewBriefId &&
-      brief.campaignId === campaign.id,
+      brief.campaignId === campaign.id &&
+      brief.sourceCampaignVersion + 1 === campaign.version,
   );
   const mutateTransition = async (
     action: "review" | "approve" | "revise" | "archive",
@@ -1187,13 +1205,21 @@ function Planner({
         | { kind: "current"; expectedKnowledgeRevision: number }
         | undefined;
       if (action === "review") {
-        const saved = await save(5);
-        if (!saved || !current()) return;
-        transitionFrom = saved;
-        const profile = await workspaceRequest<
-          Pick<BrandProfile, "workspaceId" | "revision">
-        >("/api/brand/:workspaceId/profile");
-        if (!current()) return;
+        if (!readiness) return;
+        const saved = await save(5, readiness.readAfterSave);
+        if (!saved || !current() || !readiness.isCurrent()) return;
+        transitionFrom = saved.campaign;
+        const [profile, researchReady] = await Promise.all([
+          workspaceRequest<Pick<BrandProfile, "workspaceId" | "revision">>(
+            "/api/brand/:workspaceId/profile",
+          ),
+          saved.research,
+        ]);
+        if (!current() || !readiness.isCurrent()) return;
+        if (!researchReady)
+          throw new Error(
+            "Your draft was saved. Check the latest campaign research before submitting it for review.",
+          );
         if (
           profile.workspaceId !== workspaceId ||
           !Number.isSafeInteger(profile.revision) ||
@@ -1824,6 +1850,15 @@ function Planner({
               reviewed content cannot be displayed.
             </p>
           )}
+          {campaign.state === "review" &&
+            brief &&
+            brief.id === campaign.reviewBriefId &&
+            brief.sourceCampaignVersion + 1 !== campaign.version && (
+              <p role="alert">
+                The campaign changed after this brief was prepared. Revise the
+                draft and submit it for review again.
+              </p>
+            )}
           <div className="inline">
             {campaign.state === "review" && (
               <Button
